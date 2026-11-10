@@ -594,6 +594,13 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Stand in each cave, tunnel and under each slab and look up: the ceiling is drawn everywhere, in its own colours, with no hole to the sky and no flicker at its edges.
   - Fly above each map and look down, also straight down shafts and trench mouths: no dark or oddly coloured pixels or triangles on the ground around shafts and where tunnels end; the ground looks as before.
   - Wrong: a ceiling missing from below (sky or the clear colour where rock should be); single dark pixels on the ground above a tunnel or along a shaft's rim. Over-corrected: a ground face missing from below where a tunnel ends (the ground above a mouth seen from inside).
+- P-REN-70 Nothing of an agent vanishes at the screen edge (`./play --host`, server cfg `game_mode = tdm`, `map_path = maps/skatepark.fpsmap`, graphics `suit_model = mesh`, 1280x720; chat `/force bot spawn 1 8 h` and `/force bot spawn 2 8 h`; then once more with `suit_model = body`):
+  - Turn slowly so agents leave across each edge at about 3 m and at about 30 m; repeat at the narrowest FOV, in third person, in the top-down map select and with the spectator camera. Watch in particular: a jetting agent just above the top edge (its flames must still hang into the picture), an agent holding the speed lance out just beside the picture, a ski-locked agent leaning on a wall, a spawning agent's shell, a raised buckler dome.
+  - Watch an agent that hangs on its grapple while it is off screen with its hook on screen, and the reverse: the rope stays drawn all the way.
+  - Watch the ground under an agent that flies just above the top edge: its shadow disc stays.
+  - Correct: every part, flame, lance, rope and shadow is drawn while any of it is on screen, and is there in the first frame it re-enters.
+  - Wrong: a flame, lance tip, rope, shadow or whole agent disappears or pops in at an edge.
+  - Over-corrected: not applicable to the picture; the effect is step P-PERF-10.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
@@ -1458,6 +1465,11 @@ Build first: `bazel build //...`.
   - Correct: with your back to the group, the mesh figures are close to the body figures.
   - Wrong: back-turned and facing figures are the same while facing is over the 16.7 ms budget.
   - Report all figures. If facing the CORE group holds the budget, mesh detail levels are good practice only; if not, they are the next plan.
+- P-PERF-10 Off-screen agents cost nothing (target machine and the iGPU machine, 1920x1080, server cfg as P-REN-70, `suit_model = mesh`; chat `/force bot spawn 1 16 h`; F3 Profile window):
+  - Note `render.agents` and `render.passes` facing the 16 CORE heavies at about 10 m, and with your back to all of them.
+  - Correct: back-turned, `render.agents` is a small fraction of the facing figure and `render.passes` falls to about the body-mode level (iGPU baseline without the agent cull: 3.1 ms and 4.5 ms, the same facing and back-turned).
+  - Wrong: back-turned figures equal the facing ones.
+  - Report all four figures; the facing figures are the baseline for the tube detail levels.
 
 ## VGS Voice commands
 Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.
