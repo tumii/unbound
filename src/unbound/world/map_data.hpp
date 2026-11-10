@@ -216,11 +216,4 @@ void saveMap(GameMap const& map, std::string const& path);
 /// smooth bilinear blend of all four, and never a single flat cell height.
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
-MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
-
-/// \brief How far below the top of a solid run a height must lie to count as buried in it, in
-///   millimetres: `spawnSurfaceHeight`'s climb rule, and the tolerance within which a spawn
-///   surface counts as layer 0's own.
-inline constexpr double k_buried_tolerance_mm = 1.0;
-
 }  // namespace unbound
