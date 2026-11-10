@@ -726,6 +726,8 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Grab the enemy flag at speed, throw it to the second client who catches it, let the bot's flag be returned by touch. Correct: "(N km/h) you grabbed [DEEP FLAG] ⚑", "(N m) mate caught [DEEP FLAG] ⚑", "(N m) you returned [CORE FLAG] ⚑"; flag symbols in the skull column, in the flag's colour. Wait 10-12 s: each flag symbol fades with its line's text (unphotographed). Wrong: a solid flag beside faded text.
   - Give both players 32-character names. Known: the killer's name is cut too (issue 26-11-11-00); note whether it matters in play. Over-corrected: 13 px too small to read at arm's length at 1080p (note it; the font is one token in the hud file).
 
+- P-HUD-42 HUD line without offset (1280x720 and 1920x1080): in the personal `*.hud.cfg` set the fps line to `type=fps name=fps anchor=top-right` (no offset), start `./play`. Correct: the fps readout sits in the top-right corner, flush with both edges. Wrong: no readout. Then `./play --configure`, HUD tab, same line: drag the fps box in the preview. Correct: the box follows and the line gains `offset=<x>,<y>` after `anchor=top-right`. Wrong: the box snaps back or the line does not change.
+
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
@@ -869,6 +871,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: on the joiner, each beam starts at the host's arm muzzle and runs forward only.
   - Wrong: a beam segment behind the host.
   - Over-corrected: the beam starts downrange of the host, leaving a gap at the muzzle.
+- P-NET-38 Team 0 flag in local play: `./play`, PLAY LOCAL with the `rabbit` server preset (ffa on Rabbit Hole) and once with mode roam on `rabbit_hole`. Correct: the match loads, the MERC flag stands in the cavern, grabbing it works, "REC" shows. Wrong: the process terminates with "deserialize: bad flag team_id".
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.

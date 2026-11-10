@@ -19,6 +19,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -74,16 +75,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     {
         // Port 0: the OS picks a free ephemeral port, so this never collides
         // with a parallel test run or an actual server on the machine.
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, initial_state, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -113,16 +114,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, initial_state, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -166,16 +167,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, spawn_a, slice, identity,
-                          ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, spawn_a, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -203,6 +204,82 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     EXPECT_EQ(second.state.live.slots.current, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot on the host's own "
            "ego, not the first spawn's slot nor melee";
+}
+
+// Waits up to `budget` for `done(view)` on the latest published view.
+template <typename Done>
+bool waitForView(SnapshotBuffer<SessionView> const& buffer, Done done,
+                 std::chrono::milliseconds budget) {
+    auto const deadline = std::chrono::steady_clock::now() + budget;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (done(buffer.read())) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return done(buffer.read());
+}
+
+// The host's own poll in warmup: its ready standing shows in its view, unchanged (with the same
+// receive time) while nothing changes, and a k_toggle_ready request flips own_ready.
+TEST(RunHostThreadPollTest, AToggleReadyRequestInWarmupFlipsOwnReady) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_medium), 0 * ns);
+    Slice const slice;
+    ModeRules tdm = rulesFor(ModeKind::k_tdm);
+    tdm.warmup_s = 600;  // the warmup outlasts the test
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<PollActionRequest> poll_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    std::jthread host(
+        runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+        &map, initial_state, slice, identity, ServeSettings{"test", "test", 8}, /*port=*/0,
+        MovementConstraint{}, tdm, /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0,
+        /*spawn_reservation_distance_m=*/5.0, /*bots=*/0, /*bot_team=*/0, /*upnp_enabled=*/false,
+        /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, &poll_buffer);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       slice, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    ASSERT_TRUE(waitForView(
+        session_view_buffer,
+        [](SessionView const& v) { return v.poll.state.ready && v.poll.state.ready->own_counts; },
+        std::chrono::milliseconds(2000)))
+        << "the counting host never saw its warmup ready standing";
+    PollView const before = session_view_buffer.read().poll;
+    EXPECT_FALSE(before.state.vote.has_value());
+    EXPECT_FALSE(before.state.ready->own_ready);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    PollView const still = session_view_buffer.read().poll;
+    EXPECT_EQ(still.state, before.state);
+    EXPECT_EQ(still.received_at_ns, before.received_at_ns)
+        << "an unchanged standing must keep its receive time";
+
+    poll_buffer.publish(PollActionRequest{.request_id = 1, .action = PollAction::k_toggle_ready});
+    EXPECT_TRUE(waitForView(
+        session_view_buffer,
+        [](SessionView const& v) { return v.poll.state.ready && v.poll.state.ready->own_ready; },
+        std::chrono::milliseconds(2000)))
+        << "k_toggle_ready never made the host ready";
+    PollView const after = session_view_buffer.read().poll;
+    EXPECT_GE(after.received_at_ns, before.received_at_ns);
 }
 
 }  // namespace
