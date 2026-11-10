@@ -1313,6 +1313,32 @@ cc_test(
 )
 
 cc_test(
+    name = "terrain_shipped_faces_test",
+    size = "medium",
+    srcs = ["terrain_shipped_faces_test.cc"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:cave_stress_fpsmap",
+        "//maps:drop_fpsmap",
+        "//maps:katabatic_t2_fpsmap",
+        "//maps:rabbit_hole_fpsmap",
+        "//maps:raindance_t2_fpsmap",
+        "//maps:skatepark_fpsmap",
+        "//maps:testbed_fpsmap",
+        "//maps:tutorial_fpsmap",
+    ],
+    deps = [
+        ":layer_clip",
+        ":terrain_mesh",
+        "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "terrain_mesh_test",
     srcs = ["terrain_mesh_test.cc"],
     data = [
