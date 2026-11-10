@@ -601,6 +601,13 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: every part, flame, lance, rope and shadow is drawn while any of it is on screen, and is there in the first frame it re-enters.
   - Wrong: a flame, lance tip, rope, shadow or whole agent disappears or pops in at an edge.
   - Over-corrected: not applicable to the picture; the effect is step P-PERF-10.
+- P-REN-71 CORE tubes as skins (`./play --host`, server cfg `game_mode = tdm`, `map_path = maps/skatepark.fpsmap`, graphics `suit_model = mesh`, 1920x1080, then 1280x720; chat `/force bot spawn 1 4 h`, `/force bot spawn 1 2 l`):
+  - Look at the thruster stalks and the tentacle arms from 2 m, 10 m and 50 m, from the front, behind and below, while the bots jet and turn; look at your own tentacle arm in first person on a CORE suit.
+  - Walk from 50 m up to 2 m toward a CORE heavy and back, and repeat at the narrowest FOV from 100 m, watching for the moment a tube changes.
+  - Correct: each stalk and arm is one smooth round tube, lit like the suit, with three glowing stripes running its length, joined to its end balls; no dark or see-through stretch from any side; nothing shimmers when you are far from the map's centre; farther away the tubes stay continuous lines of the same thickness and you cannot point to the moment a level changes.
+  - Wrong: a tube is black, hollow or missing from some angle (inside out), shows a gap at a ball, a twist of the stripes that flips between frames, or shimmer; a tube visibly pops or flickers when you cross a distance; the stalks lose their glow at a distance where you still noticed it before.
+  - Known: an upright tentacle arm seen from behind at about 10 m shows its stripes only as a short stub (ISSUE 26-11-02-02 (f)); say whether that matters in play, and whether the stripes read too wide at 2 m.
+  - Over-corrected: tubes visibly fatter or thinner than before, stripes so wide they read as panels, or tubes visibly angular or stripeless within about 5 m at 1080p.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
@@ -1420,6 +1427,10 @@ Build first: `bazel build //...`.
   - Fly and walk through the places where layers meet: tutorial tunnel mouths and the ground just outside them; rabbit_hole trench mouths and tunnel ends; the cave's rim where roof meets floor; the skatepark's pit edges, hill foot and tower tunnels; the testbed's slab edges (not photographed).
   - Correct: every surface you can stand on or see is drawn and solid, as before.
   - Wrong: a hole in the ground or a ceiling (sky or the clear colour through terrain), a face flickering against another, a wall standing free in the air, standing on something that is not drawn, or terrain one falls through.
+- P-MAP-45 Tutorial crater walls and platforms (`./play`, tutorial, 3D, 1280x720; ride the tunnel to the crater floor, then jet up the spiral and look at the wall and platforms from every side, also from under a platform):
+  - Correct: the crater wall, its mouth pieces and the spiral platforms are complete, dark with the orange grid. The vertical grid lines on the wall may sit up to 1 m away from where they used to, and the wall's light and dark vertical strips are now lighter on the west and south walls and evenly dark on the east (the key light comes from +x+y).
+  - Wrong: a platform or wall piece missing a face, a face lit as if from inside (uniformly dark where its neighbours are lit), or a platform top one can stand on but not see.
+  - Over-corrected: the wall evenly lit all round with no facet strips, or grid lines that no longer meet the rim and floor.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
@@ -1470,6 +1481,10 @@ Build first: `bazel build //...`.
   - Correct: back-turned, `render.agents` is a small fraction of the facing figure and `render.passes` falls to about the body-mode level (iGPU baseline without the agent cull: 3.1 ms and 4.5 ms, the same facing and back-turned).
   - Wrong: back-turned figures equal the facing ones.
   - Report all four figures; the facing figures are the baseline for the tube detail levels.
+- P-PERF-11 Tube skins, measured (the iGPU machine, 1920x1080, same server cfg; chat `/force bot spawn 1 16 h`; F3):
+  - Note `render.agents` and `render.passes` facing the 16 CORE heavies at about 5 m, 15 m and 40 m.
+  - Correct: at every distance both are clearly below the facing figures of P-PERF-10 (iGPU, at about 10 m, before tube skins: 3.1 ms and 4.5 ms).
+  - Wrong: `render.passes` is unchanged or higher (the uniform pushes cost more than the draws they replace); report the figures.
 
 ## VGS Voice commands
 Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.

@@ -9,6 +9,7 @@
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/structure_reflect.hpp"

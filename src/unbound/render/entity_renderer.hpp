@@ -9,9 +9,11 @@
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
 
 // Entity draw pass for the 3D render path.
@@ -34,7 +36,8 @@
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
 // lists; add*() calls accumulate draws CPU-side (cheap -- one matrix build
 // each, no GPU work); render(cmd, pass) records everything into the caller's
-// render pass, all OPAQUE draws first, then the TRANSLUCENT draws sorted
+// render pass, all OPAQUE draws first, then the tube skins (own pipeline,
+// see below), then the TRANSLUCENT draws sorted
 // back-to-front by view depth (dot(camera_forward, center - camera_pos)) so
 // alpha blending composes correctly, then the OUTLINE draws (own list, same
 // depth sort), then the GHOST_SHELL draws (own small list, same depth sort,
@@ -69,9 +72,15 @@
 // palette sent with the draw; every built-in mesh is tone 0 and every other add* sends four copies
 // of its one colour, so those draws look the same as with one colour.
 //
-// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) whose bounding sphere lies wholly
-// outside the view volume of begin()'s `view_proj` are not recorded; every other add* records
-// always.
+// Tube skins (addSkinnedTube) draw one static grid mesh (render/tube_skin.hpp buildTubeSkinMesh)
+// through their own OPAQUE pipeline (cull back), built from shaders/tube.vert and the entity
+// fragment shader: the vertex shader places the grid's rings on up to k_tube_skin_max_rings path
+// rings pushed per draw as TubeVertUniforms, so a whole tube is one draw. They have their own
+// list, recorded after the opaque draws and before the translucent ones.
+//
+// Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) and tube skin pieces (addSkinnedTube)
+// whose bounding sphere lies wholly outside the view volume of begin()'s `view_proj` are not
+// recorded; every other add* records always.
 //
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
@@ -126,12 +135,22 @@ class EntityRenderer {
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
     ///   sort, the rim falloff's view direction and each draw's highlight direction, takes the
     ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
-    ///   clears the submit lists and resets the lighting to `k_flat_entity_lighting`.
+    ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting` and resets the
+    ///   detail scale to unset.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
                bool emissive = true);
+
+    /// \brief Sets the pixel scale `projectedSizePx` answers with until the next `begin()`, which
+    ///   resets it to the unset scale.
+    void setDetailScale(DetailScale const& scale);
+
+    /// \brief `render3d::projectedSizePx(scale, camera, at_mm, size_mm)` with the scale of
+    ///   `setDetailScale` and the camera position of `begin()`: positive infinity while no scale
+    ///   is set.
+    [[nodiscard]] double projectedSizePx(Vec3 const& at_mm, double size_mm) const;
 
     /// \brief Sets the lighting every draw recorded from now on is rendered with, until the next
     ///   call or the next `begin()`, which resets it to `k_flat_entity_lighting`. Draws recorded
@@ -352,11 +371,13 @@ class EntityRenderer {
 
     /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
     ///   closes. Same placement, radii and ignore rules.
+    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
     void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                 double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
     /// glowing line along a surface.
+    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
     void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                            double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
@@ -421,9 +442,28 @@ class EntityRenderer {
                                  float emissive_glow = 0.0f,
                                  SkinPattern skin = SkinPattern::k_none);
 
+    /// \brief Submits an OPAQUE tube skin through `rings`: one closed-sided, open-ended
+    ///   surface whose cross-section at ring `j` is the ellipse `center_mm + across_mm cos θ +
+    ///   normal_mm sin θ`, straight between consecutive rings, with smooth normals.
+    /// \pre Every ring's `across_mm` and `normal_mm` are perpendicular and non-zero, and
+    ///   `across_mm x normal_mm` points against the direction to the next ring (a `sampleTube`
+    ///   frame scaled by the radius satisfies this); otherwise the surface is drawn inside out and
+    ///   culled.
+    /// \detail Each fragment takes `palette[tone]` (alpha ignored): `palette[MeshTone::k_primary]`
+    ///   on the body sides, `palette[MeshTone::k_emissive]` on the `k_tube_skin_stripe_count`
+    ///   stripes of `k_tube_skin_stripe_sides` sides each (`buildTubeSkinMesh`), which also add the
+    ///   emissive term at `emissive_glow`; the other tones are unused. Lit with the lighting
+    ///   current at the call. Fewer than two rings draw nothing. More than `k_tube_skin_max_rings`
+    ///   rings are drawn as consecutive pieces that share their boundary ring. A piece whose
+    ///   bounding sphere is outside the view volume of `begin()` is not recorded. The ends are
+    ///   open: the caller closes them.
+    void addSkinnedTube(std::span<TubeRing const> rings, std::array<SDL_FColor, 4> const& palette,
+                        float emissive_glow = 0.0f);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
-    /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
+    /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the tube
+    ///   pipeline + the tube skins (vertex uniforms `TubeVertUniforms`), then the
     ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
     ///   normal_matrix + radius_range) and fragment (set=3: `EntityFragUniforms`: the palette, glow
     ///   and rim falloff, zero while begin()'s `emissive` is false, the per-tone emissive weights,
@@ -500,6 +540,18 @@ class EntityRenderer {
                       std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow,
                       SkinPattern skin);
 
+    // One recorded tube skin piece (addSkinnedTube): its vertex uniforms, how many leading indices
+    // of m_tube_mesh it draws, and the fragment state of a rigid draw.
+    struct TubeDraw {
+        TubeVertUniforms uniforms{};
+        std::uint32_t index_count = 0;
+        float palette[16] = {};
+        float glow = 0.0f;
+        float tone_glow[4] = {};
+        EntityLighting lighting = k_flat_entity_lighting;
+        float view[3] = {};
+    };
+
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
     ///   at `center_mm`.
@@ -516,6 +568,9 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
     /// \todo ISSUE 26-09-20-04 Fix overcharge ring, shell and colour role
     SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;  // translucent, cull FRONT
+    /// \brief The tube skin pipeline: shaders/tube.vert and the entity fragment shader, opaque,
+    ///   cull back.
+    SDL_GPUGraphicsPipeline* m_tube_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 
@@ -533,6 +588,8 @@ class EntityRenderer {
     MeshRange m_stripe_mesh{};         // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
     MeshRange m_hemisphere_mesh{};     // banded unit hemisphere, by addTranslucentHemisphere
+    /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.
+    MeshRange m_tube_mesh{};
 
     // One extra mesh: its own index range, and the same triangles with their winding reversed
     // (drawn for a left-handed basis).
@@ -548,12 +605,14 @@ class EntityRenderer {
     ViewFrustum m_frustum{};
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
+    DetailScale m_detail_scale{};
     bool m_emissive = true;
     EntityLighting m_lighting = k_flat_entity_lighting;
     std::vector<PendingDraw> m_opaque;
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
+    std::vector<TubeDraw> m_tubes;
 };
 
 }  // namespace unbound::render3d
