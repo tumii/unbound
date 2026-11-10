@@ -166,8 +166,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 std::optional<char> const letter = letterOf(key_event->key);
                 ui::VoiceMenuStep const menu_step =
-                    letter.has_value() ? ui::stepVoiceMenu(*state.voice_menu, *letter)
-                                       : ui::VoiceMenuStep{ui::VoiceMenuMiss{}};
+                    letter.has_value()
+                        ? ui::stepVoiceMenu(*state.voice_menu, *letter, context.voice_availability)
+                        : ui::VoiceMenuStep{ui::VoiceMenuMiss{}};
                 if (auto const* descend = std::get_if<ui::VoiceMenuDescend>(&menu_step)) {
                     state.voice_menu = descend->node;
                     capture_voice_key(key_event->key);
@@ -177,6 +178,12 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     state.voice_menu.reset();
                     capture_voice_key(key_event->key);
                     return fired(RouteConsumer::k_shell, {SayVoiceLine{say->call}}, std::nullopt);
+                }
+                if (auto const* act = std::get_if<ui::VoiceMenuAct>(&menu_step)) {
+                    state.voice_menu.reset();
+                    capture_voice_key(key_event->key);
+                    return fired(RouteConsumer::k_shell, {SendPollAction{act->action}},
+                                 std::nullopt);
                 }
                 state.voice_menu.reset();
                 break;
