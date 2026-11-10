@@ -107,8 +107,8 @@ TEST(VoidSpanWallsSmoke, PitWallStopsAWalkerWhateverTheVoidsTop) {
         EXPECT_EQ(sky.back().z_mm, rim.back().z_mm) << static_cast<int>(suit);
         // Held inside the pit, below the rim, its side against the wall: the axis stands the
         // suit's radius short of the pit edge (within a millimetre of rounding).
-        std::int64_t const radius_mm =
-            suit::k_suits[static_cast<std::size_t>(suit)].radius.numerical_value_in(mm);
+        std::int64_t const radius_mm = static_cast<std::int64_t>(
+            suit::k_suits[static_cast<std::size_t>(suit)].radius.numerical_value_in(mm));
         EXPECT_NEAR(static_cast<double>(sky.back().x_mm),
                     static_cast<double>(static_cast<std::int64_t>(k_half_mm) - radius_mm), 1.0)
             << static_cast<int>(suit);
