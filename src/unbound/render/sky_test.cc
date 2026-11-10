@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 
 #include "src/unbound/world/map_data.hpp"
@@ -90,6 +91,92 @@ TEST(SkyTest, AMapWithoutASkyColourKeepsOneDefaultClearColour) {
     EXPECT_FLOAT_EQ(a.a, b.a);
     SDL_FColor const set = skyClearColor(withSky(LayerRgba{0.9f, 0.0f, 0.0f, 1.0f}));
     EXPECT_NE(a.r, set.r);
+}
+
+// --- sunDisc ------------------------------------------------------------------------
+
+constexpr double k_sun_pi = 3.14159265358979323846;
+
+GameMap withSunAndFaces(SkySun const& sun) {
+    GameMap map;
+    map.skybox.face_size = 4;
+    map.skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
+    map.skybox.sun = sun;
+    return map;
+}
+
+void expectDirection(SunDisc const& disc, double x, double y, double z) {
+    EXPECT_NEAR(disc.direction[0], x, 1e-6);
+    EXPECT_NEAR(disc.direction[1], y, 1e-6);
+    EXPECT_NEAR(disc.direction[2], z, 1e-6);
+}
+
+TEST(SunDiscTest, EmptyWithASkyColour) {
+    GameMap map = withSunAndFaces(SkySun{0.3, 0.4, 0.01});
+    map.sky_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
+    EXPECT_FALSE(sunDisc(map).has_value());
+}
+
+TEST(SunDiscTest, EmptyWithoutASun) {
+    GameMap map = withSunAndFaces(SkySun{});
+    map.skybox.sun.reset();
+    EXPECT_FALSE(sunDisc(map).has_value());
+}
+
+TEST(SunDiscTest, EmptyWithoutFaces) {
+    GameMap map;
+    map.skybox.sun = SkySun{0.3, 0.4, 0.01};
+    EXPECT_FALSE(sunDisc(map).has_value());
+}
+
+TEST(SunDiscTest, AzimuthZeroElevationZeroPointsAlongPlusX) {
+    auto const disc = sunDisc(withSunAndFaces(SkySun{0.0, 0.0, 0.01}));
+    ASSERT_TRUE(disc.has_value());
+    expectDirection(*disc, 1.0, 0.0, 0.0);
+}
+
+TEST(SunDiscTest, AzimuthQuarterTurnPointsAlongPlusY) {
+    auto const disc = sunDisc(withSunAndFaces(SkySun{k_sun_pi / 2, 0.0, 0.01}));
+    ASSERT_TRUE(disc.has_value());
+    expectDirection(*disc, 0.0, 1.0, 0.0);
+}
+
+TEST(SunDiscTest, ElevationQuarterTurnPointsAlongPlusZ) {
+    for (double const azimuth : {0.0, 1.0, -2.5}) {
+        auto const disc = sunDisc(withSunAndFaces(SkySun{azimuth, k_sun_pi / 2, 0.01}));
+        ASSERT_TRUE(disc.has_value());
+        expectDirection(*disc, 0.0, 0.0, 1.0);
+    }
+}
+
+TEST(SunDiscTest, AGeneralDirectionFollowsTheFormulaAndHasUnitLength) {
+    double const a = 2.3;
+    double const e = 0.7;
+    auto const disc = sunDisc(withSunAndFaces(SkySun{a, e, 0.02}));
+    ASSERT_TRUE(disc.has_value());
+    expectDirection(*disc, std::cos(e) * std::cos(a), std::cos(e) * std::sin(a), std::sin(e));
+    double const len = std::sqrt(double{disc->direction[0]} * disc->direction[0] +
+                                 double{disc->direction[1]} * disc->direction[1] +
+                                 double{disc->direction[2]} * disc->direction[2]);
+    EXPECT_NEAR(len, 1.0, 1e-6);
+}
+
+TEST(SunDiscTest, SinRadiusIsSinOfHalfTheDiameter) {
+    for (double const diameter : {0.0092, 0.05, 0.17}) {
+        auto const disc = sunDisc(withSunAndFaces(SkySun{0.0, 0.5, diameter}));
+        ASSERT_TRUE(disc.has_value());
+        EXPECT_NEAR(disc->sin_radius, std::sin(diameter / 2.0), 1e-6) << diameter;
+    }
+}
+
+TEST(SunDiscTest, ColourIsTheSunColourWithStarsOnOrOff) {
+    for (bool const stars : {true, false}) {
+        GameMap map = withSunAndFaces(SkySun{0.0, 0.5, 0.01});
+        map.skybox.stars = stars;
+        auto const disc = sunDisc(map);
+        ASSERT_TRUE(disc.has_value()) << stars;
+        EXPECT_EQ(disc->color, k_sun_color);
+    }
 }
 
 }  // namespace
