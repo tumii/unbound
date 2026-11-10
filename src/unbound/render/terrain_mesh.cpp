@@ -24,7 +24,7 @@ static_assert(sizeof(TerrainVertex) == 6 * sizeof(float),
               "TerrainVertex must be a tightly packed 6-float interleaved layout");
 static_assert(std::is_standard_layout_v<TerrainVertex>);
 
-/// \brief Marks a lattice point that emitted no vertex (a hole, or a non-finite height); every
+/// \brief Marks a lattice point that emitted no vertex (a non-finite height); every
 ///   cell touching it is dropped.
 constexpr std::uint32_t k_no_vertex = std::numeric_limits<std::uint32_t>::max();
 
@@ -40,12 +40,6 @@ constexpr float k_coincident_height_m = 1e-4F;
 ///   region wall extrusion use (region_wall_mesh.cpp uses this same value), so the terrain's cut
 ///   edge and the wall's rim share their loop vertices.
 constexpr double k_region_arc_length_mm = 300.0;
-
-/// \brief The kind of lattice sample `cell` of `layer`; an empty kind vector means the layer is
-///   all surface (see MapLayer).
-CellKind cellKind(MapLayer const& layer, std::size_t cell) {
-    return cell < layer.kinds.size() ? layer.kinds[cell] : CellKind::k_surface;
-}
 
 /// \brief Widens the horizontal bounds `[*min_x, *max_x] x [*min_y, *max_y]` to contain `v`.
 void growBounds(TerrainVertex const& v, float* min_x, float* max_x, float* min_y, float* max_y) {
@@ -573,10 +567,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         for (std::uint32_t dy = 0; dy < 2; ++dy) {
             for (std::uint32_t dx = 0; dx < 2; ++dx) {
                 std::size_t const idx = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
-                if (cellKind(a, idx) != CellKind::k_surface ||
-                    cellKind(b, idx) != CellKind::k_surface) {
-                    return false;
-                }
                 float const ha = a.heights_m[idx];
                 float const hb = b.heights_m[idx];
                 if (!std::isfinite(ha) || !std::isfinite(hb) ||
@@ -660,7 +650,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             if (li == 0) return false;
             MapLayer const& below = map.layers[li - 1];
             if (below.grid_width != gw || below.grid_height != gh) return false;
-            if (cellKind(below, cell) != CellKind::k_surface) return false;
             float const mine = layer.heights_m[cell];
             float const theirs = below.heights_m[cell];
             return std::isfinite(mine) && std::isfinite(theirs) &&
@@ -710,9 +699,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         std::uint32_t const ix = ix_start + lx;
                         std::size_t const idx = sample_index(ix, iy);
 
-                        CellKind const kind = cellKind(layer, idx);
                         float const height_m = layer.heights_m[idx];
-                        if (kind == CellKind::k_hole || !std::isfinite(height_m)) continue;
+                        if (!std::isfinite(height_m)) continue;
                         if (bounded && !pairSampleInUse(map, *pair_ceiling, ix, iy)) continue;
 
                         TerrainVertex v;
@@ -734,7 +722,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                 // least-deviation diagonal (pushCellDiagonalTriangles): either
                 // (i00, i10, i11) + (i00, i11, i01) or (i00, i10, i01) +
                 // (i10, i11, i01), where i00 is the lower-x/lower-y corner.
-                // A cell with any corner missing (a hole) emits nothing.
+                // A cell with a non-finite corner emits nothing.
                 for (std::uint32_t ly = 0; ly < cells_y_here; ++ly) {
                     for (std::uint32_t lx = 0; lx < cells_x_here; ++lx) {
                         std::size_t const c00 = static_cast<std::size_t>(ly) * verts_x + lx;

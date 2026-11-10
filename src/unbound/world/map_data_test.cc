@@ -1,9 +1,11 @@
 #include "src/unbound/world/map_data.hpp"
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -168,21 +170,6 @@ TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
             }
         }
     }
-}
-
-TEST(MapDataTest, RoundTripPreservesKinds) {
-    GameMap map = makeMap();
-    MapLayer& layer = map.layers[0];
-    layer.kinds.assign(layer.heights_m.size(), CellKind::k_surface);
-    layer.kinds[4] = CellKind::k_hole;
-
-    std::string const path = tempPath("kinds.fpsmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-
-    ASSERT_EQ(loaded.layers.size(), 1u);
-    MapLayer const& back = loaded.layers[0];
-    EXPECT_EQ(back.kinds, layer.kinds);
 }
 
 // LayerStyle's defaults ARE the contract (an unstyled layer renders exactly as the shader's
@@ -1019,6 +1006,99 @@ TEST(MapDataTest, RoundTripPreservesEveryLayersPairBounded) {
     ASSERT_EQ(loaded.layers.size(), flags.size());
     for (std::size_t i = 0; i < flags.size(); ++i) {
         EXPECT_EQ(loaded.layers[i].pair_bounded, flags[i]) << "layer " << i;
+    }
+}
+
+// --- layer round trip ---------------------------------------------------------
+
+std::uint32_t floatBits(float f) { return std::bit_cast<std::uint32_t>(f); }
+
+// A w x h layer whose every sample differs from every other (offset by `seed`), with a normal
+// off both horizontal axes and a style that is not the default.
+MapLayer distinctLayer(std::uint32_t w, std::uint32_t h, float seed, bool pair_bounded) {
+    MapLayer layer;
+    layer.grid_width = w;
+    layer.grid_height = h;
+    for (std::uint32_t i = 0; i < w * h; ++i) {
+        layer.heights_m.push_back(seed + 0.1f * static_cast<float>(i) + 1.0e-3f);
+        layer.normals_xyz_m.push_back(0.36f + 0.01f * static_cast<float>(i));
+        layer.normals_xyz_m.push_back(-0.48f);
+        layer.normals_xyz_m.push_back(0.8f - 0.003f * seed);
+    }
+    layer.style.fill_color = LayerRgba{0.1f + 0.01f * seed, 0.2f, 0.3f, 0.4f};
+    layer.style.grid_color = LayerRgba{0.15f, 0.25f, 0.35f, 0.45f};
+    layer.style.height_line_color = LayerRgba{0.55f, 0.65f, 0.75f, 0.85f};
+    layer.pair_bounded = pair_bounded;
+    return layer;
+}
+
+// Grid size, heights and normals bit for bit, style and pair_bounded equal.
+void expectLayerBitIdentical(MapLayer const& back, MapLayer const& sent, std::size_t l) {
+    SCOPED_TRACE(::testing::Message() << "layer " << l);
+    EXPECT_EQ(back.grid_width, sent.grid_width);
+    EXPECT_EQ(back.grid_height, sent.grid_height);
+    ASSERT_EQ(back.heights_m.size(), sent.heights_m.size());
+    for (std::size_t i = 0; i < sent.heights_m.size(); ++i) {
+        EXPECT_EQ(floatBits(back.heights_m[i]), floatBits(sent.heights_m[i])) << "sample " << i;
+    }
+    ASSERT_EQ(back.normals_xyz_m.size(), sent.normals_xyz_m.size());
+    for (std::size_t i = 0; i < sent.normals_xyz_m.size(); ++i) {
+        EXPECT_EQ(floatBits(back.normals_xyz_m[i]), floatBits(sent.normals_xyz_m[i]))
+            << "normal float " << i;
+    }
+    EXPECT_EQ(back.style, sent.style);
+    EXPECT_EQ(back.pair_bounded, sent.pair_bounded);
+}
+
+GameMap roundTrip(GameMap const& map, char const* name) {
+    std::string const path = tempPath(name);
+    saveMap(map, path);
+    return loadMap(path);
+}
+
+TEST(MapDataLayerRoundTrip, OneLayerComesBackBitForBitWithPairBoundedClearAndSet) {
+    for (bool const bounded : {false, true}) {
+        GameMap map = makeMap();
+        map.layers = {distinctLayer(3, 2, 1.0f, bounded)};
+        GameMap const loaded = roundTrip(map, "one_layer.fpsmap");
+        ASSERT_EQ(loaded.layers.size(), 1u);
+        expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
+    }
+}
+
+TEST(MapDataLayerRoundTrip, ThreeLayersComeBackBitForBitInOrder) {
+    GameMap map = makeMap();
+    map.layers = {distinctLayer(3, 2, 0.0f, false), distinctLayer(3, 2, 5.0f, true),
+                  distinctLayer(3, 2, 9.0f, false)};
+    GameMap const loaded = roundTrip(map, "three_layers.fpsmap");
+    ASSERT_EQ(loaded.layers.size(), 3u);
+    for (std::size_t l = 0; l < 3; ++l) expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
+}
+
+TEST(MapDataLayerRoundTrip, ANonFiniteHeightStaysAtItsSampleAndTheOthersAreExact) {
+    for (float const odd :
+         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        GameMap map = makeMap();
+        map.layers = {distinctLayer(3, 2, 0.0f, false), distinctLayer(3, 2, 5.0f, true),
+                      distinctLayer(3, 2, 9.0f, false)};
+        map.layers[1].heights_m[4] = odd;
+        GameMap const loaded = roundTrip(map, "non_finite.fpsmap");
+        ASSERT_EQ(loaded.layers.size(), 3u);
+        EXPECT_FALSE(std::isfinite(loaded.layers[1].heights_m[4]));
+        for (std::size_t l = 0; l < 3; ++l) {
+            expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
+        }
+    }
+}
+
+// Smoke: the shipped tutorial map saved again and reloaded equals itself in every layer field.
+TEST(MapDataLayerRoundTrip, TheTutorialMapRoundTripsEveryLayerField) {
+    GameMap const map = loadMap("maps/tutorial.fpsmap");
+    ASSERT_FALSE(map.layers.empty());
+    GameMap const loaded = roundTrip(map, "tutorial_again.fpsmap");
+    ASSERT_EQ(loaded.layers.size(), map.layers.size());
+    for (std::size_t l = 0; l < map.layers.size(); ++l) {
+        expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
     }
 }
 

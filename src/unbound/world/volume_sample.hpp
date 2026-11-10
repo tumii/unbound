@@ -56,16 +56,13 @@ struct LayerSurface {
 /// empty grid returns the degenerate default (0 height, +z normal) rather
 /// than a nullopt, since there is no such layer to have an opinion.
 ///
-/// A legacy baked layer can still carry a NaN height (the hole
-/// sentinel); a query in the triangle touching that corner still yields NaN
-/// here (the corner has nonzero weight), but a query in the OTHER triangle
-/// of the same cell (not touching it) comes back finite -- narrower than
-/// a bilinear blend's "any query in a cell touching a hole is NaN",
-/// since only 3 of a cell's 4 corners ever contribute to one query. This
-/// function does not filter a genuine NaN result: solidIntervals and
-/// bearingFace, the only callers that build solid geometry from it, treat a
-/// non-finite result as that layer being absent at this column, never
-/// propagate it into a bound.
+/// A layer can carry a non-finite height; a query in the triangle touching that corner still yields
+/// NaN here (the corner has nonzero weight), but a query in the OTHER triangle of the same cell
+/// (not touching it) comes back finite -- narrower than a bilinear blend's "any query in a cell
+/// touching a non-finite height is NaN", since only 3 of a cell's 4 corners ever contribute to one
+/// query. This function does not filter a genuine NaN result: solidIntervals and bearingFace, the
+/// only callers that build solid geometry from it, treat a non-finite result as that layer being
+/// absent at this column, never propagate it into a bound.
 LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMeterF64 x_mm,
                             MilliMeterF64 y_mm);
 
@@ -102,7 +99,7 @@ struct SolidInterval {
 /// exactly onto its floor there is no zero-thickness face left to stand on,
 /// just solid rock).
 /// \detail Base solidity is layer parity: for finite heights h[0], h[1],
-/// ... (bottom to top; a non-finite legacy height drops that layer from the
+/// ... (bottom to top; a non-finite height drops that layer from the
 /// sequence, see layerSurfaceAt), the solid set is (-inf, h[0]], then
 /// [h[1], h[2]], [h[3], h[4]], ... pairing each odd (ceiling) layer with
 /// the next (ground) layer above it -- the slab between them. Void is

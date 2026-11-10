@@ -76,7 +76,6 @@ std::vector<std::vector<std::vector<Tri>>> trianglesByCell(GameMap const& map, G
 
 bool surfaceAt(MapLayer const& layer, std::uint32_t ix, std::uint32_t iy) {
     std::size_t const i = static_cast<std::size_t>(iy) * layer.grid_width + ix;
-    if (!layer.kinds.empty() && layer.kinds[i] != CellKind::k_surface) return false;
     return std::isfinite(layer.heights_m[i]);
 }
 
