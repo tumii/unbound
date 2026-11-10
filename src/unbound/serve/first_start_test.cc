@@ -370,6 +370,24 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
     }
 }
 
+// Smoke: the shipped configs/default.hud.cfg installed at a 1920x1080 screen is its own fit at the
+// logical viewport, and that fit raises no warning.
+TEST(ApplyDisplaySetupTest, ShippedHudFileInstalledAt1920x1080IsItsFitWithoutWarnings) {
+    std::string const text = readFile("configs/default.hud.cfg");
+    ASSERT_FALSE(text.empty()) << "configs/default.hud.cfg missing";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig const out =
+        applyDisplaySetup(parsed.config, 1920, 1080, WindowMode::k_borderless,
+                          DetailLevel::k_medium, render::k_ui_scale_percent_neutral);
+    render::UiViewport const ui =
+        render::uiViewport(1920, 1080, render::k_ui_scale_percent_neutral);
+    render::HudFit const fit =
+        render::fitHudLines(linesWithPrefix(parsed.config, "hud_element_"), ui.width, ui.height);
+    EXPECT_EQ(linesWithPrefix(out, "hud_element_"), fit.lines);
+    EXPECT_TRUE(fit.warnings.empty());
+}
+
 TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
     GameConfig const small = applyDisplaySetup(GameConfig{}, k_setup_min_width, k_setup_min_height,
                                                WindowMode::k_windowed, DetailLevel::k_low,

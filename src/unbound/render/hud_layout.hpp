@@ -131,7 +131,8 @@ struct HudElement {
     /// \brief `keymap` only: which cap layout to draw (default k_free).
     HudKeySet keyset = HudKeySet::k_free;
     /// \brief `minimap` only: metres of world shown across the element's WIDTH, centred on the
-    ///   viewer; 0 (default) = the whole map letterboxed into the element.
+    ///   viewer; 0 (default) = the whole map, drawn in the element rect shrunk to the map's aspect
+    ///   (render/minimap_layout.hpp's minimapDrawRect).
     float range_m = 0.0f;
     /// \brief `minimap` only: draw the height-shaded terrain under the symbols (default true).
     bool terrain = true;
@@ -320,7 +321,10 @@ inline constexpr float k_event_log_line_gap_px = 6.0f;
 /// \brief A HUD layout re-fitted to a viewport, plus what could not be fitted.
 struct HudFit {
     std::array<std::string, 64> lines;  ///< the input lines with only fitted elements rewritten
-    std::vector<std::string> warnings;  ///< one "<name>: no room at <w>x<h>" per skipped element
+    /// \brief One "<name>: no room at <w>x<h>" per rule that left an element's length unchanged:
+    ///   at most one per element, except `eventlog`, which can get two (height rule and
+    ///   centre-column width rule).
+    std::vector<std::string> warnings;
 };
 
 /// \brief Re-sizes and re-places the named elements of a player HUD layout so they fill the free
@@ -334,7 +338,7 @@ struct HudFit {
 ///   every edge computation below (L, R, T, B), an enabled `panel` that shares a non-empty `group`
 ///   with an enabled `weapons` element counts with height `max(h, k_hud_weapons_max_rows *
 ///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed (the height
-///   render/hud.cpp grows a weapons backdrop to for the heavy's six rows).
+///   weaponsBackdropRect gives a weapons backdrop for the heavy's six rows).
 ///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
@@ -344,30 +348,37 @@ struct HudFit {
 ///     and `weapons` together (viewport_h if both are empty). Width unchanged.
 ///   - `chat`: offset_x moves so its rect's left edge = the fitted `speed_l` rect's right edge + g
 ///     (only when `speed_l` is present). Height unchanged.
-///   - `eventlog`: offset_x moves so its rect's right edge = the fitted `speed_r` rect's left edge
-///     - g (only when `speed_r` is present). Height unchanged.
-///   - Centre column: with an enabled element named `score` (rect S), after chat's move its width
-///     becomes `min(w, S.x - g - chat.x)`, and after the event log's move its width becomes
-///     `min(w, eventlog.x + eventlog.w - (S.x + S.w + g))`, keeping its right edge (its offset_x
-///     unchanged by this step). A width this step would make below 32 leaves that width unchanged
-///     and appends "<name>: no room at <w>x<h>". Without `score` neither width changes.
+///   - `eventlog`: only when `speed_r` is present, the event log's pivot is `top-left`, `top`
+///     or `top-right`, and its rect's right edge is greater than the fitted `speed_r` rect's
+///     left edge - g (it stands above the bar's column): its height becomes the fitted
+///     `speed_r` rect's top edge - g - its own rect's top edge. A height this would make below
+///     32 leaves the height unchanged and appends "eventlog: no room at <w>x<h>". Its offset
+///     never changes.
+///   - Centre column: with an enabled element named `score` (rect S), after chat's move its
+///     width becomes `min(w, S.x - g - chat.x)`, and the event log's width becomes
+///     `min(w, eventlog.x + eventlog.w - (S.x + S.w + g))`, its offset and pivot unchanged (with a
+///     right-edge pivot that keeps its right edge). A width
+///     this step would make below 32 leaves that width unchanged and appends "<name>: no room
+///     at <w>x<h>". Without `score` neither width changes.
 ///   Anything a rule names but the layout lacks or has disabled is skipped silently. Compass and
 ///   bar lengths are computed from the input layout. A computed length below 32 px leaves that
 ///   element unchanged (for the bars: both bars) and appends "<name>: no room at <w>x<h>" (w, h
-///   the viewport rounded to integers), one per element left unchanged; chat and the event log
-///   are then placed against the unchanged bar. An element whose fitted values equal its input
+///   the viewport rounded to integers), one per rule that left a length unchanged: at most one per
+///   element, except the event log, which can get two (its height rule and the centre-column width
+///   rule). Chat is then placed against the unchanged `speed_l` bar, and the event log's height
+///   rule uses the unchanged `speed_r` bar. An element whose fitted values equal its input
 ///   values keeps its input line; a changed one is rewritten as `serializeHudElement` of the
 ///   changed element at its own line index. Every other line, including empty and unparsable
 ///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
 ///   returns the same lines. Pure.
 ///   Guarantee, for the hud_element lines of the shipped file configs/default.hud.cfg only (not
 ///   defaultHudLines()): for that layout (status/weapons groups, minimap,
-///   `speed_l`/`speed_r`, chat, eventlog, keys above the compass), fitted at any viewport of at
-///   least 1280x720 (any aspect), and also unfitted at any such viewport, no two enabled sized
-///   elements that share no group intersect, with every weapons backdrop panel taken at the
-///   height of the edge rule above. The
-///   GameConfig schema's own hud_element defaults (one right-hand `speed` bar)
-///   are outside this guarantee: neither a bar named `speed` nor `keys` is fitted.
+///   `speed_l`/`speed_r`, chat, eventlog in the top-right corner, keys above the compass), fitted
+///   at any viewport of at least 1280x720 (any aspect), and also unfitted at any such viewport, no
+///   two enabled sized elements that share no group intersect, with every weapons backdrop panel
+///   taken at the height of the edge rule above. The GameConfig schema's own hud_element defaults
+///   (one right-hand `speed` bar) are outside this guarantee: neither a bar named `speed` nor
+///   `keys` is fitted.
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w,
                                  float viewport_h);
@@ -457,14 +468,21 @@ struct CrosshairSet {
 ///   top-centre `announce` flag feed (content-sized, no `size=`); and `eventlog` top-right, under
 ///   the `score` bar -- every one carrying a `name=`; lines 19..64 empty. Parses with zero errors.
 ///   These are the GameConfig schema seed (hud_element_1..64's literal defaults), not the shipped
-///   configs/default.hud.cfg: they are not pre-fitted to any viewport (only chat and eventlog carry
-///   the 1280x720-fitted lines of that file) and are not covered by fitHudLines' no-overlap
-///   guarantee.
+///   configs/default.hud.cfg: they are not pre-fitted to any viewport and are not covered by
+///   fitHudLines' no-overlap guarantee.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
+
+/// \brief A weapons backdrop panel's rect for `row_count` drawn rows: `rect` with its bottom
+///   edge, x and width kept and its height set to `row_count * k_hud_row_pitch_px + 2 *
+///   k_hud_row_backdrop_margin_px` (render/hud_row_geometry.hpp).
+/// \detail The height may be smaller or larger than `rect.h`. `row_count == 0` gives height 0
+///   at the bottom edge: `{rect.x, rect.y + rect.h, rect.w, 0}`. Pure.
+/// \pre row_count <= k_hud_weapons_max_rows.
+[[nodiscard]] HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count);
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
 inline constexpr std::string_view k_default_voice_menu_line =
-    "type=voice_menu name=voice_menu anchor=bottom-left offset=60,-136 size=240,120";
+    "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
 
 /// \brief The element the voice menu draws in: `layout`'s first k_voice_menu element, enabled or
 ///   not; else the parse of k_default_voice_menu_line. Pure.

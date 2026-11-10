@@ -807,6 +807,13 @@ std::string noRoomWarning(std::string const& name, float viewport_w, float viewp
 
 }  // namespace
 
+HudRect weaponsBackdropRect(HudRect const& rect, std::size_t row_count) {
+    if (row_count == 0) return HudRect{rect.x, rect.y + rect.h, rect.w, 0.0f};
+    float const h = (static_cast<float>(row_count) * k_hud_row_pitch_px) +
+                    (2.0f * k_hud_row_backdrop_margin_px);
+    return HudRect{rect.x, rect.y + rect.h - h, rect.w, h};
+}
+
 HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, float viewport_h) {
     HudFit fit{.lines = lines, .warnings = {}};
     std::vector<FitCandidate> candidates;
@@ -915,11 +922,20 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         }
     }
     if (std::optional<std::size_t> const log = findNamed(input, "eventlog")) {
-        if (speed_r.has_value()) {
+        HudAnchor const pivot = candidates[*log].element.pivot;
+        bool const top_pivot = pivot == HudAnchor::k_top_left || pivot == HudAnchor::k_top ||
+                               pivot == HudAnchor::k_top_right;
+        if (speed_r.has_value() && top_pivot) {
             HudRect const bar = rect_of(candidates[*speed_r].element);
             HudRect const log_rect = rect_of(candidates[*log].element);
-            candidates[*log].element.offset_x +=
-                (bar.x - k_hud_fit_gap_px) - (log_rect.x + log_rect.w);
+            if (log_rect.x + log_rect.w > bar.x - k_hud_fit_gap_px) {
+                float const height = bar.y - k_hud_fit_gap_px - log_rect.y;
+                if (height < k_hud_fit_min_length_px) {
+                    fit.warnings.push_back(noRoomWarning("eventlog", viewport_w, viewport_h));
+                } else {
+                    candidates[*log].element.height = height;
+                }
+            }
         }
         if (score.has_value()) {
             HudRect const s = rect_of(input[*score].element);

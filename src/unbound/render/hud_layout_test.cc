@@ -20,6 +20,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/ui_scale.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
@@ -1835,7 +1836,9 @@ TEST(FitHudLinesTest, CompassWidthGrowsWithTheViewport) {
     }
 }
 
-TEST(FitHudLinesTest, ChatAndEventLogSitOutsideTheirBars) {
+// Chat stands right of the left bar; the event log stands above the right bar's column and ends
+// a gap above it.
+TEST(FitHudLinesTest, ChatSitsRightOfSpeedLAndEventLogEndsAboveSpeedR) {
     std::array<std::string, 64> const input = fileHudLines();
     for (auto const& [w, h] : k_fit_sizes) {
         HudFit const fit = fitHudLines(input, w, h);
@@ -1843,7 +1846,8 @@ TEST(FitHudLinesTest, ChatAndEventLogSitOutsideTheirBars) {
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         EXPECT_GT(rectOfName(fit.lines, "chat", w, h).x, speed_l.x + speed_l.w);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_LT(log.x + log.w, speed_r.x);
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
+        EXPECT_GT(log.x + log.w, speed_r.x) << w << "x" << h;
     }
 }
 
@@ -1947,7 +1951,7 @@ TEST(FitHudLinesTest, DisabledSpeedLLeavesChatUntouchedAndStillFitsSpeedR) {
         EXPECT_EQ(fit.lines[chat], input[chat]) << w << "x" << h;
         HudRect const speed_r = rectOfName(fit.lines, "speed_r", w, h);
         HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
-        EXPECT_LT(log.x + log.w, speed_r.x);
+        EXPECT_FLOAT_EQ(log.y + log.h, speed_r.y - 16.0f) << w << "x" << h;
     }
 }
 
@@ -1962,6 +1966,7 @@ TEST(FitHudLinesTest, UnparsableAndEmptyLinesPassThroughByteForByte) {
     for (std::size_t i = 40; i <= 43; ++i) EXPECT_EQ(fit.lines[i], input[i]) << i;
 }
 
+// At most one warning per element, except the event log (height rule and centre-column rule).
 TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
     std::array<std::string, 64> const input = fileHudLines();
     std::size_t const compass = *indexOfName(input, "compass");
@@ -1970,8 +1975,14 @@ TEST(FitHudLinesTest, TooSmallViewportLeavesTheCompassAndWarnsOnceByName) {
     EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(),
                          std::string("compass: no room at 400x300")),
               1);
+    std::string const eventlog = "eventlog: no room at 400x300";
     for (std::string const& warning : fit.warnings) {
-        EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(), warning), 1) << warning;
+        long const n = std::count(fit.warnings.begin(), fit.warnings.end(), warning);
+        if (warning == eventlog) {
+            EXPECT_LE(n, 2);
+        } else {
+            EXPECT_EQ(n, 1) << warning;
+        }
     }
 }
 
@@ -2156,6 +2167,351 @@ TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
         HudFit const once = fitHudLines(input, w, h);
         EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
     }
+}
+
+// -- fitHudLines: event log height rule --------------------------------------------------------
+
+// A minimap at the top-left (so the bars have a top limit) and a right speed bar whose authored
+// height the fit changes.
+std::array<std::string, 64> barLayout() {
+    std::array<std::string, 64> lines{};
+    lines[0] = "type=minimap name=minimap anchor=top-left offset=8,8 size=180,180";
+    lines[1] =
+        "type=bar name=speed_r anchor=right offset=-8,0 size=28,100 orientation=v stat=speed";
+    return lines;
+}
+
+// barLayout plus `log` at line 2.
+std::array<std::string, 64> withLog(std::string const& log) {
+    std::array<std::string, 64> lines = barLayout();
+    lines[2] = log;
+    return lines;
+}
+
+std::string logLine(std::string_view pivot, float offset_x, float offset_y, float width,
+                    float height) {
+    HudElement e = parseOk("type=eventlog name=eventlog anchor=top-right offset=0,0 size=10,10");
+    e.pivot = pivot == "top-right"  ? HudAnchor::k_top_right
+              : pivot == "top"      ? HudAnchor::k_top
+              : pivot == "top-left" ? HudAnchor::k_top_left
+              : pivot == "right"    ? HudAnchor::k_right
+                                    : HudAnchor::k_bottom_right;
+    e.offset_x = offset_x;
+    e.offset_y = offset_y;
+    e.width = width;
+    e.height = height;
+    return serializeHudElement(e);
+}
+
+constexpr float k_vw = 1280.0f;
+constexpr float k_vh = 720.0f;
+
+HudRect fittedSpeedR() {
+    return rectOfName(fitHudLines(barLayout(), k_vw, k_vh).lines, "speed_r", k_vw, k_vh);
+}
+
+TEST(FitHudLinesEventLogTest, TheBarsFitChangesItsHeightInThisFixture) {
+    EXPECT_NE(fittedSpeedR().h, rectOfName(barLayout(), "speed_r", k_vw, k_vh).h);
+}
+
+TEST(FitHudLinesEventLogTest, AboveTheColumnWithATopPivotTheHeightEndsAGapAboveTheFittedBar) {
+    for (std::string_view const pivot : {"top-left", "top", "top-right"}) {
+        std::array<std::string, 64> const input = withLog(logLine(pivot, -8, 8, 300, 100));
+        HudFit const fit = fitHudLines(input, k_vw, k_vh);
+        EXPECT_TRUE(fit.warnings.empty()) << pivot;
+        HudRect const bar = rectOfName(fit.lines, "speed_r", k_vw, k_vh);
+        HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
+        HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << pivot;
+        EXPECT_FLOAT_EQ(log.y, before.y) << pivot;
+        EXPECT_FLOAT_EQ(log.w, before.w) << pivot;
+        HudElement const in = parseOk(input[2]);
+        HudElement const out = parseOk(fit.lines[2]);
+        EXPECT_FLOAT_EQ(out.offset_x, in.offset_x) << pivot;
+        EXPECT_FLOAT_EQ(out.offset_y, in.offset_y) << pivot;
+    }
+}
+
+// Right edge exactly at the bar's left edge - g and one px left of it: unchanged; one px right:
+// set.
+TEST(FitHudLinesEventLogTest, ALogLeftOfTheColumnIsUnchangedUpToTheBoundary) {
+    HudRect const bar = fittedSpeedR();
+    float const boundary = bar.x - k_fit_gap_px;
+    for (float const dx : {-1.0f, 0.0f, 1.0f}) {
+        float const right = boundary + dx;
+        std::array<std::string, 64> const input =
+            withLog(logLine("top-right", right - k_vw, 8, 200, 100));
+        HudFit const fit = fitHudLines(input, k_vw, k_vh);
+        if (dx <= 0.0f) {
+            EXPECT_EQ(fit.lines[2], input[2]) << dx;
+        } else {
+            HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+            EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << dx;
+        }
+        EXPECT_TRUE(fit.warnings.empty()) << dx;
+    }
+}
+
+TEST(FitHudLinesEventLogTest, WithoutSpeedRTheLogIsUnchanged) {
+    std::array<std::string, 64> input = withLog(logLine("top-right", -8, 8, 300, 600));
+    input[1].clear();
+    HudFit const fit = fitHudLines(input, k_vw, k_vh);
+    EXPECT_EQ(fit.lines[2], input[2]);
+    EXPECT_TRUE(fit.warnings.empty());
+}
+
+TEST(FitHudLinesEventLogTest, WithADisabledSpeedRTheLogIsUnchanged) {
+    std::array<std::string, 64> input = withLog(logLine("top-right", -8, 8, 300, 600));
+    HudElement bar = parseOk(input[1]);
+    bar.enabled = false;
+    input[1] = serializeHudElement(bar);
+    EXPECT_EQ(fitHudLines(input, k_vw, k_vh).lines[2], input[2]);
+}
+
+TEST(FitHudLinesEventLogTest, APivotOffTheTopEdgeLeavesTheLogUnchangedWithoutWarning) {
+    for (std::string_view const pivot : {"right", "bottom-right"}) {
+        std::array<std::string, 64> const input = withLog(logLine(pivot, -8, 120, 300, 100));
+        HudFit const fit = fitHudLines(input, k_vw, k_vh);
+        EXPECT_EQ(fit.lines[2], input[2]) << pivot;
+        EXPECT_TRUE(fit.warnings.empty()) << pivot;
+    }
+}
+
+// The computed height is bar.y - g - log.y; place the log's top so it comes out at 31, 32, 33.
+TEST(FitHudLinesEventLogTest, AComputedHeightBelow32WarnsAndKeepsTheHeightAt32AndAboveSetsIt) {
+    HudRect const bar = fittedSpeedR();
+    for (float const computed : {31.0f, 32.0f, 33.0f}) {
+        float const top = bar.y - k_fit_gap_px - computed;
+        std::array<std::string, 64> const input = withLog(logLine("top-right", -8, top, 300, 100));
+        HudFit const fit = fitHudLines(input, k_vw, k_vh);
+        long const warned = std::count(fit.warnings.begin(), fit.warnings.end(),
+                                       std::string("eventlog: no room at 1280x720"));
+        if (computed < 32.0f) {
+            EXPECT_EQ(fit.lines[2], input[2]);
+            EXPECT_EQ(warned, 1);
+        } else {
+            EXPECT_FLOAT_EQ(rectOfName(fit.lines, "eventlog", k_vw, k_vh).h, computed);
+            EXPECT_EQ(warned, 0) << computed;
+        }
+    }
+}
+
+TEST(FitHudLinesEventLogTest, TheScoreWidthRuleStillAppliesAfterTheHeightStep) {
+    std::array<std::string, 64> input = withLog(logLine("top-right", -8, 8, 600, 100));
+    input[3] = "type=score name=score anchor=top offset=0,8 size=440,56";
+    HudFit const fit = fitHudLines(input, k_vw, k_vh);
+    EXPECT_TRUE(fit.warnings.empty());
+    HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
+    HudRect const score = rectOfName(fit.lines, "score", k_vw, k_vh);
+    HudRect const bar = rectOfName(fit.lines, "speed_r", k_vw, k_vh);
+    HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+    EXPECT_FLOAT_EQ(log.x + log.w, before.x + before.w);
+    EXPECT_FLOAT_EQ(log.w,
+                    std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
+    EXPECT_LT(log.w, before.w);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px);
+}
+
+// A top-left pivot keeps the log's offset and left edge when the score narrows it.
+TEST(FitHudLinesEventLogTest, ATopLeftPivotLogShrunkByTheScoreKeepsItsOffsetAndLeftEdge) {
+    std::array<std::string, 64> input = withLog(logLine("top-left", -480, 8, 472, 100));
+    input[3] = "type=score name=score anchor=top offset=0,8 size=440,56";
+    HudFit const fit = fitHudLines(input, k_vw, k_vh);
+    EXPECT_TRUE(fit.warnings.empty());
+    HudRect const before = rectOfName(input, "eventlog", k_vw, k_vh);
+    HudRect const score = rectOfName(fit.lines, "score", k_vw, k_vh);
+    HudRect const log = rectOfName(fit.lines, "eventlog", k_vw, k_vh);
+    EXPECT_FLOAT_EQ(log.x, before.x);
+    EXPECT_FLOAT_EQ(log.w,
+                    std::min(before.w, before.x + before.w - (score.x + score.w + k_fit_gap_px)));
+    EXPECT_LT(log.w, before.w);
+    HudElement const in = parseOk(input[2]);
+    HudElement const out = parseOk(fit.lines[2]);
+    EXPECT_EQ(out.pivot, HudAnchor::k_top_left);
+    EXPECT_FLOAT_EQ(out.offset_x, in.offset_x);
+    EXPECT_FLOAT_EQ(out.offset_y, in.offset_y);
+}
+
+// Bars too short to fit stay as authored; chat and the event log are placed against them.
+TEST(FitHudLinesEventLogTest, UnfittableBarsLeaveChatAndTheLogPlacedAgainstTheUnchangedBars) {
+    float const w = 1280.0f;
+    float const h = 400.0f;
+    std::array<std::string, 64> input = withLog(logLine("top-right", -8, 8, 300, 300));
+    input[3] = "type=bar name=speed_l anchor=left offset=8,0 size=28,100 orientation=v stat=speed";
+    input[4] = "type=chat name=chat anchor=top-left offset=300,204 size=200,100";
+    HudFit const fit = fitHudLines(input, w, h);
+    EXPECT_EQ(fit.lines[1], input[1]);
+    EXPECT_EQ(fit.lines[3], input[3]);
+    EXPECT_EQ(std::count(fit.warnings.begin(), fit.warnings.end(),
+                         std::string("speed_r: no room at 1280x400")),
+              1);
+    HudRect const bar_l = rectOfName(input, "speed_l", w, h);
+    HudRect const bar_r = rectOfName(input, "speed_r", w, h);
+    EXPECT_FLOAT_EQ(rectOfName(fit.lines, "chat", w, h).x, bar_l.x + bar_l.w + k_fit_gap_px);
+    HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+    EXPECT_FLOAT_EQ(log.y + log.h, bar_r.y - k_fit_gap_px);
+}
+
+TEST(FitHudLinesEventLogTest, IsIdempotentForEveryCaseAtEachSize) {
+    std::vector<std::array<std::string, 64>> inputs{
+        withLog(logLine("top-right", -8, 8, 300, 100)),
+        withLog(logLine("top", -200, 8, 300, 600)),
+        withLog(logLine("bottom-right", -8, 300, 300, 100)),
+        withLog(logLine("top-right", -400, 8, 200, 100)),
+    };
+    std::array<std::string, 64> with_score = withLog(logLine("top-right", -8, 8, 600, 100));
+    with_score[3] = "type=score name=score anchor=top offset=0,8 size=440,56";
+    inputs.push_back(with_score);
+    for (std::array<std::string, 64> const& input : inputs) {
+        for (auto const& [w, h] : k_fit_sizes) {
+            HudFit const once = fitHudLines(input, w, h);
+            EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << input[2] << " " << w;
+        }
+    }
+}
+
+// -- shipped file relations (configs/default.hud.cfg) ------------------------------------------
+
+constexpr float k_border_px = 8.0f;  // the shipped layout's distance to the screen border
+
+TEST(ShippedHudFileTest, IsTheFitsFixedPointAt1280x720WithoutWarnings) {
+    std::array<std::string, 64> const input = fileHudLines();
+    HudFit const fit = fitHudLines(input, 1280.0f, 720.0f);
+    EXPECT_EQ(fit.lines, input);
+    EXPECT_TRUE(fit.warnings.empty());
+}
+
+TEST(ShippedHudFileTest, FittedOrNotHasNoOverlapWithASixRowBackdropAt16x9Sizes) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
+        expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
+    }
+}
+
+bool onLeft(HudAnchor a) {
+    return a == HudAnchor::k_top_left || a == HudAnchor::k_left || a == HudAnchor::k_bottom_left;
+}
+bool onRight(HudAnchor a) {
+    return a == HudAnchor::k_top_right || a == HudAnchor::k_right || a == HudAnchor::k_bottom_right;
+}
+bool onTop(HudAnchor a) {
+    return a == HudAnchor::k_top_left || a == HudAnchor::k_top || a == HudAnchor::k_top_right;
+}
+bool onBottom(HudAnchor a) {
+    return a == HudAnchor::k_bottom_left || a == HudAnchor::k_bottom ||
+           a == HudAnchor::k_bottom_right;
+}
+
+TEST(ShippedHudFileTest, EverySizedElementKeepsTheBorderDistanceFittedOrNot) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
+            for (HudElement const& e : parseHudLayout(lines).elements) {
+                if (!e.enabled || !isSized(e.type)) continue;
+                HudRect const r = resolveHudRect(e, w, h, 0, 0);
+                EXPECT_GE(r.x, k_border_px) << e.name << " at " << w << "x" << h;
+                EXPECT_GE(r.y, k_border_px) << e.name << " at " << w << "x" << h;
+                EXPECT_LE(r.x + r.w, w - k_border_px) << e.name << " at " << w << "x" << h;
+                EXPECT_LE(r.y + r.h, h - k_border_px) << e.name << " at " << w << "x" << h;
+            }
+        }
+    }
+}
+
+TEST(ShippedHudFileTest, BorderElementsTouchTheBorderLineOnTheirAnchoredSides) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
+            for (std::string_view const name : {"minimap", "status_box", "weapons_box", "speed_l",
+                                                "speed_r", "compass", "score", "eventlog"}) {
+                std::optional<std::size_t> const i = indexOfName(lines, name);
+                ASSERT_TRUE(i.has_value()) << name;
+                HudElement const e = parseOk(lines[*i]);
+                HudRect const r = resolveHudRect(e, w, h, 0, 0);
+                if (onLeft(e.anchor)) EXPECT_FLOAT_EQ(r.x, k_border_px) << name << " " << w;
+                if (onRight(e.anchor))
+                    EXPECT_FLOAT_EQ(r.x + r.w, w - k_border_px) << name << " " << w;
+                if (onTop(e.anchor)) EXPECT_FLOAT_EQ(r.y, k_border_px) << name << " " << w;
+                if (onBottom(e.anchor))
+                    EXPECT_FLOAT_EQ(r.y + r.h, h - k_border_px) << name << " " << w;
+            }
+        }
+    }
+}
+
+TEST(ShippedHudFileTest, FittedEventLogFillsTheTopRightCornerAboveSpeedRAndBesideTheScore) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : k_fit_sizes) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+        HudRect const bar = rectOfName(fit.lines, "speed_r", w, h);
+        HudRect const score = rectOfName(fit.lines, "score", w, h);
+        EXPECT_FLOAT_EQ(log.y + log.h, bar.y - k_fit_gap_px) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.x + log.w, w - k_border_px) << w << "x" << h;
+        EXPECT_FLOAT_EQ(log.y, k_border_px) << w << "x" << h;
+        EXPECT_GE(log.x, score.x + score.w + k_fit_gap_px - 0.01f) << w << "x" << h;
+    }
+}
+
+TEST(ShippedHudFileTest, StatusAndWeaponsBoxesAreEquallyWide) {
+    std::array<std::string, 64> const input = fileHudLines();
+    EXPECT_FLOAT_EQ(rectOfName(input, "status_box", 1280, 720).w,
+                    rectOfName(input, "weapons_box", 1280, 720).w);
+}
+
+// -- weaponsBackdropRect -----------------------------------------------------------------------
+
+float backdropHeight(std::size_t rows) {
+    return static_cast<float>(rows) * k_hud_row_pitch_px + 2.0f * k_hud_row_backdrop_margin_px;
+}
+
+// Rows a full loadout of `t` draws: its weapon positions plus melee plus arm.
+std::size_t suitRows(suit::SuitType t) {
+    return static_cast<std::size_t>(suit::weaponPositionCount(t)) + 2;
+}
+
+void expectBackdrop(HudRect const& in, std::size_t rows) {
+    HudRect const out = weaponsBackdropRect(in, rows);
+    EXPECT_FLOAT_EQ(out.x, in.x) << rows;
+    EXPECT_FLOAT_EQ(out.w, in.w) << rows;
+    EXPECT_FLOAT_EQ(out.y + out.h, in.y + in.h) << rows;
+    EXPECT_FLOAT_EQ(out.h, backdropHeight(rows)) << rows;
+}
+
+TEST(WeaponsBackdropRectTest, EveryRowCountSetsTheHeightAndKeepsBottomXAndWidth) {
+    HudRect const in{1056.0f, 536.0f, 216.0f, 176.0f};
+    for (std::size_t rows = 1; rows <= k_hud_weapons_max_rows; ++rows) expectBackdrop(in, rows);
+}
+
+TEST(WeaponsBackdropRectTest, EachSuitsFullLoadoutRowCount) {
+    HudRect const in{1056.0f, 536.0f, 216.0f, 176.0f};
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ASSERT_LE(suitRows(t), k_hud_weapons_max_rows);
+        expectBackdrop(in, suitRows(t));
+    }
+}
+
+TEST(WeaponsBackdropRectTest, ShrinksATallerRectGrowsAShorterOneKeepsAnExactOne) {
+    std::size_t const rows = suitRows(suit::SuitType::k_medium);
+    float const need = backdropHeight(rows);
+    for (float const h : {need + 40.0f, need - 40.0f, need}) {
+        HudRect const in{20.0f, 300.0f, 216.0f, h};
+        expectBackdrop(in, rows);
+    }
+    HudRect const exact{20.0f, 300.0f, 216.0f, need};
+    HudRect const out = weaponsBackdropRect(exact, rows);
+    EXPECT_FLOAT_EQ(out.y, exact.y);
+}
+
+TEST(WeaponsBackdropRectTest, ZeroRowsIsZeroHeightAtTheBottomEdge) {
+    HudRect const in{20.0f, 300.0f, 216.0f, 176.0f};
+    HudRect const out = weaponsBackdropRect(in, 0);
+    EXPECT_FLOAT_EQ(out.x, in.x);
+    EXPECT_FLOAT_EQ(out.y, in.y + in.h);
+    EXPECT_FLOAT_EQ(out.w, in.w);
+    EXPECT_FLOAT_EQ(out.h, 0.0f);
 }
 
 // -- spectator defaults ------------------------------------------------------------------------
