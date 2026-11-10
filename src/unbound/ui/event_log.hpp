@@ -170,6 +170,7 @@ namespace detail {
 ///   subject_team == viewer_team (numbered), else neutral. The four flag kinds: detail::flagTone
 ///   (a drop reads exactly like a return: good for the flag's own team, bad for a numbered viewer
 ///   on another team). Joins, leaves and team joins: neutral.
+/// \todo ISSUE 26-11-11-01 Decide: a teammate killing the viewer reads green in the event log
 [[nodiscard]] inline std::optional<EventLogLine> eventLogLineFor(MatchEventData const& event,
                                                                  std::uint64_t viewer_agent,
                                                                  std::uint8_t viewer_team,
