@@ -3485,3 +3485,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# agentOutsideView against sphereOutside and the camera's own planes.
+cc_test(
+    name = "agent_cull_test",
+    srcs = ["agent_cull_test.cc"],
+    deps = [
+        ":agent_cull",
+        ":camera3d",
+        ":view_cull",
+        "//unbound/common:units",
+        "//unbound/modelling:speed_lance",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
