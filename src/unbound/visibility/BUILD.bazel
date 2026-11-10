@@ -9,8 +9,8 @@ cc_library(
     hdrs = ["knowledge.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:deployable",
@@ -30,7 +30,7 @@ cc_test(
     deps = [
         ":knowledge",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -62,7 +62,7 @@ cc_test(
     deps = [
         ":knowledge",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/state:agent",
