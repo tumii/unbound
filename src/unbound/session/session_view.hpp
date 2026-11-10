@@ -125,6 +125,9 @@ class SessionViewBuilder {
     void setMatchSummary(MatchSummary summary, std::int64_t received_at_ns);
     /// \brief Sets both summary fields to null.
     void clearMatchSummaries();
+    /// \brief Sets `SessionView::poll` to {`state`, `received_at_ns`}; every later publish
+    ///   carries it until set again (`setPoll({}, now)` empties it).
+    void setPoll(PollState const& state, std::int64_t received_at_ns);
     /// \brief As `resetRounds`, but `SessionView::round_epoch` becomes max(its value, `epoch`) + 1
     ///   in one step, so it is strictly greater than both (returning to live
     ///   must publish an epoch above the one the spooled view published).

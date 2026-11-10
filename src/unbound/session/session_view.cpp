@@ -173,6 +173,10 @@ void SessionViewBuilder::clearMatchSummaries() {
     m_view.map_summary.reset();
 }
 
+void SessionViewBuilder::setPoll(PollState const& state, std::int64_t received_at_ns) {
+    m_view.poll = PollView{state, received_at_ns};
+}
+
 void SessionViewBuilder::resetRoundsAbove(std::uint64_t epoch) {
     m_round_ledger.reset();
     m_view.round_epoch = std::max(m_view.round_epoch, epoch) + 1;
