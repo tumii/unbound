@@ -44,10 +44,17 @@
 // pipeline (m_pipeline_ceiling), biased away from the camera by the same
 // magnitude as the ground layers are biased towards it, with its upper side
 // culled. A ceiling is the underside of a slab, so its upper side lies inside
-// that slab and is never a visible surface; the cull keeps it from showing
-// through from above. Where it shares an edge with ground whose surface faces
-// the camera, a bias towards the camera would lift it in front of that ground
-// beside the edge, so the ceiling loses every depth tie instead.
+// that slab and is never a visible surface, so it is culled. Where it shares
+// an edge with ground whose surface faces the camera, a bias towards the camera
+// would lift it in front of that ground beside the edge, so the ceiling loses
+// every depth tie instead.
+//
+// Region walls: the one region-wall chunk draws through a fourth pipeline
+// (m_pipeline_walls), unbiased like layer 0, with the back side culled. A
+// wall's or cap's back side (the side its stored normal points away from)
+// lies in rock and is never a visible surface; drawn, it would sit a hair
+// behind a ceiling that ends at the wall and take pixels beside the shared
+// edge from that ceiling, which is biased away from the camera.
 
 namespace unbound::render3d {
 
@@ -142,12 +149,12 @@ class TerrainRenderer {
     /// \detail `mvp` is 16 floats, column-major (projection * view, as laid out by camera3d.hpp --
     ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the camera world position in
     ///   millimetres, used for distance fog. Pushes the vertex + fragment uniforms on `cmd`, binds
-    ///   the buffers, and issues one indexed draw per chunk through three pipelines: layer 0 and
-    ///   region walls unbiased; ceiling layers biased away from the camera with the upper side
-    ///   culled; the other layers above 0 biased towards the camera, drawn after the ceilings.
-    ///   `overview` selects the shadeless grayscale-by-height, fog-free look for the map-select
-    ///   camera. `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the
-    ///   shader's `RubberParams`).
+    ///   the buffers, and issues one indexed draw per chunk through four pipelines: layer 0
+    ///   unbiased; region walls and caps unbiased with their back side (rock) culled; ceiling
+    ///   layers biased away from the camera with the upper side culled; the other layers above 0
+    ///   biased towards the camera. `overview` selects the shadeless grayscale-by-height, fog-free
+    ///   look for the map-select camera. `rubber` is pushed as fragment uniform slot 1 for every
+    ///   draw this frame (the shader's `RubberParams`).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
@@ -156,10 +163,11 @@ class TerrainRenderer {
    private:
     // A contiguous index range within the shared buffers, drawn with a base
     // vertex offset (chunk indices are chunk-local; see terrain_mesh.hpp).
-    // `biased` and `ceiling` select which of the three pipelines draws it
-    // (see header comment) -- set once at construction from the source
-    // TerrainChunk's layer via needsDepthBiasPipeline and cullsUpperSide;
-    // region-wall geometry has both false.
+    // `biased`, `ceiling` and `wall` select which of the four pipelines
+    // draws it (see header comment) -- `biased` and `ceiling` set once at
+    // construction from the source TerrainChunk's layer via
+    // needsDepthBiasPipeline and cullsUpperSide; region-wall geometry has
+    // `biased` and `ceiling` false and `wall` true.
     // `layer` indexes GameMap::layers (region-wall geometry uses layer 0) --
     // render() pushes new fragment uniforms whenever it changes between
     // consecutive draws of the same pass.
@@ -169,11 +177,13 @@ class TerrainRenderer {
         std::int32_t vertex_offset = 0;
         bool biased = false;
         bool ceiling = false;
+        bool wall = false;
         std::size_t layer = 0;
     };
 
     SDL_GPUDevice* m_device = nullptr;
-    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;         // layer 0 + region walls
+    SDL_GPUGraphicsPipeline* m_pipeline = nullptr;         // layer 0
+    SDL_GPUGraphicsPipeline* m_pipeline_walls = nullptr;   // region walls: back side culled
     SDL_GPUGraphicsPipeline* m_pipeline_biased = nullptr;  // even layer > 0 terrain
     SDL_GPUGraphicsPipeline* m_pipeline_ceiling =
         nullptr;  // odd-layer terrain: biased away from the camera, upper side culled
