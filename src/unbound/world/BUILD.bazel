@@ -737,6 +737,8 @@ cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
     data = [
+        "//maps:testbed_fpsmap",
+        "//maps:tutorial_fpsmap",
         "testdata/converted_t2_manifest.json",
         "testdata/editor_saved_manifest.json",
     ],
