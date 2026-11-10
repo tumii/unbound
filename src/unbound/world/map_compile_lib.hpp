@@ -509,17 +509,32 @@ inline constexpr double k_carve_sky_margin_mm = 1000.0;
 /// followed by its own mirror copies when the structure's `mirror` is true (the same copies, in
 /// the same order, as an authored region gets). The region is k_void, k_z_span, base_layer 0,
 /// unstyled, with
-/// - footprint: box or wedge: the k_polygon of the four corners (+hx, +hy), (-hx, +hy), (-hx,
-///   -hy), (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world = centre +
-///   (lx cos yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm - carve_inset_mm, hy =
-///   half_y_mm - carve_inset_mm (a tapered or cut box: its uncut bottom rectangle); frustum: the
-///   k_circle of radius radius_mm - carve_inset_mm about the centre; sphere: likewise with its
-///   radius; frustum and sphere ignore yaw;
+/// - footprint: plain box or wedge: the k_polygon of the four corners (+hx, +hy), (-hx, +hy),
+///   (-hx, -hy), (+hx, -hy) of the yaw-local frame rotated by yaw about the centre (world =
+///   centre + (lx cos yaw - ly sin yaw, lx sin yaw + ly cos yaw)), hx = half_x_mm -
+///   carve_inset_mm, hy = half_y_mm - carve_inset_mm (a cut box: its host's rectangle).
+///   Frustum, tapered box (boxIsTapered) and sphere: the footprint lies inside the structure's
+///   horizontal cross-section at every terrain height under it. Let [lo, hi] be the lowest and
+///   highest finite sample height (MapLayer::heights_m times 1000, every layer) over the samples
+///   of every grid cell that the axis-aligned bounding rectangle of the bottom outline touches
+///   (sample x = -width_m * 500 + ix * cell_size_m * 1000, likewise y; the index range is the
+///   floor of the rectangle's low edge to the ceiling of its high edge, clamped to the grid), the
+///   bottom outline being a box's yaw-rotated bottom rectangle, a frustum's bottom circle and a
+///   sphere's circle of radius radius_mm; lo and hi are then clamped to the structure's own z
+///   range (a sphere's centre z -+ radius_mm). Frustum: the k_circle about the centre of radius
+///   min(r(lo), r(hi)) - carve_inset_mm, r the radius interpolated linearly from radius_mm at the
+///   bottom to top_radius_mm at the top. Sphere: likewise with r(z) = sqrt(radius_mm^2 - (z -
+///   centre z)^2). Tapered box: the yaw-rotated k_polygon, corners in the same order, with
+///   local sides at x = +(half_x_mm - n(top_inset_pos_x_mm) - carve_inset_mm), x = -(half_x_mm -
+///   n(top_inset_neg_x_mm) - carve_inset_mm), likewise y, where n(inset) = max(t(lo) * inset,
+///   t(hi) * inset) and t(z) = (z - bottom z) / (2 half_z_mm). Frustum and sphere ignore
+///   yaw;
 /// - z_min_mm: the structure's lowest z (centre z - half_z_mm, a sphere's centre z - radius_mm,
 ///   after ground_relative) + carve_bottom_mm;
 /// - z_max_mm: the highest finite height of any layer sample of the map (MapLayer::heights_m
 ///   times 1000), + k_carve_sky_margin_mm.
-/// A reduced half extent or radius <= 0 fails `structure.carve_inset_mm leaves no footprint`;
+/// A reduced radius <= 0, or a polygon whose width along a local axis is <= 0, fails
+/// `structure.carve_inset_mm leaves no footprint`;
 /// z_min_mm >= z_max_mm fails `bake: structure <i> carves nothing: its carve bottom lies above
 /// the terrain` (<i> the authored index); a carving arc or bend fails `structure.carve_terrain:
 /// not supported for an arc or bend`. Carve regions pass the same validation as authored ones
