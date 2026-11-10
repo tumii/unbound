@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -28,8 +29,6 @@ namespace {
     return r;
 }
 
-constexpr double k_layer0_normal_tol_mm = 1.0;
-
 // A fill vertex at the surface a spawn at (x, y) stands on, lifted by lift_mm;
 // layer 0's normal where that surface is layer 0, straight up elsewhere.
 [[nodiscard]] TerrainVertex surfaceVertex(GameMap const& map, double x_mm, double y_mm,
@@ -40,7 +39,7 @@ constexpr double k_layer0_normal_tol_mm = 1.0;
     TerrainVertex v;
     v.position = {static_cast<float>(x_mm), static_cast<float>(y_mm),
                   static_cast<float>(surface_mm + lift_mm)};
-    if (std::abs(surface_mm - toMillimetersF64(g.height_mm)) <= k_layer0_normal_tol_mm) {
+    if (std::abs(surface_mm - toMillimetersF64(g.height_mm)) <= k_buried_tolerance_mm) {
         v.normal = {static_cast<float>(g.normal_x), static_cast<float>(g.normal_y),
                     static_cast<float>(g.normal_z)};
     } else {

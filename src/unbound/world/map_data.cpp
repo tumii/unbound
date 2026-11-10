@@ -887,11 +887,10 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
         }
     }
     double ground_mm = sampleGround(map, x_mm, y_mm).height_mm.numerical_value_in(mm);
-    constexpr double k_buried_tol_mm = 1.0;
     for (SolidInterval const& run : solidIntervals(map, x_mm, y_mm)) {
         if (!run.upper.has_value()) continue;
         double const top_mm = run.upper->height_mm.numerical_value_in(mm);
-        bool const below_top = ground_mm < top_mm - k_buried_tol_mm;
+        bool const below_top = ground_mm < top_mm - k_buried_tolerance_mm;
         bool const above_bottom =
             !run.lower.has_value() || run.lower->height_mm.numerical_value_in(mm) <= ground_mm;
         if (below_top && above_bottom) {
