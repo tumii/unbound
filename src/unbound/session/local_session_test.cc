@@ -81,7 +81,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              tutorial::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -127,7 +127,7 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, tutorial::TutorialChannels{}, &time_scale_buffer,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         // Deadline polling (5 s cap) instead of fixed waits, so a loaded machine cannot flake it.
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         auto const tick_now = [&] { return toNanos(session_view_buffer.read().world_tick); };
@@ -211,7 +211,7 @@ TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) 
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, tutorial::TutorialChannels{}, &time_scale_buffer,
-                             /*spawn_release_buffer=*/nullptr, &session_profile, nullptr);
+                             /*spawn_release_buffer=*/nullptr, &session_profile, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         time_scale_buffer.publish(app::TimeScale{100, true});
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -267,7 +267,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              tutorial::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
@@ -312,7 +312,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              tutorial::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -368,7 +368,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
                              spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              tutorial::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -437,7 +437,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
                              spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
                              tutorial::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
