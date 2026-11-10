@@ -30,6 +30,7 @@
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/buckler_flash.hpp"
 #include "src/unbound/render/course_prop.hpp"
+#include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -41,6 +42,7 @@
 #include "src/unbound/render/thruster_root.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
+#include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -1941,31 +1943,26 @@ void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow) {
     if (path.size() < 2) return;
-    for (std::size_t j = 0; j < path.size(); ++j) {
-        entity_renderer.addSphere(toRenderVec3(path[j].center_mm), path[j].radius_mm, body_color);
-        if (j + 1 == path.size()) break;
-        if (unbound::magnitude(path[j + 1].center_mm - path[j].center_mm) <= 1e-6) continue;
-        entity_renderer.addOrientedFrustumSide(
-            toRenderVec3(path[j].center_mm), toRenderVec3(path[j + 1].center_mm), path[j].radius_mm,
-            path[j + 1].radius_mm, body_color);
+    unbound::render3d::DetailLevel const level =
+        unbound::render3d::tubeDetailLevel(entity_renderer.projectedSizePx(
+            toRenderVec3(path[path.size() / 2].center_mm), path.front().radius_mm));
+    std::vector<TubeSample> const thinned =
+        thinnedTubePath(path, unbound::render3d::tubeDetailStride(level));
+    std::vector<unbound::render3d::TubeRing> rings;
+    rings.reserve(thinned.size());
+    for (TubeSample const& sample : thinned) {
+        rings.push_back({toRenderVec3(sample.center_mm),
+                         toRenderDir(sample.across) * sample.radius_mm,
+                         toRenderDir(sample.normal) * sample.radius_mm});
     }
-    auto const stripe_radius_mm = [](TubeSample const& sample) {
-        return std::numbers::pi * sample.radius_mm / k_striped_tube_stripe_divisor;
-    };
-    for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
-        double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
-                             static_cast<double>(k_tube_stripe_count);
-        for (std::size_t j = 0; j + 1 < path.size(); ++j) {
-            unbound::Vec3<double> const start = tubeMitredPoint(path, j, angle, path[j].radius_mm);
-            unbound::Vec3<double> const delta =
-                tubeMitredPoint(path, j + 1, angle, path[j + 1].radius_mm) - start;
-            double const length = unbound::magnitude(delta);
-            if (length <= 1e-6) continue;
-            entity_renderer.addOrientedStripe(
-                toRenderVec3(start + delta * 0.5), toRenderDir(delta * (1.0 / length)),
-                stripe_radius_mm(path[j]), length * 0.5, stripe_color, stripe_glow);
-        }
-    }
+    bool const striped = level != unbound::render3d::DetailLevel::k_far;
+    entity_renderer.addSkinnedTube(
+        rings, {body_color, body_color, body_color, striped ? stripe_color : body_color},
+        striped ? stripe_glow : 0.0f);
+    entity_renderer.addSphere(toRenderVec3(thinned.front().center_mm), thinned.front().radius_mm,
+                              body_color);
+    entity_renderer.addSphere(toRenderVec3(thinned.back().center_mm), thinned.back().radius_mm,
+                              body_color);
 }
 
 ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,

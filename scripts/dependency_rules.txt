@@ -203,6 +203,8 @@ render:entity_effects -> render:api
 render:entity_effects -> kinematics
 render:entity_effects -> state
 render:entity_effects -> render:camera3d
+# addStripedTube picks a tube's detail level by its size on screen.
+render:entity_effects -> render:detail_level
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 # glowForAlpha and the level constants at the thruster and ski dish draws.
@@ -211,6 +213,8 @@ render:entity_effects -> render:glow_tuning
 render:entity_effects -> render:melee_trail
 render:entity_effects -> render:suit_model
 render:entity_effects -> render:suit_render
+# addStripedTube turns its path into the tube skin's rings.
+render:entity_effects -> render:tube_skin
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
