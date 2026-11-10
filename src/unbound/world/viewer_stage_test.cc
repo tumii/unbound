@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
