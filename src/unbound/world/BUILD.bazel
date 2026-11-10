@@ -790,6 +790,21 @@ cc_library(
     deps = [":world"],
 )
 
+# End-to-end smoke for a bounded pair's render: manifest -> bakeMap -> buildTerrainChunks and
+# buildRegionWallMesh. Lives here for :map_compile_lib's visibility, like structure_style_smoke_test.
+cc_test(
+    name = "layer_pair_render_smoke_test",
+    srcs = ["layer_pair_render_smoke_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+        "//src/unbound/render:region_wall_mesh",
+        "//src/unbound/render:terrain_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "layer_pair_test",
     srcs = ["layer_pair_test.cc"],
