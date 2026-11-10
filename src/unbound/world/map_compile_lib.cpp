@@ -1274,13 +1274,22 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
 
 namespace {
 
+// A structure whose placement has carve_terrain, resolved (style, ground_relative z) but
+// neither cut nor mirrored, with its authored index.
+struct CarveHost {
+    std::size_t index = 0;
+    StructurePrimitive host;
+};
+
 // Resolve ground_relative z against the top surface (topSurfaceHeight of the mirror-expanded
 // layers and authored regions) at the host's centre,
 // split a cut box into its pieces (expandBoxCuts, named by the authored index), then emit each
 // piece followed by its reflected copies across the active seams.
-// ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
+// A carving structure's resolved host (before cuts and mirror copies) is appended to
+// *carve_hosts with its authored index.
 std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec const& spec,
-                                                MirrorAxes const& axes, std::ostream& warnings) {
+                                                MirrorAxes const& axes, std::ostream& warnings,
+                                                std::vector<CarveHost>* carve_hosts) {
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<StructurePrimitive> out;
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
@@ -1297,6 +1306,7 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
         }
+        if (placement.carve_terrain) carve_hosts->push_back({i, s});
         std::vector<StructurePrimitive> pieces = s.kind == StructureKind::k_box
                                                      ? expandBoxCuts(s, placement.cuts, i)
                                                      : std::vector<StructurePrimitive>{s};
@@ -1420,6 +1430,82 @@ std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axe
         if (axes.x && axes.y) out.push_back(reflectRegionY(rx, points));
     }
     return out;
+}
+
+// The highest finite height sample of any layer of `map` (heights_m times 1000), in mm; lowest()
+// for a map without one.
+double highestLayerSampleMm(GameMap const& map) {
+    double top = std::numeric_limits<double>::lowest();
+    for (MapLayer const& layer : map.layers) {
+        for (float const h_m : layer.heights_m) {
+            if (std::isfinite(h_m)) top = std::max(top, static_cast<double>(h_m) * 1000.0);
+        }
+    }
+    return top;
+}
+
+// Appends one void z-span region per carve host (the footprint and span bakeMap documents),
+// each followed by its mirror copies as placeRegions emits them for an authored region.
+void appendCarveRegions(GameMap* map, ManifestSpec const& spec, MirrorAxes const& axes,
+                        std::vector<CarveHost> const& carve_hosts) {
+    double const z_max_mm = highestLayerSampleMm(*map) + k_carve_sky_margin_mm;
+    for (CarveHost const& c : carve_hosts) {
+        StructurePrimitive const& s = c.host;
+        StructurePlacement const& placement = spec.placements[c.index];
+        double const inset = placement.carve_inset_mm;
+        Region r;
+        r.sign = RegionSign::k_void;
+        r.extent = RegionExtent::k_z_span;
+        r.base_layer = 0;
+        double lowest_mm = s.center_z_mm - s.half_z_mm;
+        switch (s.kind) {
+            case StructureKind::k_box:
+            case StructureKind::k_wedge: {
+                double const hx = s.half_x_mm - inset;
+                double const hy = s.half_y_mm - inset;
+                if (!(hx > 0.0 && hy > 0.0)) fail("structure.carve_inset_mm leaves no footprint");
+                double const cos_yaw = std::cos(s.yaw_rad);
+                double const sin_yaw = std::sin(s.yaw_rad);
+                r.shape = RegionShape::k_polygon;
+                r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+                r.point_count = 4;
+                std::array<std::array<double, 2>, 4> const corners = {
+                    {{hx, hy}, {-hx, hy}, {-hx, -hy}, {hx, -hy}}};
+                for (std::array<double, 2> const& p : corners) {
+                    map->region_points.push_back({s.center_x_mm + p[0] * cos_yaw - p[1] * sin_yaw,
+                                                  s.center_y_mm + p[0] * sin_yaw + p[1] * cos_yaw});
+                }
+                break;
+            }
+            case StructureKind::k_frustum:
+            case StructureKind::k_sphere:
+                r.shape = RegionShape::k_circle;
+                r.center_x_mm = s.center_x_mm;
+                r.center_y_mm = s.center_y_mm;
+                r.radius_mm = s.radius_mm - inset;
+                if (!(r.radius_mm > 0.0)) fail("structure.carve_inset_mm leaves no footprint");
+                if (s.kind == StructureKind::k_sphere) lowest_mm = s.center_z_mm - s.radius_mm;
+                break;
+            case StructureKind::k_arc:
+            case StructureKind::k_bend:
+                fail("structure.carve_terrain: not supported for an arc or bend");
+        }
+        r.z_min_mm = lowest_mm + placement.carve_bottom_mm;
+        r.z_max_mm = z_max_mm;
+        if (r.z_min_mm >= r.z_max_mm) {
+            fail("bake: structure " + std::to_string(c.index) +
+                 " carves nothing: its carve bottom lies above the terrain");
+        }
+        map->regions.push_back(r);
+        if (!placement.mirror) continue;
+        Region rx = r;
+        if (axes.x) {
+            rx = reflectRegionX(r, &map->region_points);
+            map->regions.push_back(rx);
+        }
+        if (axes.y) map->regions.push_back(reflectRegionY(r, &map->region_points));
+        if (axes.x && axes.y) map->regions.push_back(reflectRegionY(rx, &map->region_points));
+    }
 }
 
 // Spawn zones follow the region convention across a mirror seam, with the
@@ -2847,8 +2933,14 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         }
     }
     buildRegionIndex(&map);
-    map.structures = placeStructures(map, spec, axes, warnings);
+    std::vector<CarveHost> carve_hosts;
+    map.structures = placeStructures(map, spec, axes, warnings, &carve_hosts);
     markJoinedPipeEnds(&map.structures);
+    if (!carve_hosts.empty()) {
+        appendCarveRegions(&map, spec, axes, carve_hosts);
+        validateRegions(map, warnings);
+        buildRegionIndex(&map);
+    }
     validateLayerOrder(map);
     rebakeNormalsAroundBoundedPairs(&map, all_heights_mm, cell_mm);
     map.zones = spec.zones;
