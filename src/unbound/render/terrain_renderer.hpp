@@ -33,23 +33,27 @@
 // closes it), opening a crack at every wall/cap junction to fix a seam
 // nobody would be looking at when it happened. Instead, every chunk built
 // from a layer above 0 draws through a depth-biased graphics pipeline
-// (m_pipeline_biased, or m_pipeline_ceiling for a ceiling layer) with
+// (m_pipeline_biased for a ground layer, biased towards the camera;
+// m_pipeline_ceiling for a ceiling layer, biased away from it) with
 // SDL_GPURasterizerState::enable_depth_bias set; its geometry is bit-identical to the unbiased
 // pipeline's, only the rasterized depth value differs, so walls/caps/collision/picking/spawn all
 // keep reading the one true, unmoved surface -- only the depth buffer's tie-
 // break changes.
 //
-// Ceiling cull: a ceiling layer (odd index) draws through a third pipeline
-// (m_pipeline_ceiling), the biased one with its upper side culled. A
-// ceiling is the underside of a slab, so its upper side lies inside that
-// slab and is never a visible surface; where it meets the ground layer
-// above it exactly, the two tie in depth, and without the cull the
-// ceiling, drawn first, would show through from above.
+// Ceiling cull and bias: a ceiling layer (odd index) draws through a third
+// pipeline (m_pipeline_ceiling), biased away from the camera by the same
+// magnitude as the ground layers are biased towards it, with its upper side
+// culled. A ceiling is the underside of a slab, so its upper side lies inside
+// that slab and is never a visible surface; the cull keeps it from showing
+// through from above. Where it shares an edge with ground whose surface faces
+// the camera, a bias towards the camera would lift it in front of that ground
+// beside the edge, so the ceiling loses every depth tie instead.
 
 namespace unbound::render3d {
 
 /// \brief Rasterizer depth-bias constant factor (`SDL_GPURasterizerState::
-///   depth_bias_constant_factor`) for every chunk built from a layer above 0.
+///   depth_bias_constant_factor`) of a ground layer above 0, and the magnitude of a ceiling
+///   layer's.
 /// \detail Negative: camera3d.hpp's depth convention is near -> 0, far -> 1 with a LESS compare
 ///   (see the pipeline's compare_op in terrain_renderer.cpp), so a SMALLER depth value is nearer
 ///   and wins a tied compare -- pulling the biased layer's rasterized depth down is what makes it
@@ -63,7 +67,7 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 
 /// \brief True for every layer above 0 (layer 0 is the map's own floor -- nothing sits below it to
 ///   tie with, so it never needs the biased pipeline).
-/// \detail Pure predicate for which chunks draw through a depth-biased pipeline
+/// \detail Pure predicate for which chunks draw through a pipeline with a depth bias
 ///   (`m_pipeline_biased`, or `m_pipeline_ceiling` for a ceiling layer); gtest-able without a
 ///   GPU device -- see terrain_renderer_test.cc.
 [[nodiscard]] constexpr bool needsDepthBiasPipeline(std::size_t layer) { return layer > 0; }
@@ -77,6 +81,23 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 ///   from above. Pure predicate for which chunks draw through the ceiling pipeline; gtest-able
 ///   without a GPU device.
 [[nodiscard]] constexpr bool cullsUpperSide(std::size_t layer) { return layer % 2 == 1; }
+
+/// \brief The depth-bias constant factor the terrain chunks of `layer` are drawn with.
+/// \detail Three classes:
+///   - layer 0: exactly 0 (drawn unbiased, like region walls);
+///   - an even layer above 0 (ground): `k_layer_depth_bias_constant_factor`, negative, so it wins
+///     a depth tie against layer 0 and region walls;
+///   - an odd layer (a ceiling, `cullsUpperSide`): `-k_layer_depth_bias_constant_factor`,
+///     positive, so it loses a depth tie against every other terrain surface. A ceiling is the
+///     underside of a slab: where it shares an edge with ground that faces the camera, the ground
+///     is the surface to show.
+///   The result is non-zero exactly when `needsDepthBiasPipeline(layer)`. Pure; gtest-able
+///   without a GPU device. Every `std::size_t` is valid input.
+[[nodiscard]] constexpr float layerDepthBiasConstantFactor(std::size_t layer) {
+    if (layer == 0) return 0.0f;
+    return cullsUpperSide(layer) ? -k_layer_depth_bias_constant_factor
+                                 : k_layer_depth_bias_constant_factor;
+}
 
 /// \brief The terrain fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz
 ///   plus the overview flag in w, height range min/max in xy, then the layer's fill, grid and
@@ -124,10 +145,11 @@ class TerrainRenderer {
     ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the camera world position in
     ///   millimetres, used for distance fog. Pushes the vertex + fragment uniforms on `cmd`, binds
     ///   the buffers, and issues one indexed draw per chunk through three pipelines: layer 0 and
-    ///   region walls unbiased; ceiling layers biased with the upper side culled; the other layers
-    ///   above 0 biased, drawn after the ceilings. `overview` selects the
-    ///   shadeless grayscale-by-height, fog-free look for the map-select camera. `rubber` is pushed
-    ///   as fragment uniform slot 1 for every draw this frame (the shader's `RubberParams`).
+    ///   region walls unbiased; ceiling layers biased away from the camera with the upper side
+    ///   culled; the other layers above 0 biased towards the camera, drawn after the ceilings.
+    ///   `overview` selects the shadeless grayscale-by-height, fog-free look for the map-select
+    ///   camera. `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the
+    ///   shader's `RubberParams`).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
@@ -156,7 +178,7 @@ class TerrainRenderer {
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;         // layer 0 + region walls
     SDL_GPUGraphicsPipeline* m_pipeline_biased = nullptr;  // even layer > 0 terrain
     SDL_GPUGraphicsPipeline* m_pipeline_ceiling =
-        nullptr;  // odd-layer terrain: biased, upper side culled
+        nullptr;  // odd-layer terrain: biased away from the camera, upper side culled
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ChunkDraw> m_chunks;
