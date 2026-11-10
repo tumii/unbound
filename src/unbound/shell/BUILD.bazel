@@ -155,6 +155,7 @@ cc_test(
     srcs = ["requests_test.cc"],
     deps = [
         ":requests",
+        "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::shell {
@@ -135,6 +136,29 @@ TEST(IssueTest, VoiceStampsAdvancesAndTheLatestOfAFrameWins) {
     EXPECT_FALSE(out.chat.has_value());
     EXPECT_FALSE(out.respawn.has_value());
     EXPECT_EQ(ids.next_chat, RequestState{}.next_chat);
+}
+
+TEST(IssueTest, PollStampsAdvancesKeepsTheActionAndTouchesNoOtherSlot) {
+    RequestState ids;
+    ShellRequests first;
+    issue(ids, first, PollActionRequest{.request_id = 42, .action = PollAction::k_toggle_ready});
+    ASSERT_TRUE(first.poll.has_value());
+    EXPECT_EQ(first.poll->request_id, 1U);
+    EXPECT_EQ(first.poll->action, PollAction::k_toggle_ready);
+
+    ShellRequests second;
+    issue(ids, second, PollActionRequest{.action = PollAction::k_vote_no});
+    ASSERT_TRUE(second.poll.has_value());
+    EXPECT_EQ(second.poll->request_id, 2U);
+    EXPECT_EQ(second.poll->action, PollAction::k_vote_no);
+
+    EXPECT_FALSE(second.chat.has_value());
+    EXPECT_FALSE(second.voice.has_value());
+    EXPECT_FALSE(second.respawn.has_value());
+    EXPECT_FALSE(second.replay.has_value());
+    EXPECT_EQ(ids.next_chat, RequestState{}.next_chat);
+    EXPECT_EQ(ids.next_voice, RequestState{}.next_voice);
+    EXPECT_EQ(ids.next_respawn, RequestState{}.next_respawn);
 }
 
 }  // namespace

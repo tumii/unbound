@@ -88,6 +88,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
+        "//unbound/game:poll_state",
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
