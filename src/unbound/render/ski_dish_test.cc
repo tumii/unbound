@@ -256,9 +256,20 @@ TEST(SkiDishPoseTest, UpIsTheSkiNormalWhenItIsSet) {
 }
 
 // tiltedSlabWithSolidGapWall's layer 0 is a plane sloped along x with its analytic normal baked.
+// At (0, k_cave_y_mm), outside the strip the regions cut, layer 0 is the floor of the cave under
+// the slab that begins 2000 mm above it.
+constexpr std::int64_t k_cave_y_mm = 4000;
+
+/// \brief `skier` with its feet moved to (0, k_cave_y_mm).
+Skier caveSkier(suit::SuitType suit_type, std::int64_t z_mm) {
+    Skier s = skier(suit_type, Vec3<double>{}, z_mm);
+    s.live.body.position = Vec3Point<ExactLength>{0 * mm, k_cave_y_mm * mm, z_mm * mm};
+    return s;
+}
+
 TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) {
     GameMap const map = tiltedSlabWithSolidGapWall();
-    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    GroundSample const g = sampleGround(map, 0.0 * mm, static_cast<double>(k_cave_y_mm) * mm);
     Vec3d const n = normalized(Vec3d{g.normal_x, g.normal_y, g.normal_z});
     ASSERT_GT(std::abs(n.x), 0.01) << "fixture should be sloped";
     auto const ground_z =
@@ -266,7 +277,7 @@ TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) 
     auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
     for (std::int64_t const above : {std::int64_t{0}, tol / 2, tol}) {
         std::optional<SkiDishPose> const p =
-            dishOf(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + above), map);
+            dishOf(caveSkier(suit::SuitType::k_light, ground_z + above), map);
         ASSERT_TRUE(p.has_value());
         EXPECT_NEAR(p->up.x, n.x, 1e-6) << "above " << above;
         EXPECT_NEAR(p->up.y, n.y, 1e-6) << "above " << above;
@@ -277,12 +288,12 @@ TEST(SkiDishPoseTest, UpIsTheGroundNormalWhenTheFeetAreWithinToleranceOfASlope) 
 
 TEST(SkiDishPoseTest, UpIsWorldUpWhenTheFeetAreBeyondToleranceAboveTheGround) {
     GameMap const map = tiltedSlabWithSolidGapWall();
-    GroundSample const g = sampleGround(map, 0.0 * mm, 0.0 * mm);
+    GroundSample const g = sampleGround(map, 0.0 * mm, static_cast<double>(k_cave_y_mm) * mm);
     auto const ground_z =
         static_cast<std::int64_t>(std::lround(g.height_mm.numerical_value_in(mm)));
     auto const tol = static_cast<std::int64_t>(k_ski_dish_ground_tolerance_mm);
     std::optional<SkiDishPose> const p =
-        dishOf(skier(suit::SuitType::k_light, Vec3<double>{}, ground_z + tol + 1000), map);
+        dishOf(caveSkier(suit::SuitType::k_light, ground_z + tol + 1000), map);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(p->up.x, 0.0, 1e-9);
     EXPECT_NEAR(p->up.y, 0.0, 1e-9);
@@ -1388,11 +1399,18 @@ TEST(SkiDiscRequiredLiftTest, ConvexGroundAtAFullCushionNeedsNone) {
     EXPECT_EQ(skiDiscRequiredLiftMm(lensAt(map, layerMm()), map), 0.0);
 }
 
+/// \brief `p` moved 4000 mm along +y, clear of halfHeightDivider's divider: the divider's top is
+///   the floor only over its own columns, and beside it the cavern floor matches flatFloor.
+SkiDishPose besideTheDivider(SkiDishPose p) {
+    p.bottom_mm.y += 4000.0;
+    return p;
+}
+
 TEST(SkiDiscRequiredLiftTest, StructuresAreNotConsultedAndItIsPure) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
     for (double const feet : {layerMm(), 30.0}) {
-        SkiDishPose const p = lensAt(plain, feet);
+        SkiDishPose const p = besideTheDivider(lensAt(plain, feet));
         EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, plain)) << feet;
         EXPECT_EQ(skiDiscRequiredLiftMm(p, walled), skiDiscRequiredLiftMm(p, walled)) << feet;
     }
@@ -1450,7 +1468,7 @@ TEST(SkiDiscGroundFitLiftTest, BeyondTheGroundToleranceAnyCapIsTheUnchangedPose)
 TEST(SkiDiscGroundFitLiftTest, StructuresAreNotConsultedAndItIsPure) {
     GameMap const walled = halfHeightDivider();
     GameMap const plain = flatFloor();
-    SkiDishPose const p = lensAt(plain, 30.0);
+    SkiDishPose const p = besideTheDivider(lensAt(plain, 30.0));
     expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, plain, 200.0));
     expectSamePose(skiDiscGroundFit(p, walled, 200.0), skiDiscGroundFit(p, walled, 200.0));
 }
