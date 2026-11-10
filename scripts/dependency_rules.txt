@@ -227,6 +227,10 @@ render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
 render:entity_renderer -> render:view_cull
 
+# The tube skin leaf reads the camera's Vec3 and Mat4 and builds an EntityMeshData.
+render:tube_skin -> render:camera3d
+render:tube_skin -> render:entity_vertex
+
 # The buckler flash timing leaf reads the dome's base alphas and the rim glow levels for its
 # static_asserts, and the presentation stamps; entity_effects (3D) and backend_2d (2D) draw by it.
 render:buckler_flash -> render:entity_visual_tuning

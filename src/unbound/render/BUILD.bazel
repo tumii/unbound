@@ -2821,6 +2821,19 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
+# A tube as one skin: the grid mesh, shaders/tube.vert's uniform block and the CPU statement of
+# its placement. Pure.
+cc_library(
+    name = "tube_skin",
+    srcs = ["tube_skin.cpp"],
+    hdrs = ["tube_skin.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+    ],
+)
+
 # Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
 # the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
