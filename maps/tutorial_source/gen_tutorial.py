@@ -659,7 +659,6 @@ def near_hole(x, y):
                for dx in range(-2, 3) for dy in range(-2, 3))
 
 
-# ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on (layers 0 and 1 are buried here)
 def layer_m(layer, x, y):
     """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y): at a tunnel sample
     (is_tunnel) TUNNEL_FLOOR_Z - PIPE_DEPTH (layer 0, under the walkways and the half pipe),

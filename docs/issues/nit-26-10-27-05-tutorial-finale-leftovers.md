@@ -10,6 +10,6 @@ Where: `src/unbound/tutorial/director.{hpp,cpp}` (`ensureFlagArm`, `k_flag_arm_l
 - (e) A grab before k_grab (reaching the rim early with a flag-capable arm) stalls k_grab until the flag is thrown and grabbed again; no tutor guidance.
 - (f) Only the 3D flag highlights hide before k_grab; the minimap/overview flag icons do not.
 - (g) The shared flag-stand art is one neutral grey-blue disc for both teams: at the finale neither stand reads as a team's goal until the flag markers show.
-- (h) Flag stands use absolute z because `ground_relative` objectives sample the heightmap only (wrong on this map: crater floor under the CORE stand, buried layer 0 under the DEEP stand; issue 26-10-11-14).
+- (h) Flag stands use absolute z because `ground_relative` objectives sample the heightmap only (wrong on this map: crater floor under the CORE stand, buried layer 0 under the DEEP stand).
 
 Done when each item is fixed or consciously dropped.
