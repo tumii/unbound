@@ -140,6 +140,10 @@ namespace unbound {
 ///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
 ///   publishes voiceChatLine through publishChatLine and pushes its voiceLineSound over the
 ///   client's current world agents to the live spool's sounds.
+///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
+///   request_id is handled once and sent to the server as a reliable k_poll_action. Each received
+///   k_poll_state is published as `SessionView::poll` with the receive time; a reconnect and a
+///   map-change Welcome publish an empty poll until the next one arrives.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -154,6 +158,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                      SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
                      profile::ThreadProfile* profile = nullptr,
-                     SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
+                     SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr,
+                     SnapshotBuffer<PollActionRequest> const* poll_buffer = nullptr);
 
 }  // namespace unbound

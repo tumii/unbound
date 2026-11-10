@@ -19,6 +19,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
@@ -125,6 +126,23 @@ struct ChatRequest {
 struct VoiceRequest {
     std::uint64_t request_id = 0;
     VoiceCall call;
+};
+
+/// \brief The session's poll state and when the session got it.
+/// \detail `received_at_ns` is on the clock `MatchEventTag::received_at_ns` uses; a reader
+///   ages `state.vote->idle_remaining_ms` by the time since then. Default: nothing to show.
+struct PollView {
+    PollState state;
+    std::int64_t received_at_ns = 0;
+};
+
+/// \brief Sent from the main thread to the session thread when the player acts on the poll
+///   (a ballot, or toggling ready).
+/// \detail Same request_id dedup pattern as ChatRequest (0 = never requested). Intent only: the
+///   server decides.
+struct PollActionRequest {
+    std::uint64_t request_id = 0;
+    PollAction action = PollAction::k_vote_yes;
 };
 
 /// \brief Which replay key was pressed.
@@ -368,6 +386,9 @@ struct SessionView {
     std::optional<TickPoint> rewind_first_tick;
     /// The local player's deaths so far and the last one's cause.
     LocalDeathView local_death;
+    /// The running vote and the warmup's ready standing as this player sees them; empty in
+    /// local play, in a replay, and before the first one arrives.
+    PollView poll;
 };
 
 }  // namespace unbound
