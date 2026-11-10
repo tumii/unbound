@@ -782,6 +782,13 @@ function revealHudRow(key) {
   }
 }
 
+// The line with its offset token set to x,y: replaced where present, else inserted after anchor=.
+function withHudOffset(line, x, y) {
+  const token = 'offset=' + x + ',' + y;
+  if (/(^|\s)offset=/.test(line)) return line.replace(/offset=[^\s]+/, token);
+  return line.replace(/(anchor=[^\s]+)/, '$1 ' + token);
+}
+
 // Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
 function hudPreviewRefPos(canvas, event) {
   const bounds = canvas.getBoundingClientRect();
@@ -844,8 +851,7 @@ function setupHudPreviewDrag() {
     if (dx !== 0 || dy !== 0) hudDrag.moved = true;
     for (const m of hudDrag.members) {
       const start = hudDrag.memberOffsets[m.key];
-      const rewritten = (values[m.key] || '')
-          .replace(/offset=[^\s]+/, 'offset=' + (start.x + dx) + ',' + (start.y + dy));
+      const rewritten = withHudOffset(values[m.key] || '', start.x + dx, start.y + dy);
       values[m.key] = rewritten;
       const input = document.getElementById('k_' + m.key);
       if (input) input.value = rewritten;
