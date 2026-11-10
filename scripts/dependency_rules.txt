@@ -163,6 +163,11 @@ render:backend_3d -> render:structure_renderer
 render:backend_3d -> render:suit_render
 render:backend_3d -> render:terrain_renderer
 render:backend_3d -> render:view_cameras
+render:backend_3d -> render:view_cull
+render:backend_3d -> render:agent_cull
+# The whole-agent view cull is a pure leaf over the camera and the frustum test.
+render:agent_cull -> render:camera3d
+render:agent_cull -> render:view_cull
 render:backend_3d -> render:view_tuning
 render:backend_3d -> render:visuals
 # The render.* scopes of drawFrame and drawWorld on the main thread's profile.
