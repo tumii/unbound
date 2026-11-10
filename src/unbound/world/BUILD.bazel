@@ -764,6 +764,20 @@ cc_test(
     ],
 )
 
+# Test contract: the carve keys (parse, serialize), the carve regions bakeMap appends (footprint,
+# z range, order, mirror, orientation, rejections) and ground_relative on the top surface.
+cc_test(
+    name = "map_compile_carve_test",
+    srcs = ["map_compile_carve_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_compile_bounded_test",
     srcs = ["map_compile_bounded_test.cc"],
