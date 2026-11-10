@@ -185,6 +185,18 @@ cc_library(
 
 # The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
 cc_library(
+    name = "floor_under",
+    srcs = ["floor_under.cpp"],
+    hdrs = ["floor_under.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
+        "//unbound/common:units",
+    ],
+)
+
+cc_library(
     name = "spawn_surface",
     srcs = ["spawn_surface.cpp"],
     hdrs = ["spawn_surface.hpp"],
