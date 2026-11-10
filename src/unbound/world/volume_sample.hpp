@@ -356,7 +356,11 @@ struct BoundaryLoopVertex {
 ///   terrain triangle its span follows.
 /// \detail Base vertices: a circle emits max(3, ceil(2*pi*radius/arc_length_mm)) points; a wall
 ///   shape its two straight sides plus its two round caps tessellated the same way; a polygon its
-///   own vertices, one normal per outgoing edge.
+///   own vertices, one normal per outgoing edge. A polygon authored counter-clockwise is walked
+///   in authored order; one authored clockwise is walked from its first point backwards (point
+///   0, then the last, down to point 1, then point 0 again), so the loop is counter-clockwise
+///   for either and each vertex's normal is that of the edge leaving it in loop order, pointing
+///   out of the shape.
 ///
 ///   Resampling: the span of a k_layer_gap region follows layers base_layer and base_layer + 1,
 ///   that of a k_layer_offset region layer base_layer, that of a k_z_span region no layer. On

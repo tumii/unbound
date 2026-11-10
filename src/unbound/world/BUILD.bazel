@@ -520,6 +520,20 @@ cc_test(
     ],
 )
 
+# regionBoundaryLoop on polygons authored either way: counter-clockwise, outward edge normals.
+cc_test(
+    name = "polygon_loop_winding_test",
+    srcs = ["polygon_loop_winding_test.cc"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The plan-view point tests: segment distance, the three per-shape tests and pointInPlanShape's
 # dispatch to them.
 cc_test(
