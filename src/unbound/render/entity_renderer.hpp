@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -126,12 +127,22 @@ class EntityRenderer {
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
     ///   sort, the rim falloff's view direction and each draw's highlight direction, takes the
     ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
-    ///   clears the submit lists and resets the lighting to `k_flat_entity_lighting`.
+    ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting` and resets the
+    ///   detail scale to unset.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
                bool emissive = true);
+
+    /// \brief Sets the pixel scale `projectedSizePx` answers with until the next `begin()`, which
+    ///   resets it to the unset scale.
+    void setDetailScale(DetailScale const& scale);
+
+    /// \brief `render3d::projectedSizePx(scale, camera, at_mm, size_mm)` with the scale of
+    ///   `setDetailScale` and the camera position of `begin()`: positive infinity while no scale
+    ///   is set.
+    [[nodiscard]] double projectedSizePx(Vec3 const& at_mm, double size_mm) const;
 
     /// \brief Sets the lighting every draw recorded from now on is rendered with, until the next
     ///   call or the next `begin()`, which resets it to `k_flat_entity_lighting`. Draws recorded
@@ -548,6 +559,7 @@ class EntityRenderer {
     ViewFrustum m_frustum{};
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
+    DetailScale m_detail_scale{};
     bool m_emissive = true;
     EntityLighting m_lighting = k_flat_entity_lighting;
     std::vector<PendingDraw> m_opaque;

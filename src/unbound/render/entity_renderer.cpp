@@ -437,10 +437,17 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_camera_pos_mm = camera_pos_mm;
     m_camera_forward = normalized(camera_forward);
     m_lighting = k_flat_entity_lighting;
+    m_detail_scale = DetailScale{};
     m_opaque.clear();
     m_translucent.clear();
     m_ghost_shell.clear();
     m_outline.clear();
+}
+
+void EntityRenderer::setDetailScale(DetailScale const& scale) { m_detail_scale = scale; }
+
+double EntityRenderer::projectedSizePx(Vec3 const& at_mm, double size_mm) const {
+    return render3d::projectedSizePx(m_detail_scale, m_camera_pos_mm, at_mm, size_mm);
 }
 
 void EntityRenderer::setLighting(EntityLighting const& lighting) { m_lighting = lighting; }
