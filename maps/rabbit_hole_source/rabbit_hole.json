@@ -55,7 +55,8 @@
       ],
       "heightmap": "rabbit_hole_layer1.png",
       "z_zero_mm": -20000,
-      "z_step_mm": 2
+      "z_step_mm": 2,
+      "bounded": true
     },
     {
       "fill_color": [
@@ -320,6 +321,46 @@
         0.08,
         1.0
       ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          51000,
+          -10000
+        ],
+        [
+          51000,
+          10000
+        ],
+        [
+          32000,
+          26000
+        ],
+        [
+          -32000,
+          26000
+        ],
+        [
+          -51000,
+          10000
+        ],
+        [
+          -51000,
+          -10000
+        ],
+        [
+          -32000,
+          -26000
+        ],
+        [
+          32000,
+          -26000
+        ]
+      ],
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 1
     }
   ],
   "structures": [

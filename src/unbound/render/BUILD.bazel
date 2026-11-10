@@ -1089,9 +1089,12 @@ cc_test(
     srcs = ["region_wall_rabbit_hole_test.cc"],
     data = ["//maps:rabbit_hole_fpsmap"],
     deps = [
+        ":layer_clip",
+        ":region_wall_faces",
         ":structure_mesh",
         ":styled_region_wall_mesh",
         ":terrain_mesh",
+        "//src/unbound/world:layer_pair",
         "//src/unbound/world:map_data",
         "//src/unbound/world:volume_sample",
         "@googletest//:gtest",
