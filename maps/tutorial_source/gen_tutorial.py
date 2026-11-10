@@ -5,18 +5,18 @@ B and C, the East building, pillars A-D, the closed SW building with its booth f
 only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
 north into the crater's bottom.
 
-Layers (layer_m): layer 2 is the terrain surface everywhere; layers 0 and 1 bound the tunnel's
-cavity under its ceiling slab, lie LAYER_BURY under the surface outside the tunnel, and layer 0
-lies a further TUNNEL_H down within two cells of a hole. Layers 1 and 2 carry the hole mask
-(hole_mask) on the floor-level row at each end of the tunnel.
+Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
+ceiling and layer 2 the hill over the tunnel. Layers 1 and 2 are a bounded pair that exists only
+inside tunnel_roof's rectangle; outside the tunnel's cavity all three layers are the terrain.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
 
 Deterministic (the pipe's gaps come from a fixed-seed LCG, not Python's random). Outputs (next
-to this script): tutorial.json and tutorial_layer0..2.png and tutorial_holes.png. Run from anywhere:
+to this script): tutorial.json and tutorial_layer0..2.png. Run from anywhere:
 python3 maps/tutorial_source/gen_tutorial.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
-on disk.
+on disk. Either way the script exits 1 without writing, naming the fault, when layout_error finds
+one.
 """
 import json
 import math
@@ -83,8 +83,6 @@ CRATER_WALL_SECTORS = 24
 CRATER_WALL_POINT_DEG = 5.0
 CRATER_WALL_TOP_DROP = 0.05
 MOUTH_JAMB_GAP = 0.01
-# How far layers 0 and 1 lie under the surface, so they are never drawn on it.
-LAYER_BURY = 0.5
 PLATFORMS = 12
 PLATFORM_W = 2.0
 PLATFORM_T = 1.0
@@ -643,46 +641,55 @@ def is_tunnel(x, y):
             and terrain_m(x, y) >= TUNNEL_FLOOR_Z + TUNNEL_H + TUNNEL_CEILING_MIN)
 
 
-def is_hole(x, y):
-    """Whether (x, y) is a hole sample of layers 1 and 2: in_cavity but not is_tunnel, with a
-    tunnel sample one cell north or south (the floor-level row at each end: the SW building's
-    floor, the crater pit). Every heightmap triangle touching it has no layer 1 or 2, so no
-    drawn or solid layer slopes across the passage between a floor-level row and a tunnel
-    row."""
-    return (in_cavity(x, y) and not is_tunnel(x, y)
-            and (is_tunnel(x, y - CELL_M) or is_tunnel(x, y + CELL_M)))
-
-
-def near_hole(x, y):
-    """Whether a hole sample (is_hole) lies within two cells of (x, y) in x and y."""
-    return any(is_hole(x + dx * CELL_M, y + dy * CELL_M)
-               for dx in range(-2, 3) for dy in range(-2, 3))
-
-
 def layer_m(layer, x, y):
-    """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y): at a tunnel sample
-    (is_tunnel) TUNNEL_FLOOR_Z - PIPE_DEPTH (layer 0, under the walkways and the half pipe),
-    TUNNEL_FLOOR_Z + TUNNEL_H (layer 1, the ceiling) and s (layer 2); elsewhere s for layer 2
-    and s - LAYER_BURY for layer 1, and for layer 0 s - LAYER_BURY (a solid seam buried under
-    the surface, so no lower layer is drawn on the surface with its own normals) or, near_hole,
-    TUNNEL_H lower still (a closed pocket under the surface, as tall as the tunnel, so a body
-    leaving the end boxes, whose bearing layer is layer 0 under them, is never pinched between
-    layers 0 and 1). Layers 1 and 2 of a hole sample are masked by hole_mask; there the floor is
-    tunnel_floor's end boxes over layer 0."""
+    """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y),
+    F = TUNNEL_FLOOR_Z - PIPE_DEPTH and C = TUNNEL_FLOOR_Z + TUNNEL_H.
+    Layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's ceiling,
+    layer 2 the hill over the tunnel; layers 1 and 2 are a bounded pair that exists only inside
+    tunnel_roof's rectangle.
+    - A tunnel sample (is_tunnel): F, C, s.
+    - The roof's south lip (in_cavity and y == TUNNEL_Y0): F, C, terrain_m(x, y + CELL_M), so the
+      roof's edge stands on the SW building's north wall at the height of the hill one row north.
+    - Any other cavity sample (the row y == Y_END past the north end): F, s, s; the floor's drop
+      runs on under tunnel_floor's cap.
+    - Every other sample: s, s, s.
+    At every sample layer 0 <= layer 1 <= layer 2."""
     s = terrain_m(x, y)
+    floor, ceiling = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H
     if is_tunnel(x, y):
-        return (TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H, s)[layer]
-    if layer == 2:
-        return s
-    if layer == 0 and near_hole(x, y):
-        return s - LAYER_BURY - TUNNEL_H
-    return s - LAYER_BURY
+        return (floor, ceiling, s)[layer]
+    if in_cavity(x, y) and y == TUNNEL_Y0:
+        return (floor, ceiling, terrain_m(x, y + CELL_M))[layer]
+    if in_cavity(x, y) and layer == 0:
+        return floor
+    return s
 
 
-def hole_mask():
-    """The hole mask of layers 1 and 2: 1 at every is_hole sample, else 0, row 0 southmost."""
-    return [[1 if is_hole(sample_x(ix), sample_y(iy)) else 0 for ix in range(NX)]
-            for iy in range(NY)]
+def layout_error():
+    """The first fault in what tunnel_roof's rectangle relies on, as a message, or None: a cavity
+    column (in_cavity) whose tunnel samples (is_tunnel) are not exactly the rows TUNNEL_Y0 +
+    CELL_M to Y_END - CELL_M, a cavity sample on any other row than TUNNEL_Y0 and Y_END that is
+    no tunnel sample, or a grid sample where layer_m breaks layer 0 <= layer 1 <= layer 2."""
+    rows = [sample_y(iy) for iy in range(NY)]
+    want = [y for y in rows if TUNNEL_Y0 + CELL_M <= y <= Y_END - CELL_M]
+    for ix in range(NX):
+        x = sample_x(ix)
+        cavity = [y for y in rows if in_cavity(x, y)]
+        if not cavity:
+            continue
+        tunnel = [y for y in cavity if is_tunnel(x, y)]
+        if tunnel != want:
+            return "column x = %g: tunnel rows are not %g to %g" % (x, want[0], want[-1])
+        rest = [y for y in cavity if y not in tunnel]
+        if rest != [TUNNEL_Y0, Y_END]:
+            return "column x = %g: non-tunnel cavity rows %s" % (x, rest)
+    for iy in range(NY):
+        for ix in range(NX):
+            x, y = sample_x(ix), sample_y(iy)
+            z = [layer_m(i, x, y) for i in range(3)]
+            if not z[0] <= z[1] <= z[2]:
+                return "sample (%g, %g): layers out of order %s" % (x, y, z)
+    return None
 
 
 def png_chunk(tag, data):
@@ -696,11 +703,6 @@ def png_bytes(depth, rows):
     raw = b"".join(b"\x00" + row for row in rows)
     return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr)
             + png_chunk(b"IDAT", zlib.compress(raw, 9)) + png_chunk(b"IEND", b""))
-
-
-def png8_bytes(samples):
-    """An 8-bit greyscale PNG of `samples` (row 0 southmost, written last)."""
-    return png_bytes(8, [bytes(samples[NY - 1 - row]) for row in range(NY)])
 
 
 def terrain_grid(layer=2):
@@ -773,27 +775,12 @@ def tunnel_styled(records):
 def tunnel_walls():
     """The tunnel's side walls: one box per side from TUNNEL_X +- TUNNEL_HALF_W outward by
     TUNNEL_WALL_T, y TUNNEL_Y0 to TUNNEL_Y1, z TUNNEL_FLOOR_Z - PIPE_DEPTH to the ceiling
-    TUNNEL_FLOOR_Z + TUNNEL_H (buried under the terrain, so the volcano's outside is
-    unchanged), styled TUNNEL_STYLE."""
+    TUNNEL_FLOOR_Z + TUNNEL_H (inside tunnel_roof's rectangle, under the hill that layer 2
+    draws, so the volcano's outside is unchanged), styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H
     hw, w = TUNNEL_HALF_W, TUNNEL_HALF_W + TUNNEL_WALL_T
     return tunnel_styled([box(TUNNEL_X - w, TUNNEL_X - hw, TUNNEL_Y0, TUNNEL_Y1, lo, hi),
                           box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)])
-
-
-def mouth_lintel():
-    """The ceiling over the south hole row's triangles (no layer 1 or 2 there, see is_hole): a box
-    x TUNNEL_X +- (TUNNEL_HALF_W + TUNNEL_WALL_T), y TUNNEL_Y0 to TUNNEL_Y0 + CELL_M, from the
-    ceiling TUNNEL_FLOOR_Z + TUNNEL_H up to the highest terrain_m sample on its north edge (the
-    sample row y = TUNNEL_Y0 + CELL_M, every CELL_M from its west to its east end), so
-    its top meets the hillside there and its south face stands against the SW building's north
-    wall. Styled TUNNEL_STYLE."""
-    w = TUNNEL_HALF_W + TUNNEL_WALL_T
-    y1 = TUNNEL_Y0 + CELL_M
-    n = int(round(2 * w / CELL_M))
-    top = max(terrain_m(TUNNEL_X - w + i * CELL_M, y1) for i in range(n + 1))
-    return tunnel_styled([box(TUNNEL_X - w, TUNNEL_X + w, TUNNEL_Y0, y1, TUNNEL_FLOOR_Z + TUNNEL_H,
-                              top)])[0]
 
 
 def ring_point(r, deg):
@@ -864,9 +851,23 @@ def spiral_platforms():
     return out
 
 
+def tunnel_roof():
+    """The footprint of the bounded pair of layers 1 and 2 (the tunnel's roof slab): a solid
+    layer_gap polygon region on base_layer 1 with corners at x = TUNNEL_X -+ (TUNNEL_HALF_W +
+    2 * CELL_M - 1.0) and y = TUNNEL_Y0 and Y_END - CELL_M, counter-clockwise from the south-west
+    corner, styled TUNNEL_STYLE. Its south border, from the ceiling to the roof's lip, is the
+    face over the tunnel's south mouth; on its west and east borders the three layers meet."""
+    w = TUNNEL_HALF_W + 2 * CELL_M - 1.0
+    y1 = Y_END - CELL_M
+    pts = [[mm(TUNNEL_X - w), mm(TUNNEL_Y0)], [mm(TUNNEL_X + w), mm(TUNNEL_Y0)],
+           [mm(TUNNEL_X + w), mm(y1)], [mm(TUNNEL_X - w), mm(y1)]]
+    return dict({"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 1,
+                 "points_mm": pts}, **TUNNEL_STYLE)
+
+
 def regions():
-    """The crater wall, then the spiral platforms against it."""
-    return crater_wall() + spiral_platforms()
+    """The crater wall, then the spiral platforms against it, then tunnel_roof."""
+    return crater_wall() + spiral_platforms() + [tunnel_roof()]
 
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
@@ -1129,9 +1130,10 @@ def bowl_floor(lane_x, end_y, centre_y):
 
 def tunnel_floor():
     """The tunnel's floor, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z: a sill
-    and a cap TUNNEL_HALF_W + TUNNEL_WALL_T to either side of TUNNEL_X over the hole rows'
-    triangles beyond the tunnel's ends (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and Y_END to one cell
-    past it), where layers 1 and 2 are holes; then the walkways,
+    and a cap TUNNEL_HALF_W + TUNNEL_WALL_T to either side of TUNNEL_X beyond the tunnel's ends
+    (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and Y_END to one cell past it), the walkway over the
+    cells where layer 0 ramps from the floor at TUNNEL_FLOOR_Z - PIPE_DEPTH (the cavity rows
+    TUNNEL_Y0 and Y_END, see layer_m) to the ground beyond; then the walkways,
     covering the tunnel's width outside the half pipe (more than R_OUT from its centre line)
     and never reaching inside HALF_PIPE_R of it: west of the south lane from TUNNEL_Y0 up to
     the S and east of the north lane from the S to Y_END, both reaching HALF_PIPE_T / 2 into
@@ -1415,10 +1417,10 @@ def pillars():
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
     stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the niche, the leaky pipe, its catch ramp and its extension,
-    the booth stands, the tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
+    the booth stands, the tunnel's side walls, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() + niche() +
-            leaky_pipe() + [pipe_catch_ramp()] + [pipe_extension()] + booth_stands() + tunnel_walls() + [mouth_lintel()] + half_pipe()
+            leaky_pipe() + [pipe_catch_ramp()] + [pipe_extension()] + booth_stands() + tunnel_walls() + half_pipe()
             + tunnel_floor())
 
 
@@ -1598,19 +1600,17 @@ MAP_NAME = "tutorial"
 
 
 def build():
-    """The outputs as {file name: bytes}: the manifest, the three layer heightmaps and the hole
-    mask layers 1 and 2 share. Layers 0 and 1 (the tunnel's floor seam and ceiling) carry
-    TUNNEL_STYLE's fill and grid colours."""
+    """The outputs as {file name: bytes}: the manifest and the three layer heightmaps. Layer 1
+    (the tunnel's ceiling) is bounded and carries TUNNEL_STYLE's fill and grid colours; layers 0
+    and 2 carry the default style. No layer has a kind mask."""
     png_names = [MAP_NAME + "_layer%d.png" % i for i in range(3)]
-    mask_name = MAP_NAME + "_holes.png"
     manifest = {
         "name": MAP_NAME,
         "cell_size_mm": mm(CELL_M),
         "mirror": "none",
         "layers": [dict({"heightmap": n, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM},
-                        **({"kind_mask": mask_name} if i else {}),
-                        **({"fill_color": TUNNEL_STYLE["fill_color"],
-                            "grid_color": TUNNEL_STYLE["grid_color"]} if i < 2 else {}))
+                        **({"bounded": True, "fill_color": TUNNEL_STYLE["fill_color"],
+                            "grid_color": TUNNEL_STYLE["grid_color"]} if i == 1 else {}))
                    for i, n in enumerate(png_names)],
         "regions": regions(),
         "structures": structures(),
@@ -1620,7 +1620,7 @@ def build():
         "signs": signs(),
     }
     text = json.dumps(manifest, indent=2) + "\n"
-    outputs = {MAP_NAME + ".json": text.encode(), mask_name: png8_bytes(hole_mask())}
+    outputs = {MAP_NAME + ".json": text.encode()}
     for i, name in enumerate(png_names):
         outputs[name] = png16_bytes(terrain_grid(i))
     return outputs
@@ -1628,6 +1628,10 @@ def build():
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
+    error = layout_error()
+    if error:
+        print(error)
+        return 1
     outputs = build()
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
