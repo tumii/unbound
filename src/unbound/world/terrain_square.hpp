@@ -28,9 +28,8 @@ namespace unbound {
 /// Split45 wins strictly (`<`, ties keep Split135, so an exactly-planar
 /// square is deterministic one way). NaN-safe: a NaN corner makes both
 /// comparisons false (IEEE comparisons against NaN are always false), so a
-/// legacy hole corner (world/map_data.hpp CellKind::k_hole) deterministically
-/// falls back to Split135 rather than propagating NaN or being
-/// indeterminate. Pure function of the four corner heights only.
+/// corner with a non-finite height deterministically falls back to Split135 rather than propagating
+/// NaN or being indeterminate. Pure function of the four corner heights only.
 [[nodiscard]] bool terrainSquareSplit45(double z_bl, double z_br, double z_tl, double z_tr);
 
 /// \brief Barycentric weight of each of a heightfield square's four corners
@@ -46,7 +45,7 @@ namespace unbound {
 /// building a value from these weights (terrainSquareBlend) must skip any
 /// exactly-0.0-weight corner rather than fold it into a generic 4-term sum:
 /// IEEE `0.0 * NaN` is NaN, not 0, so a naive full-weighted-sum would still
-/// poison a finite result with a legacy NaN (hole) corner this weighting
+/// poison a finite result with a non-finite corner this weighting
 /// deliberately excludes. Pure function of (split45, xp, yp) only.
 struct TerrainSquareWeights {
     double bl = 0.0;
@@ -63,7 +62,7 @@ struct TerrainSquareWeights {
 /// does not sum to 1 silently yields a scaled/skewed blend, not an error.
 /// \detail Skips any corner whose weight is exactly 0.0 instead of adding
 /// `0.0 * value` (see TerrainSquareWeights) -- the property that makes this
-/// NaN-safe against a zero-weight legacy hole corner.
+/// NaN-safe against a zero-weight non-finite corner.
 [[nodiscard]] double terrainSquareBlend(TerrainSquareWeights const& weights, double bl, double br,
                                         double tl, double tr);
 

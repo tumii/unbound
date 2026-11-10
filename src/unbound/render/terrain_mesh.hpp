@@ -52,12 +52,8 @@
 //   positions).
 //
 // ---------------------------------------------------------------------------
-// Holes (world/map_data.hpp), which only layers above 0 carry:
-//
-// * k_hole is a NO-SURFACE gap whose height is NaN. It emits no vertex at
-//   all, and any of the four cells around a quad being a hole drops that
-//   quad -- so no NaN ever reaches a vertex, an index, or a chunk's bounds.
-//   The same guard rejects a non-finite height under any other kind.
+// A non-finite height emits no vertex and drops every quad it is a corner of,
+// so no NaN reaches a vertex, an index, or a chunk's bounds.
 //
 // ---------------------------------------------------------------------------
 // ISSUE 26-10-26-16 A z-span void region near the terrain draws closed, and its walls are not
@@ -97,7 +93,7 @@ struct TerrainChunk {
 ///   most `cells_per_chunk` x `cells_per_chunk` grid cells.
 /// \detail Ordered by layer, then row, then column; a chunk without triangles is not returned.
 ///   Empty when the map has no layers, `cells_per_chunk <= 0`, or no layer has a grid of at
-///   least 2x2 samples. A cell with a hole or non-finite corner draws nothing.
+///   least 2x2 samples. A cell with a non-finite corner draws nothing.
 ///
 ///   Hidden faces. In a cell, two layers have met when at all four corners both have a finite
 ///   surface sample and the heights differ by at most 0.1 mm. A layer is whole in a cell when no
@@ -166,8 +162,8 @@ struct HeightRangeMm {
 };
 /// \brief Min/max height over EVERY layer of `map`, in millimetres, for the shading palette both
 ///   the terrain and structure passes normalize against.
-/// \detail Non-finite heights (`k_hole` cells) are skipped, and so is every sample of a bounded
-///   pair's two layers that is not in use (`pairSampleInUse`), so neither a hole nor an unauthored
+/// \detail Non-finite heights are skipped, and so is every sample of a bounded pair's two layers
+///   that is not in use (`pairSampleInUse`), so neither a non-finite height nor an unauthored
 ///   sample can move the range; a map with no counted sample yields `{0, 0}`.
 /// \pre As buildTerrainChunks.
 [[nodiscard]] HeightRangeMm heightRangeMm(GameMap const& map);

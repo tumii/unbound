@@ -34,7 +34,6 @@ namespace {
 //     uint32  grid_height
 //     grid_width*grid_height cells, row-major (y outer, x inner), each:
 //       float height_m, float normal_x, float normal_y, float normal_z
-//     grid_width*grid_height bytes: uint8 cell_kind (0 surface, 1 hole)
 //     12x float  style: fill r/g/b/a, grid r/g/b/a, height-line r/g/b/a
 //     uint8      pair_bounded
 //   uint32    structure_count
@@ -94,8 +93,8 @@ namespace {
 //   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad (the last fields)
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
-// of scope here, would stamp a versioned magic). A cell's kind is explicit; a
-// hole additionally carries a NaN height_m. Layer 0 is always all-surface. No
+// of scope here, would stamp a versioned magic); a file of a different build
+// fails to load or yields a wrong map. No
 // endianness/architecture portability is attempted; this is a local dev asset,
 // not a distributed format.
 constexpr char k_magic[8] = {'U', 'N', 'B', 'N', 'D', 'M', 'A', 'P'};
@@ -197,12 +196,6 @@ void saveMap(GameMap const& map, std::string const& path) {
             writeRaw(out, layer.normals_xyz_m[i * 3 + 0]);
             writeRaw(out, layer.normals_xyz_m[i * 3 + 1]);
             writeRaw(out, layer.normals_xyz_m[i * 3 + 2]);
-        }
-        for (std::size_t i = 0; i < cell_count; ++i) {
-            std::uint8_t const kind = i < layer.kinds.size()
-                                          ? static_cast<std::uint8_t>(layer.kinds[i])
-                                          : static_cast<std::uint8_t>(CellKind::k_surface);
-            writeRaw(out, kind);
         }
         writeRaw(out, layer.style.fill_color.r);
         writeRaw(out, layer.style.fill_color.g);
@@ -453,12 +446,6 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, layer.normals_xyz_m[i * 3 + 0]);
             readRaw(in, layer.normals_xyz_m[i * 3 + 1]);
             readRaw(in, layer.normals_xyz_m[i * 3 + 2]);
-        }
-        layer.kinds.resize(cell_count);
-        for (std::size_t i = 0; i < cell_count; ++i) {
-            std::uint8_t kind = 0;
-            readRaw(in, kind);
-            layer.kinds[i] = static_cast<CellKind>(kind);
         }
         readRaw(in, layer.style.fill_color.r);
         readRaw(in, layer.style.fill_color.g);

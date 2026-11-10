@@ -466,7 +466,10 @@ cc_test(
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
-    data = ["//maps:testbed_fpsmap"],
+    data = [
+        "//maps:testbed_fpsmap",
+        "//maps:tutorial_fpsmap",
+    ],
     deps = [
         ":spawn_surface",
         ":map_data",
