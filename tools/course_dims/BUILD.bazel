@@ -111,6 +111,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

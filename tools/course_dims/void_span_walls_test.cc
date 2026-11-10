@@ -12,6 +12,8 @@
 #include "src/unbound/world/region.hpp"
 #include "tools/course_dims/maneuvers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 
 // End to end through GameServer::tick(): an open void (a k_void k_z_span region) is a wall only
 // where rock stands outside it. Each run is compared with the same run on the map without the
@@ -103,9 +105,12 @@ TEST(VoidSpanWallsSmoke, PitWallStopsAWalkerWhateverTheVoidsTop) {
         ASSERT_FALSE(rim.empty());
         EXPECT_EQ(sky.back().x_mm, rim.back().x_mm) << static_cast<int>(suit);
         EXPECT_EQ(sky.back().z_mm, rim.back().z_mm) << static_cast<int>(suit);
-        // Held inside the pit, below the rim, having walked to its wall.
-        EXPECT_LT(sky.back().x_mm, static_cast<std::int64_t>(k_half_mm)) << static_cast<int>(suit);
-        EXPECT_GT(sky.back().x_mm, static_cast<std::int64_t>(k_half_mm) / 2)
+        // Held inside the pit, below the rim, its side against the wall: the axis stands the
+        // suit's radius short of the pit edge (within a millimetre of rounding).
+        std::int64_t const radius_mm =
+            suit::k_suits[static_cast<std::size_t>(suit)].radius.numerical_value_in(mm);
+        EXPECT_NEAR(static_cast<double>(sky.back().x_mm),
+                    static_cast<double>(static_cast<std::int64_t>(k_half_mm) - radius_mm), 1.0)
             << static_cast<int>(suit);
         EXPECT_LT(sky.back().z_mm, 0) << static_cast<int>(suit);
     }
