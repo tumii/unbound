@@ -35,11 +35,12 @@ struct SkiDishPose {
 ///   false.
 /// \detail r = suit::describe(state.spawn.suit_type).radius in mm; `feet` = body.position (rounded
 ///   to whole mm as the renderer draws it).
-///   - `up`: normalize(ski_normal) when ski_normal is non-zero. Otherwise the normalized
-///   sampleGround(map, x, y).normal at the feet, when that
-///     sample's height is within k_ski_dish_ground_tolerance_mm of the feet z (absolute distance,
-///     above or below, inclusive) and the
-///     normal is non-zero. Otherwise (0, 0, 1).
+///   - `up`: normalize(ski_normal) when ski_normal is non-zero. Otherwise, with
+///     `f = floorUnder(map, feet.x, feet.y, feet.z)` (world/floor_under.hpp): `f`'s normalized
+///     normal when `f` exists, its height is within k_ski_dish_ground_tolerance_mm of the feet z
+///     (absolute distance, above or below, inclusive) and the normal is non-zero. Otherwise
+///     (0, 0, 1). So on a stacked map the lens tilts to the floor the feet are over (a slab top,
+///     the cave floor under it), never to a buried layer 0 or a ledge above the feet.
 ///   - Directional (`presentation.ski_axis` minus its component along `up` has length > 1e-6):
 ///     long_axis = that
 ///     projection normalized, long_radius = k_ski_dish_long_radius_scale · r, short_radius =
@@ -145,11 +146,12 @@ struct SkiDiscLean {
 ///   of animation/body_motion_drive.hpp; a concave face may cut the rim. Pure.
 [[nodiscard]] SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean);
 
-/// \brief `pose` thinned so that it ends above the layer-0 terrain under its top: the drawn lens
+/// \brief `pose` thinned so that it ends above the floor under its top: the drawn lens
 ///   while the feet are closer to the ground than a full cushion (a landing, a dip).
 /// \pre `pose` a skiDishPose result.
-/// \detail With `top = pose.bottom_mm + pose.up * pose.height_mm`, `g = sampleGround(map, top.x,
-///   top.y)` and `n` its normalized normal: when `|top.z - g.height| <=
+/// \detail With `top = pose.bottom_mm + pose.up * pose.height_mm`, `g = floorUnder(map, top.x,
+///   top.y, top.z)` (the floor under the top) and `n` its normalized normal: when `g` is absent,
+///   `pose` unchanged; when `|top.z - g.height| <=
 ///   k_ski_dish_ground_tolerance_mm` and `n` is non-zero, `height_mm = clamp((top.z - g.height) *
 ///   n.z - k_ski_disc_surface_gap_mm, k_ski_disc_min_thickness_mm, pose.height_mm)` and
 ///   `bottom_mm = top - pose.up * height_mm` (the top stays exactly where it was); otherwise
@@ -161,17 +163,21 @@ struct SkiDiscLean {
 ///   Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
 
-/// \brief How far `pose` must be raised along world z so its lower cap clears the layer-0
-///   terrain by `k_ski_disc_surface_gap_mm` (the board is lifted over a dip).
+/// \brief How far `pose` must be raised along world z so its lower cap clears the floor
+///   by `k_ski_disc_surface_gap_mm` (the board is lifted over a dip).
 /// \pre `pose` a skiDishPose result.
 /// \detail Samples the lower cap (the unit cap of `k_ski_dish_mesh_height` scaled to half the
 ///   thickness, lowest point at `bottom_mm`, axis `up`): its lowest point and, for each ring
 ///   fraction f in {0.5, 1}, 8 points at angles k * 45 degrees from `long_axis` toward
 ///   `cross(up, long_axis)`, at `bottom_mm + long_axis * f * long_radius * cos a + cross(up,
 ///   long_axis) * f * short_radius * sin a + up * (R - sqrt(R^2 - f^2)) * (height_mm / 2) / m`,
-///   with `m = k_ski_dish_mesh_height` and `R = (1 + m^2) / (2 m)`. Returns the largest
-///   `sampleGround(point).height + k_ski_disc_surface_gap_mm - point.z` over the 17 samples,
-///   floored at 0. Between samples the terrain may still touch the lens. Structures are not
+///   with `m = k_ski_dish_mesh_height` and `R = (1 + m^2) / (2 m)`. With `top = pose.bottom_mm +
+///   pose.up * pose.height_mm`, each sample reads the floor `F = floorUnder(map, point.x, point.y,
+///   top.z)` (every sample asks about the floor under the lens top, not its own height); a sample
+///   without floor (over a shaft without bottom, under an unclosed ceiling) contributes nothing.
+///   Returns the largest `F.height + k_ski_disc_surface_gap_mm - point.z` over the samples,
+///   floored at 0 (0 when no sample has a floor). Between samples the floor may still touch the
+///   lens. Structures are not
 ///   consulted. Pure.
 /// \todo ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
 [[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
@@ -180,23 +186,26 @@ struct SkiDiscLean {
 ///   thinned (skiDiscOverGround) and, only where the lift alone cannot clear, both radii shrunk
 ///   together.
 /// \pre `pose` a skiDishPose result; `max_lift_mm >= 0`.
-/// \detail With `top0` the top of `pose`: when `|top0.z - sampleGround(top0).height| >
+/// \detail With `top0` the top of `pose`: "the floor at `p`" below is `floorUnder(map,
+///   p.x, p.y, t.z)` with `t = top0` for this first test and `t = top` (the lifted top) for `need`
+///   and the rim points. When there is no floor at `top0`, or `|top0.z - floor(top0).height| >
 ///   k_ski_dish_ground_tolerance_mm`, returns `skiDiscOverGround(pose, map)` (which is then
 ///   `pose`). Otherwise `P` is `pose` raised along world z by `L = min(skiDiscRequiredLiftMm(pose,
 ///   map), max_lift_mm)`, `T = skiDiscOverGround(P, map)`, `top` the top of `P`, `c = top - pose.up
 ///   * T.height_mm / 2` (the rim's centre), `need = min(k_ski_disc_surface_gap_mm, c.z -
-///   sampleGround(c).height)`, `s_min = min(1, k_ski_disc_min_radius_mm / pose.short_radius_mm)`
-///   and the candidates `s_k = 1 - (1 - s_min) * k / 16`, k = 0..16: the scale `s` is the first
-///   `s_k` for which all four rim points `c +- pose.long_axis * (pose.long_radius_mm * s_k)` and
-///   `c +- cross(pose.up, pose.long_axis) * (pose.short_radius_mm * s_k)` lie at least `need`
-///   above `sampleGround` at their (x, y); `s_min` when none does. The result is `T` with
-///   `long_radius_mm = pose.long_radius_mm * s` and `short_radius_mm = pose.short_radius_mm * s`;
-///   its top is `top0 + (0, 0, L)`. So the full board is lifted first (it smooths over a dip of
-///   up to `max_lift_mm`); the radii shrink, ratio kept, only when the capped lift leaves a rim
-///   point buried, never below `s_min` (for a skiDishPose result the short radius is a capsule
-///   radius, at least `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is
-///   the rule without a lift. On flat or convex ground every rim point is at least as high above
-///   the ground as `c`, so `s = 1`. Structures are not consulted. Pure.
+///   floor(c).height)` (`k_ski_disc_surface_gap_mm` when `c` has no floor), `s_min = min(1,
+///   k_ski_disc_min_radius_mm / pose.short_radius_mm)` and the candidates `s_k = 1 - (1 - s_min) *
+///   k / 16`, k = 0..16: the scale `s` is the first `s_k` for which all four rim points `c +-
+///   pose.long_axis * (pose.long_radius_mm * s_k)` and `c +- cross(pose.up, pose.long_axis) *
+///   (pose.short_radius_mm * s_k)` lie at least `need` above the floor at their (x, y) (a rim point
+///   without floor clears); `s_min` when none does. The result is `T` with `long_radius_mm =
+///   pose.long_radius_mm * s` and `short_radius_mm = pose.short_radius_mm * s`; its top is `top0 +
+///   (0, 0, L)`. So the full board is lifted first (it smooths over a dip of up to `max_lift_mm`);
+///   the radii shrink, ratio kept, only when the capped lift leaves a rim point buried, never below
+///   `s_min` (for a skiDishPose result the short radius is a capsule radius, at least
+///   `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is the rule without
+///   a lift. On flat or convex ground every rim point is at least as high above the ground as `c`,
+///   so `s = 1`. Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
                                            double max_lift_mm);
 

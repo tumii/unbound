@@ -11,6 +11,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/world/floor_under.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -54,17 +55,9 @@ Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
     Vec3<double> const out_of_face{normal.x / horizontal, normal.y / horizontal, 0.0};
     Vec3<Length> const edge = feet + out_of_face * (radius * std::cos(k_ski_lock_board_lean)) -
                               Vec3<Length>{0.0 * mm, 0.0 * mm, skiLockMinHeight(radius)};
-    double const feet_z = feet.z.numerical_value_in(mm);
-    std::optional<double> ground_mm;
-    for (SolidInterval const& run : solidIntervals(map, edge.x, edge.y)) {
-        bool const starts_at_or_below_feet =
-            !run.lower.has_value() || run.lower->height_mm.numerical_value_in(mm) <= feet_z;
-        if (!starts_at_or_below_feet) break;
-        if (!run.upper.has_value()) break;
-        ground_mm = run.upper->height_mm.numerical_value_in(mm);
-    }
-    if (!ground_mm.has_value()) return Length{std::numeric_limits<double>::infinity() * mm};
-    return edge.z - *ground_mm * mm;
+    std::optional<IntervalBound> const floor = floorUnder(map, edge.x, edge.y, feet.z);
+    if (!floor.has_value()) return Length{std::numeric_limits<double>::infinity() * mm};
+    return edge.z - floor->height_mm;
 }
 
 SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,

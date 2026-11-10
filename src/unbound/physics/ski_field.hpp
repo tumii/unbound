@@ -89,21 +89,21 @@ struct SkiSurface {
 /// \detail With `o` the unit horizontal direction out of the face (`(normal.x, normal.y, 0)`
 ///   normalized), the edge point is `E = feet + o * radius * cos(k_ski_lock_board_lean) - (0, 0,
 ///   skiLockMinHeight(radius))` (the board's sole faces the wall, so its low edge is the one away
-///   from the face). The floor under it is read from `solidIntervals(map, E.x, E.y)`: of the
-///   solid runs that begin at or below `feet.z` (a run without lower bound does), the top of the
-///   highest. That is layer 0 on plain terrain (the result is then `E.z - sampleGround(map, E.x,
-///   E.y).height`, exactly), the top of a slab for a body on an upper floor, the floor of a shaft
-///   or pit for a body inside it, and, where the column at `E` is solid at the feet's height, the
-///   top of that solid. A run that begins above the feet is never the floor. A run without top
-///   that begins at or below the feet adds no floor: the highest top below it counts, and when
-///   there is none the result is `+infinity`. The result is `E.z` minus that floor's height.
-///   So a result >= 0 means the feet are at least `skiLockMinHeight` above the floor under the
-///   board's low edge: the leaned board fits with its full narrow-side width. The floor is
-///   measured under the edge, not under the feet, so a half pipe whose wall curves into the floor
-///   only asks for the clearance the leaned board itself needs. step() applies it only to a
-///   structure or region lock face: a terrain lock face is exempt, because the face is the ground
-///   the board rides and a half pipe is not affected. Structures are not consulted. A
-///   map without terrain layers gives `+infinity`. Pure.
+///   from the face). The floor under it is `floorUnder(map, E.x, E.y, feet.z)`
+///   (world/floor_under.hpp): of the solid runs of the column at `E` that begin at or below
+///   `feet.z` (a run without lower bound does), the top of the highest. That is layer 0 on plain
+///   terrain (the result is then `E.z - sampleGround(map, E.x, E.y).height`, exactly), the top of a
+///   slab for a body on an upper floor, the floor of a shaft or pit for a body inside it, and,
+///   where the column at `E` is solid at the feet's height, the top of that solid. A run that
+///   begins above the feet is never the floor. A run without top that begins at or below the feet
+///   adds no floor: the highest top below it counts, and when there is none the result is
+///   `+infinity`. The result is `E.z` minus that floor's height. So a result >= 0 means the feet
+///   are at least `skiLockMinHeight` above the floor under the board's low edge: the leaned board
+///   fits with its full narrow-side width. The floor is measured under the edge, not under the
+///   feet, so a half pipe whose wall curves into the floor only asks for the clearance the leaned
+///   board itself needs. step() applies it only to a structure or region lock face: a terrain lock
+///   face is exempt, because the face is the ground the board rides and a half pipe is not
+///   affected. Structures are not consulted. A map without terrain layers gives `+infinity`. Pure.
 /// \todo ISSUE 26-10-01-07 Ski lock behaviour: heading slide, jump-off, edge cases
 [[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                                            Vec3<double> const& normal, Length radius);
