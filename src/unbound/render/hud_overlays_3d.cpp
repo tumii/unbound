@@ -325,8 +325,8 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
 // The `debug_vectors` element's own shipped default (render/hud_layout.hpp's defaultHudLines),
 // parsed once: the fallback rect drawDebugVectors3d uses when the active HUD layout carries no
 // debug_vectors element at all (a null layout, or a personal `.hud.cfg` that predates this
-// element) -- one source of truth for that rect (`anchor=top-right offset=-16,60`, below the
-// ping/fps cluster) rather than a second copy of its numbers here.
+// element) -- one source of truth for that rect (left of the right speed bar) rather than a
+// second copy of its numbers here.
 HudElement const& defaultDebugVectorsElement() {
     static HudLayout const k_layout = parseHudLayout(defaultHudLines());
     for (HudElement const& element : k_layout.elements) {
