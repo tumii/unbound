@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -43,7 +44,7 @@ PlayerState agentAt(std::uint64_t id, std::uint8_t team, std::int64_t x_mm) {
     return p;
 }
 
-TEST(MeleeKillFeedSmokeTest, ASwordKillReadsWithSwordInTheEventLog) {
+TEST(MeleeKillFeedSmokeTest, ASwordKillCarriesTheSwordTagAndASkullInTheEventLog) {
     GameMap const map = verticalSideCavern();
     weapon::WeaponType const sword = weapon::WeaponType::k_sword;
 
@@ -89,11 +90,18 @@ TEST(MeleeKillFeedSmokeTest, ASwordKillReadsWithSwordInTheEventLog) {
     std::optional<ui::EventLogLine> const line =
         ui::eventLogLineFor(*kill, k_attacker, 1, actors, render::SpeedUnit::k_kmh);
     ASSERT_TRUE(line.has_value());
-    std::string text;
-    for (ui::TextSegment const& s : line->segments) text += s.text;
-    std::string const suffix = "with " + std::string(weapon::displayName(sword));
-    ASSERT_GE(text.size(), suffix.size());
-    EXPECT_EQ(text.substr(text.size() - suffix.size()), suffix) << text;
+    // The weapon tag " <Sword> " sits on the arrow, tinted by the sword's byte, and the line ends
+    // in a skull.
+    std::string const tag = " " + std::string(weapon::displayName(sword)) + " ";
+    ui::TextSegment const* tag_segment = nullptr;
+    for (ui::TextSegment const& s : line->segments) {
+        if (s.text == tag) tag_segment = &s;
+    }
+    ASSERT_NE(tag_segment, nullptr);
+    EXPECT_EQ(tag_segment->tint, ui::SegmentTint::k_weapon);
+    EXPECT_EQ(tag_segment->tint_value, static_cast<std::uint8_t>(sword));
+    ASSERT_FALSE(line->segments.empty());
+    EXPECT_EQ(line->segments.back().glyph, render::FeedGlyph::k_skull);
 }
 
 }  // namespace

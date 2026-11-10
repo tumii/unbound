@@ -1380,6 +1380,7 @@ cc_test(
     deps = [
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/render:feed_glyph",
         "//src/unbound/render:speed_unit",
         "//src/unbound/rules:match",
         "//src/unbound/testing:map_fixtures",
