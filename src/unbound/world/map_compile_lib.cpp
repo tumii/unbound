@@ -1504,6 +1504,7 @@ void appendCarveRegions(GameMap* map, ManifestSpec const& spec, MirrorAxes const
         r.base_layer = 0;
         double lowest_mm = s.center_z_mm - s.half_z_mm;
         switch (s.kind) {
+            // ISSUE 26-11-10-18 a wedge carves its bottom rectangle and stands in a moat
             case StructureKind::k_box:
             case StructureKind::k_wedge: {
                 double pos_x = s.half_x_mm;

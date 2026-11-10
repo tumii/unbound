@@ -602,6 +602,7 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                 if (!done) poly.push_back(on_triangle(p));
             }
             std::vector<std::array<std::size_t, 3>> fan;
+            // ISSUE 26-11-10-16 fan triangles under the sliver area are dropped as holes
             if (!fan_from_centre) {
                 fan = earClipTriangulate(poly);
             } else if (poly.size() == 3) {
