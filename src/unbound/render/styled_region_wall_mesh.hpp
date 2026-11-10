@@ -26,6 +26,8 @@ namespace unbound::render3d {
 ///   empty mesh (no vertices, indices or batches). A k_layer_gap region on a bounded pair's ceiling
 ///   layer contributes only the wall segments where the pair's slab ends (emitRegionFaces with the
 ///   pair's clips). Pure.
+///   Winding as buildRegionWallMesh: counter-clockwise seen from the stored normal's side, the
+///   side open to air; StructureRenderer draws these triangles with the other side culled.
 [[nodiscard]] StructureMesh buildStyledRegionWallMesh(GameMap const& map,
                                                       double arc_length_mm = 300.0);
 
