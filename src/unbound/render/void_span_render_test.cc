@@ -606,5 +606,105 @@ TEST(VoidSpanSmokeTest, FloorWallsAndTerrainMeetWithoutAGap) {
     EXPECT_GT(boundary_edges, 0u);
 }
 
+// --- no T-junction at the span loop's vertices ----------------------------------------------
+
+void addSpanCircle(GameMap* map, double z_min_mm, double z_max_mm) {
+    Region r;
+    r.shape = RegionShape::k_circle;
+    r.sign = RegionSign::k_void;
+    r.extent = RegionExtent::k_z_span;
+    r.z_min_mm = z_min_mm;
+    r.z_max_mm = z_max_mm;
+    r.center_x_mm = 300.0;
+    r.center_y_mm = -200.0;
+    r.radius_mm = 3300.0;
+    map->regions.push_back(r);
+}
+
+TEST(VoidSpanTerrainTest, NoLoopVertexThatIsATerrainVertexLiesInsideAnotherTriangleEdge) {
+    for (bool const circle : {false, true}) {
+        SCOPED_TRACE(circle ? "circle" : "polygon");
+        GameMap map = slopedPitMap(k_pit_lo_mm, pitHiMm(), /*with_region=*/!circle);
+        if (circle) {
+            addSpanCircle(&map, k_pit_lo_mm, pitHiMm());
+            buildRegionIndex(&map);
+        }
+        std::vector<Tri> const tris = layerTriangles(buildTerrainChunks(map), 0);
+        std::vector<BoundaryLoopVertex> const loop =
+            regionBoundaryLoop(map, map.regions[0], k_arc_mm);
+        std::size_t checked = 0;
+        for (BoundaryLoopVertex const& v : loop) {
+            XY const p{v.x_mm.numerical_value_in(mm), v.y_mm.numerical_value_in(mm)};
+            auto const at = [&](std::array<float, 3> const& q) {
+                return std::hypot(q[0] - p.x, q[1] - p.y) < 0.01;
+            };
+            // The header promises the shared vertex for loop vertices on a lattice edge.
+            auto const on_lattice = [](double c) {
+                double const r = std::fmod(c + 8000.0, k_cell_mm);
+                return std::min(r, k_cell_mm - r) < 0.1;
+            };
+            if (!on_lattice(p.x) && !on_lattice(p.y)) continue;
+            bool is_vertex = false;
+            for (Tri const& t : tris) is_vertex = is_vertex || at(t[0]) || at(t[1]) || at(t[2]);
+            if (!is_vertex) continue;
+            ++checked;
+            for (Tri const& t : tris) {
+                for (int k = 0; k < 3; ++k) {
+                    std::array<float, 3> const& a = t[k];
+                    std::array<float, 3> const& b = t[(k + 1) % 3];
+                    if (at(a) || at(b)) continue;
+                    double const d =
+                        pointSegmentDistance({p.x, p.y, 0.0}, {a[0], a[1], 0.0}, {b[0], b[1], 0.0});
+                    EXPECT_GT(d, 0.01) << "loop vertex (" << p.x << ", " << p.y
+                                       << ") lies inside a triangle edge (a T-junction)";
+                }
+            }
+        }
+        EXPECT_GT(checked, 0u);
+    }
+}
+
+// --- walls against rock on a two-layer map --------------------------------------------------
+
+TEST(VoidSpanWallTest, WallsFollowEachRockIntervalOfATwoLayerColumn) {
+    // The sloped ground, a flat ceiling at 6 m and nothing above it: rock below the ground and
+    // above the ceiling. The span reaches from 500 mm into the rock above the ceiling.
+    constexpr double k_ceiling = 6000.0;
+    constexpr double k_hi = 7000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell_mm, [](double x, double) { return slopeMm(x); }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm,
+                                                         [](double, double) { return k_ceiling; }));
+    addSpanPolygon(&map, pitPolygon(), k_pit_lo_mm, k_hi);
+    buildRegionIndex(&map);
+    RegionFaces const faces = pitFaces(map);
+    bool ground_wall = false;
+    bool ceiling_wall = false;
+    for (WallQuad const& q : faces.quads) {
+        bool const upper = q.position[0][2] > k_ceiling - 1.0 && q.position[1][2] > k_ceiling - 1.0;
+        for (int const k : {0, 1}) {
+            int const top = k == 0 ? 3 : 2;
+            XY const p = planOf(q.position[k]);
+            if (upper) {
+                EXPECT_NEAR(q.position[k][2], k_ceiling, 0.05);
+                EXPECT_NEAR(q.position[top][2], k_hi, 0.05);
+            } else {
+                EXPECT_NEAR(q.position[k][2], k_pit_lo_mm, 0.05);
+                EXPECT_NEAR(q.position[top][2], std::max(surfaceMm(map, p.x, p.y), k_pit_lo_mm),
+                            0.05);
+            }
+        }
+        if (upper) {
+            ceiling_wall = true;
+        } else {
+            ground_wall = true;
+        }
+    }
+    EXPECT_TRUE(ground_wall);
+    EXPECT_TRUE(ceiling_wall);
+}
+
 }  // namespace
 }  // namespace unbound::render3d
