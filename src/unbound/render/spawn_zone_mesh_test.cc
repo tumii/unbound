@@ -310,9 +310,9 @@ GroundSample groundAt(GameMap const& map, TerrainVertex const& v) {
 }
 
 // Whether the vertex height is the spawn surface plus `lift_mm` at its plan point. Vertex
-// coordinates are floats: the plan point the fill was built at may differ from the stored one by
-// float rounding, which on a zone rim or a structure edge can land it on the other side. So a
-// vertex also passes when the relation holds within 0.05 mm (a few float ulps at 270 m) of it.
+// coordinates are the exact double plan point rounded to float, and the header warns that a
+// re-query at the stored float point can differ near a zone rim or a structure edge. So a vertex
+// also passes when the relation holds within 0.05 mm (a few float ulps at 270 m) of it.
 bool onSpawnSurface(GameMap const& map, TerrainVertex const& v, double lift_mm) {
     double const z = static_cast<double>(v.position[2]);
     for (double const dx : {0.0, -0.05, 0.05}) {
@@ -488,6 +488,37 @@ TEST(SpawnZoneMesh, NormalFollowsTheGroundOnlyWithinOneMillimetreOfIt) {
                 expectNormal(v, 0.0, 0.0, 1.0);
             }
         }
+    }
+}
+
+// The stored position is the exact plan point rounded to float: authored polygon corners that no
+// float represents come back as their float rounding, on a map far from the origin's precision.
+TEST(SpawnZoneMesh, StoredPlanPositionIsTheExactPointRoundedToFloat) {
+    GameMap map = slopedMap();
+    std::vector<RegionPoint> const pts = {
+        {-3000.1, -2999.7}, {3000.3, -3000.1}, {2999.9, 3000.7}, {-3000.7, 2999.3}};
+    map.region_points = pts;
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_polygon;
+    zone.footprint.first_point = 0;
+    zone.footprint.point_count = 4;
+    zone.team_id = 1;
+    map.spawn_zones.push_back(zone);
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    for (RegionPoint const& p : pts) {
+        bool found = false;
+        for (TerrainVertex const& v : fills[0].vertices) {
+            if (v.position[0] == static_cast<float>(p.x_mm) &&
+                v.position[1] == static_cast<float>(p.y_mm)) {
+                found = true;
+                // Height from the exact double point, then rounded to float.
+                double const s = toMillimetersF64(
+                    spawnSurfaceHeight(map, milliMetersF64(p.x_mm), milliMetersF64(p.y_mm)));
+                EXPECT_EQ(v.position[2], static_cast<float>(s + k_lift_mm));
+            }
+        }
+        EXPECT_TRUE(found) << p.x_mm << "," << p.y_mm;
     }
 }
 
