@@ -12,6 +12,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
