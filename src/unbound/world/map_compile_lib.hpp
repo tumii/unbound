@@ -394,9 +394,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (a kind-mask hole becomes a NaN height;
-/// heights are otherwise total on every layer), bakes normals by central
-/// differences, validates layer dimensions and slab hole masks, and
-/// copies the flat structure list (absolute z).
+/// heights are otherwise total on every layer), bakes normals, validates layer dimensions and slab
+/// hole masks, and copies the flat structure list (absolute z).
 /// \detail `images[i]` pairs with `spec.layers[i]`. `kind_masks[i]`
 /// (optional, empty = none) marks that layer's holes -- every vertical
 /// face is a region's boundary (world/region.hpp), never baked from
@@ -477,6 +476,25 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// samples are unconstrained far from its footprints, and the layers above and below it must be
 /// ordered against each other there. The check runs after regions are placed and validated, so a
 /// region error is reported before a layer-order error.
+/// Normals. A surface sample's normal is `normalize(-sx, -sy, 1)`, where the slope `sx` along x
+/// is `(h(x+1) - h(x-1)) / (2 * cell)` over the layer's own heights, `(h(x+1) - h(x)) / cell` or
+/// `(h(x) - h(x-1)) / cell` when one neighbour is absent, and 0 when both are; `sy` likewise
+/// along y. A neighbour is absent off the grid and at a hole sample; a hole sample's own normal
+/// is (0, 0, 1).
+/// On a map with at least one bounded pair two more rules apply, in the map's final frame before
+/// flip and rotation:
+/// - A layer of a bounded pair: a neighbour the pair does not use (`pairSampleInUse`) is absent.
+///   A sample the pair does not use keeps the normal the rules above give it without this
+///   paragraph.
+/// - Along each axis, take the two plan points half a cell from the sample towards its two
+///   neighbours. A point counts as inside when it lies in or on the plan shape of a footprint
+///   region (`pointInOrOnPlanShape`): for a layer of a bounded pair the footprints of that pair,
+///   for every other layer the footprints of all bounded pairs. When exactly one of the two
+///   points is inside, the neighbour on one side is absent: for a layer of the pair the outside
+///   one, for any other layer the inside one.
+/// So no slope is taken across a footprint's border: a pair's layers take their border normals
+/// from inside the footprint, every other layer takes them from outside, and a map without a
+/// bounded pair bakes exactly the first paragraph.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
