@@ -1,6 +1,6 @@
 # Void-span series (2026-11-10)
 
-Next: D8, O4
+Next: D9, O5
 
 Plans in order: `PLAN-void-span-walls`, `PLAN-void-span-render`, `PLAN-structure-carve-key`; then `planner-11-10` finishes the draft of `PLAN-tutorial-sw-carve` against `main`.
 
@@ -13,10 +13,12 @@ Plans in order: `PLAN-void-span-walls`, `PLAN-void-span-render`, `PLAN-structure
 - D5: void-span-render round 1: the T-junction at spared cells is fixed now; the styled-cap crease exception and the wall-height fallback are documented now; the latent styled-cap crease defect and the coinciding-layer hidden-face quirk near a pit become issue files after the merge.
 - D6: structure-carve-key merges with the wedge's moat (the reviewer computes up to about 0.6 m along the ramp's low end; a wedge narrows with height like a tapered box, but the cross-section rule leaves it out). Carving it with the same rule would have been a third fix round, so the moat is filed as an issue, together with the inset message that blames carve_inset_mm when a cross-section vanishes, and the undocumented case where no sample under the outline is finite.
 - D7: void-span-render round 2: the art critic found a one-pixel crack in the terrain near the tower's cut (two framings). The tester found off-lattice T-junctions on a circle pit, and the coder found segment-extension T-junctions. The fix is a watertight-mesh contract for span-cut cells and their neighbours.
+- D8: tutorial-sw-carve merged with an art-critic blocker accepted: the flat hall floor one cell inside the north and east walls is shaded about 9 % darker, because terrain normals still lean toward the line samples the carve removed. The fix is in render code (per-sample normals beside a span cut), outside this map-only `Pair: low` plan; filed as issue 26-11-10-19 and named in P-MAP-51. Revert the merge if it should not ship before the render fix.
 
 ## Open points (O)
 
 - O2: carve_slope's ramp (a ground_relative wedge on the slope) sits in a trench: the carve exposes dirt walls above its long sides, a trap for a skiing game. Decide whether the key should allow this or the map/author must avoid it; it matters for `PLAN-tutorial-sw-carve`.
+- O4: decide whether the tutorial ships with the shading band (D8) or the render fix for issue 26-11-10-19 is planned first.
 - O1: playtests P-MAP-49 and P-MAP-50 (carve_slope, editor carve keys) cover the whole series; `cp -f bazel-bin/maps/*.fpsmap maps/` first, since `./play`'s map copies are stale.
 - O3: `.git/config.lock` (empty, read-only, since 2026-11-09 15:32) makes every `git config` write fail ("could not lock config file"); branch deletes still work. Remove it if it is not deliberate.
 
@@ -42,9 +44,16 @@ Checklist: STATUS touched (maps bullet: carve key); issues touched (filed 26-11-
 
 Then `planner-11-10` was asked to finish `PLAN-tutorial-sw-carve` against `f8cf6e0`, with the deviations above.
 
+### PLAN-tutorial-sw-carve
+
+The tutorial's SW building carves its site: the ground on the north and east wall lines keeps its natural height above the floor, and the roof box carves the site from the floor up. No fix round; the art critic's shading band was accepted as an issue (D8).
+MERGED 1ad0e6a, 682 unit + 2 smoke.
+Checklist: STATUS touched (maps bullet); issues touched (filed 26-11-10-19 with code link); PLAYTEST touched (P-MAP-51); KEYS unchanged; MAP unchanged (no header change); plan deleted; worktree and branch removed; no journals.
+
 ## Points of attention
 
 - Pictures of two parallel plans can come from one throwaway preview checkout (`git merge-tree --write-tree` + `commit-tree` from the session, `git worktree add --detach` under `generated/`). Remove it before running `//...` on main: Bazel walks into its `bazel-*` symlinks and the gate fails to load.
 - A conservative geometric rule fixed for some kinds (frustum, sphere, tapered box) should be checked against every kind with the same property in the same round: the wedge surfaced only in the re-review, past the round budget.
 - The terrain-cut code has two T-junction classes that tests did not see until the art critic found a one-pixel crack; a T-junction counter over all emitted vertices belongs in the tester's matrix for any clip change.
 - STATUS sits at its 45 KB cap; each merge now costs a trim elsewhere.
+- A plan whose probe could not take pictures (the prober has no display) should name the shots the orchestrator takes and leave room for a render fix: the tutorial carve's only defect was visual and outside its file set.
