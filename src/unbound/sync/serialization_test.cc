@@ -13,10 +13,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -2382,13 +2385,57 @@ TEST(SerializationTest, FlagPhaseAcceptsDroppedAndRejectsKFlagPhaseCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// FlagSpawn::team_id's own doc: "the owning team ... never 0" -- decode must reject a forged 0,
-// unlike a player's team_id (where 0 legitimately means "no team").
-TEST(SerializationTest, FlagTeamZeroThrows) {
+// The flag team byte: team 0 (the MERC flag) and every numbered team up to k_max_teams
+// round-trip; above k_max_teams, the spectator byte 255 included, the snapshot is rejected.
+TEST(SerializationTest, FlagTeamZeroRoundTrips) {
     WorldState world = makeVariedWorld();
     world.flags = {makeFlagAlpha()};
     world.flags[0].spawn.team_id = 0;
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.flags.size(), 1U);
+    EXPECT_EQ(restored.flags[0].spawn.team_id, 0);
+}
+
+TEST(SerializationTest, FlagTeamEveryNumberedTeamRoundTrips) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        WorldState world = makeVariedWorld();
+        world.flags = {makeFlagAlpha()};
+        world.flags[0].spawn.team_id = team;
+        WorldState const restored = deserializeWorldState(serializeWorldState(world));
+        ASSERT_EQ(restored.flags.size(), 1U);
+        EXPECT_EQ(restored.flags[0].spawn.team_id, team) << "team " << int{team};
+    }
+}
+
+TEST(SerializationTest, FlagTeamSpectatorByteThrows) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagAlpha()};
+    world.flags[0].spawn.team_id = 255;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// Smoke: flags seeded from a map's team 0 flag_stand objective, as local play seeds them,
+// survive a snapshot round trip unchanged.
+TEST(SerializationTest, TeamZeroFlagSeededFromAMapObjectiveRoundTrips) {
+    GameMap map = flatFloor();
+    map.objectives.push_back(MapObjective{.kind = ObjectiveKind::k_flag_stand,
+                                          .team_id = 0,
+                                          .x_mm = 1200.0,
+                                          .y_mm = -800.0,
+                                          .z_mm = 0.0});
+    WorldState world = makeVariedWorld();
+    world.flags = initialFlags(map);
+    ASSERT_EQ(world.flags.size(), 1U);
+    ASSERT_EQ(world.flags[0].spawn.team_id, 0);
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+
+    ASSERT_EQ(restored.flags.size(), 1U);
+    std::vector<std::int64_t> expected;
+    std::vector<std::int64_t> actual;
+    appendFlag(expected, world.flags[0]);
+    appendFlag(actual, restored.flags[0]);
+    EXPECT_EQ(actual, expected);
 }
 
 TEST(SerializationTest, FlagTeamOnePastMaxTeamsThrows) {

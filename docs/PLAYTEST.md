@@ -869,6 +869,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Correct: on the joiner, each beam starts at the host's arm muzzle and runs forward only.
   - Wrong: a beam segment behind the host.
   - Over-corrected: the beam starts downrange of the host, leaving a gap at the muzzle.
+- P-NET-38 Team 0 flag in local play: `./play`, PLAY LOCAL with the `rabbit` server preset (ffa on Rabbit Hole) and once with mode roam on `rabbit_hole`. Correct: the match loads, the MERC flag stands in the cavern, grabbing it works, "REC" shows. Wrong: the process terminates with "deserialize: bad flag team_id".
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
