@@ -2117,6 +2117,7 @@ cc_library(
         "//src/unbound/world:color_palette",
         ":api",
         ":compass_layout",
+        ":feed_glyph",
         ":hud_bar_values",
         ":hud_layout",
         ":hud_overlay_tuning",
