@@ -35,13 +35,13 @@ struct OverviewTerrain {
     [[nodiscard]] std::uint8_t at(std::uint32_t col, std::uint32_t row) const;
 };
 
-/// \brief Samples layer 0 of `map` at the centre of each of `cols` x `rows` equal cells covering
-///   the map's full horizontal extent (cell (c, r) centre is `x = -width/2 + (c + 0.5) * width /
-///   cols`, same for y) and normalises the heights to 0..255 against THIS map's sampled min/max
-///   (`sampleGround`, the same source the bird's-eye used).
+/// \brief Samples the top surface of `map` (`topSurfaceHeight`) at the centre of each of `cols` x
+///   `rows` equal cells covering the map's full horizontal extent (cell (c, r) centre is
+///   `x = -width/2 + (c + 0.5) * width / cols`, same for y) and normalises the heights to 0..255
+///   against THIS map's sampled min/max.
 /// \detail A map whose sampled heights span less than 1 mm (flat) yields all zeros -- the range
 ///   is floored at 1 mm, never divided by zero. `map_width_mm`/`map_depth_mm` are
-///   `llround(map.width_m * 1000)` / depth likewise. Pure; cost is `cols * rows` ground samples,
+///   `llround(map.width_m * 1000)` / depth likewise. Pure; cost is `cols * rows` column queries,
 ///   which is why callers build it ONCE per map, never per frame.
 /// \pre cols >= 1 && rows >= 1; map.width_m > 0 && map.depth_m > 0 and map has at least one layer
 ///   (violations are undefined -- every real map satisfies this by bake).
