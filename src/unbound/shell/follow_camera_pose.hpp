@@ -28,8 +28,10 @@ namespace unbound::app {
                                           double distance_scale, GameMap const& map,
                                           double agent_frac);
 
-/// \brief The highest terrain height of any layer of `map` in mm (NaN holes ignored); 0 for a map
-///   without heights, and never below 0. Pure.
+/// \brief The highest terrain height of any layer of `map` in mm; 0 for a map without counted
+///   heights, and never below 0. NaN holes and the samples of a bounded pair that are not in use
+///   (`pairSampleInUse`) are not counted. Pure.
+/// \pre `buildRegionIndex` has run on `map`.
 [[nodiscard]] double maxTerrainHeightMm(GameMap const& map);
 
 }  // namespace unbound::app
