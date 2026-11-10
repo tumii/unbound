@@ -2269,6 +2269,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_cull",
         ":anatomy_mesh",
         ":api",
         ":arm_mesh",
@@ -2314,6 +2315,7 @@ cc_library(
         ":terrain_renderer",
         ":ui_scale",
         ":view_cameras",
+        ":view_cull",
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:body_motion",
