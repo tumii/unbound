@@ -130,7 +130,8 @@ inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
 ///     k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its id,
 ///     yes}) and k_toggle_ready as toggleReady(its id). Two guards drop an action silently (no
 ///     line): a vote action equal to the joiner's standing ballot on the running vote, and an
-///     action within k_poll_action_min_interval_ns (host time) of that joiner's last accepted one.
+///     action less than k_poll_action_min_interval_ns (host time) after that joiner's last accepted
+///     one (an action exactly at the interval is accepted).
 ///     The chat cooldown does not apply. A joiner without an agent id is ignored.
 ///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after

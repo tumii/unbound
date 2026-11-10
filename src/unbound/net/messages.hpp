@@ -470,12 +470,13 @@ VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram);
 VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// \brief k_poll_state (server -> client, reliable): the recipient's PollState.
 /// \detail Payload: one flags byte (bit 0 vote present, bit 1 ready present; other bits 0).
-///   Vote: question as a short string of at most k_max_chat_text_bytes (a longer question is
-///   cut to that many bytes), then yes, no, eligible, needed, own (0..2) as bytes,
-///   idle_remaining_ms as u32 LE. Ready: own_ready and own_counts as bytes (0 or 1), a row count
-///   byte, then per row team_id, humans, ready. \pre a present ready has 1..k_max_teams + 1 rows,
-///   each with team_id <= k_max_teams and ready <= humans, and a present vote has
-///   idle_remaining_ms <= k_vote_idle_close_ns in ms (else the decoder refuses the datagram).
+///   Vote: question as a short string (one length byte, then the bytes) of at most
+///   k_max_chat_text_bytes (a longer question is cut to that many bytes), then yes, no, eligible,
+///   needed, own (0..2) as bytes, idle_remaining_ms as u32 LE. Ready: own_ready and own_counts as
+///   bytes (0 or 1), a row count byte, then per row team_id, humans, ready. \pre a present ready
+///   has 1..k_max_teams + 1 rows, each with team_id <= k_max_teams and ready <= humans, and a
+///   present vote has idle_remaining_ms <= k_vote_idle_close_ns in ms (else the decoder refuses the
+///   datagram).
 [[nodiscard]] std::vector<std::byte> encodePollState(PollState const& state);
 /// \brief Decodes k_poll_state; decodePollState(encodePollState(s)) == s for every valid s.
 /// \detail Throws std::runtime_error("net message: …") on a wrong type, a truncated payload, a
