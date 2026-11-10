@@ -574,55 +574,56 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..18 default to
-    // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
-    // free of a `render` dependency, world only) -- same reasoning as the loadout
-    // defaults below matching unbound/game/loadout.hpp's defaultLoadout without including it.
-    // hud_element_19..64 are empty (no element) until the user (or the browser panel) adds more.
-    std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
-    std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
+    // reported and the last good layout is kept. hud_element_1..20 default to
+    // render::defaultHudLines()'s layout, which is configs/default.hud.cfg's, SPELLED OUT
+    // INDEPENDENTLY here (this module stays free of a `render` dependency, world only) -- same
+    // reasoning as the loadout defaults below matching unbound/game/loadout.hpp's defaultLoadout
+    // without including it. hud_element_21..64 are empty (no element) until the user (or the
+    // browser panel) adds more.
+    std::string hud_element_1 = "type=ping name=ping anchor=top-left offset=284,8";
+    std::string hud_element_2 = "type=fps name=fps anchor=top-left offset=204,8";
     std::string hud_element_3 =
-        "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=186,112 "
+        "type=panel name=status_box group=status anchor=bottom-left offset=8,-8 size=216,112 "
         "bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string hud_element_4 =
-        "type=bar name=shield group=status anchor=bottom-left offset=24,-88 size=170,12 "
+        "type=bar name=shield group=status anchor=bottom-left offset=16,-80 size=200,12 "
         "stat=shield";
     std::string hud_element_5 =
-        "type=bar name=health group=status anchor=bottom-left offset=24,-56 size=170,12 "
+        "type=bar name=health group=status anchor=bottom-left offset=16,-48 size=200,12 "
         "stat=health";
     std::string hud_element_6 =
-        "type=bar name=energy group=status anchor=bottom-left offset=24,-24 size=170,12 "
+        "type=bar name=energy group=status anchor=bottom-left offset=16,-16 size=200,12 "
         "stat=energy";
     std::string hud_element_7 =
-        "type=bar name=speed anchor=right offset=-16,0 size=28,144 orientation=v stat=speed";
+        "type=bar name=speed_l anchor=left offset=8,0 size=28,256 orientation=v stat=speed";
     std::string hud_element_8 =
-        "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
-        "size=216,176 bg=#00000070 border=1 team_border=1 team_bg=1";
+        "type=bar name=speed_r anchor=right offset=-8,0 size=28,256 orientation=v stat=speed";
     std::string hud_element_9 =
-        "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
-        "size=200,160";
-    std::string hud_element_10 = "type=chat name=chat anchor=top-left offset=60,212 size=344,240";
-    std::string hud_element_11 =
-        "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
+        "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-8,-8 size=216,176 "
+        "bg=#00000070 border=1 team_border=1 team_bg=1";
+    std::string hud_element_10 =
+        "type=weapons name=weapons group=weapons anchor=bottom-right offset=-16,-16 size=200,160";
+    std::string hud_element_11 = "type=chat name=chat anchor=top-left offset=52,204 size=344,240";
     std::string hud_element_12 =
-        "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,60 "
-        "size=160,160";
+        "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     std::string hud_element_13 =
-        "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
-        "border=1 team_border=1 team_bg=1";
+        "type=debug_vectors name=debug_vectors enabled=0 anchor=right offset=-52,0 size=160,160";
     std::string hud_element_14 =
-        "type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto";
+        "type=minimap name=minimap anchor=top-left offset=8,8 size=180,180 bg=#00000080 border=1 "
+        "team_border=1 team_bg=1";
     std::string hud_element_15 =
+        "type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto";
+    std::string hud_element_16 =
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";
-    std::string hud_element_16 =
-        "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
+    std::string hud_element_17 =
+        "type=compass name=compass anchor=bottom offset=0,-8 size=800,36 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";
-    std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
-    std::string hud_element_18 =
-        "type=eventlog name=eventlog anchor=top-right offset=-60,88 size=344,360";
-    std::string hud_element_19;
-    std::string hud_element_20;
+    std::string hud_element_18 = "type=announce name=announce anchor=top offset=0,200 font=20";
+    std::string hud_element_19 =
+        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208";
+    std::string hud_element_20 =
+        "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
     std::string hud_element_21;
     std::string hud_element_22;
     std::string hud_element_23;
