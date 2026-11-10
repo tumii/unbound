@@ -1,9 +1,10 @@
 // Smoke test, through GameServer as the local and host paths run it: shooter A (medium,
 // disc launcher M) on the ground, target B (light, one-hit armor) and one disc of A's in flight.
 //   1. B 5 m up, the disc straight at B: a midair k_projectile hit, a k_kill with
-//      k_kill_value_midair, one midair in A's stats, a "midaired" feed line and the ka-tching.
+//      k_kill_value_midair, one midair in A's stats, a "(midair ...)"-prefixed feed line and the
+//      ka-tching.
 //   2. B standing, and 3. B airborne with the disc driven into the ground beside it: none of that,
-//      the plain "killed" line and the pling.
+//      the plain kill line with no bonus and the pling.
 // Plus GameServer's midair stat and kill-value rules. Relations only: no speed, radius or
 // hitpoint literal is pinned beyond "one hit kills".
 #include <gtest/gtest.h>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/session/sound_feed.hpp"
@@ -146,6 +148,14 @@ std::string feedLine(Seen const& seen) {
     return text;
 }
 
+render::FeedGlyph lastGlyph(Seen const& seen) {
+    ui::EventActors const actors{seen.b_name, seen.a_name, 0, 0, ""};
+    std::optional<ui::EventLogLine> const line =
+        ui::eventLogLineFor(*seen.kill, 0, 0, actors, render::SpeedUnit::k_kmh);
+    if (!line || line->segments.empty()) return render::FeedGlyph::k_none;
+    return line->segments.back().glyph;
+}
+
 std::vector<SoundKind> kindsOf(std::vector<SoundEvent> const& sounds) {
     std::vector<SoundKind> out;
     for (SoundEvent const& e : sounds) out.push_back(e.kind);
@@ -171,8 +181,12 @@ TEST(MidairSmokeTest, DirectDiscOnAnAirborneTargetIsAMidairKill) {
     EXPECT_TRUE(midair_direct);
     EXPECT_EQ(seen.kill->value, k_kill_value_midair);
     EXPECT_EQ(seen.a_stats.midairs, 1);
-    EXPECT_EQ(feedLine(seen), seen.a_name + " midaired " + seen.b_name + " with " +
-                                  std::string(weapon::displayName(k_disc)));
+    std::string const line = feedLine(seen);
+    EXPECT_EQ(line.rfind("(midair", 0), 0u) << line;
+    EXPECT_NE(line.find(seen.a_name + " "), std::string::npos) << line;
+    EXPECT_NE(line.find(" " + std::string(weapon::displayName(k_disc)) + " "), std::string::npos)
+        << line;
+    EXPECT_EQ(lastGlyph(seen), render::FeedGlyph::k_skull);
     EXPECT_EQ(kindsOf(seen.hit_sounds),
               (std::vector<SoundKind>{SoundKind::k_hit_local, SoundKind::k_hit_midair}));
 }
@@ -182,8 +196,11 @@ void expectPlainKill(Seen const& seen) {
     for (DamageEvent const& d : seen.a_on_b) EXPECT_FALSE(d.midair);
     EXPECT_EQ(seen.kill->value, 0);
     EXPECT_EQ(seen.a_stats.midairs, 0);
-    EXPECT_EQ(feedLine(seen), seen.a_name + " killed " + seen.b_name + " with " +
-                                  std::string(weapon::displayName(k_disc)));
+    // No bonus: the line starts with the killer's name and ends in the victim's name and a skull.
+    std::string const line = feedLine(seen);
+    std::string const tag = " " + std::string(weapon::displayName(k_disc)) + " ";
+    EXPECT_EQ(line, seen.a_name + " " + tag + " " + seen.b_name);
+    EXPECT_EQ(lastGlyph(seen), render::FeedGlyph::k_skull);
     EXPECT_EQ(kindsOf(seen.hit_sounds),
               (std::vector<SoundKind>{SoundKind::k_hit_local, SoundKind::k_hit_confirmed}));
 }

@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
@@ -453,7 +454,8 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* weapon_segment = nullptr;
     for (HudTextSegment const& segment : log[0].segments) {
-        if (segment.text == weapon::displayName(weapon::WeaponType::k_disc_launcher_s)) {
+        if (segment.text ==
+            " " + std::string(weapon::displayName(weapon::WeaponType::k_disc_launcher_s)) + " ") {
             weapon_segment = &segment;
         }
     }
@@ -487,7 +489,7 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
     HudTextSegment const* flag_segment = nullptr;
     HudTextSegment const* name_segment = nullptr;
     for (HudTextSegment const& segment : log[0].segments) {
-        if (segment.text == "flag") flag_segment = &segment;
+        if (segment.text == flagTagSegment(2).text) flag_segment = &segment;
         if (segment.text == "Grabber") name_segment = &segment;
     }
     ASSERT_NE(flag_segment, nullptr);
@@ -517,7 +519,14 @@ TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
         std::vector<HudAnnouncement> const log =
             eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
         ASSERT_EQ(log.size(), 1u) << "kind " << static_cast<int>(kind);
-        HudTextSegment const& weapon = log[0].segments.back();
+        std::string const tag =
+            " " + std::string(weapon::displayName(static_cast<weapon::WeaponType>(kind))) + " ";
+        HudTextSegment const* tag_segment = nullptr;
+        for (HudTextSegment const& segment : log[0].segments) {
+            if (segment.text == tag) tag_segment = &segment;
+        }
+        ASSERT_NE(tag_segment, nullptr) << "kind " << static_cast<int>(kind);
+        HudTextSegment const& weapon = *tag_segment;
         ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
         Color const expected = weaponHue(static_cast<weapon::WeaponType>(kind));
         EXPECT_EQ(weapon.color->r, expected.r) << "kind " << static_cast<int>(kind);
@@ -540,7 +549,14 @@ TEST(EventLogFromTest, AnOutOfRangeWeaponByteCarriesNoWeaponTint) {
     std::vector<HudAnnouncement> const log =
         eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
     ASSERT_EQ(log.size(), 1u);
-    EXPECT_FALSE(log[0].segments.back().color.has_value());
+    HudTextSegment const* tag_segment = nullptr;
+    for (HudTextSegment const& segment : log[0].segments) {
+        if (segment.text == " " + std::string(killWeaponName(event.detail)) + " ") {
+            tag_segment = &segment;
+        }
+    }
+    ASSERT_NE(tag_segment, nullptr);
+    EXPECT_FALSE(tag_segment->color.has_value());
 }
 
 // Every numbered team [1, k_max_teams] resolves the "flag" segment to that team's own palette
@@ -559,7 +575,7 @@ TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndNonNumberedIdsAr
         ASSERT_EQ(log.size(), 1u) << "team " << static_cast<int>(team);
         HudTextSegment const* flag_segment = nullptr;
         for (HudTextSegment const& segment : log[0].segments) {
-            if (segment.text == "flag") flag_segment = &segment;
+            if (segment.text == flagTagSegment(team).text) flag_segment = &segment;
         }
         ASSERT_NE(flag_segment, nullptr) << "team " << static_cast<int>(team);
         ASSERT_TRUE(flag_segment->color.has_value()) << "team " << static_cast<int>(team);
@@ -580,7 +596,7 @@ TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndNonNumberedIdsAr
         ASSERT_EQ(merc_log.size(), 1u) << "team " << static_cast<int>(team);
         HudTextSegment const* flag_segment = nullptr;
         for (HudTextSegment const& segment : merc_log[0].segments) {
-            if (segment.text == "flag") flag_segment = &segment;
+            if (segment.text == flagTagSegment(team).text) flag_segment = &segment;
         }
         ASSERT_NE(flag_segment, nullptr) << "team " << static_cast<int>(team);
         ASSERT_TRUE(flag_segment->color.has_value()) << "team " << static_cast<int>(team);
@@ -606,10 +622,134 @@ TEST(EventLogFromTest, AnUntintedSegmentResolvesToNulloptNotAColour) {
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* weapon_segment = nullptr;
     for (HudTextSegment const& segment : log[0].segments) {
-        if (segment.text == "melee") weapon_segment = &segment;
+        if (segment.text == " melee ") weapon_segment = &segment;
     }
     ASSERT_NE(weapon_segment, nullptr);
     EXPECT_FALSE(weapon_segment->color.has_value());
+}
+
+// Every glyph eventLogLineFor emits survives into the HUD segment with its colour resolved by its
+// tint: a weapon kill's arrow halves in the weapon's colour, its skull untinted (tone colour), a
+// flag line's flag in the flag team's effect colour, a join's blank untinted.
+TEST(EventLogFromTest, GlyphSegmentsSurviveWithTheirTintColour) {
+    MatchEventData kill;
+    kill.kind = MatchEventKind::k_kill;
+    kill.subject_agent = 1;
+    kill.other_agent = 2;
+    kill.detail = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s);
+    MatchEventData flag;
+    flag.kind = MatchEventKind::k_flag_captured;
+    flag.subject_agent = 1;
+    flag.winner_team = 2;
+    std::vector<MatchEventTag> const events = {MatchEventTag{kill, 0}, MatchEventTag{flag, 1},
+                                               makeJoinTag(3, 2)};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 2, ColorPalette{});
+    ASSERT_EQ(log.size(), 3u);
+
+    auto const glyphs_of = [](HudAnnouncement const& line) {
+        std::vector<HudTextSegment> out;
+        for (HudTextSegment const& s : line.segments) {
+            if (s.glyph != render::FeedGlyph::k_none) {
+                EXPECT_TRUE(s.text.empty());
+                EXPECT_FALSE(s.outline.has_value());
+                out.push_back(s);
+            }
+        }
+        return out;
+    };
+
+    std::vector<HudTextSegment> const join_glyphs = glyphs_of(log[0]);
+    ASSERT_EQ(join_glyphs.size(), 1u);
+    EXPECT_EQ(join_glyphs[0].glyph, render::FeedGlyph::k_blank);
+    EXPECT_FALSE(join_glyphs[0].color.has_value());
+
+    std::vector<HudTextSegment> const flag_glyphs = glyphs_of(log[1]);
+    ASSERT_EQ(flag_glyphs.size(), 1u);
+    EXPECT_EQ(flag_glyphs[0].glyph, render::FeedGlyph::k_flag);
+    ASSERT_TRUE(flag_glyphs[0].color.has_value());
+    Color const team = paletteTeam(ColorPalette{}, 2).effect;
+    EXPECT_EQ(flag_glyphs[0].color->r, team.r);
+    EXPECT_EQ(flag_glyphs[0].color->g, team.g);
+    EXPECT_EQ(flag_glyphs[0].color->b, team.b);
+
+    std::vector<HudTextSegment> const kill_glyphs = glyphs_of(log[2]);
+    ASSERT_EQ(kill_glyphs.size(), 3u);
+    EXPECT_EQ(kill_glyphs[0].glyph, render::FeedGlyph::k_arrow_shaft);
+    EXPECT_EQ(kill_glyphs[1].glyph, render::FeedGlyph::k_arrow_head);
+    EXPECT_EQ(kill_glyphs[2].glyph, render::FeedGlyph::k_skull);
+    Color const hue = weaponHue(weapon::WeaponType::k_disc_launcher_s);
+    for (std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+        ASSERT_TRUE(kill_glyphs[i].color.has_value()) << i;
+        EXPECT_EQ(kill_glyphs[i].color->r, hue.r) << i;
+        EXPECT_EQ(kill_glyphs[i].color->g, hue.g) << i;
+        EXPECT_EQ(kill_glyphs[i].color->b, hue.b) << i;
+    }
+    EXPECT_FALSE(kill_glyphs[2].color.has_value());
+}
+
+// A name segment on a glyph line is still text with the roster colour and a team outline.
+TEST(EventLogFromTest, ANameOnAGlyphLineKeepsItsColourAndOutline) {
+    std::vector<AgentIdentity> const roster = {
+        AgentIdentity{.agent_id = 5, .name = "Killer", .body_color = {9, 8, 7, 255}}};
+    MatchEventData event;
+    event.kind = MatchEventKind::k_kill;
+    event.subject_agent = 1;
+    event.other_agent = 5;
+    event.detail = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s);
+    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, roster, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
+    ASSERT_EQ(log.size(), 1u);
+    HudTextSegment const* name = nullptr;
+    for (HudTextSegment const& s : log[0].segments) {
+        if (s.text == "Killer") name = &s;
+    }
+    ASSERT_NE(name, nullptr);
+    EXPECT_EQ(name->glyph, render::FeedGlyph::k_none);
+    ASSERT_TRUE(name->color.has_value());
+    EXPECT_EQ(name->color->r, 9);
+    EXPECT_EQ(name->color->g, 8);
+    EXPECT_EQ(name->color->b, 7);
+    EXPECT_TRUE(name->outline.has_value());
+}
+
+// The plan's smoke: one midair kill, one crater and one catch seen by a viewer on team 1 give
+// three lines, newest first, each ending in its glyph.
+TEST(EventLogFromTest, SmokeMidairKillCraterAndCatchEndInTheirGlyphsNewestFirst) {
+    MatchEventData midair;
+    midair.kind = MatchEventKind::k_kill;
+    midair.subject_agent = 1;
+    midair.other_agent = 2;
+    midair.detail = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s);
+    midair.value = k_kill_value_midair;
+    midair.distance_mm = 40'000;
+    MatchEventData crater;
+    crater.kind = MatchEventKind::k_kill;
+    crater.subject_agent = 3;
+    crater.other_agent = 3;
+    crater.detail = k_kill_detail_crater;
+    MatchEventData caught;
+    caught.kind = MatchEventKind::k_flag_taken;
+    caught.subject_agent = 2;
+    caught.winner_team = 2;
+    caught.detail = 2;
+    caught.distance_mm = 20'000;
+    std::vector<MatchEventTag> const events = {MatchEventTag{midair, 0}, MatchEventTag{crater, 1},
+                                               MatchEventTag{caught, 2}};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/7, /*viewer_team=*/1,
+                     render::SpeedUnit::k_kmh, /*now_ns=*/2, ColorPalette{});
+    ASSERT_EQ(log.size(), 3u);
+    for (HudAnnouncement const& line : log) ASSERT_FALSE(line.segments.empty());
+    EXPECT_EQ(log[0].segments.back().glyph, render::FeedGlyph::k_flag);
+    EXPECT_NE(concatText(log[0]).find(" caught "), std::string::npos) << concatText(log[0]);
+    EXPECT_EQ(log[1].segments.back().glyph, render::FeedGlyph::k_skull);
+    EXPECT_NE(concatText(log[1]).find(" cratered"), std::string::npos) << concatText(log[1]);
+    EXPECT_EQ(log[2].segments.back().glyph, render::FeedGlyph::k_skull);
+    EXPECT_EQ(concatText(log[2]).rfind("(midair 40 m) ", 0), 0u) << concatText(log[2]);
 }
 
 // -- announcementsFrom -----------------------------------------------------------------------

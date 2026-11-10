@@ -21,6 +21,7 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/compass_layout.hpp"
+#include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -1526,14 +1527,66 @@ ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_colo
     return colorU32FromSDL(tone_color, alpha);
 }
 
-/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
-///   line (drawAnnounceElement) needs before it can place its first segment.
+/// \brief On-screen width of one segment at `font_px`: render::feedGlyphWidth for a glyph segment,
+///   its text's width otherwise.
+float segmentWidth(HudTextSegment const& segment, float font_px) {
+    if (segment.glyph != render::FeedGlyph::k_none) {
+        return render::feedGlyphWidth(segment.glyph, font_px);
+    }
+    return calcTextSizeAt(segment.text.c_str(), font_px).x;
+}
+
+/// \brief Total on-screen width of `segments`, concatenated, at `font_px` (text segments by their
+///   text, glyph segments by render::feedGlyphWidth) -- what a centred line (drawAnnounceElement)
+///   or a right-aligned one (drawEventLogElement) needs before it can place its first segment.
 float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
     float width = 0.0f;
     for (HudTextSegment const& segment : segments) {
-        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
+        width += segmentWidth(segment, font_px);
     }
     return width;
+}
+
+/// \brief Draws feed glyph `glyph` in the box `font_px` high from `(x, y)`, as wide as
+///   render::feedGlyphWidth(glyph, font_px), in `color`.
+/// \detail Shaft: a 1.5 px line across the whole width at mid-height. Head: the same line up to
+///   half a font short of the right edge, then a filled right-pointing triangle half a font long
+///   and half a font high, its tip at the right edge. Skull: drawSkullSymbol `font_px` across,
+///   centred half a font left of the right edge at mid-height. Flag: drawOverviewFlagSymbol,
+///   filled, in `color`'s RGB with cloth, rim and pole at `color`'s alpha (the line's), pole base
+///   0.8 font left of the right edge on the box's bottom, 0.9 font high. Blank and k_none: nothing.
+void drawFeedGlyph(ImDrawList* draw_list, render::FeedGlyph glyph, float x, float y, float font_px,
+                   ImU32 color) {
+    float const w = render::feedGlyphWidth(glyph, font_px);
+    float const half = font_px * 0.5f;
+    float const mid_y = y + half;
+    constexpr float k_line_px = 1.5f;
+    switch (glyph) {
+        case render::FeedGlyph::k_arrow_shaft:
+            draw_list->AddLine(ImVec2(x, mid_y), ImVec2(x + w, mid_y), color, k_line_px);
+            break;
+        case render::FeedGlyph::k_arrow_head:
+            draw_list->AddLine(ImVec2(x, mid_y), ImVec2(x + w - half, mid_y), color, k_line_px);
+            draw_list->AddTriangleFilled(ImVec2(x + w - half, mid_y - half * 0.5f),
+                                         ImVec2(x + w, mid_y),
+                                         ImVec2(x + w - half, mid_y + half * 0.5f), color);
+            break;
+        case render::FeedGlyph::k_skull:
+            drawSkullSymbol(draw_list, ImVec2(x + w - half, mid_y), font_px, color);
+            break;
+        case render::FeedGlyph::k_flag: {
+            Color const rgb{static_cast<U8>((color >> IM_COL32_R_SHIFT) & 0xFFu),
+                            static_cast<U8>((color >> IM_COL32_G_SHIFT) & 0xFFu),
+                            static_cast<U8>((color >> IM_COL32_B_SHIFT) & 0xFFu), 255};
+            float const alpha = static_cast<float>((color >> IM_COL32_A_SHIFT) & 0xFFu) / 255.0f;
+            drawOverviewFlagSymbol(draw_list, ImVec2(x + w - 0.8f * font_px, y + font_px),
+                                   0.9f * font_px, 1.0f, rgb, true, alpha);
+            break;
+        }
+        case render::FeedGlyph::k_blank:
+        case render::FeedGlyph::k_none:
+            break;
+    }
 }
 
 /// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
@@ -1544,7 +1597,9 @@ float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) 
 ///   faded most of the way out still needs its dark outline at full strength to stay legible over
 ///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
 ///   glyph would collapse both together, and a low-alpha line would vanish into anything but a dark
-///   background. Returns the cursor x past the last segment.
+///   background. A glyph segment (`glyph` not k_none) draws its symbol instead (drawFeedGlyph, in
+///   the same colour, no halo) and advances by render::feedGlyphWidth. Returns the cursor x past
+///   the last segment.
 float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
                        float y, float font_px, SDL_FColor const& tone_color, float alpha) {
     float cursor_x = x;
@@ -1553,8 +1608,13 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
         ImU32 const halo = segment.outline ? IM_COL32(segment.outline->r, segment.outline->g,
                                                       segment.outline->b, 255)
                                            : IM_COL32(0, 0, 0, 255);
-        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px, halo);
-        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
+        if (segment.glyph != render::FeedGlyph::k_none) {
+            drawFeedGlyph(draw_list, segment.glyph, cursor_x, y, font_px, color);
+        } else {
+            addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px,
+                            halo);
+        }
+        cursor_x += segmentWidth(segment, font_px);
     }
     return cursor_x;
 }
@@ -2244,14 +2304,14 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,
-                            Color team_effect, bool filled) {
+                            Color team_effect, bool filled, float alpha) {
     render::OverviewFlagSymbol const symbol =
         render::overviewFlagSymbol(render::OverviewScreenPoint{base.x, base.y}, height_px);
     ImVec2 const pole_top(symbol.pole_top.x, symbol.pole_top.y);
     ImVec2 const tip(symbol.pennant[1].x, symbol.pennant[1].y);
     ImVec2 const attach(symbol.pennant[2].x, symbol.pennant[2].y);
-    ImU32 const team_col = colorU32FromPalette(team_effect, 1.0f);
-    ImU32 const white_col = IM_COL32(255, 255, 255, 255);
+    ImU32 const team_col = colorU32FromPalette(team_effect, alpha);
+    ImU32 const white_col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.0f + 0.5f));
     float const pole_thickness = 1.5f * scale;
     if (filled) {
         draw_list->AddLine(base, pole_top, white_col, pole_thickness);
