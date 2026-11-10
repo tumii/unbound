@@ -504,6 +504,7 @@ cc_library(
     deps = [
         "//unbound/game:game_mode",
         "//unbound/game:sign_text",
+        ":layer_pair",
         ":structure_reflect",
         ":world",
         "//third_party/json",

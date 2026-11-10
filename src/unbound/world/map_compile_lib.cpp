@@ -18,6 +18,7 @@
 
 #include "json.hpp"
 #include "src/unbound/world/box_section.hpp"
+#include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -1449,40 +1450,12 @@ std::vector<SpawnZone> placeSpawnZones(ManifestSpec const& spec, MirrorAxes cons
 // magnitude deeper.
 constexpr double k_layer_cross_slack_m = 1e-4;
 
-/// \brief Whether grid sample (ix, iy) carries meaning for the bounded pair opened by
-///   `ceiling_layer`: some lattice vertex in its 3x3 neighbourhood lists a solid layer-gap region
-///   with that base layer in the per-cell region index.
-/// \pre buildRegionIndex has run on `map`.
-bool pairSampleMatters(GameMap const& map, std::size_t ceiling_layer, std::uint32_t ix,
-                       std::uint32_t iy) {
-    MapLayer const& grid = map.layers[0];
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-            std::int64_t const nx = static_cast<std::int64_t>(ix) + dx;
-            std::int64_t const ny = static_cast<std::int64_t>(iy) + dy;
-            if (nx < 0 || ny < 0 || nx >= grid.grid_width || ny >= grid.grid_height) continue;
-            std::size_t const cell =
-                static_cast<std::size_t>(ny) * grid.grid_width + static_cast<std::size_t>(nx);
-            if (map.region_index_offsets.size() <= cell + 1) continue;
-            for (std::uint32_t index = map.region_index_offsets[cell];
-                 index < map.region_index_offsets[cell + 1]; ++index) {
-                Region const& r = map.regions[map.region_index_ids[index]];
-                if (r.sign == RegionSign::k_solid && r.extent == RegionExtent::k_layer_gap &&
-                    r.base_layer == ceiling_layer) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
-
 /// \brief Fails when a present layer lies more than k_layer_cross_slack_m under the present
 ///   layer below it at some sample.
 /// \detail Present at a sample: layer 0, then each odd layer with the layer above it (a trailing
-///   ceiling alone), except a bounded pair whose sample does not matter (pairSampleMatters).
-///   Every sample of a cell a footprint touches matters to its pair, so a footprint never rests on
-///   inverted samples, whose wall would have no solid behind it. Non-finite samples are skipped.
+///   ceiling alone), except a bounded pair whose sample is not in use (pairSampleInUse).
+///   Every sample of a cell a footprint touches is in use by its pair, so a footprint never rests
+///   on inverted samples, whose wall would have no solid behind it. Non-finite samples are skipped.
 ///   Layers of differing grid size are left to the dimension check.
 /// \pre buildRegionIndex has run on `map`.
 void validateLayerOrder(GameMap const& map) {
@@ -1503,7 +1476,7 @@ void validateLayerOrder(GameMap const& map) {
         present.push_back(0);
         for (std::size_t li = 1; li < n; li += 2) {
             bool const paired = li + 1 < n;
-            if (paired && map.layers[li].pair_bounded && !pairSampleMatters(map, li, ix, iy)) {
+            if (paired && map.layers[li].pair_bounded && !pairSampleInUse(map, li, ix, iy)) {
                 continue;
             }
             present.push_back(li);
