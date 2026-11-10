@@ -538,6 +538,38 @@ cc_test(
     ],
 )
 
+# The poll end to end: runHostThread and one runClientThread over loopback UDP.
+cc_test(
+    name = "poll_session_smoke_test",
+    srcs = ["poll_session_smoke_test.cc"],
+    deps = [
+        ":client_session",
+        ":host_session",
+        ":hosting",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/sync:latched_input_buffer",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:poll_state",
+        "//unbound/kinematics:constraint",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The host's UPnP port-forward thread: owns the
 # request/renew/release lifetime over net:port_mapping, off the sim/net threads.
 cc_library(
