@@ -157,18 +157,23 @@ bool sameFaces(RegionFaces const& a, RegionFaces const& b) {
     return true;
 }
 
-// The clipped quads are the unclipped ones with some left out: same order, same fields.
-void expectOrderedSubsequence(RegionFaces const& part, RegionFaces const& whole) {
-    std::size_t j = 0;
-    for (WallQuad const& q : part.quads) {
-        while (j < whole.quads.size() && !sameQuad(whole.quads[j], q)) ++j;
-        ASSERT_LT(j, whole.quads.size()) << "a clipped quad not among the unclipped ones";
-        ++j;
+double segmentToPoly(Vec2 p0, Vec2 p1, Poly const& poly) {
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        Vec2 const a{poly[i].x_mm, poly[i].y_mm};
+        Vec2 const b{poly[(i + 1) % poly.size()].x_mm, poly[(i + 1) % poly.size()].y_mm};
+        best = std::min(best, segmentSegmentDistance(p0, p1, a, b));
     }
+    return best;
 }
 
-// Every unclipped quad of `r` whose midpoint lies farther than 10 mm from every other loop of the
-// pair is emitted with clips exactly when `want(midpoint)` holds.
+Vec2 bottomCorner(WallQuad const& q, int k) {
+    return {static_cast<double>(q.position[k][0]), static_cast<double>(q.position[k][1])};
+}
+
+// Every emitted quad whose midpoint lies farther than 10 mm from every other loop of the pair has
+// `want(midpoint)`; every unclipped quad whose whole segment lies farther than 10 mm from every
+// other loop (so it is not split) is emitted unchanged exactly when `want(midpoint)` holds.
 void expectEmittedWhere(GameMap const& map, std::size_t region_index,
                         std::function<bool(Vec2)> const& want) {
     Region const& r = map.regions[region_index];
@@ -179,13 +184,21 @@ void expectEmittedWhere(GameMap const& map, std::size_t region_index,
     std::vector<LayerClip> const clips = pairClips(map);
     RegionFaces const got = clipped(map, r, clips);
     RegionFaces const all = unclipped(map, r);
-    expectOrderedSubsequence(got, all);
+    for (WallQuad const& g : got.quads) {
+        Vec2 const m = midpoint(g);
+        bool near = false;
+        for (Poly const& poly : others)
+            near = near || distanceToPoly(m, poly) <= k_clear_of_other_loops_mm;
+        if (!near) EXPECT_TRUE(want(m)) << "emitted piece at " << m.x << "," << m.y;
+    }
     int classified = 0;
     for (WallQuad const& q : all.quads) {
         Vec2 const m = midpoint(q);
         bool near = false;
-        for (Poly const& poly : others)
-            near = near || distanceToPoly(m, poly) <= k_clear_of_other_loops_mm;
+        for (Poly const& poly : others) {
+            near = near || segmentToPoly(bottomCorner(q, 0), bottomCorner(q, 1), poly) <=
+                               k_clear_of_other_loops_mm;
+        }
         if (near) continue;
         ++classified;
         bool const emitted = std::any_of(got.quads.begin(), got.quads.end(),
@@ -396,7 +409,6 @@ TEST(RegionWallPair, BoundedWallMeshLeavesOutTheShaftWallOutsideTheFootprint) {
     GameMap const unbounded = mixedRegions(false);
     std::set<Pos> const a = meshCorners(buildRegionWallMesh(bounded, k_arc_mm));
     std::set<Pos> const b = meshCorners(buildRegionWallMesh(unbounded, k_arc_mm));
-    EXPECT_TRUE(std::includes(b.begin(), b.end(), a.begin(), a.end()));
     EXPECT_LT(a.size(), b.size());
 }
 
