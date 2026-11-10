@@ -83,9 +83,9 @@ cc_library(
         ":suit_model",
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
-        "//src/unbound/world",
-        "//src/unbound/world:color_palette",
         "//src/unbound/world:chat",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//src/unbound/world:overview_terrain",
@@ -978,8 +978,9 @@ cc_library(
         ":layer_clip",
         ":region_wall_faces",
         ":terrain_mesh",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -992,7 +993,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":layer_clip",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -1002,7 +1004,8 @@ cc_test(
     deps = [
         ":region_wall_faces",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1019,8 +1022,9 @@ cc_library(
         ":layer_clip",
         ":region_wall_faces",
         ":structure_mesh",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -1034,8 +1038,9 @@ cc_test(
         ":structure_mesh",
         ":styled_region_wall_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",
@@ -1051,7 +1056,8 @@ cc_test(
         ":structure_mesh",
         ":styled_region_wall_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",
@@ -1086,7 +1092,8 @@ cc_test(
         ":structure_mesh",
         ":styled_region_wall_mesh",
         ":terrain_mesh",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1101,8 +1108,9 @@ cc_test(
     deps = [
         ":structure_mesh",
         ":styled_region_wall_mesh",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1120,7 +1128,7 @@ cc_library(
     hdrs = ["structure_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -1132,7 +1140,7 @@ cc_test(
     srcs = ["structure_mesh_test.cc"],
     deps = [
         ":structure_mesh",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -1147,7 +1155,7 @@ cc_test(
     srcs = ["pipe_mesh_test.cc"],
     deps = [
         ":structure_mesh",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
@@ -1168,8 +1176,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":terrain_mesh",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -1181,7 +1190,7 @@ cc_test(
         ":spawn_zone_mesh",
         ":terrain_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:spawn_surface",
@@ -1200,7 +1209,8 @@ cc_library(
     hdrs = ["slice_ground.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:types",
         "//unbound/common:units",
     ],
@@ -1213,8 +1223,9 @@ cc_test(
     deps = [
         ":slice_ground",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:types",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -1251,7 +1262,7 @@ cc_library(
     deps = [
         ":bounds_grid_tuning",
         ":terrain_mesh",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
     ],
 )
 
@@ -1261,7 +1272,7 @@ cc_test(
     deps = [
         ":bounds_grid_mesh",
         ":bounds_grid_tuning",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1277,8 +1288,9 @@ cc_library(
     hdrs = ["layer_clip.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -1288,7 +1300,8 @@ cc_test(
     deps = [
         ":layer_clip",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1302,8 +1315,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":layer_clip",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -1313,8 +1327,9 @@ cc_test(
     deps = [
         ":terrain_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1331,7 +1346,8 @@ cc_test(
     deps = [
         ":terrain_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1344,7 +1360,7 @@ cc_test(
     deps = [
         ":terrain_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1368,8 +1384,9 @@ cc_test(
     deps = [
         ":layer_clip",
         ":terrain_mesh",
-        "//src/unbound/world",
         "//src/unbound/world:layer_pair",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1386,7 +1403,7 @@ cc_test(
     deps = [
         ":terrain_mesh",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1525,8 +1542,8 @@ cc_library(
     hdrs = ["contact_shadow.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1542,7 +1559,7 @@ cc_test(
     deps = [
         ":contact_shadow",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1563,8 +1580,8 @@ cc_library(
     deps = [
         ":ski_dish_tuning",
         "//src/unbound/animation:body_motion_drive",
-        "//src/unbound/world",
         "//src/unbound/world:floor_under",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1606,7 +1623,7 @@ cc_library(
     hdrs = ["sky.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
     ],
 )
@@ -1616,7 +1633,7 @@ cc_test(
     srcs = ["sky_test.cc"],
     deps = [
         ":sky",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/structure:layer_style",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1632,7 +1649,7 @@ cc_library(
     deps = [
         ":debris",
         "//src/unbound/sync:background_worker",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/profile:data",
         "//unbound/profile:thread_profile",
         "//unbound/state:explosion",
@@ -1653,8 +1670,8 @@ cc_library(
         ":faction_style",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
-        "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1679,7 +1696,7 @@ cc_test(
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -2192,7 +2209,7 @@ cc_library(
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:structure_footprint",
@@ -2385,7 +2402,7 @@ cc_library(
         "//src/unbound/animation:thruster_mount",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:spawn_surface",
         "//third_party/sdl3",
         "//unbound/common:angle",
@@ -2439,7 +2456,7 @@ cc_library(
         ":terrain_frag",
         ":terrain_mesh",
         ":terrain_vert",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
     ],
 )
@@ -2486,7 +2503,7 @@ cc_library(
         ":styled_region_wall_mesh",
         ":terrain_mesh",
         "//src/unbound/overview:overview_structures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
     ],
 )
@@ -2523,7 +2540,7 @@ cc_library(
         ":bounds_grid_tuning",
         ":terrain_mesh",
         ":terrain_vert",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
     ],
 )
@@ -2556,7 +2573,7 @@ cc_library(
         ":spawn_zone_mesh",
         ":terrain_mesh",
         ":visuals",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_footprint",
         "//third_party/sdl3",
     ],
@@ -2932,7 +2949,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
     ],
 )
 
@@ -2942,7 +2959,7 @@ cc_test(
     deps = [
         ":camera3d",
         ":heightfield_pick",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2961,7 +2978,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
-        "//src/unbound/world",
+        "//src/unbound/world:volume_sample",
     ],
 )
 
@@ -2972,7 +2989,7 @@ cc_test(
         ":camera3d",
         ":camera_arm",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -3104,7 +3121,7 @@ cc_library(
         ":heightfield_pick",
         ":map_view",
         ":view_tuning",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -3122,7 +3139,7 @@ cc_test(
         ":view_cameras",
         ":view_tuning",
         "//src/unbound/config",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
@@ -3190,8 +3207,8 @@ cc_library(
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
-        "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
         "//unbound/common:extension",
         "//unbound/common:suit",
@@ -3324,7 +3341,7 @@ cc_library(
         ":sky",
         ":skybox_frag",
         ":skybox_vert",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//third_party/sdl3",
     ],
 )
@@ -3416,7 +3433,7 @@ cc_test(
         ":debris_worker",
         "//src/unbound/animation:body_motion",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
