@@ -2333,6 +2333,22 @@ TEST(ShippedHudFileTest, GameConfigDefaultsEqualDefaultHudLines) {
     EXPECT_EQ(hudLinesOf(GameConfig{}), defaultHudLines());
 }
 
+// The event log draws at the HUD caption size, and the eight lines the log keeps on screen
+// (ui::k_event_log_max_visible) fit its box at that font's line pitch.
+TEST(ShippedHudFileTest, EventLogUsesTheCaptionFontAndFitsEightLines) {
+    std::array<std::string, 64> const file = fileHudLines();
+    std::optional<std::size_t> const index = indexOfName(file, "eventlog");
+    ASSERT_TRUE(index.has_value());
+    auto const parsed = parseHudElement(file[*index], *index);
+    auto const* e = std::get_if<HudElement>(&parsed);
+    ASSERT_NE(e, nullptr);
+    EXPECT_FLOAT_EQ(e->font_px, k_hud_row_caption_font_px);
+    for (auto const [w, h] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
+        HudRect const log = rectOfName(file, "eventlog", w, h);
+        EXPECT_LE(8.0f * (e->font_px + k_event_log_line_gap_px), log.h) << w << "x" << h;
+    }
+}
+
 // `lines` with every debug_vectors element switched on.
 std::array<std::string, 64> withDebugVectorsEnabled(std::array<std::string, 64> lines) {
     int found = 0;
