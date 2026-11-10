@@ -36,3 +36,8 @@ Checklist: STATUS touched (versions: replay 7; flag/kill events bullet; snapshot
 Event-log lines are short: bracketed bonus first, names with an arrow through the weapon tag, and a right-aligned skull/flag/blank column; font 13. Critic: mergeable; long 32-byte names lose the killer (issue 26-11-11-00), a teammate killing the viewer reads green (Decide issue 26-11-11-01); faded flag unphotographed. One fix round.
 MERGED 27930d7, 685 unit + 2 smoke.
 Checklist: STATUS touched (flag/kill events bullet; match bullet trimmed for the cap); issues touched (26-11-11-00, 26-11-11-01 filed with links); PLAYTEST touched (P-HUD-40 added, P-HUD-36 folded in and deleted, P-WPN-26/27 and P-HUD-05 wording); KEYS unchanged; MAP touched (render: feed_glyph); plan deleted; worktree and branch removed; journals none.
+
+### poll-wire
+The host sends each joiner its vote and ready standing (`k_poll_state`, on change) and takes `k_poll_action` (ballots, ready toggle) without the chat cooldown; clients ignore it until poll-session. One fix round (switch routing that sent server-authored types into the poll-action decoder; missing acceptance tests); reviewer rechecked.
+MERGED 2875b94, 687 unit + 2 smoke.
+Checklist: STATUS touched (chat commands/vote bullet; snapshot bullet trimmed for the cap); issues unchanged (none left over); PLAYTEST unchanged (P-HUD-41 comes with vote-hud); KEYS unchanged (no binding yet); MAP touched (game: poll_state); plan deleted; worktree and branch removed; journals none.
