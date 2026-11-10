@@ -47,3 +47,8 @@ Checklist: STATUS touched (chat commands/vote bullet; snapshot bullet trimmed fo
 The snapshot decoder accepts a team 0 (MERC) flag, so Rabbit Hole loads in local play; snapshot format 80, both kernel identity hashes re-pinned. No fix round; one stale test comment removed before merge.
 MERGED ef5ba2f, 687 unit + 2 smoke.
 Checklist: STATUS touched (versions: snapshot 80, both hashes); issues unchanged; PLAYTEST touched (P-NET-38); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+
+### poll-session
+`SessionView::poll` carries the vote and ready standing on client and host (local play: empty), and `ShellRequests::poll` sends ballots and ready toggles; nothing drawn until vote-hud. No fix round. Commit ae6718a lacks the attribution trailer (hook hiccup; history not rewritten).
+MERGED 2f24211, 688 unit + 2 smoke.
+Checklist: STATUS touched (vote bullet); issues touched (26-11-11-02 joiner spawn order undocumented, with link); PLAYTEST unchanged (P-HUD-41 with vote-hud); KEYS unchanged; MAP unchanged (types in existing headers); plan deleted; worktree and branch removed; journals none.
