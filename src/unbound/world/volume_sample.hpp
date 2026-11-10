@@ -206,8 +206,9 @@ struct BoundaryContact {
 /// region in stored order) intersected with the region's span (closed; a single height
 /// counts). The test holds when some face [fa, fb] has fa <= z_top_mm and
 /// fb > z_bottom_mm + min(2 mm, z_top_mm - z_bottom_mm). So a rim of rock whose top is at most
-/// 2 mm above a body's feet does not hold it, a cylinder shorter than 2 mm is held by a face
-/// whose top lies above its bottom, and a zero-height cylinder at z is held exactly when
+/// 2 mm above a body's feet does not hold it, a cylinder shorter than 2 mm is held only by a
+/// face whose top lies above the cylinder's TOP (fb > z_top_mm; a cylinder [0, 1] against a
+/// face [-5, 0.5] is not held), and a zero-height cylinder at z is held exactly when
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
 /// face in open air. k_layer_gap voids and k_solid regions are not affected by this paragraph.
 /// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
