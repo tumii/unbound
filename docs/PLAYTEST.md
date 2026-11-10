@@ -1306,6 +1306,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Sword: each tap swings, as with the option off. Option off: E holds as before.
   - Wrong: a tap that lowers then instantly raises again (a flicker); needing two taps after the sim dropped it; the sword stops swinging.
   - Over-corrected: fire with the melee slot drawn (slot key, then click) starts toggling too.
+- P-CFG-41 Loadout screen id scopes (`./play`, loadout screen N, 1280x720 and 1920x1080): select row 1 ("Light" in the default set), click the suit radio "Medium", then "Light" again. Correct: the suit changes both times, no red outline, no "MESSAGE FROM DEAR IMGUI" box. Wrong: the radio does not react or the red box appears. Then rename row 2 to "Select", click the row and then the "Select" button. Correct: the row is selected by its line, the button selects the loadout. Wrong: red outlines or a dead button.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
