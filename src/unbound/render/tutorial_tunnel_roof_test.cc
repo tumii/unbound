@@ -25,6 +25,7 @@ namespace {
 
 // The tunnel's centre line and its cavity's half width (TUNNEL_X, TUNNEL_HALF_W + CELL_M in
 // gen_tutorial.py), metres.
+// ISSUE 26-11-10-15 these copy gen_tutorial.py's constants instead of reading the baked map
 constexpr double k_tunnel_x = -254.0;
 constexpr double k_cavity_half_w = 7.0;
 constexpr double k_cell = 2.0;
