@@ -47,23 +47,13 @@ cc_library(
     ],
 )
 
-# Forwards to the map data and the volume queries, for dependents that name neither yet.
-cc_library(
-    name = "world",
-    visibility = ["//visibility:public"],
-    deps = [
-        ":map_data",
-        ":volume_sample",
-    ],
-)
-
 # The flat test floor as a shipped map builder (the fixtures' flatFloor, the viewers' --map flat).
 cc_library(
     name = "flat_map",
     srcs = ["flat_map.cpp"],
     hdrs = ["flat_map.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":world"],
+    deps = [":map_data"],
 )
 
 # The viewers' stage: a grey pillar on mossy rolling hills under a grey sky.
@@ -73,7 +63,7 @@ cc_library(
     hdrs = ["viewer_stage.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/structure:layer_style",
@@ -82,7 +72,7 @@ cc_library(
     ],
 )
 
-# Point-in-primitive test for a StructurePrimitive, split from :world so a
+# Point-in-primitive test for a StructurePrimitive, split from :volume_sample so a
 # pure-geometry consumer (jet_clearance) can name it without any query-side
 # algorithm baggage.
 cc_library(
@@ -91,7 +81,7 @@ cc_library(
     hdrs = ["structure_contains.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":map_data",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
     ],
@@ -108,7 +98,7 @@ cc_library(
 )
 
 # Plan-view footprint of one StructurePrimitive (a convex quad plus its highest z) -- pure
-# geometry, split from :world like :structure_contains so overview drawers can name it without
+# geometry, split from :volume_sample like :structure_contains so overview drawers can name it without
 # any query-side algorithm baggage.
 cc_library(
     name = "structure_footprint",
@@ -116,7 +106,7 @@ cc_library(
     hdrs = ["structure_footprint.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":map_data",
         "//unbound/structure:structure_primitive",
     ],
 )
@@ -155,7 +145,8 @@ cc_library(
     deps = [
         ":structure_bounds",
         ":structure_contains",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//unbound/common:units",
         "//unbound/common:vec3",
     ],
@@ -178,7 +169,7 @@ cc_library(
     deps = [
         ":overview_terrain",
         ":top_surface",
-        ":world",
+        ":map_data",
         "//unbound/common:units",
     ],
 )
@@ -230,7 +221,8 @@ cc_library(
     hdrs = ["top_surface.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//unbound/common:units",
     ],
 )
@@ -241,7 +233,8 @@ cc_test(
     data = ["//maps:all_fpsmaps"],
     deps = [
         ":top_surface",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
@@ -264,7 +257,7 @@ cc_test(
         ":overview_terrain",
         ":overview_terrain_build",
         ":top_surface",
-        ":world",
+        ":map_data",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
@@ -281,7 +274,7 @@ cc_test(
         "//maps:skatepark_fpsmap",
     ],
     deps = [
-        ":world",
+        ":map_data",
         "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -298,7 +291,7 @@ cc_test(
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",
-        ":world",
+        ":map_data",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -327,7 +320,8 @@ cc_test(
     deps = [
         ":jet_clearance",
         ":structure_contains",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
@@ -356,7 +350,7 @@ cc_test(
 )
 
 # maps/*.fpsmap discovery for the server's /map command -- deps std::filesystem only, kept
-# apart from :world so a catalogue consumer never links the map data/algorithm library.
+# apart from :map_data and :volume_sample so a catalogue consumer never links the map data/algorithm library.
 cc_library(
     name = "map_catalog",
     srcs = ["map_catalog.cpp"],
@@ -475,7 +469,7 @@ cc_test(
     data = ["//maps:testbed_fpsmap"],
     deps = [
         ":spawn_surface",
-        ":world",
+        ":map_data",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
@@ -494,7 +488,7 @@ cc_test(
     deps = [
         ":spawn_surface",
         ":viewer_stage",
-        ":world",
+        ":map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
@@ -520,7 +514,7 @@ cc_test(
     name = "spawn_zone_test",
     srcs = ["spawn_zone_test.cc"],
     deps = [
-        ":world",
+        ":map_data",
         "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -531,7 +525,7 @@ cc_test(
     name = "terrain_square_test",
     srcs = ["terrain_square_test.cc"],
     deps = [
-        ":world",
+        ":map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -541,7 +535,8 @@ cc_test(
     name = "volume_sample_test",
     srcs = ["volume_sample_test.cc"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -578,7 +573,8 @@ cc_test(
     name = "layer_pair_bounded_test",
     srcs = ["layer_pair_bounded_test.cc"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -592,7 +588,8 @@ cc_test(
     srcs = ["testbed_map_test.cc"],
     data = ["//maps:testbed_fpsmap"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -606,7 +603,8 @@ cc_test(
     srcs = ["cave_map_test.cc"],
     data = ["//maps:cave_fpsmap"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -618,7 +616,8 @@ cc_test(
     srcs = ["rabbit_hole_map_test.cc"],
     data = ["//maps:rabbit_hole_fpsmap"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -630,12 +629,12 @@ cc_test(
 cc_binary(
     name = "gen_rolling_hills",
     srcs = ["gen_rolling_hills.cpp"],
-    deps = [":world"],
+    deps = [":map_data"],
 )
 
 # Build-time map authoring tool: bakes a JSON manifest + 16-bit PNG heightmaps
 # into a .fpsmap. Its stb_image / nlohmann-json deps are tool-scoped and must
-# never enter the game/server graph -- keep them out of :world.
+# never enter the game/server graph -- keep them out of :map_data and :volume_sample.
 cc_library(
     name = "map_compile_lib",
     srcs = ["map_compile_lib.cpp"],
@@ -645,7 +644,7 @@ cc_library(
         "//unbound/game:sign_text",
         ":layer_pair",
         ":structure_reflect",
-        ":world",
+        ":map_data",
         "//third_party/json",
         "//third_party/stb:stb_image",
         "//unbound/common:suit",
@@ -670,7 +669,7 @@ cc_binary(
     srcs = ["map_export.cpp"],
     deps = [
         ":map_compile_lib",
-        ":world",
+        ":map_data",
     ],
 )
 
@@ -692,7 +691,7 @@ cc_test(
     ],
     deps = [
         ":structure_contains",
-        ":world",
+        ":map_data",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -708,7 +707,7 @@ cc_test(
         ":map_compile_lib",
         ":structure_contains",
         ":structure_reflect",
-        ":world",
+        ":map_data",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "@googletest//:gtest",
@@ -725,7 +724,7 @@ cc_test(
     deps = [
         ":map_compile_lib",
         ":structure_contains",
-        ":world",
+        ":map_data",
         "//src/unbound/render:structure_mesh",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
@@ -745,7 +744,7 @@ cc_test(
         "//unbound/game:sign_text",
         ":map_compile_lib",
         ":structure_contains",
-        ":world",
+        ":map_data",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
@@ -763,7 +762,8 @@ cc_test(
     srcs = ["map_compile_bounded_test.cc"],
     deps = [
         ":map_compile_lib",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//unbound/common:units",
         "@googletest//:gtest_main",
     ],
@@ -776,7 +776,7 @@ cc_test(
     srcs = ["bounded_pair_mesh_smoke_test.cc"],
     deps = [
         ":map_compile_lib",
-        ":world",
+        ":map_data",
         "//src/unbound/render:layer_clip",
         "//src/unbound/render:region_wall_mesh",
         "//src/unbound/render:terrain_mesh",
@@ -795,7 +795,7 @@ cc_test(
     srcs = ["structure_style_smoke_test.cc"],
     deps = [
         ":map_compile_lib",
-        ":world",
+        ":map_data",
         "//src/unbound/render:structure_mesh",
         "//src/unbound/render:structure_renderer",
         "@googletest//:gtest",
@@ -807,7 +807,7 @@ cc_test(
     name = "play_bounds_test",
     srcs = ["play_bounds_test.cc"],
     deps = [
-        ":world",
+        ":map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -820,7 +820,8 @@ cc_test(
     deps = [
         ":spawn_surface",
         ":structure_contains",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         ":team_palette",
         "//unbound/common:color",
         "//src/unbound/physics:sim",
@@ -842,7 +843,7 @@ cc_test(
     deps = [
         ":spawn_surface",
         ":structure_contains",
-        ":world",
+        ":map_data",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/rules:spawn_select",
@@ -865,7 +866,7 @@ cc_test(
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",
-        ":world",
+        ":map_data",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -945,7 +946,7 @@ cc_library(
     srcs = ["layer_pair.cpp"],
     hdrs = ["layer_pair.hpp"],
     visibility = ["//visibility:public"],
-    deps = [":world"],
+    deps = [":map_data"],
 )
 
 # End-to-end smoke for a bounded pair's render: manifest -> bakeMap -> buildTerrainChunks and
@@ -955,7 +956,7 @@ cc_test(
     srcs = ["layer_pair_render_smoke_test.cc"],
     deps = [
         ":map_compile_lib",
-        ":world",
+        ":map_data",
         "//src/unbound/render:region_wall_mesh",
         "//src/unbound/render:terrain_mesh",
         "@googletest//:gtest",
@@ -968,7 +969,8 @@ cc_test(
     srcs = ["layer_pair_test.cc"],
     deps = [
         ":layer_pair",
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -982,7 +984,7 @@ cc_test(
     deps = [
         ":layer_pair",
         ":map_compile_lib",
-        ":world",
+        ":map_data",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
