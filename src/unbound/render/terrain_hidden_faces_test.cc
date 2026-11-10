@@ -165,11 +165,11 @@ TEST(TerrainHiddenFaces, FourCornersWithinATenthOfAMillimetreAreMet) {
     expectDrawn(metWithOneCornerRaised(0.09), k_met_cell, {false, false, true});
 }
 
-TEST(TerrainHiddenFaces, AHoleCornerOnTheUpperLayerIsNotMet) {
+TEST(TerrainHiddenFaces, ANonFiniteCornerOnTheUpperLayerIsNotMet) {
     GameMap map = stack({0.0, 3000.0, 4000.0}, {0.0, 0.0, 4000.0});
     map.layers[1].heights_m[4 * k_n + 1] = std::numeric_limits<float>::quiet_NaN();
     EXPECT_TRUE(draws(map, 0, k_met_cell));   // layer 1 has no surface at a corner
-    EXPECT_FALSE(draws(map, 1, k_met_cell));  // a hole corner draws nothing on that layer
+    EXPECT_FALSE(draws(map, 1, k_met_cell));  // a non-finite corner draws nothing on that layer
     EXPECT_FALSE(draws(map, 0, {0, 0}));      // control: met elsewhere on the same side
 }
 
