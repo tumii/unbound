@@ -1089,6 +1089,19 @@
     addCheckboxField("ground_relative", record.ground_relative, function (v) {
       updateSelectedRecord(function (r) { r.ground_relative = v; return r; });
     });
+    if (record.kind === "box" || record.kind === "wedge" || record.kind === "frustum" || record.kind === "sphere") {
+      addCheckboxField("carve_terrain", !!record.carve_terrain, function (v) {
+        updateSelectedRecord(function (r) { r.carve_terrain = v; return r; });
+      });
+      if (record.carve_terrain) {
+        addNumberField("carve_bottom_mm", record.carve_bottom_mm || 0, function (v) {
+          updateSelectedRecord(function (r) { r.carve_bottom_mm = v; return r; });
+        });
+        addNumberField("carve_inset_mm", record.carve_inset_mm || 0, function (v) {
+          updateSelectedRecord(function (r) { r.carve_inset_mm = Math.max(0, v); return r; });
+        });
+      }
+    }
     addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
     if (record.kind === "box" || record.kind === "wedge") {
       ["half x", "half y", "half z"].forEach(function (label, i) {
