@@ -201,12 +201,15 @@ struct BoundaryContact {
 ///
 /// A k_void region whose extent is k_z_span or k_layer_offset is a wall only where rock stands
 /// outside it: it yields no contact for a cylinder whose axis lies outside its footprint, and
-/// for one inside only when, at the closest boundary point, a solid interval of the column
-/// built without this region (layer parity, then every other region in stored order) overlaps
-/// both the region's span there and [z_bottom_mm, z_top_mm] over more than 2 mm of height. So
-/// such a region whose span reaches far above the terrain has no face in open air, and a rim
-/// of rock at most 2 mm above a body's feet does not hold it. k_layer_gap voids and k_solid
-/// regions are not affected by this paragraph.
+/// for one inside only when the rock test holds at the closest boundary point. There, a face is
+/// a solid interval of the column built without this region (layer parity, then every other
+/// region in stored order) intersected with the region's span (closed; a single height
+/// counts). The test holds when some face [fa, fb] has fa <= z_top_mm and
+/// fb > z_bottom_mm + min(2 mm, z_top_mm - z_bottom_mm). So a rim of rock whose top is at most
+/// 2 mm above a body's feet does not hold it, a cylinder shorter than 2 mm is held by a face
+/// whose top lies above its bottom, and a zero-height cylinder at z is held exactly when
+/// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
+/// face in open air. k_layer_gap voids and k_solid regions are not affected by this paragraph.
 /// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
@@ -248,11 +251,12 @@ struct BoundarySweep {
 /// not enough. Pure -- a function of (map, sweep) only.
 ///
 /// A k_void region whose extent is k_z_span or k_layer_offset is skipped when the sweep's
-/// start lies outside its footprint, and is in play only when at one of the three boundary
-/// points the rock test of nearestBoundaries holds for the cylinder's z span (rock of the
-/// column without this region overlapping the region's span and the cylinder by more than
-/// 2 mm). A body inside such a region therefore leaves it freely wherever no rock stands
-/// outside at its height, and is stopped by the rock where there is some.
+/// start lies outside its footprint, and is in play only when the rock test of
+/// nearestBoundaries holds for the cylinder's z span at one of the three boundary points
+/// (nearest the sweep's start, middle and end). Once in play it is a curve like any other: the
+/// sweep stops at the first crossing of its boundary, whether or not rock stands outside at
+/// that crossing. A sweep inside such a region whose three boundary points all lack rock at its
+/// height leaves it unhindered.
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
                               MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm);
 
