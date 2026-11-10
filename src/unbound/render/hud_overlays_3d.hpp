@@ -58,9 +58,9 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 ///   call site. When `layout` carries a `debug_vectors` element, this draws at that element's
 ///   resolved rect regardless of `enabled`. When it does not (`layout` is null, or has no such
 ///   element -- e.g. a personal `.hud.cfg` that predates this element), this falls back to the
-///   element's own default rect (`anchor=top-right offset=-16,60`, below the ping/fps cluster,
-///   matching render/hud_layout.hpp's defaultHudLines) rather than a spot that collides with
-///   another top-right element.
+///   element's own default rect, the `debug_vectors` element of render/hud_layout.hpp's
+///   defaultHudLines (left of the right speed bar), rather than a spot that collides with
+///   another element.
 ///   `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
 ///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,

@@ -371,14 +371,12 @@ struct HudFit {
 ///   changed element at its own line index. Every other line, including empty and unparsable
 ///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
 ///   returns the same lines. Pure.
-///   Guarantee, for the hud_element lines of the shipped file configs/default.hud.cfg only (not
+///   Guarantee, for the hud_element lines of the shipped file configs/default.hud.cfg (and so for
 ///   defaultHudLines()): for that layout (status/weapons groups, minimap,
 ///   `speed_l`/`speed_r`, chat, eventlog in the top-right corner, keys above the compass), fitted
 ///   at any viewport of at least 1280x720 (any aspect), and also unfitted at any such viewport, no
 ///   two enabled sized elements that share no group intersect, with every weapons backdrop panel
-///   taken at the height of the edge rule above. The GameConfig schema's own hud_element defaults
-///   (one right-hand `speed` bar) are outside this guarantee: neither a bar named `speed` nor
-///   `keys` is fitted.
+///   taken at the height of the edge rule above.
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w,
                                  float viewport_h);
@@ -456,20 +454,11 @@ struct CrosshairSet {
 ///     parseCrosshairFile (joined by "\n") with zero errors. Pure.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: 18 elements -- ping/fps top-right; a
-///   `status` group of one panel and shield/health/energy bars bottom-left, each bar sized and
-///   pitched exactly like a weapons row's own bar (render/hud_row_geometry.hpp); a vertical speed
-///   bar right-centre (`anchor=right offset=-16,0`), leaving room for its own unit caption below
-///   it; a `weapons` group of one backdrop panel and the `weapons` element bottom-right; chat
-///   top-left, below the minimap; ONE `crosshair` element named `crosshair` at center with
-///   `file=default`; a disabled `debug_vectors` top-right below fps/ping; an enabled 180x180
-///   `minimap` top-left; a `keymap` named `keys` bottom-centre above the compass (`set=auto`); the
-///   central `score` bar (team scores + match clock); the bottom `compass` navigation bar; the
-///   top-centre `announce` flag feed (content-sized, no `size=`); and `eventlog` top-right, under
-///   the `score` bar -- every one carrying a `name=`; lines 19..64 empty. Parses with zero errors.
-///   These are the GameConfig schema seed (hud_element_1..64's literal defaults), not the shipped
-///   configs/default.hud.cfg: they are not pre-fitted to any viewport and are not covered by
-///   fitHudLines' no-overlap guarantee.
+/// \brief The 64 lines of the compiled-in default HUD: exactly the `hud_element_1..64` values of
+///   the shipped configs/default.hud.cfg, in the same order, each in serializeHudElement's
+///   canonical form; lines without an element are empty. Parses with zero errors.
+/// \detail It is that file's layout, so fitHudLines' no-overlap guarantee for the shipped file
+///   holds for these lines too. GameConfig's hud_element defaults are the same text.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 /// \brief A weapons backdrop panel's rect for `row_count` drawn rows: `rect` with its bottom
