@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/layer_clip.hpp"
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_square.hpp"
@@ -92,58 +93,6 @@ void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
 }
 
 // --- Region surface clipping -------------------------------------------------
-
-/// \brief One region clipping one layer: its closed boundary loop and that loop's axis-aligned plan
-///   bounds. A shaft (void, layer_gap) carves a hole in both slab faces it connects; a bounded
-///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all.
-// ISSUE 26-11-09-10 Terrain clip: Doxygen and test leftovers
-struct LayerClip {
-    Region const* region = nullptr;
-    std::vector<BoundaryLoopVertex> loop;  // closed (front == back); empty if unresolvable
-    double min_x = 0.0;
-    double max_x = 0.0;
-    double min_y = 0.0;
-    double max_y = 0.0;
-    bool keep = false;
-};
-
-/// \brief The clips of every layer of `map`, indexed by layer.
-/// \detail A region clips layers `base_layer` and `base_layer + 1` when it is a shaft (k_void and
-///   k_layer_gap) or a bounded pair's footprint (isBoundedPairFootprint, which sets `keep`),
-///   `base_layer + 1` is a layer, and its boundary loop at k_region_arc_length_mm is
-///   not empty; every other region clips nothing.
-std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
-    std::vector<std::vector<LayerClip>> clips(map.layers.size());
-    for (Region const& r : map.regions) {
-        bool const footprint = isBoundedPairFootprint(map, r);
-        bool const shaft = r.sign == RegionSign::k_void && r.extent == RegionExtent::k_layer_gap;
-        if (!footprint && !shaft) continue;
-        std::size_t const lo = r.base_layer;
-        std::size_t const hi = lo + 1;
-        if (hi >= map.layers.size()) continue;
-        std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, k_region_arc_length_mm);
-        if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
-        LayerClip clip{&r, std::move(loop)};
-        clip.keep = footprint;
-        clip.min_x = clip.max_x = clip.loop.front().x_mm.numerical_value_in(mm);
-        clip.min_y = clip.max_y = clip.loop.front().y_mm.numerical_value_in(mm);
-        for (BoundaryLoopVertex const& v : clip.loop) {
-            clip.min_x = std::min(clip.min_x, v.x_mm.numerical_value_in(mm));
-            clip.max_x = std::max(clip.max_x, v.x_mm.numerical_value_in(mm));
-            clip.min_y = std::min(clip.min_y, v.y_mm.numerical_value_in(mm));
-            clip.max_y = std::max(clip.max_y, v.y_mm.numerical_value_in(mm));
-        }
-        clips[lo].push_back(clip);
-        clips[hi].push_back(clip);
-    }
-    return clips;
-}
-
-/// \brief A plan point in world millimetres.
-struct XY {
-    double x = 0.0;
-    double y = 0.0;
-};
 
 /// \brief The parameter sub-range `[t0, t1]` of a segment lying inside a box; `valid` is false when
 ///   the segment misses the box entirely.
@@ -284,12 +233,6 @@ constexpr double k_min_clip_area2_mm2 = 1.0;
 ///   the directed line `a`->`b`.
 double cross2d(XY a, XY b, XY p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 
-/// \brief Plan position of loop vertex `i` of `clip`.
-/// \pre `i < clip.loop.size()`.
-XY loopXY(LayerClip const& clip, std::size_t i) {
-    return XY{clip.loop[i].x_mm.numerical_value_in(mm), clip.loop[i].y_mm.numerical_value_in(mm)};
-}
-
 /// \brief Twice the signed plan area of `piece` (shoelace), positive for counter-clockwise.
 double pieceArea2(Piece const& piece) {
     double area2 = 0.0;
@@ -299,36 +242,6 @@ double pieceArea2(Piece const& piece) {
         area2 += a.x * b.y - b.x * a.y;
     }
     return area2;
-}
-
-/// \brief Whether plan point (`x`, `y`) lies inside the polygon of `clip`'s loop vertices.
-/// \detail Even-odd crossing test over the loop's segments, after a reject by the loop's bounds.
-///   Only ever asked about a point strictly inside a piece or a cell, never one on the loop, so
-///   the half-open rule on the polygon's edges does not matter.
-bool pointInLoop(LayerClip const& clip, double x, double y) {
-    if (x < clip.min_x || x > clip.max_x || y < clip.min_y || y > clip.max_y) return false;
-    bool inside = false;
-    for (std::size_t i = 0; i + 1 < clip.loop.size(); ++i) {
-        XY const a = loopXY(clip, i);
-        XY const b = loopXY(clip, i + 1);
-        if ((a.y > y) != (b.y > y) && x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) {
-            inside = !inside;
-        }
-    }
-    return inside;
-}
-
-/// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) (pointInLoop): false inside
-///   any shaft polygon; otherwise true for an unbounded layer, and for a `bounded` one true only
-///   inside at least one keep (footprint) polygon.
-bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y) {
-    bool kept = !bounded;
-    for (LayerClip const& clip : clips) {
-        if (!pointInLoop(clip, x, y)) continue;
-        if (!clip.keep) return false;
-        kept = true;
-    }
-    return kept;
 }
 
 /// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
@@ -615,7 +528,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     double const depth_mm = map.depth_m * 1000.0;
     double const cell_size_mm = map.cell_size_m * 1000.0;
     std::uint32_t const cpc = static_cast<std::uint32_t>(cells_per_chunk);
-    std::vector<std::vector<LayerClip>> const layer_clips = buildLayerClips(map);
+    std::vector<std::vector<LayerClip>> const layer_clips =
+        buildLayerClips(map, k_region_arc_length_mm);
 
     // World position of grid sample (ix, iy): grid index (0,0) sits at
     // (-width_m/2, -depth_m/2), matching sampleGround()'s convention.
