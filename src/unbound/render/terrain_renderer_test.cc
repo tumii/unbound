@@ -15,6 +15,24 @@ TEST(TerrainRendererTest, EveryLayerAboveZeroNeedsTheBiasedPipeline) {
     EXPECT_TRUE(needsDepthBiasPipeline(7));
 }
 
+TEST(TerrainRendererTest, LayerZeroAndEvenLayersDoNotCullTheUpperSide) {
+    for (std::size_t layer = 0; layer <= 64; layer += 2) {
+        EXPECT_FALSE(cullsUpperSide(layer)) << "layer " << layer;
+    }
+}
+
+TEST(TerrainRendererTest, OddLayersAreCeilingsThatCullTheUpperSide) {
+    for (std::size_t layer = 1; layer <= 65; layer += 2) {
+        EXPECT_TRUE(cullsUpperSide(layer)) << "layer " << layer;
+    }
+}
+
+TEST(TerrainRendererTest, EveryCeilingLayerAlsoNeedsTheBiasedPipeline) {
+    for (std::size_t layer = 0; layer <= 65; ++layer) {
+        if (cullsUpperSide(layer)) EXPECT_TRUE(needsDepthBiasPipeline(layer)) << "layer " << layer;
+    }
+}
+
 // Sign must pull the biased layer's rasterized depth DOWN: camera3d.hpp's
 // convention is near -> 0, far -> 1 with a LESS compare (terrain_renderer.cpp
 // pipeline), so a smaller depth wins a tied compare -- see header comment.
