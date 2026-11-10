@@ -127,6 +127,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":types",
+        "//src/unbound/world:floor_under",
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
         "//src/unbound/world:volume_sample",
