@@ -73,6 +73,9 @@ struct StructurePlacement {
     std::vector<BoxCut> cuts;                // "cuts": subtracted at bake (expandBoxCuts)
     bool bowl_start = false;                 // arc "bowl_ends" start|both: bowlEndsFor at bake
     bool bowl_end = false;                   // arc "bowl_ends" end|both
+    bool carve_terrain = false;    // "carve_terrain": the bake emits a carve region (bakeMap)
+    double carve_bottom_mm = 0.0;  // "carve_bottom_mm": added to the structure's lowest z
+    double carve_inset_mm = 0.0;   // "carve_inset_mm": the carve lies this far inside the footprint
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -256,6 +259,16 @@ struct LayerImage {
 /// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
+/// A structure may carry "carve_terrain" (bool, default false), "carve_bottom_mm" (number,
+/// default 0) and "carve_inset_mm" (number >= 0, default 0), stored in StructurePlacement.
+/// "carve_bottom_mm" or "carve_inset_mm" on a structure without `"carve_terrain": true` fails
+/// `structure.carve_bottom_mm needs carve_terrain` / `structure.carve_inset_mm needs
+/// carve_terrain`; a negative inset fails `structure.carve_inset_mm must be >= 0`;
+/// "carve_terrain": true on an arc or bend fails `structure.carve_terrain: not supported for an
+/// arc or bend`. A non-bool "carve_terrain" fails `structure.carve_terrain: expected a boolean`;
+/// a non-number bottom or inset fails `structure.carve_bottom_mm: expected a number` (likewise
+/// inset). The checks run in this order: carve_terrain's type, bottom without carve, inset
+/// without carve, the two number types, negative inset, arc or bend.
 /// A box may carry either `"top_inset_mm": [neg_x, pos_x, neg_y, pos_y]` (mapped to the four
 /// top_inset_* fields; not an array of 4 -> `structure.top_inset_mm must be an array of 4
 /// numbers`) or `"top_scale": s` (`0 < s`, else `structure.top_scale must be > 0`), which sets
@@ -613,7 +626,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   placement asks for bowls; a bend writes "kind": "bend", "center_mm", "radius_mm",
 ///   "sweep_deg", "bend_radius_mm" and "bend_deg" always and "sweep_start_deg", "concave",
 ///   "thickness_mm", "edge" when not the default (as an arc); all re-parse to equal fields (angles
-///   up to the degree round trip).
+///   up to the degree round trip). A placement with `carve_terrain` writes `"carve_terrain":
+///   true`, and `carve_bottom_mm` / `carve_inset_mm` when not 0; all three re-parse to equal
+///   values.
 ///   The
 ///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of

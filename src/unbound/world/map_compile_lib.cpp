@@ -681,6 +681,19 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
 
     placement->ground_relative = optBool(s, "ground_relative", false, "structure.ground_relative");
     placement->mirror = optBool(s, "mirror", true, "structure.mirror");
+    placement->carve_terrain = optBool(s, "carve_terrain", false, "structure.carve_terrain");
+    if (s.contains("carve_bottom_mm") && !placement->carve_terrain) {
+        fail("structure.carve_bottom_mm needs carve_terrain");
+    }
+    if (s.contains("carve_inset_mm") && !placement->carve_terrain) {
+        fail("structure.carve_inset_mm needs carve_terrain");
+    }
+    placement->carve_bottom_mm = optNumber(s, "carve_bottom_mm", 0.0, "structure.carve_bottom_mm");
+    placement->carve_inset_mm = optNumber(s, "carve_inset_mm", 0.0, "structure.carve_inset_mm");
+    if (placement->carve_inset_mm < 0.0) fail("structure.carve_inset_mm must be >= 0");
+    if (placement->carve_terrain && (kind == "arc" || kind == "bend")) {
+        fail("structure.carve_terrain: not supported for an arc or bend");
+    }
     if (s.contains("fill_color")) {
         placement->fill_color = parseLayerRgba(s.at("fill_color"), "structure.fill_color");
     }
@@ -1927,6 +1940,9 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     }
     if (placement.ground_relative) j["ground_relative"] = true;
     if (!placement.mirror) j["mirror"] = false;
+    if (placement.carve_terrain) j["carve_terrain"] = true;
+    if (placement.carve_bottom_mm != 0.0) j["carve_bottom_mm"] = placement.carve_bottom_mm;
+    if (placement.carve_inset_mm != 0.0) j["carve_inset_mm"] = placement.carve_inset_mm;
     if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
     if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
     if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
