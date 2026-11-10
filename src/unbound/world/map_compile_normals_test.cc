@@ -14,8 +14,8 @@
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 
 // bakeMap's normal rule ("Normals" in its Doxygen): the plain slope rule everywhere, and on a map

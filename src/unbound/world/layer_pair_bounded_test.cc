@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
