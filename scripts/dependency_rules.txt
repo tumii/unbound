@@ -391,6 +391,9 @@ render:suit_render -> render:entity_renderer
 render:suit_render -> render:shield_regen
 render:suit_render -> render:visuals
 
+# The terrain clip and the bounded-pair wall rule share the layers' clip polygons.
+render:layer_clip -> world
+render:terrain_mesh -> render:layer_clip
 render:terrain_mesh -> world
 
 render:terrain_renderer -> render:region_wall_mesh

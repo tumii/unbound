@@ -1208,11 +1208,23 @@ cc_test(
 # reports the shading palette's height range. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
 cc_library(
+    name = "layer_clip",
+    srcs = ["layer_clip.cpp"],
+    hdrs = ["layer_clip.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
+    ],
+)
+
+cc_library(
     name = "terrain_mesh",
     srcs = ["terrain_mesh.cpp"],
     hdrs = ["terrain_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":layer_clip",
         "//src/unbound/world",
         "//src/unbound/world:layer_pair",
     ],
