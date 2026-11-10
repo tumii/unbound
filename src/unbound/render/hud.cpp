@@ -1553,8 +1553,8 @@ float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) 
 ///   half a font short of the right edge, then a filled right-pointing triangle half a font long
 ///   and half a font high, its tip at the right edge. Skull: drawSkullSymbol `font_px` across,
 ///   centred half a font left of the right edge at mid-height. Flag: drawOverviewFlagSymbol,
-///   filled, in `color`'s RGB (opaque), pole base 0.8 font left of the right edge on the box's
-///   bottom, 0.9 font high. Blank and k_none: nothing.
+///   filled, in `color`'s RGB with cloth, rim and pole at `color`'s alpha (the line's), pole base
+///   0.8 font left of the right edge on the box's bottom, 0.9 font high. Blank and k_none: nothing.
 void drawFeedGlyph(ImDrawList* draw_list, render::FeedGlyph glyph, float x, float y, float font_px,
                    ImU32 color) {
     float const w = render::feedGlyphWidth(glyph, font_px);
@@ -1578,8 +1578,9 @@ void drawFeedGlyph(ImDrawList* draw_list, render::FeedGlyph glyph, float x, floa
             Color const rgb{static_cast<U8>((color >> IM_COL32_R_SHIFT) & 0xFFu),
                             static_cast<U8>((color >> IM_COL32_G_SHIFT) & 0xFFu),
                             static_cast<U8>((color >> IM_COL32_B_SHIFT) & 0xFFu), 255};
+            float const alpha = static_cast<float>((color >> IM_COL32_A_SHIFT) & 0xFFu) / 255.0f;
             drawOverviewFlagSymbol(draw_list, ImVec2(x + w - 0.8f * font_px, y + font_px),
-                                   0.9f * font_px, 1.0f, rgb, true);
+                                   0.9f * font_px, 1.0f, rgb, true, alpha);
             break;
         }
         case render::FeedGlyph::k_blank:
@@ -2303,14 +2304,14 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,
-                            Color team_effect, bool filled) {
+                            Color team_effect, bool filled, float alpha) {
     render::OverviewFlagSymbol const symbol =
         render::overviewFlagSymbol(render::OverviewScreenPoint{base.x, base.y}, height_px);
     ImVec2 const pole_top(symbol.pole_top.x, symbol.pole_top.y);
     ImVec2 const tip(symbol.pennant[1].x, symbol.pennant[1].y);
     ImVec2 const attach(symbol.pennant[2].x, symbol.pennant[2].y);
-    ImU32 const team_col = colorU32FromPalette(team_effect, 1.0f);
-    ImU32 const white_col = IM_COL32(255, 255, 255, 255);
+    ImU32 const team_col = colorU32FromPalette(team_effect, alpha);
+    ImU32 const white_col = IM_COL32(255, 255, 255, static_cast<int>(alpha * 255.0f + 0.5f));
     float const pole_thickness = 1.5f * scale;
     if (filled) {
         draw_list->AddLine(base, pole_top, white_col, pole_thickness);
