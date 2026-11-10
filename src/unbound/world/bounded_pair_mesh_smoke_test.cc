@@ -18,7 +18,6 @@
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 namespace {
