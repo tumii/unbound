@@ -12,6 +12,7 @@
 #include "src/unbound/render/styled_region_wall_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 

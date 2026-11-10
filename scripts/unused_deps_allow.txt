@@ -77,8 +77,8 @@
 //src/unbound/app:skeleton_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/animation:sub_tick_test -> //unbound/game:loadout  # used without include: InventorySlot at src/unbound/animation/sub_tick_test.cc:155
 //src/unbound/preview:marker_laser_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/preview/marker_laser_test.cc:33
-//src/unbound/render:backend_3d -> //src/unbound/world:world  # used without include: GameMap at src/unbound/render/renderer3d_impl.cpp:180
-//src/unbound/render:bounds_grid_mesh_test -> //src/unbound/world:world  # used without include: PlayBoundsMm at src/unbound/render/bounds_grid_mesh_test.cc:20
+//src/unbound/render:backend_3d -> //src/unbound/world:map_data  # used without include: GameMap at src/unbound/render/renderer3d_impl.cpp:180
+//src/unbound/render:bounds_grid_mesh_test -> //src/unbound/world:map_data  # used without include: PlayBoundsMm at src/unbound/render/bounds_grid_mesh_test.cc:20
 //src/unbound/render:camera_arm_test -> //src/unbound/render:camera3d  # used without include: Vec3 at src/unbound/render/camera_arm_test.cc:99
 //src/unbound/render:entity_effects -> //src/unbound/render:camera3d  # used without include: Vec3 at src/unbound/render/entity_effects.cpp:36
 //src/unbound/render:entity_visual_tuning_test -> //unbound/modelling:suit  # used without include: BodyPartKind at src/unbound/render/entity_visual_tuning_test.cc:78
