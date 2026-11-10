@@ -16,6 +16,8 @@
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/render/tube_skin.hpp"
+#include "src/unbound/render/tube_vert.spv.h"
 #include "src/unbound/render/view_cull.hpp"
 
 namespace unbound::render3d {
@@ -232,6 +234,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         return range;
     };
     m_hemisphere_mesh = append_toned(buildHemisphereMesh());
+    m_tube_mesh = append_toned(buildTubeSkinMesh());
     m_rigid_meshes.reserve(extra_meshes.size());
     for (EntityMeshData const& mesh : extra_meshes) {
         RigidMeshRanges ranges;
@@ -314,6 +317,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv, k_entity_vert_spv_len);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,
                                        k_entity_frag_spv_len);
+    SDL_GPUShader* tube_vert =
+        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_tube_vert_spv, k_tube_vert_spv_len);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
@@ -347,7 +352,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     attrs[5].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
     attrs[5].offset = offsetof(EntityVertex, skin_t_mm);
 
-    auto const make_pipeline = [&](bool translucent, SDL_GPUCullMode cull_mode) {
+    auto const make_pipeline = [&](SDL_GPUShader* vertex_shader, bool translucent,
+                                   SDL_GPUCullMode cull_mode) {
         SDL_GPUColorTargetDescription color_target = {};
         color_target.format = color_format;
         if (translucent) {
@@ -367,7 +373,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         }
 
         SDL_GPUGraphicsPipelineCreateInfo pipe = {};
-        pipe.vertex_shader = vert;
+        pipe.vertex_shader = vertex_shader;
         pipe.fragment_shader = frag;
         pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
         pipe.vertex_input_state.num_vertex_buffers = 1;
@@ -397,18 +403,21 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         return SDL_CreateGPUGraphicsPipeline(device, &pipe);
     };
 
-    m_opaque_pipeline = make_pipeline(/*translucent=*/false, SDL_GPU_CULLMODE_BACK);
-    m_translucent_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_BACK);
-    m_ghost_shell_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_NONE);
+    m_opaque_pipeline = make_pipeline(vert, /*translucent=*/false, SDL_GPU_CULLMODE_BACK);
+    m_translucent_pipeline = make_pipeline(vert, /*translucent=*/true, SDL_GPU_CULLMODE_BACK);
+    m_ghost_shell_pipeline = make_pipeline(vert, /*translucent=*/true, SDL_GPU_CULLMODE_NONE);
     // Front-face cull: see addOutlineCapsule's own doc -- only its back faces ever rasterize
     // outside the base opaque mesh's own depth, concentrating an enlarged shell's colour at the
     // silhouette ring instead of tinting the whole face.
-    m_outline_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_FRONT);
+    m_outline_pipeline = make_pipeline(vert, /*translucent=*/true, SDL_GPU_CULLMODE_FRONT);
+    m_tube_pipeline = make_pipeline(tube_vert, /*translucent=*/false, SDL_GPU_CULLMODE_BACK);
     // Shaders are baked into the pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
+    SDL_ReleaseGPUShader(device, tube_vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_opaque_pipeline == nullptr || m_translucent_pipeline == nullptr ||
-        m_ghost_shell_pipeline == nullptr || m_outline_pipeline == nullptr) {
+        m_ghost_shell_pipeline == nullptr || m_outline_pipeline == nullptr ||
+        m_tube_pipeline == nullptr) {
         fail("SDL_CreateGPUGraphicsPipeline failed");
     }
 }
@@ -425,6 +434,7 @@ EntityRenderer::~EntityRenderer() {
     if (m_outline_pipeline != nullptr) {
         SDL_ReleaseGPUGraphicsPipeline(m_device, m_outline_pipeline);
     }
+    if (m_tube_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_tube_pipeline);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -442,6 +452,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_translucent.clear();
     m_ghost_shell.clear();
     m_outline.clear();
+    m_tubes.clear();
 }
 
 void EntityRenderer::setDetailScale(DetailScale const& scale) { m_detail_scale = scale; }
@@ -829,8 +840,50 @@ void EntityRenderer::addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const&
                  emissive_glow, skin);
 }
 
+void EntityRenderer::addSkinnedTube(std::span<TubeRing const> rings,
+                                    std::array<SDL_FColor, 4> const& palette, float emissive_glow) {
+    for (std::size_t first = 0; first + 1 < rings.size(); first += k_tube_skin_max_rings - 1) {
+        std::span<TubeRing const> const piece =
+            rings.subspan(first, std::min(k_tube_skin_max_rings, rings.size() - first));
+        Vec3 sum_mm{};
+        for (TubeRing const& ring : piece) sum_mm = sum_mm + ring.center_mm;
+        Vec3 const mean_mm = sum_mm * (1.0 / static_cast<double>(piece.size()));
+        double spread_mm = 0.0;
+        double half_axis_mm = 0.0;
+        for (TubeRing const& ring : piece) {
+            spread_mm = std::max(spread_mm, length(ring.center_mm - mean_mm));
+            half_axis_mm = std::max({half_axis_mm, length(ring.across_mm), length(ring.normal_mm)});
+        }
+        if (sphereOutside(m_frustum, mean_mm, spread_mm + half_axis_mm + k_rigid_cull_slack_mm)) {
+            continue;
+        }
+        TubeDraw draw;
+        draw.uniforms = tubeVertUniforms(m_view_proj, piece);
+        draw.index_count = static_cast<std::uint32_t>(tubeSkinIndexCount(piece.size()));
+        for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+            draw.palette[tone * 4 + 0] = palette[tone].r;
+            draw.palette[tone * 4 + 1] = palette[tone].g;
+            draw.palette[tone * 4 + 2] = palette[tone].b;
+            draw.palette[tone * 4 + 3] = palette[tone].a;
+        }
+        draw.tone_glow[static_cast<std::size_t>(MeshTone::k_emissive)] = 1.0f;
+        draw.glow = emissive_glow > 0.0f ? emissive_glow : 0.0f;
+        draw.lighting = m_lighting;
+        Vec3 const to_camera = m_camera_pos_mm - mean_mm;
+        double const camera_distance_mm = length(to_camera);
+        if (camera_distance_mm > 0.0) {
+            Vec3 const view = to_camera * (1.0 / camera_distance_mm);
+            draw.view[0] = static_cast<float>(view.x);
+            draw.view[1] = static_cast<float>(view.y);
+            draw.view[2] = static_cast<float>(view.z);
+        }
+        m_tubes.push_back(draw);
+    }
+}
+
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-    if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty() && m_outline.empty()) {
+    if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty() && m_outline.empty() &&
+        m_tubes.empty()) {
         return;
     }
 
@@ -875,6 +928,24 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
     if (!m_opaque.empty()) {
         SDL_BindGPUGraphicsPipeline(pass, m_opaque_pipeline);
         record(m_opaque);
+    }
+    if (!m_tubes.empty()) {
+        SDL_BindGPUGraphicsPipeline(pass, m_tube_pipeline);
+        for (TubeDraw const& draw : m_tubes) {
+            EntityFragUniforms frag_uniforms{};
+            std::memcpy(frag_uniforms.palette, draw.palette, sizeof(frag_uniforms.palette));
+            frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
+            std::memcpy(frag_uniforms.tone_glow, draw.tone_glow, sizeof(frag_uniforms.tone_glow));
+            setFragLighting(frag_uniforms, draw.lighting);
+            frag_uniforms.view[0] = draw.view[0];
+            frag_uniforms.view[1] = draw.view[1];
+            frag_uniforms.view[2] = draw.view[2];
+            frag_uniforms.view[3] = skinPatternSwitch(SkinPattern::k_none);
+            SDL_PushGPUVertexUniformData(cmd, 0, &draw.uniforms, sizeof(draw.uniforms));
+            SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+            SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, m_tube_mesh.first_index,
+                                         m_tube_mesh.vertex_offset, 0);
+        }
     }
     if (!m_translucent.empty()) {
         // Back-to-front by view depth so alpha blending composes correctly
