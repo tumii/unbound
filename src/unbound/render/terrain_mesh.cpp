@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -92,8 +93,9 @@ void pushCellDiagonalTriangles(std::array<std::uint32_t, 4> const& idx,
 
 // --- Region surface clipping -------------------------------------------------
 
-/// \brief One void, layer_gap region clipping one layer: its closed boundary loop and that loop's
-///   axis-aligned plan bounds. The region carves a hole in both slab faces it connects.
+/// \brief One region clipping one layer: its closed boundary loop and that loop's axis-aligned plan
+///   bounds. A shaft (void, layer_gap) carves a hole in both slab faces it connects; a bounded
+///   pair's footprint (`keep`) marks where the pair's two layers are drawn at all.
 // ISSUE 26-11-09-10 Terrain clip: Doxygen and test leftovers
 struct LayerClip {
     Region const* region = nullptr;
@@ -102,22 +104,27 @@ struct LayerClip {
     double max_x = 0.0;
     double min_y = 0.0;
     double max_y = 0.0;
+    bool keep = false;
 };
 
 /// \brief The clips of every layer of `map`, indexed by layer.
-/// \detail A region clips layers `base_layer` and `base_layer + 1` when it is k_void and
-///   k_layer_gap, `base_layer + 1` is a layer, and its boundary loop at k_region_arc_length_mm is
+/// \detail A region clips layers `base_layer` and `base_layer + 1` when it is a shaft (k_void and
+///   k_layer_gap) or a bounded pair's footprint (isBoundedPairFootprint, which sets `keep`),
+///   `base_layer + 1` is a layer, and its boundary loop at k_region_arc_length_mm is
 ///   not empty; every other region clips nothing.
 std::vector<std::vector<LayerClip>> buildLayerClips(GameMap const& map) {
     std::vector<std::vector<LayerClip>> clips(map.layers.size());
     for (Region const& r : map.regions) {
-        if (r.sign != RegionSign::k_void || r.extent != RegionExtent::k_layer_gap) continue;
+        bool const footprint = isBoundedPairFootprint(map, r);
+        bool const shaft = r.sign == RegionSign::k_void && r.extent == RegionExtent::k_layer_gap;
+        if (!footprint && !shaft) continue;
         std::size_t const lo = r.base_layer;
         std::size_t const hi = lo + 1;
         if (hi >= map.layers.size()) continue;
         std::vector<BoundaryLoopVertex> loop = regionBoundaryLoop(map, r, k_region_arc_length_mm);
         if (loop.size() < 4) continue;  // unresolvable span somewhere on the loop
         LayerClip clip{&r, std::move(loop)};
+        clip.keep = footprint;
         clip.min_x = clip.max_x = clip.loop.front().x_mm.numerical_value_in(mm);
         clip.min_y = clip.max_y = clip.loop.front().y_mm.numerical_value_in(mm);
         for (BoundaryLoopVertex const& v : clip.loop) {
@@ -311,12 +318,17 @@ bool pointInLoop(LayerClip const& clip, double x, double y) {
     return inside;
 }
 
-/// \brief Whether plan point (`x`, `y`) lies inside the polygon of any of `clips` (pointInLoop).
-bool insideAnyClip(std::vector<LayerClip> const& clips, double x, double y) {
+/// \brief Whether a layer with `clips` draws at plan point (`x`, `y`) (pointInLoop): false inside
+///   any shaft polygon; otherwise true for an unbounded layer, and for a `bounded` one true only
+///   inside at least one keep (footprint) polygon.
+bool drawnAt(std::vector<LayerClip> const& clips, bool bounded, double x, double y) {
+    bool kept = !bounded;
     for (LayerClip const& clip : clips) {
-        if (pointInLoop(clip, x, y)) return true;
+        if (!pointInLoop(clip, x, y)) continue;
+        if (!clip.keep) return false;
+        kept = true;
     }
-    return false;
+    return kept;
 }
 
 /// \brief Whether segment `a`->`b` runs through the interior of the convex CCW `piece`.
@@ -438,13 +450,13 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
     return cells;
 }
 
-/// \brief Appends to `*chunk` the parts of one cell lying outside every clip polygon, for a cell
-///   that the loop segments `segs` of `clips` mark.
+/// \brief Appends to `*chunk` the parts of one cell lying in the layer's drawn area (drawnAt with
+///   `bounded`), for a cell that the loop segments `segs` of `clips` mark.
 /// \detail `corners` are the cell's lattice vertices (bl, br, tr, tl) and `split45` the diagonal
 ///   pushCellDiagonalTriangles picks. Each of the two terrain triangles starts as one piece, and
 ///   every piece a segment runs through (segmentCrossesInterior) is split by that segment's line
 ///   (splitPiece); afterwards no piece straddles a loop. A piece with plan twice-area at most
-///   k_min_clip_area2_mm2, or whose vertex average lies inside any clip polygon, is dropped. Into
+///   k_min_clip_area2_mm2, or whose vertex average is not drawnAt, is dropped. Into
 ///   each kept piece, every endpoint of a segment of `segs` lying on a piece edge (within
 ///   k_clip_snap_mm of it, more than k_clip_snap_mm from both edge ends) is inserted, ordered along
 ///   the edge, duplicates dropped. A kept piece's vertex within k_clip_snap_mm of a cell corner is
@@ -455,8 +467,8 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
 ///   appended vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
-                     std::array<TerrainVertex, 4> const& corners, bool split45, TerrainChunk* chunk,
-                     float* min_x, float* max_x, float* min_y, float* max_y) {
+                     bool bounded, std::array<TerrainVertex, 4> const& corners, bool split45,
+                     TerrainChunk* chunk, float* min_x, float* max_x, float* min_y, float* max_y) {
     std::array<std::array<std::size_t, 3>, 2> const tris =
         split45 ? std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 2}, {0, 2, 3}}}
                 : std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 3}, {1, 2, 3}}};
@@ -494,7 +506,7 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             }
             cx /= static_cast<double>(piece.size());
             cy /= static_cast<double>(piece.size());
-            if (insideAnyClip(clips, cx, cy)) continue;
+            if (!drawnAt(clips, bounded, cx, cy)) continue;
 
             Piece full;
             full.reserve(piece.size());
@@ -639,6 +651,9 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         };
 
         std::vector<LayerClip> const& clips = layer_clips[li];
+        std::optional<std::size_t> const pair_ceiling = boundedPairCeiling(map, li);
+        bool const bounded = pair_ceiling.has_value();
+        if (bounded && clips.empty()) continue;
 
         std::uint32_t const total_cells_x = gw - 1;
         std::uint32_t const total_cells_y = gh - 1;
@@ -685,6 +700,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         CellKind const kind = cellKind(layer, idx);
                         float const height_m = layer.heights_m[idx];
                         if (kind == CellKind::k_hole || !std::isfinite(height_m)) continue;
+                        if (bounded && !pairSampleInUse(map, *pair_ceiling, ix, iy)) continue;
 
                         TerrainVertex v;
                         v.normal = {layer.normals_xyz_m[idx * 3 + 0],
@@ -742,7 +758,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                                     (static_cast<double>(lattice[c00].position[1]) +
                                      lattice[c00 + verts_x + 1].position[1]) *
                                     0.5;
-                                if (insideAnyClip(clips, mid_x, mid_y)) continue;
+                                if (!drawnAt(clips, bounded, mid_x, mid_y)) continue;
                             }
                         }
                         std::array<double, 4> const raw_z = {
@@ -758,7 +774,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             lattice[c00], lattice[c00 + 1], lattice[c00 + verts_x + 1],
                             lattice[c00 + verts_x]};
                         emitClippedCell(
-                            map, li, clips, *cell_refs, corners,
+                            map, li, clips, *cell_refs, bounded, corners,
                             terrainSquareSplit45(raw_z[0], raw_z[1], raw_z[3], raw_z[2]), &chunk,
                             &min_x, &max_x, &min_y, &max_y);
                     }
@@ -781,9 +797,18 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
 HeightRangeMm heightRangeMm(GameMap const& map) {
     float min_m = std::numeric_limits<float>::infinity();
     float max_m = -std::numeric_limits<float>::infinity();
-    for (MapLayer const& layer : map.layers) {
-        for (float h : layer.heights_m) {
+    for (std::size_t li = 0; li < map.layers.size(); ++li) {
+        MapLayer const& layer = map.layers[li];
+        std::optional<std::size_t> const pair_ceiling = boundedPairCeiling(map, li);
+        for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+            float const h = layer.heights_m[i];
             if (!std::isfinite(h)) continue;
+            if (pair_ceiling.has_value() && layer.grid_width > 0 &&
+                !pairSampleInUse(map, *pair_ceiling,
+                                 static_cast<std::uint32_t>(i % layer.grid_width),
+                                 static_cast<std::uint32_t>(i / layer.grid_width))) {
+                continue;
+            }
             min_m = std::min(min_m, h);
             max_m = std::max(max_m, h);
         }

@@ -2,11 +2,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/layer_pair.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::app {
@@ -108,6 +114,95 @@ TEST(MaxTerrainHeightMmTest, NeverBelowZeroAndZeroWithoutHeights) {
     GameMap sunken = flatFloor();
     for (float& h : sunken.layers[0].heights_m) h = -3.0f;
     EXPECT_DOUBLE_EQ(maxTerrainHeightMm(sunken), 0.0);
+}
+
+// A bounded pair 1..2 on a 17x17, 2 m grid: ground 1 m, underside 3 m, a top rising from 4 m
+// with x at the samples the pair uses (a square footprint of half side 5.3 m when
+// `with_footprint`), and a 20 m top at every other sample.
+constexpr std::uint32_t k_bn = 17;
+constexpr double k_bcell_mm = 2000.0;
+constexpr double k_unused_top_mm = 20'000.0;
+
+void setUnusedTop(GameMap* map, double top_mm) {
+    bool const flagged = map->layers[1].pair_bounded;
+    map->layers[1].pair_bounded = true;
+    for (std::uint32_t iy = 0; iy < k_bn; ++iy) {
+        for (std::uint32_t ix = 0; ix < k_bn; ++ix) {
+            if (pairSampleInUse(*map, 1, ix, iy)) continue;
+            map->layers[2].heights_m[static_cast<std::size_t>(iy) * k_bn + ix] =
+                static_cast<float>(top_mm / 1000.0);
+        }
+    }
+    map->layers[1].pair_bounded = flagged;
+}
+
+GameMap boundedPairMap(bool with_footprint) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_bn, k_bn, k_bcell_mm);
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_bn, k_bn, k_bcell_mm,
+                                                         [](double, double) { return 1000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_bn, k_bn, k_bcell_mm,
+                                                         [](double, double) { return 3000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_bn, k_bn, k_bcell_mm, [](double x, double) { return 4000.0 + 0.1 * (x + 16'000.0); }));
+    map.layers[1].pair_bounded = true;
+    if (with_footprint) {
+        Region r;
+        r.shape = RegionShape::k_polygon;
+        r.sign = RegionSign::k_solid;
+        r.extent = RegionExtent::k_layer_gap;
+        r.base_layer = 1;
+        r.first_point = 0;
+        r.point_count = 4;
+        map.region_points = {
+            {-5300.0, -5300.0}, {5300.0, -5300.0}, {5300.0, 5300.0}, {-5300.0, 5300.0}};
+        map.regions.push_back(r);
+    }
+    buildRegionIndex(&map);
+    setUnusedTop(&map, k_unused_top_mm);
+    return map;
+}
+
+// The maximum over layer 0 and the pair's samples in use.
+double maxInUseMm(GameMap const& map) {
+    double best = 0.0;
+    for (std::size_t layer = 0; layer < 3; ++layer) {
+        for (std::uint32_t iy = 0; iy < k_bn; ++iy) {
+            for (std::uint32_t ix = 0; ix < k_bn; ++ix) {
+                if (layer > 0 && !pairSampleInUse(map, 1, ix, iy)) continue;
+                double const h =
+                    map.layers[layer].heights_m[static_cast<std::size_t>(iy) * k_bn + ix] * 1000.0;
+                best = std::max(best, h);
+            }
+        }
+    }
+    return best;
+}
+
+TEST(MaxTerrainHeightMmTest, BoundedPairCountsOnlyItsSamplesInUse) {
+    GameMap const map = boundedPairMap(true);
+    EXPECT_NEAR(maxTerrainHeightMm(map), maxInUseMm(map), 1e-3);
+    EXPECT_LT(maxTerrainHeightMm(map), k_unused_top_mm);
+}
+
+TEST(MaxTerrainHeightMmTest, BoundedPairUnusedSamplesDoNotMoveIt) {
+    GameMap const map = boundedPairMap(true);
+    double const reference = maxTerrainHeightMm(map);
+    for (double const top : {90'000.0, std::numeric_limits<double>::quiet_NaN(), -5000.0}) {
+        GameMap changed = map;
+        setUnusedTop(&changed, top);
+        EXPECT_DOUBLE_EQ(maxTerrainHeightMm(changed), reference) << top;
+    }
+}
+
+TEST(MaxTerrainHeightMmTest, UnusedSamplesCountWithTheFlagOff) {
+    GameMap map = boundedPairMap(true);
+    map.layers[1].pair_bounded = false;
+    EXPECT_NEAR(maxTerrainHeightMm(map), k_unused_top_mm, 1e-3);
+}
+
+TEST(MaxTerrainHeightMmTest, BoundedPairWithoutFootprintContributesNothing) {
+    EXPECT_NEAR(maxTerrainHeightMm(boundedPairMap(false)), 1000.0, 1e-3);
 }
 
 }  // namespace
