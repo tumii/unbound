@@ -57,8 +57,8 @@ void addSpanPolygon(GameMap* map, Poly const& poly, double z_min_mm, double z_ma
     map->regions.push_back(r);
 }
 
-// `layers` coinciding copies of the sloped plane (the first `extra_above` more 5 m above them),
-// with a void z-span polygon `poly` of span [z_min_mm, z_max_mm] when `with_region`.
+// `coinciding` coinciding copies of the sloped plane, with a void z-span polygon `poly` of span
+// [z_min_mm, z_max_mm] when `with_region`.
 GameMap slopedPitMap(double z_min_mm, double z_max_mm, bool with_region = true,
                      Poly const& poly = pitPolygon(), int coinciding = 1) {
     GameMap map;
