@@ -269,8 +269,8 @@ struct SpoolState {
 ///   `messageType` is `k_game_events` and that decode (`decodeGameEvents`; a datagram that
 ///   throws is skipped, never rethrown) count; within a message, events in their order.
 ///   1. `kill_detail >= toUnderlying(weapon::WeaponType::k_count)` (the melee fallback,
-///      environment, collision), `kill_detail` naming `k_none`, or `kill_detail` naming a weapon
-///      with `weapon::isMeleeWeapon` (a swing fires no round) -> `death_time`.
+///      environment, collision, crater), `kill_detail` naming `k_none`, or `kill_detail` naming a
+///      weapon with `weapon::isMeleeWeapon` (a swing fires no round) -> `death_time`.
 ///   2. The fatal round: of the `k_explosion` and `k_despawn` events with `owner == killer` and
 ///      `weapon` == the kill's weapon in messages up to `death_time +
 ///      k_killcam_round_end_slack_ns` (a joiner records the round's end up to one game-event
