@@ -1156,6 +1156,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_action_verdicts:
         case MessageType::k_voice_line:
         case MessageType::k_match_summary:
+        case MessageType::k_snapshot_part:
+        case MessageType::k_poll_state:
+            break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_poll_action: {
             if (!joiner->agent_id) break;
             PollAction const action = decodePollAction(datagram);
@@ -1168,9 +1171,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             if (applyPollAction(*joiner->agent_id, action)) joiner->last_poll_action_ns = now_ns;
             break;
         }
-        case MessageType::k_snapshot_part:
-        case MessageType::k_poll_state:
-            break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
             break;  // consumed by the sub-stream in the unwrap pass above
