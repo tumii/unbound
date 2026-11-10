@@ -2257,8 +2257,8 @@ TEST(OpenVoidSweep, ZeroHeightCylinderIsHitExactlyWithinTheFaceHalfOpen) {
     }
 }
 
-// A 1 mm tall cylinder: held by the face [-1000, 0] when wholly below its top, not when wholly
-// above it.
+// A 1 mm tall cylinder: held by the face [-1000, 0] only when its top is below the face top; not
+// when straddling the face top or wholly above it.
 TEST(OpenVoidNearest, CylinderShorterThanTwoMillimetresIsHeldBelowTheFaceTopOnly) {
     for (OpenVoidCase const& c : openVoidCases()) {
         std::uint32_t id = 0;
@@ -2266,6 +2266,13 @@ TEST(OpenVoidNearest, CylinderShorterThanTwoMillimetresIsHeldBelowTheFaceTopOnly
         EXPECT_EQ(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -1.5, -0.5), id).size(), 1u)
             << label(c);
         EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, 0.5, 1.5), id).empty())
+            << label(c);
+        // Straddling the face top (bottom below it, top above it): not held.
+        EXPECT_TRUE(contactsOf(map, cylinderAt(1500.0, 0.0, 400.0, -0.5, 0.5), id).empty())
+            << label(c);
+        EXPECT_FALSE(
+            sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -0.5, 0.5), 3000.0 * mm, 0.0 * mm)
+                .hit)
             << label(c);
         EXPECT_TRUE(
             sweepBoundaries(map, cylinderAt(1000.0, 0.0, 400.0, -1.5, -0.5), 3000.0 * mm, 0.0 * mm)
