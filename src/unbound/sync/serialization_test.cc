@@ -2385,8 +2385,6 @@ TEST(SerializationTest, FlagPhaseAcceptsDroppedAndRejectsKFlagPhaseCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// FlagSpawn::team_id's own doc: "the owning team ... never 0" -- decode must reject a forged 0,
-// unlike a player's team_id (where 0 legitimately means "no team").
 // The flag team byte: team 0 (the MERC flag) and every numbered team up to k_max_teams
 // round-trip; above k_max_teams, the spectator byte 255 included, the snapshot is rejected.
 TEST(SerializationTest, FlagTeamZeroRoundTrips) {
