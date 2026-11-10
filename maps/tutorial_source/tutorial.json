@@ -6,25 +6,13 @@
     {
       "heightmap": "tutorial_layer0.png",
       "z_zero_mm": -59999,
-      "z_step_mm": 3,
-      "fill_color": [
-        0.08,
-        0.08,
-        0.09,
-        1.0
-      ],
-      "grid_color": [
-        1.0,
-        0.45,
-        0.1,
-        0.6
-      ]
+      "z_step_mm": 3
     },
     {
       "heightmap": "tutorial_layer1.png",
       "z_zero_mm": -59999,
       "z_step_mm": 3,
-      "kind_mask": "tutorial_holes.png",
+      "bounded": true,
       "fill_color": [
         0.08,
         0.08,
@@ -41,8 +29,7 @@
     {
       "heightmap": "tutorial_layer2.png",
       "z_zero_mm": -59999,
-      "z_step_mm": 3,
-      "kind_mask": "tutorial_holes.png"
+      "z_step_mm": 3
     }
   ],
   "regions": [
@@ -2571,6 +2558,48 @@
         0.95,
         0.45,
         0.12,
+        1.0
+      ],
+      "grid_color": [
+        1.0,
+        0.45,
+        0.1,
+        0.6
+      ],
+      "outline_color": [
+        1.0,
+        0.45,
+        0.05,
+        1.0
+      ]
+    },
+    {
+      "shape": "polygon",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 1,
+      "points_mm": [
+        [
+          -262000,
+          -18000
+        ],
+        [
+          -246000,
+          -18000
+        ],
+        [
+          -246000,
+          206000
+        ],
+        [
+          -262000,
+          206000
+        ]
+      ],
+      "fill_color": [
+        0.08,
+        0.08,
+        0.09,
         1.0
       ],
       "grid_color": [
@@ -5534,37 +5563,6 @@
         1500,
         113500,
         3750
-      ],
-      "fill_color": [
-        0.08,
-        0.08,
-        0.09,
-        1.0
-      ],
-      "grid_color": [
-        1.0,
-        0.45,
-        0.1,
-        0.6
-      ],
-      "outline_color": [
-        1.0,
-        0.45,
-        0.05,
-        1.0
-      ]
-    },
-    {
-      "kind": "box",
-      "center_mm": [
-        -254000,
-        -17000,
-        8343
-      ],
-      "half_mm": [
-        8000,
-        1000,
-        2343
       ],
       "fill_color": [
         0.08,
