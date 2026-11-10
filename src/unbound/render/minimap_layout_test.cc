@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -633,6 +634,115 @@ TEST(MinimapFovAlphaTest, BothFadeOutwardAndTheRayStaysAtLeastThreeTimesTheFill)
         EXPECT_LE(a.fill, previous.fill) << f;
         EXPECT_GE(a.ray, 3.0f * a.fill) << f;
         previous = a;
+    }
+}
+
+// -- minimapDrawRect -----------------------------------------------------------
+
+constexpr float k_mm_vw = 1280.0f;
+constexpr float k_mm_vh = 720.0f;
+
+// A minimap element of `w` x `h` placed at `pivot` (anchored at the same screen reference).
+HudElement minimapAt(HudAnchor pivot, float w, float h, float range_m = 0.0f) {
+    HudElement e;
+    e.type = HudElementType::k_minimap;
+    e.anchor = pivot;
+    e.pivot = pivot;
+    e.offset_x =
+        pivot == HudAnchor::k_bottom_right ? -8.0f : (pivot == HudAnchor::k_center ? 0.0f : 8.0f);
+    e.offset_y = e.offset_x;
+    e.width = w;
+    e.height = h;
+    e.range_m = range_m;
+    return e;
+}
+
+constexpr std::array<HudAnchor, 3> k_pivots{HudAnchor::k_top_left, HudAnchor::k_center,
+                                            HudAnchor::k_bottom_right};
+
+float pivotFraction(HudAnchor p) {
+    return p == HudAnchor::k_top_left ? 0.0f : (p == HudAnchor::k_center ? 0.5f : 1.0f);
+}
+
+enum class Bound { k_width, k_height };
+
+void expectFitted(HudElement const& e, double map_w, double map_d, Bound bound) {
+    HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    float const f = pivotFraction(e.pivot);
+    EXPECT_NEAR(d.w / d.h, map_w / map_d, 1e-4 * map_w / map_d);
+    if (bound == Bound::k_width) {
+        EXPECT_EQ(d.w, r.w);
+        EXPECT_LE(d.h, r.h + 1e-3f);
+    } else {
+        EXPECT_EQ(d.h, r.h);
+        EXPECT_LE(d.w, r.w + 1e-3f);
+    }
+    EXPECT_GE(d.x, r.x - 1e-3f);
+    EXPECT_GE(d.y, r.y - 1e-3f);
+    EXPECT_LE(d.x + d.w, r.x + r.w + 1e-3f);
+    EXPECT_LE(d.y + d.h, r.y + r.h + 1e-3f);
+    EXPECT_NEAR(d.x + f * d.w, r.x + f * r.w, 1e-3f);
+    EXPECT_NEAR(d.y + f * d.h, r.y + f * r.h, 1e-3f);
+}
+
+void expectEqualsR(HudElement const& e, double map_w, double map_d, float tol) {
+    HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    EXPECT_NEAR(d.x, r.x, tol);
+    EXPECT_NEAR(d.y, r.y, tol);
+    EXPECT_NEAR(d.w, r.w, tol);
+    EXPECT_NEAR(d.h, r.h, tol);
+}
+
+TEST(MinimapDrawRectTest, AWideMapIsWidthBoundAtEveryPivot) {
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        expectFitted(minimapAt(p, 180, 180), 400'000.0, 100'000.0, Bound::k_width);
+    }
+}
+
+TEST(MinimapDrawRectTest, ATallMapIsHeightBoundAtEveryPivot) {
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        expectFitted(minimapAt(p, 180, 180), 100'000.0, 250'000.0, Bound::k_height);
+    }
+}
+
+TEST(MinimapDrawRectTest, ASquareMapInASquareElementIsTheElementRect) {
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        expectEqualsR(minimapAt(p, 180, 180), 200'000.0, 200'000.0, 0.0f);
+    }
+}
+
+TEST(MinimapDrawRectTest, ASquareMapInAWideElementIsHeightBoundAndSquare) {
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        expectFitted(minimapAt(p, 240, 160), 200'000.0, 200'000.0, Bound::k_height);
+    }
+}
+
+TEST(MinimapDrawRectTest, ARangeViewIsTheElementRectForAnyAspect) {
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        for (auto const [mw, md] :
+             {std::pair{400'000.0, 100'000.0}, std::pair{100'000.0, 250'000.0},
+              std::pair{200'000.0, 200'000.0}}) {
+            expectEqualsR(minimapAt(p, 240, 160, 50.0f), mw, md, 0.0f);
+        }
+    }
+}
+
+// The element is 3:2; a map aspect one float step either side of it gives (nearly) the element.
+TEST(MinimapDrawRectTest, AnAspectOneFloatStepFromTheElementsGivesTheElementRect) {
+    float const aspect = 240.0f / 160.0f;
+    for (HudAnchor const p : k_pivots) {
+        SCOPED_TRACE(static_cast<int>(p));
+        for (float const a : {std::nextafter(aspect, 0.0f), std::nextafter(aspect, 10.0f)}) {
+            expectEqualsR(minimapAt(p, 240, 160), static_cast<double>(a) * 100'000.0, 100'000.0,
+                          1e-3f);
+        }
     }
 }
 
