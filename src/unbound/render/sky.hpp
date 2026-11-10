@@ -2,11 +2,14 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
+#include <optional>
+
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D frame's sky rule: a map with a sky colour is cleared to it and draws neither stars nor
 // skybox; any other map keeps the default clear colour and its skybox, and draws the stars unless
-// its skybox switches them off. Pure, no GPU.
+// its skybox switches them off; the skybox pass draws the map's sun, if any. Pure, no GPU.
 namespace unbound::render {
 
 /// \brief The 3D frame's clear colour for `map`: its `sky_color` (r, g, b, a as stored) when set,
@@ -23,5 +26,24 @@ namespace unbound::render {
 /// \detail Independent of `map.skybox.face_size`: a map without a skybox and without a sky colour
 ///   draws stars.
 [[nodiscard]] bool drawsStars(GameMap const& map);
+
+/// \brief The colour of a map's sun disc (r, g, b in 0..1).
+inline constexpr std::array<float, 3> k_sun_color = {1.0f, 0.96f, 0.84f};
+
+/// \brief What the skybox pass needs to draw a sun.
+struct SunDisc {
+    std::array<float, 3>
+        direction{};               ///< unit vector from the camera to the sun, world axes (z up)
+    float sin_radius = 0.0f;       ///< sin of half the apparent diameter
+    std::array<float, 3> color{};  ///< r, g, b in 0..1
+};
+
+/// \brief The sun the 3D frame draws for `map`, if any.
+/// \detail Empty when `map.sky_color` is set, when `map.skybox.sun` is empty, or when
+///   `map.skybox.face_size == 0` (the disc is part of the skybox pass). Otherwise `direction` is
+///   (cos(e) cos(a), cos(e) sin(a), sin(e)) for azimuth a and elevation e, a unit vector;
+///   `sin_radius` is sin(diameter / 2); `color` is `k_sun_color`. Independent of
+///   `map.skybox.stars`.
+[[nodiscard]] std::optional<SunDisc> sunDisc(GameMap const& map);
 
 }  // namespace unbound::render

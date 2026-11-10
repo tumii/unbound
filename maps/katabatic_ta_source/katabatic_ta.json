@@ -155,7 +155,11 @@
     "equirect": "skybox/katabatic_ta_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
-    "stars": false
+    "stars": false,
+    "sun": {
+      "azimuth_deg": -90,
+      "elevation_deg": 40
+    }
   },
   "rotate_quarter_turns": 1
 }

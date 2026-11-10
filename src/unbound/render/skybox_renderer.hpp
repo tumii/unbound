@@ -3,13 +3,16 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/sky.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // A map's static skybox for the 3D render path: a real SDL_GPU cube texture,
-// drawn as the far background before the star field and terrain (depth test
+// drawn as the far background before the star field and terrain, with the
+// map's sun as a disc in the same pass (depth test
 // and write both off, so it never occludes anything and nothing needs to
 // occlude it).
 //
@@ -64,13 +67,17 @@ class SkyboxRenderer {
     SkyboxRenderer(SkyboxRenderer&&) = delete;
     SkyboxRenderer& operator=(SkyboxRenderer&&) = delete;
 
-    /// \brief Draws the cube around the camera: `view_rotation` is the camera's rotation only
-    ///   (translation stripped), `projection` the active projection matrix. Depth test and write
-    ///   are both off, so this never occludes anything drawn later in the same pass and nothing
-    ///   drawn earlier occludes it either -- call FIRST, before StarRenderer/terrain/entities.
-    /// \pre `pass` is already begun by the caller with a depth target.
+    /// \brief Draws the cube around the camera and, with `sun`, a round disc of `sun->color` where
+    ///   the view direction lies within the sun's angular radius of `sun->direction`.
+    /// \pre `pass` is already begun by the caller with a depth target. `sun->direction`, when set,
+    ///   is a unit vector.
+    /// \detail `view_rotation` is the camera's rotation only (translation stripped), `projection`
+    ///   the active projection. Depth test and write are both off, so this never occludes
+    ///   anything drawn later in the same pass and nothing drawn earlier occludes it either; call
+    ///   first, before the stars, terrain and entities. The disc's edge is smoothed over about one
+    ///   pixel; without `sun` the frame equals the cube alone.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, Mat4 const& view_rotation,
-                Mat4 const& projection);
+                Mat4 const& projection, std::optional<render::SunDisc> const& sun);
 
    private:
     SDL_GPUDevice* m_device = nullptr;

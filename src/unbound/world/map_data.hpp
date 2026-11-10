@@ -68,6 +68,16 @@ struct MapLayer {
     bool pair_bounded = false;
 };
 
+/// \brief A sun in a map's sky: where it stands and how large it is, in the baked map's frame.
+/// \detail `azimuth_rad` is counter-clockwise from +x seen from +z, `elevation_rad` up from the
+///   horizon, `diameter_rad` the disc's apparent diameter. Plain data: `saveMap` and `loadMap`
+///   keep the three values exactly.
+struct SkySun {
+    double azimuth_rad = 0.0;
+    double elevation_rad = 0.0;
+    double diameter_rad = 0.0;
+};
+
 /// \brief A map's sky: an optional baked cubemap and what the 3D view draws over it.
 /// \detail Six square RGBA8 faces in SDL_GPU layer order +X,-X,+Y,-Y,+Z,-Z, z-up world (+Z face is
 ///   the zenith). `face_size == 0` means the map has no skybox and `rgba` is empty. `stars` says
@@ -78,6 +88,9 @@ struct Skybox {
     std::uint32_t face_size = 0;
     std::vector<std::uint8_t> rgba;
     bool stars = true;
+    /// The map's sun, if it has one. Independent of `stars`; `saveMap` and `loadMap` keep its
+    /// presence and its values, with and without faces.
+    std::optional<SkySun> sun;
 };
 
 /// \brief An entire map: physical extent + one or more height layers + the
