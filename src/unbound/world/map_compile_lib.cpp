@@ -2658,6 +2658,101 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
     return map;
 }
 
+namespace {
+
+/// \brief On a map with at least one bounded pair, recomputes every layer's surface normals so
+/// that no slope is taken across a footprint border and no layer of a bounded pair reads a sample
+/// its pair does not use; a map without a bounded pair is left untouched.
+/// \pre `heights_mm[i]` holds layer i's final-grid heights in millimetres (row-major, the
+///   layer's grid size), the region index is built, and `cell_mm` is the grid cell size.
+/// \detail The rule is the one stated in bakeMap's Normals paragraph: a pair layer treats
+///   neighbours its pair does not use as absent and skips its own unused samples (they keep
+///   their first-pass normal); along each axis the two plan points half a cell from the sample
+///   are tested against the footprints (a pair layer: its own pair's; any other layer: every
+///   bounded pair's), and when exactly one is inside the neighbour on the outside half (pair
+///   layer) or the inside half (other layer) is dropped before `slopeAxis`.
+void rebakeNormalsAroundBoundedPairs(GameMap* map,
+                                     std::vector<std::vector<double>> const& heights_mm,
+                                     double cell_mm) {
+    std::size_t const n = map->layers.size();
+    bool any = false;
+    for (std::size_t li = 1; li + 1 < n; li += 2) any = any || map->layers[li].pair_bounded;
+    if (!any) return;
+    for (std::size_t li = 0; li < n; ++li) {
+        MapLayer& layer = map->layers[li];
+        std::int64_t const fw = layer.grid_width;
+        std::int64_t const fh = layer.grid_height;
+        std::vector<double> const& h = heights_mm[li];
+        std::optional<std::size_t> own;
+        if (li % 2 == 1 && li + 1 < n && layer.pair_bounded) own = li;
+        if (li % 2 == 0 && li >= 2 && map->layers[li - 1].pair_bounded) own = li - 1;
+        auto const in_footprints = [&](double x, double y) {
+            for (Region const& r : map->regions) {
+                if (r.sign != RegionSign::k_solid || r.extent != RegionExtent::k_layer_gap)
+                    continue;
+                std::size_t const c = r.base_layer;
+                if (c % 2 != 1 || c + 1 >= n || !map->layers[c].pair_bounded) continue;
+                if (own.has_value() && c != *own) continue;
+                if (pointInOrOnPlanShape(*map, planShapeOf(r), x, y)) return true;
+            }
+            return false;
+        };
+        auto const at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
+            if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
+            std::size_t const j = static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
+                                  static_cast<std::size_t>(ix);
+            if (j < layer.kinds.size() && layer.kinds[j] != CellKind::k_surface)
+                return std::nullopt;
+            if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
+                                                    static_cast<std::uint32_t>(iy))) {
+                return std::nullopt;
+            }
+            return h[j];
+        };
+        for (std::int64_t iy = 0; iy < fh; ++iy) {
+            for (std::int64_t ix = 0; ix < fw; ++ix) {
+                std::size_t const idx =
+                    static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
+                    static_cast<std::size_t>(ix);
+                if (idx < layer.kinds.size() && layer.kinds[idx] != CellKind::k_surface) continue;
+                if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
+                                                        static_cast<std::uint32_t>(iy))) {
+                    continue;
+                }
+                double const x = -static_cast<double>(fw - 1) * cell_mm / 2.0 +
+                                 static_cast<double>(ix) * cell_mm;
+                double const y = -static_cast<double>(fh - 1) * cell_mm / 2.0 +
+                                 static_cast<double>(iy) * cell_mm;
+                auto const slope = [&](std::int64_t dx, std::int64_t dy) {
+                    std::optional<double> lo = at(ix - dx, iy - dy);
+                    std::optional<double> hi = at(ix + dx, iy + dy);
+                    bool const in_lo = in_footprints(x - static_cast<double>(dx) * cell_mm / 2.0,
+                                                     y - static_cast<double>(dy) * cell_mm / 2.0);
+                    bool const in_hi = in_footprints(x + static_cast<double>(dx) * cell_mm / 2.0,
+                                                     y + static_cast<double>(dy) * cell_mm / 2.0);
+                    if (in_lo != in_hi) {
+                        bool const drop_inside = !own.has_value();
+                        if (in_lo == drop_inside) {
+                            lo.reset();
+                        } else {
+                            hi.reset();
+                        }
+                    }
+                    return slopeAxis(lo, hi, h[idx], cell_mm);
+                };
+                double const nx = -slope(1, 0);
+                double const ny = -slope(0, 1);
+                double const len = std::sqrt(nx * nx + ny * ny + 1.0);
+                layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(nx / len);
+                layer.normals_xyz_m[idx * 3 + 1] = static_cast<float>(ny / len);
+                layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / len);
+            }
+        }
+    }
+}
+
+}  // namespace
+
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks,
                 std::optional<SkyboxImage> const& skybox_image, std::ostream& warnings) {
@@ -2756,6 +2851,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
 
+    std::vector<std::vector<double>> all_heights_mm;
     for (std::size_t li = 0; li < images.size(); ++li) {
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
@@ -2834,6 +2930,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / len);
             }
         }
+        all_heights_mm.push_back(heights_mm);
         map.layers.push_back(std::move(layer));
     }
 
@@ -2858,6 +2955,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
     buildRegionIndex(&map);
     validateLayerOrder(map);
+    rebakeNormalsAroundBoundedPairs(&map, all_heights_mm, cell_mm);
     map.zones = spec.zones;
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
