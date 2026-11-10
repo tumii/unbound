@@ -171,6 +171,100 @@ Vec2 bottomCorner(WallQuad const& q, int k) {
     return {static_cast<double>(q.position[k][0]), static_cast<double>(q.position[k][1])};
 }
 
+// The parent of piece `g`: the index of the unclipped quad whose segment carries both of `g`'s
+// bottom corners in the same direction, or -1.
+int parentOf(WallQuad const& g, RegionFaces const& all) {
+    for (std::size_t i = 0; i < all.quads.size(); ++i) {
+        Vec2 const a = bottomCorner(all.quads[i], 0);
+        Vec2 const b = bottomCorner(all.quads[i], 1);
+        bool on = true;
+        for (int k = 0; k < 2 && on; ++k) {
+            Vec2 const c = bottomCorner(g, k);
+            on = segmentSegmentDistance(c, c, a, b) <= 1e-2;
+        }
+        double const dx = bottomCorner(g, 1).x - bottomCorner(g, 0).x;
+        double const dy = bottomCorner(g, 1).y - bottomCorner(g, 0).y;
+        if (on && (b.x - a.x) * dx + (b.y - a.y) * dy > 0.0) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// Every emitted piece lies on one unclipped segment, in the same direction, with its normal;
+// pieces come in loop order (parents non-decreasing, and along one parent from its first vertex
+// to its second); a piece's corners at the parent's ends are the parent's own, the others linear
+// blends of the parent's rim heights and along_mm.
+void expectPiecesOfTheLoop(RegionFaces const& got, RegionFaces const& all) {
+    int last_parent = -1;
+    double last_along = 0.0;
+    for (WallQuad const& g : got.quads) {
+        int const pi = parentOf(g, all);
+        ASSERT_GE(pi, 0) << "a piece on no loop segment";
+        WallQuad const& q = all.quads[static_cast<std::size_t>(pi)];
+        EXPECT_GE(pi, last_parent);
+        if (pi == last_parent) {
+            EXPECT_GE(g.along_mm[0], last_along - 1e-6);
+        }
+        last_parent = pi;
+        last_along = g.along_mm[1];
+        EXPECT_EQ(g.nx, q.nx);
+        EXPECT_EQ(g.ny, q.ny);
+        Vec2 const a = bottomCorner(q, 0);
+        Vec2 const b = bottomCorner(q, 1);
+        double const len2 = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
+        for (int k = 0; k < 4; ++k) {
+            bool const first_end = k == 0 || k == 3;  // corners 0 and 3 at loop vertex 0
+            bool const bottom = k < 2;
+            Vec2 const end = first_end ? a : b;
+            Vec2 const c{g.position[k][0], g.position[k][1]};
+            double const t = ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len2;
+            double const za = q.position[bottom ? 0 : 3][2];
+            double const zb = q.position[bottom ? 1 : 2][2];
+            if (std::hypot(c.x - end.x, c.y - end.y) < 1e-3) {
+                EXPECT_EQ(g.position[k], q.position[k]) << "corner " << k;
+                EXPECT_EQ(g.along_mm[k], q.along_mm[k]) << "corner " << k;
+            } else {
+                EXPECT_NEAR(g.position[k][2], za + (zb - za) * t, 0.05) << "corner " << k;
+                EXPECT_NEAR(g.along_mm[k], q.along_mm[0] + (q.along_mm[1] - q.along_mm[0]) * t,
+                            1e-2)
+                    << "corner " << k;
+            }
+        }
+    }
+}
+
+// Points every 20 mm along every unclipped segment of region `ri`, farther than 10 mm from every
+// other loop of the pair, lie on an emitted piece exactly when `want(point)` holds.
+void expectCoveredWhere(GameMap const& map, std::size_t ri, std::function<bool(Vec2)> const& want) {
+    std::vector<Poly> others;
+    for (std::size_t i = 0; i < map.regions.size(); ++i) {
+        if (i != ri) others.push_back(polyOf(map, map.regions[i]));
+    }
+    RegionFaces const got = clipped(map, map.regions[ri], pairClips(map));
+    RegionFaces const all = unclipped(map, map.regions[ri]);
+    expectPiecesOfTheLoop(got, all);
+    int sampled = 0;
+    int failures = 0;
+    for (WallQuad const& q : all.quads) {
+        Vec2 const a = bottomCorner(q, 0);
+        Vec2 const b = bottomCorner(q, 1);
+        double const len = std::hypot(b.x - a.x, b.y - a.y);
+        for (double s = 5.0; s < len - 5.0 && failures < 10; s += 20.0) {
+            Vec2 const p{a.x + (b.x - a.x) * s / len, a.y + (b.y - a.y) * s / len};
+            bool near = false;
+            for (Poly const& poly : others)
+                near = near || distanceToPoly(p, poly) <= k_clear_of_other_loops_mm;
+            if (near) continue;
+            ++sampled;
+            bool const on = std::any_of(got.quads.begin(), got.quads.end(), [&](WallQuad const& g) {
+                return segmentSegmentDistance(p, p, bottomCorner(g, 0), bottomCorner(g, 1)) <= 1e-2;
+            });
+            if (on != want(p)) ++failures;
+            EXPECT_EQ(on, want(p)) << "region " << ri << " point " << p.x << "," << p.y;
+        }
+    }
+    EXPECT_GT(sampled, 0);
+}
+
 // Every emitted quad whose midpoint lies farther than 10 mm from every other loop of the pair has
 // `want(midpoint)`; every unclipped quad whose whole segment lies farther than 10 mm from every
 // other loop (so it is not split) is emitted unchanged exactly when `want(midpoint)` holds.
@@ -184,6 +278,7 @@ void expectEmittedWhere(GameMap const& map, std::size_t region_index,
     std::vector<LayerClip> const clips = pairClips(map);
     RegionFaces const got = clipped(map, r, clips);
     RegionFaces const all = unclipped(map, r);
+    expectPiecesOfTheLoop(got, all);
     for (WallQuad const& g : got.quads) {
         Vec2 const m = midpoint(g);
         bool near = false;
@@ -326,6 +421,108 @@ TEST(RegionWallPair, EveryDrawnSegmentHasTheSlabOnExactlyOneSide) {
         GameMap map = overlappingFootprints();
         addCircle(&map, -7300.0, 0.0, 2100.0, RegionSign::k_void);
         expectSlabOnExactlyOneSide(map);
+    }
+}
+
+// The testbed horn: a square footprint whose east edge runs on a lattice line, and a shaft
+// circle crossing that edge at |y| = sqrt(6^2 - 3^2) m, so the slab ends at the edge only for
+// 5.196 m < |y| < 6 m. 33 x 33 samples 2 m apart, a flat ground and a flat pair.
+GameMap hornMap() {
+    constexpr std::uint32_t k_n = 33;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell_mm);
+    for (double const h : {0.0, 3000.0, 4500.0}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell_mm, [h](double, double) { return h; }));
+    }
+    map.layers[1].pair_bounded = true;
+    addRect(&map, -24'000.0, -6000.0, -12'000.0, 6000.0, RegionSign::k_solid);
+    addCircle(&map, -15'000.0, 0.0, 6000.0, RegionSign::k_void);
+    return map;
+}
+
+TEST(RegionWallPair, HornEndsOfTheSlabAreWalledOverTheirWholeLength) {
+    GameMap const map = hornMap();
+    RegionFaces const foot = clipped(map, map.regions[0], pairClips(map));
+    double const y_cross = std::sqrt(6000.0 * 6000.0 - 3000.0 * 3000.0);
+    for (double const sign : {1.0, -1.0}) {
+        SCOPED_TRACE(sign);
+        double covered = 0.0;
+        for (WallQuad const& g : foot.quads) {
+            Vec2 const a = bottomCorner(g, 0);
+            Vec2 const b = bottomCorner(g, 1);
+            if (std::abs(a.x + 12'000.0) > 1.0 || std::abs(b.x + 12'000.0) > 1.0) continue;
+            double const hi_end = std::max(a.y * sign, b.y * sign);
+            if (hi_end < 0.0) continue;  // the other horn
+            double const lo = std::max(std::min(a.y * sign, b.y * sign), y_cross);
+            double const hi = std::min(hi_end, 6000.0);
+            if (hi > lo) covered += hi - lo;
+            // No fin over the shaft: nothing on the east edge well inside the circle.
+            EXPECT_GT(hi_end, y_cross - 20.0) << "piece " << a.y << ".." << b.y;
+        }
+        // The loop's chords lie inside the analytic circle by a few millimetres.
+        EXPECT_NEAR(covered, 6000.0 - y_cross, 20.0);
+    }
+}
+
+TEST(RegionWallPair, HornPiecesAreDrawnExactlyWhereTheSlabEnds) {
+    GameMap const map = hornMap();
+    expectCoveredWhere(map, 0, [&](Vec2 p) { return !insideOf(map, 1, p); });
+    expectCoveredWhere(map, 1, [&](Vec2 p) { return insideOf(map, 0, p); });
+    expectSlabOnExactlyOneSide(map);
+}
+
+TEST(RegionWallPair, SplitPiecesFollowTheSlabAcrossShaftsAndFootprints) {
+    {
+        SCOPED_TRACE("shaft across a border");
+        GameMap const map = shaftAcrossBorder();
+        expectCoveredWhere(map, 0, [&](Vec2 p) { return !insideOf(map, 1, p); });
+        expectCoveredWhere(map, 1, [&](Vec2 p) { return insideOf(map, 0, p); });
+    }
+    {
+        SCOPED_TRACE("crossing footprints");
+        GameMap const map = overlappingFootprints();
+        expectCoveredWhere(map, 0, [&](Vec2 p) { return !insideOf(map, 1, p); });
+        expectCoveredWhere(map, 1, [&](Vec2 p) { return !insideOf(map, 0, p); });
+    }
+}
+
+// A crossing at a segment's end does not split it: footprint B's edge passes exactly through
+// footprint A's corner (5000, 5000), a loop vertex of A.
+TEST(RegionWallPair, ACrossingAtASegmentsEndDoesNotSplitIt) {
+    GameMap map = pairMap();
+    addRect(&map, -5000.0, -5000.0, 5000.0, 5000.0, RegionSign::k_solid);
+    Region b = gap(RegionSign::k_solid);
+    b.shape = RegionShape::k_polygon;
+    b.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    b.point_count = 3;
+    map.region_points.push_back({3000.0, 7000.0});
+    map.region_points.push_back({7000.0, 3000.0});
+    map.region_points.push_back({9000.0, 9000.0});
+    map.regions.push_back(b);
+    buildRegionIndex(&map);
+    RegionFaces const got = clipped(map, map.regions[0], pairClips(map));
+    RegionFaces const all = unclipped(map, map.regions[0]);
+    int at_corner = 0;
+    for (WallQuad const& g : got.quads) {
+        for (int k = 0; k < 2; ++k) {
+            Vec2 const c = bottomCorner(g, k);
+            if (std::hypot(c.x - 5000.0, c.y - 5000.0) > 1e-3) continue;
+            ++at_corner;
+            bool const whole = std::any_of(all.quads.begin(), all.quads.end(),
+                                           [&](WallQuad const& q) { return sameQuad(q, g); });
+            EXPECT_TRUE(whole) << "a segment ending on the crossing was split";
+        }
+    }
+    EXPECT_GT(at_corner, 0);
+}
+
+TEST(RegionWallPair, NullPairClipsIsTheThreeArgumentCall) {
+    GameMap const map = shaftAcrossBorder();
+    for (Region const& r : map.regions) {
+        std::vector<BoundaryLoopVertex> const loop = loopOf(map, r);
+        EXPECT_TRUE(
+            sameFaces(emitRegionFaces(map, r, loop, nullptr), emitRegionFaces(map, r, loop)));
     }
 }
 
