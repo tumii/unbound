@@ -107,6 +107,7 @@ struct TubeSample {
 ///   its whole length, on the inside and the outside of a bend, where points offset along each
 ///   sample's own frame would cut into the tube. A bend sharper than 120 degrees (`dot(t, m) <
 ///   0.5`) gives `c + d offset_mm`. Never nearer `c` than `offset_mm`. Pure.
+/// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
 [[nodiscard]] Vec3<double> tubeMitredPoint(std::span<TubeSample const> path, std::size_t index,
                                            double angle, double offset_mm);
 
