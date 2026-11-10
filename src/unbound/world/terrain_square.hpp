@@ -45,7 +45,7 @@ namespace unbound {
 /// building a value from these weights (terrainSquareBlend) must skip any
 /// exactly-0.0-weight corner rather than fold it into a generic 4-term sum:
 /// IEEE `0.0 * NaN` is NaN, not 0, so a naive full-weighted-sum would still
-/// poison a finite result with a legacy NaN (hole) corner this weighting
+/// poison a finite result with a non-finite corner this weighting
 /// deliberately excludes. Pure function of (split45, xp, yp) only.
 struct TerrainSquareWeights {
     double bl = 0.0;

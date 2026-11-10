@@ -389,29 +389,27 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
-/// \detail `images[i]` pairs with `spec.layers[i]`. Every
-/// vertical face is a region's boundary (world/region.hpp). A box whose placement has `cuts` is
-/// first replaced by expandBoxCuts(host, cuts, authored index) -- after its style and
-/// ground_relative z (sampled at the host's centre) are resolved -- and each piece is then emitted
-/// followed by its own mirror copies; cuts on a non-box placement fail `structure.cuts: only a box
-/// can be cut`. An arc whose placement has bowl_start / bowl_end is followed, after its own z is
-/// resolved, by bowlEndsFor(arc, bowl_start, bowl_end), each bowl then emitted with its own mirror
-/// copies like a cut piece. After mirror expansion, markJoinedPipeEnds runs over the whole
-/// structure list (before transformMapOrientation, whose reflectStructureX keeps the joined flags
-/// and grid offsets consistent through flipLocalY). Each piece's grid_offset_* is the host's own
-/// grid_offset_* plus the piece's local offset from the host centre; an uncut structure keeps its
-/// grid_offset_* unchanged. The seam warning stays one per authored structure. Structures are
-/// mirrored per the active seams through reflectStructureX/reflectStructureY
-/// (structure_reflect.hpp): each copy's centre and yaw reflect and a box swaps its local-y top
-/// insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm), so for every point p
-/// structureContainsPoint(copy, reflected p) equals structureContainsPoint(original, p), tapered
-/// boxes included. Places spec.regions (mirrored per the active seams, like structures) onto the
-/// map, validates them, and builds the region index against the final (mirrored) extent.
-/// `skybox_image`, when set, pairs with `spec.skybox` (both present or both absent -- a mismatch
-/// fails loudly) and is baked via `bakeSkybox` into `GameMap::skybox`; absent leaves
-/// `GameMap::skybox` at its default (`face_size 0`, `stars` true); a baked skybox takes
-/// `spec.skybox->stars`. After
-/// validateSpawnZones the map passes through
+/// \detail `images[i]` pairs with `spec.layers[i]`. Every vertical face is a region's boundary
+/// (world/region.hpp). A box whose placement has `cuts` is first replaced by expandBoxCuts(host,
+/// cuts, authored index) -- after its style and ground_relative z (sampled at the host's centre)
+/// are resolved -- and each piece is then emitted followed by its own mirror copies; cuts on a
+/// non-box placement fail `structure.cuts: only a box can be cut`. An arc whose placement has
+/// bowl_start / bowl_end is followed, after its own z is resolved, by bowlEndsFor(arc, bowl_start,
+/// bowl_end), each bowl then emitted with its own mirror copies like a cut piece. After mirror
+/// expansion, markJoinedPipeEnds runs over the whole structure list (before
+/// transformMapOrientation, whose reflectStructureX keeps the joined flags and grid offsets
+/// consistent through flipLocalY). Each piece's grid_offset_* is the host's own grid_offset_* plus
+/// the piece's local offset from the host centre; an uncut structure keeps its grid_offset_*
+/// unchanged. The seam warning stays one per authored structure. Structures are mirrored per the
+/// active seams through reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's
+/// centre and yaw reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <->
+/// top_inset_pos_y_mm), so for every point p structureContainsPoint(copy, reflected p) equals
+/// structureContainsPoint(original, p), tapered boxes included. Places spec.regions (mirrored per
+/// the active seams, like structures) onto the map, validates them, and builds the region index
+/// against the final (mirrored) extent. `skybox_image`, when set, pairs with `spec.skybox` (both
+/// present or both absent -- a mismatch fails loudly) and is baked via `bakeSkybox` into
+/// `GameMap::skybox`; absent leaves `GameMap::skybox` at its default (`face_size 0`, `stars` true);
+/// a baked skybox takes `spec.skybox->stars`. After validateSpawnZones the map passes through
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
 /// (a flip leaves the sky as authored). With `spec.skybox->sun`, the baked
