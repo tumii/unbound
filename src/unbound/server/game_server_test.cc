@@ -3388,10 +3388,12 @@ TEST(GameServerTest, AnAirCatchOfATeammatesThrowCarriesThePassDistance) {
     server.setInput(1, in);
     std::optional<Vec3Point<ExactLength>> thrown_from;
     for (int t = 0; t < 200 && !thrown_from; ++t) {
+        // The thrower's position in the world before the step that throws (the header's `before`).
+        Vec3Point<ExactLength> const before_step = agentById(server, 1)->live.body.position;
         server.tick();
         for (MatchEventData const& e : server.matchEvents()) {
             if (e.kind == MatchEventKind::k_flag_dropped && e.detail == 1) {
-                thrown_from = agentById(server, 1)->live.body.position;
+                thrown_from = before_step;
             }
         }
     }
@@ -6736,6 +6738,132 @@ TEST(GameServerScoreboardScoreTest, TeamKillsRuleSetIsTheStatsFormulaNotTheTally
     ASSERT_GT(statsScore(p.server, KilledPair::k_shooter), 0);
     EXPECT_EQ(p.server.scoreboardScore(KilledPair::k_shooter),
               statsScore(p.server, KilledPair::k_shooter));
+}
+
+// ---- event distances and the crater detail through tick() ----
+
+enum class DistanceMode { k_live, k_warmup, k_roam };
+
+// A two-agent FFA (or roam) server whose phase is settled before the fight: the shooter stands on
+// the floor with an impaler, the victim (one armor point) hangs high above the floor or stands on
+// it. Both bodies are reset to the same states in every mode, so the fight is the same.
+struct DistanceFight {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    std::uint64_t shooter = 0;
+    std::uint64_t victim = 0;
+
+    DistanceFight(DistanceMode mode, bool victim_airborne) {
+        ModeRules rules =
+            rulesFor(mode == DistanceMode::k_roam ? ModeKind::k_roam : ModeKind::k_ffa);
+        rules.warmup_s = mode == DistanceMode::k_warmup ? 600 : 0;
+        rules.time_limit_s = 0;
+        server.setModeRules(rules);
+        shooter = server.addAgent(makeDuelist(0.0));
+        victim = server.addAgent(makeDuelist(6000.0));
+        if (mode == DistanceMode::k_live) {
+            EXPECT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50)) << "test setup";
+        }
+        for (int t = 0; t < 5; ++t) server.tick();
+        PlayerState s = makeDuelist(0.0);
+        s.spawn = agentById(server, shooter)->spawn;
+        s.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+            weapon::WeaponType::k_impaler_m;
+        EXPECT_TRUE(server.resetAgent(shooter, s));
+        PlayerState v = makeDuelist(6000.0);
+        v.spawn = agentById(server, victim)->spawn;
+        if (victim_airborne) {
+            v.live.body.position.z = exactLengthFromMm(30000);
+            v.live.body.prev_position = v.live.body.position;
+        }
+        EXPECT_TRUE(server.resetAgent(victim, v));
+    }
+
+    // Fires at the victim's current body until it dies; the k_kill of the death tick, if any.
+    std::optional<MatchEventData> fightToTheKill(int max_ticks = 400) {
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.fire_held = true;
+        for (int t = 0; t < max_ticks; ++t) {
+            PlayerState const* v = agentById(server, victim);
+            if (v == nullptr) return std::nullopt;
+            in.controls.aim_target = v->live.body.position;
+            in.controls.tick = server.state().tick;
+            server.setInput(shooter, in);
+            server.tick();
+            for (MatchEventData const& e : server.matchEvents()) {
+                if (e.kind == MatchEventKind::k_kill && e.subject_agent == victim) return e;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+TEST(GameServerDistanceTest, AMidairKillsDistanceEqualsTheLongestMidairKillStat) {
+    DistanceFight f(DistanceMode::k_live, true);
+    std::optional<MatchEventData> const kill = f.fightToTheKill();
+    ASSERT_TRUE(kill.has_value()) << "test setup: the airborne victim must die";
+    ASSERT_EQ(kill->value, k_kill_value_midair) << "test setup: the kill must be a midair";
+    EXPECT_GT(kill->distance_mm, 0);
+    auto const row = f.server.matchStats().match.rows.find(f.shooter);
+    ASSERT_NE(row, f.server.matchStats().match.rows.end());
+    ASSERT_TRUE(row->second.longest_midair_kill.set);
+    EXPECT_EQ(kill->distance_mm, row->second.longest_midair_kill.value);
+}
+
+TEST(GameServerDistanceTest, AMidairKillsDistanceIsTheSameInWarmupAndRoam) {
+    DistanceFight live(DistanceMode::k_live, true);
+    std::optional<MatchEventData> const reference = live.fightToTheKill();
+    ASSERT_TRUE(reference.has_value() && reference->value == k_kill_value_midair)
+        << "test setup: a live midair kill";
+    for (DistanceMode const mode : {DistanceMode::k_warmup, DistanceMode::k_roam}) {
+        DistanceFight f(mode, true);
+        std::optional<MatchEventData> const kill = f.fightToTheKill();
+        ASSERT_TRUE(kill.has_value()) << static_cast<int>(mode);
+        EXPECT_EQ(kill->value, k_kill_value_midair) << static_cast<int>(mode);
+        EXPECT_EQ(kill->distance_mm, reference->distance_mm) << static_cast<int>(mode);
+    }
+}
+
+TEST(GameServerDistanceTest, AGroundedKillCarriesNoDistance) {
+    DistanceFight f(DistanceMode::k_live, false);
+    std::optional<MatchEventData> const kill = f.fightToTheKill();
+    ASSERT_TRUE(kill.has_value()) << "test setup: the grounded victim must die";
+    ASSERT_EQ(kill->value, 0) << "test setup: not a midair";
+    EXPECT_EQ(kill->distance_mm, 0);
+}
+
+TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    server.setModeRules(rules);
+    std::uint64_t const id = server.addAgent(makeDuelist(0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50)) << "test setup";
+    for (int t = 0; t < 5; ++t) server.tick();
+    PlayerState self = makeDuelist(0.0);
+    self.spawn = agentById(server, id)->spawn;
+    self.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_impaler_ex_m;
+    ASSERT_TRUE(server.resetAgent(id, self));
+
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target =
+        Vec3Point<ExactLength>{exactLengthFromMm(100), 0 * mm, exactLengthFromMm(-2000)};
+    std::optional<MatchEventData> kill;
+    for (int t = 0; t < 400 && !kill; ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(id, in);
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_kill && e.subject_agent == id) kill = e;
+        }
+    }
+    ASSERT_TRUE(kill.has_value()) << "test setup: the own blast must kill";
+    EXPECT_EQ(kill->other_agent, id);
+    EXPECT_EQ(kill->detail, k_kill_detail_environment);
 }
 
 }  // namespace

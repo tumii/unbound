@@ -14,8 +14,8 @@
 #include "unbound/state/world.hpp"
 
 // foldEventOrigins over hand-built worlds and event lists: every case is one or more folds in
-// tick order, asserting the returned distances (3D, rounded to the nearest mm) and, where the
-// contract says the memory is untouched, the EventOrigins value itself.
+// tick order, asserting only the returned distances (3D, rounded to the nearest mm); what the
+// memory keeps or forgets is read from the distances of a later fold.
 namespace unbound {
 namespace {
 
@@ -127,7 +127,6 @@ TEST(FoldEventOriginsTest, ARoundThatLeftTheWorldForgetsItsMuzzle) {
     StepDistances const d = foldEventOrigins(o, world(), world(), kill);
     ASSERT_EQ(d.death_mm.size(), 1u);
     EXPECT_EQ(d.death_mm[0], 0);
-    EXPECT_EQ(o.round_muzzle.count(7), 0u);
 }
 
 TEST(FoldEventOriginsTest, AHitWithoutARoundGivesZero) {
