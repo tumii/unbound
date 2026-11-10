@@ -330,7 +330,6 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
     };
     for (std::size_t c = 0; c < clips.size(); ++c) {
         LayerClip const& clip = clips[c];
-        if (clip.span) continue;
         for (std::size_t k = 0; k + 1 < clip.loop.size(); ++k) {
             XY const a = loopXY(clip, k);
             XY const b = loopXY(clip, k + 1);
@@ -355,30 +354,122 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
     return cells;
 }
 
-/// \brief Appends to `*chunk` the parts of one cell lying in the layer's drawn area (drawnAt with
-///   `bounded`), for a cell that the loop segments `segs` of `clips` mark.
-/// \detail `corners` are the cell's lattice vertices (bl, br, tr, tl) and `split45` the diagonal
+/// \brief How the span clips around a cell without loop segments treat it: not at all or wholly
+///   outside their cut (`k_none`), wholly inside the cut of one (`k_cut`), or in part.
+enum class SpanCover { k_none, k_cut, k_mixed };
+
+/// \brief The SpanCover of a cell whose centre is (`x`, `y`) and whose corner heights are
+///   `corner_z_mm`, judged over the span clips of `clips` whose polygon contains the centre.
+/// \detail `k_cut` when for one such clip all four heights lie strictly between the smaller and
+///   the larger height of its z span; `k_none` when for every such clip all four are at or below
+///   the smaller or all four at or above the larger; `k_mixed` otherwise.
+SpanCover spanCoverAt(std::vector<LayerClip> const& clips, double x, double y,
+                      std::array<double, 4> const& corner_z_mm) {
+    bool mixed = false;
+    for (LayerClip const& clip : clips) {
+        if (!clip.span || !pointInLoop(clip, x, y)) continue;
+        double const zlo = std::min(clip.region->z_min_mm, clip.region->z_max_mm);
+        double const zhi = std::max(clip.region->z_min_mm, clip.region->z_max_mm);
+        bool all_in = true;
+        bool all_below = true;
+        bool all_above = true;
+        for (double const z : corner_z_mm) {
+            all_in = all_in && z > zlo && z < zhi;
+            all_below = all_below && z <= zlo;
+            all_above = all_above && z >= zhi;
+        }
+        if (all_in) return SpanCover::k_cut;
+        if (!all_below && !all_above) mixed = true;
+    }
+    return mixed ? SpanCover::k_mixed : SpanCover::k_none;
+}
+
+/// \brief The vertex average of `piece`.
+/// \pre `piece` is not empty.
+XY pieceCenter(Piece const& piece) {
+    double cx = 0.0;
+    double cy = 0.0;
+    for (XY const& p : piece) {
+        cx += p.x;
+        cy += p.y;
+    }
+    return XY{cx / static_cast<double>(piece.size()), cy / static_cast<double>(piece.size())};
+}
+
+/// \brief The height at plan point `p` of the plane through the triangle with plan corners `tp`
+///   (counter-clockwise) and heights `tz`.
+/// \pre The triangle's plan twice-area `denom` is positive.
+double planeHeightAt(std::array<XY, 3> const& tp, std::array<double, 3> const& tz, double denom,
+                     XY p) {
+    double const w0 = cross2d(tp[1], tp[2], p) / denom;
+    double const w1 = cross2d(tp[2], tp[0], p) / denom;
+    return w0 * tz[0] + w1 * tz[1] + (1.0 - w0 - w1) * tz[2];
+}
+
+/// \brief Splits every piece of `*pieces` by the line on which the plane of the triangle with
+///   plan corners `tp` and heights `tz` has height `z_mm`.
+/// \detail The line is given by the points of the triangle's boundary at that height (a corner at
+///   it, or a point on an edge whose ends lie on opposite sides). Fewer than two such points at
+///   least k_clip_eps_mm apart (the triangle does not reach that height, touches it at one corner
+///   only, or is level) split nothing.
+void splitAtHeight(std::array<XY, 3> const& tp, std::array<double, 3> const& tz, double z_mm,
+                   std::vector<Piece>* pieces) {
+    std::vector<XY> on_level;
+    for (std::size_t i = 0; i < 3; ++i) {
+        std::size_t const j = (i + 1) % 3;
+        double const di = tz[i] - z_mm;
+        double const dj = tz[j] - z_mm;
+        if (di == 0.0) on_level.push_back(tp[i]);
+        if ((di > 0.0 && dj < 0.0) || (di < 0.0 && dj > 0.0)) {
+            double const t = di / (di - dj);
+            on_level.push_back(
+                XY{tp[i].x + (tp[j].x - tp[i].x) * t, tp[i].y + (tp[j].y - tp[i].y) * t});
+        }
+    }
+    for (std::size_t k = 1; k < on_level.size(); ++k) {
+        XY const a = on_level[0];
+        XY const b = on_level[k];
+        if (std::hypot(b.x - a.x, b.y - a.y) < k_clip_eps_mm) continue;
+        std::vector<Piece> next;
+        next.reserve(pieces->size() + 1);
+        for (Piece const& piece : *pieces) splitPiece(piece, a, b, &next);
+        *pieces = std::move(next);
+        return;
+    }
+}
+
+/// \brief Appends to `*chunk` the parts of one cell lying in the layer's drawn area (drawnAtHeight
+///   with `bounded`), for a cell that the loop segments `segs` of `clips` mark or that a span clip
+///   touches.
+/// \detail `corners` are the cell's lattice vertices (bl, br, tr, tl), `corner_z_mm` their stored
+///   heights in millimetres (double, unrounded) and `split45` the diagonal
 ///   pushCellDiagonalTriangles picks. Each of the two terrain triangles starts as one piece, and
 ///   every piece a segment runs through (segmentCrossesInterior) is split by that segment's line
-///   (splitPiece); afterwards no piece straddles a loop. A piece with plan twice-area at most
-///   k_min_clip_area2_mm2, or whose vertex average is not drawnAt, is dropped. Into
+///   (splitPiece); afterwards no piece straddles a loop. Then every piece whose vertex average
+///   lies inside a span clip's polygon is split by the lines on which the terrain triangle's plane
+///   has the smaller and the larger height of each such clip's z span (splitAtHeight). A piece
+///   with plan twice-area at most k_min_clip_area2_mm2, or whose vertex average is not
+///   drawnAtHeight with the triangle's height there, is dropped. Into
 ///   each kept piece, every endpoint of a segment of `segs` lying on a piece edge (within
 ///   k_clip_snap_mm of it, more than k_clip_snap_mm from both edge ends) is inserted, ordered along
 ///   the edge, duplicates dropped. A kept piece's vertex within k_clip_snap_mm of a cell corner is
 ///   that lattice vertex; else within k_clip_snap_mm of an endpoint of a segment of `segs` it is
 ///   vertexAt that loop vertex; else it is the barycentric blend of the terrain triangle's corners
-///   (height and normal, the normal renormalised). Each kept piece is ear-clipped, and a triangle
-///   with plan twice-area at most k_min_clip_area2_mm2 is not emitted. The bounds grow by every
-///   appended vertex.
+///   (height from `corner_z_mm`, normal renormalised). Each kept piece is ear-clipped, and a
+///   triangle with plan twice-area at most k_min_clip_area2_mm2 is not emitted. The bounds grow by
+///   every appended vertex.
 void emitClippedCell(GameMap const& map, std::size_t layer_index,
                      std::vector<LayerClip> const& clips, std::vector<SegRef> const& segs,
-                     bool bounded, std::array<TerrainVertex, 4> const& corners, bool split45,
-                     TerrainChunk* chunk, float* min_x, float* max_x, float* min_y, float* max_y) {
+                     bool bounded, std::array<TerrainVertex, 4> const& corners,
+                     std::array<double, 4> const& corner_z_mm, bool split45, TerrainChunk* chunk,
+                     float* min_x, float* max_x, float* min_y, float* max_y) {
     std::array<std::array<std::size_t, 3>, 2> const tris =
         split45 ? std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 2}, {0, 2, 3}}}
                 : std::array<std::array<std::size_t, 3>, 2>{{{0, 1, 3}, {1, 2, 3}}};
     for (std::array<std::size_t, 3> const& tri : tris) {
         std::array<TerrainVertex, 3> const tv = {corners[tri[0]], corners[tri[1]], corners[tri[2]]};
+        std::array<double, 3> const tz = {corner_z_mm[tri[0]], corner_z_mm[tri[1]],
+                                          corner_z_mm[tri[2]]};
         std::array<XY, 3> const tp = {XY{tv[0].position[0], tv[0].position[1]},
                                       XY{tv[1].position[0], tv[1].position[1]},
                                       XY{tv[2].position[0], tv[2].position[1]}};
@@ -401,17 +492,28 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
             pieces = std::move(next);
         }
 
+        std::vector<Piece> level_cut;
+        level_cut.reserve(pieces.size());
+        for (Piece const& piece : pieces) {
+            XY const c = pieceCenter(piece);
+            std::vector<Piece> parts{piece};
+            for (LayerClip const& clip : clips) {
+                if (!clip.span || !pointInLoop(clip, c.x, c.y)) continue;
+                splitAtHeight(tp, tz, std::min(clip.region->z_min_mm, clip.region->z_max_mm),
+                              &parts);
+                splitAtHeight(tp, tz, std::max(clip.region->z_min_mm, clip.region->z_max_mm),
+                              &parts);
+            }
+            level_cut.insert(level_cut.end(), parts.begin(), parts.end());
+        }
+        pieces = std::move(level_cut);
+
         for (Piece const& piece : pieces) {
             if (pieceArea2(piece) <= k_min_clip_area2_mm2) continue;
-            double cx = 0.0;
-            double cy = 0.0;
-            for (XY const& p : piece) {
-                cx += p.x;
-                cy += p.y;
+            XY const c = pieceCenter(piece);
+            if (!drawnAtHeight(clips, bounded, c.x, c.y, planeHeightAt(tp, tz, denom, c))) {
+                continue;
             }
-            cx /= static_cast<double>(piece.size());
-            cy /= static_cast<double>(piece.size());
-            if (!drawnAt(clips, bounded, cx, cy)) continue;
 
             Piece full;
             full.reserve(piece.size());
@@ -469,8 +571,7 @@ void emitClippedCell(GameMap const& map, std::size_t layer_index,
                 double const w2 = 1.0 - w0 - w1;
                 TerrainVertex v;
                 v.position = {static_cast<float>(p.x), static_cast<float>(p.y),
-                              static_cast<float>(w0 * tv[0].position[2] + w1 * tv[1].position[2] +
-                                                 w2 * tv[2].position[2])};
+                              static_cast<float>(w0 * tz[0] + w1 * tz[1] + w2 * tz[2])};
                 std::array<double, 3> nrm{};
                 for (std::size_t c = 0; c < 3; ++c) {
                     nrm[c] = w0 * tv[0].normal[c] + w1 * tv[1].normal[c] + w2 * tv[2].normal[c];
@@ -732,51 +833,72 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             i11 == k_no_vertex) {
                             continue;
                         }
-                        // A hidden face (see buildTerrainChunks): the group rule where
-                        // this layer is whole and no carving void is listed, otherwise
-                        // every corner shared with the layer directly below.
                         std::uint32_t const ix = ix_start + lx;
                         std::uint32_t const iy = iy_start + ly;
+                        double const mid_x = (static_cast<double>(lattice[c00].position[0]) +
+                                              lattice[c00 + verts_x + 1].position[0]) *
+                                             0.5;
+                        double const mid_y = (static_cast<double>(lattice[c00].position[1]) +
+                                              lattice[c00 + verts_x + 1].position[1]) *
+                                             0.5;
+                        std::vector<SegRef> const* cell_refs = nullptr;
+                        bool span_touched = false;
+                        if (!clips.empty()) {
+                            cell_refs =
+                                &cell_segs[static_cast<std::size_t>(iy) * total_cells_x + ix];
+                            for (SegRef const& ref : *cell_refs) {
+                                if (clips[ref.clip].span) span_touched = true;
+                            }
+                            for (LayerClip const& clip : clips) {
+                                if (clip.span && pointInLoop(clip, mid_x, mid_y)) {
+                                    span_touched = true;
+                                }
+                            }
+                        }
+
+                        // A hidden face (see buildTerrainChunks): the group rule where
+                        // this layer is whole and neither a carving void is listed nor a
+                        // span clip touches the cell, otherwise every corner shared with
+                        // the layer directly below.
                         bool drop = shared_with_below(sample_index(ix, iy)) &&
                                     shared_with_below(sample_index(ix + 1, iy)) &&
                                     shared_with_below(sample_index(ix, iy + 1)) &&
                                     shared_with_below(sample_index(ix + 1, iy + 1));
                         if (same_grid && cell_state(li, ix, iy) == CellState::k_whole &&
-                            !carve_near(ix, iy)) {
+                            !carve_near(ix, iy) && !span_touched) {
                             drop = !group_draws(li, ix, iy);
                         }
                         if (drop) continue;
 
-                        std::vector<SegRef> const* cell_refs = nullptr;
-                        if (!clips.empty()) {
-                            cell_refs =
-                                &cell_segs[static_cast<std::size_t>(iy) * total_cells_x + ix];
-                            if (cell_refs->empty()) {
-                                double const mid_x =
-                                    (static_cast<double>(lattice[c00].position[0]) +
-                                     lattice[c00 + verts_x + 1].position[0]) *
-                                    0.5;
-                                double const mid_y =
-                                    (static_cast<double>(lattice[c00].position[1]) +
-                                     lattice[c00 + verts_x + 1].position[1]) *
-                                    0.5;
-                                if (!drawnAt(clips, bounded, mid_x, mid_y)) continue;
-                            }
-                        }
                         std::array<double, 4> const raw_z = {
                             static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
                             static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
                             static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
                             static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])};
-                        if (cell_refs == nullptr || cell_refs->empty()) {
+                        std::array<double, 4> const corner_z_mm = {
+                            raw_z[0] * 1000.0, raw_z[1] * 1000.0, raw_z[2] * 1000.0,
+                            raw_z[3] * 1000.0};
+                        bool clipped = cell_refs != nullptr && !cell_refs->empty();
+                        if (cell_refs != nullptr && cell_refs->empty()) {
+                            if (!drawnAt(clips, bounded, mid_x, mid_y)) continue;
+                            if (span_touched) {
+                                SpanCover const cover =
+                                    spanCoverAt(clips, mid_x, mid_y, corner_z_mm);
+                                if (cover == SpanCover::k_cut) continue;
+                                clipped = cover == SpanCover::k_mixed;
+                            }
+                        }
+                        if (!clipped) {
                             pushCellDiagonalTriangles({i00, i10, i11, i01}, raw_z, &chunk.indices);
                             continue;
                         }
                         std::array<TerrainVertex, 4> const corners = {
                             lattice[c00], lattice[c00 + 1], lattice[c00 + verts_x + 1],
                             lattice[c00 + verts_x]};
+                        std::vector<SegRef> const no_segs;
                         emitClippedCell(
-                            map, li, clips, *cell_refs, bounded, corners,
+                            map, li, clips, cell_refs != nullptr ? *cell_refs : no_segs, bounded,
+                            corners, corner_z_mm,
                             terrainSquareSplit45(raw_z[0], raw_z[1], raw_z[3], raw_z[2]), &chunk,
                             &min_x, &max_x, &min_y, &max_y);
                     }
