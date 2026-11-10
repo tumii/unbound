@@ -151,6 +151,17 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "top_surface",
+    srcs = ["top_surface.cpp"],
+    hdrs = ["top_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//unbound/common:units",
+    ],
+)
+
 cc_test(
     name = "overview_terrain_test",
     srcs = ["overview_terrain_test.cc"],
