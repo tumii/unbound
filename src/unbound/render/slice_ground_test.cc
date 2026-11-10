@@ -92,7 +92,8 @@ TEST(SliceGroundColumns, ColumnsSampleAlongOffsetDiagonalSlice) {
     }
 }
 
-TEST(SliceGroundColumns, TutorialStartColumnTopsAtTheSpawnSurfaceNotLayerZero) {
+// On the tutorial's open ground, outside the tunnel roof's bounded pair, layer 0 is the surface.
+TEST(SliceGroundColumns, TutorialStartColumnTopsAtTheSpawnSurfaceWhichIsLayerZero) {
     GameMap const map = loadMap("maps/tutorial.fpsmap");
     auto const columns = sliceGroundColumns(map, xSlice(), -190000.0, -189000.0, 1);
     ASSERT_FALSE(columns[0].spans.empty());
@@ -100,8 +101,9 @@ TEST(SliceGroundColumns, TutorialStartColumnTopsAtTheSpawnSurfaceNotLayerZero) {
     ASSERT_TRUE(top.top_mm.has_value());
     EXPECT_NEAR(*top.top_mm,
                 spawnSurfaceHeight(map, -190000.0 * mm, 0.0 * mm).numerical_value_in(mm), 1.0);
-    EXPECT_GT(*top.top_mm,
-              layerSurfaceAt(map, 0, -190000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm));
+    EXPECT_NEAR(*top.top_mm,
+                layerSurfaceAt(map, 0, -190000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm),
+                1.0);
 }
 
 }  // namespace
