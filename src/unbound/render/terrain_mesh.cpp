@@ -256,6 +256,18 @@ std::vector<std::vector<SegRef>> buildCellSegments(std::vector<LayerClip> const&
     return cells;
 }
 
+/// \brief Whether span clip `clip` leaves a cell with corner heights `corner_z_mm` uncut: all four
+///   at or below the smaller height of its region's z span, or all four at or above the larger.
+/// \detail Every height of the cell's two terrain triangles lies between their corner heights,
+///   so the clip removes nothing of a cell it spares.
+bool spanSpares(LayerClip const& clip, std::array<double, 4> const& corner_z_mm) {
+    double const zlo = std::min(clip.region->z_min_mm, clip.region->z_max_mm);
+    double const zhi = std::max(clip.region->z_min_mm, clip.region->z_max_mm);
+    return std::all_of(corner_z_mm.begin(), corner_z_mm.end(),
+                       [&](double z) { return z <= zlo; }) ||
+           std::all_of(corner_z_mm.begin(), corner_z_mm.end(), [&](double z) { return z >= zhi; });
+}
+
 /// \brief How the span clips around a cell without loop segments treat it: not at all or wholly
 ///   outside their cut (`k_none`), wholly inside the cut of one (`k_cut`), or in part.
 enum class SpanCover { k_none, k_cut, k_mixed };
@@ -272,18 +284,36 @@ SpanCover spanCoverAt(std::vector<LayerClip> const& clips, double x, double y,
         if (!clip.span || !pointInLoop(clip, x, y)) continue;
         double const zlo = std::min(clip.region->z_min_mm, clip.region->z_max_mm);
         double const zhi = std::max(clip.region->z_min_mm, clip.region->z_max_mm);
-        bool all_in = true;
-        bool all_below = true;
-        bool all_above = true;
-        for (double const z : corner_z_mm) {
-            all_in = all_in && z > zlo && z < zhi;
-            all_below = all_below && z <= zlo;
-            all_above = all_above && z >= zhi;
+        if (std::all_of(corner_z_mm.begin(), corner_z_mm.end(),
+                        [&](double z) { return z > zlo && z < zhi; })) {
+            return SpanCover::k_cut;
         }
-        if (all_in) return SpanCover::k_cut;
-        if (!all_below && !all_above) mixed = true;
+        if (!spanSpares(clip, corner_z_mm)) mixed = true;
     }
     return mixed ? SpanCover::k_mixed : SpanCover::k_none;
+}
+
+/// \brief Removes from every cell's list of `cell_segs` (row-major, `cells_x` wide) the segments
+///   of span clips of `clips` that spare the cell (spanSpares) on `layer`.
+/// \detail A cell with a non-finite corner height keeps its list. So such a span loop neither
+///   marks the cell nor splits its terrain.
+/// \pre `layer` has a grid of `cells_x + 1` samples per row and `cell_segs` one list per cell.
+void dropSparingSpanSegments(std::vector<LayerClip> const& clips, MapLayer const& layer,
+                             std::uint32_t cells_x, std::vector<std::vector<SegRef>>* cell_segs) {
+    for (std::size_t cell = 0; cell < cell_segs->size(); ++cell) {
+        std::vector<SegRef>& refs = (*cell_segs)[cell];
+        if (refs.empty()) continue;
+        std::size_t const i00 = cell / cells_x * layer.grid_width + cell % cells_x;
+        std::size_t const i01 = i00 + layer.grid_width;
+        std::array<double, 4> const z = {static_cast<double>(layer.heights_m[i00]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i00 + 1]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
+                                         static_cast<double>(layer.heights_m[i01]) * 1000.0};
+        if (!std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); })) continue;
+        std::erase_if(refs, [&](SegRef const& ref) {
+            return clips[ref.clip].span && spanSpares(clips[ref.clip], z);
+        });
+    }
 }
 
 /// \brief The height at plan point `p` of the plane through the triangle with plan corners `tp`
@@ -502,8 +532,19 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             all_cell_segs[j] =
                 buildCellSegments(layer_clips[j], -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
                                   lj.grid_width - 1, lj.grid_height - 1);
+            dropSparingSpanSegments(layer_clips[j], lj, lj.grid_width - 1, &all_cell_segs[j]);
         }
     }
+    // The stored heights in millimetres of layer j at the corners of cell (ix, iy), bl, br, tr, tl.
+    auto const corner_heights_mm = [&](std::size_t j, std::uint32_t ix, std::uint32_t iy) {
+        MapLayer const& l = map.layers[j];
+        std::size_t const i00 = static_cast<std::size_t>(iy) * l.grid_width + ix;
+        std::size_t const i01 = i00 + l.grid_width;
+        return std::array<double, 4>{static_cast<double>(l.heights_m[i00]) * 1000.0,
+                                     static_cast<double>(l.heights_m[i00 + 1]) * 1000.0,
+                                     static_cast<double>(l.heights_m[i01 + 1]) * 1000.0,
+                                     static_cast<double>(l.heights_m[i01]) * 1000.0};
+    };
     enum class CellState { k_whole, k_absent, k_partial };
     // Whether layer j is drawn over the whole of cell (ix, iy), over none of it, or over a part.
     auto const cell_state = [&](std::size_t j, std::uint32_t ix, std::uint32_t iy) {
@@ -514,7 +555,16 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         }
         double const mx = -width_mm / 2.0 + (static_cast<double>(ix) + 0.5) * cell_size_mm;
         double const my = -depth_mm / 2.0 + (static_cast<double>(iy) + 0.5) * cell_size_mm;
-        return drawnAt(jc, layer_bounded[j], mx, my) ? CellState::k_whole : CellState::k_absent;
+        if (!drawnAt(jc, layer_bounded[j], mx, my)) return CellState::k_absent;
+        switch (spanCoverAt(jc, mx, my, corner_heights_mm(j, ix, iy))) {
+            case SpanCover::k_cut:
+                return CellState::k_absent;
+            case SpanCover::k_mixed:
+                return CellState::k_partial;
+            case SpanCover::k_none:
+                break;
+        }
+        return CellState::k_whole;
     };
     // Whether layers `lower` and `upper` have met at all four corners of cell (ix, iy).
     auto const cell_coincident = [&](std::size_t lower, std::size_t upper, std::uint32_t ix,
@@ -699,6 +749,14 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         double const mid_y = (static_cast<double>(lattice[c00].position[1]) +
                                               lattice[c00 + verts_x + 1].position[1]) *
                                              0.5;
+                        std::array<double, 4> const raw_z = {
+                            static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
+                            static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])};
+                        std::array<double, 4> const corner_z_mm = {
+                            raw_z[0] * 1000.0, raw_z[1] * 1000.0, raw_z[2] * 1000.0,
+                            raw_z[3] * 1000.0};
                         std::vector<SegRef> const* cell_refs = nullptr;
                         bool span_touched = false;
                         if (!clips.empty()) {
@@ -708,7 +766,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                                 if (clips[ref.clip].span) span_touched = true;
                             }
                             for (LayerClip const& clip : clips) {
-                                if (clip.span && pointInLoop(clip, mid_x, mid_y)) {
+                                if (clip.span && pointInLoop(clip, mid_x, mid_y) &&
+                                    !spanSpares(clip, corner_z_mm)) {
                                     span_touched = true;
                                 }
                             }
@@ -728,14 +787,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         }
                         if (drop) continue;
 
-                        std::array<double, 4> const raw_z = {
-                            static_cast<double>(layer.heights_m[sample_index(ix, iy)]),
-                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy)]),
-                            static_cast<double>(layer.heights_m[sample_index(ix + 1, iy + 1)]),
-                            static_cast<double>(layer.heights_m[sample_index(ix, iy + 1)])};
-                        std::array<double, 4> const corner_z_mm = {
-                            raw_z[0] * 1000.0, raw_z[1] * 1000.0, raw_z[2] * 1000.0,
-                            raw_z[3] * 1000.0};
                         bool clipped = cell_refs != nullptr && !cell_refs->empty();
                         if (cell_refs != nullptr && cell_refs->empty()) {
                             if (!drawnAt(clips, bounded, mid_x, mid_y)) continue;
