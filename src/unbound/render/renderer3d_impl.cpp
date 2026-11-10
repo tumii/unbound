@@ -74,6 +74,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"

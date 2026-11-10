@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
