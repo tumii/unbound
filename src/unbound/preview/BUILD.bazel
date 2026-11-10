@@ -19,8 +19,8 @@ cc_library(
     deps = [
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:extension",
         "//unbound/common:suit",
