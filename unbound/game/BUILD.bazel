@@ -518,6 +518,12 @@ cc_test(
     ],
 )
 
+# A viewer's vote and ready standing and the actions on it; data shared by net and server.
+cc_library(
+    name = "poll_state",
+    hdrs = ["poll_state.hpp"],
+)
+
 cc_library(
     name = "voice_line",
     hdrs = ["voice_line.hpp"],
@@ -611,6 +617,16 @@ cc_test(
         ":weapon_ttk",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "poll_state_test",
+    srcs = ["poll_state_test.cc"],
+    deps = [
+        ":poll_state",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

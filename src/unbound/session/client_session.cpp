@@ -886,6 +886,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             session_view.publish(session_view_buffer);
                             return;
                         }
+                    case MessageType::k_poll_state:
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }

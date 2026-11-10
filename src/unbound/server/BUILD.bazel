@@ -62,11 +62,12 @@ cc_library(
     ],
 )
 
-# A running vote's ballots, counts and verdict; pure, no deps beyond std.
+# A running vote's ballots, counts and verdict; pure.
 cc_library(
     name = "vote",
     srcs = ["vote.cpp"],
     hdrs = ["vote.hpp"],
+    deps = ["//unbound/game:poll_state"],
     visibility = ["//visibility:public"],
 )
 
@@ -157,6 +158,7 @@ cc_library(
         ":game_server",
         ":server_command",
         ":vote",
+        "//src/unbound/rules:match",
         "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
@@ -175,6 +177,7 @@ cc_library(
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
         "//unbound/common:units",
@@ -210,6 +213,34 @@ cc_test(
         "//src/unbound/rules:match",
         "//unbound/kinematics:tuning",
         "//unbound/common:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameHost's poll state, its k_poll_state send rule and the poll actions, over the loopback link.
+cc_test(
+    name = "game_host_poll_test",
+    srcs = ["game_host_poll_test.cc"],
+    deps = [
+        ":game_host",
+        ":server_command",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/rules:match",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_rate",
+        "//src/unbound/world:map_catalog",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:poll_state",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:world",
