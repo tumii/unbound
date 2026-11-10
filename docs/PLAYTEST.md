@@ -1452,6 +1452,11 @@ Build first: `bazel build //...`.
   - Walk into each of the six trenches and through its portal: walls, portal face and floor as before; look up at the ceiling just inside each portal: lit evenly up to the rim, no bright or dark band along the edge (a darker rim band was the old look).
   - Drop down the shaft and look up from the flag stand: as before.
   - Wrong: sky or the clear colour through the ground, a face flickering on the hill or the apron, catching on a portal's edge, falling through near the hill's foot.
+- P-MAP-48 Editor without kind masks (`./run_map_editor`):
+  - Open `tutorial`, then `rabbit_hole`, then `skatepark`; Save each without editing: `git status --short maps` shows no change.
+  - Open `testbed`, resize the grid by one row at the north edge, Save: the layer PNGs change, the manifest has no `kind_mask`; `git checkout maps/testbed_source` afterwards.
+  - New map, Save: no mask entry in the saved bundle.
+  - Wrong: an error banner on open or save, a missing layer, a `kind_mask` key written.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
