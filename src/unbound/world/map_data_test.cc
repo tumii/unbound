@@ -12,6 +12,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "unbound/common/sign_content.hpp"
 #include "unbound/common/suit/suit_type.hpp"
