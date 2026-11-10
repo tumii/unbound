@@ -141,8 +141,7 @@ std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t co
     return heights;
 }
 
-// The documented normalisation, up to the rounding of the last step (the header does not say
-// whether it rounds or truncates), so each byte may differ from this reference by one.
+// The documented byte mapping: floor(clamp((h - min) / range, 0, 1) * 255), range floored at 1 mm.
 void expectNormalisedTopSurface(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
     std::vector<double> const h = topSurfaceAtCellCentres(map, cols, rows);
     double const lo = *std::min_element(h.begin(), h.end());
@@ -152,8 +151,9 @@ void expectNormalisedTopSurface(GameMap const& map, std::uint32_t cols, std::uin
     ASSERT_EQ(terrain.shade.size(), h.size());
     for (std::uint32_t r = 0; r < rows; ++r) {
         for (std::uint32_t c = 0; c < cols; ++c) {
-            double const expected = (h[r * cols + c] - lo) / range * 255.0;
-            EXPECT_NEAR(static_cast<double>(terrain.at(c, r)), expected, 1.0)
+            double const t = std::clamp((h[r * cols + c] - lo) / range, 0.0, 1.0);
+            auto const expected = static_cast<std::uint8_t>(std::floor(t * 255.0));
+            EXPECT_EQ(terrain.at(c, r), expected)
                 << cols << "x" << rows << " cell " << c << "," << r;
         }
     }
