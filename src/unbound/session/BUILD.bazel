@@ -497,6 +497,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:poll_state",
         "//unbound/kinematics:tuning",
         "//unbound/profile:thread_profile",
         "//unbound/state:agent",

@@ -175,13 +175,13 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
                        Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("test"),
-                            std::string("127.0.0.1"), host_link->localPort(), identity,
-                            /*replay_buffer=*/nullptr, replay::Settings{},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         // Pumps the host (nothing else drives it) while the client thread handshakes and spawns.
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -247,13 +247,13 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSeesTheListenHostsLook) {
                        Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("test"),
-                            std::string("127.0.0.1"), host_link->localPort(), identity,
-                            /*replay_buffer=*/nullptr, replay::Settings{},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         auto pump = [&] {
             host.setLocalInput(host_input);
@@ -333,7 +333,8 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
                         std::string("127.0.0.1"), host_link->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr,
+                        nullptr);
 
     // Pump the host until the joiner has spawned once on the original map.
     auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
@@ -434,14 +435,14 @@ std::vector<std::string> joinerRecordingsAcrossAMapChange(std::string const& nex
         return false;
     };
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("maps/testbed.fpsmap"),
-                            std::string("127.0.0.1"), host_link->localPort(), identity,
-                            /*replay_buffer=*/nullptr,
-                            replay::Settings{.record_on_start = true, .directory = dir},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("maps/testbed.fpsmap"), std::string("127.0.0.1"), host_link->localPort(),
+            identity,
+            /*replay_buffer=*/nullptr, replay::Settings{.record_on_start = true, .directory = dir},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
                                std::chrono::milliseconds(2000)))
             << "the joiner never spawned on the original map";
@@ -851,13 +852,13 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
                        Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("test"),
-                            std::string("127.0.0.1"), host_link->localPort(), identity,
-                            /*replay_buffer=*/nullptr, replay::Settings{},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         // Pumps the host while the client thread handshakes, announces its identity and spawns.
         auto const spawn_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -926,13 +927,13 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
-    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &scene_queue, &map, std::string("test"), std::string("127.0.0.1"), port,
-                        identity,
-                        /*replay_buffer=*/nullptr, replay::Settings{},
-                        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), port, identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
     // host_link is bound but nothing polls it: every Hello the client sends goes unanswered --
     // exactly "no host exists" from the joiner's own point of view.
@@ -1120,13 +1121,13 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
     respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, loadout, Slice{},
                                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("test"),
-                            std::string("127.0.0.1"), host_link->localPort(), identity,
-                            /*replay_buffer=*/nullptr, replay::Settings{},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (std::chrono::steady_clock::now() < deadline && host.state().agents.empty()) {
             host.poll();
@@ -1306,13 +1307,13 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
                                    [id](DeployableState const& d) { return d.spawn.id == id; });
     };
 
-    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &scene_queue, &map, std::string("test"), std::string("127.0.0.1"),
-                        udp->localPort(), identity,
-                        /*replay_buffer=*/nullptr, replay::Settings{},
-                        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), udp->localPort(), identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
     if (joiner_state == JoinerState::k_no_body || joiner_state == JoinerState::k_spectating) {
         (void)pump_until([] { return false; }, 150);
@@ -1480,13 +1481,13 @@ TEST(ClientInputLeadSmokeTest, JoinerControlsArriveOnTimeBehindAFiftyMsEachWayLi
     int measured = 0;
     bool spawned = false;
     {
-        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &scene_queue, &map, std::string("test"),
-                            std::string("127.0.0.1"), udp->localPort(), identity,
-                            /*replay_buffer=*/nullptr, replay::Settings{},
-                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread client(
+            runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+            std::string("test"), std::string("127.0.0.1"), udp->localPort(), identity,
+            /*replay_buffer=*/nullptr, replay::Settings{},
+            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
 
         using Clock = std::chrono::steady_clock;
         auto const period = std::chrono::milliseconds(10);

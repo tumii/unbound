@@ -74,16 +74,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     {
         // Port 0: the OS picks a free ephemeral port, so this never collides
         // with a parallel test run or an actual server on the machine.
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, initial_state, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -113,16 +113,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, initial_state, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -166,16 +166,16 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
-                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &scene_queue, &map, spawn_a, slice, identity,
-                          ServeSettings{"test", "test", 8},
-                          /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
-                          /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0, /*upnp_enabled=*/false,
-                          /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
-                          /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+        std::jthread host(
+            runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+            &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+            &scene_queue, &map, spawn_a, slice, identity, ServeSettings{"test", "test", 8},
+            /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
+            /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
+            /*bot_team=*/0, /*upnp_enabled=*/false,
+            /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
+            /*spawn_release_buffer=*/nullptr,
+            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
