@@ -10,6 +10,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/rules:awards",
+        "//src/unbound/rules:event_distances",
         "//src/unbound/rules:match",
         "//src/unbound/rules:match_stats",
         "//src/unbound/rules:shootout",

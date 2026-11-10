@@ -15,6 +15,7 @@
 
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/rules/event_distances.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/match_stats.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
@@ -831,6 +832,9 @@ class GameServer {
     StatsTable m_stats;
     // Match and map stats tables plus their cross-tick memory; see matchStats().
     MatchStatsTracker m_match_stats;
+    // Round muzzles and flag throws remembered across ticks for the match events' distances;
+    // folded after every stepWorld in every phase and mode, cleared with m_match_stats.
+    EventOrigins m_event_origins;
     // The summaries the most recent tick() built; see matchSummaries().
     std::vector<MatchSummary> m_match_summaries;
     // Moves `from`'s rows of both match stats tables into `into`'s and erases `from`'s.
