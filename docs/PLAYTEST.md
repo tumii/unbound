@@ -613,6 +613,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Walk and fly over the ground above each tunnel and cave and look at it from the side at eye height: no single pixels in the ceiling's colours on the ground.
   - Fly through every shaft, canyon, trench and round every divider and floating wall: every wall and cap is there from every side a player can reach.
   - Correct: clean ground from outside; ceilings and walls from inside as before. Wrong: dark or grid-coloured single pixels along a line on the ground (the ceiling is still biased towards the camera); orange dots that move while strafing on the ceiling beside a rim (wall backs still drawn); a wall or cap missing from a side you can stand on (culled the wrong way). Over-corrected: sky through a ceiling.
+- P-REN-73 The ski dish on upper floors (`./play --host`, map skatepark, any suit):
+  - Ski across the lower floor at 20 m and over the 24 m pads. Correct: the lens lies on the floor under the feet, tilts with a ramp, and thins on a landing as it does on a single-layer map.
+  - Wrong: the lens stays level on a ramp, floats a full cushion thick through a landing, or flickers between two tilts while skiing at a steady height.
+  - Over-corrected: the lens jumps up or shrinks when skiing past a ledge or a shaft edge that the feet are not over.
+  - Repeat on the tutorial's hill above the tunnel and inside the tunnel; then on katabatic_t2 as the unchanged reference.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
