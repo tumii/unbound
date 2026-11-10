@@ -5,14 +5,19 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::render3d {
 namespace {
@@ -289,6 +294,266 @@ TEST(SpawnZoneMesh, LinkedFillColoursByItsZonesOwner) {
     std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
     ASSERT_EQ(fills.size(), 1u);
     EXPECT_EQ(fills[0].team_id, map.zones[0].owner_team);
+}
+
+// --- the spawn surface -------------------------------------------------------
+
+constexpr double k_lift_mm = 1000.0;
+
+double spawnSurfaceAt(GameMap const& map, TerrainVertex const& v) {
+    return toMillimetersF64(
+        spawnSurfaceHeight(map, milliMetersF64(v.position[0]), milliMetersF64(v.position[1])));
+}
+
+GroundSample groundAt(GameMap const& map, TerrainVertex const& v) {
+    return sampleGround(map, milliMetersF64(v.position[0]), milliMetersF64(v.position[1]));
+}
+
+// Whether the vertex height is the spawn surface plus `lift_mm` at its plan point. Vertex
+// coordinates are floats: the plan point the fill was built at may differ from the stored one by
+// float rounding, which on a zone rim or a structure edge can land it on the other side. So a
+// vertex also passes when the relation holds within 0.05 mm (a few float ulps at 270 m) of it.
+bool onSpawnSurface(GameMap const& map, TerrainVertex const& v, double lift_mm) {
+    double const z = static_cast<double>(v.position[2]);
+    for (double const dx : {0.0, -0.05, 0.05}) {
+        for (double const dy : {0.0, -0.05, 0.05}) {
+            double const s = toMillimetersF64(spawnSurfaceHeight(
+                map, milliMetersF64(v.position[0] + dx), milliMetersF64(v.position[1] + dy)));
+            if (std::abs(z - (s + lift_mm)) <= 1.0) return true;
+        }
+    }
+    return false;
+}
+
+void expectEveryVertexOnTheSpawnSurface(GameMap const& map, std::vector<SpawnZoneFill> const& fills,
+                                        double lift_mm, char const* what) {
+    for (SpawnZoneFill const& fill : fills) {
+        for (TerrainVertex const& v : fill.vertices) {
+            EXPECT_TRUE(onSpawnSurface(map, v, lift_mm))
+                << what << " zone " << fill.zone_index << " at " << v.position[0] << ","
+                << v.position[1] << " z " << v.position[2] << " spawn surface "
+                << spawnSurfaceAt(map, v) << " + lift " << lift_mm;
+        }
+    }
+}
+
+void expectNormal(TerrainVertex const& v, double nx, double ny, double nz) {
+    EXPECT_NEAR(v.normal[0], nx, 1e-4) << v.position[0] << "," << v.position[1];
+    EXPECT_NEAR(v.normal[1], ny, 1e-4) << v.position[0] << "," << v.position[1];
+    EXPECT_NEAR(v.normal[2], nz, 1e-4) << v.position[0] << "," << v.position[1];
+}
+
+// Layer 0 flat at z = 0 but baked with a tilted normal, so "sampleGround's normal" and (0, 0, 1)
+// are distinguishable.
+constexpr double k_tilt = 0.3;
+
+GameMap flatGroundWithTiltedNormal() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_grid, k_grid, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_grid, k_grid, k_cell_mm, k_tilt, 0.0, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+StructurePrimitive boxAt(double cx_mm, double cy_mm, double half_mm, double top_mm,
+                         double half_z_mm) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = cx_mm;
+    box.center_y_mm = cy_mm;
+    box.half_x_mm = half_mm;
+    box.half_y_mm = half_mm;
+    box.half_z_mm = half_z_mm;
+    box.center_z_mm = top_mm - half_z_mm;
+    return box;
+}
+
+TEST(SpawnZoneMesh, FillOverPlainGroundTakesTheGroundNormal) {
+    GameMap map = flatGroundWithTiltedNormal();
+    map.spawn_zones.push_back(circleZone(-1000.0, 2000.0, 2500.0, /*team=*/1));
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "plain");
+    for (TerrainVertex const& v : fills[0].vertices) {
+        GroundSample const g = groundAt(map, v);
+        expectNormal(v, g.normal_x, g.normal_y, g.normal_z);
+        EXPECT_LT(v.normal[2], 0.999f);  // really the tilted baked normal
+    }
+}
+
+// Layer 0 buried: a solid region fills floor..ceiling, so the column is solid up to the slab top.
+GameMap buriedLayerZeroUnderASlab() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_grid, k_grid, k_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_grid, k_grid, k_cell_mm, k_tilt, 0.0, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_grid, k_grid, k_cell_mm,
+                                                         [](double, double) { return 3000.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_grid, k_grid, k_cell_mm,
+                                                         [](double, double) { return 4000.0; }));
+    Region fill;
+    fill.shape = RegionShape::k_circle;
+    fill.sign = RegionSign::k_solid;
+    fill.extent = RegionExtent::k_layer_gap;
+    fill.base_layer = 0;
+    fill.radius_mm = 5000.0;
+    map.regions.push_back(fill);
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SpawnZoneMesh, FillOnASlabOverBuriedLayerZeroSitsOnTheSlabFacingUp) {
+    GameMap map = buriedLayerZeroUnderASlab();
+    map.spawn_zones.push_back(circleZone(0.0, 0.0, 2500.0, /*team=*/1));
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "buried");
+    for (TerrainVertex const& v : fills[0].vertices) {
+        // Above layer 0, so the climbed-ground rule gives straight up.
+        EXPECT_GT(static_cast<double>(v.position[2]),
+                  toMillimetersF64(groundAt(map, v).height_mm) + k_lift_mm + 1.0);
+        expectNormal(v, 0.0, 0.0, 1.0);
+    }
+}
+
+TEST(SpawnZoneMesh, FillUnderACeilingSitsOnTheFloorNotTheRoof) {
+    GameMap map = flatSlabWithShaft();  // floor 0, slab [3000, 4000] outside the shaft
+    map.spawn_zones.push_back(circleZone(5000.0, 5000.0, 1500.0, /*team=*/2));
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "cave");
+    for (TerrainVertex const& v : fills[0].vertices) {
+        EXPECT_LT(static_cast<double>(v.position[2]), 3000.0);
+        GroundSample const g = groundAt(map, v);
+        expectNormal(v, g.normal_x, g.normal_y, g.normal_z);
+    }
+}
+
+TEST(SpawnZoneMesh, FillOverABoxStructureClimbsOnlyInsideItsTop) {
+    GameMap map = flatGroundWithTiltedNormal();
+    constexpr double k_top_mm = 1500.0;
+    map.structures.push_back(boxAt(0.0, 0.0, 1050.0, k_top_mm, 750.0));
+    map.spawn_zones.push_back(circleZone(500.0, 0.0, 3000.0, /*team=*/1));  // inside and outside
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 300.0, 6, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "box");
+    int on_top = 0;
+    int on_ground = 0;
+    for (TerrainVertex const& v : fills[0].vertices) {
+        GroundSample const g = groundAt(map, v);
+        if (std::abs(v.position[2] - (k_top_mm + k_lift_mm)) < 1.0) {
+            ++on_top;
+            expectNormal(v, 0.0, 0.0, 1.0);
+        } else {
+            ++on_ground;
+            EXPECT_NEAR(v.position[2], toMillimetersF64(g.height_mm) + k_lift_mm, 1.0);
+            expectNormal(v, g.normal_x, g.normal_y, g.normal_z);
+        }
+    }
+    EXPECT_GT(on_top, 0);
+    EXPECT_GT(on_ground, 0);
+}
+
+TEST(SpawnZoneMesh, ZoneZSpanSelectsTheLowerCandidateUnderABox) {
+    GameMap map = flatGroundWithTiltedNormal();
+    constexpr double k_top_mm = 1500.0;
+    map.structures.push_back(boxAt(0.0, 0.0, 1000.0, k_top_mm, 750.0));
+    SpawnZone zone = circleZone(0.0, 0.0, 1500.0, /*team=*/1);  // rim off the box, centre on it
+    zone.z_span = ZSpanMm{-100.0, 100.0};                       // admits the ground only
+    map.spawn_zones.push_back(zone);
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+    ASSERT_EQ(fills.size(), 1u);
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "z_span");
+    for (TerrainVertex const& v : fills[0].vertices) {
+        EXPECT_LT(static_cast<double>(v.position[2]), k_top_mm);
+    }
+}
+
+// The 1 mm tolerance of the normal rule, from both sides: a thin box whose top is 0.5 mm or
+// 1.5 mm above the flat layer 0.
+TEST(SpawnZoneMesh, NormalFollowsTheGroundOnlyWithinOneMillimetreOfIt) {
+    for (double const above_mm : {0.5, 1.5}) {
+        GameMap map = flatGroundWithTiltedNormal();
+        map.structures.push_back(boxAt(0.0, 0.0, 4000.0, above_mm, above_mm / 2.0));
+        map.spawn_zones.push_back(circleZone(0.0, 0.0, 2000.0, /*team=*/1));  // wholly on the box
+        std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map, 400.0, 4, k_lift_mm);
+        ASSERT_EQ(fills.size(), 1u);
+        expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "thin box");
+        for (TerrainVertex const& v : fills[0].vertices) {
+            if (above_mm < 1.0) {
+                GroundSample const g = groundAt(map, v);
+                expectNormal(v, g.normal_x, g.normal_y, g.normal_z);
+            } else {
+                expectNormal(v, 0.0, 0.0, 1.0);
+            }
+        }
+    }
+}
+
+std::vector<char const*> const k_shipped_maps = {"cave",
+                                                 "cave_stress",
+                                                 "rolling_hills_1600x1600",
+                                                 "testbed",
+                                                 "tutorial",
+                                                 "drop",
+                                                 "pipe_park",
+                                                 "skatepark",
+                                                 "slice_valley",
+                                                 "katabatic_t2",
+                                                 "dangerous_crossing_t2",
+                                                 "raindance_t2",
+                                                 "riverdance_t2",
+                                                 "raindance_t1",
+                                                 "dangerous_crossing_t1",
+                                                 "katabatic_ta",
+                                                 "raindance_ta",
+                                                 "dangerous_crossing_ta",
+                                                 "arx_novena_ta",
+                                                 "drydock_ta",
+                                                 "rabbit_hole"};
+
+TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
+    for (char const* name : k_shipped_maps) {
+        GameMap const map = loadMap(std::string("maps/") + name + ".fpsmap");
+        std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
+        expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, name);
+        for (SpawnZoneFill const& fill : fills) {
+            for (TerrainVertex const& v : fill.vertices) {
+                GroundSample const g = groundAt(map, v);
+                // The vertex's own surface (checked above), not a re-query at the float point.
+                double const above =
+                    static_cast<double>(v.position[2]) - k_lift_mm - toMillimetersF64(g.height_mm);
+                // Float plan positions: skip the band where the 1 mm rule could flip.
+                if (std::abs(above) < 0.9) {
+                    expectNormal(v, g.normal_x, g.normal_y, g.normal_z);
+                } else if (std::abs(above) > 1.1) {
+                    expectNormal(v, 0.0, 0.0, 1.0);
+                }
+            }
+        }
+    }
+}
+
+// Smoke: the skatepark, whose layer 0 is buried under every zone.
+TEST(SpawnZoneMeshSmoke, SkateparkFillsSitOnTheSpawnSurfaceNotOnBuriedLayerZero) {
+    GameMap const map = loadMap("maps/skatepark.fpsmap");
+    OverviewTerrain const overview =
+        buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
+    EXPECT_FALSE(std::all_of(overview.shade.begin(), overview.shade.end(),
+                             [&](std::uint8_t s) { return s == overview.shade.front(); }));
+
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
+    ASSERT_FALSE(fills.empty());
+    expectEveryVertexOnTheSpawnSurface(map, fills, k_lift_mm, "skatepark");
+    for (SpawnZoneFill const& fill : fills) {
+        for (TerrainVertex const& v : fill.vertices) {
+            EXPECT_GT(std::abs(static_cast<double>(v.position[2]) -
+                               (toMillimetersF64(groundAt(map, v).height_mm) + k_lift_mm)),
+                      1.0)
+                << "zone " << fill.zone_index << " at " << v.position[0] << "," << v.position[1];
+        }
+    }
 }
 
 }  // namespace
