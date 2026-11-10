@@ -719,6 +719,8 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - `/force map skatepark` (taller than wide), then `tutorial` (slightly wider than deep), then a square map (`drop`). Correct: on skatepark the minimap box is an upright rectangle narrower than 180 px with the map filling it to the border; on tutorial about 180x160; on drop the 180 px square. Wrong: bars inside the border. Note whether the gap between a narrow minimap and fps reads as wasted space (fps and ping are deliberately fixed). Unphotographed: skatepark.
   - Press V. Correct: the voice menu opens above the status box, right of the left speed bar, touching neither. Unphotographed: the scene viewer cannot open it.
 
+- P-HUD-39 Compiled-in default and debug vectors (3D; 1280x720 and 1920x1080): start `./play` with a config dir whose active hud set file is deleted, then with the shipped set. Correct: both look the same. Press F3 in both: the force widget appears left of the right speed bar, vertically centred, touching neither the event log, the bar nor the weapons box. Wrong: widget in the top-right corner over the event log; old layout (fps top-right, one speed bar) without a file. Unphotographed: F3 (the no-file layout matched the shipped file in a scene-viewer shot).
+
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 

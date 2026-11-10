@@ -710,9 +710,14 @@ TEST(SceneViewerSmokeTest, HudDefaultOnTheFlatMapWithADiscLauncherLogsNoCrosshai
 TEST(SceneViewerSmokeTest, HudWithAMissingCrosshairFileLogsCannotReadAndStillExitsZero) {
     std::array<std::string, 64> lines = unbound::render::defaultHudLines();
     std::string const k_default_file_token = "file=default";
-    std::size_t const pos = lines[10].find(k_default_file_token);
-    ASSERT_NE(pos, std::string::npos) << lines[10];
-    lines[10].replace(pos, k_default_file_token.size(), "file=doesnotexist12345");
+    std::string* crosshair_line = nullptr;
+    for (std::string& line : lines) {
+        if (line.find("type=crosshair") != std::string::npos) crosshair_line = &line;
+    }
+    ASSERT_NE(crosshair_line, nullptr) << "defaultHudLines() carries a crosshair element";
+    std::size_t const pos = crosshair_line->find(k_default_file_token);
+    ASSERT_NE(pos, std::string::npos) << *crosshair_line;
+    crosshair_line->replace(pos, k_default_file_token.size(), "file=doesnotexist12345");
 
     std::ostringstream text;
     text << "# scene_viewer_smoke_test: a crosshair element naming a nonexistent file\n";

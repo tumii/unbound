@@ -783,98 +783,9 @@ TEST(DefaultHudLinesTest, ParsesWithZeroErrors) {
     EXPECT_TRUE(layout.errors.empty());
 }
 
-TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCrosshair) {
-    HudLayout const layout = parseHudLayout(defaultHudLines());
-    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, crosshair = 0;
-    for (HudElement const& e : layout.elements) {
-        switch (e.type) {
-            case HudElementType::k_weapons:
-                ++weapons;
-                break;
-            case HudElementType::k_panel:
-                ++panel;
-                break;
-            case HudElementType::k_bar:
-                ++bar;
-                break;
-            case HudElementType::k_chat:
-                ++chat;
-                break;
-            case HudElementType::k_fps:
-                ++fps;
-                break;
-            case HudElementType::k_ping:
-                ++ping;
-                break;
-            case HudElementType::k_crosshair:
-                ++crosshair;
-                break;
-            default:
-                break;
-        }
-    }
-    EXPECT_EQ(weapons, 1);
-    EXPECT_EQ(panel, 2);  // status_box + weapons_box (the weapons backdrop)
-    EXPECT_EQ(bar, 4);
-    EXPECT_EQ(chat, 1);
-    EXPECT_EQ(fps, 1);
-    EXPECT_EQ(ping, 1);
-    EXPECT_EQ(crosshair, 1);
-}
-
-// Three lines (score, compass, announce) follow the keymap.
-TEST(DefaultHudLinesTest, ExactlyEighteenNonEmptyLinesTheRestEmpty) {
-    std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 18; ++i) {
-        EXPECT_FALSE(lines[i].empty()) << "line " << i;
-    }
-    for (std::size_t i = 18; i < 64; ++i) {
-        EXPECT_TRUE(lines[i].empty()) << "line " << i;
-    }
-}
-
-// Element 7 (index 6) is the speed bar, moved to the right-centre above the weapons box
-// (section names it "line 7" explicitly).
-TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
-    HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_GT(layout.elements.size(), 6u);
-    EXPECT_EQ(layout.elements[6].type, HudElementType::k_bar);
-    EXPECT_EQ(layout.elements[6].stat, HudBarStat::k_speed);
-    EXPECT_EQ(layout.elements[6].anchor, HudAnchor::k_right);
-}
-
-// Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
-// the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief). Element 14 (index 13) is the `keys` keymap, bottom-centre with `set=auto`. Element 11
-// (index 10) is the one `crosshair` element, the only crosshair line. Score/compass/announce follow
-// `keys`, after all of these indices.
-TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
-    HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 18u);
-    EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
-    EXPECT_EQ(layout.elements[10].name, "crosshair");
-    EXPECT_EQ(layout.elements[10].file, "default");
-    EXPECT_EQ(layout.elements[12].type, HudElementType::k_minimap);
-    EXPECT_EQ(layout.elements[12].anchor, HudAnchor::k_top_left);
-    EXPECT_EQ(layout.elements[11].type, HudElementType::k_debug_vectors);
-    EXPECT_FLOAT_EQ(layout.elements[11].offset_y, 60.0f);
-    EXPECT_FALSE(layout.elements[11].enabled);
-    EXPECT_EQ(layout.elements[13].type, HudElementType::k_keymap);
-    EXPECT_EQ(layout.elements[13].name, "keys");
-    EXPECT_EQ(layout.elements[13].keyset, HudKeySet::k_auto);
-    EXPECT_EQ(layout.elements[14].type, HudElementType::k_score);
-    EXPECT_EQ(layout.elements[14].name, "score");
-    EXPECT_EQ(layout.elements[15].type, HudElementType::k_compass);
-    EXPECT_EQ(layout.elements[15].name, "compass");
-    EXPECT_EQ(layout.elements[16].type, HudElementType::k_announce);
-    EXPECT_EQ(layout.elements[16].name, "announce");
-    EXPECT_EQ(layout.elements[17].type, HudElementType::k_eventlog);
-    EXPECT_EQ(layout.elements[17].name, "eventlog");
-}
-
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 18u);
+    ASSERT_FALSE(layout.elements.empty());
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }
@@ -917,11 +828,9 @@ TEST(DefaultHudLinesTest, ExactlyOneCrosshairElementReferencingTheDefaultFile) {
     EXPECT_EQ(crosshair_elements, 1);
 }
 
-// The status bars' width/height match a weapons row's own bar (render/hud_row_geometry.hpp's
-// k_hud_row_bar_w_px/k_hud_row_bar_h_px: 170, 12 -- a weapons row's own bar width, its 200px
-// default minus its 30px key column), spaced by a 32px pitch (k_hud_row_pitch_px) -- the stat's
-// name draws above the bar (drawBarElement), the same "name line + gap + bar" shape a weapons
-// row's own pitch reserves: shield sits above health sits above energy, each consecutive pair's
+// The status bars share one left edge and match a weapons row's own bar size
+// (render/hud_row_geometry.hpp's k_hud_row_bar_w_px/k_hud_row_bar_h_px), spaced by
+// k_hud_row_pitch_px: shield sits above health sits above energy, each consecutive pair's
 // bottom edge exactly k_hud_row_pitch_px apart, with energy (the bottom row) sitting
 // k_hud_row_backdrop_margin_px above the status panel's own bottom edge.
 TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080) {
@@ -958,7 +867,7 @@ TEST(DefaultHudLinesTest, ThreeStatusBarsResolveToWeaponBarSizedRowsAt1920x1080)
     HudRect const energy_rect = resolveHudRect(*energy, 1920.0f, 1080.0f, 0.0f, 0.0f);
 
     for (HudRect const& rect : {shield_rect, health_rect, energy_rect}) {
-        EXPECT_FLOAT_EQ(rect.x, 24.0f);
+        EXPECT_FLOAT_EQ(rect.x, shield_rect.x);
         EXPECT_FLOAT_EQ(rect.w, k_hud_row_bar_w_px);
         EXPECT_FLOAT_EQ(rect.h, k_hud_row_bar_h_px);
     }
@@ -1016,55 +925,6 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
             }
         }
     }
-}
-
-// At 1920x1080 the eventlog rect sits directly under the score bar's own bottom edge and ends above
-// the speed bar's own top -- disjoint from both. The exact pixel offsets are a retunable placement
-// choice, not part of the contract, so only the relations are pinned here.
-TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
-    HudLayout const layout = parseHudLayout(defaultHudLines());
-    HudElement const* score = nullptr;
-    HudElement const* speed = nullptr;
-    HudElement const* eventlog = nullptr;
-    for (HudElement const& e : layout.elements) {
-        if (e.type == HudElementType::k_score) score = &e;
-        if (e.type == HudElementType::k_bar && e.stat == HudBarStat::k_speed) speed = &e;
-        if (e.type == HudElementType::k_eventlog) eventlog = &e;
-    }
-    ASSERT_NE(score, nullptr);
-    ASSERT_NE(speed, nullptr);
-    ASSERT_NE(eventlog, nullptr);
-
-    HudRect const score_rect = resolveHudRect(*score, 1920.0f, 1080.0f, 0.0f, 0.0f);
-    HudRect const speed_rect = resolveHudRect(*speed, 1920.0f, 1080.0f, 0.0f, 0.0f);
-    HudRect const eventlog_rect = resolveHudRect(*eventlog, 1920.0f, 1080.0f, 0.0f, 0.0f);
-
-    EXPECT_GT(eventlog_rect.y, score_rect.y + score_rect.h)
-        << "eventlog's top must clear the score bar's own bottom edge";
-    EXPECT_LT(eventlog_rect.y + eventlog_rect.h, speed_rect.y)
-        << "eventlog's bottom must clear the speed bar's own top edge";
-}
-
-// The score-bar clearance holds at 1280x720 too: both the score bar and the eventlog are anchored
-// from the top with fixed pixel offsets, so their relative order cannot change with viewport size
-// (unlike the speed-bar clearance above, which is accepted as lost at smaller resolutions -- at
-// 720p the speed bar top is 288, so they overlap by default).
-TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBarMayOverlap) {
-    HudLayout const layout = parseHudLayout(defaultHudLines());
-    HudElement const* score = nullptr;
-    HudElement const* eventlog = nullptr;
-    for (HudElement const& e : layout.elements) {
-        if (e.type == HudElementType::k_score) score = &e;
-        if (e.type == HudElementType::k_eventlog) eventlog = &e;
-    }
-    ASSERT_NE(score, nullptr);
-    ASSERT_NE(eventlog, nullptr);
-
-    HudRect const score_rect = resolveHudRect(*score, 1280.0f, 720.0f, 0.0f, 0.0f);
-    HudRect const eventlog_rect = resolveHudRect(*eventlog, 1280.0f, 720.0f, 0.0f, 0.0f);
-
-    EXPECT_GT(eventlog_rect.y, score_rect.y + score_rect.h)
-        << "eventlog's top must clear the score bar's own bottom edge, even at 1280x720";
 }
 
 // -- isCrosshairSelector ---------------------------------
@@ -2458,6 +2318,58 @@ TEST(ShippedHudFileTest, StatusAndWeaponsBoxesAreEquallyWide) {
     std::array<std::string, 64> const input = fileHudLines();
     EXPECT_FLOAT_EQ(rectOfName(input, "status_box", 1280, 720).w,
                     rectOfName(input, "weapons_box", 1280, 720).w);
+}
+
+// defaultHudLines() is the shipped file, line for line; the file is the source of truth.
+TEST(ShippedHudFileTest, DefaultHudLinesEqualTheFileLineForLine) {
+    std::array<std::string, 64> const file = fileHudLines();
+    std::array<std::string, 64> const seed = defaultHudLines();
+    for (std::size_t i = 0; i < file.size(); ++i) {
+        EXPECT_EQ(seed[i], file[i]) << "hud_element_" << (i + 1);
+    }
+}
+
+TEST(ShippedHudFileTest, GameConfigDefaultsEqualDefaultHudLines) {
+    EXPECT_EQ(hudLinesOf(GameConfig{}), defaultHudLines());
+}
+
+// `lines` with every debug_vectors element switched on.
+std::array<std::string, 64> withDebugVectorsEnabled(std::array<std::string, 64> lines) {
+    int found = 0;
+    for (std::string& line : lines) {
+        auto const parsed = parseHudElement(line, 0);
+        auto const* e = std::get_if<HudElement>(&parsed);
+        if (e == nullptr || e->type != HudElementType::k_debug_vectors) continue;
+        HudElement on = *e;
+        on.enabled = true;
+        line = serializeHudElement(on);
+        ++found;
+    }
+    EXPECT_EQ(found, 1) << "the shipped layout carries one debug_vectors element";
+    return lines;
+}
+
+TEST(ShippedHudFileTest, EnabledDebugVectorsOverlapsNothingFittedOrNotAt16x9Sizes) {
+    std::array<std::string, 64> const input = withDebugVectorsEnabled(fileHudLines());
+    for (auto const& [w, h] : k_fit_sizes) {
+        expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
+        expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
+    }
+}
+
+TEST(ShippedHudFileTest, EnabledDebugVectorsEndsOneFitGapLeftOfSpeedRFittedOrNot) {
+    std::array<std::string, 64> const input = withDebugVectorsEnabled(fileHudLines());
+    for (auto const& [w, h] : k_fit_sizes) {
+        for (auto const& lines : {input, fitHudLines(input, w, h).lines}) {
+            HudRect const dv = rectOfName(lines, "debug_vectors", w, h);
+            HudRect const bar = rectOfName(lines, "speed_r", w, h);
+            EXPECT_FLOAT_EQ(dv.x + dv.w, bar.x - k_fit_gap_px) << w << "x" << h;
+        }
+    }
+}
+
+TEST(ShippedHudFileTest, RowBarWidthIsTheHealthBarsWidth) {
+    EXPECT_FLOAT_EQ(rectOfName(fileHudLines(), "health", 1280, 720).w, k_hud_row_bar_w_px);
 }
 
 // -- weaponsBackdropRect -----------------------------------------------------------------------

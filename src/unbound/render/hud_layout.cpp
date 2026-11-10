@@ -1154,43 +1154,35 @@ std::array<std::string, 64> defaultHudLines() {
     std::array<std::string, 64> lines{};
     std::size_t next = 0;
 
-    // Top-right, above the minimap's own top-left corner and clear of it at any viewport size.
+    auto place = [](HudElement& element, HudElementType type, char const* name, HudAnchor anchor,
+                    float offset_x, float offset_y, float width, float height) {
+        element.type = type;
+        element.name = name;
+        element.anchor = anchor;
+        element.pivot = anchor;
+        element.offset_x = offset_x;
+        element.offset_y = offset_y;
+        element.width = width;
+        element.height = height;
+    };
+
+    // Ping and fps sit in the top-left row right of the minimap, fps left of ping.
     HudElement ping;
-    ping.type = HudElementType::k_ping;
-    ping.name = "ping";
-    ping.anchor = HudAnchor::k_top_right;
-    ping.pivot = HudAnchor::k_top_right;
-    ping.offset_x = -12.0f;
-    ping.offset_y = 12.0f;
+    place(ping, HudElementType::k_ping, "ping", HudAnchor::k_top_left, 284.0f, 8.0f, 0.0f, 0.0f);
     lines[next++] = serializeHudElement(ping);
 
     HudElement fps;
-    fps.type = HudElementType::k_fps;
-    fps.name = "fps";
-    fps.anchor = HudAnchor::k_top_right;
-    fps.pivot = HudAnchor::k_top_right;
-    fps.offset_x = -12.0f;
-    fps.offset_y = 34.0f;
+    place(fps, HudElementType::k_fps, "fps", HudAnchor::k_top_left, 204.0f, 8.0f, 0.0f, 0.0f);
     lines[next++] = serializeHudElement(fps);
 
-    // The three status bars are exactly a weapons row's own bar (render/hud_row_geometry.hpp's
-    // k_hud_row_bar_h_px/k_hud_row_bar_w_px: 12px tall, 170px wide -- a weapons row's own bar
-    // width, its 200px default minus its 30px key column), with the stat's name drawn above the
-    // bar the same way drawWeaponsElement draws a row's name above its own bar (drawBarElement) --
-    // pitched 32px apart (k_hud_row_pitch_px), the same pitch a default weapon row reserves per
-    // row. The panel behind them covers every name line's ascender down to the bottommost bar's
-    // bottom, with an 8px margin on every side (width = bar width + 2*8; see the module doc's
-    // Derivations for the height).
+    // The status block bottom-left, 8 px from the screen edges: a panel and three bars pitched
+    // 32 px apart (k_hud_row_pitch_px), each bar as wide as the weapons element
+    // (k_hud_row_bar_w_px) with the stat's name drawn above it by drawBarElement. The panel covers
+    // every name line down to the bottommost bar with an 8 px margin on every side.
     HudElement status_panel;
-    status_panel.type = HudElementType::k_panel;
-    status_panel.name = "status_box";
+    place(status_panel, HudElementType::k_panel, "status_box", HudAnchor::k_bottom_left, 8.0f,
+          -8.0f, 216.0f, 112.0f);
     status_panel.group = "status";
-    status_panel.anchor = HudAnchor::k_bottom_left;
-    status_panel.pivot = HudAnchor::k_bottom_left;
-    status_panel.offset_x = 16.0f;
-    status_panel.offset_y = -16.0f;
-    status_panel.width = 186.0f;
-    status_panel.height = 112.0f;
     status_panel.bg = HudColor{0, 0, 0, 0x70};
     status_panel.border_px = 1.0f;
     status_panel.team_border = true;
@@ -1198,60 +1190,46 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(status_panel);
 
     HudElement shield_bar;
-    shield_bar.type = HudElementType::k_bar;
+    place(shield_bar, HudElementType::k_bar, "shield", HudAnchor::k_bottom_left, 16.0f, -80.0f,
+          k_hud_row_bar_w_px, k_hud_row_bar_h_px);
     shield_bar.stat = HudBarStat::k_shield;
-    shield_bar.name = "shield";
     shield_bar.group = "status";
-    shield_bar.anchor = HudAnchor::k_bottom_left;
-    shield_bar.pivot = HudAnchor::k_bottom_left;
-    shield_bar.offset_x = 24.0f;
-    shield_bar.offset_y = -88.0f;
-    shield_bar.width = k_hud_row_bar_w_px;
-    shield_bar.height = k_hud_row_bar_h_px;
     lines[next++] = serializeHudElement(shield_bar);
 
     HudElement health_bar = shield_bar;
     health_bar.stat = HudBarStat::k_health;
     health_bar.name = "health";
-    health_bar.offset_y = -56.0f;
+    health_bar.offset_y = -48.0f;
     lines[next++] = serializeHudElement(health_bar);
 
     HudElement energy_bar = shield_bar;
     energy_bar.stat = HudBarStat::k_energy;
     energy_bar.name = "energy";
-    energy_bar.offset_y = -24.0f;
+    energy_bar.offset_y = -16.0f;
     lines[next++] = serializeHudElement(energy_bar);
 
-    // Right-centre of the screen, above the weapons box: the tutorial checklist panel sits at
-    // the right edge too (render/hud_common.hpp), so the speed bar moves off that edge to the
-    // vertical centre, 16px in, clear of both the panel above and the weapons box below at any
-    // viewport size. drawBarElement still draws the unit caption directly below the bar.
-    HudElement speed_bar;
-    speed_bar.type = HudElementType::k_bar;
-    speed_bar.stat = HudBarStat::k_speed;
-    speed_bar.name = "speed";
-    speed_bar.anchor = HudAnchor::k_right;
-    speed_bar.pivot = HudAnchor::k_right;
-    speed_bar.offset_x = -16.0f;
-    speed_bar.offset_y = 0.0f;
-    speed_bar.width = 28.0f;
-    speed_bar.height = 144.0f;
-    speed_bar.horizontal = false;
-    lines[next++] = serializeHudElement(speed_bar);
+    // Two vertical speed bars, one at the vertical centre of each side edge; drawBarElement draws
+    // the unit caption directly below a bar.
+    HudElement speed_l;
+    place(speed_l, HudElementType::k_bar, "speed_l", HudAnchor::k_left, 8.0f, 0.0f, 28.0f, 256.0f);
+    speed_l.stat = HudBarStat::k_speed;
+    speed_l.horizontal = false;
+    lines[next++] = serializeHudElement(speed_l);
 
-    // The weapons block's own translucent backdrop, matching the status block's (audit item 6):
-    // 8px bigger than the weapons element on every side, same bg alpha, tagged with the same
-    // `weapons` group so the browser preview drags the pair together.
+    HudElement speed_r = speed_l;
+    speed_r.name = "speed_r";
+    speed_r.anchor = HudAnchor::k_right;
+    speed_r.pivot = HudAnchor::k_right;
+    speed_r.offset_x = -8.0f;
+    lines[next++] = serializeHudElement(speed_r);
+
+    // The weapons block bottom-right: a translucent backdrop 8 px bigger than the weapons element
+    // on every side, tagged with the same `weapons` group so the browser preview drags the pair
+    // together.
     HudElement weapons_box;
-    weapons_box.type = HudElementType::k_panel;
-    weapons_box.name = "weapons_box";
+    place(weapons_box, HudElementType::k_panel, "weapons_box", HudAnchor::k_bottom_right, -8.0f,
+          -8.0f, 216.0f, 176.0f);
     weapons_box.group = "weapons";
-    weapons_box.anchor = HudAnchor::k_bottom_right;
-    weapons_box.pivot = HudAnchor::k_bottom_right;
-    weapons_box.offset_x = -16.0f;
-    weapons_box.offset_y = -16.0f;
-    weapons_box.width = 216.0f;
-    weapons_box.height = 176.0f;
     weapons_box.bg = HudColor{0, 0, 0, 0x70};
     weapons_box.border_px = 1.0f;
     weapons_box.team_border = true;
@@ -1259,148 +1237,86 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(weapons_box);
 
     HudElement weapons;
-    weapons.type = HudElementType::k_weapons;
-    weapons.name = "weapons";
+    place(weapons, HudElementType::k_weapons, "weapons", HudAnchor::k_bottom_right, -16.0f, -16.0f,
+          200.0f, 160.0f);
     weapons.group = "weapons";
-    weapons.anchor = HudAnchor::k_bottom_right;
-    weapons.pivot = HudAnchor::k_bottom_right;
-    weapons.offset_x = -24.0f;
-    weapons.offset_y = -24.0f;
-    weapons.width = 200.0f;
-    weapons.height = 160.0f;
     lines[next++] = serializeHudElement(weapons);
 
-    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap), in the left
-    // column: as fitted at 1280x720, from the left speed bar's edge + 16 to the score bar's left
-    // edge - 16.
+    // Chat top-left, right of the left speed bar and below the minimap.
     HudElement chat;
-    chat.type = HudElementType::k_chat;
-    chat.name = "chat";
-    chat.anchor = HudAnchor::k_top_left;
-    chat.offset_x = 60.0f;
-    chat.offset_y = 212.0f;
-    chat.width = 344.0f;
-    chat.height = 240.0f;
+    place(chat, HudElementType::k_chat, "chat", HudAnchor::k_top_left, 52.0f, 204.0f, 344.0f,
+          240.0f);
     lines[next++] = serializeHudElement(chat);
 
-    // Crosshair: one `crosshair` element pointing at the shipped `configs/default.crosshair.cfg`
-    // -- the per-weapon shapes themselves live in that file (defaultCrosshairLines()), not
-    // here.
+    // One `crosshair` element pointing at `configs/default.crosshair.cfg`; the per-weapon shapes
+    // live in that file (defaultCrosshairLines()).
     HudElement crosshair;
-    crosshair.type = HudElementType::k_crosshair;
-    crosshair.name = "crosshair";
-    crosshair.anchor = HudAnchor::k_center;
-    crosshair.pivot = HudAnchor::k_center;
+    place(crosshair, HudElementType::k_crosshair, "crosshair", HudAnchor::k_center, 0.0f, 0.0f,
+          0.0f, 0.0f);
     crosshair.file = "default";
     lines[next++] = serializeHudElement(crosshair);
 
-    // Below the ping/fps cluster (34 + a gap for the fps line's own height plus breathing room),
-    // since ping/fps sit at top-right and this widget starts hidden by default
-    // -- F3 reveals it in the same spot.
+    // The F3 force widget, hidden until revealed: vertically centred left of the right speed bar,
+    // clear of the event log above and the weapons box below.
     HudElement debug_vectors;
-    debug_vectors.type = HudElementType::k_debug_vectors;
-    debug_vectors.name = "debug_vectors";
+    place(debug_vectors, HudElementType::k_debug_vectors, "debug_vectors", HudAnchor::k_right,
+          -52.0f, 0.0f, 160.0f, 160.0f);
     debug_vectors.enabled = false;
-    debug_vectors.anchor = HudAnchor::k_top_right;
-    debug_vectors.pivot = HudAnchor::k_top_right;
-    debug_vectors.offset_x = -16.0f;
-    debug_vectors.offset_y = 60.0f;
-    debug_vectors.width = 160.0f;
-    debug_vectors.height = 160.0f;
     lines[next++] = serializeHudElement(debug_vectors);
 
-    // Top-left: the corner ping/fps vacated when they moved to top-right.
     HudElement minimap;
-    minimap.type = HudElementType::k_minimap;
-    minimap.name = "minimap";
-    minimap.anchor = HudAnchor::k_top_left;
-    minimap.pivot = HudAnchor::k_top_left;
-    minimap.offset_x = 16.0f;
-    minimap.offset_y = 16.0f;
-    minimap.width = 180.0f;
-    minimap.height = 180.0f;
+    place(minimap, HudElementType::k_minimap, "minimap", HudAnchor::k_top_left, 8.0f, 8.0f, 180.0f,
+          180.0f);
     minimap.bg = HudColor{0, 0, 0, 0x80};
     minimap.border_px = 1.0f;
     minimap.team_border = true;
     minimap.team_bg = true;
     lines[next++] = serializeHudElement(minimap);
 
-    // Bottom-centre above the compass: the pressed-keys overlay that replaces the tutorial panel's
-    // own key caps. `set=auto` draws the twelve-cap grid in a mouselook 3D view and the ten-cap
-    // slice grid in the 2D backend or a 3D side view.
+    // Bottom-centre above the compass: the pressed-keys overlay. `set=auto` draws the twelve-cap
+    // grid in a mouselook 3D view and the ten-cap slice grid in the 2D backend or a 3D side view.
     HudElement keys;
-    keys.type = HudElementType::k_keymap;
-    keys.name = "keys";
-    keys.anchor = HudAnchor::k_bottom;
-    keys.pivot = HudAnchor::k_bottom;
-    keys.offset_x = 0.0f;
-    keys.offset_y = -60.0f;
-    keys.width = 414.0f;
-    keys.height = 92.0f;
+    place(keys, HudElementType::k_keymap, "keys", HudAnchor::k_bottom, 0.0f, -60.0f, 414.0f, 92.0f);
     keys.keyset = HudKeySet::k_auto;
     lines[next++] = serializeHudElement(keys);
 
-    // The central match score bar -- team scores, match clock, and each flag's carrier/return
-    // status beside its own team's colour column.
+    // The match score bar top-centre: team scores, match clock and each flag's status.
     HudElement score;
-    score.type = HudElementType::k_score;
-    score.name = "score";
-    score.anchor = HudAnchor::k_top;
-    score.pivot = HudAnchor::k_top;
-    score.offset_x = 0.0f;
-    score.offset_y = 8.0f;
-    score.width = 440.0f;
-    score.height = 56.0f;
+    place(score, HudElementType::k_score, "score", HudAnchor::k_top, 0.0f, 8.0f, 440.0f, 56.0f);
     score.bg = HudColor{0, 0, 0, 0x70};
     score.border_px = 1.0f;
     score.team_border = true;
     score.team_bg = true;
     lines[next++] = serializeHudElement(score);
 
-    // The bottom navigation bar -- heading ticks plus own/enemy flag bearings, spanning the FOV and
-    // turning with the ego.
+    // The bottom navigation bar: heading ticks plus own/enemy flag bearings.
     HudElement compass;
-    compass.type = HudElementType::k_compass;
-    compass.name = "compass";
-    compass.anchor = HudAnchor::k_bottom;
-    compass.pivot = HudAnchor::k_bottom;
-    compass.offset_x = 0.0f;
-    compass.offset_y = -16.0f;
-    compass.width = 320.0f;
-    compass.height = 36.0f;
+    place(compass, HudElementType::k_compass, "compass", HudAnchor::k_bottom, 0.0f, -8.0f, 800.0f,
+          36.0f);
     compass.bg = HudColor{0, 0, 0, 0x70};
     compass.border_px = 1.0f;
     compass.team_border = true;
     compass.team_bg = true;
     lines[next++] = serializeHudElement(compass);
 
-    // The flag taken/returned/captured feed, content-sized (never takes size=). 200 px down from
-    // the top (~26% at 768, ~19% at 1080) clears the score bar and sits above the
-    // nameplate/marker-label band a lower offset (270) would land in.
+    // The flag feed, content-sized (never takes size=), 200 px down from the top, below the score
+    // bar and above the nameplate and marker-label band.
     HudElement announce;
-    announce.type = HudElementType::k_announce;
-    announce.name = "announce";
-    announce.anchor = HudAnchor::k_top;
-    announce.pivot = HudAnchor::k_top;
-    announce.offset_x = 0.0f;
-    announce.offset_y = 200.0f;
+    place(announce, HudElementType::k_announce, "announce", HudAnchor::k_top, 0.0f, 200.0f, 0.0f,
+          0.0f);
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 
-    // The kill/join/flag event feed, top-right, in the right column as fitted at 1280x720: its top
-    // 24 px under the score bar's bottom edge (offset_y 8 + height 56 = 64), from the score bar's
-    // right edge + 16 to the right speed bar's edge - 16.
+    // The kill/join/flag event feed fills the top-right corner.
     HudElement eventlog;
-    eventlog.type = HudElementType::k_eventlog;
-    eventlog.name = "eventlog";
-    eventlog.anchor = HudAnchor::k_top_right;
-    eventlog.pivot = HudAnchor::k_top_right;
-    eventlog.offset_x = -60.0f;
-    eventlog.offset_y = 88.0f;
-    eventlog.width = 344.0f;
-    eventlog.height = 360.0f;
-    eventlog.font_px = 16.0f;
+    place(eventlog, HudElementType::k_eventlog, "eventlog", HudAnchor::k_top_right, -8.0f, 8.0f,
+          396.0f, 208.0f);
     lines[next++] = serializeHudElement(eventlog);
+
+    HudElement voice_menu;
+    place(voice_menu, HudElementType::k_voice_menu, "voice_menu", HudAnchor::k_bottom_left, 52.0f,
+          -136.0f, 240.0f, 120.0f);
+    lines[next++] = serializeHudElement(voice_menu);
 
     return lines;
 }
