@@ -3,7 +3,8 @@
 crater is a shaft down to the lowland, the 2D gap's valley widened into the bowl between pillars
 B and C, the East building, pillars A-D, the closed SW building with its booth floors, entered
 only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
-north into the crater's bottom.
+north into the crater's bottom. The SW building carves its site: the ground keeps its height up
+to the north and east walls.
 
 Layers (layer_m): layer 0 is the ground everywhere and the tunnel's floor, layer 1 the tunnel's
 ceiling and layer 2 the hill over the tunnel. Layers 1 and 2 are a bounded pair that exists only
@@ -506,7 +507,11 @@ def pre_river_m(x, y):
     """The ground surface before the river, canyon and crater pit are cut in, metres: the
     lowland, volcano, belt and hills by maximum, the strip, the valley, the C-D band (flat at
     LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and PAD_HALF_Y of y = -Y_N) and the
-    building sites, the later overriding the earlier."""
+    building sites, the later overriding the earlier. The SW site (x <= SW_SITE_X_MAX and
+    y <= SW_SITE_Y_MAX): LOWLAND_Z at every sample with x < SW_SITE_X_MAX and y < SW_SITE_Y_MAX;
+    on the lines x == SW_SITE_X_MAX and y == SW_SITE_Y_MAX the surface so far, raised to
+    LOWLAND_Z where it lies below (the SW building's roof carves what stands above the floor
+    inside the footprint). The East site: LOWLAND_Z."""
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
@@ -519,7 +524,8 @@ def pre_river_m(x, y):
         if abs(y + Y_N) <= PAD_HALF_Y and any(abs(x - px) <= PAD_HALF_X for px in PAD_XS):
             z = LOWLAND_Z + PAD_H
     if x <= SW_SITE_X_MAX and y <= SW_SITE_Y_MAX:
-        z = LOWLAND_Z
+        on_edge = x == SW_SITE_X_MAX or y == SW_SITE_Y_MAX
+        z = max(z, LOWLAND_Z) if on_edge else LOWLAND_Z
     if abs(y) <= EAST_SITE_HALF_Y:
         if EAST_SITE_X[0] <= x <= EAST_SITE_X[1]:
             z = LOWLAND_Z
@@ -987,7 +993,10 @@ def sw_building():
     SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
     (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the terrain),
     and at the niche opening (x NICHE_X, z NICHE_FLOOR_Z to + NICHE_H; the wall stands below and
-    above it), the east wall open only at PIPE_OPENING, a roof over the whole site and one 1 m slab per
+    above it), the east wall open only at PIPE_OPENING, a roof over the whole site that carries
+    "carve_terrain": true and "carve_bottom_mm" = mm(LOWLAND_Z - (SW_ROOF_Z - 1)), so the bake
+    carves the site from LOWLAND_Z up (the hall's floor is the flat terrain, and the carve's floor
+    within one cell of the north and east walls), and one 1 m slab per
     floor_quarters() entry spanning its x range and STRIP_Y up to its top, styled
     STRIP_FLOOR_STYLE (a teal fill and light outline that set the floors' edges off the grey
     walls)."""
@@ -1009,7 +1018,8 @@ def sw_building():
         box(wx0, SW_X1, oy[0], oy[1], oz[1], SW_ROOF_Z),
         box(x_map0, SW_X1, y_map0, y_map0 + WALL_T, SW_WALL_Z0, SW_ROOF_Z),
         box(x_map0, x_map0 + WALL_T, y_map0, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
-        box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
+        dict(box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z), carve_terrain=True,
+             carve_bottom_mm=mm(LOWLAND_Z - (SW_ROOF_Z - 1))),
     ]
     for x0, x1, top in floor_quarters():
         out.append(dict(box(x0, x1, STRIP_Y[0], STRIP_Y[1], top - 1, top), **STRIP_FLOOR_STYLE))
