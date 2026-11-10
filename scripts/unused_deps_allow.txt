@@ -34,7 +34,7 @@
 //src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/client_actions_test.cc:120
 //src/unbound/client:game_client_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/game_client_test.cc:99
 //src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepProjectile at src/unbound/client/remote_projectile_reconstructor_test.cc:83, isProjectileExpired at :520
-//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/world:world  # used without include: GameMap at src/unbound/client/remote_projectile_reconstructor_test.cc:60
+//src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/world:map_data  # used without include: GameMap at src/unbound/client/remote_projectile_reconstructor_test.cc:60
 //src/unbound/net:messages_test -> //src/unbound/world:chat  # used without include: ChatMessage at src/unbound/net/messages_test.cc:666
 //src/unbound/net:messages_test -> //unbound/game:game_mode  # used without include: ModeKind at src/unbound/net/messages_test.cc:473
 //src/unbound/net:messages_test -> //unbound/game:match_event  # used without include: MatchEventData at src/unbound/net/messages_test.cc:572
@@ -97,7 +97,7 @@
 //src/unbound/server:game_server_test -> //unbound/game:match_event  # used without include: MatchEventData at src/unbound/server/game_server_test.cc:335
 //src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/ui/join_flow_test.cc:278
-//src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
+//src/unbound/ui:join_prompt_test -> //src/unbound/world:map_data  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
 //src/unbound/world:drop_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/drop_map_test.cc
 //src/unbound/world:skatepark_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/skatepark_map_test.cc
 //tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # used without include: TrajectoryTube at tools/scene_viewer/preview_smoke_test.cc:84
