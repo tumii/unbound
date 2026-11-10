@@ -621,3 +621,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "poll_state_test",
+    srcs = ["poll_state_test.cc"],
+    deps = [
+        ":poll_state",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
