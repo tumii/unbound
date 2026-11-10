@@ -672,6 +672,22 @@ cc_test(
 # running game use. Lives here rather than under render/ so it can depend on :map_compile_lib
 # without changing its visibility (see map_compile_lib's own comment above); render:structure_mesh
 # and render:structure_renderer are public, so no BUILD change is needed on that side either.
+# End-to-end smoke of a baked bounded pair: terrain mesh and region walls through the game's
+# entry points (bakeMap -> saveMap/loadMap -> buildTerrainChunks, buildRegionWallMesh).
+cc_test(
+    name = "bounded_pair_mesh_smoke_test",
+    srcs = ["bounded_pair_mesh_smoke_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+        "//src/unbound/render:layer_clip",
+        "//src/unbound/render:region_wall_mesh",
+        "//src/unbound/render:terrain_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "structure_style_smoke_test",
     srcs = ["structure_style_smoke_test.cc"],
