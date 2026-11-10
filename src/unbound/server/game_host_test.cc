@@ -33,7 +33,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/volume_sample.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
