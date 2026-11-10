@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -5007,6 +5009,192 @@ TEST(MapCompileOrientation, EveryFlipAndQuarterTurnKeepsEachLayersPairBounded) {
                 EXPECT_EQ(result.layers[i].pair_bounded, flags[i])
                     << "flip " << flip << " turns " << turns << " layer " << i;
             }
+        }
+    }
+}
+
+// --- no kind mask in authoring -----------------------------------------------
+
+// A manifest with `kind_mask: <value>` on layer `layer_with_mask` of two layers (-1: neither).
+std::string twoLayerManifest(int layer_with_mask, std::string const& value) {
+    std::string layers[2];
+    for (int i = 0; i < 2; ++i) {
+        layers[i] = "{ \"heightmap\": \"l" + std::to_string(i) +
+                    ".png\", \"z_zero_mm\": 0, \"z_step_mm\": 1" +
+                    (i == layer_with_mask ? ", \"kind_mask\": " + value : std::string()) + " }";
+    }
+    return "{ \"name\": \"km\", \"cell_size_mm\": 4000, \"layers\": [ " + layers[0] + ", " +
+           layers[1] + " ] }";
+}
+
+void expectKindMaskRejected(int layer, std::string const& value) {
+    try {
+        (void)parseManifest(twoLayerManifest(layer, value));
+        ADD_FAILURE() << "kind_mask " << value << " on layer " << layer << " parsed";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("layer.kind_mask: not supported"), std::string::npos)
+            << e.what();
+    }
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsAKindMaskStringOnLayerZeroAndALaterLayer) {
+    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"mask.png\"");
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsAnEmptyKindMaskString) {
+    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"\"");
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsANonStringKindMask) {
+    for (int layer : {0, 1}) {
+        for (char const* value : {"7", "null", "false", "{}", "[]"}) {
+            expectKindMaskRejected(layer, value);
+        }
+    }
+}
+
+TEST(MapCompileNoKindMask, ALayerWithoutKindMaskParses) {
+    ManifestSpec const spec = parseManifest(twoLayerManifest(-1, ""));
+    EXPECT_EQ(spec.layers.size(), 2u);
+}
+
+TEST(MapCompileNoKindMask, SerializeNeverWritesKindMask) {
+    ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
+    ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {500.0, 1.0}, {600.0, 1.0}});
+    three.layers[1].bounded = true;
+    three.mirror = MirrorMode::k_e;
+    for (ManifestSpec const* spec : {&one, &three}) {
+        std::string const json = serializeManifest(*spec);
+        EXPECT_EQ(json.find("kind_mask"), std::string::npos) << json;
+        EXPECT_NO_THROW((void)parseManifest(json));
+    }
+}
+
+void expectEveryLayerKindlessAndFinite(GameMap const& map, std::size_t layer_count) {
+    ASSERT_EQ(map.layers.size(), layer_count);
+    for (std::size_t l = 0; l < map.layers.size(); ++l) {
+        MapLayer const& layer = map.layers[l];
+        EXPECT_TRUE(layer.kinds.empty()) << "layer " << l;
+        ASSERT_EQ(layer.heights_m.size(),
+                  static_cast<std::size_t>(layer.grid_width) * layer.grid_height);
+        for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+            EXPECT_TRUE(std::isfinite(layer.heights_m[i])) << "layer " << l << " sample " << i;
+        }
+    }
+}
+
+TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
+    for (MirrorMode mirror : {MirrorMode::k_none, MirrorMode::k_e}) {
+        ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
+        one.mirror = mirror;
+        expectEveryLayerKindlessAndFinite(
+            bakeMap(one, {makeImage(3, 3, {0, 10, 20, 30, 40, 50, 60, 70, 80})}), 1);
+
+        ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+        three.mirror = mirror;
+        expectEveryLayerKindlessAndFinite(
+            bakeMap(three, {makeImage(3, 3, std::vector<std::uint16_t>(9, 0)),
+                            makeImage(3, 3, std::vector<std::uint16_t>(9, 500)),
+                            makeImage(3, 3, std::vector<std::uint16_t>(9, 600))}),
+            3);
+    }
+}
+
+TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOnly) {
+    std::uint32_t const w = 4, h = 3;
+    std::vector<std::uint16_t> floor(w * h), ceiling(w * h), top(w * h);
+    for (std::size_t i = 0; i < floor.size(); ++i) {
+        floor[i] = static_cast<std::uint16_t>(100 + 37 * i);
+        ceiling[i] = static_cast<std::uint16_t>(900 + 13 * i);
+        top[i] = static_cast<std::uint16_t>(1500 + 7 * i);
+    }
+    ManifestSpec const spec =
+        specWithLayers(4000.0, {{-1000.0, 3.0}, {-1000.0, 3.0}, {-1000.0, 3.0}});
+    GameMap const src =
+        bakeMap(spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
+
+    std::string const dir = tempDir() + "/exp_three_layers";
+    std::filesystem::remove_all(dir);
+    exportMap(src, dir, "t");
+
+    std::vector<std::string> names;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        names.push_back(entry.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    EXPECT_EQ(names,
+              (std::vector<std::string>{"t.json", "t_layer0.png", "t_layer1.png", "t_layer2.png"}));
+
+    GameMap const re = compileMap(dir + "/t.json");
+    ASSERT_EQ(re.layers.size(), 3u);
+    for (std::size_t l = 0; l < 3; ++l) {
+        double const step_mm = quantizeLayer(src.layers[l]).z_step_mm;
+        ASSERT_EQ(re.layers[l].heights_m.size(), src.layers[l].heights_m.size());
+        EXPECT_TRUE(re.layers[l].kinds.empty());
+        for (std::size_t i = 0; i < src.layers[l].heights_m.size(); ++i) {
+            double const delta_mm = std::abs(static_cast<double>(re.layers[l].heights_m[i]) -
+                                             static_cast<double>(src.layers[l].heights_m[i])) *
+                                    1000.0;
+            EXPECT_LE(delta_mm, step_mm + 1e-3) << "layer " << l << " sample " << i;
+        }
+    }
+}
+
+MapLayer handLayer(std::vector<float> heights) {
+    MapLayer layer;
+    layer.grid_width = static_cast<std::uint32_t>(heights.size());
+    layer.grid_height = 1;
+    layer.normals_xyz_m.assign(heights.size() * 3, 0.0f);
+    layer.heights_m = std::move(heights);
+    return layer;
+}
+
+TEST(MapCompileNoKindMask, QuantizeMapsANonFiniteHeightToZeroAndRangesOverTheFiniteOnes) {
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    float const inf = std::numeric_limits<float>::infinity();
+    for (float bad : {nan, inf, -inf}) {
+        MapLayer const layer = handLayer({1.0f, bad, 3.5f, 2.0f});
+        QuantizedLayer const q = quantizeLayer(layer);
+        ASSERT_EQ(q.image.samples.size(), 4u);
+        EXPECT_EQ(q.image.samples[1], 0u);
+        EXPECT_TRUE(std::isfinite(q.z_zero_mm));
+        EXPECT_GT(q.z_step_mm, 0.0);
+        for (std::size_t i : {std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
+            double const decoded = q.z_zero_mm + q.image.samples[i] * q.z_step_mm;
+            double const orig = static_cast<double>(layer.heights_m[i]) * 1000.0;
+            EXPECT_LE(std::abs(decoded - orig), q.z_step_mm / 2.0 + 1e-6) << i;
+        }
+        // The finite range alone sets the step: same as the layer with the bad sample removed.
+        EXPECT_DOUBLE_EQ(q.z_step_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_step_mm);
+        EXPECT_DOUBLE_EQ(q.z_zero_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_zero_mm);
+    }
+}
+
+TEST(MapCompileNoKindMask, QuantizeWithNoFiniteHeightIsZeroOriginUnitStep) {
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    QuantizedLayer const q =
+        quantizeLayer(handLayer({nan, std::numeric_limits<float>::infinity(), nan}));
+    EXPECT_DOUBLE_EQ(q.z_zero_mm, 0.0);
+    EXPECT_DOUBLE_EQ(q.z_step_mm, 1.0);
+    for (std::uint16_t sample : q.image.samples) EXPECT_EQ(sample, 0u);
+}
+
+// Smoke: the shipped testbed and tutorial sources, compiled by map_compile (compileMap) at build
+// time and loaded as the game loads them: every cell is a surface (an empty `kinds` and one
+// all k_surface mean the same, MapLayer::kinds) and every height is finite.
+TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) {
+    for (char const* path : {"maps/testbed.fpsmap", "maps/tutorial.fpsmap"}) {
+        GameMap const map = loadMap(path);
+        SCOPED_TRACE(path);
+        ASSERT_FALSE(map.layers.empty());
+        for (std::size_t l = 0; l < map.layers.size(); ++l) {
+            MapLayer const& layer = map.layers[l];
+            EXPECT_TRUE(std::all_of(layer.kinds.begin(), layer.kinds.end(),
+                                    [](CellKind k) { return k == CellKind::k_surface; }))
+                << "layer " << l;
+            EXPECT_TRUE(std::all_of(layer.heights_m.begin(), layer.heights_m.end(),
+                                    [](float z) { return std::isfinite(z); }))
+                << "layer " << l;
         }
     }
 }
