@@ -125,6 +125,8 @@ char const* messageTypeName(std::size_t type) {
             return "damage_taken";
         case MessageType::k_voice_line:
             return "voice_line";
+        case MessageType::k_poll_state:
+            return "poll_state";
         case MessageType::k_server_info:
             return "server_info";
         default:
