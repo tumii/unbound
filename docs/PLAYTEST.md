@@ -713,6 +713,12 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - The joiner turns their back or lowers the buckler: the X is red again.
   - Hold the joiner under fire until the buckler breaks: the breaking hit shows red, since part of it reached the shield.
   - Wrong: no X on a blocked hit; a red X on a blocked hit; a blue X on a hit from behind. Over-corrected: a blue X when the shot missed entirely.
+- P-HUD-38 Tight default layout (fresh config dir so the set is installed from the shipped file; 3D; 1280x720 windowed, then borderless 1920x1080; `./play --host`, tdm, one bot):
+  - Light, medium, heavy in turn. Correct: every box 8 px from the screen edge, status and weapons boxes equally wide, the weapons box ends right above its top row for each suit, also with `hide_melee_slot` and `hide_arm_slot` (one row shorter each). Wrong: an empty band above the top row, rows outside the box. Over-corrected: the box clips the top row's caption.
+  - Top row. Correct: minimap, then fps and ping side by side, then the score bar, then the event log reaching into the top-right corner; with a full log, its lines end above the right speed bar. Wrong: fps and ping overlapping each other or the score bar, an event-log line drawn over the speed bar.
+  - `/force map skatepark` (taller than wide), then `tutorial` (slightly wider than deep), then a square map (`drop`). Correct: on skatepark the minimap box is an upright rectangle narrower than 180 px with the map filling it to the border; on tutorial about 180x160; on drop the 180 px square. Wrong: bars inside the border. Note whether the gap between a narrow minimap and fps reads as wasted space (fps and ping are deliberately fixed). Unphotographed: skatepark.
+  - Press V. Correct: the voice menu opens above the status box, right of the left speed bar, touching neither. Unphotographed: the scene viewer cannot open it.
+
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
