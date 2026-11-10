@@ -27,6 +27,7 @@ Vec3d projectedOff(Vec3d const& v, Vec3d const& unit_axis) {
     return v - unit_axis * dot(v, unit_axis);
 }
 
+// ISSUE 26-11-10-05 Ski dish is drawn against layer 0 on stacked maps
 Vec3d dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
     Vec3d const attach{state.live.body.ski_normal.x, state.live.body.ski_normal.y,
                        state.live.body.ski_normal.z};
