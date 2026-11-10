@@ -4248,7 +4248,9 @@
         133000,
         111000,
         500
-      ]
+      ],
+      "carve_terrain": true,
+      "carve_bottom_mm": -43000
     },
     {
       "kind": "box",
