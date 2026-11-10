@@ -381,9 +381,11 @@ TEST(MapCompileCarveBake, WedgeCarveIsTheRotatedRectangleOfItsHalfExtents) {
     }
 }
 
-TEST(MapCompileCarveBake, TaperedBoxCarveIsItsUncutBottomRectangle) {
+// Standing on flat terrain at its bottom, a tapered box's cross-section under the terrain is its
+// bottom rectangle.
+TEST(MapCompileCarveBake, TaperedBoxOnTheTerrainCarvesItsBottomRectangle) {
     ManifestSpec spec = specWithLayers(1);
-    StructurePrimitive s = box(0, 0, 0, 0.3);
+    StructurePrimitive s = box(0, 0, 500, 0.3);
     s.top_inset_neg_x_mm = 400.0;
     s.top_inset_pos_x_mm = 300.0;
     s.top_inset_neg_y_mm = 200.0;
@@ -408,10 +410,11 @@ TEST(MapCompileCarveBake, CutBoxEmitsOneCarveForTheHost) {
     EXPECT_NEAR(map.regions[0].z_min_mm, -500.0, k_eps);  // the host's lowest z
 }
 
-TEST(MapCompileCarveBake, FrustumCarveIsACircleOfItsBottomRadiusIgnoringYaw) {
+// Standing on flat terrain at its bottom, a frustum carves the circle of its bottom radius.
+TEST(MapCompileCarveBake, FrustumOnTheTerrainCarvesItsBottomRadiusIgnoringYaw) {
     for (double yaw : {0.0, 0.9}) {
         ManifestSpec spec = specWithLayers(1);
-        addStructure(&spec, frustum(2000, 1000, 0, yaw), carve());
+        addStructure(&spec, frustum(2000, 1000, 600, yaw), carve());
         GameMap const map = bakeQuiet(spec, {flatImage(0)});
         ASSERT_EQ(map.regions.size(), 1u);
         EXPECT_TRUE(isCarveShaped(map.regions[0]));
@@ -435,7 +438,7 @@ TEST(MapCompileCarveBake, SphereCarveIsACircleOfItsRadiusIgnoringYaw) {
 TEST(MapCompileCarveBake, InsetShrinksEveryFootprint) {
     ManifestSpec spec = specWithLayers(1);
     addStructure(&spec, box(0, 0, 0, 0.4), carve(0.0, 250.0));
-    addStructure(&spec, frustum(5000, 5000, 0), carve(0.0, 250.0));
+    addStructure(&spec, frustum(5000, 5000, 600), carve(0.0, 250.0));  // bottom on the terrain
     addStructure(&spec, sphere(-5000, -5000, 0), carve(0.0, 250.0));
     GameMap const map = bakeQuiet(spec, {flatImage(0)});
     ASSERT_EQ(map.regions.size(), 3u);
