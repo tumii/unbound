@@ -61,6 +61,12 @@ struct RegionWallMesh {
 ///   there are no unstyled regions. A k_layer_gap region on a bounded pair's ceiling layer
 ///   contributes only the wall segments where the pair's slab ends (emitRegionFaces with the pair's
 ///   clips).
+///   Winding: every triangle with area is counter-clockwise seen from the side its vertices'
+///   stored normal points to, and that side is the one open to air: a k_void region's walls face
+///   its interior, a k_solid region's walls face outward, a top cap faces up, a bottom cap down.
+///   This holds for a polygon region authored in either orientation. The renderers draw region
+///   walls and caps with the other side culled, so a triangle wound against its normal is not
+///   seen. (A cap of a concave polygon may hold such a triangle.)
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
 
 }  // namespace unbound::render3d

@@ -1,5 +1,8 @@
 #include "src/unbound/render/terrain_renderer.hpp"
 
+#include <cstddef>
+#include <limits>
+
 #include "gtest/gtest.h"
 
 namespace unbound::render3d {
@@ -44,6 +47,75 @@ TEST(TerrainRendererTest, BiasConstantIsNegative) {
 // point is to break it deterministically.
 TEST(TerrainRendererTest, BiasConstantIsNonZero) {
     EXPECT_NE(k_layer_depth_bias_constant_factor, 0.0f);
+}
+
+// --- layerDepthBiasConstantFactor: three classes over a range of layers -------------------------
+
+// Small indices plus the top of the std::size_t range (every value is valid input).
+std::size_t const k_bias_layers[] = {0,
+                                     1,
+                                     2,
+                                     3,
+                                     4,
+                                     5,
+                                     6,
+                                     7,
+                                     8,
+                                     9,
+                                     10,
+                                     11,
+                                     1000,
+                                     1001,
+                                     std::numeric_limits<std::size_t>::max() - 1,
+                                     std::numeric_limits<std::size_t>::max()};
+
+TEST(LayerDepthBiasConstantFactorTest, Layer0IsExactlyZero) {
+    EXPECT_EQ(layerDepthBiasConstantFactor(0), 0.0f);
+}
+
+TEST(LayerDepthBiasConstantFactorTest, EvenLayersAboveZeroUseTheNegativeConstant) {
+    for (std::size_t layer : k_bias_layers) {
+        if (layer == 0 || layer % 2 != 0) continue;
+        EXPECT_EQ(layerDepthBiasConstantFactor(layer), k_layer_depth_bias_constant_factor)
+            << "layer " << layer;
+        EXPECT_LT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
+    }
+}
+
+TEST(LayerDepthBiasConstantFactorTest, OddLayersUseThePositiveNegationOfTheConstant) {
+    for (std::size_t layer : k_bias_layers) {
+        if (layer % 2 != 1) continue;
+        EXPECT_EQ(layerDepthBiasConstantFactor(layer), -k_layer_depth_bias_constant_factor)
+            << "layer " << layer;
+        EXPECT_GT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
+    }
+}
+
+TEST(LayerDepthBiasConstantFactorTest, NonZeroExactlyWhenTheBiasedPipelineIsNeeded) {
+    for (std::size_t layer : k_bias_layers)
+        EXPECT_EQ(layerDepthBiasConstantFactor(layer) != 0.0f, needsDepthBiasPipeline(layer))
+            << "layer " << layer;
+}
+
+TEST(LayerDepthBiasConstantFactorTest, PositiveExactlyForCeilingLayers) {
+    for (std::size_t layer : k_bias_layers)
+        EXPECT_EQ(layerDepthBiasConstantFactor(layer) > 0.0f, cullsUpperSide(layer))
+            << "layer " << layer;
+}
+
+// A ceiling loses a depth tie against layer 0, which loses against ground above 0.
+TEST(LayerDepthBiasConstantFactorTest, CeilingAboveFloorAboveGroundOrdering) {
+    for (std::size_t ceiling : {std::size_t{1}, std::size_t{3}, std::size_t{9}})
+        for (std::size_t ground : {std::size_t{2}, std::size_t{4}, std::size_t{10}}) {
+            EXPECT_GT(layerDepthBiasConstantFactor(ceiling), layerDepthBiasConstantFactor(0));
+            EXPECT_GT(layerDepthBiasConstantFactor(0), layerDepthBiasConstantFactor(ground));
+        }
+}
+
+TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
+    static_assert(layerDepthBiasConstantFactor(0) == 0.0f);
+    static_assert(layerDepthBiasConstantFactor(1) > 0.0f);
+    static_assert(layerDepthBiasConstantFactor(2) < 0.0f);
 }
 
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
