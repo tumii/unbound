@@ -789,7 +789,7 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
 }
 
 // Central difference along one axis, degrading to a one-sided difference at a
-// grid edge or a NO-SURFACE hole neighbour (either side absent). Height inputs
+// grid edge or another absent neighbour (either side absent). Height inputs
 // are in millimetres; the result is a dimensionless slope (mm rise per mm run).
 double slopeAxis(std::optional<double> lo, std::optional<double> hi, double center,
                  double cell_mm) {
@@ -1588,8 +1588,6 @@ void validatePlanShape(GameMap const& map, PlanShape const& s, std::string const
 }
 
 // base_layer/z-span/shape validity, plus a redundant-void-authoring warning.
-// Regions are additive this phase -- nothing here touches kind_mask parsing,
-// the pixel-0 sentinel, or the hole-mask-pair validation.
 void validateRegions(GameMap const& map, std::ostream& warnings) {
     std::size_t const layer_count = map.layers.size();
 
@@ -1847,39 +1845,6 @@ std::vector<unsigned char> zlibStore(std::vector<unsigned char> const& raw) {
     } while (pos < raw.size());
     putBE32(z, adler32(raw));
     return z;
-}
-
-// Writes an 8-bit grayscale kind-mask PNG (0 surface, 1 hole) -- the inverse
-// of loadKindMaskPng, same row order as writeHeightmapPng.
-void writeKindMaskPng(std::string const& path, std::uint32_t width, std::uint32_t height,
-                      std::vector<std::uint8_t> const& mask) {
-    std::vector<unsigned char> raw;
-    raw.reserve(static_cast<std::size_t>(height) * (1 + static_cast<std::size_t>(width)));
-    for (std::uint32_t row = 0; row < height; ++row) {
-        std::uint32_t const src = height - 1 - row;
-        raw.push_back(0);  // filter type: none
-        for (std::uint32_t x = 0; x < width; ++x) {
-            raw.push_back(mask[static_cast<std::size_t>(src) * width + x]);
-        }
-    }
-
-    std::vector<unsigned char> out = {137, 80, 78, 71, 13, 10, 26, 10};
-    std::vector<unsigned char> ihdr;
-    putBE32(ihdr, width);
-    putBE32(ihdr, height);
-    ihdr.push_back(8);  // bit depth
-    ihdr.push_back(0);  // color type: grayscale
-    ihdr.push_back(0);  // compression
-    ihdr.push_back(0);  // filter
-    ihdr.push_back(0);  // interlace
-    writeChunk(out, "IHDR", ihdr);
-    writeChunk(out, "IDAT", zlibStore(raw));
-    writeChunk(out, "IEND", {});
-
-    std::ofstream file(path, std::ios::binary);
-    if (!file) fail("cannot write kind mask \"" + path + "\"");
-    file.write(reinterpret_cast<char const*>(out.data()), static_cast<std::streamsize>(out.size()));
-    if (!file) fail("write error for kind mask \"" + path + "\"");
 }
 
 char const* mirrorName(MirrorMode mode) {
@@ -2188,7 +2153,11 @@ ManifestSpec parseManifest(std::string const& json_text) {
     for (json const& l : layers) {
         LayerSource src;
         src.heightmap_path = readString(requireMember(l, "heightmap", "layer"), "layer.heightmap");
-        src.kind_mask_path = optString(l, "kind_mask", "", "layer.kind_mask");
+        if (l.contains("kind_mask")) {
+            fail(
+                "layer.kind_mask: not supported; a slab ends at a bounded pair's footprint or a "
+                "void region");
+        }
         src.z_zero_mm = readNumber(requireMember(l, "z_zero_mm", "layer"), "layer.z_zero_mm");
         src.z_step_mm = readNumber(requireMember(l, "z_step_mm", "layer"), "layer.z_step_mm");
         if (src.z_step_mm <= 0.0) fail("layer.z_step_mm must be > 0");
@@ -2302,33 +2271,6 @@ LayerImage loadHeightmapPng(std::string const& path) {
     image.samples.assign(data, data + static_cast<std::size_t>(width) * height);
     stbi_image_free(data);
     return image;
-}
-
-std::vector<std::uint8_t> loadKindMaskPng(std::string const& path, std::uint32_t width,
-                                          std::uint32_t height) {
-    if (!std::filesystem::exists(path)) fail("kind mask \"" + path + "\" does not exist");
-    if (stbi_is_16_bit(path.c_str()) != 0) {
-        fail("kind mask \"" + path + "\" must be an 8-bit grayscale PNG");
-    }
-    int w = 0;
-    int h = 0;
-    int channels = 0;
-    // Set-and-restore around this one call, matching loadHeightmapPng's flip
-    // convention without depending on that function having run first.
-    stbi_set_flip_vertically_on_load(1);
-    stbi_uc* data = stbi_load(path.c_str(), &w, &h, &channels, 1);
-    stbi_set_flip_vertically_on_load(0);
-    if (data == nullptr) {
-        fail("failed to load kind mask \"" + path + "\": " + stbi_failure_reason());
-    }
-    if (static_cast<std::uint32_t>(w) != width || static_cast<std::uint32_t>(h) != height) {
-        stbi_image_free(data);
-        fail("kind mask \"" + path + "\" dimensions differ from its height layer");
-    }
-    std::vector<std::uint8_t> kinds(static_cast<std::size_t>(w) * h, 0);
-    for (std::size_t i = 0; i < kinds.size(); ++i) kinds[i] = data[i];
-    stbi_image_free(data);
-    return kinds;
 }
 
 SkyboxImage loadSkyboxImage(std::string const& path) {
@@ -2754,7 +2696,6 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
 }  // namespace
 
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
-                std::vector<std::vector<std::uint8_t>> const& kind_masks,
                 std::optional<SkyboxImage> const& skybox_image, std::ostream& warnings) {
     if (images.size() != spec.layers.size()) fail("bake: image count does not match layer count");
     if (images.empty()) fail("bake: no layers");
@@ -2801,46 +2742,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         fail("bake: layers past 0 must come in ceiling/ground pairs (odd total layer count)");
     }
 
-    auto const pixel = [&](std::size_t i) {
-        return "(" + std::to_string(i % width) + ", " + std::to_string(i / width) + ")";
-    };
-
-    // Per-cell kind (surface or hole) on the AUTHORED grid, from mask value 1
-    // alone -- heights are total on every layer (no height sentinel), and
-    // every vertical face is a region's boundary (world/region.hpp), never a
-    // cell kind, so any other mask value (the 2/3/4 wall-end
-    // alphabet of older maps) is silently read
-    // as plain surface rather than rejected.
-    std::vector<std::vector<CellKind>> kinds(images.size());
-    for (std::size_t li = 0; li < images.size(); ++li) {
-        bool const has_mask = li < kind_masks.size() && !kind_masks[li].empty();
-        if (has_mask && kind_masks[li].size() != cells) {
-            fail("bake: kind mask " + std::to_string(li) + " sample count mismatch");
-        }
-        kinds[li].resize(cells);
-        for (std::size_t i = 0; i < cells; ++i) {
-            std::uint8_t const m = has_mask ? kind_masks[li][i] : 0;
-            kinds[li][i] = (m == 1) ? CellKind::k_hole : CellKind::k_surface;
-        }
-    }
-
-    // Layer 0 is the terrain: fully defined, never a hole.
-    for (std::size_t i = 0; i < cells; ++i) {
-        if (kinds[0][i] == CellKind::k_hole) {
-            fail("bake: layer 0 must be fully defined (hole at pixel " + pixel(i) + ")");
-        }
-    }
-    // A hole in a slab is a gap in both faces: the ceiling/ground pair carries
-    // identical hole masks.
-    for (std::size_t c = 1; c + 1 < images.size(); c += 2) {
-        for (std::size_t i = 0; i < cells; ++i) {
-            if ((kinds[c][i] == CellKind::k_hole) != (kinds[c + 1][i] == CellKind::k_hole)) {
-                fail("bake: hole mask mismatch between layers " + std::to_string(c) + " and " +
-                     std::to_string(c + 1) + " at pixel " + pixel(i));
-            }
-        }
-    }
-
     double const cell_mm = spec.cell_size_mm;
     MirrorAxes const axes = mirrorAxes(spec.mirror);
     std::uint32_t const fw = axes.x ? 2 * width - 1 : width;
@@ -2856,19 +2757,15 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
 
-        // Decode the authored layer to millimetres (hole -> NaN).
+        // Decode the authored layer to millimetres.
         std::vector<double> authored(cells);
         for (std::size_t i = 0; i < cells; ++i) {
-            authored[i] =
-                kinds[li][i] == CellKind::k_hole
-                    ? std::numeric_limits<double>::quiet_NaN()
-                    : src.z_zero_mm + static_cast<double>(image.samples[i]) * src.z_step_mm;
+            authored[i] = src.z_zero_mm + static_cast<double>(image.samples[i]) * src.z_step_mm;
         }
 
-        // Reflect heights and kinds into the final grid (shared seam, so a
+        // Reflect heights into the final grid (shared seam, so a
         // W-wide image mirrors to 2W-1 samples) before baking normals.
         std::vector<double> heights_mm(static_cast<std::size_t>(fw) * fh);
-        std::vector<CellKind> final_kinds(static_cast<std::size_t>(fw) * fh);
         for (std::uint32_t fy = 0; fy < fh; ++fy) {
             std::uint32_t const ay = authoredIndex(fy, height, axes.y, axes.y_seam_high);
             for (std::uint32_t fx = 0; fx < fw; ++fx) {
@@ -2876,16 +2773,12 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::size_t const a = static_cast<std::size_t>(ay) * width + ax;
                 std::size_t const f = static_cast<std::size_t>(fy) * fw + fx;
                 heights_mm[f] = authored[a];
-                final_kinds[f] = kinds[li][a];
             }
         }
 
-        // A surface's height gradient ignores hole neighbours -- they are not
-        // part of the horizontal surface. A rim cell is: it has a real top.
         auto surface_at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
             std::size_t const j = static_cast<std::size_t>(iy) * fw + ix;
-            if (final_kinds[j] != CellKind::k_surface) return std::nullopt;
             return heights_mm[j];
         };
 
@@ -2894,7 +2787,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         layer.grid_height = fh;
         layer.heights_m.resize(heights_mm.size());
         layer.normals_xyz_m.resize(heights_mm.size() * 3);
-        layer.kinds = final_kinds;
         layer.style = src.style;
         layer.pair_bounded = src.bounded;
         if (src.bounded && (li % 2 == 0 || li + 1 >= images.size())) {
@@ -2906,14 +2798,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::size_t const idx = static_cast<std::size_t>(fy) * fw + fx;
                 std::int64_t const sx = fx;
                 std::int64_t const sy = fy;
-
-                if (final_kinds[idx] == CellKind::k_hole) {
-                    layer.heights_m[idx] = std::numeric_limits<float>::quiet_NaN();
-                    layer.normals_xyz_m[idx * 3 + 0] = 0.0f;
-                    layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
-                    layer.normals_xyz_m[idx * 3 + 2] = 1.0f;
-                    continue;
-                }
 
                 // Surface: up-facing central-difference normal.
                 layer.heights_m[idx] = static_cast<float>(heights_mm[idx] / 1000.0);
@@ -3000,18 +2884,12 @@ GameMap compileMap(std::string const& manifest_path) {
 
     std::filesystem::path const base = std::filesystem::path(manifest_path).parent_path();
     std::vector<LayerImage> images;
-    std::vector<std::vector<std::uint8_t>> kind_masks(spec.layers.size());
     images.reserve(spec.layers.size());
     for (std::size_t li = 0; li < spec.layers.size(); ++li) {
         LayerSource const& src = spec.layers[li];
         std::filesystem::path hpath = src.heightmap_path;
         if (hpath.is_relative()) hpath = base / hpath;
         images.push_back(loadHeightmapPng(hpath.string()));
-        if (!src.kind_mask_path.empty()) {
-            std::filesystem::path mpath = src.kind_mask_path;
-            if (mpath.is_relative()) mpath = base / mpath;
-            kind_masks[li] = loadKindMaskPng(mpath.string(), images[li].width, images[li].height);
-        }
     }
 
     std::optional<SkyboxImage> skybox_image;
@@ -3021,7 +2899,7 @@ GameMap compileMap(std::string const& manifest_path) {
         skybox_image = loadSkyboxImage(spath.string());
     }
 
-    return bakeMap(spec, images, kind_masks, skybox_image);
+    return bakeMap(spec, images, skybox_image);
 }
 
 void writeHeightmapPng(std::string const& path, LayerImage const& image) {
@@ -3072,7 +2950,7 @@ QuantizedLayer quantizeLayer(MapLayer const& layer) {
             max_mm = std::max(max_mm, mm);
         }
     }
-    if (!std::isfinite(min_mm)) {  // degenerate: every cell a hole
+    if (!std::isfinite(min_mm)) {  // degenerate: no finite height
         min_mm = 0.0;
         max_mm = 0.0;
     }
@@ -3090,7 +2968,7 @@ QuantizedLayer quantizeLayer(MapLayer const& layer) {
     for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
         float const h = layer.heights_m[i];
         if (!std::isfinite(h)) {
-            q.image.samples[i] = 0;  // placeholder; the kind mask carries the hole
+            q.image.samples[i] = 0;
             continue;
         }
         long long const level = std::llround((static_cast<double>(h) * 1000.0 - base) / z_step);
@@ -3109,7 +2987,6 @@ std::string serializeManifest(ManifestSpec const& spec) {
     for (LayerSource const& l : spec.layers) {
         json lj;
         lj["heightmap"] = l.heightmap_path;
-        if (!l.kind_mask_path.empty()) lj["kind_mask"] = l.kind_mask_path;
         lj["z_zero_mm"] = static_cast<std::int64_t>(std::llround(l.z_zero_mm));
         lj["z_step_mm"] = static_cast<std::int64_t>(std::llround(l.z_step_mm));
         if (l.bounded) lj["bounded"] = true;
@@ -3209,20 +3086,6 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         src.style = layer.style;
         src.bounded = layer.pair_bounded;
 
-        // A hole round-trips via its own kind-mask PNG -- heights are total,
-        // so there is no sentinel value to carry it.
-        bool const has_hole = std::any_of(layer.kinds.begin(), layer.kinds.end(),
-                                          [](CellKind k) { return k == CellKind::k_hole; });
-        if (has_hole) {
-            std::vector<std::uint8_t> mask(layer.kinds.size());
-            for (std::size_t i = 0; i < layer.kinds.size(); ++i) {
-                mask[i] = layer.kinds[i] == CellKind::k_hole ? 1 : 0;
-            }
-            std::string const mask_png = name + "_layer" + std::to_string(li) + "_kind.png";
-            writeKindMaskPng((std::filesystem::path(out_dir) / mask_png).string(), layer.grid_width,
-                             layer.grid_height, mask);
-            src.kind_mask_path = mask_png;
-        }
         spec.layers.push_back(src);
     }
     spec.structures = map.structures;

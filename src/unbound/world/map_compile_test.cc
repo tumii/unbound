@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -234,42 +236,7 @@ TEST(MapCompileBake, ExtentIsFencePost) {
     EXPECT_DOUBLE_EQ(map.depth_m, 8.0);   // (3 - 1) * 4 m
 }
 
-// --- bake: multi-layer hole masks --------------------------------------------
-
-TEST(MapCompileBake, RejectsHoleMaskMismatch) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
-    std::vector<LayerImage> images = {
-        makeImage(2, 2, {10, 10, 10, 10}),  // layer 0: fully defined
-        makeImage(2, 2, {40, 50, 50, 50}),  // ceiling
-        makeImage(2, 2, {40, 50, 50, 50}),  // ground
-    };
-    std::vector<std::vector<std::uint8_t>> const masks = {
-        {},
-        {1, 0, 0, 0},  // ceiling: hole at pixel 0
-        {0, 0, 0, 0},  // ground: no hole at pixel 0 -> mismatch
-    };
-    EXPECT_THROW(bakeMap(spec, images, masks), std::runtime_error);
-}
-
-TEST(MapCompileBake, AcceptsMatchingHoleMasksAndHolesDecodeToNaN) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {1000.0, 1.0}, {2000.0, 1.0}});
-    std::vector<LayerImage> images = {
-        makeImage(2, 2, {10, 10, 10, 10}),
-        makeImage(2, 2, {40, 50, 50, 50}),
-        makeImage(2, 2, {40, 60, 60, 60}),
-    };
-    std::vector<std::vector<std::uint8_t>> const masks = {
-        {},
-        {1, 0, 0, 0},  // hole at pixel 0
-        {1, 0, 0, 0},  // identical hole at pixel 0
-    };
-    GameMap const map = bakeMap(spec, images, masks);
-    ASSERT_EQ(map.layers.size(), 3u);
-    EXPECT_TRUE(std::isnan(map.layers[1].heights_m[0]));
-    EXPECT_TRUE(std::isnan(map.layers[2].heights_m[0]));
-    EXPECT_TRUE(std::isfinite(map.layers[1].heights_m[1]));
-    EXPECT_TRUE(std::isfinite(map.layers[0].heights_m[0]));  // layer 0 never a hole
-}
+// --- bake: multi-layer stacks ------------------------------------------------
 
 TEST(MapCompileBake, RejectsDanglingCeiling) {
     // Two layers: one lone layer past 0 does not form a ceiling/ground pair.
@@ -320,51 +287,13 @@ TEST(MapCompileLayers, ALayerDippingBelowTheOneBeneathItFailsBake) {
     EXPECT_THROW(bakeMap(spec, images), std::runtime_error);
 }
 
-// A hole has no face, so it cannot cross anything: a layer punched through where
-// the one below rises past it still bakes.
-TEST(MapCompileLayers, AHoleIsNeverACrossing) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {2000.0, 1.0}});
-    std::vector<LayerImage> const images = {
-        makeImage(2, 2, {900, 100, 100, 100}),
-        makeImage(2, 2, {50, 200, 200, 200}),  // pixel 0 is a masked hole below
-        makeImage(2, 2, {50, 500, 500, 500}),
-    };
-    std::vector<std::vector<std::uint8_t>> const masks = {{}, {1, 0, 0, 0}, {1, 0, 0, 0}};
-    EXPECT_NO_THROW(bakeMap(spec, images, masks));
-}
-
-TEST(MapCompileBake, MultiExitCavePreservesAllHoles) {
-    // A 3-layer cave with two separate exit shafts: identical hole masks in
-    // the slab's ceiling/ground pair, with layer 0 (the floor) fully defined.
-    std::uint32_t const w = 5;
-    std::uint32_t const h = 5;
-    std::vector<std::uint16_t> const floor(25, 100);
-    std::vector<std::uint16_t> const ceiling(25, 500);
-    std::vector<std::uint16_t> const top(25, 600);
-    std::vector<std::uint8_t> mask(25, 0);
-    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) mask[exit] = 1;
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
-    GameMap const map = bakeMap(
-        spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)}, masks);
-
-    ASSERT_EQ(map.layers.size(), 3u);
-    for (std::size_t i = 0; i < 25; ++i) {
-        bool const is_exit = (i == 6 || i == 18);
-        EXPECT_TRUE(std::isfinite(map.layers[0].heights_m[i]));  // floor never a hole
-        EXPECT_EQ(std::isnan(map.layers[1].heights_m[i]), is_exit);
-        EXPECT_EQ(std::isnan(map.layers[2].heights_m[i]), is_exit);
-    }
-}
-
 // --- converging faces: closing a cavern with terrain ------------------------
 
 // A cavern ceiling curving DOWN to meet the floor rather than ending at a
 // vertical wall (a region's job, see world/region.hpp -- the compiler has
 // nothing to say about the vertical face itself). Nothing in the format
 // relates layer 1 to layer 0, so the slab's own pairing rules are untouched:
-// the holes still match and the touching column is an ordinary surface on
+// the touching column is an ordinary surface on
 // every layer.
 TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairing) {
     std::vector<std::uint16_t> floor(25, 100);
@@ -373,22 +302,12 @@ TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairi
     std::vector<std::uint16_t> ceiling(25, 0);
     std::uint16_t const ramp[5] = {500, 400, 300, 200, 100};
     for (std::size_t i = 0; i < 25; ++i) ceiling[i] = ramp[i % 5];
-    ceiling[12] = 300;  // a real height under the mask, not a sentinel
-    top[12] = 300;
-    std::vector<std::uint8_t> mask(25, 0);
-    mask[12] = 1;  // the shaft still punched through the slab
 
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
-    GameMap const map = bakeMap(
-        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}, masks);
+    GameMap const map =
+        bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)});
 
     ASSERT_EQ(map.layers.size(), 3u);
-    for (std::size_t i = 0; i < 25; ++i) {
-        bool const is_shaft = i == 12;
-        EXPECT_EQ(map.layers[1].kinds[i] == CellKind::k_hole, is_shaft) << i;
-        EXPECT_EQ(map.layers[2].kinds[i] == CellKind::k_hole, is_shaft) << i;
-    }
     // The columns where the ceiling has landed on the floor: same height, both
     // ordinary up-facing surfaces, and the compiler has nothing to say about it.
     for (std::size_t i = 4; i < 25; i += 5) {
@@ -398,8 +317,7 @@ TEST(MapCompileConverging, CeilingDescendingOntoTheFloorStillSatisfiesEveryPairi
 }
 
 // Heights are total: a ceiling authored all the way down to pixel 0 (and
-// so to a decoded height of 0) is a plain surface, never a hole -- there is no
-// sentinel left to trip.
+// so to a decoded height of 0) is a plain surface with a finite height.
 TEST(MapCompileConverging, CeilingAtPixelZeroIsASurfaceNotAHole) {
     std::vector<std::uint16_t> const floor(25, 0);
     std::vector<std::uint16_t> ceiling(25, 500);
@@ -409,7 +327,7 @@ TEST(MapCompileConverging, CeilingAtPixelZeroIsASurfaceNotAHole) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
     GameMap const map =
         bakeMap(spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)});
-    EXPECT_EQ(map.layers[1].kinds[7], CellKind::k_surface);
+    EXPECT_TRUE(std::isfinite(map.layers[1].heights_m[7]));
     EXPECT_FLOAT_EQ(map.layers[1].heights_m[7], map.layers[0].heights_m[7]);
 }
 
@@ -1195,7 +1113,7 @@ TEST(MapCompileRegionBake, WarnsOnRedundantVoidInsideVoidSameInterval) {
     addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0));  // fully inside, same interval
 
     std::ostringstream warnings;
-    bakeMap(spec, flatSlabImages(), {}, std::nullopt, warnings);
+    bakeMap(spec, flatSlabImages(), std::nullopt, warnings);
     std::string const err = warnings.str();
     EXPECT_NE(err.find("redundant"), std::string::npos);
 }
@@ -1208,7 +1126,7 @@ TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
               makeCircleRegion(0.0, 0.0, 1000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 0));
 
     std::ostringstream warnings;
-    bakeMap(spec, flatSlabImages(), {}, std::nullopt, warnings);
+    bakeMap(spec, flatSlabImages(), std::nullopt, warnings);
     std::string const err = warnings.str();
     EXPECT_EQ(err.find("redundant"), std::string::npos);
 }
@@ -1360,7 +1278,7 @@ TEST(MapCompileBake, BakesSkyboxWhenSpecAndImageBothPresent) {
     sky_img.height = 2;
     sky_img.rgba.assign(4 * 2 * 4, 128);
 
-    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, sky_img);
     EXPECT_EQ(map.skybox.face_size, 64u);
     EXPECT_EQ(map.skybox.rgba.size(), 6u * 64u * 64u * 4u);
 }
@@ -1386,7 +1304,7 @@ TEST(MapCompileBake, RejectsSkyboxImageWithoutSpec) {
     sky_img.width = 2;
     sky_img.height = 2;
     sky_img.rgba.assign(2 * 2 * 4, 0);
-    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img), std::runtime_error);
+    EXPECT_THROW(bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, sky_img), std::runtime_error);
 }
 
 // --- skybox.stars ---------------------------------------------------------------
@@ -1474,7 +1392,7 @@ TEST(MapCompileBake, BakedSkyboxTakesTheSpecsStars) {
         src.face_size = 64;
         src.stars = stars;
         spec.skybox = src;
-        GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+        GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
         EXPECT_EQ(map.skybox.stars, stars);
         EXPECT_GT(map.skybox.face_size, 0u);
     }
@@ -1494,7 +1412,7 @@ TEST(MapCompileSmoke, StarsOffSurvivesParseBakeSaveLoad) {
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
       "skybox": { "equirect": "sky.jpg", "face_size": 64, "stars": false } })json";
     ManifestSpec const spec = parseManifest(text);
-    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     char const* dir = std::getenv("TEST_TMPDIR");
     std::string const path = std::string(dir != nullptr ? dir : ".") + "/stars_smoke.fpsmap";
     saveMap(baked, path);
@@ -1678,7 +1596,7 @@ TEST(MapCompileBake, BakedSunIsTheOrientedAzimuthWithTheAuthoredElevationAndDiam
     ManifestSpec spec = specWithSun(sun);
     spec.flip_x = true;
     spec.rotate_quarter_turns = 1;
-    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     ASSERT_TRUE(map.skybox.sun.has_value());
     EXPECT_NEAR(
         angleDistance(map.skybox.sun->azimuth_rad, orientedAzimuthRad(degToRad(25.0), true, 1)),
@@ -1693,9 +1611,9 @@ TEST(MapCompileBake, SkyboxYawDoesNotMoveTheSun) {
     sun.elevation_deg = 40.0;
     ManifestSpec spec = specWithSun(sun);
     spec.rotate_quarter_turns = 1;
-    GameMap const plain = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const plain = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     spec.skybox->yaw_deg = 73.0;
-    GameMap const yawed = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const yawed = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     ASSERT_TRUE(plain.skybox.sun.has_value());
     ASSERT_TRUE(yawed.skybox.sun.has_value());
     EXPECT_NEAR(angleDistance(plain.skybox.sun->azimuth_rad, 0.0), 0.0, 1e-9);
@@ -1713,7 +1631,7 @@ TEST(MapCompileSmoke, SunSurvivesParseBakeSaveLoad) {
       "skybox": { "equirect": "sky.jpg", "face_size": 64,
                   "sun": { "azimuth_deg": 25, "elevation_deg": 40 } } })json";
     ManifestSpec const spec = parseManifest(text);
-    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     char const* dir = std::getenv("TEST_TMPDIR");
     std::string const path = std::string(dir != nullptr ? dir : ".") + "/sun_smoke.fpsmap";
     saveMap(baked, path);
@@ -1732,7 +1650,7 @@ TEST(MapCompileBake, ASpecWithoutASunBakesNone) {
     src.equirect_path = "sky.jpg";
     src.face_size = 64;
     spec.skybox = src;
-    GameMap const with_sky = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, {}, smallSkyImage());
+    GameMap const with_sky = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
     EXPECT_FALSE(with_sky.skybox.sun.has_value());
     GameMap const no_sky =
         bakeMap(specWithLayers(4000.0, {{0.0, 1.0}}), {makeImage(2, 2, {0, 0, 0, 0})});
@@ -2485,7 +2403,7 @@ TEST(MapCompileBake, RotateQuarterTurnsCompensatesSkyboxYaw) {
     src90.face_size = face_size;
     src90.yaw_deg = 90.0;
     plain.skybox = src90;
-    GameMap const baseline = bakeMap(plain, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+    GameMap const baseline = bakeMap(plain, {makeImage(2, 2, {0, 0, 0, 0})}, sky_img);
 
     ManifestSpec rotated = specWithLayers(4000.0, {{0.0, 1.0}});
     SkyboxSource src0;
@@ -2494,7 +2412,7 @@ TEST(MapCompileBake, RotateQuarterTurnsCompensatesSkyboxYaw) {
     src0.yaw_deg = 0.0;
     rotated.skybox = src0;
     rotated.rotate_quarter_turns = 1;
-    GameMap const turned = bakeMap(rotated, {makeImage(2, 2, {0, 0, 0, 0})}, {}, sky_img);
+    GameMap const turned = bakeMap(rotated, {makeImage(2, 2, {0, 0, 0, 0})}, sky_img);
 
     auto const is_all_colour = [&](Skybox const& sky, int face, bool red) {
         for (std::uint32_t row = 0; row < face_size; ++row) {
@@ -2700,28 +2618,6 @@ TEST(MapCompileExport, SerializeRoundTripsStyleAndOrientation) {
     EXPECT_TRUE(p.layers[0].style == spec.layers[0].style);
     EXPECT_EQ(p.flip_x, spec.flip_x);
     EXPECT_EQ(p.rotate_quarter_turns, spec.rotate_quarter_turns);
-}
-
-TEST(MapCompileExport, ExportCompileRoundTripsHoles) {
-    std::vector<std::uint16_t> const floor(25, 100);
-    std::vector<std::uint16_t> const ceiling(25, 500);
-    std::vector<std::uint16_t> const top(25, 600);
-    std::vector<std::uint8_t> mask(25, 0);
-    for (std::size_t exit : {std::size_t{6}, std::size_t{18}}) mask[exit] = 1;
-
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
-    std::vector<std::vector<std::uint8_t>> const masks = {{}, mask, mask};
-    GameMap const src = bakeMap(
-        spec, {makeImage(5, 5, floor), makeImage(5, 5, ceiling), makeImage(5, 5, top)}, masks);
-
-    std::string const dir = tempDir() + "/exp_holes";
-    exportMap(src, dir, "w");
-    GameMap const re = compileMap(dir + "/w.json");
-
-    ASSERT_EQ(re.layers.size(), 3u);
-    for (std::size_t li = 0; li < 3; ++li) {
-        EXPECT_EQ(re.layers[li].kinds, src.layers[li].kinds) << "layer " << li;
-    }
 }
 
 TEST(MapCompileExport, SerializeRoundTripsRegions) {
@@ -5113,6 +5009,192 @@ TEST(MapCompileOrientation, EveryFlipAndQuarterTurnKeepsEachLayersPairBounded) {
                 EXPECT_EQ(result.layers[i].pair_bounded, flags[i])
                     << "flip " << flip << " turns " << turns << " layer " << i;
             }
+        }
+    }
+}
+
+// --- no kind mask in authoring -----------------------------------------------
+
+// A manifest with `kind_mask: <value>` on layer `layer_with_mask` of two layers (-1: neither).
+std::string twoLayerManifest(int layer_with_mask, std::string const& value) {
+    std::string layers[2];
+    for (int i = 0; i < 2; ++i) {
+        layers[i] = "{ \"heightmap\": \"l" + std::to_string(i) +
+                    ".png\", \"z_zero_mm\": 0, \"z_step_mm\": 1" +
+                    (i == layer_with_mask ? ", \"kind_mask\": " + value : std::string()) + " }";
+    }
+    return "{ \"name\": \"km\", \"cell_size_mm\": 4000, \"layers\": [ " + layers[0] + ", " +
+           layers[1] + " ] }";
+}
+
+void expectKindMaskRejected(int layer, std::string const& value) {
+    try {
+        (void)parseManifest(twoLayerManifest(layer, value));
+        ADD_FAILURE() << "kind_mask " << value << " on layer " << layer << " parsed";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("layer.kind_mask: not supported"), std::string::npos)
+            << e.what();
+    }
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsAKindMaskStringOnLayerZeroAndALaterLayer) {
+    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"mask.png\"");
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsAnEmptyKindMaskString) {
+    for (int layer : {0, 1}) expectKindMaskRejected(layer, "\"\"");
+}
+
+TEST(MapCompileNoKindMask, ParseRejectsANonStringKindMask) {
+    for (int layer : {0, 1}) {
+        for (char const* value : {"7", "null", "false", "{}", "[]"}) {
+            expectKindMaskRejected(layer, value);
+        }
+    }
+}
+
+TEST(MapCompileNoKindMask, ALayerWithoutKindMaskParses) {
+    ManifestSpec const spec = parseManifest(twoLayerManifest(-1, ""));
+    EXPECT_EQ(spec.layers.size(), 2u);
+}
+
+TEST(MapCompileNoKindMask, SerializeNeverWritesKindMask) {
+    ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
+    ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {500.0, 1.0}, {600.0, 1.0}});
+    three.layers[1].bounded = true;
+    three.mirror = MirrorMode::k_e;
+    for (ManifestSpec const* spec : {&one, &three}) {
+        std::string const json = serializeManifest(*spec);
+        EXPECT_EQ(json.find("kind_mask"), std::string::npos) << json;
+        EXPECT_NO_THROW((void)parseManifest(json));
+    }
+}
+
+void expectEveryLayerKindlessAndFinite(GameMap const& map, std::size_t layer_count) {
+    ASSERT_EQ(map.layers.size(), layer_count);
+    for (std::size_t l = 0; l < map.layers.size(); ++l) {
+        MapLayer const& layer = map.layers[l];
+        EXPECT_TRUE(layer.kinds.empty()) << "layer " << l;
+        ASSERT_EQ(layer.heights_m.size(),
+                  static_cast<std::size_t>(layer.grid_width) * layer.grid_height);
+        for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+            EXPECT_TRUE(std::isfinite(layer.heights_m[i])) << "layer " << l << " sample " << i;
+        }
+    }
+}
+
+TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
+    for (MirrorMode mirror : {MirrorMode::k_none, MirrorMode::k_e}) {
+        ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
+        one.mirror = mirror;
+        expectEveryLayerKindlessAndFinite(
+            bakeMap(one, {makeImage(3, 3, {0, 10, 20, 30, 40, 50, 60, 70, 80})}), 1);
+
+        ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
+        three.mirror = mirror;
+        expectEveryLayerKindlessAndFinite(
+            bakeMap(three, {makeImage(3, 3, std::vector<std::uint16_t>(9, 0)),
+                            makeImage(3, 3, std::vector<std::uint16_t>(9, 500)),
+                            makeImage(3, 3, std::vector<std::uint16_t>(9, 600))}),
+            3);
+    }
+}
+
+TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOnly) {
+    std::uint32_t const w = 4, h = 3;
+    std::vector<std::uint16_t> floor(w * h), ceiling(w * h), top(w * h);
+    for (std::size_t i = 0; i < floor.size(); ++i) {
+        floor[i] = static_cast<std::uint16_t>(100 + 37 * i);
+        ceiling[i] = static_cast<std::uint16_t>(900 + 13 * i);
+        top[i] = static_cast<std::uint16_t>(1500 + 7 * i);
+    }
+    ManifestSpec const spec =
+        specWithLayers(4000.0, {{-1000.0, 3.0}, {-1000.0, 3.0}, {-1000.0, 3.0}});
+    GameMap const src =
+        bakeMap(spec, {makeImage(w, h, floor), makeImage(w, h, ceiling), makeImage(w, h, top)});
+
+    std::string const dir = tempDir() + "/exp_three_layers";
+    std::filesystem::remove_all(dir);
+    exportMap(src, dir, "t");
+
+    std::vector<std::string> names;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        names.push_back(entry.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    EXPECT_EQ(names,
+              (std::vector<std::string>{"t.json", "t_layer0.png", "t_layer1.png", "t_layer2.png"}));
+
+    GameMap const re = compileMap(dir + "/t.json");
+    ASSERT_EQ(re.layers.size(), 3u);
+    for (std::size_t l = 0; l < 3; ++l) {
+        double const step_mm = quantizeLayer(src.layers[l]).z_step_mm;
+        ASSERT_EQ(re.layers[l].heights_m.size(), src.layers[l].heights_m.size());
+        EXPECT_TRUE(re.layers[l].kinds.empty());
+        for (std::size_t i = 0; i < src.layers[l].heights_m.size(); ++i) {
+            double const delta_mm = std::abs(static_cast<double>(re.layers[l].heights_m[i]) -
+                                             static_cast<double>(src.layers[l].heights_m[i])) *
+                                    1000.0;
+            EXPECT_LE(delta_mm, step_mm + 1e-3) << "layer " << l << " sample " << i;
+        }
+    }
+}
+
+MapLayer handLayer(std::vector<float> heights) {
+    MapLayer layer;
+    layer.grid_width = static_cast<std::uint32_t>(heights.size());
+    layer.grid_height = 1;
+    layer.normals_xyz_m.assign(heights.size() * 3, 0.0f);
+    layer.heights_m = std::move(heights);
+    return layer;
+}
+
+TEST(MapCompileNoKindMask, QuantizeMapsANonFiniteHeightToZeroAndRangesOverTheFiniteOnes) {
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    float const inf = std::numeric_limits<float>::infinity();
+    for (float bad : {nan, inf, -inf}) {
+        MapLayer const layer = handLayer({1.0f, bad, 3.5f, 2.0f});
+        QuantizedLayer const q = quantizeLayer(layer);
+        ASSERT_EQ(q.image.samples.size(), 4u);
+        EXPECT_EQ(q.image.samples[1], 0u);
+        EXPECT_TRUE(std::isfinite(q.z_zero_mm));
+        EXPECT_GT(q.z_step_mm, 0.0);
+        for (std::size_t i : {std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
+            double const decoded = q.z_zero_mm + q.image.samples[i] * q.z_step_mm;
+            double const orig = static_cast<double>(layer.heights_m[i]) * 1000.0;
+            EXPECT_LE(std::abs(decoded - orig), q.z_step_mm / 2.0 + 1e-6) << i;
+        }
+        // The finite range alone sets the step: same as the layer with the bad sample removed.
+        EXPECT_DOUBLE_EQ(q.z_step_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_step_mm);
+        EXPECT_DOUBLE_EQ(q.z_zero_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_zero_mm);
+    }
+}
+
+TEST(MapCompileNoKindMask, QuantizeWithNoFiniteHeightIsZeroOriginUnitStep) {
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    QuantizedLayer const q =
+        quantizeLayer(handLayer({nan, std::numeric_limits<float>::infinity(), nan}));
+    EXPECT_DOUBLE_EQ(q.z_zero_mm, 0.0);
+    EXPECT_DOUBLE_EQ(q.z_step_mm, 1.0);
+    for (std::uint16_t sample : q.image.samples) EXPECT_EQ(sample, 0u);
+}
+
+// Smoke: the shipped testbed and tutorial sources, compiled by map_compile (compileMap) at build
+// time and loaded as the game loads them: every cell is a surface (an empty `kinds` and one
+// all k_surface mean the same, MapLayer::kinds) and every height is finite.
+TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) {
+    for (char const* path : {"maps/testbed.fpsmap", "maps/tutorial.fpsmap"}) {
+        GameMap const map = loadMap(path);
+        SCOPED_TRACE(path);
+        ASSERT_FALSE(map.layers.empty());
+        for (std::size_t l = 0; l < map.layers.size(); ++l) {
+            MapLayer const& layer = map.layers[l];
+            EXPECT_TRUE(std::all_of(layer.kinds.begin(), layer.kinds.end(),
+                                    [](CellKind k) { return k == CellKind::k_surface; }))
+                << "layer " << l;
+            EXPECT_TRUE(std::all_of(layer.heights_m.begin(), layer.heights_m.end(),
+                                    [](float z) { return std::isfinite(z); }))
+                << "layer " << l;
         }
     }
 }
