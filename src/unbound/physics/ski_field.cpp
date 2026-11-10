@@ -4,12 +4,14 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
@@ -45,7 +47,6 @@ Vec3<double> skiUp(PlayerState const&) { return Vec3<double>{0.0, 0.0, 1.0}; }
 
 Length skiLockMinHeight(Length radius) { return radius * std::sin(k_ski_lock_board_lean); }
 
-// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
 Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                              Vec3<double> const& normal, Length radius) {
     if (map.layers.empty()) return Length{std::numeric_limits<double>::infinity() * mm};
@@ -53,7 +54,17 @@ Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
     Vec3<double> const out_of_face{normal.x / horizontal, normal.y / horizontal, 0.0};
     Vec3<Length> const edge = feet + out_of_face * (radius * std::cos(k_ski_lock_board_lean)) -
                               Vec3<Length>{0.0 * mm, 0.0 * mm, skiLockMinHeight(radius)};
-    return edge.z - sampleGround(map, edge.x, edge.y).height_mm;
+    double const feet_z = feet.z.numerical_value_in(mm);
+    std::optional<double> ground_mm;
+    for (SolidInterval const& run : solidIntervals(map, edge.x, edge.y)) {
+        bool const starts_at_or_below_feet =
+            !run.lower.has_value() || run.lower->height_mm.numerical_value_in(mm) <= feet_z;
+        if (!starts_at_or_below_feet) break;
+        if (!run.upper.has_value()) break;
+        ground_mm = run.upper->height_mm.numerical_value_in(mm);
+    }
+    if (!ground_mm.has_value()) return Length{std::numeric_limits<double>::infinity() * mm};
+    return edge.z - *ground_mm * mm;
 }
 
 SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
