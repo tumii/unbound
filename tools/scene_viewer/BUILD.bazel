@@ -314,6 +314,7 @@ cc_binary(
         "//src/unbound/visibility:knowledge",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
         "//third_party/sdl3",
         "//unbound/common:angle",
         "//unbound/common:projectile_palette",

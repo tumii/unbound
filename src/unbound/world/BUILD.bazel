@@ -138,16 +138,24 @@ cc_library(
     ],
 )
 
-# The one terrain grid every top-down overview draws from (HUD minimap, 2D
-# bird's-eye, browser watch view) -- built once per map, never per frame.
+# The grid every top-down overview draws, plain data.
 cc_library(
     name = "overview_terrain",
     srcs = ["overview_terrain.cpp"],
     hdrs = ["overview_terrain.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# Builds the grid from a map, once per map.
+cc_library(
+    name = "overview_terrain_build",
+    srcs = ["overview_terrain_build.cpp"],
+    hdrs = ["overview_terrain_build.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":overview_terrain",
         ":top_surface",
+        ":world",
         "//unbound/common:units",
     ],
 )
@@ -190,6 +198,7 @@ cc_test(
     ],
     deps = [
         ":overview_terrain",
+        ":overview_terrain_build",
         ":top_surface",
         ":world",
         "//src/unbound/testing:map_fixtures",

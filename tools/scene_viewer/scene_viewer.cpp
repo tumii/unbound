@@ -51,6 +51,7 @@
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "tools/scene_viewer/scene_fixtures.hpp"
 #include "tools/scene_viewer/scene_map.hpp"

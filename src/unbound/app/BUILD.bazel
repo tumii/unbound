@@ -896,6 +896,7 @@ cc_binary(
         "//unbound/game:game_mode",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:angle",
