@@ -51,6 +51,8 @@ struct RegionFaces {
 ///   and a bottom when z_min_mm is not 0; k_z_span both. A cap whose centre height is unresolvable
 ///   is omitted. Pure.
 /// \todo ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
+/// \todo ISSUE 26-11-10-04 Bounded layer pair: region walls outside or inside its footprints still
+/// drawn
 [[nodiscard]] RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
                                           std::vector<BoundaryLoopVertex> const& loop);
 
