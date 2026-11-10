@@ -560,8 +560,9 @@ TEST(LocalDeathCauseTest, AnotherVictimIsNoDeath) {
 }
 
 TEST(LocalDeathCauseTest, AKillerThatIsSomeoneElseIsKilledWhateverTheDetail) {
-    for (std::uint8_t const detail : {std::uint8_t{2}, k_kill_detail_melee,
-                                      k_kill_detail_environment, k_kill_detail_collision}) {
+    for (std::uint8_t const detail :
+         {std::uint8_t{2}, k_kill_detail_melee, k_kill_detail_environment, k_kill_detail_collision,
+          k_kill_detail_crater}) {
         for (bool const requested : {false, true}) {
             EXPECT_EQ(localDeathCause(kill(k_me, k_other, detail), k_me, requested),
                       DeathCause::k_killed)
