@@ -50,6 +50,7 @@
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"

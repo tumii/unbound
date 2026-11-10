@@ -26,6 +26,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
