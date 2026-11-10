@@ -56,12 +56,8 @@
 // so no NaN reaches a vertex, an index, or a chunk's bounds.
 //
 // ---------------------------------------------------------------------------
-// ISSUE 26-10-26-16 A z-span void region near the terrain draws closed, and its walls are not
-// clipped at the terrain
-//
-// Region surface clipping (world/region.hpp, world/volume_sample.hpp): a `k_void`,
-// `k_layer_gap` region (a shaft through a slab) carves a hole in both slab faces it connects;
-// what the clipped layers emit is stated on buildTerrainChunks.
+// Region surface clipping (world/region.hpp, world/volume_sample.hpp) is stated on
+// buildTerrainChunks.
 // ---------------------------------------------------------------------------
 
 namespace unbound::render3d {
@@ -124,6 +120,52 @@ struct TerrainChunk {
 ///   (`boundedPairCeiling`), the union of its footprint polygons minus every shaft polygon, and
 ///   nothing at all when it has no footprint polygon. Shafts and footprints are both "clip
 ///   polygons" below; "outside the drawn area" replaces "inside a clip polygon".
+///
+///   Span cut. Every k_void k_z_span region with a loop (`buildLayerClips`' span clips) cuts
+///   every layer: inside the polygon of its loop vertices a layer draws only where its surface
+///   height h (the height of the cell's terrain triangle there) satisfies h <= zlo or h >= zhi,
+///   with zlo and zhi the smaller and larger of z_min_mm and z_max_mm. The drawn area of a layer
+///   is the Region clipping area minus, per such region, the part of its polygon where
+///   zlo < h < zhi. A span loop spares a layer's cell when the layer's four corner heights there
+///   are all <= zlo or all >= zhi (the cut removes nothing of it); there it does not count as a
+///   loop segment near the cell, so over terrain lying wholly at or below zlo, or wholly at or
+///   above zhi, the span cut changes no cell (the region still selects the second hidden-face
+///   rule where the region index lists it, see Hidden faces). A spared cell beside a cell the
+///   loop does not spare may still carry extra vertices on their shared edge (see Watertight
+///   span cuts); a span loop vertex among them, within 0.1 mm of that edge, is a loop vertex
+///   (x and y of the loop vertex, `layerSurfaceAt` height and normal). Over terrain lying wholly
+///   at or below zlo or wholly at or above zhi the loop spares every cell, so no cell changes.
+///   All statements of "On a clipped layer" hold for this drawn area, with "loop segment"
+///   covering the span loop segments that do not spare the cell, and with one more vertex kind: a
+///   point on a terrain triangle where its height is zlo or zhi (third class, height within
+///   0.01 mm of that value). One exception: a cell no such loop segment comes within 0.1 mm of
+///   but whose centre lies inside span polygons is drawn whole (its two lattice triangles) only
+///   when every one of them spares it; it draws nothing when for one of them all four corner
+///   heights lie strictly between zlo and zhi, and otherwise is cut along the lines of height zlo
+///   and zhi as a cell a loop segment touches.
+///   So the cut edge follows the region's loop where the surface outside is inside the span, and
+///   inside the loop it follows the lines of height zlo and zhi; the mesh does not depend on zhi
+///   as long as zhi lies above every layer height inside the polygon and on its loop.
+///   A cell that a span loop segment not sparing it comes within 0.1 mm of, or whose centre lies
+///   inside a span polygon not sparing it, uses the second hidden-face rule (corners within
+///   0.1 mm of the layer directly below), and for the first rule a layer is partial in a cell
+///   where a span cut takes part of it and absent where one takes all of it.
+///
+///   Watertight span cuts. A cell is span-cut on a layer when a span loop segment that does not
+///   spare it comes within 0.1 mm of it, or a span cut takes part of it; it is span-near when it
+///   or a cell sharing an edge with it is span-cut. In a span-near cell every vertex of the cut
+///   pieces of that cell and of the cells sharing an edge with it (drawn or not) that lies within
+///   0.05 mm of an edge of a drawn piece, farther than 0.05 mm from both ends of that edge,
+///   becomes a vertex of that piece; a span-near cell drawn whole gets such vertices on its
+///   lattice edges the same way (its drawn area and triangle planes unchanged), and a piece of
+///   more than three vertices is triangulated as a fan from its vertex average (a point of the
+///   third kind). So among the drawn triangles of one layer, for any two in the same cell or in
+///   two cells sharing an edge, at least one of the cells span-near: no corner of one lies within
+///   1e-3 mm of an edge of the other farther than 1e-2 mm from that edge's ends, measured on the
+///   emitted float positions, for positions within 131 m of the map's centre (where a float
+///   coordinate's spacing stays below the 0.05 mm weld). The terrain beside a span cut has no
+///   T-junction to crack along. Cells that are not span-near are triangulated as described
+///   under "On a clipped layer" without this weld; a shaft's cut keeps its T-junctions there.
 ///
 ///   A layer of a bounded pair reads only its samples in use (`pairSampleInUse`): no vertex is
 ///   emitted for any other sample, whatever it holds.

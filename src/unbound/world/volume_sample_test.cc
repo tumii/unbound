@@ -1097,7 +1097,7 @@ TEST(RegionBoundaryLoopTest, CircleLoopCloses) {
     EXPECT_EQ(loop.front().y_mm, loop.back().y_mm);
 }
 
-// A k_z_span loop is never resampled, so a circle's loop is exactly its base tessellation:
+// A k_solid k_z_span loop is never resampled, so a circle's loop is exactly its base tessellation:
 // max(3, ceil(2*pi*radius / arc_length_mm)) points plus the closing repeat, and halving the arc
 // length roughly doubles it -- curvature tessellation is resolution-independent, not tied to the
 // grid.
@@ -1107,6 +1107,7 @@ std::size_t circleBaseCount(double radius_mm, double arc_length_mm) {
 }
 
 Region asZSpan(Region r) {
+    r.sign = RegionSign::k_solid;
     r.extent = RegionExtent::k_z_span;
     r.z_min_mm = 0.0;
     r.z_max_mm = 1000.0;
@@ -1718,13 +1719,15 @@ TEST(RegionBoundaryLoopResample, LayerOffsetSpanIsExactAlongEverySegmentForEvery
     }
 }
 
-// A k_z_span loop holds exactly its base vertices, whatever the terrain under it.
+// A k_solid k_z_span loop holds exactly its base vertices, whatever the terrain under it.
 TEST(RegionBoundaryLoopResample, ZSpanLoopIsTheBaseVerticesOnAnyTerrain) {
     for (RegionShape const shape : k_all_shapes) {
         GameMap hilly = undulatingPair();
         GameMap flat = flatPair();
-        Region const rh = resampleRegion(&hilly, shape, RegionExtent::k_z_span);
-        Region const rf = resampleRegion(&flat, shape, RegionExtent::k_z_span);
+        Region rh = resampleRegion(&hilly, shape, RegionExtent::k_z_span);
+        Region rf = resampleRegion(&flat, shape, RegionExtent::k_z_span);
+        rh.sign = RegionSign::k_solid;
+        rf.sign = RegionSign::k_solid;
         std::vector<BoundaryLoopVertex> const lh = regionBoundaryLoop(hilly, rh, k_rs_arc_mm);
         std::vector<BoundaryLoopVertex> const lf = regionBoundaryLoop(flat, rf, k_rs_arc_mm);
         SCOPED_TRACE(testing::Message() << "shape " << static_cast<int>(shape));
