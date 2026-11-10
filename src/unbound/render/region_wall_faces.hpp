@@ -55,13 +55,19 @@ struct RegionFaces {
 ///   outward. Caps exist only for k_solid regions: k_layer_gap none; k_layer_offset a top always
 ///   and a bottom when z_min_mm is not 0; k_z_span both. A cap whose centre height is unresolvable
 ///   is omitted.
-///   With `pair_clips`, a segment emits its quad only when exactly one of the two plan points
-///   1 mm either side of the segment's midpoint, along its perpendicular, lies in the pair's
-///   drawn area (`drawnAt(*pair_clips, true, ...)`): the wall is drawn where the pair's slab ends
-///   at it, and not where the slab is absent on both sides (a shaft's wall outside every
-///   footprint, a footprint's border across a shaft) or present on both (a footprint's border
-///   inside another footprint). A segment shorter than 1e-6 mm emits nothing in that mode, and a
-///   slab sliver thinner than 1 mm between two loops is unspecified. Without `pair_clips` every
+///   With `pair_clips`, each segment with height is first split at every point where it crosses
+///   a loop segment of `pair_clips` (another loop of the pair: a shaft or another footprint;
+///   crossings within 1e-6 mm of the segment's ends do not split). Each piece emits a quad only
+///   when exactly one of the two plan points 1 mm either side of the piece's midpoint, along its
+///   perpendicular, lies in the pair's drawn area (`drawnAt(*pair_clips, true, ...)`): the wall
+///   is drawn where the pair's slab ends at it, and not where the slab is absent on both sides
+///   (a shaft's wall outside every footprint, a footprint's border across a shaft) or present on
+///   both (a footprint's border inside another footprint). A kept piece's corners at a split
+///   point have the plan position, rim heights and `along_mm` interpolated linearly between the
+///   segment's two loop vertices; corners at the segment's ends are the loop vertices' own. A
+///   piece with no height at either end, or shorter than 1e-6 mm, emits nothing, and a slab
+///   sliver thinner than 1 mm between two loops is unspecified. Pieces of one segment are
+///   emitted in order from its first loop vertex to its second. Without `pair_clips` every
 ///   segment with height emits. Pure.
 /// \todo ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 [[nodiscard]] RegionFaces emitRegionFaces(GameMap const& map, Region const& region,

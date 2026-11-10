@@ -496,7 +496,7 @@ GameMap makeTouchingLayersMap(std::uint32_t touching_columns) {
 // through both, so neither is drawn -- and only for cells that coincide at ALL
 // FOUR corners, so the ceiling still reaches the meeting line instead of
 // tearing a cell short of it.
-TEST(TerrainMeshTest, QuadsCoincidentWithTheLayerBelowAreNotDrawnTwice) {
+TEST(TerrainMeshTest, QuadsCoincidentWithTheLayerBelowAreDrawnByNeither) {
     constexpr std::uint32_t k_touching_columns = 3;  // lattice columns 0..2 => cells 0..1
     GameMap const map = makeTouchingLayersMap(k_touching_columns);
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
