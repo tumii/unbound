@@ -312,7 +312,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     SDL_SubmitGPUCommandBuffer(upload_cmd);
     SDL_ReleaseGPUTransferBuffer(device, transfer);
 
-    // --- Graphics pipelines (two, sharing the shaders) ---
+    // --- Graphics pipelines: four on the entity shaders, the tube skin pipeline on tube.vert and
+    // the entity fragment shader ---
     SDL_GPUShader* vert =
         createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv, k_entity_vert_spv_len);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,

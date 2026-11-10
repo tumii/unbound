@@ -40,8 +40,9 @@ EntityMeshData buildTubeSkinMesh() {
     mesh.vertices.reserve(2 * k_tube_skin_sides * k_tube_skin_max_rings);
     for (std::size_t ring = 0; ring < k_tube_skin_max_rings; ++ring) {
         for (std::size_t side = 0; side < k_tube_skin_sides; ++side) {
-            MeshTone const tone =
-                side % stripe_spacing == 0 ? MeshTone::k_emissive : MeshTone::k_primary;
+            MeshTone const tone = side % stripe_spacing < k_tube_skin_stripe_sides
+                                      ? MeshTone::k_emissive
+                                      : MeshTone::k_primary;
             mesh.vertices.push_back(gridVertex(ring, side, tone));
             mesh.vertices.push_back(gridVertex(ring, side + 1, tone));
         }
