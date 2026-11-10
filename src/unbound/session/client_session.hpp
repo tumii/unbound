@@ -30,6 +30,8 @@ namespace unbound {
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
 
+/// \todo ISSUE 26-11-11-02 A tdm joiner spawns only after a team request and a later spawn request
+/// (undocumented)
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
