@@ -51,6 +51,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -964,6 +965,113 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     }
     EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
 }  // jthread's destructor requests stop and joins
+
+// The joiner's poll through runClientThread against a playing GameHost: a vote the host calls
+// shows in the joiner's view with no ballot of its own, the joiner's k_vote_yes request counts on
+// the host, and a map-change Welcome leaves the view's poll empty.
+TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeEmptiesIt) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_light);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    WorldState host_world;
+    PlayerState host_ego = makeSpawnState(map, 10.0, 0.0, loadout, 0 * ns);
+    host_ego.spawn.agent_id = k_ego_agent_id;
+    host_world.agents = {host_ego};
+    GameHost host(
+        map, host_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    host.configureServerInfo("test", "test", 8, /*local_player_is_playing=*/true);
+    host.setLocalIdentity(AgentIdentity{.name = "hosty"});
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<PollActionRequest> poll_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity identity;
+    identity.name = "tester";
+
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    std::jthread client(
+        runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer, &identity_buffer,
+        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue, &map,
+        std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity,
+        /*replay_buffer=*/nullptr, replay::Settings{},
+        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr, &poll_buffer);
+
+    auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
+        auto const deadline = std::chrono::steady_clock::now() + budget;
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    ASSERT_TRUE(pump_until(
+        [&] {
+            std::shared_ptr<SessionView const> const v = session_view_buffer.readShared();
+            return v->local.has_body && !v->roster->empty();
+        },
+        std::chrono::seconds(2)))
+        << "the joiner never spawned";
+    EXPECT_EQ(session_view_buffer.read().poll.state.vote, std::nullopt) << "no vote runs yet";
+
+    host.postLocalChat(ChatScope::k_all, "/vote tester spec");
+    ASSERT_TRUE(host.voteRunning()) << "test setup: the host and the joiner must both be eligible";
+    std::uint8_t const host_yes_before = host.pollStateFor(k_ego_agent_id).vote.value().yes;
+
+    ASSERT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },
+                           std::chrono::seconds(2)))
+        << "the host's vote never reached the joiner's view";
+    VotePoll const seen = session_view_buffer.read().poll.state.vote.value();
+    EXPECT_EQ(seen.own, PollBallot::k_none);
+    EXPECT_EQ(seen.yes, host_yes_before);
+    EXPECT_FALSE(seen.question.empty());
+
+    poll_buffer.publish(PollActionRequest{.request_id = 1, .action = PollAction::k_vote_yes});
+    EXPECT_TRUE(pump_until(
+        [&] {
+            return !host.voteRunning() ||
+                   host.pollStateFor(k_ego_agent_id).vote.value().yes > host_yes_before;
+        },
+        std::chrono::seconds(2)))
+        << "the joiner's k_vote_yes never counted on the host";
+
+    // A fresh vote, then a map change: the re-Welcomed joiner shows no poll.
+    host.postLocalChat(ChatScope::k_all, "/vote hosty spec");
+    if (host.voteRunning()) {
+        ASSERT_TRUE(
+            pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },
+                       std::chrono::seconds(2)));
+    }
+    GameMap const cave = loadMap("maps/cave.fpsmap");
+    host.changeMap("cave", cave, WorldState{});
+    EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().poll.state == PollState{}; },
+                           std::chrono::seconds(2)))
+        << "a map-change Welcome must leave the joiner's poll empty";
+}
 
 // --- spawnRequestFor ----------------------------
 
