@@ -259,6 +259,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -274,6 +275,7 @@ cc_test(
     deps = [
         ":spawn_state",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

@@ -1135,6 +1135,7 @@ cc_library(
     deps = [
         ":terrain_mesh",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
     ],
 )
 
@@ -1149,6 +1150,7 @@ cc_test(
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
@@ -1178,6 +1180,7 @@ cc_test(
         ":slice_ground",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:types",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -2346,6 +2349,7 @@ cc_library(
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//third_party/sdl3",
         "//unbound/common:angle",
         "//unbound/common:suit",

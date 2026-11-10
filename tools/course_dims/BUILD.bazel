@@ -90,6 +90,7 @@ cc_test(
     deps = [
         ":maneuvers",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
