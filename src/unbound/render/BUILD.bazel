@@ -1269,6 +1269,18 @@ cc_test(
 )
 
 cc_test(
+    name = "terrain_hidden_faces_test",
+    srcs = ["terrain_hidden_faces_test.cc"],
+    deps = [
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "terrain_mesh_test",
     srcs = ["terrain_mesh_test.cc"],
     data = [
