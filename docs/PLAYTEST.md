@@ -585,6 +585,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-67 Stars only at night (`./play --host`, 3D, look at the sky on each map):
   - `/force map rabbit_hole`, then `katabatic_ta`, `dangerous_crossing_t2`, `raindance_t2`: no white points anywhere in the sky. Wrong: stars over the blue or grey sky.
   - `/force map katabatic_t2`, then `arx_novena_ta`, `skatepark`, `testbed` (`/dev_test_map testbed`): stars as before. Over-corrected: no stars on a night map or on a map without a skybox.
+- P-REN-68 The sun (`./play --host`, 3D, 1920x1080, default FOV):
+  - `/force map rabbit_hole`: one small round warm-white disc about half way up the sky; it keeps its place among the hills while you turn and does not move when you fly. Wrong: no disc, a square, a disc that slides with the camera position, stars around it.
+  - `/force map katabatic_ta`, then `drydock_ta`: a sun on each; from either base, looking at the enemy base, the sun is to the side, not ahead or behind.
+  - `/force map katabatic_t2`, `dangerous_crossing_t2`: no added disc.
+  - Report: is the real size (about 10 px at 1080p, 90 degree FOV) large enough to read as a sun, or should the three maps set `diameter_deg` (try 1.5); is the colour right against the blue.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
