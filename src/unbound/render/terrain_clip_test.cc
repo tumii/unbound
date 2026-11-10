@@ -251,10 +251,10 @@ GameMap withoutRegions(GameMap map) {
 }
 
 // Every relation buildTerrainChunks' Doxygen states for the clipped layers 1 and 2 of `map`.
-// `upper_area` false skips the area relation on layer 2 (where it coincides with layer 1, the
-// unclipped layer itself is partly undrawn, so the polygon's full area is not what clipping
+// `slab_area` false skips the area relation on layers 1 and 2 (where they enclose a slab of no
+// thickness, neither draws a whole cell, so the polygon's full area is not what clipping
 // removes).
-void expectClipContract(GameMap const& map, bool upper_area = true) {
+void expectClipContract(GameMap const& map, bool slab_area = true) {
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 3);
     std::vector<TerrainChunk> const plain = buildTerrainChunks(withoutRegions(map), 3);
     ASSERT_FALSE(chunks.empty());
@@ -379,7 +379,7 @@ void expectClipContract(GameMap const& map, bool upper_area = true) {
             }
         }
 
-        if (layer == 2 && !upper_area) continue;
+        if (!slab_area) continue;
         int touched_cells = 0;
         for (int iy = 0; iy + 1 < static_cast<int>(k_n); ++iy) {
             for (int ix = 0; ix + 1 < static_cast<int>(k_n); ++ix) {
@@ -464,7 +464,7 @@ TEST(TerrainClipTest, TwoClipRegionsTouchingTheSameCell) {
 TEST(TerrainClipTest, LoopWithAZeroSpanStretch) {
     GameMap map = hillySlab(/*zero_span_west=*/true);
     addPolygon(&map, rotatedSquare(-1000.0, 300.0, 5000.0, 0.3));
-    expectClipContract(map, /*upper_area=*/false);
+    expectClipContract(map, /*slab_area=*/false);
 }
 
 // --- Boundaries -------------------------------------------------------------------------------

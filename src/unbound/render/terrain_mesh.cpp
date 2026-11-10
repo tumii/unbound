@@ -530,6 +530,109 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
     std::uint32_t const cpc = static_cast<std::uint32_t>(cells_per_chunk);
     std::vector<std::vector<LayerClip>> const layer_clips =
         buildLayerClips(map, k_region_arc_length_mm);
+    std::size_t const layer_count = map.layers.size();
+    MapLayer const& grid0 = map.layers[0];
+    std::uint32_t const gw0 = grid0.grid_width;
+    bool same_grid = grid0.grid_width >= 2 && grid0.grid_height >= 2;
+    for (MapLayer const& l : map.layers) {
+        if (l.grid_width != grid0.grid_width || l.grid_height != grid0.grid_height ||
+            l.heights_m.size() != static_cast<std::size_t>(grid0.grid_width) * grid0.grid_height) {
+            same_grid = false;
+        }
+    }
+    std::uint32_t const cells_x0 = same_grid ? grid0.grid_width - 1 : 0;
+    std::uint32_t const cells_y0 = same_grid ? grid0.grid_height - 1 : 0;
+    std::vector<bool> layer_bounded(layer_count);
+    std::vector<std::vector<std::vector<SegRef>>> all_cell_segs(layer_count);
+    for (std::size_t j = 0; j < layer_count; ++j) {
+        layer_bounded[j] = boundedPairCeiling(map, j).has_value();
+        MapLayer const& lj = map.layers[j];
+        if (!layer_clips[j].empty() && lj.grid_width >= 2 && lj.grid_height >= 2) {
+            all_cell_segs[j] =
+                buildCellSegments(layer_clips[j], -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
+                                  lj.grid_width - 1, lj.grid_height - 1);
+        }
+    }
+    enum class CellState { k_whole, k_absent, k_partial };
+    // Whether layer j is drawn over the whole of cell (ix, iy), over none of it, or over a part.
+    auto const cell_state = [&](std::size_t j, std::uint32_t ix, std::uint32_t iy) {
+        std::vector<LayerClip> const& jc = layer_clips[j];
+        if (jc.empty()) return layer_bounded[j] ? CellState::k_absent : CellState::k_whole;
+        if (!all_cell_segs[j][static_cast<std::size_t>(iy) * cells_x0 + ix].empty()) {
+            return CellState::k_partial;
+        }
+        double const mx = -width_mm / 2.0 + (static_cast<double>(ix) + 0.5) * cell_size_mm;
+        double const my = -depth_mm / 2.0 + (static_cast<double>(iy) + 0.5) * cell_size_mm;
+        return drawnAt(jc, layer_bounded[j], mx, my) ? CellState::k_whole : CellState::k_absent;
+    };
+    // Whether layers `lower` and `upper` have met at all four corners of cell (ix, iy).
+    auto const cell_coincident = [&](std::size_t lower, std::size_t upper, std::uint32_t ix,
+                                     std::uint32_t iy) {
+        MapLayer const& a = map.layers[lower];
+        MapLayer const& b = map.layers[upper];
+        for (std::uint32_t dy = 0; dy < 2; ++dy) {
+            for (std::uint32_t dx = 0; dx < 2; ++dx) {
+                std::size_t const idx = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
+                if (cellKind(a, idx) != CellKind::k_surface ||
+                    cellKind(b, idx) != CellKind::k_surface) {
+                    return false;
+                }
+                float const ha = a.heights_m[idx];
+                float const hb = b.heights_m[idx];
+                if (!std::isfinite(ha) || !std::isfinite(hb) ||
+                    std::abs(hb - ha) > k_coincident_height_m) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    // Whether a void region other than a layer-gap shaft may reach cell (ix, iy).
+    auto const carve_near = [&](std::uint32_t ix, std::uint32_t iy) {
+        if (map.regions.empty()) return false;
+        for (std::uint32_t dy = 0; dy < 2; ++dy) {
+            for (std::uint32_t dx = 0; dx < 2; ++dx) {
+                std::size_t const v = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
+                if (map.region_index_offsets.size() <= v + 1) return true;
+                for (std::uint32_t index = map.region_index_offsets[v];
+                     index < map.region_index_offsets[v + 1]; ++index) {
+                    Region const& r = map.regions[map.region_index_ids[index]];
+                    if (r.sign == RegionSign::k_void && r.extent != RegionExtent::k_layer_gap) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    // Whether layer li, drawn whole over cell (ix, iy), is the face of its group that is drawn.
+    auto const group_draws = [&](std::size_t li, std::uint32_t ix, std::uint32_t iy) {
+        std::size_t a = li;
+        for (;;) {
+            std::optional<std::size_t> prev;
+            for (std::size_t k = a; k-- > 0;) {
+                CellState const st = cell_state(k, ix, iy);
+                if (st == CellState::k_absent) continue;
+                if (st == CellState::k_whole) prev = k;
+                break;
+            }
+            if (!prev.has_value() || !cell_coincident(*prev, a, ix, iy)) break;
+            a = *prev;
+        }
+        std::size_t b = li;
+        for (;;) {
+            std::optional<std::size_t> next;
+            for (std::size_t k = b + 1; k < layer_count; ++k) {
+                CellState const st = cell_state(k, ix, iy);
+                if (st == CellState::k_absent) continue;
+                if (st == CellState::k_whole) next = k;
+                break;
+            }
+            if (!next.has_value() || !cell_coincident(b, *next, ix, iy)) break;
+            b = *next;
+        }
+        return a == li && (a % 2) == (b % 2);
+    };
 
     // World position of grid sample (ix, iy): grid index (0,0) sits at
     // (-width_m/2, -depth_m/2), matching sampleGround()'s convention.
@@ -573,11 +676,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         std::uint32_t const total_cells_y = gh - 1;
         std::uint32_t const chunks_x = numChunks(total_cells_x, cpc);
         std::uint32_t const chunks_y = numChunks(total_cells_y, cpc);
-        std::vector<std::vector<SegRef>> cell_segs;
-        if (!clips.empty()) {
-            cell_segs = buildCellSegments(clips, -width_mm / 2.0, -depth_mm / 2.0, cell_size_mm,
-                                          total_cells_x, total_cells_y);
-        }
+        std::vector<std::vector<SegRef>> const& cell_segs = all_cell_segs[li];
 
         for (std::uint32_t cy = 0; cy < chunks_y; ++cy) {
             std::uint32_t const iy_start = cy * cpc;
@@ -647,17 +746,20 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                             i11 == k_no_vertex) {
                             continue;
                         }
-                        // Every corner shared with the layer below makes this
-                        // quad a duplicate of that layer's own; drawn together
-                        // the two z-fight, so only the lower one is emitted.
+                        // A hidden face (see buildTerrainChunks): the group rule where
+                        // this layer is whole and no carving void is listed, otherwise
+                        // every corner shared with the layer directly below.
                         std::uint32_t const ix = ix_start + lx;
                         std::uint32_t const iy = iy_start + ly;
-                        if (shared_with_below(sample_index(ix, iy)) &&
-                            shared_with_below(sample_index(ix + 1, iy)) &&
-                            shared_with_below(sample_index(ix, iy + 1)) &&
-                            shared_with_below(sample_index(ix + 1, iy + 1))) {
-                            continue;
+                        bool drop = shared_with_below(sample_index(ix, iy)) &&
+                                    shared_with_below(sample_index(ix + 1, iy)) &&
+                                    shared_with_below(sample_index(ix, iy + 1)) &&
+                                    shared_with_below(sample_index(ix + 1, iy + 1));
+                        if (same_grid && cell_state(li, ix, iy) == CellState::k_whole &&
+                            !carve_near(ix, iy)) {
+                            drop = !group_draws(li, ix, iy);
                         }
+                        if (drop) continue;
 
                         std::vector<SegRef> const* cell_refs = nullptr;
                         if (!clips.empty()) {
