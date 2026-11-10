@@ -2578,14 +2578,15 @@ TEST(PollStateCodecTest, AnIdleRemainingAboveTheBoundIsRefusedOnTheWire) {
     EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
 }
 
-// The question's length prefix is what an empty question adds beyond the documented fixed bytes
-// (type, flags, five vote bytes, the u32).
+// The documented layout: type, flags, the question (one length byte, then the bytes), five vote
+// bytes, the u32.
 TEST(PollStateCodecTest, AQuestionLongerThanTheLimitIsRefused) {
     PollState s;
     s.vote = aVote();
     s.vote->question = "";
     std::vector<std::byte> const empty = encodePollState(s);
-    ASSERT_EQ(empty.size(), 2u + 1u + 5u + 4u) << "the short string is not one length byte";
+    ASSERT_EQ(empty.size(), 2u + 1u + 5u + 4u);
+    ASSERT_EQ(empty[2], std::byte{0}) << "the empty question's length byte";
     auto const splice = [&](std::size_t len) {
         std::vector<std::byte> dg(empty.begin(), empty.begin() + 2);
         dg.push_back(std::byte{static_cast<std::uint8_t>(len)});

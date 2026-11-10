@@ -589,6 +589,108 @@ TEST(GameHostLocalPollActionTest, ToggleReadyTogglesTheHostsReady) {
     EXPECT_FALSE(isReady(p.rig.host.match(), k_ego_agent_id));
 }
 
+// --- round 2: closures and transitions ---------------------------------------------------------
+
+TEST(GameHostPollActionTest, ToggleReadyOutsideWarmupIsRefusedPrivatelyLikeSlashReady) {
+    PollRig p;
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_live);
+    p.clearReceived();
+    p.act(p.b, PollAction::k_toggle_ready, 4);
+    EXPECT_FALSE(isReady(p.rig.host.match(), p.b.agent_id));
+    EXPECT_TRUE(heard(p.b, "ready is only in warmup"));
+    EXPECT_FALSE(heard(p.a, "ready is only in warmup"));
+}
+
+// A short warmup, so the forced ready's countdown can run out.
+TEST(GameHostPollSendTest, GoingLiveSendsEachJoinerOneStateWithoutReady) {
+    PollRig p(20);
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_warmup);
+    p.rig.pump(p.peers, 4);
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        ASSERT_TRUE(peer->polls.back().ready.has_value());
+    }
+    p.clearReceived();
+    p.rig.host.forceReady(p.a.agent_id);
+    for (int t = 0; t < 600 && p.rig.host.match().phase != MatchPhase::k_live; ++t) {
+        p.idle(k_ticks_per_s / 10);
+    }
+    ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_live);
+    p.idle(10);
+    for (Peer* peer : p.peers) {
+        std::size_t const without = static_cast<std::size_t>(std::count_if(
+            peer->polls.begin(), peer->polls.end(), [](PollState const& s) { return !s.ready; }));
+        EXPECT_EQ(without, 1u);
+        ASSERT_FALSE(peer->polls.empty());
+        EXPECT_EQ(peer->polls.back(), PollState{});
+    }
+}
+
+TEST(GameHostPollSendTest, AMapChangeDuringAVoteSendsAStateWithoutTheVote) {
+    PollRig p;
+    p.rig.say(p.a, p.peers, "/vote drop");
+    ASSERT_TRUE(p.rig.host.voteRunning());
+    p.clearReceived();
+    p.rig.host.changeMap("flat", makeFlatMap(), egoWorld());
+    ASSERT_FALSE(p.rig.host.voteRunning());
+    p.idle(10);
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        EXPECT_FALSE(peer->polls.back().vote.has_value());
+    }
+}
+
+// A dropped equal ballot is no ballot: the idle close keeps counting from the call.
+TEST(GameHostPollActionTest, ADroppedEqualBallotDoesNotRestartTheIdleClose) {
+    PollRig p;
+    p.rig.say(p.a, p.peers, "/vote cave");
+    ASSERT_TRUE(p.rig.host.voteRunning());
+    p.idle(2 * k_ticks_per_s);
+    std::uint32_t const before = p.rig.host.pollStateFor(p.a.agent_id).vote->idle_remaining_ms;
+    p.act(p.a, PollAction::k_vote_yes, 6);
+    ASSERT_TRUE(p.rig.host.voteRunning());
+    EXPECT_LT(p.rig.host.pollStateFor(p.a.agent_id).vote->idle_remaining_ms, before);
+}
+
+// Actions arriving exactly k_poll_action_min_interval_ns apart: the second is accepted. Arrivals
+// fall on tick boundaries, so the exact interval is reachable only when it is whole ticks.
+TEST(GameHostPollActionTest, AnActionExactlyAtTheMinIntervalRuns) {
+    if (k_poll_action_min_interval_ns % k_physics_tick_ns != 0) {
+        GTEST_SKIP() << "the interval is not a whole number of ticks";
+    }
+    int const gap = static_cast<int>(k_poll_action_min_interval_ns / k_physics_tick_ns);
+    PollRig p;
+    p.rig.say(p.a, p.peers, "/vote cave");
+    ASSERT_TRUE(p.rig.host.voteRunning());
+    p.act(p.b, PollAction::k_vote_no);
+    ASSERT_EQ(p.rig.host.pollStateFor(p.b.agent_id).vote->own, PollBallot::k_no);
+    p.rig.pump(p.peers, gap - 1);
+    p.act(p.b, PollAction::k_vote_yes, 4);
+    EXPECT_FALSE(p.rig.host.voteRunning()) << "the action at the interval was dropped";
+}
+
+TEST(GameHostPollActionTest, AServerAuthoredTypeFromAJoinerIsIgnored) {
+    PollRig p;
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    ASSERT_TRUE(p.rig.host.voteRunning());
+    p.rig.pump(p.peers, 4);
+    PollState const before = p.rig.host.pollStateFor(p.b.agent_id);
+    p.clearReceived();
+    (void)p.rig.host.takeLocalChat();
+
+    p.b.stream.send(encodeRoster({AgentIdentity{.name = "x", .body_color = {1, 1, 1, 255}}}));
+    p.b.stream.send(encodePollState(PollState{}));
+    p.rig.pump(p.peers, 6);
+    EXPECT_TRUE(p.rig.host.voteRunning());
+    EXPECT_EQ(p.rig.host.pollStateFor(p.b.agent_id).vote->own, PollBallot::k_none);
+    EXPECT_TRUE(samePollStanding(p.rig.host.pollStateFor(p.b.agent_id), before));
+    EXPECT_EQ(serverLines(p.a.chat), 0u);
+    EXPECT_EQ(serverLines(p.b.chat), 0u);
+    EXPECT_EQ(serverLines(p.rig.host.takeLocalChat()), 0u);
+    EXPECT_TRUE(p.b.polls.empty());
+    EXPECT_FALSE(isReady(p.rig.host.match(), p.b.agent_id));
+}
+
 // --- smoke -------------------------------------------------------------------------------------
 
 // Host plus two joiners: alpha calls a map vote by chat, bravo sees it on its poll and answers
