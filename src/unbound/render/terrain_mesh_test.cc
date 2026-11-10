@@ -1166,5 +1166,37 @@ TEST(TerrainMeshTest, BakedClassicMapChunksIndexOnlyRealLayers) {
     }
 }
 
+// --- Ceiling layers: wound counter-clockwise from +z ------------------------
+// A ceiling (odd layer) is drawn with its upper side culled, which relies on every triangle of
+// it facing +z by winding, like every other layer.
+
+// Counts the odd-layer triangles checked; each must have a positive plan (x/y) signed area.
+int expectOddLayersCounterClockwiseFromAbove(std::vector<TerrainChunk> const& chunks) {
+    int checked = 0;
+    for (TerrainChunk const& chunk : chunks) {
+        if (chunk.layer % 2 != 1) continue;
+        EXPECT_EQ(chunk.indices.size() % 3, 0u);
+        for (std::size_t t = 0; t + 2 < chunk.indices.size(); t += 3) {
+            Vec3f const p0 = toVec3f(chunk.vertices[chunk.indices[t]].position);
+            Vec3f const p1 = toVec3f(chunk.vertices[chunk.indices[t + 1]].position);
+            Vec3f const p2 = toVec3f(chunk.vertices[chunk.indices[t + 2]].position);
+            EXPECT_GT(crossV(sub(p1, p0), sub(p2, p0)).z, 0.0)
+                << "layer " << chunk.layer << " triangle " << (t / 3);
+            ++checked;
+        }
+    }
+    return checked;
+}
+
+TEST(TerrainMeshTest, CeilingLayerOfAPlainStackIsCounterClockwiseFromAbove) {
+    EXPECT_GT(expectOddLayersCounterClockwiseFromAbove(buildTerrainChunks(makeLayeredMap(), 4)), 0);
+}
+
+TEST(TerrainMeshTest, ShaftClippedCeilingLayerIsCounterClockwiseFromAbove) {
+    EXPECT_GT(expectOddLayersCounterClockwiseFromAbove(
+                  buildTerrainChunks(hillyGroundWithRoundShaft(), 64)),
+              0);
+}
+
 }  // namespace
 }  // namespace unbound::render3d
