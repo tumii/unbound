@@ -99,3 +99,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Test contract: an open void (k_void k_z_span) is a wall only where rock stands outside it, end to
+# end through GameServer::tick(), compared with the same run without the region for every suit.
+cc_test(
+    name = "void_span_walls_test",
+    size = "medium",
+    srcs = ["void_span_walls_test.cc"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
