@@ -103,6 +103,8 @@ namespace unbound {
 ///   pushes its voiceLineSound over the server's agents to `sound_queue`; k_rate_limited publishes
 ///   GameServer::voiceBlockedLine(wait_ns) as a k_server_chat_agent_id chat line; k_refused does
 ///   nothing.
+///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new one
+///   is taken and dropped, and the published `SessionView::poll` stays empty.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -118,7 +120,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
                       profile::ThreadProfile* profile = nullptr,
-                      SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
+                      SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr,
+                      SnapshotBuffer<PollActionRequest> const* poll_buffer = nullptr);
 
 /// \brief The tutor's scoreboard row: agent tutorial::k_tutor_agent_id on k_spectator_team, every
 ///   count 0 (so the chat overlay prefixes its lines "(spec)"; the scoreboard drops spectators).

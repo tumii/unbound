@@ -39,6 +39,10 @@ void issue(RequestState& ids, ShellRequests& out, VoiceRequest request) {
     stampInto(&ids.next_voice, &out.voice, request);
 }
 
+void issue(RequestState& ids, ShellRequests& out, PollActionRequest request) {
+    stampInto(&ids.next_poll, &out.poll, request);
+}
+
 void issue(RequestState& ids, ShellRequests& out, ReplayRequest request) {
     stampInto(&ids.next_replay, &out.replay, request);
 }
