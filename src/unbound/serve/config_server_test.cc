@@ -970,8 +970,8 @@ TEST(ConfigServerTest, SchemaListsHudElementFieldsAsStringFields) {
         EXPECT_NE(schema->find(R"("key":"hud_element_64","section":"hud","kind":"string")"),
                   std::string::npos);
         // The seeded default for line 1 is served as the schema's own default text, same as any
-        // other string field.
-        EXPECT_NE(schema->find(R"("default":"type=ping name=ping anchor=top-right offset=-12,12")"),
+        // other string field (the shipped line carries no character JSON escapes).
+        EXPECT_NE(schema->find(R"("default":")" + GameConfig{}.hud_element_1 + "\""),
                   std::string::npos);
     });
 }

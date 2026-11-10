@@ -12,9 +12,9 @@ namespace unbound::render {
 /// \brief Height of a single bar's fill rect, in px.
 inline constexpr float k_hud_row_bar_h_px = 12.0f;
 
-/// \brief Width of a default status bar, in px -- matches a weapon row's own bar width (a
-///   weapons element's default 200px width minus its 30px key column).
-inline constexpr float k_hud_row_bar_w_px = 170.0f;
+/// \brief Width of a default status bar, in px: the weapons element's default width, so the
+///   status and weapons boxes are equally wide.
+inline constexpr float k_hud_row_bar_w_px = 200.0f;
 
 /// \brief Font size of the caption a row draws above (and, for the speed bar, the unit caption
 ///   below) its bar, in px.
@@ -37,7 +37,7 @@ inline constexpr float k_hud_row_pitch_px = 32.0f;
 /// \brief Margin a backdrop `panel` keeps beyond the row stack it sits behind, on every side, in
 ///   px -- the default `weapons_box`/`status_box` panels are each `k_hud_row_pitch_px`-stacked
 ///   content plus this margin on every edge (defaultHudLines' own sizes: 216x176 = 200x160 + 2*8,
-///   186x112 = 170x96 + 2*8).
+///   216x112 = 200x96 + 2*8).
 inline constexpr float k_hud_row_backdrop_margin_px = 8.0f;
 
 /// \brief Rows a full weapons panel shows: melee, the four weapon positions and the arm row

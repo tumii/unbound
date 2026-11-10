@@ -73,12 +73,12 @@ TEST(ActiveHudFilePath, FollowsTheActiveHudEntry) {
 
 TEST(CopyHudDomainFields, CopiesHudFieldsAndLeavesOthers) {
     GameConfig src;
-    src.hud_element_19 = k_extra_text;
+    src.hud_element_64 = k_extra_text;
     src.window_width = 1234;
     GameConfig dst;
     dst.window_width = 999;
     copyHudDomainFields(src, &dst);
-    EXPECT_EQ(dst.hud_element_19, k_extra_text);
+    EXPECT_EQ(dst.hud_element_64, k_extra_text);
     EXPECT_EQ(dst.window_width, 999);
 }
 
@@ -111,7 +111,7 @@ TEST(UpdateHotReload, TouchedHudFileBeforeTheIntervalGivesNoDomain) {
     writeHudDomain(defaultHudPath(dir), cfg, 0);
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     GameConfig edited;
-    edited.hud_element_19 = k_extra_text;
+    edited.hud_element_64 = k_extra_text;
     writeHudDomain(defaultHudPath(dir), edited, 10);
 
     HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns - 1, cfg, dir);
@@ -125,13 +125,13 @@ TEST(UpdateHotReload, TouchedHudFileAfterTheIntervalGivesTheDomain) {
     writeHudDomain(defaultHudPath(dir), cfg, 0);
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     GameConfig edited;
-    edited.hud_element_19 = k_extra_text;
+    edited.hud_element_64 = k_extra_text;
     writeHudDomain(defaultHudPath(dir), edited, 10);
 
     std::int64_t const t1 = k_t0 + k_hud_poll_interval_ns;
     HotReloadOutput out = updateHotReload(s, t1, cfg, dir);
     ASSERT_TRUE(out.hud_domain.has_value());
-    EXPECT_EQ(out.hud_domain->hud_element_19, k_extra_text);
+    EXPECT_EQ(out.hud_domain->hud_element_64, k_extra_text);
     EXPECT_EQ(s.last_hud_poll_ns, t1);
 }
 
@@ -151,7 +151,7 @@ TEST(UpdateHotReload, ReadStampIsRecordedSoTheNextPollGivesNoDomain) {
     writeHudDomain(defaultHudPath(dir), cfg, 0);
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     GameConfig edited;
-    edited.hud_element_19 = k_extra_text;
+    edited.hud_element_64 = k_extra_text;
     writeHudDomain(defaultHudPath(dir), edited, 10);
 
     ASSERT_TRUE(updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir).hud_domain);
@@ -172,7 +172,7 @@ TEST(UpdateHotReload, DiskEditShowsInTheLayoutInTheSameCall) {
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     std::size_t const before = s.hud_layout.elements.size();
     GameConfig edited;
-    edited.hud_element_19 = k_extra_text;
+    edited.hud_element_64 = k_extra_text;
     writeHudDomain(defaultHudPath(dir), edited, 10);
 
     // The app's config has not been updated yet; the layout reflects the disk regardless.
@@ -189,7 +189,7 @@ TEST(UpdateHotReload, ChangedActiveFileReTargetsTheWatch) {
     std::string const alt_path =
         (fs::path(dir) / domainFileName("alt", ConfigSection::k_hud)).string();
     GameConfig alt;
-    alt.hud_element_19 = k_extra_text;
+    alt.hud_element_64 = k_extra_text;
     // An older stamp than the default file's: re-targeting re-reads it anyway.
     writeHudDomain(alt_path, alt, -100);
     std::map<ConfigSection, std::string> sel;
@@ -200,7 +200,7 @@ TEST(UpdateHotReload, ChangedActiveFileReTargetsTheWatch) {
     HotReloadOutput out = updateHotReload(s, k_t0 + k_hud_poll_interval_ns, cfg, dir);
     EXPECT_EQ(fs::path(s.hud_file_path), fs::path(alt_path));
     ASSERT_TRUE(out.hud_domain.has_value());
-    EXPECT_EQ(out.hud_domain->hud_element_19, k_extra_text);
+    EXPECT_EQ(out.hud_domain->hud_element_64, k_extra_text);
 }
 
 // --- updateHotReload: config lines ---
@@ -210,10 +210,10 @@ TEST(UpdateHotReload, ChangedConfigLinesReParseWithoutWaitingForThePoll) {
     GameConfig cfg;
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
     std::size_t const before = s.hud_layout.elements.size();
-    cfg.hud_element_19 = k_extra_text;
+    cfg.hud_element_64 = k_extra_text;
     (void)updateHotReload(s, k_t0, cfg, dir);
     EXPECT_EQ(s.hud_layout.elements.size(), before + 1);
-    cfg.hud_element_19.clear();
+    cfg.hud_element_64.clear();
     (void)updateHotReload(s, k_t0 + 1, cfg, dir);
     EXPECT_EQ(s.hud_layout.elements.size(), before);
 }
@@ -222,11 +222,11 @@ TEST(UpdateHotReload, BrokenLineKeepsItsErrorInTheLayout) {
     std::string const dir = freshDir();
     GameConfig cfg;
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
-    cfg.hud_element_19 = "type=nonsense anchor=center offset=0,0";
+    cfg.hud_element_64 = "type=nonsense anchor=center offset=0,0";
     (void)updateHotReload(s, k_t0, cfg, dir);
     ASSERT_FALSE(s.hud_layout.errors.empty());
     bool found = false;
-    for (auto const& e : s.hud_layout.errors) found = found || e.line_index == 18;
+    for (auto const& e : s.hud_layout.errors) found = found || e.line_index == 63;
     EXPECT_TRUE(found);
     // Unchanged lines on the next call leave the error in place.
     (void)updateHotReload(s, k_t0 + 1, cfg, dir);
@@ -250,7 +250,7 @@ TEST(UpdateHotReload, PlayerLineChangeDoesNotSetTheSpectatorFlag) {
     std::string const dir = freshDir();
     GameConfig cfg;
     HotReloadState s = makeHotReloadState(cfg, dir, k_t0);
-    cfg.hud_element_19 = k_extra_text;
+    cfg.hud_element_64 = k_extra_text;
     EXPECT_FALSE(updateHotReload(s, k_t0, cfg, dir).spectator_layout_changed);
 }
 
