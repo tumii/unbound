@@ -56,6 +56,7 @@ TEST(DistancePointToSegment, DegenerateSegmentIsThePointA) {
 
 // --- fixtures --------------------------------------------------------------------------------
 
+/// \brief A circle footprint centred on (cx, cy) with radius r, all in mm.
 PlanShape circle(double cx, double cy, double r) {
     PlanShape s;
     s.shape = RegionShape::k_circle;
@@ -65,6 +66,7 @@ PlanShape circle(double cx, double cy, double r) {
     return s;
 }
 
+/// \brief A wall footprint (a capsule) from (ax, ay) to (bx, by) with half-width hw, all in mm.
 PlanShape wall(double ax, double ay, double bx, double by, double hw) {
     PlanShape s;
     s.shape = RegionShape::k_wall;
@@ -76,7 +78,7 @@ PlanShape wall(double ax, double ay, double bx, double by, double hw) {
     return s;
 }
 
-/// Appends `pts` to the map's vertex pool and returns a polygon footprint over them.
+/// \brief Appends `pts` to the map's vertex pool and returns a polygon footprint over them.
 PlanShape polygon(GameMap* map, std::initializer_list<std::pair<double, double>> pts) {
     PlanShape s;
     s.shape = RegionShape::k_polygon;
@@ -108,7 +110,7 @@ TEST(PointInWall, InsideNearTheSegment) {
     PlanShape const s = wall(0.0, 0.0, 10000.0, 0.0, 500.0);
     EXPECT_TRUE(pointInWall(s, 5000.0, 0.0));
     EXPECT_TRUE(pointInWall(s, 5000.0, 499.0));
-    EXPECT_TRUE(pointInWall(s, 10499.0, 0.0));  // inside the round cap at b
+    EXPECT_TRUE(pointInWall(s, 10499.0, 0.0));
 }
 
 TEST(PointInWall, OutsideBesideTheSegment) {
@@ -121,7 +123,6 @@ TEST(PointInWall, OutsideBeyondAnEndCap) {
     PlanShape const s = wall(0.0, 0.0, 10000.0, 0.0, 500.0);
     EXPECT_FALSE(pointInWall(s, -501.0, 0.0));
     EXPECT_FALSE(pointInWall(s, 10501.0, 0.0));
-    // Within half_width of the segment's line but past the cap's circle.
     EXPECT_FALSE(pointInWall(s, 10400.0, 400.0));
 }
 
@@ -129,7 +130,7 @@ TEST(PointInWall, ExactlyOnTheHalfWidthIsInside) {
     PlanShape const s = wall(0.0, 0.0, 10.0, 0.0, 2.0);
     EXPECT_TRUE(pointInWall(s, 5.0, 2.0));
     EXPECT_TRUE(pointInWall(s, 5.0, -2.0));
-    EXPECT_TRUE(pointInWall(s, 12.0, 0.0));  // on the cap at b
+    EXPECT_TRUE(pointInWall(s, 12.0, 0.0));
 }
 
 // --- pointInPolygon --------------------------------------------------------------------------
@@ -138,7 +139,7 @@ TEST(PointInPolygon, ConvexInsideAndOutside) {
     GameMap map;
     PlanShape const s = polygon(&map, {{0.0, 0.0}, {4000.0, 0.0}, {4000.0, 3000.0}, {0.0, 3000.0}});
     EXPECT_TRUE(pointInPolygon(map, s, 2000.0, 1500.0));
-    EXPECT_TRUE(pointInPolygon(map, s, 1.0 + 1000.0, 1.0 + 1000.0));
+    EXPECT_TRUE(pointInPolygon(map, s, 1001.0, 1001.0));
     EXPECT_FALSE(pointInPolygon(map, s, -1.0, 1500.0));
     EXPECT_FALSE(pointInPolygon(map, s, 4001.0, 1500.0));
     EXPECT_FALSE(pointInPolygon(map, s, 2000.0, 3001.0));
@@ -147,7 +148,6 @@ TEST(PointInPolygon, ConvexInsideAndOutside) {
 
 TEST(PointInPolygon, ConcaveInsideAndOutsideTheNotch) {
     GameMap map;
-    // An L: the 4x4 square with its top-right 2x2 quarter removed.
     PlanShape const s = polygon(&map, {{0.0, 0.0},
                                        {4000.0, 0.0},
                                        {4000.0, 2000.0},
@@ -157,7 +157,7 @@ TEST(PointInPolygon, ConcaveInsideAndOutsideTheNotch) {
     EXPECT_TRUE(pointInPolygon(map, s, 1000.0, 1000.0));
     EXPECT_TRUE(pointInPolygon(map, s, 3000.0, 1000.0));
     EXPECT_TRUE(pointInPolygon(map, s, 1000.0, 3000.0));
-    EXPECT_FALSE(pointInPolygon(map, s, 3000.0, 3000.0));  // in the notch
+    EXPECT_FALSE(pointInPolygon(map, s, 3000.0, 3000.0));
     EXPECT_FALSE(pointInPolygon(map, s, 5000.0, 1000.0));
 }
 
