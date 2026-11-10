@@ -250,6 +250,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe_walls.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
     m_pipeline_walls = SDL_CreateGPUGraphicsPipeline(device, &pipe_walls);
 
+    // ISSUE 26-11-10-12 this comment and the header's opening one predate the wall pipeline
     // Second pipeline, identical but for a rasterizer depth bias (see header
     // comment): layer>0 chunks draw through this one instead of moving any
     // geometry. Built from the same shader handles as m_pipeline -- every
@@ -360,6 +361,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
+    // ISSUE 26-11-10-13 a slab of no thickness shows this pass's underside from below
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_biased_layer;

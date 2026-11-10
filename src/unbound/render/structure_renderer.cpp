@@ -214,6 +214,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.num_vertex_attributes = 4;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    // ISSUE 26-11-10-12 "this phase" below reads as history
     // Cull NONE: structures are inert scenery this phase (you pass through
     // them), so both sides of a face should draw -- an arc's concave ride and
     // its back are equally visible while there is no solidity to imply.
