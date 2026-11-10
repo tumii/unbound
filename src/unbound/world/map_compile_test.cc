@@ -5013,6 +5013,86 @@ TEST(MapCompileOrientation, EveryFlipAndQuarterTurnKeepsEachLayersPairBounded) {
     }
 }
 
+// The documented grid rule applied by hand: a flip (new[iy][ix] = old[iy][w-1-ix], nx -> -nx),
+// then each turn (new[iy'][ix'] = old[h-1-ix'][iy'] on a w x h layer, (nx, ny) -> (-ny, nx)).
+MapLayer orientedByTheIndexRule(MapLayer layer, bool flip, int turns) {
+    auto at = [](MapLayer const& l, std::uint32_t ix, std::uint32_t iy) {
+        return static_cast<std::size_t>(iy) * l.grid_width + ix;
+    };
+    if (flip) {
+        MapLayer out = layer;
+        for (std::uint32_t iy = 0; iy < layer.grid_height; ++iy) {
+            for (std::uint32_t ix = 0; ix < layer.grid_width; ++ix) {
+                std::size_t const to = at(out, ix, iy);
+                std::size_t const from = at(layer, layer.grid_width - 1 - ix, iy);
+                out.heights_m[to] = layer.heights_m[from];
+                out.normals_xyz_m[to * 3 + 0] = -layer.normals_xyz_m[from * 3 + 0];
+                out.normals_xyz_m[to * 3 + 1] = layer.normals_xyz_m[from * 3 + 1];
+                out.normals_xyz_m[to * 3 + 2] = layer.normals_xyz_m[from * 3 + 2];
+            }
+        }
+        layer = out;
+    }
+    for (int t = 0; t < turns; ++t) {
+        MapLayer out = layer;
+        out.grid_width = layer.grid_height;
+        out.grid_height = layer.grid_width;
+        for (std::uint32_t iy = 0; iy < out.grid_height; ++iy) {
+            for (std::uint32_t ix = 0; ix < out.grid_width; ++ix) {
+                std::size_t const to = at(out, ix, iy);
+                std::size_t const from = at(layer, iy, layer.grid_height - 1 - ix);
+                out.heights_m[to] = layer.heights_m[from];
+                out.normals_xyz_m[to * 3 + 0] = -layer.normals_xyz_m[from * 3 + 1];
+                out.normals_xyz_m[to * 3 + 1] = layer.normals_xyz_m[from * 3 + 0];
+                out.normals_xyz_m[to * 3 + 2] = layer.normals_xyz_m[from * 3 + 2];
+            }
+        }
+        layer = out;
+    }
+    return layer;
+}
+
+// A three-layer map whose layers 1 and 2 are a bounded pair: under the flip and each quarter turn
+// every layer's grid, heights and normals follow the index rule and pair_bounded stays put.
+TEST(MapCompileOrientation, ThreeLayersWithABoundedPairFollowTheIndexRuleUnderEveryOrientation) {
+    GameMap map = threeByTwoMap();
+    MapLayer const base = map.layers[0];
+    map.layers.clear();
+    for (std::size_t l = 0; l < 3; ++l) {
+        MapLayer layer = base;
+        for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
+            layer.heights_m[i] += 100.0f * static_cast<float>(l);
+            layer.normals_xyz_m[i * 3 + 1] = 0.1f * static_cast<float>(l + i);  // off both axes
+        }
+        layer.pair_bounded = (l == 1);
+        map.layers.push_back(layer);
+    }
+    buildRegionIndex(&map);
+    for (bool const flip : {false, true}) {
+        for (int turns = 0; turns < 4; ++turns) {
+            SCOPED_TRACE(::testing::Message() << "flip " << flip << " turns " << turns);
+            GameMap const result = transformMapOrientation(map, flip, turns);
+            ASSERT_EQ(result.layers.size(), 3u);
+            for (std::size_t l = 0; l < 3; ++l) {
+                MapLayer const want = orientedByTheIndexRule(map.layers[l], flip, turns);
+                MapLayer const& got = result.layers[l];
+                EXPECT_EQ(got.grid_width, want.grid_width) << "layer " << l;
+                EXPECT_EQ(got.grid_height, want.grid_height) << "layer " << l;
+                ASSERT_EQ(got.heights_m.size(), want.heights_m.size());
+                for (std::size_t i = 0; i < want.heights_m.size(); ++i) {
+                    EXPECT_FLOAT_EQ(got.heights_m[i], want.heights_m[i]) << l << "/" << i;
+                }
+                ASSERT_EQ(got.normals_xyz_m.size(), want.normals_xyz_m.size());
+                for (std::size_t i = 0; i < want.normals_xyz_m.size(); ++i) {
+                    EXPECT_NEAR(got.normals_xyz_m[i], want.normals_xyz_m[i], 1e-6f)
+                        << l << "/" << i;
+                }
+                EXPECT_EQ(got.pair_bounded, l == 1) << "layer " << l;
+            }
+        }
+    }
+}
+
 // --- no kind mask in authoring -----------------------------------------------
 
 // A manifest with `kind_mask: <value>` on layer `layer_with_mask` of two layers (-1: neither).
