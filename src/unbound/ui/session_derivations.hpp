@@ -110,6 +110,8 @@ struct ChatOverlayLine {
 ///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
 ///   `paletteTeam(palette, tint_value).effect` for every value (team 0, the spectator sentinel and
 ///   out-of-range ids read MERC's effect); for `k_none`, `nullopt`, the line's own tone colour. A
+///   glyph segment keeps its glyph (`HudTextSegment::glyph`) and resolves its colour by its tint
+///   like a text segment. A
 ///   `k_team_joined` line names its team with `k_team_names` (team 0: "MERC").
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
