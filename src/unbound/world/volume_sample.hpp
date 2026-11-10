@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound {
@@ -333,32 +334,6 @@ struct BearingFace {
 BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMeterF64 z_mm,
                         std::optional<FaceId> prev_face = std::nullopt,
                         MilliMeterF64 rest_tolerance_mm = 2.0 * mm);
-
-/// \brief True iff (x_mm, y_mm) lies inside `region`'s plan-view footprint.
-/// \detail The same analytic point-in-shape test solidIntervals/
-/// nearestBoundaries use internally, exposed so a renderer's surface clip
-/// tests exactly the geometry the sim carved rather than a second
-/// implementation of the same curve.
-[[nodiscard]] bool pointInRegionFootprint(GameMap const& map, Region const& region, double x_mm,
-                                          double y_mm);
-
-/// \brief The same analytic test over a bare footprint -- what a spawn zone
-/// (or anything else placed on the ground plane) is tested against.
-/// \detail `map` is read only for the shared polygon vertex pool. Boundary behaviour per shape:
-///   k_circle is closed (distance <= radius is inside); k_wall is closed (distance to the segment
-///   <= half_width is inside); k_polygon is HALF-OPEN (even-odd crossing test): points on a
-///   left/bottom edge usually count as inside, points on a right/top edge as outside, and a vertex
-///   may go either way -- callers that need edges included use pointInOrOnPlanShape.
-/// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
-[[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
-                                    double y_mm);
-
-/// \brief pointInPlanShape with the boundary included for every shape: additionally true when
-///   (x_mm, y_mm) lies on a polygon edge (distance to the edge segment <= 1e-6 mm), vertices
-///   included. Circles and walls are unchanged (already closed). Pure.
-/// \pre A polygon footprint is a baked one (point_count >= 3, indexing `map.region_points`).
-[[nodiscard]] bool pointInOrOnPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
-                                        double y_mm);
 
 /// \brief One vertex of a region's plan-view boundary loop: the point, the shape's own outward
 ///   unit normal there (interior -> exterior, before any void/solid sign flip; see
