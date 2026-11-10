@@ -98,6 +98,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_voice_rate.clear();
     m_stats.clear();
     m_match_stats = MatchStatsTracker{};
+    m_event_origins = EventOrigins{};
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
     }
@@ -868,6 +869,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
     WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
+    StepDistances const distances = foldEventOrigins(m_event_origins, m_world, next, events);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
         foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match});
@@ -938,7 +940,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         m_pouches[agent.spawn.agent_id] = PouchRecord{pouch, m_world.tick};
     }
     MatchPhase const phase_before = m_match.phase;
-    MatchStep match_step = stepMatch(m_match, events, matchContext());
+    MatchContext context = matchContext();
+    context.distances = &distances;
+    MatchStep match_step = stepMatch(m_match, events, context);
     m_match = std::move(match_step.next);
     m_match_events = std::move(match_step.events);
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
@@ -1053,6 +1057,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
 void GameServer::setModeRules(ModeRules const& rules) {
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
+    m_event_origins = EventOrigins{};
     std::ignore = actOnMatch(SetModeRules{rules});
 }
 

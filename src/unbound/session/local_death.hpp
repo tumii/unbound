@@ -42,7 +42,7 @@ struct LocalDeathTracker {
 /// \brief A kill of the local player that should start a kill-cam on the next publish: whose
 ///   first person replays, the recording time the kill event entered the buffer, how much before
 ///   it replays (> 0), the death's cause and the kill's `MatchEventData::detail` (the raw
-///   `WeaponType` byte, or k_kill_detail_melee / _environment / _collision).
+///   `WeaponType` byte, or k_kill_detail_melee / _environment / _collision / _crater).
 struct PendingKillCam {
     std::uint64_t viewer_id = 0;
     NanosecondI64 death_time{};
