@@ -76,6 +76,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":ended_round",
+        ":feed_glyph",
         ":hud_layout",
         ":self_view",
         ":spectator_row",
@@ -153,6 +154,14 @@ cc_test(
 
 # The display unit a speed reading is drawn in: SpeedUnit plus its config-token and km/h
 # conversions. A dependency-free leaf so :api (HudState) can depend on it directly.
+# The drawn symbols of a feed line and their widths. A dependency-free leaf shared by :api,
+# :hud and ui:event_log.
+cc_library(
+    name = "feed_glyph",
+    hdrs = ["feed_glyph.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "speed_unit",
     hdrs = ["speed_unit.hpp"],
