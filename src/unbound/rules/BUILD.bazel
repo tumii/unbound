@@ -146,6 +146,7 @@ cc_library(
     srcs = ["match.cpp"],
     hdrs = ["match.hpp"],
     deps = [
+        ":event_distances",
         ":overtime",
         ":shootout",
         ":slice_wars",
