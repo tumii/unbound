@@ -97,7 +97,7 @@
 //src/unbound/server:game_server_test -> //unbound/game:match_event  # used without include: MatchEventData at src/unbound/server/game_server_test.cc:335
 //src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/ui/join_flow_test.cc:278
-//src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
+//src/unbound/ui:join_prompt_test -> //src/unbound/world:map_data  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
 //src/unbound/world:drop_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/drop_map_test.cc
 //src/unbound/world:skatepark_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/skatepark_map_test.cc
 //tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # used without include: TrajectoryTube at tools/scene_viewer/preview_smoke_test.cc:84
