@@ -812,12 +812,12 @@ ShapeBoundary shapeBoundary(GameMap const& map, Region const& r, double x, doubl
     return {};
 }
 
-/// Height (mm) by which rock outside an open void must overlap both the void's span and a
-/// cylinder before the void's boundary acts as a wall on it. Authoritative z is a whole
-/// millimetre while a surface height is continuous, so a body standing on the ground beside the
-/// boundary overlaps the rock under it by a rounded fraction of a millimetre; 2 mm is the same
-/// margin bearingFace defaults to.
-constexpr double k_wall_rock_overlap_mm = 2.0;
+/// Height (mm) of a rim of rock a body steps over at an open void's boundary: rock outside the
+/// void whose top is at most this far above a cylinder's bottom does not hold it. Authoritative z
+/// is a whole millimetre while a surface height is continuous, so a body standing on the ground
+/// beside the boundary sits a rounded fraction of a millimetre below or above the rock's top;
+/// 2 mm is the same margin bearingFace defaults to.
+constexpr double k_wall_step_tolerance_mm = 2.0;
 
 /// \brief Whether `r` is an open void: a k_void region whose extent is k_z_span or
 /// k_layer_offset (a k_layer_gap void, a shaft, is not).
@@ -827,22 +827,25 @@ bool isOpenVoid(Region const& r) {
 
 /// \brief Whether the boundary of open void `region_id`, at boundary point (bx, by) where its
 /// span is `span`, acts as a wall on a cylinder covering [z_bottom, z_top].
-/// \detail True when a solid interval of the column at (bx, by), composed without this region
-/// (layer parity, then every other region in stored order), overlaps both the span and
-/// [z_bottom, z_top] over more than k_wall_rock_overlap_mm of height; false when the span and
-/// the cylinder do not overlap at all. Pure: the scratch vectors are cleared on every call.
+/// \detail A face is a solid interval of the column at (bx, by), composed without this region
+/// (layer parity, then every other region in stored order), intersected with the span (closed;
+/// a single height counts). True when some face [fa, fb] has fa <= z_top and
+/// fb > z_bottom + min(k_wall_step_tolerance_mm, z_top - z_bottom): it reaches the cylinder's
+/// height range and its top lies above the step tolerance over the feet, which shrinks to the
+/// cylinder's own height for one shorter than the tolerance. So a zero-height cylinder meets
+/// the wall at every height in [fa, fb). Pure: the scratch vectors are cleared on every call.
 bool voidWallActsOn(GameMap const& map, std::uint32_t region_id, double bx, double by,
                     ResolvedSpan const& span, double z_bottom, double z_top) {
-    double const lo = std::max(z_bottom, span.z0_mm);
-    double const hi = std::min(z_top, span.z1_mm);
-    if (hi < lo) return false;
+    if (span.z1_mm < z_bottom || span.z0_mm > z_top) return false;
+    double const step = std::min(k_wall_step_tolerance_mm, z_top - z_bottom);
     thread_local std::vector<LayerSample> samples;
     thread_local std::vector<WorkInterval> intervals;
     solidWorkIntervals(map, bx, by, samples, intervals, region_id);
     for (WorkInterval const& iv : intervals) {
-        double const a = std::max(lo, iv.lo_mm);
-        double const b = std::min(hi, iv.hi_mm);
-        if (b - a > k_wall_rock_overlap_mm) return true;
+        double const face_lo = std::max(span.z0_mm, iv.lo_mm);
+        double const face_hi = std::min(span.z1_mm, iv.hi_mm);
+        if (face_hi < face_lo) continue;
+        if (face_lo <= z_top && face_hi > z_bottom + step) return true;
     }
     return false;
 }
