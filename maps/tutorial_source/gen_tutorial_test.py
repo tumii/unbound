@@ -1225,5 +1225,97 @@ class GenTutorialLayoutFaultTest(unittest.TestCase):
         self.expect_exit_one_naming_the_fault_without_writing("--check")
 
 
+def clear_caches(g):
+    for v in vars(g).values():
+        if hasattr(v, "cache_clear"):
+            v.cache_clear()
+
+
+class GenTutorialSwSiteTest(unittest.TestCase):
+    """pre_river_m's SW site clause and sw_building's carving roof against their docstrings."""
+
+    @classmethod
+    def setUpClass(cls):
+        g = gen_tutorial
+        cls.xs = [g.sample_x(i) for i in range(g.NX)]
+        cls.ys = [g.sample_y(i) for i in range(g.NY)]
+        samples = cls.line_and_beyond(g)
+        saved = g.SW_SITE_X_MAX
+        g.SW_SITE_X_MAX = -1e9
+        clear_caches(g)
+        try:
+            cls.without = {(x, y): g.pre_river_m(x, y) for x, y in samples}
+        finally:
+            g.SW_SITE_X_MAX = saved
+            clear_caches(g)
+
+    @classmethod
+    def line_and_beyond(cls, g):
+        north = [(x, y) for x in cls.xs if x <= g.SW_SITE_X_MAX
+                 for y in (g.SW_SITE_Y_MAX, g.SW_SITE_Y_MAX + g.CELL_M)]
+        east = [(x, y) for y in cls.ys if y <= g.SW_SITE_Y_MAX
+                for x in (g.SW_SITE_X_MAX, g.SW_SITE_X_MAX + g.CELL_M)]
+        return north + east
+
+    def test_interior_is_lowland_up_to_one_cell_inside_each_line_and_at_the_corner(self):
+        g = gen_tutorial
+        for x in self.xs:
+            for y in self.ys:
+                if x < g.SW_SITE_X_MAX and y < g.SW_SITE_Y_MAX:
+                    self.assertEqual(g.pre_river_m(x, y), g.LOWLAND_Z, (x, y))
+        inner_x = g.SW_SITE_X_MAX - g.CELL_M
+        inner_y = g.SW_SITE_Y_MAX - g.CELL_M
+        self.assertIn(inner_x, self.xs)
+        self.assertIn(inner_y, self.ys)
+        self.assertEqual(g.pre_river_m(self.xs[0], self.ys[0]), g.LOWLAND_Z)
+        self.assertEqual(g.pre_river_m(inner_x, inner_y), g.LOWLAND_Z)
+
+    def check_line(self, samples):
+        g = gen_tutorial
+        kept = raised = 0
+        for x, y in samples:
+            z = g.pre_river_m(x, y)
+            self.assertGreaterEqual(z, g.LOWLAND_Z, (x, y))
+            before = self.without[(x, y)]
+            if before >= g.LOWLAND_Z:
+                self.assertEqual(z, before, (x, y))
+                kept += before > g.LOWLAND_Z
+            else:
+                self.assertEqual(z, g.LOWLAND_Z, (x, y))
+                raised += 1
+        self.assertGreater(kept, 0)
+        self.assertGreater(raised, 0)
+
+    def test_north_line_keeps_the_surface_so_far_raised_to_lowland(self):
+        g = gen_tutorial
+        self.assertIn(g.SW_SITE_Y_MAX, self.ys)
+        self.check_line([(x, g.SW_SITE_Y_MAX) for x in self.xs if x <= g.SW_SITE_X_MAX])
+
+    def test_east_line_keeps_the_surface_so_far_raised_to_lowland(self):
+        g = gen_tutorial
+        self.assertIn(g.SW_SITE_X_MAX, self.xs)
+        self.check_line([(g.SW_SITE_X_MAX, y) for y in self.ys if y <= g.SW_SITE_Y_MAX])
+
+    def test_one_cell_beyond_each_line_is_unchanged_by_the_site(self):
+        g = gen_tutorial
+        for x, y in self.without:
+            if x > g.SW_SITE_X_MAX or y > g.SW_SITE_Y_MAX:
+                self.assertEqual(g.pre_river_m(x, y), self.without[(x, y)], (x, y))
+
+    def test_only_the_roof_carves_from_lowland_over_the_site(self):
+        g = gen_tutorial
+        carving = [p for p in g.sw_building() if p.get("carve_terrain")]
+        self.assertEqual(len(carving), 1)
+        roof = carving[0]
+        self.assertEqual(roof["kind"], "box")
+        c, h = roof["center_mm"], roof["half_mm"]
+        self.assertEqual(c[0] - h[0], g.mm(self.xs[0]))
+        self.assertEqual(c[0] + h[0], g.mm(g.SW_SITE_X_MAX))
+        self.assertEqual(c[1] - h[1], g.mm(self.ys[0]))
+        self.assertEqual(c[1] + h[1], g.mm(g.SW_SITE_Y_MAX))
+        self.assertEqual(c[2] + h[2], g.mm(g.SW_ROOF_Z))
+        self.assertEqual(c[2] - h[2] + roof["carve_bottom_mm"], g.mm(g.LOWLAND_Z))
+
+
 if __name__ == "__main__":
     unittest.main()
