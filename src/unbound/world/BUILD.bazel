@@ -169,7 +169,6 @@ cc_library(
     deps = [
         ":world",
         "//unbound/common:units",
-        "//unbound/structure:structure_primitive",
     ],
 )
 
