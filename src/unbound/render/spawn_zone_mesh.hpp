@@ -15,7 +15,8 @@
 // world's own sampling seam, no I/O): every authored SpawnZone's plan-view
 // footprint goes through THE one tessellator (world/volume_sample.hpp's
 // regionBoundaryLoop -- literally the curve pointInPlanShape tests a spawn
-// against), then is draped over layer 0 as a filled disc of triangles.
+// against), then is draped over the surface a spawn stands on as a filled disc of
+// triangles.
 //
 // BOTH render paths consume this one build: the 3D map-select camera uploads
 // the draped vertices to the GPU, and the 2D bird's-eye view projects the same
@@ -38,9 +39,9 @@ struct SpawnZoneFill {
     std::uint8_t team_id = 0;
     std::size_t zone_index = 0;
 
-    // Ground-draped fill, TerrainVertex layout (world mm + the ground's own
-    // normal there, so the 3D pass's lambert still shows the relief the fill
-    // covers). Triangle list, wound CCW seen from +z.
+    // Surface-draped fill, TerrainVertex layout (world mm + the surface's normal
+    // there, so the 3D pass's lambert still shows the relief the fill covers).
+    // Triangle list, wound CCW seen from +z.
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;
 
@@ -57,14 +58,21 @@ struct SpawnZoneFill {
 ///   a `GameMap::zone` (world/spawn_zone.hpp) colours by that zone's authored owner, not its own
 ///   `team_id`, when the latter is 0. `arc_length_mm` is the boundary tessellation spacing (see
 ///   regionBoundaryLoop);
-///   `radial_rings` subdivides centroid -> boundary so the fill follows undulating ground instead
-///   of cutting one flat chord across the whole footprint; `lift_mm` floats it above the surface,
-///   the same ~1 m clearance the map screen's own markers take. Clearance only: the 3D pass draws
-///   the fill as an always-on-top overlay (spawn_zone_renderer.hpp), so no height here could make
-///   it visible or hide it. A zone whose footprint is degenerate (a boundary loop that will not
-///   resolve) contributes nothing. Star-shaped-from-the-centroid footprints only -- circles and
-///   walls always are; a concave polygon's fan can wind wrong on a reflex corner, the same known
-///   gap as region_wall_mesh's caps.
+///   Every fill vertex (the centroid and each ring vertex) lies at its plan point with height
+///   `spawnSurfaceHeight(map, x, y) + lift_mm`: the surface a spawn at that point stands on,
+///   structure tops and the covering zone's `z_span` included. Its normal is `sampleGround`'s
+///   there when that spawn surface is within 1 mm of `sampleGround`'s height, and (0, 0, 1)
+///   otherwise. Height and normal are taken at the exact double plan point; the stored
+///   `TerrainVertex` position is that point rounded to float, so re-querying at the stored float
+///   point can give a different height near a zone rim or a structure edge. `radial_rings`
+///   subdivides centroid -> boundary so the fill follows the surface instead of cutting one flat
+///   chord across the whole footprint; `lift_mm` floats it above the surface, the same ~1 m
+///   clearance the map screen's own markers take. Clearance only: the 3D pass draws the fill as an
+///   always-on-top overlay (spawn_zone_renderer.hpp), so no height here could make it visible or
+///   hide it. A zone whose footprint is degenerate (a boundary loop that will not resolve)
+///   contributes nothing. Star-shaped-from-the-centroid footprints only -- circles and walls always
+///   are; a concave polygon's fan can wind wrong on a reflex corner, the same known gap as
+///   region_wall_mesh's caps.
 /// \todo ISSUE 26-08-03-00 Fix region clipping and polygon fan edge cases
 [[nodiscard]] std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map,
                                                              double arc_length_mm = 400.0,

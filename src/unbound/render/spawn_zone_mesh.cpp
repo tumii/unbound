@@ -1,6 +1,7 @@
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 #include "src/unbound/world/region.hpp"
@@ -15,8 +16,8 @@ namespace {
 // Region. The carrier is a k_z_span region that names no layer, so its loop
 // is the footprint's own curve and vertices, never resampled onto a terrain;
 // the nominal millimetre span only lets every vertex resolve. Only x/y are
-// read back out -- the draped height comes from sampleGround below, the same
-// surface the spawn markers sit on.
+// read back out -- the draped height comes from spawnSurfaceHeight below, the
+// surface a spawn stands on and the spawn markers sit on.
 [[nodiscard]] Region footprintCarrier(PlanShape const& shape) {
     Region r;
     setPlanShape(&r, shape);
@@ -27,15 +28,24 @@ namespace {
     return r;
 }
 
-// ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on
-[[nodiscard]] TerrainVertex groundVertex(GameMap const& map, double x_mm, double y_mm,
-                                         double lift_mm) {
+constexpr double k_layer0_normal_tol_mm = 1.0;
+
+// A fill vertex at the surface a spawn at (x, y) stands on, lifted by lift_mm;
+// layer 0's normal where that surface is layer 0, straight up elsewhere.
+[[nodiscard]] TerrainVertex surfaceVertex(GameMap const& map, double x_mm, double y_mm,
+                                          double lift_mm) {
     GroundSample const g = sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm));
+    double const surface_mm =
+        toMillimetersF64(spawnSurfaceHeight(map, milliMetersF64(x_mm), milliMetersF64(y_mm)));
     TerrainVertex v;
     v.position = {static_cast<float>(x_mm), static_cast<float>(y_mm),
-                  static_cast<float>(toMillimetersF64(g.height_mm) + lift_mm)};
-    v.normal = {static_cast<float>(g.normal_x), static_cast<float>(g.normal_y),
-                static_cast<float>(g.normal_z)};
+                  static_cast<float>(surface_mm + lift_mm)};
+    if (std::abs(surface_mm - toMillimetersF64(g.height_mm)) <= k_layer0_normal_tol_mm) {
+        v.normal = {static_cast<float>(g.normal_x), static_cast<float>(g.normal_y),
+                    static_cast<float>(g.normal_z)};
+    } else {
+        v.normal = {0.0F, 0.0F, 1.0F};
+    }
     return v;
 }
 
@@ -71,14 +81,14 @@ std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map, double arc_le
         cy /= static_cast<double>(n);
 
         // Vertex 0 is the centroid; then `rings` rings of n vertices each,
-        // walking centroid -> boundary, every one sampled on the real ground.
+        // walking centroid -> boundary, every one placed on the spawn surface.
         fill.vertices.reserve(1 + static_cast<std::size_t>(rings) * n);
-        fill.vertices.push_back(groundVertex(map, cx, cy, lift_mm));
+        fill.vertices.push_back(surfaceVertex(map, cx, cy, lift_mm));
         for (int r = 1; r <= rings; ++r) {
             double const t = static_cast<double>(r) / rings;
             for (std::size_t i = 0; i < n; ++i) {
                 fill.vertices.push_back(
-                    groundVertex(map, cx + (px(i) - cx) * t, cy + (py(i) - cy) * t, lift_mm));
+                    surfaceVertex(map, cx + (px(i) - cx) * t, cy + (py(i) - cy) * t, lift_mm));
             }
         }
 

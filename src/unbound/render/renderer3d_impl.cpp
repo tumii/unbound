@@ -1120,10 +1120,12 @@ class Renderer3d final : public Renderer {
         trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.spawn.weapon});
     }
 
+    // `p`'s plan point on the surface a spawn there stands on (spawnSurfaceHeight), lifted by
+    // the map preview's marker offset.
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
-        double const ground_mm = toMillimetersF64(
-            sampleGround(*m_map, milliMetersF64(p.x), milliMetersF64(p.y)).height_mm);
-        return Vec3{p.x, p.y, ground_mm + render::k_map_preview_z_offset_mm};
+        double const surface_mm =
+            toMillimetersF64(spawnSurfaceHeight(*m_map, milliMetersF64(p.x), milliMetersF64(p.y)));
+        return Vec3{p.x, p.y, surface_mm + render::k_map_preview_z_offset_mm};
     }
 
     void drawSpawnMarkerRings(FrameScene const& s, Camera3D const& cam) {
