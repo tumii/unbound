@@ -354,7 +354,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 [[nodiscard]] RegionPoint rotatePointQuarterTurns(RegionPoint p, int quarter_turns);
 
 /// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
-///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals, kinds and
+///   times as rotatePointQuarterTurns turns a point: every layer's grid, heights, normals and
 ///   pair_bounded,
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
 ///   std::remainder(yaw, 2*pi) into [-pi, pi]; a flip goes through reflectStructureX, so a box
@@ -389,7 +389,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
-/// \detail `images[i]` pairs with `spec.layers[i]`. Every baked layer's `kinds` is empty; every
+/// \detail `images[i]` pairs with `spec.layers[i]`. Every
 /// vertical face is a region's boundary (world/region.hpp). A box whose placement has `cuts` is
 /// first replaced by expandBoxCuts(host, cuts, authored index) -- after its style and
 /// ground_relative z (sampled at the host's centre) are resolved -- and each piece is then emitted

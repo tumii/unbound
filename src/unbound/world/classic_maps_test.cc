@@ -34,26 +34,6 @@ namespace {
 
 std::string mapPath(std::string const& name) { return "maps/" + name + ".fpsmap"; }
 
-// True when (x_mm, y_mm) is not a k_hole cell of the map's first layer (a
-// map with no kind mask, like every converted classic map, has an empty
-// `kinds` -- "empty == all k_surface" per MapLayer's own doc -- so this is
-// unconditionally true there).
-bool overTerrain(GameMap const& map, double x_mm, double y_mm) {
-    if (map.layers.empty()) return false;
-    MapLayer const& layer = map.layers[0];
-    if (layer.kinds.empty()) return true;
-    double const half_w_mm = map.width_m * 500.0;
-    double const half_h_mm = map.depth_m * 500.0;
-    double const cell_mm = map.cell_size_m * 1000.0;
-    long col = std::lround((x_mm + half_w_mm) / cell_mm);
-    long row = std::lround((y_mm + half_h_mm) / cell_mm);
-    col = std::clamp<long>(col, 0, static_cast<long>(layer.grid_width) - 1);
-    row = std::clamp<long>(row, 0, static_cast<long>(layer.grid_height) - 1);
-    std::size_t const idx =
-        static_cast<std::size_t>(row) * layer.grid_width + static_cast<std::size_t>(col);
-    return layer.kinds[idx] != CellKind::k_hole;
-}
-
 struct LocalXY {
     double x_mm = 0.0;
     double y_mm = 0.0;
@@ -116,7 +96,6 @@ TEST_P(ClassicMapsTest, HasTwoSpawnZonesInsideTheMapAndOverTerrain) {
             EXPECT_LE(p.x_mm, half_w_mm);
             EXPECT_GE(p.y_mm, -half_h_mm);
             EXPECT_LE(p.y_mm, half_h_mm);
-            EXPECT_TRUE(overTerrain(map, p.x_mm, p.y_mm)) << "vertex " << i;
         }
     }
     EXPECT_EQ(teams_seen, 0b0110);
