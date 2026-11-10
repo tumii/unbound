@@ -1,6 +1,7 @@
 # PLAN-tutorial-bounded-tunnel: the tutorial tunnel as a bounded layer pair
 
-Status: ready
+Status: in-progress
+Parked: branch `worktree-agent-a3335f633588f534a` is implemented, tested, green and reviewed mergeable; the art critic's one blocker is dark pixels along the roof's long borders (x -246 and -262) seen from outside the footprint, a layer 1/2 depth tie the engine fixes in a separate plan (ceiling layers lose depth ties). After that plan lands: merge `main` into the branch, run the suite, reshoot `generated/sv/tutorial-bounded-tunnel/shots.sh` plus the e_eye camera (`--camera-at -240000,60000,24000 --look-at -246000,62000,19000`), critic, merge. Reviewer nits for the merge summary: `tunnel_walls` docstring claims the walls' last 3 m stand under the hill; render test copies generator constants.
 Pair: normal
 Backlog source: docs/backlog/MAJOR1-layer-extents.md ("Port the tutorial tunnel and rabbit_hole to extents and delete their workarounds (`LAYER_BURY`, `near_hole`, hole mask, end boxes ...)"); first of three closing plans (tutorial, rabbit_hole, kind masks out of the format)
 Concept sources: none (no guidance CSV row covers the tutorial map's layer structure; no deviation or under-playtest file touches it)

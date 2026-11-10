@@ -12,7 +12,7 @@ cc_library(
     deps = [
         "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_server",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -37,7 +37,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":maneuvers",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -54,7 +54,7 @@ cc_test(
     deps = [
         ":landings",
         ":maneuvers",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -89,7 +89,8 @@ cc_test(
     srcs = ["maneuvers_test.cc"],
     deps = [
         ":maneuvers",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

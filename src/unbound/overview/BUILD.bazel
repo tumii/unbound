@@ -13,7 +13,7 @@ cc_library(
     hdrs = ["overview.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -62,7 +62,7 @@ cc_library(
     hdrs = ["overview_structures.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:structure_footprint",
         "//unbound/common:units",
         "//unbound/structure:structure_style",
@@ -75,7 +75,7 @@ cc_test(
     deps = [
         ":overview_structures",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

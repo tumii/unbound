@@ -1059,6 +1059,23 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "region_wall_winding_test",
+    srcs = ["region_wall_winding_test.cc"],
+    deps = [
+        ":region_wall_mesh",
+        ":structure_mesh",
+        ":styled_region_wall_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Region walls and terrain carving on the real compiled rabbit_hole map, whose trenches have
 # zero-span boundary vertices at their mouths.
 cc_test(
@@ -1152,6 +1169,7 @@ cc_library(
     deps = [
         ":terrain_mesh",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
     ],
 )
 
@@ -1165,6 +1183,8 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
@@ -1194,6 +1214,7 @@ cc_test(
         ":slice_ground",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:types",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -1411,7 +1432,23 @@ cc_test(
     name = "tube_path_test",
     srcs = ["tube_path_test.cc"],
     deps = [
+        ":camera3d",
+        ":detail_level",
         ":tube_path",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "tube_skin_test",
+    srcs = ["tube_skin_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":tube_path",
+        ":tube_skin",
         "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1527,6 +1564,7 @@ cc_library(
         ":ski_dish_tuning",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/world",
+        "//src/unbound/world:floor_under",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -1545,7 +1583,9 @@ cc_test(
         ":ski_dish_tuning",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
+        "//src/unbound/world:floor_under",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -2154,6 +2194,7 @@ cc_library(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:structure_footprint",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
@@ -2286,6 +2327,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_cull",
         ":anatomy_mesh",
         ":api",
         ":arm_mesh",
@@ -2331,6 +2373,7 @@ cc_library(
         ":terrain_renderer",
         ":ui_scale",
         ":view_cameras",
+        ":view_cull",
         ":view_tuning",
         ":visuals",
         "//src/unbound/animation:body_motion",
@@ -2343,6 +2386,7 @@ cc_library(
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//third_party/sdl3",
         "//unbound/common:angle",
         "//unbound/common:suit",
@@ -2832,6 +2876,26 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
+# A tube as one skin: the grid mesh, shaders/tube.vert's uniform block and the CPU statement of
+# its placement. Pure.
+cc_library(
+    name = "tube_skin",
+    srcs = ["tube_skin.cpp"],
+    hdrs = ["tube_skin.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+    ],
+)
+
+# The tube skin vertex shader: places the tube_skin grid on per-draw rings; feeds entity_frag.
+glsl_shader(
+    name = "tube_vert",
+    spv = "shaders/tube.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
 # Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
 # the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
@@ -2841,6 +2905,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
+        ":detail_level",
         ":entity_frag",
         ":entity_shader_uniforms",
         ":entity_vert",
@@ -2850,6 +2915,8 @@ cc_library(
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
+        ":tube_skin",
+        ":tube_vert",
         ":view_cull",
         "//third_party/sdl3",
     ],
@@ -2940,6 +3007,25 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The frame's pixel scale, a world size in pixels and the detail levels: pure, render -> camera3d.
+cc_library(
+    name = "detail_level",
+    hdrs = ["detail_level.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":camera3d"],
+)
+
+cc_test(
+    name = "detail_level_test",
+    srcs = ["detail_level_test.cc"],
+    deps = [
+        ":camera3d",
+        ":detail_level",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure view-volume culling math: mesh bounding sphere, the six planes of a view-projection matrix
 # and the sphere-outside test. Standard library only.
 cc_library(
@@ -2950,6 +3036,17 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_vertex",
+    ],
+)
+
+# Whole-agent view cull: the reach bound around an agent's capsule centre and the outside test.
+cc_library(
+    name = "agent_cull",
+    hdrs = ["agent_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":view_cull",
     ],
 )
 
@@ -3054,6 +3151,7 @@ cc_library(
         ":buckler_flash",
         ":camera3d",
         ":debris",
+        ":detail_level",
         ":entity_renderer",
         ":entity_visual_tuning",
         ":faction_style",
@@ -3070,6 +3168,7 @@ cc_library(
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
+        ":tube_skin",
         ":visuals",
         "//src/unbound/animation:baton_parts",
         "//src/unbound/animation:body",
@@ -3485,6 +3584,22 @@ cc_test(
         ":camera3d",
         ":entity_vertex",
         ":view_cull",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# agentOutsideView against sphereOutside and the camera's own planes.
+cc_test(
+    name = "agent_cull_test",
+    srcs = ["agent_cull_test.cc"],
+    deps = [
+        ":agent_cull",
+        ":camera3d",
+        ":view_cull",
+        "//unbound/common:units",
+        "//unbound/modelling:speed_lance",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

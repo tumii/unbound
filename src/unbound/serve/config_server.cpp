@@ -42,6 +42,7 @@
 #include "src/unbound/serve/logo_svg.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"

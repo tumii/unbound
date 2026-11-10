@@ -28,6 +28,7 @@
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
 

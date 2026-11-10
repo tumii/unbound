@@ -148,7 +148,7 @@ cc_library(
         ":join_prompt",
         ":scoreboard_layout",
         "//src/unbound/render:api",
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/game:game_mode",
         "//unbound/game:suit_cap",

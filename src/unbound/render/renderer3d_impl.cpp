@@ -22,6 +22,7 @@
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/render/agent_cull.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
@@ -68,10 +69,12 @@
 #include "src/unbound/render/terrain_renderer.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "src/unbound/render/view_cull.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1377,6 +1380,7 @@ class Renderer3d final : public Renderer {
         render3d::Mat4 const view = render3d::viewMatrix(cam);
         render3d::Mat4 const proj = render3d::projectionMatrix(cam, aspect);
         render3d::Mat4 const mvp = proj * view;
+        render3d::ViewFrustum const view_frustum = render3d::viewFrustum(mvp);
         // The skybox's own view matrix: same camera orientation, translation
         // stripped (position at the world origin), so the cube around the
         // camera never appears to move except by rotating with it.
@@ -1402,6 +1406,12 @@ class Renderer3d final : public Renderer {
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
+        m_entity->setDetailScale(render3d::DetailScale{
+            .px_per_radian =
+                cam.orthographic ? 0.0 : static_cast<double>(m_height) / cam.vertical_fov,
+            .ortho_px_per_mm =
+                cam.orthographic ? static_cast<double>(m_height) / (2.0 * cam.ortho_half_height_mm)
+                                 : 0.0});
         std::optional<profile::Scope> phase;
         if (playing) {
             phase.emplace("render.deployables_flags");
@@ -1572,6 +1582,20 @@ class Renderer3d final : public Renderer {
                 if (insideFollowCamera(s, agent.state)) {
                     render::addBucklerViewDome(*m_entity, agent.state, agent.presentation,
                                                frame_tick, cam, toFColor(agent.colors.effect));
+                    continue;
+                }
+                Vec3 agent_center = toRenderVec3(agent.state.live.body.position);
+                agent_center.z += render::capsuleCenterUpMm(agent.state.spawn.suit_type);
+                if (render3d::agentOutsideView(view_frustum, agent_center)) {
+                    addContactShadow(agent.state, s.suit_model);
+                    if (grappleCordVisible(agent.state)) {
+                        render::addGrappleLine(
+                            *m_entity, agent.state, *m_map, agent.presentation,
+                            withBallisticTilt(s, agent.state,
+                                              weaponAimOf(agent.state, s.aim_clamp)),
+                            frame_tick, motionOf(agent.state.spawn.agent_id), cam.position,
+                            grapple_line_viewport_px_per_radian);
+                    }
                     continue;
                 }
                 SDL_FColor const color = toFColor(agent.colors.player);

@@ -9,6 +9,7 @@
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/overview_terrain_build.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
