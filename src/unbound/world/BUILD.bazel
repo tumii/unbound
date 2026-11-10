@@ -1,7 +1,9 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
+# The map as data: GameMap and its parts, .fpsmap I/O, the region index, layer-0 sampling and the
+# plan-shape tests. Nothing here needs a column query.
 cc_library(
-    name = "world",
+    name = "map_data",
     srcs = [
         "box_section.cpp",
         "map_data.cpp",
@@ -9,7 +11,6 @@ cc_library(
         "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
-        "volume_sample.cpp",
     ],
     hdrs = [
         "box_section.hpp",
@@ -21,7 +22,6 @@ cc_library(
         "region.hpp",
         "spawn_zone.hpp",
         "terrain_square.hpp",
-        "volume_sample.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -32,6 +32,28 @@ cc_library(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+    ],
+)
+
+# The solid-volume queries over a GameMap: column intervals, boundaries, sweeps, boundary loops.
+cc_library(
+    name = "volume_sample",
+    srcs = ["volume_sample.cpp"],
+    hdrs = ["volume_sample.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        "//unbound/common:units",
+    ],
+)
+
+# Forwards to the map data and the volume queries, for dependents that name neither yet.
+cc_library(
+    name = "world",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_data",
+        ":volume_sample",
     ],
 )
 
@@ -168,7 +190,8 @@ cc_library(
     hdrs = ["spawn_surface.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":world",
+        ":map_data",
+        ":volume_sample",
         "//unbound/common:units",
     ],
 )
