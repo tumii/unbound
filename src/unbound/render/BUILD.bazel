@@ -2834,6 +2834,13 @@ cc_library(
     ],
 )
 
+# The tube skin vertex shader: places the tube_skin grid on per-draw rings; feeds entity_frag.
+glsl_shader(
+    name = "tube_vert",
+    spv = "shaders/tube.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
 # Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
 # the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
