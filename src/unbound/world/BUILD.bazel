@@ -616,6 +616,7 @@ cc_test(
     srcs = ["rabbit_hole_map_test.cc"],
     data = ["//maps:rabbit_hole_fpsmap"],
     deps = [
+        ":layer_pair",
         ":map_data",
         ":volume_sample",
         "//unbound/structure:structure_primitive",
