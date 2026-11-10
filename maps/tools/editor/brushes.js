@@ -73,11 +73,10 @@
     return out;
   }
 
-  /** \brief Bilinear-resamples `layer.samples` to `newW`x`newH` (nearest on the kind mask). Pure;
-   *   returns {samples, kindMask} rather than mutating `layer`. */
+  /** \brief Bilinear-resamples `layer.samples` to `newW`x`newH`. Pure; returns {samples} rather
+   *   than mutating `layer`. */
   function resample(layer, newW, newH) {
     var samples = new Uint16Array(newW * newH);
-    var kindMask = layer.kindMask ? new Uint8Array(newW * newH) : null;
     for (var row = 0; row < newH; row += 1) {
       var fr = newH > 1 ? (row * (layer.height - 1)) / (newH - 1) : 0;
       var r0 = Math.min(layer.height - 1, Math.floor(fr));
@@ -95,19 +94,14 @@
         var top = s00 + (s10 - s00) * tx;
         var bottom = s01 + (s11 - s01) * tx;
         samples[row * newW + col] = Math.round(top + (bottom - top) * ty);
-        if (kindMask) {
-          var nc = Math.round(fc);
-          var nr = Math.round(fr);
-          kindMask[row * newW + col] = layer.kindMask[nr * layer.width + nc];
-        }
       }
     }
-    return { samples: samples, kindMask: kindMask };
+    return { samples: samples };
   }
 
   /** \brief Crops or pads `layer.samples` to `newW`x`newH`, keeping the centre
    *   (`offset = floor((new - old) / 2)`), padding with `fillPx` (the layer's own minimum sample
-   *   when the caller omits it). Pure; returns {samples, kindMask}. */
+   *   when the caller omits it). Pure; returns {samples}. */
   function cropPad(layer, newW, newH, fillPx) {
     var fill = fillPx;
     if (fill === undefined || fill === null) {
@@ -117,7 +111,6 @@
     var offsetCol = Math.floor((newW - layer.width) / 2);
     var offsetRow = Math.floor((newH - layer.height) / 2);
     var samples = new Uint16Array(newW * newH).fill(fill);
-    var kindMask = layer.kindMask ? new Uint8Array(newW * newH) : null;
     for (var row = 0; row < layer.height; row += 1) {
       var destRow = row + offsetRow;
       if (destRow < 0 || destRow >= newH) continue;
@@ -125,10 +118,9 @@
         var destCol = col + offsetCol;
         if (destCol < 0 || destCol >= newW) continue;
         samples[destRow * newW + destCol] = layer.samples[row * layer.width + col];
-        if (kindMask) kindMask[destRow * newW + destCol] = layer.kindMask[row * layer.width + col];
       }
     }
-    return { samples: samples, kindMask: kindMask };
+    return { samples: samples };
   }
 
   window.Editor = window.Editor || {};

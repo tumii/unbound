@@ -1320,8 +1320,6 @@
         bounded: false,
         zZeroMm: top.zZeroMm + 5000,
         heightmapName: "layer" + model.layers.length + ".png",
-        kindMaskName: null,
-        kindMask: null,
         fillColor: null,
         gridColor: null,
         heightLineColor: null,
@@ -1346,7 +1344,7 @@
     commitChange(function (model) {
       var layers = model.layers.map(function (layer) {
         var result = mode === "resample" ? Editor.brushes.resample(layer, newW, newH) : Editor.brushes.cropPad(layer, newW, newH);
-        return Object.assign({}, layer, { samples: result.samples, kindMask: result.kindMask, width: newW, height: newH });
+        return Object.assign({}, layer, { samples: result.samples, width: newW, height: newH });
       });
       return Object.assign({}, model, { layers: layers });
     });
@@ -1658,8 +1656,8 @@
     state.model = {
       name: "", manifestFileName: "map.json", cellSizeMm: cellSizeMm, mirror: "none", flipX: false, rotateQuarterTurns: 0,
       layers: [{
-        heightmapName: "layer0.png", kindMaskName: null, width: width, height: height, samples: samples,
-        kindMask: null, zZeroMm: 0, zStepMm: 1, bounded: false, fillColor: null, gridColor: null, heightLineColor: null,
+        heightmapName: "layer0.png", width: width, height: height, samples: samples,
+        zZeroMm: 0, zStepMm: 1, bounded: false, fillColor: null, gridColor: null, heightLineColor: null,
       }],
       structures: [], regions: [], zones: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,
