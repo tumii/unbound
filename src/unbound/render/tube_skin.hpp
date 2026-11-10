@@ -15,8 +15,10 @@ namespace unbound::render3d {
 inline constexpr std::size_t k_tube_skin_sides = 24;
 /// \brief Rings one tube skin draw can place (engineering).
 inline constexpr std::size_t k_tube_skin_max_rings = 24;
-/// \brief Stripe sides of the skin, evenly spaced: sides `0, 8, 16`.
+/// \brief Stripes of the skin, evenly spaced around it: they start on sides `0, 8, 16`.
 inline constexpr std::size_t k_tube_skin_stripe_count = 3;
+/// \brief Adjacent sides one stripe covers (engineering): 30 degrees of arc.
+inline constexpr std::size_t k_tube_skin_stripe_sides = 2;
 
 /// \brief One cross-section of a tube: its centre (world mm) and its two half axes, each a
 ///   direction scaled by the section's half extent along it. A round section of radius `r` on a
@@ -31,10 +33,11 @@ struct TubeRing {
 ///   `k_tube_skin_sides` sides.
 /// \detail Per ring `j` and side `k`, two vertices: `position = (cos θ, sin θ, j)` with `θ = 2π k
 ///   / k_tube_skin_sides` and with `θ = 2π (k + 1) / k_tube_skin_sides`; `tone` is
-///   `MeshTone::k_emissive` when `k` is a multiple of `k_tube_skin_sides /
-///   k_tube_skin_stripe_count`, else `MeshTone::k_primary`; every other field zero. So all three
-///   corners of a triangle carry one tone. Indices: for segment `j` (rings `j` and `j + 1`) in
-///   increasing order, then side `k`: the triangles `(j, first) (j + 1, first) (j, second)` and
+///   `MeshTone::k_emissive` when `k % (k_tube_skin_sides / k_tube_skin_stripe_count) <
+///   k_tube_skin_stripe_sides` (sides `0, 1, 8, 9, 16, 17`), else `MeshTone::k_primary`; every
+///   other field zero. So all three corners of a triangle carry one tone. Indices: for segment `j`
+///   (rings `j` and `j + 1`) in increasing order, then side `k`: the triangles `(j, first) (j + 1,
+///   first) (j, second)` and
 ///   `(j, second) (j + 1, first) (j + 1, second)` of that side's vertices. Segment `j` owns the
 ///   indices `[tubeSkinIndexCount(j + 1), tubeSkinIndexCount(j + 2))`. Placed by `tubeSkinPoint`
 ///   on rings whose `across_mm x normal_mm` points against the direction to the next ring (the

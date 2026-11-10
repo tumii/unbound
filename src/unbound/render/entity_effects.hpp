@@ -295,7 +295,9 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   one `EntityRenderer::addSkinnedTube` through the rings `{Q[j].center_mm,
 ///   Q[j].across * r_j, Q[j].normal * r_j}` with body `body_color` and, at `k_near` and `k_mid`,
 ///   stripes `stripe_color` glowing `stripe_glow`; at `k_far` the stripe sides take `body_color`
-///   and no glow. A sphere of its radius at the first and at the last sample of `Q` in
+///   and no glow, so a stripe is switched off once it is narrower than about half a pixel (its
+///   width `2π r k_tube_skin_stripe_sides / k_tube_skin_sides = π r / 6` at a radius below
+///   `k_tube_mid_radius_px`). A sphere of its radius at the first and at the last sample of `Q` in
 ///   `body_color` closes the ends. Lighting unchanged.
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,

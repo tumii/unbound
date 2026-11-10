@@ -371,11 +371,13 @@ class EntityRenderer {
 
     /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
     ///   closes. Same placement, radii and ignore rules.
+    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
     void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                 double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
     /// glowing line along a surface.
+    /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
     void addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                            double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
@@ -440,21 +442,21 @@ class EntityRenderer {
                                  float emissive_glow = 0.0f,
                                  SkinPattern skin = SkinPattern::k_none);
 
-    /// \brief Submits an OPAQUE tube skin through `rings`: one closed-sided, open-ended surface
-    /// whose
-    ///   cross-section at ring `j` is the ellipse `center_mm + across_mm cos θ + normal_mm sin θ`,
-    ///   straight between consecutive rings, with smooth normals.
-    /// \pre Every ring's `across_mm` and `normal_mm` are perpendicular and non-zero, and `across_mm
-    /// x
-    ///   normal_mm` points against the direction to the next ring (a `sampleTube` frame scaled by
-    ///   the radius satisfies this); otherwise the surface is drawn inside out and culled.
+    /// \brief Submits an OPAQUE tube skin through `rings`: one closed-sided, open-ended
+    ///   surface whose cross-section at ring `j` is the ellipse `center_mm + across_mm cos θ +
+    ///   normal_mm sin θ`, straight between consecutive rings, with smooth normals.
+    /// \pre Every ring's `across_mm` and `normal_mm` are perpendicular and non-zero, and
+    ///   `across_mm x normal_mm` points against the direction to the next ring (a `sampleTube`
+    ///   frame scaled by the radius satisfies this); otherwise the surface is drawn inside out and
+    ///   culled.
     /// \detail Each fragment takes `palette[tone]` (alpha ignored): `palette[MeshTone::k_primary]`
     ///   on the body sides, `palette[MeshTone::k_emissive]` on the `k_tube_skin_stripe_count`
-    ///   stripe sides, which also add the emissive term at `emissive_glow`; the other tones are
-    ///   unused. Lit with the lighting current at the call. Fewer than two rings draw nothing. More
-    ///   than `k_tube_skin_max_rings` rings are drawn as consecutive pieces that share their
-    ///   boundary ring. A piece whose bounding sphere is outside the view volume of `begin()` is
-    ///   not recorded. The ends are open: the caller closes them.
+    ///   stripes of `k_tube_skin_stripe_sides` sides each (`buildTubeSkinMesh`), which also add the
+    ///   emissive term at `emissive_glow`; the other tones are unused. Lit with the lighting
+    ///   current at the call. Fewer than two rings draw nothing. More than `k_tube_skin_max_rings`
+    ///   rings are drawn as consecutive pieces that share their boundary ring. A piece whose
+    ///   bounding sphere is outside the view volume of `begin()` is not recorded. The ends are
+    ///   open: the caller closes them.
     void addSkinnedTube(std::span<TubeRing const> rings, std::array<SDL_FColor, 4> const& palette,
                         float emissive_glow = 0.0f);
 
@@ -566,7 +568,9 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
     /// \todo ISSUE 26-09-20-04 Fix overcharge ring, shell and colour role
     SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;  // translucent, cull FRONT
-    SDL_GPUGraphicsPipeline* m_tube_pipeline = nullptr;     // tube.vert, opaque, cull BACK
+    /// \brief The tube skin pipeline: shaders/tube.vert and the entity fragment shader, opaque,
+    ///   cull back.
+    SDL_GPUGraphicsPipeline* m_tube_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 
@@ -584,7 +588,8 @@ class EntityRenderer {
     MeshRange m_stripe_mesh{};         // unit cylinder of k_entity_stripe_sides, side quads only
     MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
     MeshRange m_hemisphere_mesh{};     // banded unit hemisphere, by addTranslucentHemisphere
-    MeshRange m_tube_mesh{};           // the tube skin grid, placed by tube.vert
+    /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.
+    MeshRange m_tube_mesh{};
 
     // One extra mesh: its own index range, and the same triangles with their winding reversed
     // (drawn for a left-handed basis).
