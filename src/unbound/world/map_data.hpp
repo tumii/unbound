@@ -28,28 +28,18 @@ struct GroundSample {
     double normal_z = 1.0;
 };
 
-/// \brief A cell's role within its layer.
-/// \detail The heightfield stores one horizontal surface per cell; the one
-/// thing it cannot express is a NO-SURFACE hole (a gap in a slab). Vertical
-/// faces are never cell kinds -- every vertical face in the game is a
-/// region's boundary (world/region.hpp), extruded by the renderer from the
-/// same analytic curve the sim queries. Layer 0 is always k_surface.
-enum class CellKind : std::uint8_t {
-    k_surface = 0,  ///< Ordinary horizontal surface at height_m (normal points up).
-    k_hole = 1,     ///< NO-SURFACE gap; height_m is NaN.
-};
-
 /// \brief One heightmap layer: a regular grid of baked height + normal
 /// samples covering the map's full horizontal extent, row-major (y outer, x
 /// inner).
 /// \detail A single heightmap can't represent multiple floors/overhangs (only
-/// one height per (x, y)), so a map is a *list* of layers instead.
+/// one height per (x, y)), so a map is a *list* of layers instead. Every sample is a surface; a
+/// baked layer's heights are finite. Where a slab ends is said by `pair_bounded` and by regions,
+/// never per sample; every vertical face is a region's boundary (world/region.hpp).
 struct MapLayer {
     std::uint32_t grid_width = 0;
     std::uint32_t grid_height = 0;
     std::vector<float> heights_m;      // grid_width * grid_height
     std::vector<float> normals_xyz_m;  // 3 floats per cell, same ordering
-    std::vector<CellKind> kinds;       // one per cell; empty == all k_surface
     LayerStyle style;  // per-layer draw style; defaults = the unstyled look (layer_style.hpp)
 
     /// \brief On a ceiling layer (odd index i) that has a layer i + 1 above it: the slab between
@@ -194,6 +184,9 @@ struct RegionAabbMm {
 void buildRegionIndex(GameMap* map);
 
 /// \brief Loads a .fpsmap file written by saveMap().
+/// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
+///   bit for bit (a non-finite height included). A file written by a build with a different
+///   layout fails to load or yields a wrong map.
 /// \throws std::runtime_error on any read/format error.
 /// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
@@ -202,7 +195,9 @@ GameMap loadMap(std::string const& path);
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
-///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present.
+///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present. A layer
+///   round-trips as its grid size, heights, normals, style and `pair_bounded`, each bit for bit
+///   (a non-finite height included).
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

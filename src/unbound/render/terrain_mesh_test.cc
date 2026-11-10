@@ -423,8 +423,8 @@ namespace {
 
 constexpr std::uint32_t k_layered_grid = 5;  // 5x5 samples => 4x4 cells
 constexpr double k_layered_cell_m = 2.0;     // 2000 mm cells
-constexpr std::uint32_t k_hole_ix = 2;       // the shaft column
-constexpr std::uint32_t k_hole_iy = 2;
+constexpr std::uint32_t k_shaft_ix = 2;      // the shaft column
+constexpr std::uint32_t k_shaft_iy = 2;
 constexpr float k_layer_height_m[3] = {0.0f, 10.0f, 20.0f};
 
 std::size_t layeredIndex(std::uint32_t ix, std::uint32_t iy) {
@@ -447,12 +447,10 @@ GameMap makeLayeredMap() {
         std::size_t const cells = static_cast<std::size_t>(k_layered_grid) * k_layered_grid;
         layer.heights_m.assign(cells, k_layer_height_m[li]);
         layer.normals_xyz_m.assign(cells * 3, 0.0f);
-        layer.kinds.assign(cells, CellKind::k_surface);
         for (std::size_t i = 0; i < cells; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
 
         if (li > 0) {
-            std::size_t const hole = layeredIndex(k_hole_ix, k_hole_iy);
-            layer.kinds[hole] = CellKind::k_hole;
+            std::size_t const hole = layeredIndex(k_shaft_ix, k_shaft_iy);
             layer.heights_m[hole] = std::numeric_limits<float>::quiet_NaN();
         }
         map.layers.push_back(std::move(layer));
@@ -476,7 +474,6 @@ GameMap makeTouchingLayersMap(std::uint32_t touching_columns) {
         layer.grid_height = k_layered_grid;
         layer.heights_m.assign(cells, k_layer_height_m[li]);
         layer.normals_xyz_m.assign(cells * 3, 0.0f);
-        layer.kinds.assign(cells, CellKind::k_surface);
         for (std::size_t i = 0; i < cells; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
         if (li == 1) {
             for (std::uint32_t iy = 0; iy < k_layered_grid; ++iy) {
@@ -558,8 +555,8 @@ TEST(TerrainMeshTest, HoleCellEmitsNoVertexAndDropsEveryQuadTouchingIt) {
     EXPECT_EQ(top.indices.size(), (16u - 4u) * 6u);
 
     // Nothing sits over the hole column.
-    double const hole_x_mm = -map.width_m * 1000.0 / 2.0 + k_hole_ix * map.cell_size_m * 1000.0;
-    double const hole_y_mm = -map.depth_m * 1000.0 / 2.0 + k_hole_iy * map.cell_size_m * 1000.0;
+    double const hole_x_mm = -map.width_m * 1000.0 / 2.0 + k_shaft_ix * map.cell_size_m * 1000.0;
+    double const hole_y_mm = -map.depth_m * 1000.0 / 2.0 + k_shaft_iy * map.cell_size_m * 1000.0;
     for (TerrainVertex const& v : top.vertices) {
         EXPECT_FALSE(v.position[0] == hole_x_mm && v.position[1] == hole_y_mm);
     }
@@ -617,7 +614,6 @@ TEST(TerrainMeshTest, HeightRangeOfAMapWithoutFiniteSamplesIsZero) {
     all_holes.grid_height = 2;
     all_holes.heights_m.assign(4, std::numeric_limits<float>::quiet_NaN());
     all_holes.normals_xyz_m.assign(12, 0.0f);
-    all_holes.kinds.assign(4, CellKind::k_hole);
     map.layers.push_back(std::move(all_holes));
 
     HeightRangeMm const holed = heightRangeMm(map);

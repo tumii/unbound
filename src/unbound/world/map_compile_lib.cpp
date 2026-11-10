@@ -2418,7 +2418,6 @@ MapLayer flipLayerX(MapLayer const& layer) {
             out.normals_xyz_m[dst * 3 + 0] = -layer.normals_xyz_m[src * 3 + 0];
             out.normals_xyz_m[dst * 3 + 1] = layer.normals_xyz_m[src * 3 + 1];
             out.normals_xyz_m[dst * 3 + 2] = layer.normals_xyz_m[src * 3 + 2];
-            if (!layer.kinds.empty()) out.kinds[dst] = layer.kinds[src];
         }
     }
     return out;
@@ -2437,7 +2436,6 @@ MapLayer turnLayerOnce(MapLayer const& layer) {
     out.pair_bounded = layer.pair_bounded;
     out.heights_m.resize(layer.heights_m.size());
     out.normals_xyz_m.resize(layer.normals_xyz_m.size());
-    if (!layer.kinds.empty()) out.kinds.resize(layer.kinds.size());
     for (std::uint32_t new_iy = 0; new_iy < out.grid_height; ++new_iy) {
         for (std::uint32_t new_ix = 0; new_ix < out.grid_width; ++new_ix) {
             std::uint32_t const old_iy = h - 1 - new_ix;
@@ -2450,7 +2448,6 @@ MapLayer turnLayerOnce(MapLayer const& layer) {
             out.normals_xyz_m[dst * 3 + 0] = -ny;
             out.normals_xyz_m[dst * 3 + 1] = nx;
             out.normals_xyz_m[dst * 3 + 2] = layer.normals_xyz_m[src * 3 + 2];
-            if (!layer.kinds.empty()) out.kinds[dst] = layer.kinds[src];
         }
     }
     return out;
@@ -2643,8 +2640,6 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
             std::size_t const j = static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
                                   static_cast<std::size_t>(ix);
-            if (j < layer.kinds.size() && layer.kinds[j] != CellKind::k_surface)
-                return std::nullopt;
             if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
                                                     static_cast<std::uint32_t>(iy))) {
                 return std::nullopt;
@@ -2656,7 +2651,6 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
                 std::size_t const idx =
                     static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
                     static_cast<std::size_t>(ix);
-                if (idx < layer.kinds.size() && layer.kinds[idx] != CellKind::k_surface) continue;
                 if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
                                                         static_cast<std::uint32_t>(iy))) {
                     continue;

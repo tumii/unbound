@@ -111,12 +111,6 @@ TEST(TutorialTunnelRoof, LayerOneAloneIsBoundedAndTheRoofIsTheOnlySolidLayerGapR
     EXPECT_EQ(footprints, 1);
 }
 
-TEST(TutorialTunnelRoof, NoLayerHasAKindMask) {
-    for (MapLayer const& layer : tutorialMap().layers) {
-        for (CellKind const k : layer.kinds) EXPECT_EQ(k, CellKind::k_surface);
-    }
-}
-
 TEST(TutorialTunnelRoof, TheTunnelInteriorIsAVoidUnderTheSlab) {
     for (double y : {0.0, 95.0, 150.0}) {
         for (double dx : {-4.0, 0.0, 4.0}) expectTunnelUnderTheSlab(k_tunnel_x + dx, y);

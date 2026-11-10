@@ -5070,11 +5070,10 @@ TEST(MapCompileNoKindMask, SerializeNeverWritesKindMask) {
     }
 }
 
-void expectEveryLayerKindlessAndFinite(GameMap const& map, std::size_t layer_count) {
+void expectEveryLayerFinite(GameMap const& map, std::size_t layer_count) {
     ASSERT_EQ(map.layers.size(), layer_count);
     for (std::size_t l = 0; l < map.layers.size(); ++l) {
         MapLayer const& layer = map.layers[l];
-        EXPECT_TRUE(layer.kinds.empty()) << "layer " << l;
         ASSERT_EQ(layer.heights_m.size(),
                   static_cast<std::size_t>(layer.grid_width) * layer.grid_height);
         for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
@@ -5087,12 +5086,12 @@ TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
     for (MirrorMode mirror : {MirrorMode::k_none, MirrorMode::k_e}) {
         ManifestSpec one = specWithLayers(4000.0, {{0.0, 1.0}});
         one.mirror = mirror;
-        expectEveryLayerKindlessAndFinite(
-            bakeMap(one, {makeImage(3, 3, {0, 10, 20, 30, 40, 50, 60, 70, 80})}), 1);
+        expectEveryLayerFinite(bakeMap(one, {makeImage(3, 3, {0, 10, 20, 30, 40, 50, 60, 70, 80})}),
+                               1);
 
         ManifestSpec three = specWithLayers(4000.0, {{0.0, 1.0}, {0.0, 1.0}, {0.0, 1.0}});
         three.mirror = mirror;
-        expectEveryLayerKindlessAndFinite(
+        expectEveryLayerFinite(
             bakeMap(three, {makeImage(3, 3, std::vector<std::uint16_t>(9, 0)),
                             makeImage(3, 3, std::vector<std::uint16_t>(9, 500)),
                             makeImage(3, 3, std::vector<std::uint16_t>(9, 600))}),
@@ -5130,7 +5129,6 @@ TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOn
     for (std::size_t l = 0; l < 3; ++l) {
         double const step_mm = quantizeLayer(src.layers[l]).z_step_mm;
         ASSERT_EQ(re.layers[l].heights_m.size(), src.layers[l].heights_m.size());
-        EXPECT_TRUE(re.layers[l].kinds.empty());
         for (std::size_t i = 0; i < src.layers[l].heights_m.size(); ++i) {
             double const delta_mm = std::abs(static_cast<double>(re.layers[l].heights_m[i]) -
                                              static_cast<double>(src.layers[l].heights_m[i])) *
@@ -5189,9 +5187,6 @@ TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) 
         ASSERT_FALSE(map.layers.empty());
         for (std::size_t l = 0; l < map.layers.size(); ++l) {
             MapLayer const& layer = map.layers[l];
-            EXPECT_TRUE(std::all_of(layer.kinds.begin(), layer.kinds.end(),
-                                    [](CellKind k) { return k == CellKind::k_surface; }))
-                << "layer " << l;
             EXPECT_TRUE(std::all_of(layer.heights_m.begin(), layer.heights_m.end(),
                                     [](float z) { return std::isfinite(z); }))
                 << "layer " << l;

@@ -167,8 +167,7 @@ TEST(TerrainHiddenFaces, FourCornersWithinATenthOfAMillimetreAreMet) {
 
 TEST(TerrainHiddenFaces, AHoleCornerOnTheUpperLayerIsNotMet) {
     GameMap map = stack({0.0, 3000.0, 4000.0}, {0.0, 0.0, 4000.0});
-    for (MapLayer& layer : map.layers) layer.kinds.assign(k_n * k_n, CellKind::k_surface);
-    map.layers[1].kinds[4 * k_n + 1] = CellKind::k_hole;
+    map.layers[1].heights_m[4 * k_n + 1] = std::numeric_limits<float>::quiet_NaN();
     EXPECT_TRUE(draws(map, 0, k_met_cell));   // layer 1 has no surface at a corner
     EXPECT_FALSE(draws(map, 1, k_met_cell));  // a hole corner draws nothing on that layer
     EXPECT_FALSE(draws(map, 0, {0, 0}));      // control: met elsewhere on the same side

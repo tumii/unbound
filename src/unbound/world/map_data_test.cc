@@ -170,21 +170,6 @@ TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
     }
 }
 
-TEST(MapDataTest, RoundTripPreservesKinds) {
-    GameMap map = makeMap();
-    MapLayer& layer = map.layers[0];
-    layer.kinds.assign(layer.heights_m.size(), CellKind::k_surface);
-    layer.kinds[4] = CellKind::k_hole;
-
-    std::string const path = tempPath("kinds.fpsmap");
-    saveMap(map, path);
-    GameMap const loaded = loadMap(path);
-
-    ASSERT_EQ(loaded.layers.size(), 1u);
-    MapLayer const& back = loaded.layers[0];
-    EXPECT_EQ(back.kinds, layer.kinds);
-}
-
 // LayerStyle's defaults ARE the contract (an unstyled layer renders exactly as the shader's
 // built-in
 // constants do) -- unlike most values, these numbers are the test's business.

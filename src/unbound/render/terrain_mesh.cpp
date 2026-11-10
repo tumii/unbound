@@ -41,12 +41,6 @@ constexpr float k_coincident_height_m = 1e-4F;
 ///   edge and the wall's rim share their loop vertices.
 constexpr double k_region_arc_length_mm = 300.0;
 
-/// \brief The kind of lattice sample `cell` of `layer`; an empty kind vector means the layer is
-///   all surface (see MapLayer).
-CellKind cellKind(MapLayer const& layer, std::size_t cell) {
-    return cell < layer.kinds.size() ? layer.kinds[cell] : CellKind::k_surface;
-}
-
 /// \brief Widens the horizontal bounds `[*min_x, *max_x] x [*min_y, *max_y]` to contain `v`.
 void growBounds(TerrainVertex const& v, float* min_x, float* max_x, float* min_y, float* max_y) {
     *min_x = std::min(*min_x, v.position[0]);
@@ -573,10 +567,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
         for (std::uint32_t dy = 0; dy < 2; ++dy) {
             for (std::uint32_t dx = 0; dx < 2; ++dx) {
                 std::size_t const idx = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
-                if (cellKind(a, idx) != CellKind::k_surface ||
-                    cellKind(b, idx) != CellKind::k_surface) {
-                    return false;
-                }
                 float const ha = a.heights_m[idx];
                 float const hb = b.heights_m[idx];
                 if (!std::isfinite(ha) || !std::isfinite(hb) ||
@@ -660,7 +650,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             if (li == 0) return false;
             MapLayer const& below = map.layers[li - 1];
             if (below.grid_width != gw || below.grid_height != gh) return false;
-            if (cellKind(below, cell) != CellKind::k_surface) return false;
             float const mine = layer.heights_m[cell];
             float const theirs = below.heights_m[cell];
             return std::isfinite(mine) && std::isfinite(theirs) &&
@@ -710,9 +699,8 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         std::uint32_t const ix = ix_start + lx;
                         std::size_t const idx = sample_index(ix, iy);
 
-                        CellKind const kind = cellKind(layer, idx);
                         float const height_m = layer.heights_m[idx];
-                        if (kind == CellKind::k_hole || !std::isfinite(height_m)) continue;
+                        if (!std::isfinite(height_m)) continue;
                         if (bounded && !pairSampleInUse(map, *pair_ceiling, ix, iy)) continue;
 
                         TerrainVertex v;
