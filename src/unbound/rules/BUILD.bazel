@@ -122,6 +122,23 @@ cc_test(
     ],
 )
 
+# The server's per-step memory of round muzzles and flag throws, and the distances it gives the
+# step's deaths and flag events -- server-side, never in the sim.
+cc_library(
+    name = "event_distances",
+    srcs = ["event_distances.cpp"],
+    hdrs = ["event_distances.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:projectile",
+        "//unbound/state:world",
+    ],
+)
+
 # The match rules over the MatchState datum: stepMatch after every world step, applyMatchAction
 # for every between-tick change, both returning the world edits the server applies.
 cc_library(
