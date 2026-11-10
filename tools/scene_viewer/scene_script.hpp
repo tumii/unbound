@@ -456,12 +456,13 @@ struct SceneScript {
     /// lines at alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy"
     /// its own team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was
     /// returned" (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player
-    /// capturing team 2's flag. And `HudStateInput::event_log` with four scripted lines at alphas
-    /// 1.0/0.75/0.5/0.25, one per ui/event_log.hpp text shape: "guy killed bot_medium with disc"
-    /// (k_neutral, "guy" team 1 / "bot_medium" team 2, each its own coloured segment), "bot_medium
-    /// k-ed out" (k_bad), "guy grabbed the flag with 143 km/h" ("flag" tinted) (k_good), "bot_light
-    /// joined <k_team_names[2]>" (k_neutral, "bot_light" team 2) -- so `--hud default --match`
-    /// shows player-coloured names in both feeds at once.
+    /// capturing team 2's flag. And `HudStateInput::event_log` with the lines `ui::eventLogFrom`
+    /// derives, seen by the ego, from scripted events among the ego (agent 0) and the first two
+    /// `--agent`s under their scene names and spawn teams; newest first: a midair Disc Launcher S
+    /// kill of agent 1 by the ego over 84 m, a Sword kill of the ego by agent 2, a ram of agent 2
+    /// by agent 1, agent 1 cratered, the ego k'ed out, the ego grabbing the enemy flag at
+    /// 143 km/h, the ego catching it after 41 m, the ego returning its own flag from 37 m. A line
+    /// naming an agent the scene lacks is left out (ego only: the last four lines).
     bool match = false;
     /// `--match-mode <mode>`: the staged match's mode, a `modeName` (`modeKindFromName`); any
     ///   other value is `"unknown --match-mode '<v>'"`. Needs `--match`, else

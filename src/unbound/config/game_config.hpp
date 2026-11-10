@@ -621,7 +621,7 @@ struct GameConfig {
         "team_border=1 team_bg=1";
     std::string hud_element_18 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_19 =
-        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208";
+        "type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208 font=13";
     std::string hud_element_20 =
         "type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120";
     std::string hud_element_21;

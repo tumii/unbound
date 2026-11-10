@@ -1,6 +1,6 @@
 # HUD series run log
 
-Next: D6, O1
+Next: D8, O1
 
 Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll-wire, eventlog-lines, poll-session, vote-hud.
 
@@ -11,6 +11,8 @@ Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll
 - D3 hud-seed-sync ran without an art critic: its only visible change is the no-file fallback (judged equal to the shipped file from one `--hud default` shot by the orchestrator) and the F3 widget position (unphotographable, P-HUD-39).
 - D4 hud-seed-sync's round 1 changed one Doxygen sentence (`drawDebugVectors3d` fallback); diff read by the orchestrator, no tester rerun: the claim has no public seam, confirmed untestable by tester and reviewer.
 - D5 event-distances' round 1 was one deleted line (the uncallable `EventOrigins::operator==`) plus a doc sentence, as the reviewer prescribed; diff read by the orchestrator, no reviewer rerun; the tester added the two missing acceptance tests in the same round.
+- D6 eventlog-lines: the flag symbol did not fade with its line (the plan asked for both `drawOverviewFlagSymbol` and the line's alpha); decided as must-fix: `drawOverviewFlagSymbol` got an alpha parameter defaulting to opaque.
+- D7 eventlog-lines' round 1 (flag alpha plus three nits) was judged by the orchestrator from the diff, without reviewer, critic or tester reruns: the fix matches the finding exactly, drawing has no testable seam, and the viewer cannot age the staged log (the faded flag is a P-HUD-40 check).
 
 ## Open points for the developer
 
@@ -29,3 +31,8 @@ Checklist: STATUS touched (HUD bullet, scene-viewer pitfall removed); issues unc
 Match events carry `distance_mm` (midair kill, air-catch pass, return to stand) and a crater detail for environment self-kills; replay format 7; nothing visible until eventlog-lines. One fix round. Queued after it: configure-page (ready, added during the run).
 MERGED 53837f5, 684 unit + 2 smoke.
 Checklist: STATUS touched (versions: replay 7; flag/kill events bullet; snapshot bullet trimmed for the cap); issues touched (26-09-23-03 wording, stays open); PLAYTEST unchanged (no step; P-HUD-40 comes with eventlog-lines); KEYS unchanged; MAP touched (rules: event_distances.hpp); plan deleted; worktree and branch removed; journals none.
+
+### eventlog-lines
+Event-log lines are short: bracketed bonus first, names with an arrow through the weapon tag, and a right-aligned skull/flag/blank column; font 13. Critic: mergeable; long 32-byte names lose the killer (issue 26-11-11-00), a teammate killing the viewer reads green (Decide issue 26-11-11-01); faded flag unphotographed. One fix round.
+MERGED 27930d7, 685 unit + 2 smoke.
+Checklist: STATUS touched (flag/kill events bullet; match bullet trimmed for the cap); issues touched (26-11-11-00, 26-11-11-01 filed with links); PLAYTEST touched (P-HUD-40 added, P-HUD-36 folded in and deleted, P-WPN-26/27 and P-HUD-05 wording); KEYS unchanged; MAP touched (render: feed_glyph); plan deleted; worktree and branch removed; journals none.

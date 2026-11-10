@@ -91,6 +91,8 @@ render:api -> state
 render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
+# HudTextSegment carries a feed glyph (render:feed_glyph, a dependency-free leaf).
+render:api -> render:feed_glyph
 render:api -> render:suit_model
 render:api -> render:self_view
 render:api -> kinematics
@@ -270,6 +272,8 @@ render:heightfield_pick -> world
 render:hud -> overview
 render:hud -> kinematics
 render:hud -> state
+# drawEventLogElement measures and draws feed glyphs (render:feed_glyph).
+render:hud -> render:feed_glyph
 render:hud -> render:api
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
@@ -605,6 +609,8 @@ ui -> render:api
 # ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/
 # speedUnitCaption -- a dependency-free leaf, not a deviation.
 ui -> render:speed_unit
+# ui:event_log builds glyph segments from render:feed_glyph, a dependency-free leaf.
+ui -> render:feed_glyph
 ui -> world
 
 # Arm items, arm rules, shock and shield constants live in //unbound/game; these modules read them
