@@ -806,9 +806,20 @@ void MatchCall::goLive() {
 
 void MatchCall::announceStep(WorldStepEvents const& events) {
     MatchState const& m = m_out.next;
-    for (DeathEvent const& e : events.deaths) {
+    StepDistances const* const distances = m_ctx.distances;
+    for (std::size_t i = 0; i < events.deaths.size(); ++i) {
+        DeathEvent const& e = events.deaths[i];
         std::uint8_t detail = k_kill_detail_environment;
-        if (e.killer != e.victim) {
+        if (e.killer == e.victim) {
+            auto const attributed = std::ranges::find_if(
+                events.damage.rbegin(), events.damage.rend(), [&](DamageEvent const& damage) {
+                    return damage.target_agent == e.victim && damage.amount > 0;
+                });
+            if (attributed != events.damage.rend() &&
+                attributed->source == DamageSource::k_environment) {
+                detail = k_kill_detail_crater;
+            }
+        } else {
             switch (e.cause) {
                 case DamageSource::k_melee:
                     detail = weapon::isMeleeWeapon(e.weapon) ? static_cast<std::uint8_t>(e.weapon)
@@ -830,9 +841,13 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
                             teamOf(m, e.killer)};
         kill.detail = detail;
         kill.value = e.midair ? k_kill_value_midair : 0;
+        if (distances != nullptr && i < distances->death_mm.size()) {
+            kill.distance_mm = distances->death_mm[i];
+        }
         m_out.events.push_back(kill);
     }
-    for (FlagEvent const& e : events.flags) {
+    for (std::size_t i = 0; i < events.flags.size(); ++i) {
+        FlagEvent const& e = events.flags[i];
         MatchEventKind kind;
         std::uint8_t detail = 0;
         switch (e.kind) {
@@ -864,6 +879,9 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
                 m_ctx.world.agents,
                 [&](PlayerState const& a) { return a.spawn.agent_id == e.agent; });
             if (grabber != m_ctx.world.agents.end()) event.value = speedMmS(*grabber);
+        }
+        if (distances != nullptr && i < distances->flag_mm.size()) {
+            event.distance_mm = distances->flag_mm[i];
         }
         m_out.events.push_back(event);
     }

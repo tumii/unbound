@@ -507,6 +507,17 @@ cc_library(
     hdrs = ["match_event.hpp"],
 )
 
+cc_test(
+    name = "match_event_test",
+    srcs = ["match_event_test.cc"],
+    deps = [
+        ":match_event",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "voice_line",
     hdrs = ["voice_line.hpp"],

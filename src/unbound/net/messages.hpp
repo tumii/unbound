@@ -494,7 +494,9 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 /// \detail One-shot by nature -- nothing later restates it, so it must not be
 ///   dropped. Decode rejects an unknown kind byte or a truncated payload
 ///   outright. Decode also rejects a k_kill whose value is neither 0 nor
-///   k_kill_value_midair.
+///   k_kill_value_midair. The payload ends with `distance_mm` as u64 LE; decode throws
+///   std::runtime_error("net message: bad event distance") for a value above INT32_MAX and
+///   "net message: truncated match event" for a datagram shorter than the full layout.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.

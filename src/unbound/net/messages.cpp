@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -1102,12 +1103,13 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event) {
     payload.push_back(static_cast<std::byte>(event.winner_team));
     payload.push_back(static_cast<std::byte>(event.detail));
     putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(event.value)));
+    putU64le(payload, static_cast<std::uint64_t>(event.distance_mm));
     return withType(MessageType::k_match_event, std::move(payload));
 }
 
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_match_event);
-    if (datagram.size() < 1 + 1 + 8 * 3 + 1 + 1 + 8)
+    if (datagram.size() < 1 + 1 + 8 * 3 + 1 + 1 + 8 + 8)
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
@@ -1132,6 +1134,11 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         event.value != k_kill_value_midair) {
         throw std::runtime_error("net message: bad kill value");
     }
+    std::uint64_t const distance = getU64le(datagram, &pos);
+    if (distance > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+        throw std::runtime_error("net message: bad event distance");
+    }
+    event.distance_mm = static_cast<std::int32_t>(distance);
     return event;
 }
 
