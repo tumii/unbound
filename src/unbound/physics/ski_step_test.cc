@@ -2379,5 +2379,203 @@ TEST(SkiTickEndTest, TheLockEndsOnAJumpOnAReleasedAttachOrOffALockFace) {
     }
 }
 
+// --- the lock's minimum height on stacked maps (rules 4 and 11b against the floor) ---
+
+// An 80 m square floor at 0 under a slab [3000, 4000] mm with open sky above, and a solid
+// wall-shape region standing on the slab along y, its -x face at x = k_slab_wall_face_x_mm.
+constexpr double k_stack_slab_top_mm = 4000.0;
+constexpr double k_slab_wall_face_x_mm = 6000.0;
+GameMap slabWithRegionWall() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    for (double const h : {0.0, 3000.0, k_stack_slab_top_mm}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [h](double, double) { return h; }));
+    }
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_layer_offset;
+    wall.base_layer = 2;
+    wall.z_min_mm = 0.0;
+    wall.z_max_mm = 8000.0;
+    wall.half_width_mm = 200.0;
+    wall.ax_mm = k_slab_wall_face_x_mm + wall.half_width_mm;
+    wall.ay_mm = -38'000.0;
+    wall.bx_mm = wall.ax_mm;
+    wall.by_mm = 38'000.0;
+    map.regions.push_back(wall);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// An 80 m square ground at 4000 mm with a round pit of radius k_pit_radius_mm carved down to a
+// floor at k_pit_floor_mm round the origin: the pit's wall is a region face below the rim.
+constexpr double k_pit_floor_mm = 1000.0;
+constexpr double k_pit_radius_mm = 8000.0;
+GameMap groundWithPit() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 4000.0; }));
+    Region pit;
+    pit.shape = RegionShape::k_circle;
+    pit.sign = RegionSign::k_void;
+    pit.extent = RegionExtent::k_layer_offset;
+    pit.base_layer = 0;
+    pit.z_min_mm = k_pit_floor_mm - 4000.0;
+    pit.z_max_mm = 0.0;
+    pit.radius_mm = k_pit_radius_mm;
+    map.regions.push_back(pit);
+    buildRegionIndex(&map);
+    return map;
+}
+
+struct StackedWall {
+    char const* name;
+    GameMap map;
+    double face_x_mm;  // the face's x on the y = 0 line; its normal is -x there
+    double floor_mm;   // the floor under the board's edge
+};
+std::vector<StackedWall> stackedWalls() {
+    return {
+        {"region wall on a slab", slabWithRegionWall(), k_slab_wall_face_x_mm, k_stack_slab_top_mm},
+        {"pit wall below the rim", groundWithPit(), k_pit_radius_mm, k_pit_floor_mm}};
+}
+
+// On the face's ski layer, `z_mm` high.
+PlayerState besideFaceAt(StackedWall const& w, suit::SuitType suit, double z_mm) {
+    return bodyAt(suit, w.face_x_mm - radiusMm(suit) - layerMm(), 0.0, z_mm);
+}
+
+TEST(SkiLockFloorTest, ANewLockOnAStackedRegionFaceNeedsTheMinimumHeightOverItsFloor) {
+    for (StackedWall const& w : stackedWalls()) {
+        for (suit::SuitType suit : k_suits) {
+            double const line = w.floor_mm + minHeightMm(suit);
+            PlayerState const low = besideFaceAt(w, suit, std::floor(line) - 1.0);
+            PlayerState const high = besideFaceAt(w, suit, std::ceil(line));
+            for (PlayerState const* body : {&low, &high}) {
+                SkiSurface const s = surfaceOf(*body, w.map);
+                ASSERT_TRUE(s.found) << w.name << " " << suit::name(suit);
+                ASSERT_EQ(s.kind, SkiSurfaceKind::k_region) << w.name << " " << suit::name(suit);
+                ASSERT_TRUE(isSkiLockFace(s.normal, skiUp(*body)))
+                    << w.name << " " << suit::name(suit);
+            }
+            EXPECT_LT(clearanceOnMm(low, w.map, k_wall_normal), 0.0)
+                << w.name << " " << suit::name(suit);
+            EXPECT_GE(clearanceOnMm(high, w.map, k_wall_normal), 0.0)
+                << w.name << " " << suit::name(suit);
+            SkiDirections directions;
+            directions.view_forward = viewForwardOf(k_yaw_py);
+            EXPECT_FALSE(skiTickStart(low, skiAttach(k_yaw_py), directions, freeHeading(), w.map,
+                                      w.map.structures)
+                             .lock)
+                << w.name << " " << suit::name(suit);
+            EXPECT_TRUE(skiTickStart(high, skiAttach(k_yaw_py), directions, freeHeading(), w.map,
+                                     w.map.structures)
+                            .lock)
+                << w.name << " " << suit::name(suit);
+            Stepper a{w.map};
+            EXPECT_FALSE(a.once(low, skiAttach(k_yaw_py)).state.live.body.ski_locked)
+                << w.name << " " << suit::name(suit);
+            Stepper b{w.map};
+            EXPECT_TRUE(b.once(high, skiAttach(k_yaw_py)).state.live.body.ski_locked)
+                << w.name << " " << suit::name(suit);
+        }
+    }
+}
+
+// A lock on a region face with the face's normal, as rule 4 leaves it.
+SkiStart lockedOnRegionFace() {
+    SkiStart s = lockedOnWall();
+    s.surface.kind = SkiSurfaceKind::k_region;
+    return s;
+}
+
+TEST(SkiLockFloorTest, LiftToLockLineRaisesAStackedLockOntoItsFloorsLineAndLeavesAHighOne) {
+    for (StackedWall const& w : stackedWalls()) {
+        for (suit::SuitType suit : k_suits) {
+            double const line = w.floor_mm + minHeightMm(suit);
+            SkiMotion const low{feetOf(besideFaceAt(w, suit, w.floor_mm + 0.8 * minHeightMm(suit))),
+                                speedMmsVec(0.0, 1000.0, -800.0)};
+            SkiMotion const out =
+                skiLiftToLockLine(lockedOnRegionFace(), w.map, radiusOf(suit), low);
+            EXPECT_GE(out.feet.z, (line - k_line_tol_mm) * mm) << w.name << " " << suit::name(suit);
+            EXPECT_GE(skiLockBoardClearance(w.map, out.feet, k_wall_normal, radiusOf(suit)),
+                      -k_line_tol_mm * mm)
+                << w.name << " " << suit::name(suit);
+            EXPECT_QUANTITY_EQ(out.velocity.z, Speed{}) << w.name << " " << suit::name(suit);
+
+            SkiMotion const high{feetOf(besideFaceAt(w, suit, line + 300.0)),
+                                 speedMmsVec(0.0, 1000.0, -800.0)};
+            SkiMotion const kept =
+                skiLiftToLockLine(lockedOnRegionFace(), w.map, radiusOf(suit), high);
+            EXPECT_QUANTITY_EQ(kept.feet.z, high.feet.z) << w.name << " " << suit::name(suit);
+            EXPECT_QUANTITY_EQ(kept.velocity.z, high.velocity.z)
+                << w.name << " " << suit::name(suit);
+
+            SkiStart terrain = lockedOnRegionFace();
+            terrain.surface.kind = SkiSurfaceKind::k_terrain;
+            SkiMotion const exempt = skiLiftToLockLine(terrain, w.map, radiusOf(suit), low);
+            EXPECT_QUANTITY_EQ(exempt.feet.z, low.feet.z) << w.name << " " << suit::name(suit);
+            EXPECT_QUANTITY_EQ(exempt.velocity.z, low.velocity.z)
+                << w.name << " " << suit::name(suit);
+        }
+    }
+}
+
+TEST(SkiLockFloorTest, AHeldStackedLockPushedBelowItsFloorsLineIsKeptAndRaisedOntoIt) {
+    for (StackedWall const& w : stackedWalls()) {
+        for (suit::SuitType suit : k_suits) {
+            double const line = w.floor_mm + minHeightMm(suit);
+            Stepper stepper{w.map};
+            PlayerState locked =
+                stepper.run(besideFaceAt(w, suit, line + 300.0), 5, skiAttach(k_yaw_py));
+            ASSERT_TRUE(locked.live.body.ski_locked) << w.name << " " << suit::name(suit);
+            locked.live.body.position.z =
+                exactLengthFromMm(std::llround(w.floor_mm + 0.8 * minHeightMm(suit)));
+            locked.live.body.prev_position = locked.live.body.position;
+            locked.live.body.velocity.z = -800 * mm / s;
+            PlayerState const next = stepper.once(locked, skiAttach(k_yaw_py)).state;
+            EXPECT_TRUE(next.live.body.ski_locked) << w.name << " " << suit::name(suit);
+            EXPECT_GE(zMm(next), line - k_line_tol_mm) << w.name << " " << suit::name(suit);
+            EXPECT_GE(velocityMms(next).z, 0.0) << w.name << " " << suit::name(suit);
+        }
+    }
+}
+
+// Smoke: the app's entry point, stepWorld, riding a region wall on a slab from just above the
+// line with attach held and an empty pool, so the lock sinks onto the line and must stay on it.
+TEST(SkiLockFloorSmokeTest, AStepWorldLockAlongARegionWallOnASlabNeverSinksBelowTheSlabsLine) {
+    GameMap const map = slabWithRegionWall();
+    for (suit::SuitType suit : k_suits) {
+        double const line = k_stack_slab_top_mm + minHeightMm(suit);
+        PlayerState start = bodyAt(suit, k_slab_wall_face_x_mm - radiusMm(suit) - layerMm(),
+                                   -12'000.0, line + 50.0, 0.0, 8.0, 0.0);
+        start.live.vitals.energy = 0;
+        WorldStepper stepper{map, start};
+        int locked = 0;
+        int on_line = 0;
+        for (int t = 0; t < 2 * k_one_second; ++t) {
+            PlayerState const& s = stepper.once(skiAttach(k_yaw_py));
+            if (t == 0) {
+                ASSERT_TRUE(s.live.body.ski_locked) << suit::name(suit);
+            }
+            if (!s.live.body.ski_locked) continue;
+            ++locked;
+            double const c = clearanceOnMm(s, map, k_wall_normal);
+            EXPECT_GE(zMm(s), line - k_line_tol_mm) << suit::name(suit) << " tick " << t;
+            EXPECT_GE(c, -k_line_tol_mm) << suit::name(suit) << " tick " << t;
+            if (c < k_line_tol_mm) ++on_line;
+        }
+        EXPECT_EQ(locked, 2 * k_one_second) << suit::name(suit) << ": the lock did not hold";
+        EXPECT_GT(on_line, 0) << suit::name(suit) << ": the run never reached the lock line";
+    }
+}
+
 }  // namespace
 }  // namespace unbound
