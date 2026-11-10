@@ -496,6 +496,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// from inside the footprint, every other layer takes them from outside, and a map without a
 /// bounded pair bakes exactly the first paragraph.
 /// \throws std::runtime_error on any validation failure.
+/// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
                 std::optional<SkyboxImage> const& skybox_image = std::nullopt,
