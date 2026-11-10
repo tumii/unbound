@@ -18,8 +18,7 @@ Python tests: `bazel test //maps/tools:ter_to_source_test //maps/tools:map_pack_
 ## Map source format
 
 A map is `maps/<name>_source/`: one root-level manifest `<name>.json`, one
-16-bit grayscale PNG per heightmap layer (`<name>_layerN.png`), optional kind
-masks, a `skybox/` directory, an optional `editor.json` (editor session state,
+16-bit grayscale PNG per heightmap layer (`<name>_layerN.png`), a `skybox/` directory, an optional `editor.json` (editor session state,
 ignored by `map_compile`) and optional generator scripts (`gen_<name>.py`).
 Sources are checked in; `.fpsmap` files are build products. `maps/BUILD.bazel`
 has one `<name>_fpsmap_gen` genrule per map; `bazel build //...` bakes them all
@@ -28,7 +27,7 @@ A new map needs its genrule registered by hand.
 
 Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 
-- `cell_size_mm`, `layers` (heightmap layers with `base_layer`, `layer_offset`, `layer_gap`; per-layer style `fill_color` / `grid_color` / `height_line_color`, each `[r, g, b, a]` in 0..1; absent keeps the engine default), `kind_mask` (holes). A ceiling layer (odd index) with a layer above may carry `bounded: true`: the slab between it and the layer above then exists only inside the `regions` entries with `sign: solid`, `extent: layer_gap` and that `base_layer`, whose boundary is the slab's vertical border face. Both layers of a bounded pair must be filled in, correctly ordered against the layers around them, on every sample within two cells of such a region, and may hold anything beyond; a bounded layer without such a region fails the bake. Layer roles follow the index: layer 0 and every even layer is a ground face (solid below it), every odd layer a ceiling (the underside of the slab that ends at the next layer). Layer 0 need not be the surface a player stands on: where it is buried under a slab, the slab's top is.
+- `cell_size_mm`, `layers` (heightmap layers with `base_layer`, `layer_offset`, `layer_gap`; per-layer style `fill_color` / `grid_color` / `height_line_color`, each `[r, g, b, a]` in 0..1; absent keeps the engine default). A layer carries no `kind_mask`: the key fails the bake, and a slab ends at a bounded pair's footprint or a void region. A ceiling layer (odd index) with a layer above may carry `bounded: true`: the slab between it and the layer above then exists only inside the `regions` entries with `sign: solid`, `extent: layer_gap` and that `base_layer`, whose boundary is the slab's vertical border face. Both layers of a bounded pair must be filled in, correctly ordered against the layers around them, on every sample within two cells of such a region, and may hold anything beyond; a bounded layer without such a region fails the bake. Layer roles follow the index: layer 0 and every even layer is a ground face (solid below it), every odd layer a ceiling (the underside of the slab that ends at the next layer). Layer 0 need not be the surface a player stands on: where it is buried under a slab, the slab's top is.
 - `structures` (box, wedge, pipe/arc, frustum, sphere; `ground_relative` false by default: `center_mm` z is absolute, as a bridge deck needs; true makes it an offset from the terrain under the structure's centre; per-structure `fill_color` / `grid_color` / `outline_color` override the map defaults `structure_fill_color` / `structure_grid_color` / `structure_outline_color`).
 - `regions` (circle, wall, polygon; `z_span`, `layer_offset`), `spawn_zones`, `zones` (named, team-owned `capture` or `course` areas, `owner` in [0, 4], unique names), `objectives` (`flag_stand`; `ground_relative` false by default, true makes `position_mm` z an offset from the terrain under it).
 - `signs`: text drawn in the 3D view only. Each entry has exactly one of `text` (printable ASCII, `\n` breaks lines), `weapon` (a weapon token) or `suit` (`light` / `medium` / `heavy`); `weapon` and `suit` need `show`: `name` or `stats`, worded from the game's tables when drawn. Then `position_mm` (the text block's centre, inside the map), `height_mm` (cap height, > 0), optional `yaw_deg` (the direction the readable face looks toward, CCW from +x; absent = turns to face the camera), `color` (`[r, g, b, a]` in 0..1, default opaque white) and `max_distance_mm` (>= 0, 0 = always drawn).
@@ -209,7 +208,7 @@ python3 maps/tools/map_pack.py check  testbed.unbmap | maps/testbed_source
 
 - `pack` writes `<name>.unbmap` to the cwd by default; exit 2 unless the source has exactly one root-level `*.json` besides an optional `editor.json`.
 - `unpack` writes to `maps/<name>_source` by default, refuses to overwrite an existing directory without `--force` (then files with matching names are replaced, others kept), and rejects entries with an absolute name or a `..` component.
-- `check` reports every finding (missing, wrong-depth or wrong-dimension heightmaps and kind masks, unsafe path, malformed or duplicated manifest, non-positive `cell_size_mm`): exit 0 with `ok: <name> (<n> layers, <w>x<h>)`, or 1 with one finding per line. It does not re-implement the bake's geometric validation (layer ordering, play bounds); `map_compile` / `bazel build //maps:<name>_fpsmap_gen` is the gate for those.
+- `check` reports every finding (missing, wrong-depth or wrong-dimension heightmaps, a layer's `kind_mask` key, unsafe path, malformed or duplicated manifest, non-positive `cell_size_mm`): exit 0 with `ok: <name> (<n> layers, <w>x<h>)`, or 1 with one finding per line. It does not re-implement the bake's geometric validation (layer ordering, play bounds); `map_compile` / `bazel build //maps:<name>_fpsmap_gen` is the gate for those.
 - A bundle may carry `editor.json` (`{"observer_mm": [x, y] | null, "active_layer": int, "plan_zoom": number}`), which the editor writes to resume a session.
 
 ## Browser editor
@@ -236,7 +235,7 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 - **Drafts.** Polygon tools show placed points, a dashed rubber band and (from 3 points) a dashed closing segment; Enter closes (below 3 points the draft stays), Esc cancels, Ctrl+Z removes the last point before falling back to undo. Rectangle tools show a dashed rectangle; the wall tool a dashed segment.
 - **Structure colours.** The map panel edits the three map-level structure colours, each structure's panel its three overrides (colour plus alpha pair).
 - **Browser floor.** `CompressionStream` / `DecompressionStream` with `deflate` and `deflate-raw` (Chrome / Edge 113, Firefox 113, Safari 16.4); otherwise a banner and Open / Save are disabled.
-- **Limits.** Concave polygon regions can be authored but the renderer's clipping of them is untested (ISSUE 26-08-03-00). Kind-mask (hole) painting is not supported: an existing mask's bytes are preserved verbatim on save. A skybox's `sun` is kept on save but has no field.
+- **Limits.** Concave polygon regions can be authored but the renderer's clipping of them is untested (ISSUE 26-08-03-00). A skybox's `sun` is kept on save but has no field.
 
 ## map_editor_server.py / ./run_map_editor
 

@@ -340,7 +340,6 @@
 
   function layerRecordToManifest(layer) {
     var out = { heightmap: layer.heightmapName };
-    if (layer.kindMaskName) out.kind_mask = layer.kindMaskName;
     out.z_zero_mm = Math.round(layer.zZeroMm);
     out.z_step_mm = Math.round(layer.zStepMm);
     if (layer.bounded) out.bounded = true;
@@ -429,6 +428,9 @@
     var layersJson = manifest.layers || [];
     for (var i = 0; i < layersJson.length; i += 1) {
       var lj = layersJson[i];
+      if (Object.prototype.hasOwnProperty.call(lj, "kind_mask")) {
+        throw new Error("layer " + i + " kind_mask: not supported");
+      }
       var heightmapBytes = entries[lj.heightmap];
       if (!heightmapBytes) {
         throw new Error("layer " + i + " heightmap '" + lj.heightmap + "': missing from bundle");
@@ -449,29 +451,11 @@
       }
       decoded[lj.heightmap] = true;
 
-      var kindMask = null;
-      if (lj.kind_mask) {
-        var kindMaskBytes = entries[lj.kind_mask];
-        if (!kindMaskBytes) {
-          throw new Error("layer " + i + " kind_mask '" + lj.kind_mask + "': missing from bundle");
-        }
-        var decodedMask = await Editor.png.decodeGray(kindMaskBytes);
-        if (decodedMask.bitDepth !== 8) {
-          throw new Error(
-            "layer " + i + " kind_mask '" + lj.kind_mask + "': bit depth " +
-            decodedMask.bitDepth + ", expected 8");
-        }
-        kindMask = decodedMask.samples;
-        decoded[lj.kind_mask] = true;
-      }
-
       model.layers.push({
         heightmapName: lj.heightmap,
-        kindMaskName: lj.kind_mask || null,
         width: decodedHeightmap.width,
         height: decodedHeightmap.height,
         samples: decodedHeightmap.samples,
-        kindMask: kindMask,
         zZeroMm: lj.z_zero_mm,
         zStepMm: lj.z_step_mm,
         bounded: lj.bounded === true,
@@ -528,8 +512,8 @@
     return out;
   }
 
-  /** \brief Encode the model back to bundle entries: every layer PNG (16-bit gray, kind masks
-   *   8-bit gray), the manifest (toManifest, 2-space indent, trailing newline), editor.json, and
+  /** \brief Encode the model back to bundle entries: every layer PNG (16-bit gray), the
+   *   manifest (toManifest, 2-space indent, trailing newline), editor.json, and
    *   otherFiles verbatim. */
   async function toBundle(model) {
     var manifest = toManifest(model);
@@ -539,9 +523,6 @@
     for (var i = 0; i < model.layers.length; i += 1) {
       var layer = model.layers[i];
       out[layer.heightmapName] = await Editor.png.encodeGray(layer.width, layer.height, 16, layer.samples);
-      if (layer.kindMaskName && layer.kindMask) {
-        out[layer.kindMaskName] = await Editor.png.encodeGray(layer.width, layer.height, 8, layer.kindMask);
-      }
     }
 
     Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
