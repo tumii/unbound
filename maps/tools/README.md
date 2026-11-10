@@ -33,7 +33,7 @@ Manifest keys (see `world/map_compile_lib.cpp` for the full grammar):
 - `regions` (circle, wall, polygon; `z_span`, `layer_offset`), `spawn_zones`, `zones` (named, team-owned `capture` or `course` areas, `owner` in [0, 4], unique names), `objectives` (`flag_stand`; `ground_relative` false by default, true makes `position_mm` z an offset from the terrain under it).
 - `signs`: text drawn in the 3D view only. Each entry has exactly one of `text` (printable ASCII, `\n` breaks lines), `weapon` (a weapon token) or `suit` (`light` / `medium` / `heavy`); `weapon` and `suit` need `show`: `name` or `stats`, worded from the game's tables when drawn. Then `position_mm` (the text block's centre, inside the map), `height_mm` (cap height, > 0), optional `yaw_deg` (the direction the readable face looks toward, CCW from +x; absent = turns to face the camera), `color` (`[r, g, b, a]` in 0..1, default opaque white) and `max_distance_mm` (>= 0, 0 = always drawn).
 - `play_bounds`: the area suits are confined to. `shape` is `rectangle` (default; `x_mm` and `y_mm`, each `[min, max]`) or `circle` (`center_mm` and `radius_mm` > 0); neither shape accepts the other's keys. `color` and `grid_spacing_mm` (> 0) style the boundary wall. A circle's bounding square must lie inside the map extent.
-- `skybox` (`equirect` path relative to the source directory, `face_size`, `yaw_deg`, `stars`: false leaves the star field out, default true).
+- `skybox` (`equirect` path relative to the source directory, `face_size`, `yaw_deg`, `stars`: false leaves the star field out, default true; `sun`: `{azimuth_deg, elevation_deg, diameter_deg}`, a round disc in the sky; azimuth counter-clockwise from +x in the authored map, turned and mirrored with `rotate_quarter_turns` and `flip_x`, independent of `yaw_deg`; elevation in [0, 90]; `diameter_deg` in (0, 10], default 0.53, the real sun).
 - `flip_x` (bool) and `rotate_quarter_turns` (0..3, CCW seen from +z, applied after the flip): bake-time orientation of the whole map (grid, structures, regions, zones, objectives, signs, skybox yaw). When changing the flag axis, re-derive `k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1` so the baked map has team 1 south, team 2 north, `|dy| >= |dx|`.
 - A linked spawn zone (`"zone": i`) means: team 0 = follow the zone's owner, else serve that team while the zone is open.
 
@@ -178,6 +178,7 @@ These live only in the checked-in sources and are lost by a re-conversion:
 - `dangerous_crossing_t2` spawn zones: full map width, from 51 m behind each flag to the map edge behind it.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
+- The `sun` of `katabatic_ta` and `drydock_ta`.
 
 Unresolved: `katabatic_ta` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `raindance_t1` and `dangerous_crossing_t1` (`--flip-rows`) could not be confirmed against their T2 twins.
 
@@ -235,7 +236,7 @@ rebuilds on an explicit change, so keyboard focus survives pointer moves.
 - **Drafts.** Polygon tools show placed points, a dashed rubber band and (from 3 points) a dashed closing segment; Enter closes (below 3 points the draft stays), Esc cancels, Ctrl+Z removes the last point before falling back to undo. Rectangle tools show a dashed rectangle; the wall tool a dashed segment.
 - **Structure colours.** The map panel edits the three map-level structure colours, each structure's panel its three overrides (colour plus alpha pair).
 - **Browser floor.** `CompressionStream` / `DecompressionStream` with `deflate` and `deflate-raw` (Chrome / Edge 113, Firefox 113, Safari 16.4); otherwise a banner and Open / Save are disabled.
-- **Limits.** Concave polygon regions can be authored but the renderer's clipping of them is untested (ISSUE 26-08-03-00). Kind-mask (hole) painting is not supported: an existing mask's bytes are preserved verbatim on save.
+- **Limits.** Concave polygon regions can be authored but the renderer's clipping of them is untested (ISSUE 26-08-03-00). Kind-mask (hole) painting is not supported: an existing mask's bytes are preserved verbatim on save. A skybox's `sun` is kept on save but has no field.
 
 ## map_editor_server.py / ./run_map_editor
 

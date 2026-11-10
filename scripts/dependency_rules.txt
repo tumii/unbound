@@ -364,6 +364,8 @@ render:skybox_renderer -> world
 # The sky rule reads the map's sky_color (like skybox_renderer -> world); backend_3d draws the sky.
 render:sky -> world
 render:backend_3d -> render:sky
+# The skybox pass draws the map's sun disc that the sky rule derives.
+render:skybox_renderer -> render:sky
 
 render:star_renderer -> render:camera3d
 render:star_renderer -> render:star_frag

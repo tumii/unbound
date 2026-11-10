@@ -569,6 +569,31 @@ bool isPowerOfTwoInRange(std::int64_t value, std::int64_t lo, std::int64_t hi) {
     return value >= lo && value <= hi && (value & (value - 1)) == 0;
 }
 
+// The skybox's "sun" object: required azimuth and elevation, optional diameter, nothing else.
+SkySunSource parseSkySun(json const& j) {
+    if (!j.is_object()) fail("manifest.skybox.sun must be an object");
+    for (auto const& [key, value] : j.items()) {
+        if (key != "azimuth_deg" && key != "elevation_deg" && key != "diameter_deg") {
+            fail("manifest.skybox.sun: unknown field \"" + key + "\"");
+        }
+    }
+    SkySunSource out;
+    out.azimuth_deg = readNumber(requireMember(j, "azimuth_deg", "manifest.skybox.sun"),
+                                 "manifest.skybox.sun.azimuth_deg");
+    if (!std::isfinite(out.azimuth_deg)) fail("manifest.skybox.sun.azimuth_deg must be finite");
+    out.elevation_deg = readNumber(requireMember(j, "elevation_deg", "manifest.skybox.sun"),
+                                   "manifest.skybox.sun.elevation_deg");
+    if (!(out.elevation_deg >= 0.0 && out.elevation_deg <= 90.0)) {
+        fail("manifest.skybox.sun.elevation_deg must be in [0, 90]");
+    }
+    out.diameter_deg = optNumber(j, "diameter_deg", k_default_sun_diameter_deg,
+                                 "manifest.skybox.sun.diameter_deg");
+    if (!(out.diameter_deg > 0.0 && out.diameter_deg <= 10.0)) {
+        fail("manifest.skybox.sun.diameter_deg must be in (0, 10]");
+    }
+    return out;
+}
+
 // The "skybox" object (optional, top level): equirect path + bake params.
 // Rejects an unknown field so a typo in the manifest fails loudly rather than
 // being silently ignored.
@@ -577,7 +602,8 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     json const& s = doc.at("skybox");
     if (!s.is_object()) fail("manifest.skybox must be an object");
     for (auto const& [key, value] : s.items()) {
-        if (key != "equirect" && key != "face_size" && key != "yaw_deg" && key != "stars") {
+        if (key != "equirect" && key != "face_size" && key != "yaw_deg" && key != "stars" &&
+            key != "sun") {
             fail("manifest.skybox: unknown field \"" + key + "\"");
         }
     }
@@ -593,6 +619,7 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     out.face_size = static_cast<std::uint32_t>(face_size);
     out.yaw_deg = optNumber(s, "yaw_deg", 0.0, "manifest.skybox.yaw_deg");
     out.stars = optBool(s, "stars", true, "manifest.skybox.stars");
+    if (s.contains("sun")) out.sun = parseSkySun(s.at("sun"));
     return out;
 }
 
@@ -2570,6 +2597,12 @@ void transformPlanShapeInPlace(PlanShape* shape, std::vector<RegionPoint>* point
 
 }  // namespace
 
+double orientedAzimuthRad(double azimuth_rad, bool flip_x, int quarter_turns) {
+    double yaw = flip_x ? k_pi - azimuth_rad : azimuth_rad;
+    yaw += k_pi / 2.0 * quarter_turns;
+    return std::remainder(yaw, 2.0 * k_pi);
+}
+
 GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
     if (quarter_turns < 0 || quarter_turns > 3) {
         throw std::invalid_argument("transformMapOrientation: quarter_turns must be in [0, 3]");
@@ -2623,9 +2656,7 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
         sign.x_mm = p.x_mm;
         sign.y_mm = p.y_mm;
         if (sign.yaw_rad.has_value()) {
-            double yaw = flip_x ? k_pi - *sign.yaw_rad : *sign.yaw_rad;
-            yaw += k_pi / 2.0 * quarter_turns;
-            sign.yaw_rad = std::remainder(yaw, 2.0 * k_pi);
+            sign.yaw_rad = orientedAzimuthRad(*sign.yaw_rad, flip_x, quarter_turns);
         }
     }
 
@@ -2876,6 +2907,13 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         double const yaw_deg = spec.skybox->yaw_deg + 90.0 * spec.rotate_quarter_turns;
         map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, yaw_deg);
         map.skybox.stars = spec.skybox->stars;
+        if (spec.skybox->sun.has_value()) {
+            SkySunSource const& sun = *spec.skybox->sun;
+            map.skybox.sun =
+                SkySun{orientedAzimuthRad(sun.azimuth_deg * k_deg_to_rad, spec.flip_x,
+                                          spec.rotate_quarter_turns),
+                       sun.elevation_deg * k_deg_to_rad, sun.diameter_deg * k_deg_to_rad};
+        }
     }
 
     return map;
@@ -3061,6 +3099,15 @@ std::string serializeManifest(ManifestSpec const& spec) {
         sb["face_size"] = static_cast<std::int64_t>(spec.skybox->face_size);
         if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
         if (!spec.skybox->stars) sb["stars"] = false;
+        if (spec.skybox->sun.has_value()) {
+            json sun = json::object();
+            sun["azimuth_deg"] = spec.skybox->sun->azimuth_deg;
+            sun["elevation_deg"] = spec.skybox->sun->elevation_deg;
+            if (spec.skybox->sun->diameter_deg != k_default_sun_diameter_deg) {
+                sun["diameter_deg"] = spec.skybox->sun->diameter_deg;
+            }
+            sb["sun"] = sun;
+        }
         doc["skybox"] = sb;
     }
     if (spec.flip_x) doc["flip_x"] = true;
