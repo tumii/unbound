@@ -2936,6 +2936,17 @@ cc_library(
     ],
 )
 
+# Whole-agent view cull: the reach bound around an agent's capsule centre and the outside test.
+cc_library(
+    name = "agent_cull",
+    hdrs = ["agent_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":view_cull",
+    ],
+)
+
 cc_test(
     name = "look_at_test",
     srcs = ["look_at_test.cc"],
