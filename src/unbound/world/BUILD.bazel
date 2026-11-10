@@ -16,6 +16,7 @@ cc_library(
         "map_data.hpp",
         "map_sign.hpp",
         "pipe_bend.hpp",
+        "plan_shape.hpp",
         "play_bounds.hpp",
         "region.hpp",
         "spawn_zone.hpp",
