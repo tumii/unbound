@@ -1,6 +1,7 @@
 # Maps for internal testing only: not listed by /map, not reachable by /force map or a vote,
 # not offered by the host tab. Reachable through the server config (map_path) and /dev_test_map.
 # One map stem per line (the .fpsmap file name without extension).
+carve_slope
 cave_stress
 pipe_park
 rolling_hills_1600x1600
