@@ -16,6 +16,6 @@
     - invisible wall here (where the crosshair points) screenshot_20261110_222311.png and screenshot_20261110_222317.png 
     - carve out was not done here: screenshot_20261110_222507.png -> terrain should go until wall not have this gap to fall into
   
-* go through all menus and reorder/hide etc.
+* go through all in-game menus and reorder/hide etc.
   - QUIT must stay on top, SAVE can go (every tab has its save, nag on quit with unsaved changes)
 
