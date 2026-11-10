@@ -1,6 +1,6 @@
 # HUD series run log
 
-Next: D8, O1
+Next: D9, O1
 
 Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll-wire, eventlog-lines, poll-session, vote-hud.
 
@@ -13,6 +13,7 @@ Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll
 - D5 event-distances' round 1 was one deleted line (the uncallable `EventOrigins::operator==`) plus a doc sentence, as the reviewer prescribed; diff read by the orchestrator, no reviewer rerun; the tester added the two missing acceptance tests in the same round.
 - D6 eventlog-lines: the flag symbol did not fade with its line (the plan asked for both `drawOverviewFlagSymbol` and the line's alpha); decided as must-fix: `drawOverviewFlagSymbol` got an alpha parameter defaulting to opaque.
 - D7 eventlog-lines' round 1 (flag alpha plus three nits) was judged by the orchestrator from the diff, without reviewer, critic or tester reruns: the fix matches the finding exactly, drawing has no testable seam, and the viewer cannot age the staged log (the faded flag is a P-HUD-40 check).
+- D8 The run continues past the HUD series on every ready plan (developer's word: unattended until no ready plan remains). Lanes by file overlap: poll-session with flag-team-zero (snapshot 80); config-bool-fields waits on poll-session (`app/main.cpp`), roof-walk on flag-team-zero (`map_fixtures.hpp`), configure-page on config-bool-fields, vote-hud on poll-session; hud-offset-default and loadout-id-scopes fill free slots.
 
 ## Open points for the developer
 
