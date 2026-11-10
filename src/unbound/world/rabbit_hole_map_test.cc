@@ -2,12 +2,15 @@
 // (maps/rabbit_hole_source/gen_rabbit_hole.py), every bullet as a relation. No hill amplitude,
 // tunnel profile, pad height or orb position is pinned: the map is retuned by hand.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/play_bounds.hpp"
@@ -96,50 +99,138 @@ TEST(RabbitHoleMapTest, EveryLayerIsMirrorSymmetricInXAndY) {
     }
 }
 
-TEST(RabbitHoleMapTest, HoldsSevenStyledLayerGapVoidRegionsOneShaftCircleAndSixTrenchRectangles) {
+struct Box {
+    double lo_x = 1e300, hi_x = -1e300, lo_y = 1e300, hi_y = -1e300;  // mm
+};
+
+Box boxOf(GameMap const& map, Region const& r) {
+    Box b;
+    for (std::uint32_t i = 0; i < r.point_count; ++i) {
+        RegionPoint const& v = map.region_points[r.first_point + i];
+        b = {std::min(b.lo_x, v.x_mm), std::max(b.hi_x, v.x_mm), std::min(b.lo_y, v.y_mm),
+             std::max(b.hi_y, v.y_mm)};
+    }
+    return b;
+}
+
+// Every vertex on its bounding box's edges, the box with two distinct x and two distinct y, and
+// all four box corners among the vertices.
+bool isAxisAlignedRectangle(GameMap const& map, Region const& r) {
+    if (r.shape != RegionShape::k_polygon || r.point_count < 4u) return false;
+    Box const b = boxOf(map, r);
+    if (!(b.lo_x < b.hi_x && b.lo_y < b.hi_y)) return false;
+    int corners = 0;
+    for (std::uint32_t i = 0; i < r.point_count; ++i) {
+        RegionPoint const& v = map.region_points[r.first_point + i];
+        bool const on_x = v.x_mm == b.lo_x || v.x_mm == b.hi_x;
+        bool const on_y = v.y_mm == b.lo_y || v.y_mm == b.hi_y;
+        if (!on_x && !on_y) return false;
+        if (on_x && on_y) ++corners;
+    }
+    return corners == 4;
+}
+
+/// \brief The footprint of the bounded pair: the last region. \pre The map has regions.
+Region const& roof() { return rabbitHole().regions.back(); }
+
+bool inRoof(double x_mm, double y_mm) {
+    return pointInRegionFootprint(rabbitHole(), roof(), x_mm, y_mm);
+}
+
+TEST(RabbitHoleMapTest, LayerOneAloneIsBounded) {
     GameMap const& map = rabbitHole();
-    ASSERT_EQ(map.regions.size(), 7u);
-    int circles = 0, rectangles = 0;
-    for (Region const& r : map.regions) {
-        EXPECT_EQ(r.sign, RegionSign::k_void);
-        EXPECT_EQ(r.extent, RegionExtent::k_layer_gap);
-        EXPECT_EQ(r.base_layer, 1u);
-        EXPECT_TRUE(r.style.has_value());
-        if (r.shape == RegionShape::k_circle) {
-            ++circles;
-            EXPECT_DOUBLE_EQ(r.center_x_mm, 0.0);
-            EXPECT_DOUBLE_EQ(r.center_y_mm, 0.0);
-            EXPECT_DOUBLE_EQ(r.radius_mm, 3000.0);
-        } else if (r.shape == RegionShape::k_polygon) {
-            ++rectangles;
-            ASSERT_GE(r.point_count, 4u);
-            // Axis-aligned rectangle: every vertex on its bounding box's edges, the box with two
-            // distinct x and two distinct y, and all four box corners among the vertices.
-            double lo_x = 1e300, hi_x = -1e300, lo_y = 1e300, hi_y = -1e300;
-            for (std::uint32_t i = 0; i < r.point_count; ++i) {
-                RegionPoint const& v = map.region_points[r.first_point + i];
-                lo_x = std::min(lo_x, v.x_mm);
-                hi_x = std::max(hi_x, v.x_mm);
-                lo_y = std::min(lo_y, v.y_mm);
-                hi_y = std::max(hi_y, v.y_mm);
-            }
-            EXPECT_LT(lo_x, hi_x);
-            EXPECT_LT(lo_y, hi_y);
-            int corners = 0;
-            for (std::uint32_t i = 0; i < r.point_count; ++i) {
-                RegionPoint const& v = map.region_points[r.first_point + i];
-                bool const on_x = v.x_mm == lo_x || v.x_mm == hi_x;
-                bool const on_y = v.y_mm == lo_y || v.y_mm == hi_y;
-                EXPECT_TRUE(on_x || on_y) << "vertex " << v.x_mm << "," << v.y_mm << " off the box";
-                if (on_x && on_y) ++corners;
-            }
-            EXPECT_EQ(corners, 4);
-        } else {
-            ADD_FAILURE() << "unexpected region shape " << static_cast<int>(r.shape);
+    ASSERT_EQ(map.layers.size(), 3u);
+    EXPECT_FALSE(map.layers[0].pair_bounded);
+    EXPECT_TRUE(map.layers[1].pair_bounded);
+    EXPECT_FALSE(map.layers[2].pair_bounded);
+}
+
+TEST(RabbitHoleMapTest, SixTrenchRectanglesThenTheShaftCircleThenTheUnstyledFootprintLast) {
+    GameMap const& map = rabbitHole();
+    ASSERT_EQ(map.regions.size(), 8u);
+    for (std::size_t i = 0; i < 7; ++i) {
+        Region const& r = map.regions[i];
+        EXPECT_EQ(r.sign, RegionSign::k_void) << "region " << i;
+        EXPECT_EQ(r.extent, RegionExtent::k_layer_gap) << "region " << i;
+        EXPECT_EQ(r.base_layer, 1u) << "region " << i;
+        EXPECT_TRUE(r.style.has_value()) << "region " << i;
+        EXPECT_FALSE(isBoundedPairFootprint(map, r)) << "region " << i;
+        if (i < 6) EXPECT_TRUE(isAxisAlignedRectangle(map, r)) << "region " << i;
+    }
+    Region const& shaft = map.regions[6];
+    ASSERT_EQ(shaft.shape, RegionShape::k_circle);
+    EXPECT_DOUBLE_EQ(shaft.center_x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(shaft.center_y_mm, 0.0);
+    EXPECT_DOUBLE_EQ(shaft.radius_mm, 3000.0);
+    Region const& footprint = map.regions[7];
+    EXPECT_TRUE(isBoundedPairFootprint(map, footprint));
+    EXPECT_EQ(footprint.shape, RegionShape::k_polygon);
+    EXPECT_EQ(footprint.sign, RegionSign::k_solid);
+    EXPECT_EQ(footprint.extent, RegionExtent::k_layer_gap);
+    EXPECT_EQ(footprint.base_layer, 1u);
+    EXPECT_FALSE(footprint.style.has_value());
+}
+
+// Inside the footprint at least 1 m from its border: the point and its neighbours a hair under
+// 1 m away in eight directions (a point exactly 1 m off the border meets the contract).
+bool inRoofWithMetreMargin(double x_mm, double y_mm) {
+    constexpr double k_r = 999.0;
+    constexpr double k_d = k_r * 0.70710678;
+    for (std::array<double, 2> const d : {std::array{0.0, 0.0},
+                                          {k_r, 0.0},
+                                          {-k_r, 0.0},
+                                          {0.0, k_r},
+                                          {0.0, -k_r},
+                                          {k_d, k_d},
+                                          {k_d, -k_d},
+                                          {-k_d, k_d},
+                                          {-k_d, -k_d}}) {
+        if (!inRoof(x_mm + d[0], y_mm + d[1])) return false;
+    }
+    return true;
+}
+
+// The outermost sample of each tunnel class, named by the map contract: the main tunnel's ends,
+// the cross tunnels' ends, and every trench rectangle's corners.
+TEST(RabbitHoleMapTest, EveryTunnelClassAtItsOutermostSampleLiesInsideTheFootprint) {
+    for (double const sx : {-1.0, 1.0}) {
+        EXPECT_TRUE(inRoofWithMetreMargin(sx * 32000.0, 0.0)) << "main tunnel end " << sx;
+        for (double const sy : {-1.0, 1.0}) {
+            EXPECT_TRUE(inRoofWithMetreMargin(sx * 25000.0, sy * 13000.0)) << "cross tunnel end";
         }
     }
-    EXPECT_EQ(circles, 1);
-    EXPECT_EQ(rectangles, 6);
+    GameMap const& map = rabbitHole();
+    for (std::size_t i = 0; i < 6; ++i) {
+        Box const b = boxOf(map, map.regions[i]);
+        for (double const x : {b.lo_x, b.hi_x}) {
+            for (double const y : {b.lo_y, b.hi_y}) {
+                EXPECT_TRUE(inRoofWithMetreMargin(x, y))
+                    << "trench " << i << " at " << x << "," << y;
+            }
+        }
+    }
+}
+
+// grid(): a tunnel sample (the cavern, every tunnel and trench) has its floor below the surface on
+// layer 2; every other sample has all three layers equal. So every sample with l0 below l2 is a
+// tunnel sample, and each must lie in the footprint 1 m clear of its border.
+TEST(RabbitHoleMapTest, EverySampleWithAVoidBelowTheSurfaceLiesInsideTheFootprint) {
+    GameMap const& map = rabbitHole();
+    std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;
+    double const half = (w - 1) / 2.0;
+    int tunnel = 0, faults = 0;
+    for (std::uint32_t iy = 0; iy < h; ++iy) {
+        for (std::uint32_t ix = 0; ix < w; ++ix) {
+            if (heightMm(map.layers[2], ix, iy) - heightMm(map.layers[0], ix, iy) <= k_quant_mm)
+                continue;
+            ++tunnel;
+            double const x = (ix - half) * 1000.0, y = (iy - half) * 1000.0;
+            if (!inRoofWithMetreMargin(x, y) && ++faults <= 5)
+                ADD_FAILURE() << "tunnel sample " << x << "," << y << " not 1 m inside";
+        }
+    }
+    EXPECT_GT(tunnel, 0);
+    EXPECT_EQ(faults, 0);
 }
 
 // An empty loop means the region's walls have nothing to draw (an unresolvable span somewhere).
@@ -223,6 +314,102 @@ void expectCoveredTunnel(double x_mm, double y_mm) {
                   iv[1].lower->height_mm.numerical_value_in(mm),
               1000.0)
         << "slab thinner than 1 m at " << x_mm << "," << y_mm;
+    EXPECT_NEAR(iv[0].upper->height_mm.numerical_value_in(mm), layerMm(0, x_mm, y_mm), 1e-6);
+    EXPECT_NEAR(iv[1].lower->height_mm.numerical_value_in(mm), layerMm(1, x_mm, y_mm), 1e-6);
+    EXPECT_NEAR(iv[1].upper->height_mm.numerical_value_in(mm), layerMm(2, x_mm, y_mm), 1e-6)
+        << "the slab does not reach the hill at " << x_mm << "," << y_mm;
+}
+
+/// \brief Expects one run from bedrock topping at layer `top_layer`, open above.
+void expectOneRunToLayer(double x_mm, double y_mm, std::size_t top_layer) {
+    std::vector<SolidInterval> const iv = solidIntervals(rabbitHole(), x_mm * mm, y_mm * mm);
+    ASSERT_EQ(iv.size(), 1u) << "at " << x_mm << "," << y_mm;
+    EXPECT_FALSE(iv[0].lower.has_value());
+    ASSERT_TRUE(iv[0].upper.has_value());
+    EXPECT_NEAR(iv[0].upper->height_mm.numerical_value_in(mm), layerMm(top_layer, x_mm, y_mm), 1e-6)
+        << "at " << x_mm << "," << y_mm;
+}
+
+TEST(RabbitHoleMapTest, ATrenchInteriorIsOneRunOpenAbove) {
+    GameMap const& map = rabbitHole();
+    ASSERT_EQ(map.regions.size(), 8u);
+    for (std::size_t i = 0; i < 6; ++i) {
+        Box const b = boxOf(map, map.regions[i]);
+        double const x = (b.lo_x + b.hi_x) / 2.0, y = (b.lo_y + b.hi_y) / 2.0;
+        expectOneRunToLayer(x, y, 0);
+        EXPECT_LT(layerMm(0, x, y), layerMm(2, x, y)) << "trench " << i << " is not sunk";
+    }
+}
+
+// Inside the footprint, off every tunnel: the three layers coincide and the column is the hill.
+TEST(RabbitHoleMapTest, TheHillBesideATunnelIsOneRunToLayerTwo) {
+    struct Pt {
+        double x_mm, y_mm;
+    };
+    for (Pt const p : {Pt{10000.0, 20000.0}, Pt{-40000.0, -15000.0}, Pt{12000.0, -8000.0}}) {
+        ASSERT_TRUE(inRoof(p.x_mm, p.y_mm)) << p.x_mm << "," << p.y_mm;
+        ASSERT_NEAR(layerMm(0, p.x_mm, p.y_mm), layerMm(2, p.x_mm, p.y_mm), k_quant_mm)
+            << "not off the tunnels at " << p.x_mm << "," << p.y_mm;
+        expectOneRunToLayer(p.x_mm, p.y_mm, 2);
+    }
+}
+
+// Across every edge of the footprint (axis-aligned and diagonal), a quarter metre either side of
+// its midpoint: one run each, inside to layer 2, outside to layer 0, and the two tops differ by no
+// more than the ground changes over the step.
+TEST(RabbitHoleMapTest, ColumnsJustInsideAndJustOutsideEveryFootprintEdgeMeetWithoutAStep) {
+    GameMap const& map = rabbitHole();
+    Region const& r = roof();
+    ASSERT_GE(r.point_count, 3u);
+    int axis = 0, diagonal = 0;
+    for (std::uint32_t i = 0; i < r.point_count; ++i) {
+        RegionPoint const& a = map.region_points[r.first_point + i];
+        RegionPoint const& b = map.region_points[r.first_point + (i + 1) % r.point_count];
+        double const dx = b.x_mm - a.x_mm, dy = b.y_mm - a.y_mm;
+        double const len = std::hypot(dx, dy);
+        ASSERT_GT(len, 0.0);
+        (dx == 0.0 || dy == 0.0 ? axis : diagonal) += 1;
+        double const mx = (a.x_mm + b.x_mm) / 2.0, my = (a.y_mm + b.y_mm) / 2.0;
+        double const nx = 250.0 * dy / len, ny = -250.0 * dx / len;
+        // The normal (dy, -dx) points out for a counter-clockwise loop; take whichever side is in.
+        double ix = mx - nx, iy = my - ny, ox = mx + nx, oy = my + ny;
+        if (!inRoof(ix, iy)) {
+            std::swap(ix, ox);
+            std::swap(iy, oy);
+        }
+        ASSERT_TRUE(inRoof(ix, iy)) << "edge " << i;
+        ASSERT_FALSE(inRoof(ox, oy)) << "edge " << i;
+        std::vector<SolidInterval> const in = solidIntervals(map, ix * mm, iy * mm);
+        std::vector<SolidInterval> const out = solidIntervals(map, ox * mm, oy * mm);
+        expectOneRunToLayer(ix, iy, 2);
+        expectOneRunToLayer(ox, oy, 0);
+        if (in.size() != 1u || out.size() != 1u || !in[0].upper || !out[0].upper) continue;
+        double const step = std::abs(in[0].upper->height_mm.numerical_value_in(mm) -
+                                     out[0].upper->height_mm.numerical_value_in(mm));
+        double const ground = std::abs(layerMm(0, ix, iy) - layerMm(0, ox, oy));
+        EXPECT_LE(step, ground + k_quant_mm) << "edge " << i;
+    }
+    EXPECT_GT(axis, 0);
+    EXPECT_GT(diagonal, 0);
+}
+
+TEST(RabbitHoleMapTest, AFarColumnIsTheGroundAlone) {
+    expectOneRunToLayer(100000.0, -100000.0, 0);
+    expectOneRunToLayer(-120000.0, 60000.0, 0);
+}
+
+// Outside the footprint the bounded pair is absent: every column is layer 0 alone.
+TEST(RabbitHoleMapTest, OutsideTheFootprintEveryColumnIsLayerZeroAlone) {
+    int checked = 0;
+    for (double y = -150000.0; y <= 150000.0; y += 3000.0) {
+        for (double x = -150000.0; x <= 150000.0; x += 3000.0) {
+            if (inRoof(x, y)) continue;
+            ++checked;
+            expectOneRunToLayer(x, y, 0);
+            if (HasFatalFailure()) return;
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 TEST(RabbitHoleMapTest, TheMainTunnelIsCoveredByAtLeastAMetreOfSlab) {
