@@ -975,9 +975,11 @@ cc_library(
     hdrs = ["region_wall_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":layer_clip",
         ":region_wall_faces",
         ":terrain_mesh",
         "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
     ],
 )
 
@@ -988,7 +990,10 @@ cc_library(
     srcs = ["region_wall_faces.cpp"],
     hdrs = ["region_wall_faces.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world"],
+    deps = [
+        ":layer_clip",
+        "//src/unbound/world",
+    ],
 )
 
 cc_test(
@@ -1011,9 +1016,11 @@ cc_library(
     hdrs = ["styled_region_wall_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":layer_clip",
         ":region_wall_faces",
         ":structure_mesh",
         "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
     ],
 )
 

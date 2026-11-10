@@ -13,6 +13,32 @@ namespace unbound::render3d {
 
 namespace {
 
+/// \brief Distance in millimetres from a wall segment's midpoint, along its perpendicular, of the
+///   two plan points that decide whether a bounded pair's slab ends at the segment.
+constexpr double k_wall_side_probe_mm = 1.0;
+
+/// \brief Length in millimetres below which a segment has no usable perpendicular.
+constexpr double k_min_side_segment_mm = 1e-6;
+
+/// \brief Whether the slab of the bounded pair with `pair_clips` is drawn on exactly one side of
+///   plan segment `a`->`b` (drawnAt 1 mm either side of its midpoint); false for a segment shorter
+///   than k_min_side_segment_mm.
+bool slabEndsAt(std::vector<LayerClip> const& pair_clips, BoundaryLoopVertex const& a,
+                BoundaryLoopVertex const& b) {
+    double const ax = a.x_mm.numerical_value_in(mm);
+    double const ay = a.y_mm.numerical_value_in(mm);
+    double const dx = b.x_mm.numerical_value_in(mm) - ax;
+    double const dy = b.y_mm.numerical_value_in(mm) - ay;
+    double const len = std::hypot(dx, dy);
+    if (len < k_min_side_segment_mm) return false;
+    double const mx = ax + dx * 0.5;
+    double const my = ay + dy * 0.5;
+    double const nx = -dy / len * k_wall_side_probe_mm;
+    double const ny = dx / len * k_wall_side_probe_mm;
+    return drawnAt(pair_clips, true, mx - nx, my - ny) !=
+           drawnAt(pair_clips, true, mx + nx, my + ny);
+}
+
 // The visible-face normal for a segment: the loop's own shape-outward normal,
 // flipped inward for a k_void region (rock outside, wall faces the interior)
 // and left as-is for a k_solid region (rock is the footprint, wall faces out).
@@ -125,7 +151,8 @@ void emitCap(GameMap const& map, Region const& region, std::vector<BoundaryLoopV
 }  // namespace
 
 RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
-                            std::vector<BoundaryLoopVertex> const& loop) {
+                            std::vector<BoundaryLoopVertex> const& loop,
+                            std::vector<LayerClip> const* pair_clips) {
     RegionFaces faces;
     std::size_t const n = loop.size() - 1;
     std::vector<double> along(n + 1, 0.0);
@@ -147,6 +174,7 @@ RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
         // over undulating terrain follows it instead of cutting a flat
         // chord that gaps below the low end or clips above the high one.
         if (!(a_top > a_bottom) && !(b_top > b_bottom)) continue;  // no height at either endpoint
+        if (pair_clips != nullptr && !slabEndsAt(*pair_clips, a, b)) continue;
 
         // Flat-shaded: both vertices of this quad share one segment normal
         // (the average of the two loop vertices' shape normals, which agree
