@@ -11,8 +11,8 @@ cc_library(
     hdrs = ["map_fixtures.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
         "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
     ],
 )
 
@@ -22,7 +22,7 @@ cc_library(
     hdrs = ["net_test_util.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/world",
+        "//src/unbound/world:map_data",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
