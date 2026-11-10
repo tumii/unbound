@@ -198,6 +198,15 @@ struct BoundaryContact {
 /// at both ends). Geometry only -- whether a returned face actually
 /// supports or grabs the body is the sim's classification job, not this
 /// probe's. Pure -- a function of (map, cylinder) only.
+///
+/// A k_void region whose extent is k_z_span or k_layer_offset is a wall only where rock stands
+/// outside it: it yields no contact for a cylinder whose axis lies outside its footprint, and
+/// for one inside only when, at the closest boundary point, a solid interval of the column
+/// built without this region (layer parity, then every other region in stored order) overlaps
+/// both the region's span there and [z_bottom_mm, z_top_mm] over more than 2 mm of height. So
+/// such a region whose span reaches far above the terrain has no face in open air, and a rim
+/// of rock at most 2 mm above a body's feet does not hold it. k_layer_gap voids and k_solid
+/// regions are not affected by this paragraph.
 /// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
@@ -225,17 +234,25 @@ struct BoundarySweep {
 ///
 /// Sign-free by construction: the boundary curve is the same whichever
 /// side the body is on, which is what makes a solid region block from both
-/// sides. The one asymmetry is deliberate: a region whose solid the body's
+/// sides. Two asymmetries are deliberate. A region whose solid the body's
 /// centre already starts more than `radius` deep inside is skipped,
 /// because that body is embedded rather than in lateral contact and
 /// depenetrating it is the interval rule's job (bearingFace), not a
-/// lateral push that could be arbitrarily large.
+/// lateral push that could be arbitrarily large. And an open void (last
+/// paragraph) acts only on a sweep that starts inside it.
 ///
 /// A candidate region's vertical extent is resolved at the boundary points
 /// nearest the sweep's start, middle and end, and the region is in play
 /// when any of the three overlaps the cylinder's z span -- an extent that
 /// follows a curved layer varies along the sweep, so one probe point is
 /// not enough. Pure -- a function of (map, sweep) only.
+///
+/// A k_void region whose extent is k_z_span or k_layer_offset is skipped when the sweep's
+/// start lies outside its footprint, and is in play only when at one of the three boundary
+/// points the rock test of nearestBoundaries holds for the cylinder's z span (rock of the
+/// column without this region overlapping the region's span and the cylinder by more than
+/// 2 mm). A body inside such a region therefore leaves it freely wherever no rock stands
+/// outside at its height, and is stopped by the rock where there is some.
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
                               MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm);
 
