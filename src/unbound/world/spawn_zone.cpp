@@ -1,7 +1,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/plan_shape.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
