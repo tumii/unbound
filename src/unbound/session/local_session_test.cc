@@ -17,6 +17,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
@@ -485,6 +486,47 @@ TEST(TutorScoreRowTest, IsTheTutorOnTheSpectatorTeamWithEveryCountZero) {
     EXPECT_EQ(row.captures, 0);
     EXPECT_EQ(row.returns, 0);
     EXPECT_EQ(row.score, 0);
+}
+
+// Local play has no poll: a poll action is taken and dropped, and the view's poll stays empty.
+TEST(RunPhysicsThreadPollTest, APollActionLeavesThePublishedPollEmpty) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const tdm = rulesFor(ModeKind::k_tdm);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<PollActionRequest> poll_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             initial_state, slice, identity, tdm, /*ctf_overtime_min=*/0,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             tutorial::TutorialChannels{}, nullptr,
+                             /*spawn_release_buffer=*/nullptr, nullptr, nullptr, &poll_buffer);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        poll_buffer.publish(
+            PollActionRequest{.request_id = 1, .action = PollAction::k_toggle_ready});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        poll_buffer.publish(PollActionRequest{.request_id = 2, .action = PollAction::k_vote_yes});
+        std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+        EXPECT_EQ(session_view_buffer.read().poll.state, PollState{});
+    }  // jthread's destructor requests stop and joins
+
+    EXPECT_EQ(session_view_buffer.read().poll.state, PollState{});
 }
 
 }  // namespace
