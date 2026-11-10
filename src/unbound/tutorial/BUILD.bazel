@@ -103,6 +103,7 @@ cc_test(
     deps = [
         ":course",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//src/unbound/world:structure_contains",
         "//tools/course_dims:maneuvers",
         "//unbound/common:angle",
@@ -258,6 +259,7 @@ cc_test(
         ":director",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
+        "//src/unbound/world:spawn_surface",
         "//unbound/common:angle",
         "//unbound/common:extension",
         "//unbound/common:suit",

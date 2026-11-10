@@ -161,6 +161,18 @@ cc_library(
     ],
 )
 
+# The surface a spawn stands on: a column query over terrain, solid runs and structure tops.
+cc_library(
+    name = "spawn_surface",
+    srcs = ["spawn_surface.cpp"],
+    hdrs = ["spawn_surface.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//unbound/common:units",
+    ],
+)
+
 cc_library(
     name = "top_surface",
     srcs = ["top_surface.cpp"],
@@ -231,6 +243,7 @@ cc_test(
     name = "tapered_box_test",
     srcs = ["tapered_box_test.cc"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",
@@ -410,6 +423,7 @@ cc_test(
     srcs = ["map_data_test.cc"],
     data = ["//maps:testbed_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":world",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
@@ -427,6 +441,7 @@ cc_test(
     name = "viewer_stage_test",
     srcs = ["viewer_stage_test.cc"],
     deps = [
+        ":spawn_surface",
         ":viewer_stage",
         ":world",
         "//unbound/common:suit",
@@ -726,6 +741,7 @@ cc_test(
     srcs = ["skatepark_map_test.cc"],
     data = ["//maps:skatepark_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":world",
         ":team_palette",
@@ -747,6 +763,7 @@ cc_test(
     srcs = ["drop_map_test.cc"],
     data = ["//maps:drop_fpsmap"],
     deps = [
+        ":spawn_surface",
         ":structure_contains",
         ":world",
         "//src/unbound/physics:sim",
@@ -767,6 +784,7 @@ cc_test(
     srcs = ["pipe_bend_test.cc"],
     deps = [
         ":map_compile_lib",
+        ":spawn_surface",
         ":structure_contains",
         ":structure_footprint",
         ":structure_reflect",
