@@ -1,0 +1,114 @@
+{
+  "name": "carve_slope",
+  "cell_size_mm": 2000,
+  "layers": [
+    {
+      "heightmap": "carve_slope_layer0.png",
+      "z_zero_mm": -10000,
+      "z_step_mm": 1
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        0,
+        0,
+        1750
+      ],
+      "half_mm": [
+        4000,
+        4000,
+        3250
+      ],
+      "cuts": [
+        {
+          "center_mm": [
+            0,
+            0,
+            250
+          ],
+          "half_mm": [
+            3500,
+            3500,
+            3000
+          ]
+        },
+        {
+          "center_mm": [
+            -3750,
+            0,
+            -1250
+          ],
+          "half_mm": [
+            250,
+            1000,
+            1500
+          ]
+        }
+      ],
+      "carve_terrain": true,
+      "carve_bottom_mm": 1500
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        0,
+        20000,
+        3000
+      ],
+      "bottom_radius_mm": 3000,
+      "top_radius_mm": 2000,
+      "half_height_mm": 4000,
+      "carve_terrain": true
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        0,
+        -20000,
+        1000
+      ],
+      "radius_mm": 2500,
+      "carve_terrain": true,
+      "carve_inset_mm": 500
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        20000,
+        0,
+        0
+      ],
+      "half_mm": [
+        3000,
+        2000,
+        1000
+      ],
+      "yaw_deg": 30,
+      "ground_relative": true,
+      "carve_terrain": true
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -25000,
+        0
+      ],
+      "radius_mm": 8000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        25000,
+        0
+      ],
+      "radius_mm": 8000,
+      "team": 2
+    }
+  ],
+  "objectives": []
+}
