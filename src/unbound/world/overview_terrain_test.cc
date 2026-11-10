@@ -2,11 +2,16 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/top_surface.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // buildOverviewTerrain's own contract: cols*rows bytes normalised against
 // THIS map's sampled min/max (a flat map -> all zero), the row-major storage
@@ -116,6 +121,106 @@ TEST(BuildOverviewTerrainTest, AtIndexesColumnAlongXAndRowAlongY) {
     for (std::uint32_t row = 0; row < 3; ++row) {
         EXPECT_LT(terrain.at(0, row), terrain.at(1, row)) << "row " << row;
     }
+}
+
+// --- the top surface ---------------------------------------------------------
+
+std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t cols,
+                                            std::uint32_t rows) {
+    double const w_mm = map.width_m * 1000.0;
+    double const d_mm = map.depth_m * 1000.0;
+    std::vector<double> heights;
+    for (std::uint32_t r = 0; r < rows; ++r) {
+        double const y = -d_mm / 2.0 + (r + 0.5) * d_mm / rows;
+        for (std::uint32_t c = 0; c < cols; ++c) {
+            double const x = -w_mm / 2.0 + (c + 0.5) * w_mm / cols;
+            heights.push_back(
+                toMillimetersF64(topSurfaceHeight(map, milliMetersF64(x), milliMetersF64(y))));
+        }
+    }
+    return heights;
+}
+
+// The documented normalisation, up to the rounding of the last step (the header does not say
+// whether it rounds or truncates), so each byte may differ from this reference by one.
+void expectNormalisedTopSurface(GameMap const& map, std::uint32_t cols, std::uint32_t rows) {
+    std::vector<double> const h = topSurfaceAtCellCentres(map, cols, rows);
+    double const lo = *std::min_element(h.begin(), h.end());
+    double const hi = *std::max_element(h.begin(), h.end());
+    double const range = std::max(hi - lo, 1.0);
+    OverviewTerrain const terrain = buildOverviewTerrain(map, cols, rows);
+    ASSERT_EQ(terrain.shade.size(), h.size());
+    for (std::uint32_t r = 0; r < rows; ++r) {
+        for (std::uint32_t c = 0; c < cols; ++c) {
+            double const expected = (h[r * cols + c] - lo) / range * 255.0;
+            EXPECT_NEAR(static_cast<double>(terrain.at(c, r)), expected, 1.0)
+                << cols << "x" << rows << " cell " << c << "," << r;
+        }
+    }
+}
+
+bool isConstant(OverviewTerrain const& terrain) {
+    return std::all_of(terrain.shade.begin(), terrain.shade.end(),
+                       [&](std::uint8_t s) { return s == terrain.shade.front(); });
+}
+
+TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnStackedFixtures) {
+    for (GameMap const& map : {hillyGroundWithRoundShaft(), flatSlabWithShaft()}) {
+        expectNormalisedTopSurface(map, 1, 1);
+        expectNormalisedTopSurface(map, 7, 7);
+        expectNormalisedTopSurface(map, 12, 5);
+    }
+}
+
+TEST(BuildOverviewTerrainTest, ShadesTheNormalisedTopSurfaceOnShippedMaps) {
+    for (char const* path : {"maps/skatepark.fpsmap", "maps/pipe_park.fpsmap"}) {
+        GameMap const map = loadMap(path);
+        expectNormalisedTopSurface(map, 1, 1);
+        expectNormalisedTopSurface(map, 16, 16);
+        expectNormalisedTopSurface(map, 20, 9);
+    }
+}
+
+TEST(BuildOverviewTerrainTest, FlatTopSurfaceOverStackedLayersIsAllZero) {
+    OverviewTerrain const terrain = buildOverviewTerrain(twoStackedGaps(), 8, 5);
+    for (std::uint8_t s : terrain.shade) {
+        EXPECT_EQ(s, 0);
+    }
+}
+
+TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
+    // Layer 0 is flat; the slab top and the shaft floor differ.
+    OverviewTerrain const terrain = buildOverviewTerrain(flatSlabWithShaft(), 16, 16);
+    EXPECT_FALSE(isConstant(terrain));
+    // The shaft (centre) reads darker than the slab (corner).
+    EXPECT_LT(terrain.at(8, 8), terrain.at(0, 0));
+}
+
+// On single-layer maps the top surface is layer 0 bit for bit at every overview cell centre, so
+// the overview shades exactly what it shaded from layer 0.
+TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
+    for (char const* path :
+         {"maps/katabatic_t2.fpsmap", "maps/pipe_park.fpsmap", "maps/drydock_ta.fpsmap"}) {
+        GameMap const map = loadMap(path);
+        double const w_mm = map.width_m * 1000.0;
+        double const d_mm = map.depth_m * 1000.0;
+        std::uint32_t const n = k_overview_terrain_cells;
+        for (std::uint32_t r = 0; r < n; ++r) {
+            for (std::uint32_t c = 0; c < n; ++c) {
+                MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * w_mm / n);
+                MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * d_mm / n);
+                EXPECT_QUANTITY_EQ(sampleGround(map, x, y).height_mm, topSurfaceHeight(map, x, y))
+                    << path << " cell " << c << "," << r;
+            }
+        }
+        expectNormalisedTopSurface(map, n, n);
+    }
+}
+
+TEST(BuildOverviewTerrainTest, SkateparkIsNotConstant) {
+    GameMap const map = loadMap("maps/skatepark.fpsmap");
+    EXPECT_FALSE(
+        isConstant(buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells)));
 }
 
 }  // namespace
