@@ -79,6 +79,7 @@ StructureMesh buildStyledRegionWallMesh(GameMap const& map, double arc_length_mm
             }
             for (std::uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + k);
         };
+        // ISSUE 26-11-10-17 void z-span caps crease along every edge 1-2, not only the loop
         auto const on_triangle = [&](CapTriangle const& t) {
             std::uint32_t const base = static_cast<std::uint32_t>(mesh.vertices.size());
             for (std::array<float, 3> const& p : t.position) {
