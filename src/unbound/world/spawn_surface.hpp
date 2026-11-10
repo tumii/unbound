@@ -1,0 +1,47 @@
+#pragma once
+
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/units.hpp"
+
+namespace unbound {
+
+/// \brief The surface a spawn at world (x, y) should stand on: the climbed ground or a higher
+///   structure top.
+/// \detail The ground candidate starts at layer-0 terrain (sampleGround). When that height is
+///   buried -- it lies inside a solid interval of solidIntervals(map, x, y) at least 1 mm below
+///   that interval's top (lower bound absent or at most the height) -- it climbs to the top of
+///   that one contiguous solid run; an interval with no top (rock to +infinity) leaves it where it
+///   is. Where layer 0 is open (the usual case, and every cave column: the cave floor is the top of
+///   the lowest run, with the cavern above it) the ground candidate is layer-0 terrain unchanged,
+///   so a spawn under a ceiling stays under it and never lands on the slab above. Where layer 0
+///   lies inside a solid region (a solid fill between floor and ceiling under a mountain) it
+///   becomes the top of that run, e.g. the upper terrain over the fill. The other candidates are
+///   the top of every structure covering (x, y). When (x, y) lies inside a spawn zone that carries
+///   a `z_span` (the first such zone in map order, pointInOrOnPlanShape, boundary included for
+///   every shape), the result is the highest candidate whose height lies within that span
+///   (inclusive); if no candidate does, or no such zone covers (x, y), the highest candidate
+///   overall. Box/wedge tops are exact. A tapered box (any top inset non-zero) contributes, at its
+///   yaw-local (x, y), the highest local height z in
+///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
+///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
+///   under the top face), the height where the point meets a sloped side between the top
+///   rectangle and the footprint for a positive inset, nothing where no height holds the point; an
+///   arc uses its outer shell as a full ring (sweep ignored -- a spawn over a missing top quarter
+///   starts at ring height and drops in), a sloped one that ring lifted by slope * local y. A bend
+///   likewise uses its outer shell as a full ring around its centreline: where the plan-view
+///   point lies within r_out = radius_mm + (arc_concave ? thickness_mm : 0) of the centreline
+///   (for a bowl, within r_out of the axis) at a revolution angle in [0, bend_rad], it contributes
+///   center_z + sqrt(r_out^2 - e^2), e the in-plane distance from the centreline; nothing
+///   elsewhere. Spawn-time only, never the hot path. A frustum (yaw
+///   ignored) contributes its top height at (x, y), with rho the horizontal distance from its axis:
+///   the flat top (center_z + half_z) when rho <= top_radius_mm; the conical side's height
+///   `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) * 2 half_z` when
+///   top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider end); nothing
+///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
+/// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
+/// divides by it; the bake
+///   guarantees it through boxShapeValid). A plain box has no such requirement.
+/// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
+MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
+
+}  // namespace unbound
