@@ -8,10 +8,8 @@
 #include <optional>
 #include <stdexcept>
 
-#include "src/unbound/world/box_section.hpp"
-#include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/terrain_square.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
@@ -779,138 +777,6 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
         sample.normal_z = 1.0;
     }
     return sample;
-}
-
-namespace {
-
-// An admissible range of t (t = 0 bottom, 1 top); empty when hi < lo.
-struct TaperRange {
-    double lo = 0.0;
-    double hi = 1.0;
-};
-
-// `range` narrowed by one side constraint `bottom_slack + t * inset_slack >= 0`, where
-// bottom_slack is the point's distance inside the side at the bottom and inset_slack how fast
-// that distance changes with t.
-TaperRange narrowTaperRange(TaperRange range, double bottom_slack, double inset_slack) {
-    if (inset_slack == 0.0) {
-        if (bottom_slack < 0.0) range.hi = -1.0;
-        return range;
-    }
-    double const t_edge = -bottom_slack / inset_slack;
-    if (inset_slack > 0.0) {
-        range.lo = std::max(range.lo, t_edge);
-    } else {
-        range.hi = std::min(range.hi, t_edge);
-    }
-    return range;
-}
-
-// Top z (mm) of a tapered box at local (lx, ly): the highest local height whose cross-section
-// (boxSectionAt) still holds the point, or nullopt when no height in [-half_z, half_z] does.
-std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, double ly) {
-    TaperRange range;
-    range = narrowTaperRange(range, lx + s.half_x_mm, -s.top_inset_neg_x_mm);
-    range = narrowTaperRange(range, s.half_x_mm - lx, -s.top_inset_pos_x_mm);
-    range = narrowTaperRange(range, ly + s.half_y_mm, -s.top_inset_neg_y_mm);
-    range = narrowTaperRange(range, s.half_y_mm - ly, -s.top_inset_pos_y_mm);
-    if (range.hi < range.lo) return std::nullopt;
-    if (range.hi >= 1.0) return s.center_z_mm + s.half_z_mm;
-    return s.center_z_mm - s.half_z_mm + range.hi * 2.0 * s.half_z_mm;
-}
-
-// Top z (mm) of `s`'s surface at world (x, y), or nullopt when the point lies
-// outside its horizontal footprint. Local frame per the primitive convention:
-// lx along the yawed local x (an arc's radial direction), ly along local y
-// (an arc's extrusion axis).
-std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, double y_mm) {
-    double const cos_yaw = std::cos(s.yaw_rad);
-    double const sin_yaw = std::sin(s.yaw_rad);
-    double const dx = x_mm - s.center_x_mm;
-    double const dy = y_mm - s.center_y_mm;
-    double const lx = cos_yaw * dx + sin_yaw * dy;
-    double const ly = -sin_yaw * dx + cos_yaw * dy;
-    switch (s.kind) {
-        case StructureKind::k_box:
-            if (boxIsTapered(s)) return taperedBoxTopMm(s, lx, ly);
-            if (std::abs(lx) > s.half_x_mm || std::abs(ly) > s.half_y_mm) return std::nullopt;
-            return s.center_z_mm + s.half_z_mm;
-        case StructureKind::k_wedge:
-            // The top face slopes from -half_z at local -x to +half_z at +x.
-            if (std::abs(lx) > s.half_x_mm || std::abs(ly) > s.half_y_mm || s.half_x_mm <= 0.0) {
-                return std::nullopt;
-            }
-            return s.center_z_mm + s.half_z_mm * (lx / s.half_x_mm);
-        case StructureKind::k_arc: {
-            // Outer shell as a full ring: exact for a closed pipe, and for a
-            // partial sweep a conservative ceiling (the spawn drops in).
-            double const r_out =
-                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
-            if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx) + s.slope * ly;
-        }
-        case StructureKind::k_frustum: {
-            double const rho = std::sqrt(dx * dx + dy * dy);
-            double const top_z_mm = s.center_z_mm + s.half_z_mm;
-            if (rho <= s.top_radius_mm) return top_z_mm;
-            if (rho > s.radius_mm) return std::nullopt;
-            double const bottom_z_mm = s.center_z_mm - s.half_z_mm;
-            return bottom_z_mm +
-                   (s.radius_mm - rho) / (s.radius_mm - s.top_radius_mm) * 2.0 * s.half_z_mm;
-        }
-        case StructureKind::k_sphere: {
-            double const rho_sq = dx * dx + dy * dy;
-            if (rho_sq > s.radius_mm * s.radius_mm) return std::nullopt;
-            return s.center_z_mm + std::sqrt(s.radius_mm * s.radius_mm - rho_sq);
-        }
-        case StructureKind::k_bend: {
-            double const r_out =
-                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
-            BendMeridian const m = bendMeridianAt(s, x_mm, y_mm);
-            if (!m.in_range || std::abs(m.s_mm) > r_out) return std::nullopt;
-            return s.center_z_mm + std::sqrt(r_out * r_out - m.s_mm * m.s_mm);
-        }
-    }
-    return std::nullopt;
-}
-
-}  // namespace
-
-MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
-    double const x = x_mm.numerical_value_in(mm);
-    double const y = y_mm.numerical_value_in(mm);
-    std::optional<ZSpanMm> band;
-    for (SpawnZone const& zone : map.spawn_zones) {
-        if (zone.z_span.has_value() && pointInOrOnPlanShape(map, zone.footprint, x, y)) {
-            band = zone.z_span;
-            break;
-        }
-    }
-    double ground_mm = sampleGround(map, x_mm, y_mm).height_mm.numerical_value_in(mm);
-    for (SolidInterval const& run : solidIntervals(map, x_mm, y_mm)) {
-        if (!run.upper.has_value()) continue;
-        double const top_mm = run.upper->height_mm.numerical_value_in(mm);
-        bool const below_top = ground_mm < top_mm - k_buried_tolerance_mm;
-        bool const above_bottom =
-            !run.lower.has_value() || run.lower->height_mm.numerical_value_in(mm) <= ground_mm;
-        if (below_top && above_bottom) {
-            ground_mm = top_mm;
-            break;
-        }
-    }
-    double best_mm = ground_mm;
-    std::optional<double> best_in_band;
-    auto const consider = [&](double candidate_mm) {
-        best_mm = std::max(best_mm, candidate_mm);
-        if (band.has_value() && band->min_mm <= candidate_mm && candidate_mm <= band->max_mm) {
-            best_in_band = std::max(best_in_band.value_or(candidate_mm), candidate_mm);
-        }
-    };
-    consider(ground_mm);
-    for (StructurePrimitive const& s : map.structures) {
-        if (std::optional<double> const top = structureTopMm(s, x, y)) consider(*top);
-    }
-    return best_in_band.value_or(best_mm) * mm;
 }
 
 PlayBoundsMm effectivePlayBounds(GameMap const& map) {

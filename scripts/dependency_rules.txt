@@ -191,6 +191,9 @@ render:bounds_grid_renderer -> world
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
+# The pixel-scale leaf reads the camera's Vec3 and length.
+render:detail_level -> render:camera3d
+
 render:disc_pose -> kinematics
 render:disc_pose -> state
 
@@ -200,6 +203,8 @@ render:entity_effects -> render:api
 render:entity_effects -> kinematics
 render:entity_effects -> state
 render:entity_effects -> render:camera3d
+# addStripedTube picks a tube's detail level by its size on screen.
+render:entity_effects -> render:detail_level
 render:entity_effects -> render:entity_renderer
 render:entity_effects -> render:entity_visual_tuning
 # glowForAlpha and the level constants at the thruster and ski dish draws.
@@ -208,6 +213,8 @@ render:entity_effects -> render:glow_tuning
 render:entity_effects -> render:melee_trail
 render:entity_effects -> render:suit_model
 render:entity_effects -> render:suit_render
+# addStripedTube turns its path into the tube skin's rings.
+render:entity_effects -> render:tube_skin
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
@@ -215,13 +222,20 @@ render:entity_effects -> world
 render:entity_lighting -> render:entity_shader_uniforms
 
 render:entity_renderer -> render:camera3d
+render:entity_renderer -> render:detail_level
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
 render:entity_renderer -> render:entity_vert
 render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
+render:entity_renderer -> render:tube_skin
+render:entity_renderer -> render:tube_vert
 render:entity_renderer -> render:view_cull
+
+# The tube skin leaf reads the camera's Vec3 and Mat4 and builds an EntityMeshData.
+render:tube_skin -> render:camera3d
+render:tube_skin -> render:entity_vertex
 
 # The buckler flash timing leaf reads the dome's base alphas and the rim glow levels for its
 # static_asserts, and the presentation stamps; entity_effects (3D) and backend_2d (2D) draw by it.

@@ -21,6 +21,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_surface.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"

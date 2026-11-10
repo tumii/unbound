@@ -10,7 +10,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/volume_sample.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"

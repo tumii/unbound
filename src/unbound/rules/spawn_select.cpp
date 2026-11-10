@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-#include "src/unbound/world/volume_sample.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 
 namespace unbound {
 
