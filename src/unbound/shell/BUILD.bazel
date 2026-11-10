@@ -1182,6 +1182,7 @@ cc_library(
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spectate",
         "//src/unbound/ui:spectator_camera",
+        "//src/unbound/ui:poll_panel",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:map_data",
