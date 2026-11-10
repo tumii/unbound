@@ -1209,6 +1209,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
     ],
 )
 
