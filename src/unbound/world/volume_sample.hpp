@@ -56,16 +56,13 @@ struct LayerSurface {
 /// empty grid returns the degenerate default (0 height, +z normal) rather
 /// than a nullopt, since there is no such layer to have an opinion.
 ///
-/// A legacy baked layer can still carry a NaN height (the hole
-/// sentinel); a query in the triangle touching that corner still yields NaN
-/// here (the corner has nonzero weight), but a query in the OTHER triangle
-/// of the same cell (not touching it) comes back finite -- narrower than
-/// a bilinear blend's "any query in a cell touching a hole is NaN",
-/// since only 3 of a cell's 4 corners ever contribute to one query. This
-/// function does not filter a genuine NaN result: solidIntervals and
-/// bearingFace, the only callers that build solid geometry from it, treat a
-/// non-finite result as that layer being absent at this column, never
-/// propagate it into a bound.
+/// A layer can carry a non-finite height; a query in the triangle touching that corner still yields
+/// NaN here (the corner has nonzero weight), but a query in the OTHER triangle of the same cell
+/// (not touching it) comes back finite -- narrower than a bilinear blend's "any query in a cell
+/// touching a non-finite height is NaN", since only 3 of a cell's 4 corners ever contribute to one
+/// query. This function does not filter a genuine NaN result: solidIntervals and bearingFace, the
+/// only callers that build solid geometry from it, treat a non-finite result as that layer being
+/// absent at this column, never propagate it into a bound.
 LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMeterF64 x_mm,
                             MilliMeterF64 y_mm);
 
