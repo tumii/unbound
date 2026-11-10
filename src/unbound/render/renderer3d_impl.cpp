@@ -22,6 +22,7 @@
 #include "src/unbound/animation/speed_lance_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/render/agent_cull.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
@@ -68,6 +69,7 @@
 #include "src/unbound/render/terrain_renderer.hpp"
 #include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_cameras.hpp"
+#include "src/unbound/render/view_cull.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/flag_highlight.hpp"
@@ -1377,6 +1379,7 @@ class Renderer3d final : public Renderer {
         render3d::Mat4 const view = render3d::viewMatrix(cam);
         render3d::Mat4 const proj = render3d::projectionMatrix(cam, aspect);
         render3d::Mat4 const mvp = proj * view;
+        render3d::ViewFrustum const view_frustum = render3d::viewFrustum(mvp);
         // The skybox's own view matrix: same camera orientation, translation
         // stripped (position at the world origin), so the cube around the
         // camera never appears to move except by rotating with it.
@@ -1572,6 +1575,20 @@ class Renderer3d final : public Renderer {
                 if (insideFollowCamera(s, agent.state)) {
                     render::addBucklerViewDome(*m_entity, agent.state, agent.presentation,
                                                frame_tick, cam, toFColor(agent.colors.effect));
+                    continue;
+                }
+                Vec3 agent_center = toRenderVec3(agent.state.live.body.position);
+                agent_center.z += render::capsuleCenterUpMm(agent.state.spawn.suit_type);
+                if (render3d::agentOutsideView(view_frustum, agent_center)) {
+                    addContactShadow(agent.state, s.suit_model);
+                    if (grappleCordVisible(agent.state)) {
+                        render::addGrappleLine(
+                            *m_entity, agent.state, *m_map, agent.presentation,
+                            withBallisticTilt(s, agent.state,
+                                              weaponAimOf(agent.state, s.aim_clamp)),
+                            frame_tick, motionOf(agent.state.spawn.agent_id), cam.position,
+                            grapple_line_viewport_px_per_radian);
+                    }
                     continue;
                 }
                 SDL_FColor const color = toFColor(agent.colors.player);
