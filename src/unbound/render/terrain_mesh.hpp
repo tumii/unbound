@@ -56,12 +56,8 @@
 // so no NaN reaches a vertex, an index, or a chunk's bounds.
 //
 // ---------------------------------------------------------------------------
-// ISSUE 26-10-26-16 A z-span void region near the terrain draws closed, and its walls are not
-// clipped at the terrain
-//
-// Region surface clipping (world/region.hpp, world/volume_sample.hpp): a `k_void`,
-// `k_layer_gap` region (a shaft through a slab) carves a hole in both slab faces it connects;
-// what the clipped layers emit is stated on buildTerrainChunks.
+// Region surface clipping (world/region.hpp, world/volume_sample.hpp) is stated on
+// buildTerrainChunks.
 // ---------------------------------------------------------------------------
 
 namespace unbound::render3d {
@@ -124,6 +120,26 @@ struct TerrainChunk {
 ///   (`boundedPairCeiling`), the union of its footprint polygons minus every shaft polygon, and
 ///   nothing at all when it has no footprint polygon. Shafts and footprints are both "clip
 ///   polygons" below; "outside the drawn area" replaces "inside a clip polygon".
+///
+///   Span cut. Every k_void k_z_span region with a loop (`buildLayerClips`' span clips) cuts
+///   every layer: inside the polygon of its loop vertices a layer draws only where its surface
+///   height h (the height of the cell's terrain triangle there) satisfies h <= zlo or h >= zhi,
+///   with zlo and zhi the smaller and larger of z_min_mm and z_max_mm. The drawn area of a layer
+///   is the Region clipping area minus, per such region, the part of its polygon where
+///   zlo < h < zhi. All statements of "On a clipped layer" hold for this drawn area, with "loop
+///   segment" covering span loops and with one more vertex kind: a point on a terrain triangle
+///   where its height is zlo or zhi (third class, height within 0.01 mm of that value). One
+///   exception: a cell no loop segment comes within 0.1 mm of but whose centre lies inside span
+///   polygons is drawn whole (its two lattice triangles) only when, for every such polygon, its
+///   four corner heights are all <= zlo or all >= zhi; it draws nothing when for one of them all
+///   four lie strictly between zlo and zhi, and otherwise is cut along the lines of height zlo
+///   and zhi as a cell a loop segment touches.
+///   So the cut edge follows the region's loop where the surface outside is inside the span, and
+///   inside the loop it follows the lines of height zlo and zhi; the mesh does not depend on zhi
+///   as long as zhi lies above every layer height inside the polygon and on its loop.
+///   A cell that a span loop segment comes within 0.1 mm of, or whose centre lies inside a span
+///   polygon, uses the second hidden-face rule (corners within 0.1 mm of the layer directly
+///   below).
 ///
 ///   A layer of a bounded pair reads only its samples in use (`pairSampleInUse`): no vertex is
 ///   emitted for any other sample, whatever it holds.
