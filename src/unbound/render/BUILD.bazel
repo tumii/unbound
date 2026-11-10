@@ -1404,6 +1404,20 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "tube_skin_test",
+    srcs = ["tube_skin_test.cc"],
+    deps = [
+        ":camera3d",
+        ":entity_vertex",
+        ":tube_path",
+        ":tube_skin",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The stalk that takes a thruster orb's place: pure geometry, render -> tube_path, common.
 cc_library(
     name = "thruster_stalk",

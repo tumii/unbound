@@ -1,0 +1,305 @@
+// render/tube_skin.hpp against its Doxygen: the grid mesh's counts, tones and index ownership per
+// ring prefix, the placement and winding of the skin on sampled tube paths, and the uniform block
+// with its camera-relative clip-space relation.
+#include "src/unbound/render/tube_skin.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <set>
+#include <span>
+#include <vector>
+
+#include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/tube_path.hpp"
+#include "unbound/common/vec3.hpp"
+
+namespace unbound::render3d {
+namespace {
+
+using PathV = unbound::Vec3<double>;
+
+std::size_t ringOf(EntityVertex const& v) {
+    return static_cast<std::size_t>(std::lround(v.position[2]));
+}
+
+Vec3 toV(PathV const& p) { return {p.x, p.y, p.z}; }
+
+/// Rings `{center, across * r * across_scale, normal * r * normal_scale}` of a sampled path.
+std::vector<TubeRing> ringsOf(std::vector<render::TubeSample> const& path,
+                              double across_scale = 1.0, double normal_scale = 1.0) {
+    std::vector<TubeRing> rings;
+    for (auto const& s : path) {
+        rings.push_back({toV(s.center_mm), toV(s.across) * (s.radius_mm * across_scale),
+                         toV(s.normal) * (s.radius_mm * normal_scale)});
+    }
+    return rings;
+}
+
+std::vector<TubeRing> pathRings(std::vector<PathV> const& knots, std::size_t per_span,
+                                double root_r, double tip_r, double across_scale = 1.0,
+                                double normal_scale = 1.0) {
+    auto const spans = render::knotSpline(knots);
+    return ringsOf(render::sampleTube(spans, per_span, root_r, tip_r), across_scale, normal_scale);
+}
+
+/// Every triangle among the first `tubeSkinIndexCount(rings.size())` indices faces away from its
+/// segment's axis midpoint.
+void expectOutward(EntityMeshData const& mesh, std::vector<TubeRing> const& rings) {
+    ASSERT_GE(rings.size(), 2U);
+    ASSERT_LE(rings.size(), k_tube_skin_max_rings);
+    std::span<TubeRing const> const span{rings};
+    std::size_t const n = tubeSkinIndexCount(rings.size());
+    for (std::size_t seg = 0; seg + 1 < rings.size(); ++seg) {
+        Vec3 const mid = (rings[seg].center_mm + rings[seg + 1].center_mm) * 0.5;
+        for (std::size_t i = tubeSkinIndexCount(seg + 1); i < tubeSkinIndexCount(seg + 2) && i < n;
+             i += 3) {
+            Vec3 const a = tubeSkinPoint(span, mesh.vertices[mesh.indices[i]]);
+            Vec3 const b = tubeSkinPoint(span, mesh.vertices[mesh.indices[i + 1]]);
+            Vec3 const c = tubeSkinPoint(span, mesh.vertices[mesh.indices[i + 2]]);
+            Vec3 const normal = cross(b - a, c - a);
+            Vec3 const centroid = (a + b + c) * (1.0 / 3.0);
+            ASSERT_GT(dot(normal, centroid - mid), 0.0) << "segment " << seg << " index " << i;
+        }
+    }
+}
+
+TEST(TubeSkinMesh, CountsFollowTheConstants) {
+    auto const mesh = buildTubeSkinMesh();
+    EXPECT_EQ(mesh.vertices.size(), 2 * k_tube_skin_sides * k_tube_skin_max_rings);
+    EXPECT_EQ(mesh.indices.size(), tubeSkinIndexCount(k_tube_skin_max_rings));
+    for (auto const idx : mesh.indices) {
+        ASSERT_LT(idx, mesh.vertices.size());
+    }
+}
+
+TEST(TubeSkinMesh, IndexCountIsZeroBelowTwoRingsAndStepsBySixSidesPerRing) {
+    EXPECT_EQ(tubeSkinIndexCount(0), 0U);
+    EXPECT_EQ(tubeSkinIndexCount(1), 0U);
+    EXPECT_GT(tubeSkinIndexCount(2), 0U);
+    for (std::size_t n = 3; n <= k_tube_skin_max_rings; ++n) {
+        EXPECT_EQ(tubeSkinIndexCount(n) - tubeSkinIndexCount(n - 1), 6 * k_tube_skin_sides);
+    }
+    EXPECT_EQ(tubeSkinIndexCount(2), 6 * k_tube_skin_sides);
+}
+
+TEST(TubeSkinMesh, EveryTriangleHasOneToneAndStripesAreTheSameEvenlySpacedSidesPerSegment) {
+    auto const mesh = buildTubeSkinMesh();
+    std::size_t const per_segment = 6 * k_tube_skin_sides;
+    std::set<std::size_t> first_stripes;
+    for (std::size_t seg = 0; seg + 1 < k_tube_skin_max_rings; ++seg) {
+        std::set<std::size_t> stripes;  // side ordinal of emissive triangle pairs in this segment
+        std::size_t emissive = 0;
+        for (std::size_t t = 0; t < per_segment / 3; ++t) {
+            std::size_t const i = (seg * per_segment) + (t * 3);
+            auto const tone = mesh.vertices[mesh.indices[i]].tone;
+            ASSERT_EQ(mesh.vertices[mesh.indices[i + 1]].tone, tone);
+            ASSERT_EQ(mesh.vertices[mesh.indices[i + 2]].tone, tone);
+            if (tone == static_cast<std::uint32_t>(MeshTone::k_emissive)) {
+                ++emissive;
+                stripes.insert(t / 2);
+            } else {
+                ASSERT_EQ(tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+            }
+        }
+        EXPECT_EQ(emissive, 2 * k_tube_skin_stripe_count) << "segment " << seg;
+        ASSERT_EQ(stripes.size(), k_tube_skin_stripe_count);
+        std::vector<std::size_t> const s(stripes.begin(), stripes.end());
+        std::size_t const gap = k_tube_skin_sides / k_tube_skin_stripe_count;
+        for (std::size_t k = 0; k < s.size(); ++k) {
+            std::size_t const next = (k + 1 < s.size()) ? s[k + 1] : s[0] + k_tube_skin_sides;
+            EXPECT_EQ(next - s[k], gap);
+        }
+        if (seg == 0) {
+            first_stripes = stripes;
+        } else {
+            EXPECT_EQ(stripes, first_stripes) << "segment " << seg;
+        }
+    }
+}
+
+TEST(TubeSkinMesh, IndexPrefixReferencesOnlyRingsBelowTheCount) {
+    auto const mesh = buildTubeSkinMesh();
+    for (std::size_t const n :
+         {std::size_t{2}, std::size_t{3}, std::size_t{7}, std::size_t{13}, k_tube_skin_max_rings}) {
+        for (std::size_t i = 0; i < tubeSkinIndexCount(n); ++i) {
+            ASSERT_LT(ringOf(mesh.vertices[mesh.indices[i]]), n) << "n " << n << " index " << i;
+        }
+    }
+}
+
+TEST(TubeSkinMesh, SegmentIndicesSpanItsTwoRings) {
+    auto const mesh = buildTubeSkinMesh();
+    for (std::size_t seg = 0; seg + 1 < k_tube_skin_max_rings; ++seg) {
+        for (std::size_t i = tubeSkinIndexCount(seg + 1); i < tubeSkinIndexCount(seg + 2); ++i) {
+            auto const r = ringOf(mesh.vertices[mesh.indices[i]]);
+            ASSERT_TRUE(r == seg || r == seg + 1) << "segment " << seg << " index " << i;
+        }
+    }
+}
+
+TEST(TubeSkinWinding, StraightTubeFacesOutward) {
+    auto const mesh = buildTubeSkinMesh();
+    expectOutward(mesh, pathRings({{0, 0, 0}, {1000, 0, 0}}, 6, 40.0, 40.0));
+}
+
+TEST(TubeSkinWinding, VerticalTubeFacesOutward) {
+    auto const mesh = buildTubeSkinMesh();
+    expectOutward(mesh, pathRings({{0, 0, 0}, {0, 0, 800}}, 6, 30.0, 30.0));
+    expectOutward(mesh, pathRings({{0, 0, 800}, {0, 0, 0}}, 6, 30.0, 30.0));
+}
+
+TEST(TubeSkinWinding, BentTaperingTubeFacesOutward) {
+    auto const mesh = buildTubeSkinMesh();
+    auto const rings =
+        pathRings({{0, 0, 0}, {300, 0, 100}, {450, 250, 300}, {300, 500, 350}}, 7, 50.0, 20.0);
+    ASSERT_EQ(rings.size(), k_tube_skin_max_rings - 2);
+    expectOutward(mesh, rings);
+}
+
+TEST(TubeSkinWinding, FlattenedRingsFaceOutward) {
+    auto const mesh = buildTubeSkinMesh();
+    expectOutward(mesh, pathRings({{0, 0, 0}, {1000, 0, 0}}, 6, 40.0, 40.0, 1.0, 0.3));
+    expectOutward(mesh, pathRings({{0, 0, 0}, {0, 0, 800}}, 6, 30.0, 30.0, 0.4, 1.0));
+    expectOutward(mesh, pathRings({{0, 0, 0}, {300, 0, 100}, {450, 250, 300}, {300, 500, 350}}, 7,
+                                  50.0, 20.0, 1.0, 0.5));
+}
+
+TEST(TubeSkinPlacement, VerticesLieOnTheirRingEllipseAndBeyondTheCountOnTheLastRing) {
+    auto const mesh = buildTubeSkinMesh();
+    auto const rings =
+        pathRings({{0, 0, 0}, {300, 0, 100}, {450, 250, 300}}, 4, 50.0, 20.0, 1.0, 0.5);
+    ASSERT_EQ(rings.size(), 9U);
+    std::span<TubeRing const> const span{rings};
+    for (auto const& v : mesh.vertices) {
+        std::size_t const j = std::min(ringOf(v), rings.size() - 1);
+        TubeRing const& ring = rings[j];
+        Vec3 const off = tubeSkinPoint(span, v) - ring.center_mm;
+        // Solve off = across x + normal y; the half axes are orthogonal here.
+        double const x = dot(off, ring.across_mm) / dot(ring.across_mm, ring.across_mm);
+        double const y = dot(off, ring.normal_mm) / dot(ring.normal_mm, ring.normal_mm);
+        Vec3 const back = off - ((ring.across_mm * x) + (ring.normal_mm * y));
+        ASSERT_NEAR(length(back), 0.0, 1e-6);
+        ASSERT_NEAR((x * x) + (y * y), 1.0, 1e-5);
+    }
+}
+
+TEST(TubeSkinPlacement, SingleRingPlacesEverythingOnIt) {
+    auto const mesh = buildTubeSkinMesh();
+    std::vector<TubeRing> const rings{{{5, 6, 7}, {10, 0, 0}, {0, 0, 4}}};
+    for (auto const& v : mesh.vertices) {
+        Vec3 const off = tubeSkinPoint(rings, v) - rings[0].center_mm;
+        EXPECT_NEAR(std::pow(off.x / 10.0, 2) + std::pow(off.z / 4.0, 2), 1.0, 1e-5);
+        EXPECT_NEAR(off.y, 0.0, 1e-9);
+    }
+}
+
+TEST(TubeVertUniforms, FieldsCopyTheRingsRelativeToTheFirstAndZeroBeyond) {
+    std::vector<TubeRing> const rings{{{100, 200, 300}, {1, 2, 3}, {4, 5, 6}},
+                                      {{110, 190, 330}, {7, 8, 9}, {10, 11, 12}},
+                                      {{150, 250, 280}, {13, 14, 15}, {16, 17, 18}}};
+    auto const u = tubeVertUniforms(Mat4::identity(), rings);
+    EXPECT_FLOAT_EQ(u.ring_count[0], 3.0F);
+    EXPECT_FLOAT_EQ(u.ring_count[1], 0.0F);
+    EXPECT_FLOAT_EQ(u.ring_count[2], 0.0F);
+    EXPECT_FLOAT_EQ(u.ring_count[3], 0.0F);
+    for (std::size_t j = 0; j < rings.size(); ++j) {
+        Vec3 const d = rings[j].center_mm - rings[0].center_mm;
+        EXPECT_FLOAT_EQ(u.center[j][0], static_cast<float>(d.x));
+        EXPECT_FLOAT_EQ(u.center[j][1], static_cast<float>(d.y));
+        EXPECT_FLOAT_EQ(u.center[j][2], static_cast<float>(d.z));
+        EXPECT_FLOAT_EQ(u.across[j][0], static_cast<float>(rings[j].across_mm.x));
+        EXPECT_FLOAT_EQ(u.across[j][1], static_cast<float>(rings[j].across_mm.y));
+        EXPECT_FLOAT_EQ(u.across[j][2], static_cast<float>(rings[j].across_mm.z));
+        EXPECT_FLOAT_EQ(u.normal[j][0], static_cast<float>(rings[j].normal_mm.x));
+        EXPECT_FLOAT_EQ(u.normal[j][1], static_cast<float>(rings[j].normal_mm.y));
+        EXPECT_FLOAT_EQ(u.normal[j][2], static_cast<float>(rings[j].normal_mm.z));
+        EXPECT_FLOAT_EQ(u.center[j][3], 0.0F);
+        EXPECT_FLOAT_EQ(u.across[j][3], 0.0F);
+        EXPECT_FLOAT_EQ(u.normal[j][3], 0.0F);
+    }
+    for (std::size_t j = rings.size(); j < k_tube_skin_max_rings; ++j) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            EXPECT_EQ(u.center[j][c], 0.0F);
+            EXPECT_EQ(u.across[j][c], 0.0F);
+            EXPECT_EQ(u.normal[j][c], 0.0F);
+        }
+    }
+}
+
+TEST(TubeVertUniforms, CameraRelativeMvpMatchesViewProjOfThePlacedPointFarFromTheOrigin) {
+    PathV const base{400'000.0, -350'000.0, 120'000.0};
+    std::vector<PathV> knots{{0, 0, 0}, {300, 0, 100}, {450, 250, 300}};
+    for (auto& k : knots) {
+        k = {k.x + base.x, k.y + base.y, k.z + base.z};
+    }
+    auto const rings = pathRings(knots, 4, 50.0, 20.0, 1.0, 0.6);
+    Camera3D camera;
+    camera.position = {base.x - 2000.0, base.y - 1500.0, base.z + 800.0};
+    camera.yaw = 0.6;
+    camera.pitch = -0.2;
+    Mat4 const view_proj = projectionMatrix(camera, 16.0 / 9.0) * viewMatrix(camera);
+    auto const u = tubeVertUniforms(view_proj, rings);
+    Mat4 mvp;
+    for (std::size_t i = 0; i < 16; ++i) {
+        mvp.data[i] = u.mvp[i];
+    }
+    auto const mesh = buildTubeSkinMesh();
+    for (auto const& v : mesh.vertices) {
+        std::size_t const j = std::min(ringOf(v), rings.size() - 1);
+        double const x = v.position[0];
+        double const y = v.position[1];
+        Vec4 const local{u.center[j][0] + (u.across[j][0] * x) + (u.normal[j][0] * y),
+                         u.center[j][1] + (u.across[j][1] * x) + (u.normal[j][1] * y),
+                         u.center[j][2] + (u.across[j][2] * x) + (u.normal[j][2] * y), 1.0};
+        Vec4 const got = mvp * local;
+        Vec3 const p = tubeSkinPoint(rings, v);
+        Vec4 const want = view_proj * Vec4{p.x, p.y, p.z, 1.0};
+        double const mag =
+            std::max({std::abs(want.x), std::abs(want.y), std::abs(want.z), std::abs(want.w)});
+        double const tol = 1e-4 * mag;
+        ASSERT_NEAR(got.x, want.x, tol);
+        ASSERT_NEAR(got.y, want.y, tol);
+        ASSERT_NEAR(got.z, want.z, tol);
+        ASSERT_NEAR(got.w, want.w, tol);
+    }
+}
+
+double distanceToSegment(Vec3 const& p, Vec3 const& a, Vec3 const& b) {
+    Vec3 const ab = b - a;
+    double const t = std::clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    return length(p - (a + (ab * t)));
+}
+
+TEST(TubeSkinSmoke, StalkPathFormsAnOutwardSurfaceHuggingItsAxis) {
+    PathV const p0{0, 0, 0};
+    PathV const p1{20, 0, 60};
+    PathV const p2{80, 30, 120};
+    PathV const p3{140, 30, 150};
+    std::vector<render::CubicSpan> const spans{render::CubicSpan{{p0, p1, p2, p3}}};
+    auto const path = render::sampleTube(spans, 12, 25.0, 25.0);
+    auto const rings = ringsOf(path);
+    ASSERT_EQ(rings.size(), 13U);
+    auto const mesh = buildTubeSkinMesh();
+    std::span<TubeRing const> const span{rings};
+    double max_r = 0.0;
+    for (auto const& s : path) {
+        max_r = std::max(max_r, s.radius_mm);
+    }
+    for (std::size_t i = 0; i < tubeSkinIndexCount(13); ++i) {
+        Vec3 const p = tubeSkinPoint(span, mesh.vertices[mesh.indices[i]]);
+        double best = 1e300;
+        for (std::size_t k = 0; k + 1 < rings.size(); ++k) {
+            best = std::min(best, distanceToSegment(p, rings[k].center_mm, rings[k + 1].center_mm));
+        }
+        ASSERT_LE(best, max_r + 1e-6) << "index " << i;
+    }
+    expectOutward(mesh, rings);
+}
+
+}  // namespace
+}  // namespace unbound::render3d
