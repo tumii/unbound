@@ -323,12 +323,15 @@ render:melee_trail -> render:entity_visual_tuning
 
 render:primitives -> render:terrain_mesh
 
+render:region_wall_mesh -> render:layer_clip
 render:region_wall_mesh -> render:region_wall_faces
 render:region_wall_mesh -> render:terrain_mesh
 render:region_wall_mesh -> world
 
+render:region_wall_faces -> render:layer_clip
 render:region_wall_faces -> world
 
+render:styled_region_wall_mesh -> render:layer_clip
 render:styled_region_wall_mesh -> render:region_wall_faces
 render:styled_region_wall_mesh -> render:structure_mesh
 render:styled_region_wall_mesh -> world
@@ -391,6 +394,9 @@ render:suit_render -> render:entity_renderer
 render:suit_render -> render:shield_regen
 render:suit_render -> render:visuals
 
+# The terrain clip and the bounded-pair wall rule share the layers' clip polygons.
+render:layer_clip -> world
+render:terrain_mesh -> render:layer_clip
 render:terrain_mesh -> world
 
 render:terrain_renderer -> render:region_wall_mesh

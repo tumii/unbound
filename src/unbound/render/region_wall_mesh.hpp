@@ -58,7 +58,9 @@ struct RegionWallMesh {
 /// \detail A region whose loop is unresolvable (an unresolvable span somewhere on its boundary)
 ///   contributes no geometry. Regions with a `style` are drawn by buildStyledRegionWallMesh
 ///   (styled_region_wall_mesh.hpp) instead and contribute nothing here. Returns an empty mesh when
-///   there are no unstyled regions.
+///   there are no unstyled regions. A k_layer_gap region on a bounded pair's ceiling layer
+///   contributes only the wall segments where the pair's slab ends (emitRegionFaces with the pair's
+///   clips).
 [[nodiscard]] RegionWallMesh buildRegionWallMesh(GameMap const& map, double arc_length_mm = 300.0);
 
 }  // namespace unbound::render3d

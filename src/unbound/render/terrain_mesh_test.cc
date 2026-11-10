@@ -492,11 +492,11 @@ GameMap makeTouchingLayersMap(std::uint32_t touching_columns) {
 
 }  // namespace
 
-// Where an upper layer has met the one below, both would emit the same quad from
-// the same vertices and z-fight. Only the lower one is drawn -- and only for
-// cells that coincide at ALL FOUR corners, so the surviving mesh still reaches
-// the meeting line instead of tearing a cell short of it.
-TEST(TerrainMeshTest, QuadsCoincidentWithTheLayerBelowAreNotDrawnTwice) {
+// Where the ceiling of the slab above has met the ground, rock runs straight
+// through both, so neither is drawn -- and only for cells that coincide at ALL
+// FOUR corners, so the ceiling still reaches the meeting line instead of
+// tearing a cell short of it.
+TEST(TerrainMeshTest, QuadsCoincidentWithTheLayerBelowAreDrawnByNeither) {
     constexpr std::uint32_t k_touching_columns = 3;  // lattice columns 0..2 => cells 0..1
     GameMap const map = makeTouchingLayersMap(k_touching_columns);
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
@@ -504,7 +504,7 @@ TEST(TerrainMeshTest, QuadsCoincidentWithTheLayerBelowAreNotDrawnTwice) {
     ASSERT_EQ(chunks.size(), 3u);
     std::uint32_t const cells_x = k_layered_grid - 1;
     std::uint32_t const culled_x = k_touching_columns - 1;
-    EXPECT_EQ(chunks[0].indices.size(), cells_x * cells_x * 6u);  // the floor keeps every cell
+    EXPECT_EQ(chunks[0].indices.size(), (cells_x - culled_x) * cells_x * 6u);
     EXPECT_EQ(chunks[1].indices.size(), (cells_x - culled_x) * cells_x * 6u);
     EXPECT_EQ(chunks[2].indices.size(), cells_x * cells_x * 6u);  // clear of both, untouched
 

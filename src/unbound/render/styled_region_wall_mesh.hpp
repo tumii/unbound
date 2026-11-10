@@ -23,7 +23,9 @@ namespace unbound::render3d {
 ///   A region whose loop is unresolvable contributes no geometry and no batch; a styled region
 ///   whose loop resolves but whose every segment is degenerate keeps its batch with
 ///   `index_count` 0. Batches are contiguous and cover every index. No styled region -> an
-///   empty mesh (no vertices, indices or batches). Pure.
+///   empty mesh (no vertices, indices or batches). A k_layer_gap region on a bounded pair's ceiling
+///   layer contributes only the wall segments where the pair's slab ends (emitRegionFaces with the
+///   pair's clips). Pure.
 [[nodiscard]] StructureMesh buildStyledRegionWallMesh(GameMap const& map,
                                                       double arc_length_mm = 300.0);
 
