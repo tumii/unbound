@@ -92,8 +92,8 @@ namespace {
 //   6 * skybox_face_size * skybox_face_size * 4 bytes: RGBA8 cube faces,
 //     SDL_GPU cube layer order +X,-X,+Y,-Y,+Z,-Z
 //   uint8     skybox_stars (1 = the 3D view draws the star field; always written)
-//   uint8     skybox_has_sun (1 = a sun follows; always written)
-//   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad (last field)
+//   uint8     skybox_has_sun (1 = a sun follows; always written; the last field without a sun)
+//   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad (the last fields)
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic). A cell's kind is explicit; a

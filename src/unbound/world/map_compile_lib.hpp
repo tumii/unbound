@@ -107,7 +107,9 @@ inline constexpr double k_default_sun_diameter_deg = 0.53;
 /// \detail `parseManifest` requires `azimuth_deg` (any finite number) and `elevation_deg` in
 ///   [0, 90]; `diameter_deg` is optional, in (0, 10], default `k_default_sun_diameter_deg`. A
 ///   missing required key, a key other than these three, a non-number or a value outside its
-///   range throws std::runtime_error. `serializeManifest` writes `azimuth_deg` and
+///   range throws std::runtime_error whose message names the key: `manifest.skybox.sun.<key>` for
+///   a bad value, `manifest.skybox.sun: missing required field "<key>"` or
+///   `manifest.skybox.sun: unknown field "<key>"`. `serializeManifest` writes `azimuth_deg` and
 ///   `elevation_deg` always and `diameter_deg` only when it differs from the default, so
 ///   `parseManifest(serializeManifest(spec))` keeps all three.
 struct SkySunSource {
