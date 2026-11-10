@@ -3624,3 +3624,21 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A void z-span region cut into the terrain: span clips, the terrain's span cut, rock walls, caps.
+cc_test(
+    name = "void_span_render_test",
+    srcs = ["void_span_render_test.cc"],
+    deps = [
+        ":layer_clip",
+        ":region_wall_faces",
+        ":region_wall_mesh",
+        ":terrain_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
