@@ -8,8 +8,8 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/terrain_square.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
