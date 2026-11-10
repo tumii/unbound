@@ -130,6 +130,9 @@ struct BoundaryPush {
 ///   the boundary point OR at the cylinder's own axis, so a region whose nearest boundary is a face
 ///   it shares with abutting solid rock (a ledge against a taller wall) never ejects a body
 ///   sideways through that face into the rock. Pure -- a function of (map, cylinder) only.
+///   A void z-span or layer-offset region pushes only a body whose axis is inside its footprint
+///   and only where rock stands outside it at the body's height (see nearestBoundaries); a body
+///   standing outside it on the terrain is never pushed by it.
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder);
 
 /// \brief A structure face classified as walking SUPPORT this tick: its outward unit normal and its
