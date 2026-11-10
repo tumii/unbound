@@ -11,8 +11,13 @@ Map contract:
   [-150, 150] m.
 - Every sample satisfies L0 <= L1 <= L2; every layer is symmetric under x -> -x and y -> -y
   (within one quantisation step, 2 mm).
-- Exactly 7 regions, all void, layer_gap, base_layer 1, each with a style: a circle of radius
-  3000 mm at the origin (the shaft) and six axis-aligned rectangles (the trenches).
+- Layers 1 and 2 are a bounded pair that exists only inside ROOF, a footprint polygon around the
+  central hill; layer 0 is the ground everywhere and every tunnel's floor. Every tunnel sample
+  lies inside ROOF at least 1 m from its border; along the border all three layers are equal and
+  flat at the apron's height, so the border has no wall.
+- Exactly 8 regions, all layer_gap on base_layer 1: seven styled voids (six axis-aligned
+  rectangles, the trenches, then a circle of radius 3000 mm at the origin, the shaft) and last the
+  unstyled solid footprint polygon ROOF.
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
   y <= -90000 mm, team 2 in y >= 90000 mm.
 - One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
@@ -24,18 +29,21 @@ Map contract:
 - 19 structures (2 podium boxes, 4 frustums, 4 arcs, 4 bends, 1 floating wall box, 4 spheres);
   only the 4 spheres carry colour keys.
 
-Layer rule per sample (grid):
+Layer rule per sample (grid), with s the surface and (f, c) the floor and ceiling that
+tunnel_void gives:
 | Sample | L0 | L1 | L2 |
 |---|---|---|---|
-| no tunnel | surface | surface | surface |
-| covered tunnel or trench portal line | floor | ceiling | surface |
-| trench side line | floor | floor | surface |
-| trench interior and mouth line | floor | surface | surface |
+| tunnel_void gives (f, c) | f | min(c, s) | s |
+| tunnel_void gives None | s | s | s |
+Inside a trench the ceiling formula can rise above the surface, hence the min; the trench's void
+region removes the slab there in any case.
 
 Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand).
 
 The generator exits 1 without writing when a sample breaks the layer order, a height does not fit
-the 16-bit quantisation, or the thinnest covered slab is under 1 m.
+the 16-bit quantisation, the thinnest covered slab is under 1 m, a sample within 1.5 m of ROOF's
+border does not have all three layers at the apron's height (roof_border_faults), or a tunnel
+sample is not inside ROOF at least 1 m from its border (roof_cover_faults).
 
 Outputs (next to this script): rabbit_hole.json and rabbit_hole_layer0..2.png. Run from anywhere:
 python3 maps/rabbit_hole_source/gen_rabbit_hole.py [--check]
@@ -193,18 +201,18 @@ def tunnel_void(x, y):
     return min(v[0] for v in vs), max(v[1] for v in vs)
 
 
-# (x0, x1, y0, y1, portal axis 'x' or 'y', portal value, side axis, colour)
+# (x0, x1, y0, y1, portal axis 'x' or 'y', portal value, colour)
 BROWN = [0.45, 0.30, 0.16, 1.0]
 HUES = {"NW": [0.86, 0.16, 0.16, 1.0], "NE": [0.18, 0.38, 0.96, 1.0],
         "SE": [0.86, 0.22, 0.84, 1.0], "SW": [0.10, 0.82, 0.92, 1.0]}
 YELLOW = [0.95, 0.85, 0.10, 1.0]
 RECTS = [
-    (32.0, 50.0, -5.0, 5.0, "x", 32.0, "y", BROWN),
-    (-50.0, -32.0, -5.0, 5.0, "x", -32.0, "y", BROWN),
-    (22.0, 28.0, 13.0, 25.0, "y", 13.0, "x", HUES["NE"]),
-    (-28.0, -22.0, 13.0, 25.0, "y", 13.0, "x", HUES["NW"]),
-    (22.0, 28.0, -25.0, -13.0, "y", -13.0, "x", HUES["SE"]),
-    (-28.0, -22.0, -25.0, -13.0, "y", -13.0, "x", HUES["SW"]),
+    (32.0, 50.0, -5.0, 5.0, "x", 32.0, BROWN),
+    (-50.0, -32.0, -5.0, 5.0, "x", -32.0, BROWN),
+    (22.0, 28.0, 13.0, 25.0, "y", 13.0, HUES["NE"]),
+    (-28.0, -22.0, 13.0, 25.0, "y", 13.0, HUES["NW"]),
+    (22.0, 28.0, -25.0, -13.0, "y", -13.0, HUES["SE"]),
+    (-28.0, -22.0, -25.0, -13.0, "y", -13.0, HUES["SW"]),
 ]
 
 
@@ -215,10 +223,6 @@ def rect_of(x, y):
     return None
 
 
-def on_side(r, x, y):
-    return (y in (r[2], r[3])) if r[6] == "y" else (x in (r[0], r[1]))
-
-
 def on_portal(r, x, y):
     return (x == r[5]) if r[4] == "x" else (y == r[5])
 
@@ -227,9 +231,36 @@ def coord(i):
     return -HALF_M + i * CELL_M
 
 
+ROOF = [(51.0, -10.0), (51.0, 10.0), (32.0, 26.0), (-32.0, 26.0),
+        (-51.0, 10.0), (-51.0, -10.0), (-32.0, -26.0), (32.0, -26.0)]
+"""The footprint of the bounded pair of layers 1 and 2, metres, counter-clockwise: an octagon
+symmetric under x -> -x and y -> -y. Every tunnel sample lies inside it at least 1 m from its
+border, and every sample within 1.5 m of its border has all three layers at the apron's height."""
+ROOF_EDGES = list(zip(ROOF, ROOF[1:] + ROOF[:1]))
+
+
+def roof_border_dist(x, y):
+    """The distance in metres from (x, y) to the nearest point of ROOF's border."""
+    return min(seg_dist(x, y, a[0], a[1], b[0], b[1]) for a, b in ROOF_EDGES)
+
+
+def in_roof(x, y):
+    """True when (x, y) lies inside ROOF or on its border."""
+    return all((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0.0 for a, b in ROOF_EDGES)
+
+
 def grid():
+    """The three layers as [layer][iy][ix] heights in metres, lifted by LIFT_M, and the stats.
+    With s = surface_m(x, y): a tunnel sample (tunnel_void gives (f, c)) is f, min(c, s), s;
+    every other sample is s, s, s.
+    Stats: min_slab_m and slab_samples over the tunnel samples outside every trench rectangle or
+    on a trench's portal line with c > f (s - c each); order_violations (a sample not
+    l0 <= l1 <= l2); roof_border_faults (samples within 1.5 m of ROOF's border whose three
+    unlifted heights are not all 0.0); roof_cover_faults (tunnel samples not inside ROOF at
+    least 1 m from its border)."""
     layers = [[[0.0] * N for _ in range(N)] for _ in range(3)]
-    stats = {"min_slab_m": float("inf"), "slab_samples": 0, "order_violations": 0}
+    stats = {"min_slab_m": float("inf"), "slab_samples": 0, "order_violations": 0,
+             "roof_border_faults": 0, "roof_cover_faults": 0}
     for iy in range(N):
         y = coord(iy)
         for ix in range(N):
@@ -241,15 +272,15 @@ def grid():
                 l0 = l1 = l2 = s
             else:
                 f, c = v
-                if r is not None and on_side(r, x, y):
-                    l0, l1, l2 = f, f, s
-                elif r is None or on_portal(r, x, y):
-                    l0, l1, l2 = f, c, s
-                    if c > f + 1e-9:
-                        stats["slab_samples"] += 1
-                        stats["min_slab_m"] = min(stats["min_slab_m"], s - c)
-                else:
-                    l0, l1, l2 = f, s, s
+                l0, l1, l2 = f, min(c, s), s
+                if (r is None or on_portal(r, x, y)) and c > f + 1e-9:
+                    stats["slab_samples"] += 1
+                    stats["min_slab_m"] = min(stats["min_slab_m"], s - c)
+            d = roof_border_dist(x, y)
+            if d <= 1.5 and not (l0 == l1 == l2 == 0.0):
+                stats["roof_border_faults"] += 1
+            if v is not None and not (in_roof(x, y) and d >= 1.0):
+                stats["roof_cover_faults"] += 1
             if not (l0 <= l1 + 1e-9 and l1 <= l2 + 1e-9):
                 stats["order_violations"] += 1
             layers[0][iy][ix], layers[1][iy][ix], layers[2][iy][ix] = l0 + LIFT_M, l1 + LIFT_M, l2 + LIFT_M
@@ -288,14 +319,25 @@ def trench_points_mm(r):
     return [[mm(x), mm(y)] for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]]
 
 
+def roof():
+    """The footprint region of the bounded pair: a polygon with ROOF's corners in millimetres,
+    sign solid, extent layer_gap, base_layer 1, without style keys. All three layers meet along
+    its whole border, so it has no wall."""
+    return {"shape": "polygon", "points_mm": [[mm(x), mm(y)] for x, y in ROOF],
+            "sign": "solid", "extent": "layer_gap", "base_layer": 1}
+
+
 def regions():
+    """The six trenches (void layer_gap polygons on base_layer 1, each with its colours), the
+    shaft circle, then roof(): eight regions."""
     out = []
     for r in RECTS:
         out.append({"shape": "polygon", "points_mm": trench_points_mm(r),
                     "sign": "void", "extent": "layer_gap", "base_layer": 1,
-                    "fill_color": r[7], "grid_color": darker(r[7])})
+                    "fill_color": r[6], "grid_color": darker(r[6])})
     out.append({"shape": "circle", "center_mm": [0, 0], "radius_mm": 3000, "sign": "void",
                 "extent": "layer_gap", "base_layer": 1, "fill_color": YELLOW, "grid_color": darker(YELLOW)})
+    out.append(roof())
     return out
 
 
@@ -336,8 +378,10 @@ LAYER_STYLE = {"fill_color": [0.28, 0.52, 0.20, 0.65], "grid_color": [0.45, 0.95
 
 
 def manifest():
+    """The manifest. Layer 1 carries "bounded": true; the three layers share LAYER_STYLE."""
     layers = [dict(LAYER_STYLE, heightmap="{}_layer{}.png".format(NAME, i), z_zero_mm=Z_ZERO_MM,
                    z_step_mm=Z_STEP_MM) for i in range(3)]
+    layers[1]["bounded"] = True
     p = mm(PLAY_HALF_M)
     return {
         "name": NAME,
@@ -362,7 +406,8 @@ MIN_SLAB_M = 1.0
 
 def build():
     """The outputs as {file name: bytes} (the manifest and the three layer heightmaps) and the
-    grid stats (min_slab_m, slab_samples, order_violations, quantise_clamps)."""
+    grid stats (min_slab_m, slab_samples, order_violations, quantise_clamps, roof_border_faults,
+    roof_cover_faults)."""
     layers, stats = grid()
     clamps = [0]
     outputs = {NAME + ".json": (json.dumps(manifest(), indent=2) + "\n").encode()}
@@ -376,10 +421,12 @@ def build():
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
-    print("rabbit_hole: min_slab_m={:.3f} slab_samples={} order_violations={} quantise_clamps={}".format(
-        stats["min_slab_m"], stats["slab_samples"], stats["order_violations"], stats["quantise_clamps"]))
-    if stats["order_violations"] > 0 or stats["quantise_clamps"] > 0 or stats["min_slab_m"] < MIN_SLAB_M:
-        print("rabbit_hole: refusing to write: layer order, quantisation or slab guard failed")
+    print("rabbit_hole: min_slab_m={:.3f} slab_samples={} order_violations={} quantise_clamps={} roof_border_faults={} roof_cover_faults={}".format(
+        stats["min_slab_m"], stats["slab_samples"], stats["order_violations"], stats["quantise_clamps"],
+        stats["roof_border_faults"], stats["roof_cover_faults"]))
+    if (stats["order_violations"] > 0 or stats["quantise_clamps"] > 0 or stats["roof_border_faults"] > 0
+            or stats["roof_cover_faults"] > 0 or stats["min_slab_m"] < MIN_SLAB_M):
+        print("rabbit_hole: refusing to write: layer order, quantisation, slab or footprint guard failed")
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
