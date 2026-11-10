@@ -13,6 +13,8 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/detail_level.hpp"
 #include "unbound/common/vec3.hpp"
 
 namespace unbound::render {
@@ -903,6 +905,141 @@ TEST(TelescopeTubeTest, TheSameInputGivesTheSameTube) {
         EXPECT_EQ(first.rings[k].radius_mm, second.rings[k].radius_mm);
         EXPECT_EQ(first.rings[k].half_width_mm, second.rings[k].half_width_mm);
     }
+}
+
+// ---- thinnedTubePath ----
+
+std::vector<TubeSample> straightPath(std::size_t samples) {
+    std::vector<TubeSample> path;
+    for (std::size_t i = 0; i < samples; ++i) {
+        double const x = 10.0 * static_cast<double>(i);
+        path.push_back(TubeSample{.center_mm = {x, 0.5 * x, -x},
+                                  .tangent = {1.0, 0.0, 0.0},
+                                  .normal = {0.0, 0.0, 1.0},
+                                  .across = {0.0, -1.0, 0.0},
+                                  .radius_mm = 30.0 - static_cast<double>(i),
+                                  .arc_mm = x});
+    }
+    return path;
+}
+
+bool sameSample(TubeSample const& a, TubeSample const& b) {
+    auto same = [](V const& p, V const& q) { return p.x == q.x && p.y == q.y && p.z == q.z; };
+    return same(a.center_mm, b.center_mm) && same(a.tangent, b.tangent) &&
+           same(a.normal, b.normal) && same(a.across, b.across) && a.radius_mm == b.radius_mm &&
+           a.arc_mm == b.arc_mm;
+}
+
+std::size_t thinnedCount(std::size_t n, std::size_t stride) {
+    return ((n - 1 + stride - 1) / stride) + 1;
+}
+
+// First and last equal the input's, every kept sample is an input sample bit for bit and the
+// indices strictly increase.
+void expectSubsequence(std::vector<TubeSample> const& path, std::vector<TubeSample> const& thin) {
+    ASSERT_FALSE(thin.empty());
+    EXPECT_TRUE(sameSample(thin.front(), path.front()));
+    EXPECT_TRUE(sameSample(thin.back(), path.back()));
+    std::size_t next = 0;
+    for (TubeSample const& kept : thin) {
+        while (next < path.size() && !sameSample(path[next], kept)) ++next;
+        ASSERT_LT(next, path.size()) << "kept sample not found in order";
+        ++next;
+    }
+}
+
+TEST(ThinnedTubePath, EmptyOneAndTwoSamplesAreCopies) {
+    for (std::size_t n : {0U, 1U, 2U}) {
+        auto const path = straightPath(n);
+        for (std::size_t stride : {1U, 2U, 4U, 9U}) {
+            auto const thin = thinnedTubePath(path, stride);
+            ASSERT_EQ(thin.size(), path.size()) << n << " " << stride;
+            for (std::size_t i = 0; i < n; ++i) EXPECT_TRUE(sameSample(thin[i], path[i]));
+        }
+    }
+}
+
+TEST(ThinnedTubePath, StrideOneIsACopy) {
+    auto const path = straightPath(7);
+    auto const thin = thinnedTubePath(path, 1);
+    ASSERT_EQ(thin.size(), path.size());
+    for (std::size_t i = 0; i < path.size(); ++i) EXPECT_TRUE(sameSample(thin[i], path[i]));
+}
+
+TEST(ThinnedTubePath, LengthAMultipleOfTheStrideKeepsEveryStrideThWithoutDuplicate) {
+    auto const path = straightPath(9);  // n - 1 = 8
+    for (std::size_t stride : {2U, 4U}) {
+        auto const thin = thinnedTubePath(path, stride);
+        ASSERT_EQ(thin.size(), thinnedCount(9, stride));
+        for (std::size_t k = 0; k < thin.size(); ++k) {
+            EXPECT_TRUE(sameSample(thin[k], path[k * stride]));
+        }
+        expectSubsequence(path, thin);
+    }
+}
+
+TEST(ThinnedTubePath, LengthNotAMultipleAppendsTheLastSample) {
+    auto const path = straightPath(8);  // n - 1 = 7
+    for (std::size_t stride : {2U, 3U, 4U}) {
+        auto const thin = thinnedTubePath(path, stride);
+        ASSERT_EQ(thin.size(), thinnedCount(8, stride));
+        for (std::size_t k = 0; k + 1 < thin.size(); ++k) {
+            EXPECT_TRUE(sameSample(thin[k], path[k * stride]));
+        }
+        EXPECT_TRUE(sameSample(thin.back(), path.back()));
+        expectSubsequence(path, thin);
+    }
+}
+
+TEST(ThinnedTubePath, StrideLargerThanThePathKeepsFirstAndLastOnly) {
+    auto const path = straightPath(5);
+    auto const thin = thinnedTubePath(path, 10);
+    ASSERT_EQ(thin.size(), 2U);
+    EXPECT_TRUE(sameSample(thin[0], path.front()));
+    EXPECT_TRUE(sameSample(thin[1], path.back()));
+}
+
+TEST(ThinnedTubePath, DocumentedCountForManyLengthsAndStrides) {
+    for (std::size_t n = 2; n <= 20; ++n) {
+        auto const path = straightPath(n);
+        for (std::size_t stride = 1; stride <= 6; ++stride) {
+            auto const thin = thinnedTubePath(path, stride);
+            EXPECT_EQ(thin.size(), thinnedCount(n, stride)) << n << " " << stride;
+            expectSubsequence(path, thin);
+        }
+    }
+}
+
+// Smoke: a sampled knot-spline path thinned at the stride of every level keeps its ends, and a
+// tube's radius on a 1080-pixel, 59-degree scale picks near, mid and far at three distances.
+TEST(TubeDetailSmoke, SampledSplineThinnedPerLevelAtThreeDistances) {
+    using render3d::DetailLevel;
+    constexpr double k_radius_mm = 40.0;
+    auto const spans = knotSpline(k_bent_four);
+    auto const path = sampleTube(spans, k_tentacle_samples_per_span, k_radius_mm, k_radius_mm);
+    ASSERT_GE(path.size(), 3U);
+    for (DetailLevel level : {DetailLevel::k_near, DetailLevel::k_mid, DetailLevel::k_far}) {
+        auto const thin = thinnedTubePath(path, render3d::tubeDetailStride(level));
+        ASSERT_GE(thin.size(), 2U);
+        expectNear(thin.front().center_mm, path.front().center_mm, 0.0);
+        expectNear(thin.back().center_mm, path.back().center_mm, 0.0);
+        EXPECT_LE(thin.size(), path.size());
+    }
+
+    render3d::DetailScale const scale{.px_per_radian = 1080.0 / (59.0 * std::numbers::pi / 180.0),
+                                      .ortho_px_per_mm = 0.0};
+    render3d::Vec3 const cam{0.0, 0.0, 0.0};
+    // The distance at which the radius covers exactly `px`.
+    auto distance_for = [&](double px) { return k_radius_mm * scale.px_per_radian / px; };
+    auto level_at = [&](double distance_mm) {
+        return render3d::tubeDetailLevel(render3d::projectedSizePx(
+            scale, cam, render3d::Vec3{distance_mm, 0.0, 0.0}, k_radius_mm));
+    };
+    EXPECT_EQ(level_at(distance_for(2.0 * render3d::k_tube_near_radius_px)), DetailLevel::k_near);
+    EXPECT_EQ(level_at(distance_for(
+                  0.5 * (render3d::k_tube_mid_radius_px + render3d::k_tube_near_radius_px))),
+              DetailLevel::k_mid);
+    EXPECT_EQ(level_at(distance_for(0.5 * render3d::k_tube_mid_radius_px)), DetailLevel::k_far);
 }
 
 }  // namespace
