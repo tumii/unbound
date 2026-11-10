@@ -1092,6 +1092,23 @@ cc_test(
     ],
 )
 
+# The baked maps/tutorial.fpsmap's bounded tunnel roof: layer 1 is bounded, the roof rectangle is
+# its only footprint, the column classes in and around it, and the seam walls on its borders.
+cc_test(
+    name = "tutorial_tunnel_roof_test",
+    srcs = ["tutorial_tunnel_roof_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":structure_mesh",
+        ":styled_region_wall_mesh",
+        "//src/unbound/world",
+        "//src/unbound/world:layer_pair",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure structure mesh builder: turns a GameMap's structure primitives into one
 # flat-shaded vertex/index buffer in its own StructureVertex layout (position +
 # normal + per-face crease-edge distance), batched one run per structure.

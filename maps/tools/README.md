@@ -46,8 +46,8 @@ team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
 
 Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley`,
 `rabbit_hole` have `gen_*.py` scripts beside their source (`rabbit_hole`'s three
-terrain layers coincide everywhere outside its tunnels); `tutorial_source/tutorial.json` is
-edited in the map editor.
+terrain layers coincide everywhere outside its tunnels); `tutorial_source/gen_tutorial.py`
+writes `tutorial_source/tutorial.json` and its heightmaps.
 
 ## ter_to_source.py
 
