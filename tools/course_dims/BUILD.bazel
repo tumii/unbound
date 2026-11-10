@@ -100,6 +100,28 @@ cc_test(
     ],
 )
 
+# Test contract: the baked carve_slope map's house carve (the ground at its centre is the carve
+# floor, downhill inside it the terrain) and every suit's walk in through its door to the east
+# inner wall, end to end through GameServer::tick().
+cc_test(
+    name = "carve_slope_smoke_test",
+    size = "medium",
+    srcs = ["carve_slope_smoke_test.cc"],
+    data = ["//maps:carve_slope_fpsmap"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Test contract: an open void (k_void k_z_span) is a wall only where rock stands outside it, end to
 # end through GameServer::tick(), compared with the same run without the region for every suit.
 cc_test(

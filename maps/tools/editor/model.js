@@ -222,12 +222,20 @@
     return [0, 0, 0, 0];
   }
 
+  /** \brief True for the structure kinds that may carve their site (box, wedge, frustum,
+   *   sphere). Pure. */
+  function canCarve(kind) {
+    return kind === "box" || kind === "wedge" || kind === "frustum" || kind === "sphere";
+  }
+
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
    *   structure object. A box record always carries `top_inset_mm` (four numbers, default
    *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets) and `cuts` (an array of
    *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). An arc
    *   record carries `slope` (default 0) and `bowl_ends` (default "none"); a bend record the
-   *   arc's cross-section keys plus `bend_radius_mm` and `bend_deg`. Pure. */
+   *   arc's cross-section keys plus `bend_radius_mm` and `bend_deg`. A box, wedge, frustum or
+   *   sphere record carries `carve_terrain` (default false), `carve_bottom_mm` and
+   *   `carve_inset_mm` (default 0). Pure. */
   function structureRecordFromManifest(s) {
     var out = {
       kind: s.kind,
@@ -270,6 +278,11 @@
     } else if (s.kind === "sphere") {
       out.radius_mm = s.radius_mm;
     }
+    if (canCarve(s.kind)) {
+      out.carve_terrain = !!s.carve_terrain;
+      out.carve_bottom_mm = s.carve_bottom_mm || 0;
+      out.carve_inset_mm = s.carve_inset_mm || 0;
+    }
     out.fill_color = s.fill_color ? s.fill_color.slice() : null;
     out.grid_color = s.grid_color ? s.grid_color.slice() : null;
     out.outline_color = s.outline_color ? s.outline_color.slice() : null;
@@ -278,7 +291,9 @@
 
   /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
    *   exactly as serializeManifest's structureToJson; a box writes "top_inset_mm" only when one
-   *   of its insets is non-zero and "cuts" only when it has at least one. Pure. */
+   *   of its insets is non-zero and "cuts" only when it has at least one; a record with
+   *   `carve_terrain` writes "carve_terrain": true and "carve_bottom_mm" / "carve_inset_mm" when
+   *   non-zero (neither without carve_terrain). Pure. */
   function structureRecordToManifest(s) {
     var out = { kind: s.kind, center_mm: s.center_mm.slice() };
     if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
@@ -320,6 +335,11 @@
     }
     if (s.ground_relative) out.ground_relative = true;
     if (s.mirror === false) out.mirror = false;
+    if (canCarve(s.kind) && s.carve_terrain) {
+      out.carve_terrain = true;
+      if (s.carve_bottom_mm) out.carve_bottom_mm = s.carve_bottom_mm;
+      if (s.carve_inset_mm) out.carve_inset_mm = s.carve_inset_mm;
+    }
     if (s.fill_color) out.fill_color = s.fill_color.slice();
     if (s.grid_color) out.grid_color = s.grid_color.slice();
     if (s.outline_color) out.outline_color = s.outline_color.slice();
