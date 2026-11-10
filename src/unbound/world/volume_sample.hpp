@@ -99,7 +99,7 @@ struct SolidInterval {
 /// exactly onto its floor there is no zero-thickness face left to stand on,
 /// just solid rock).
 /// \detail Base solidity is layer parity: for finite heights h[0], h[1],
-/// ... (bottom to top; a non-finite legacy height drops that layer from the
+/// ... (bottom to top; a non-finite height drops that layer from the
 /// sequence, see layerSurfaceAt), the solid set is (-inf, h[0]], then
 /// [h[1], h[2]], [h[3], h[4]], ... pairing each odd (ceiling) layer with
 /// the next (ground) layer above it -- the slab between them. Void is
