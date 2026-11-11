@@ -266,6 +266,7 @@ cc_test(
         "//unbound/game:damage",
         "//unbound/game:deployable_choice",
         "//unbound/game:flag",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:loadout_stats",
         "//unbound/game:weapon_ttk",
