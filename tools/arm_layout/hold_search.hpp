@@ -39,7 +39,8 @@ inline constexpr double k_hold_large_level_cover_max = 0.15;
 ///   the rays.
 inline constexpr double k_hold_gun_min = 0.008;
 
-/// \brief The aim-error ceiling (degrees) inside the aim band (`holdAimBand`).
+/// \brief The aim-error ceiling (degrees) of the robot-arm classes (`k_large`, `k_arm`) inside
+///   their aim band (`holdAimBand`).
 inline constexpr double k_hold_aim_error_max_deg = 20.0;
 
 /// \brief The largest spread (mm) of the small and medium grips of one suit at one key.
@@ -51,6 +52,17 @@ inline constexpr double k_hold_budget_s = 30.0;
 /// \brief Whether `cls` is held by the human right hand (`k_side_arm`, `k_small`, `k_medium`).
 [[nodiscard]] constexpr bool handHold(HoldClass cls) {
     return cls == HoldClass::k_side_arm || cls == HoldClass::k_small || cls == HoldClass::k_medium;
+}
+
+/// \brief The aim-error ceiling (degrees) of a hand-held class (`handHold`), at every pitch.
+///   Developer decision.
+inline constexpr double k_hold_hand_aim_error_max_deg = 2.0;
+
+/// \brief The aim-error ceiling (degrees) of `cls` inside `holdAimBand`:
+///   `k_hold_hand_aim_error_max_deg` when `handHold(cls)`, `k_hold_aim_error_max_deg` otherwise.
+///   Pure.
+[[nodiscard]] constexpr double holdAimErrorMax(HoldClass cls) {
+    return handHold(cls) ? k_hold_hand_aim_error_max_deg : k_hold_aim_error_max_deg;
 }
 
 /// \brief The strict cover band of `cls`: the pitches (degrees) at which the cover must stay at or
@@ -76,10 +88,11 @@ inline constexpr double k_hold_budget_s = 30.0;
     return pitch_deg >= -10.0 && pitch_deg <= 10.0;
 }
 
-/// \brief The aim band of `cls`: [-60, 30] for a hand-held class, [-10, 10] for `k_large` and
-///   `k_arm`; inside it the aim error stays within `k_hold_aim_error_max_deg`.
+/// \brief The aim band of `cls`: every pitch in [-90, 90] for a hand-held class (`handHold`),
+///   [-10, 10] for `k_large` and `k_arm`; inside it the aim error stays within
+///   `holdAimErrorMax(cls)`. Both ends included.
 [[nodiscard]] constexpr bool holdAimBand(HoldClass cls, double pitch_deg) {
-    if (handHold(cls)) return pitch_deg >= -60.0 && pitch_deg <= 30.0;
+    if (handHold(cls)) return pitch_deg >= -90.0 && pitch_deg <= 90.0;
     return pitch_deg >= -10.0 && pitch_deg <= 10.0;
 }
 
@@ -153,7 +166,7 @@ struct HoldMeasure {
 /// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
 ///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
 ///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
-///   `holdCoverStrict` and `holdGunBand`, or the aim error above `k_hold_aim_error_max_deg` inside
+///   `holdCoverStrict` and `holdGunBand`, or the aim error above `holdAimErrorMax(cls)` inside
 ///   `holdAimBand`. Pure.
 [[nodiscard]] bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
@@ -161,7 +174,7 @@ struct HoldMeasure {
 ///   count, plus the reach deficit in mm, plus 10 for a joint-limit break, plus 10000 times the
 ///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
 ///   `holdCoverLimit` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
-///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) inside `holdAimBand`.
+///   plus the aim error's excess over `holdAimErrorMax(cls)` (degrees) inside `holdAimBand`.
 ///   The search's tie-breaker among equal failure counts. Pure.
 [[nodiscard]] double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
