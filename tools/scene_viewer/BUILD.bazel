@@ -68,6 +68,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:poll_state",
         "//unbound/kinematics:suit",
         "//unbound/state:controls",
         "@googletest//:gtest",
