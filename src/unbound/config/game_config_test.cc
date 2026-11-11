@@ -372,27 +372,27 @@ TEST(GameConfigTest, SelfViewRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
-// body_motion defaults to on, parses both tokens, rejects another word and
+// body_motion defaults to true, parses both words, rejects another value and
 // round-trips through the graphics domain.
-TEST(GameConfigTest, BodyMotionDefaultsToOnAndParsesOff) {
+TEST(GameConfigTest, BodyMotionDefaultsToTrueAndParsesFalse) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(GameConfig{}.body_motion, "on");
-    EXPECT_EQ(parseGameConfig("", &warnings).body_motion, "on");
-    EXPECT_EQ(parseGameConfig("body_motion = off\n", &warnings).body_motion, "off");
-    EXPECT_EQ(parseGameConfig("body_motion = on\n", &warnings).body_motion, "on");
+    EXPECT_TRUE(GameConfig{}.body_motion);
+    EXPECT_TRUE(parseGameConfig("", &warnings).body_motion);
+    EXPECT_FALSE(parseGameConfig("body_motion = false\n", &warnings).body_motion);
+    EXPECT_TRUE(parseGameConfig("body_motion = true\n", &warnings).body_motion);
     EXPECT_TRUE(warnings.empty());
 }
 
 TEST(GameConfigTest, BodyMotionUnknownTokenWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("body_motion = rigid\n", &warnings);
-    EXPECT_EQ(config.body_motion, "on");
+    GameConfig const config = parseGameConfig("body_motion = off\n", &warnings);
+    EXPECT_TRUE(config.body_motion);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("body_motion"), std::string::npos);
 }
 
 TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
-    for (std::string const token : {"on", "off"}) {
+    for (bool const token : {true, false}) {
         GameConfig custom;
         custom.body_motion = token;
         DomainParseResult const result =
@@ -403,27 +403,27 @@ TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
-// death_debris defaults to on, parses both tokens, rejects another word and
+// death_debris defaults to true, parses both words, rejects another value and
 // round-trips through the graphics domain.
-TEST(GameConfigTest, DeathDebrisDefaultsToOnAndParsesOff) {
+TEST(GameConfigTest, DeathDebrisDefaultsToTrueAndParsesFalse) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(GameConfig{}.death_debris, "on");
-    EXPECT_EQ(parseGameConfig("", &warnings).death_debris, "on");
-    EXPECT_EQ(parseGameConfig("death_debris = off\n", &warnings).death_debris, "off");
-    EXPECT_EQ(parseGameConfig("death_debris = on\n", &warnings).death_debris, "on");
+    EXPECT_TRUE(GameConfig{}.death_debris);
+    EXPECT_TRUE(parseGameConfig("", &warnings).death_debris);
+    EXPECT_FALSE(parseGameConfig("death_debris = false\n", &warnings).death_debris);
+    EXPECT_TRUE(parseGameConfig("death_debris = true\n", &warnings).death_debris);
     EXPECT_TRUE(warnings.empty());
 }
 
 TEST(GameConfigTest, DeathDebrisUnknownTokenWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("death_debris = maybe\n", &warnings);
-    EXPECT_EQ(config.death_debris, "on");
+    GameConfig const config = parseGameConfig("death_debris = off\n", &warnings);
+    EXPECT_TRUE(config.death_debris);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("death_debris"), std::string::npos);
 }
 
 TEST(GameConfigTest, DeathDebrisRoundTripsThroughTheGraphicsDomain) {
-    for (std::string const token : {"on", "off"}) {
+    for (bool const token : {true, false}) {
         GameConfig custom;
         custom.death_debris = token;
         DomainParseResult const result =
@@ -2083,7 +2083,7 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     config.game_mode = "tdm";
     config.team_count = 3;
     config.score_limit = 7;
-    config.friendly_fire = 1;
+    config.friendly_fire = true;
     ModeRules const tdm = modeRulesFromConfig(config);
     EXPECT_EQ(tdm.kind, ModeKind::k_tdm);
     EXPECT_EQ(tdm.team_count, 3);
@@ -2289,37 +2289,37 @@ TEST(GameConfigTest, MatchLimitAndMapClockPositiveOverrideThePreset) {
 
 // -- tutorial_completed ----------------------------------
 
-TEST(GameConfigTest, TutorialCompletedDefaultsToZero) {
-    EXPECT_EQ(GameConfig{}.tutorial_completed, 0);
+TEST(GameConfigTest, TutorialCompletedDefaultsToFalse) {
+    EXPECT_FALSE(GameConfig{}.tutorial_completed);
 }
 
-TEST(GameConfigTest, TutorialCompletedParsesZeroAndOne) {
+TEST(GameConfigTest, TutorialCompletedParsesFalseAndTrue) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(parseGameConfig("tutorial_completed = 0\n", &warnings).tutorial_completed, 0);
+    EXPECT_FALSE(parseGameConfig("tutorial_completed = false\n", &warnings).tutorial_completed);
     EXPECT_TRUE(warnings.empty());
-    EXPECT_EQ(parseGameConfig("tutorial_completed = 1\n", &warnings).tutorial_completed, 1);
+    EXPECT_TRUE(parseGameConfig("tutorial_completed = true\n", &warnings).tutorial_completed);
     EXPECT_TRUE(warnings.empty());
 }
 
-TEST(GameConfigTest, TutorialCompletedOutOfRangeWarnsAndKeepsTheDefault) {
+TEST(GameConfigTest, TutorialCompletedBadValueWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("tutorial_completed = 2\n", &warnings);
-    EXPECT_EQ(config.tutorial_completed, 0);
+    GameConfig const config = parseGameConfig("tutorial_completed = 1\n", &warnings);
+    EXPECT_FALSE(config.tutorial_completed);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("tutorial_completed"), std::string::npos);
 }
 
 TEST(GameConfigTest, TutorialCompletedSerializesInThePlayerDomainOnly) {
     GameConfig custom;
-    custom.tutorial_completed = 1;
+    custom.tutorial_completed = true;
 
     std::string const player_text = serializeGameConfigDomain(ConfigSection::k_player, custom);
-    EXPECT_NE(player_text.find("tutorial_completed = 1"), std::string::npos) << player_text;
+    EXPECT_NE(player_text.find("tutorial_completed = true"), std::string::npos) << player_text;
     DomainParseResult const player_round =
         parseGameConfigDomain(ConfigSection::k_player, player_text);
     EXPECT_TRUE(player_round.ok());
     EXPECT_TRUE(player_round.warnings.empty());
-    EXPECT_EQ(player_round.config.tutorial_completed, 1);
+    EXPECT_TRUE(player_round.config.tutorial_completed);
 
     for (ConfigSection const domain : allConfigSections()) {
         if (domain == ConfigSection::k_player) continue;
@@ -3309,7 +3309,7 @@ TEST(FlagScoreConfigTest, ModeRulesFromConfigLeavesEveryOtherRuleAlone) {
         GameConfig plain;
         plain.game_mode = std::string(modeName(kind));
         plain.score_limit = 77;
-        plain.friendly_fire = 1;
+        plain.friendly_fire = true;
         GameConfig flagged = plain;
         flagged.flag_kill_holder = 9;
         flagged.flag_kill_others = 0;

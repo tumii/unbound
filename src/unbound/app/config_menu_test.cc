@@ -489,7 +489,7 @@ TEST(SaveConfigDomainTest, WritesOnlyThatDomainsFieldsAndCreatesTheDirectory) {
     ASSERT_FALSE(std::filesystem::exists(dir));
 
     GameConfig config;
-    config.tutorial_completed = 1;
+    config.tutorial_completed = true;
     config.player_name = "Save Domain Enjoyer";
     config.window_width = 1600;  // graphics domain -- must not leak into the player file
 
@@ -498,7 +498,7 @@ TEST(SaveConfigDomainTest, WritesOnlyThatDomainsFieldsAndCreatesTheDirectory) {
     std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
     ASSERT_TRUE(std::filesystem::exists(path));
     std::string const text = readFile(path);
-    EXPECT_NE(text.find("tutorial_completed = 1"), std::string::npos) << text;
+    EXPECT_NE(text.find("tutorial_completed = true"), std::string::npos) << text;
     EXPECT_NE(text.find("player_name = Save Domain Enjoyer"), std::string::npos) << text;
     EXPECT_EQ(text.find("window_width"), std::string::npos) << text;
 }
@@ -506,29 +506,29 @@ TEST(SaveConfigDomainTest, WritesOnlyThatDomainsFieldsAndCreatesTheDirectory) {
 TEST(SaveConfigDomainTest, WrittenFileRoundTripsThroughParseGameConfigDomain) {
     std::string const dir = tempConfigMenuDir("config_menu_save_domain_round_trip");
     GameConfig config;
-    config.tutorial_completed = 1;
+    config.tutorial_completed = true;
     saveConfigDomain(dir, ConfigSection::k_player, "myset", config);
 
     std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
     DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, readFile(path));
     EXPECT_TRUE(result.ok());
     EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
-    EXPECT_EQ(result.config.tutorial_completed, 1);
+    EXPECT_TRUE(result.config.tutorial_completed);
 }
 
 TEST(SaveConfigDomainTest, OverwritesAnExistingFileForTheSameNameAndDomain) {
     std::string const dir = tempConfigMenuDir("config_menu_save_domain_overwrites");
     GameConfig first;
-    first.tutorial_completed = 0;
+    first.tutorial_completed = false;
     saveConfigDomain(dir, ConfigSection::k_player, "myset", first);
 
     GameConfig second;
-    second.tutorial_completed = 1;
+    second.tutorial_completed = true;
     saveConfigDomain(dir, ConfigSection::k_player, "myset", second);
 
     std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
     DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, readFile(path));
-    EXPECT_EQ(result.config.tutorial_completed, 1);
+    EXPECT_TRUE(result.config.tutorial_completed);
 }
 
 TEST(SaveConfigDomainTest, ProtectedDefaultNameWritesNothing) {

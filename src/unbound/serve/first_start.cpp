@@ -123,17 +123,17 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
         case DetailLevel::k_low:
             config.glow_percent = 0;
             config.suit_model = "capsule";
-            config.death_debris = "off";
+            config.death_debris = false;
             break;
         case DetailLevel::k_medium:
             config.glow_percent = schema.glow_percent;
             config.suit_model = "body";
-            config.death_debris = "on";
+            config.death_debris = true;
             break;
         case DetailLevel::k_high:
             config.glow_percent = schema.glow_percent;
             config.suit_model = "mesh";
-            config.death_debris = "on";
+            config.death_debris = true;
             break;
     }
 

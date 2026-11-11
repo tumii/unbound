@@ -238,7 +238,7 @@ class TutorialDirector {
     ///   "crater_glow" zone, ui::TutorialView::glows), in every view from the initial one on, at
     ///   every phase and once completed. `completed` turns true on entering k_done (after
     ///   k_capture); the shell's completion write (TutorialShell::update's `write_completion`,
-    ///   tutorial/shell_state.hpp) then sets `tutorial_completed = 1`.
+    ///   tutorial/shell_state.hpp) then sets `tutorial_completed = true`.
     [[nodiscard]] ui::TutorialView const& view() const { return m_view; }
     /// \brief The active phase.
     [[nodiscard]] Phase phase() const { return m_phase; }

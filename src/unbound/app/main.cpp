@@ -545,10 +545,10 @@ int main(int argc, char** argv) {
     }
     // First launch always routes to the 2D tutorial course: local play
     // only, either because the player asked for it (--tutorial) or because
-    // tutorial_completed is still 0. --tutorial with any other net role is ignored (a
+    // tutorial_completed is still false. --tutorial with any other net role is ignored (a
     // networked tutorial is out of scope).
     bool const tutorial_active = net.mode == NetMode::k_local && !net.configure_first &&
-                                 (net.tutorial || config.tutorial_completed == 0);
+                                 (net.tutorial || !config.tutorial_completed);
     if (net.tutorial && net.mode != NetMode::k_local) {
         std::printf("[tutorial] --tutorial needs local play -- ignored\n");
     }
@@ -657,7 +657,7 @@ int main(int argc, char** argv) {
     }
     if (tutorial_active) {
         std::printf(
-            "[tutorial] first launch -- starting the tutorial (set tutorial_completed = 1 in "
+            "[tutorial] first launch -- starting the tutorial (set tutorial_completed = true in "
             "your player config to skip)\n");
     }
 
@@ -667,7 +667,7 @@ int main(int argc, char** argv) {
     unbound::replay::Settings const server_replay_settings{
         unbound::replay::parseFidelity(config.replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
-        config.record_replays != 0, config.replay_ring, replay_directory};
+        config.record_replays, config.replay_ring, replay_directory};
     unbound::replay::Settings const client_replay_settings{
         unbound::replay::parseFidelity(config.client_replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
@@ -691,7 +691,7 @@ int main(int argc, char** argv) {
                                    server_replay_settings},
             net.port, server_constraint, mode_rules, config.ctf_overtime_min,
             config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-            config.bot_team, config.upnp != 0);
+            config.bot_team, config.upnp);
         return 0;  // unreachable
     }
 
@@ -929,7 +929,7 @@ int main(int argc, char** argv) {
                                        host_replay_settings},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-                config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
+                config.bot_team, config.upnp, &replay_buffer, &playback_command_buffer,
                 &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
                 &voice_buffer, &poll_buffer);
             break;

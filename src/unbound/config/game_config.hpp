@@ -81,16 +81,14 @@ struct GameConfig {
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     // Defaults to "mesh".
     std::string suit_model = "mesh";
-    // Whether suit bodies move (3D only): "on" (the head follows the look, the
-    // body leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
-    // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
-    // a config-menu edit changes the next frame.
-    std::string body_motion = "on";
+    // Whether suit bodies move (3D only): true (the head follows the look, the
+    // body leans in flight and crouches on skis) or false (the rigid body, only the arms move; for
+    // weaker PCs). Applies live: a config-menu edit changes the next frame.
+    bool body_motion = true;
     // Whether a suit that leaves the world falls into loose body parts (3D
-    // only): "on" (the parts fall, rest and fade within five seconds) or "off" (the body just
-    // vanishes; for weaker PCs). Any other value is rejected at parse time (the EnumField path).
-    // Applies live: a config-menu edit changes the next frame.
-    std::string death_debris = "on";
+    // only): true (the parts fall, rest and fade within five seconds) or false (the body just
+    // vanishes; for weaker PCs). Applies live: a config-menu edit changes the next frame.
+    bool death_debris = true;
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
@@ -99,7 +97,7 @@ struct GameConfig {
     // How much of the board (feet) roll of a ski lock the ego's own first-person view rolls by,
     // in percent, 0 to 100 (default 33); graphics
     // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 is
-    // no tilt; the flight lean never rolls the view. With body_motion = "off" there is no board
+    // no tilt; the flight lean never rolls the view. With body_motion false there is no board
     // roll, so the view never rolls whatever this value.
     int first_person_tilt_percent = 33;
     // How much of the ego's own suit its first-person view draws (3D only): "none" (nothing,
@@ -226,10 +224,10 @@ struct GameConfig {
     int color_enemy_projectile_b = 255;
     int color_enemy_projectile_percent = 0;
     // Whether this player has finished the 2D tutorial course at least
-    // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
-    // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
+    // once: false = not yet (main.cpp routes a fresh local session there instead of free play,
+    // and the browser panel's Play buttons grey out), true = done. Written by main.cpp the first
     // frame the tutorial reports completed; otherwise never touched by the game itself.
-    int tutorial_completed = 0;
+    bool tutorial_completed = false;
     // The unit the speed bar's number and caption are drawn in: "kmh" | "ms" | "mph"
     // (render/speed_unit.hpp's speedUnitFromToken words). Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the HUD's speed
@@ -259,12 +257,10 @@ struct GameConfig {
     // -- World / net --
     std::string map_path = "maps/drop.fpsmap";
     int net_port = 7777;
-    // 0/1 (no BoolField kind in the descriptor table yet, like friendly_fire below):
-    // whether a hosting session (--host / --serve / the dedicated server) tries a
-    // UPnP IGD port forward for net_port on start. 1 =
-    // try, releasing the mapping on a clean stop; 0 = never touch the router, same
-    // as before this field existed.
-    int upnp = 1;
+    // Whether a hosting session (--host / --serve / the dedicated server) tries a
+    // UPnP IGD port forward for net_port on start: true = try, releasing the mapping on a
+    // clean stop; false = never touch the router.
+    bool upnp = true;
 
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --
     // Shown in the server browser / Play tab via the k_server_info query.
@@ -312,10 +308,9 @@ struct GameConfig {
     int time_limit_s = 0;
     int warmup_s = 0;
     int intermission_s = 0;
-    // 0/1 (no BoolField kind in the descriptor table yet -- see
-    // game_config_fields.hpp): whether same-team damage is applied. Consulted
-    // by the damage path; the config only carries and announces it.
-    int friendly_fire = 0;
+    // Whether same-team damage is applied: true turns it on, false leaves the mode's preset
+    // alone. Consulted by the damage path; the config only carries and announces it.
+    bool friendly_fire = false;
     // ModeRules::suit_cap_thirds per suit: the share of a team, in thirds (0..3), that may field
     // the suit. -1 keeps the mode's preset; unlike the other mode keys, 0 is meaningful here (the
     // suit is closed). Range -1..3.
@@ -347,11 +342,11 @@ struct GameConfig {
     // Team id the bots spawn on, IF that team exists in the running mode
     // ([1, ModeRules::team_count]); otherwise they are teamless (team 0).
     int bot_team = 0;
-    // 0/1 (server-domain style, like upnp): whether a hosting session
-    // (--host, --serve, the dedicated server) records a replay of every map from the start (1,
+    // Whether a hosting session
+    // (--host, --serve, the dedicated server) records a replay of every map from the start (true,
     // the default), and at which fidelity ("low" | "high"; any other value is rejected at parse
     // time). `/record` and bind_replay_record start and stop recording at any time either way.
-    int record_replays = 1;
+    bool record_replays = true;
     std::string replay_fidelity = "low";
 
     // -- Input --
@@ -943,7 +938,7 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   every explicitly-set option applied on top.
 /// \detail A zero option means "keep the preset's own value" (the fields default to 0, and 0 is
 ///   also roam's own value everywhere), so only a deliberate non-zero overrides; friendly_fire
-///   reads the same way -- 1 turns it on, 0 leaves the preset alone. match_limit and
+///   reads one way: true turns same-team damage on, false leaves the preset alone. match_limit and
 ///   map_time_limit_s: N > 0 overrides, -1 sets the rule to 0 (off), 0 keeps the preset.
 ///   suit_cap_light, suit_cap_medium, suit_cap_heavy: 0..3 set suit_cap_thirds at that suit's
 ///   index (0 closes the suit), -1 keeps the preset. flag_kill_holder, flag_kill_others and

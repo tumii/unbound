@@ -1405,7 +1405,7 @@ async function load() {
   await loadCrosshairEditor();
 }
 // Re-reads what a game the panel launched may have saved: everything when the page holds no
-// unsaved domain edits, else only a tutorial_completed of 1 in the active player set.
+// unsaved domain edits, else only a tutorial_completed of true in the active player set.
 let refreshInFlight = false;
 async function refreshFromDisk() {
   if (refreshInFlight) return;
@@ -1422,12 +1422,12 @@ async function refreshFromDisk() {
       const completed = (await r.text()).split('\n').some(line => {
         const eq = line.indexOf('=');
         return eq >= 0 && line.slice(0, eq).trim() === 'tutorial_completed' &&
-               line.slice(eq + 1).trim() === '1';
+               line.slice(eq + 1).trim() === 'true';
       });
-      if (completed && values.tutorial_completed !== '1') {
-        values.tutorial_completed = '1';
+      if (completed && values.tutorial_completed !== 'true') {
+        values.tutorial_completed = 'true';
         const field = document.getElementById('k_tutorial_completed');
-        if (field) field.value = '1';
+        if (field) field.value = 'true';
         refreshPlayButtons();
       }
     }
@@ -1996,7 +1996,7 @@ function renderLoadoutsTab() {
 }
 
 // The three ordinary Play buttons grey out until the player's own
-// tutorial_completed field reads 1: the core tutorials are
+// tutorial_completed field reads true: the core tutorials are
 // "kind-of obligatory". Re-run after the player form renders
 // and on every edit of that one field. Connect also greys while the last
 // query of the current address answered "full:" (serverFullLock).
@@ -2012,7 +2012,7 @@ function hookTutorialLock() {
 }
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
-  const locked = !field || field.value !== '1';
+  const locked = !field || field.value !== 'true';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
     if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
