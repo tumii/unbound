@@ -34,10 +34,13 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 .row.selected { outline: 1px solid #ffd866; }
 .row.advanced { display:none; }
 body.show-advanced .row.advanced { display:flex; }
+.row.off-mode, body.show-advanced .row.off-mode { display:none; }
+.row.has-help > label { cursor:help; text-decoration:underline dotted; }
 label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
 .row input { flex:1; }
+.row input[type=checkbox] { flex:0 0 auto; }
 .cfgbar { display:flex; align-items:center; gap:0.4em; margin:0 0 1em 0;
           padding-bottom:0.6em; border-bottom:1px solid #334; }
 .cfgbar label { flex:0 0 auto; color:#9ab; }
@@ -225,9 +228,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <div class="row"><label>suit model</label><select id="model-suit-model">
 <option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
 </select></div>
-<div class="row"><label>mesh armour</label><select id="model-mesh-armor">
-<option value="on" selected>on</option><option value="off">off</option>
-</select></div>
+<div class="row"><label>mesh armour</label><input type="checkbox" id="model-mesh-armor" checked></div>
 <div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
 <div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
@@ -333,14 +334,61 @@ function sdlName(e) {
 }
 const mouseNames = ['Mouse Left', 'Mouse Middle', 'Mouse Right', 'Mouse X1', 'Mouse X2'];
 
-function markAdvanced(row, field) {
+// Tags a field row with its key (data-key), the class `advanced` for an advanced field, and the
+// field's help text as tooltip (title, class `has-help`). `field` may be undefined.
+function decorateRow(row, field, key) {
+  row.dataset.key = key;
   if (field && field.advanced) row.classList.add('advanced');
+  if (field && field.help) {
+    row.title = field.help;
+    row.classList.add('has-help');
+  }
+}
+
+// The one field-row dispatch of both form renders: keybind, map_path, bool (checkbox), enum
+// (dropdown), hud grammar line, else a plain input. `field` may be undefined (an unknown key).
+function makeFieldRow(parent, field, key, value) {
+  const kind = field ? field.kind : 'string';
+  if (kind === 'keybind') makeBindRow(parent, key, value);
+  else if (key === 'map_path') makeMapRow(parent, field, value);
+  else if (kind === 'bool') makeCheckRow(parent, field, key, value);
+  else if (kind === 'enum') makeSelectRow(parent, field, key, value);
+  else if (field && field.section === 'hud') makeHudRow(parent, field, key, value);
+  else makeRow(parent, field, key, value);
+}
+
+// A bool field: a checkbox ticked for 'true' that writes 'true' or 'false'. A value that is
+// neither word shows unticked and stays in `values` until the first click.
+function makeCheckRow(parent, field, key, value) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  decorateRow(row, field, key);
+  const label = document.createElement('label');
+  label.textContent = key;
+  row.append(label);
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = 'k_' + key;
+  input.checked = value === 'true';
+  input.addEventListener('change', () => { values[key] = input.checked ? 'true' : 'false'; });
+  row.append(input);
+  parent.append(row);
+}
+
+// Hides (class `off-mode`) every field row whose schema entry lists "modes" without the selected
+// game_mode; shows it again otherwise. The hidden row's value stays in `values`.
+function applyModeRows() {
+  for (const row of document.querySelectorAll('.row[data-key]')) {
+    const field = fieldsByKey[row.dataset.key];
+    const off = !!(field && field.modes && !field.modes.includes(values.game_mode));
+    row.classList.toggle('off-mode', off);
+  }
 }
 
 function makeRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -892,6 +940,7 @@ function makeHudRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
   row.id = 'row_' + key;
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1210,7 +1259,7 @@ function titleCaseToken(token) {
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1231,7 +1280,10 @@ function makeSelectRow(parent, field, key, value) {
     if (choice === value) option.selected = true;
     select.append(option);
   }
-  select.onchange = () => { values[key] = select.value; };
+  select.onchange = () => {
+    values[key] = select.value;
+    if (key === 'game_mode') applyModeRows();
+  };
   row.append(select);
   parent.append(row);
 }
@@ -1249,7 +1301,7 @@ function makeMapRow(parent, field, value) {
   }
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, 'map_path');
   const label = document.createElement('label');
   label.textContent = 'map_path';
   row.append(label);
@@ -1274,7 +1326,7 @@ function makeMapRow(parent, field, value) {
 function makeBindRow(parent, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, fieldsByKey[key]);
+  decorateRow(row, fieldsByKey[key], key);
   const label = document.createElement('label');
   label.textContent = key.startsWith('bind_') ? key.slice('bind_'.length) : key;
   row.append(label);
@@ -1361,18 +1413,14 @@ async function loadConfigState() {
     const field = fieldsByKey[key];
     if (field && field.hidden) continue;
     if (cardOnlyKeys.includes(key)) continue;
-    const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
     // The loadouts page renders its own two-column cards below (renderLoadoutsTab), reading the
     // same `values`/`fieldsByKey` this loop fills but laying them out itself.
     if (section === 'loadouts') continue;
     const parent = document.getElementById(field ? domainForm[section] : 'form-game');
-    if (kind === 'keybind') makeBindRow(parent, key, values[key]);
-    else if (key === 'map_path') makeMapRow(parent, field, values[key]);
-    else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
-    else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
-    else makeRow(parent, field, key, values[key]);
+    makeFieldRow(parent, field, key, values[key]);
   }
+  applyModeRows();
   // ISSUE 26-10-29-13 Panel refresh on focus clears the HUD editor's undo history
   hudResetUndoAndSelection();
   applyHudLayoutKind();
@@ -1427,7 +1475,7 @@ async function refreshFromDisk() {
       if (completed && values.tutorial_completed !== 'true') {
         values.tutorial_completed = 'true';
         const field = document.getElementById('k_tutorial_completed');
-        if (field) field.value = 'true';
+        if (field) field.checked = true;
         refreshPlayButtons();
       }
     }
@@ -1507,12 +1555,9 @@ function renderDomainForm(domain) {
   parent.innerHTML = '';
   for (const field of fieldsForDomain(domain)) {
     if (field.hidden || cardOnlyKeys.includes(field.key)) continue;
-    if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
-    else if (field.key === 'map_path') makeMapRow(parent, field, values[field.key] || '');
-    else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
-    else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
-    else makeRow(parent, field, field.key, values[field.key] || '');
+    makeFieldRow(parent, field, field.key, values[field.key] || '');
   }
+  applyModeRows();
   if (domain === 'hud') {
     hudResetUndoAndSelection();
     applyHudLayoutKind();
@@ -2011,8 +2056,7 @@ function hookTutorialLock() {
   refreshPlayButtons();
 }
 function refreshPlayButtons() {
-  const field = document.getElementById('k_tutorial_completed');
-  const locked = !field || field.value !== 'true';
+  const locked = values.tutorial_completed !== 'true';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
     if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
@@ -2645,7 +2689,7 @@ function modelSpecText() {
   const lines = [
     ['suit', field('model-suit')],
     ['suit_model', field('model-suit-model')],
-    ['mesh_armor', field('model-mesh-armor')],
+    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'on' : 'off'],
     ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
     ['in_hand', modelInHand],
     ['team', field('model-team') || 'merc'],
