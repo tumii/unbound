@@ -81,3 +81,8 @@ Checklist: STATUS touched (world volume bullet); issues unchanged; PLAYTEST touc
 `upnp`, `friendly_fire`, `record_replays`, `tutorial_completed`, `body_motion`, `death_debris` are BoolFields written `true`/`false` (checkboxes in both editors); any other value keeps the default with one warning. Personal config files need a one-time conversion (O1). No fix round.
 MERGED 830f0e3, 690 unit + 2 smoke.
 Checklist: STATUS unchanged (no sentence spelled the old values); issues unchanged; PLAYTEST touched (P-CFG-39; 14 old spellings in other steps rewritten); KEYS touched (tutorial heading); MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### tutorial-belt
+The tutorial's belt keeps its height up to the SW building's north wall (no ditch to fall into); the tunnel mouth is unchanged. Critic judged two batches (8 shots): mergeable; the darker strip at the wall's foot was added to issue 26-11-10-19. No fix round.
+MERGED b1dce68, 690 unit + 2 smoke.
+Checklist: STATUS unchanged (map geometry detail); issues touched (26-11-10-19 gains the outside case); PLAYTEST touched (P-MAP-52); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
