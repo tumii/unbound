@@ -119,27 +119,25 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   holder reads it as long as the loadout passes `capacityHolds` (game/loadout.hpp), because
 ///   `carrierClass` then never returns a class the suit lacks. Every `barrel` has `|up| <= sin 89
 ///   degrees` of its length; the `k_small` and `k_medium` grips of one suit lie within 60 mm of
-///   each other at every key. Every hand-held curve (`k_side_arm`, `k_small`, `k_medium`) keeps its
-///   barrel within 2 degrees of the aim direction of the pitch it is read at, at every whole-degree
-///   pitch from -89 to +89: with `b = holdAt(suit, cls, p).barrel` (hold frame: right, forward, up)
-///   and `a = (0, cos p, sin p)`, `acos(dot(a, b)) <= 2 degrees`.
+///   each other at every key. Every curve keeps its barrel within 2 degrees of the aim direction of
+///   the pitch it is read at, at every whole-degree pitch from -89 to +89: with `b = holdAt(suit,
+///   cls, p).barrel` (hold frame: right, forward, up) and `a = (0, cos p, sin p)`, `acos(dot(a, b))
+///   <= 2 degrees`.
 /// \detail Keys moved by hand after the search, for checks the search does not make (it measures
 ///   only the look motion): the light's `k_small` keys -60 and -30 (grip `right` 160 mm, `forward`
 ///   +40 mm; the forearm clear of the chest airborne and inside its limits skiing and crouching at
 ///   -45, held_arm_model.hpp's A4 and body_no_clip's A7); the medium's and heavy's `k_small` and
 ///   `k_medium` keys +30 and +60 (grip `forward` +20 mm; the chaingun M clear of the helmet and the
-///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); the
-///   light's `k_arm` key -89 (grip `forward` -10 mm, the gripper within comfortable reach); the
-///   heavy's `k_large` keys -89 (grip `up` +50 mm, the large impalers' rear clear of the left
-///   shoulder ball at -85 and -80) and 0 and +30 (hand-placed for the lowest level cover that keeps
-///   the medium impalers at or above the gun floor from -10 to +10); and every +-89 key whose
-///   barrel had a sideways part of at most 10 thousandths (search noise; it swung the gun's right
-///   axis about the barrel near vertical) has it set to 0, its forward part at least 18 thousandths
+///   arm inside its limits airborne at +45, body_motion_drive.hpp's promise C and A4); and every
+///   +-89 key whose barrel had a sideways part of at most 10 thousandths (search noise; it swung
+///   the gun's right axis about the barrel near vertical) has it set to 0, its forward part at
+///   least 18 thousandths
 ///   (`|up| <= sin 89` degrees). On the shipped rows the report (every 5 degrees and +-89, every
-///   gun of every class) has no hard failure, and for every suit, class and gun of the report,
-///   between adjacent whole-degree view pitches from -89 to +89 (the report's holder state) the
-///   muzzle (`muzzlePoint`) moves less than 30 mm and the held gun's right axis never flips (its
-///   dot product with the previous one stays positive).
+///   gun of every class) has no unyielding failure; the robot-arm samples that break the reach,
+///   clip or gun-share rule are listed in `k_hold_yields` (tools/arm_layout/hold_yields.hpp). For
+///   every suit, class and gun of the report, between adjacent whole-degree view pitches from -89
+///   to +89 (the report's holder state) the muzzle (`muzzlePoint`) moves less than 30 mm and the
+///   held gun's right axis never flips (its dot product with the previous one stays positive).
 inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
     SuitHoldCurves{{
         HoldCurve{{
@@ -239,7 +237,7 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
              .barrel = {0, 18, -1000},
              .elbow_hint = {.right = 100 * mm, .forward = -89 * mm, .up = 240 * mm}},
             {.grip = {.right = 250 * mm, .forward = 86 * mm, .up = 128 * mm},
-             .barrel = {-9, 500, -866},
+             .barrel = {-17, 500, -866},
              .elbow_hint = {.right = 100 * mm, .forward = -173 * mm, .up = 256 * mm}},
             {.grip = {.right = 170 * mm, .forward = 7 * mm, .up = 140 * mm},
              .barrel = {0, 866, -500},
@@ -250,11 +248,11 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
             {.grip = {.right = 160 * mm, .forward = -120 * mm, .up = 340 * mm},
              .barrel = {0, 866, 500},
              .elbow_hint = {.right = 100 * mm, .forward = -240 * mm, .up = 255 * mm}},
-            {.grip = {.right = 160 * mm, .forward = -160 * mm, .up = 300 * mm},
-             .barrel = {74, 525, 848},
-             .elbow_hint = {.right = 300 * mm, .forward = -240 * mm, .up = 255 * mm}},
-            {.grip = {.right = 160 * mm, .forward = -240 * mm, .up = 160 * mm},
-             .barrel = {281, 578, 766},
+            {.grip = {.right = 160 * mm, .forward = -200 * mm, .up = 300 * mm},
+             .barrel = {0, 500, 866},
+             .elbow_hint = {.right = 380 * mm, .forward = -240 * mm, .up = 255 * mm}},
+            {.grip = {.right = 160 * mm, .forward = -320 * mm, .up = 160 * mm},
+             .barrel = {0, 18, 1000},
              .elbow_hint = {.right = 250 * mm, .forward = -312 * mm, .up = 42 * mm}},
         }},
     }},
@@ -352,8 +350,8 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
              .elbow_hint = {.right = 563 * mm, .forward = 34 * mm, .up = -307 * mm}},
         }},
         HoldCurve{{
-            {.grip = {.right = 230 * mm, .forward = 241 * mm, .up = 147 * mm},
-             .barrel = {-11, 157, -988},
+            {.grip = {.right = 230 * mm, .forward = 241 * mm, .up = 227 * mm},
+             .barrel = {0, 18, -1000},
              .elbow_hint = {.right = 100 * mm, .forward = -111 * mm, .up = 247 * mm}},
             {.grip = {.right = 230 * mm, .forward = 74 * mm, .up = 199 * mm},
              .barrel = {-17, 500, -866},
@@ -364,15 +362,15 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
             {.grip = {.right = 230 * mm, .forward = -90 * mm, .up = 250 * mm},
              .barrel = {0, 1000, 0},
              .elbow_hint = {.right = 100 * mm, .forward = -275 * mm, .up = 255 * mm}},
-            {.grip = {.right = 220 * mm, .forward = -190 * mm, .up = 320 * mm},
+            {.grip = {.right = 180 * mm, .forward = -190 * mm, .up = 320 * mm},
              .barrel = {0, 866, 500},
              .elbow_hint = {.right = 100 * mm, .forward = -275 * mm, .up = 255 * mm}},
-            {.grip = {.right = 260 * mm, .forward = -160 * mm, .up = 300 * mm},
-             .barrel = {0, 766, 643},
-             .elbow_hint = {.right = 180 * mm, .forward = -275 * mm, .up = 255 * mm}},
-            {.grip = {.right = 220 * mm, .forward = -260 * mm, .up = 250 * mm},
-             .barrel = {112, 710, 695},
-             .elbow_hint = {.right = 250 * mm, .forward = -345 * mm, .up = 45 * mm}},
+            {.grip = {.right = 260 * mm, .forward = -200 * mm, .up = 260 * mm},
+             .barrel = {0, 500, 866},
+             .elbow_hint = {.right = 140 * mm, .forward = -275 * mm, .up = 255 * mm}},
+            {.grip = {.right = 300 * mm, .forward = -260 * mm, .up = 170 * mm},
+             .barrel = {0, 18, 1000},
+             .elbow_hint = {.right = 170 * mm, .forward = -345 * mm, .up = 45 * mm}},
         }},
     }},
     SuitHoldCurves{{
@@ -447,7 +445,7 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
         }},
         HoldCurve{{
             {.grip = {.right = -480 * mm, .forward = 318 * mm, .up = 213 * mm},
-             .barrel = {-41, 290, -956},
+             .barrel = {0, 18, -1000},
              .elbow_hint = {.right = -400 * mm, .forward = -43 * mm, .up = 297 * mm}},
             {.grip = {.right = -400 * mm, .forward = 97 * mm, .up = 391 * mm},
              .barrel = {0, 500, -866},
@@ -456,40 +454,40 @@ inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
              .barrel = {0, 866, -500},
              .elbow_hint = {.right = -400 * mm, .forward = -207 * mm, .up = 338 * mm}},
             {.grip = {.right = -320 * mm, .forward = 70 * mm, .up = 320 * mm},
-             .barrel = {0, 997, -70},
+             .barrel = {0, 1000, 0},
              .elbow_hint = {.right = -400 * mm, .forward = -250 * mm, .up = 340 * mm}},
             {.grip = {.right = -400 * mm, .forward = 0 * mm, .up = 400 * mm},
              .barrel = {0, 866, 500},
+             .elbow_hint = {.right = -480 * mm, .forward = -250 * mm, .up = 340 * mm}},
+            {.grip = {.right = -400 * mm, .forward = -140 * mm, .up = 480 * mm},
+             .barrel = {0, 500, 866},
              .elbow_hint = {.right = -400 * mm, .forward = -250 * mm, .up = 340 * mm}},
-            {.grip = {.right = -400 * mm, .forward = -140 * mm, .up = 400 * mm},
-             .barrel = {0, 766, 643},
-             .elbow_hint = {.right = -400 * mm, .forward = -250 * mm, .up = 340 * mm}},
-            {.grip = {.right = -400 * mm, .forward = -240 * mm, .up = 270 * mm},
-             .barrel = {154, 537, 829},
+            {.grip = {.right = -320 * mm, .forward = -240 * mm, .up = 190 * mm},
+             .barrel = {0, 18, 1000},
              .elbow_hint = {.right = -570 * mm, .forward = -330 * mm, .up = 120 * mm}},
         }},
         HoldCurve{{
-            {.grip = {.right = 330 * mm, .forward = 238 * mm, .up = 163 * mm},
-             .barrel = {-53, 147, -988},
+            {.grip = {.right = 330 * mm, .forward = 318 * mm, .up = 163 * mm},
+             .barrel = {0, 18, -1000},
              .elbow_hint = {.right = 330 * mm, .forward = -43 * mm, .up = 297 * mm}},
             {.grip = {.right = 330 * mm, .forward = 97 * mm, .up = 231 * mm},
-             .barrel = {0, 500, -866},
+             .barrel = {-17, 500, -866},
              .elbow_hint = {.right = 330 * mm, .forward = -157 * mm, .up = 331 * mm}},
-            {.grip = {.right = 330 * mm, .forward = 13 * mm, .up = 267 * mm},
-             .barrel = {-30, 865, -500},
+            {.grip = {.right = 290 * mm, .forward = 13 * mm, .up = 267 * mm},
+             .barrel = {0, 866, -500},
              .elbow_hint = {.right = 330 * mm, .forward = -207 * mm, .up = 338 * mm}},
-            {.grip = {.right = 250 * mm, .forward = -70 * mm, .up = 370 * mm},
-             .barrel = {0, 990, -139},
+            {.grip = {.right = 210 * mm, .forward = -70 * mm, .up = 370 * mm},
+             .barrel = {0, 1000, 0},
              .elbow_hint = {.right = 330 * mm, .forward = -250 * mm, .up = 340 * mm}},
             {.grip = {.right = 330 * mm, .forward = -90 * mm, .up = 420 * mm},
-             .barrel = {0, 970, 242},
-             .elbow_hint = {.right = 330 * mm, .forward = -250 * mm, .up = 340 * mm}},
-            {.grip = {.right = 330 * mm, .forward = -140 * mm, .up = 400 * mm},
-             .barrel = {0, 848, 530},
-             .elbow_hint = {.right = 330 * mm, .forward = -250 * mm, .up = 340 * mm}},
+             .barrel = {0, 866, 500},
+             .elbow_hint = {.right = 490 * mm, .forward = -250 * mm, .up = 340 * mm}},
+            {.grip = {.right = 250 * mm, .forward = -140 * mm, .up = 480 * mm},
+             .barrel = {0, 500, 866},
+             .elbow_hint = {.right = 330 * mm, .forward = -170 * mm, .up = 340 * mm}},
             {.grip = {.right = 330 * mm, .forward = -240 * mm, .up = 270 * mm},
-             .barrel = {-10, 559, 829},
-             .elbow_hint = {.right = 500 * mm, .forward = -330 * mm, .up = 120 * mm}},
+             .barrel = {0, 18, 1000},
+             .elbow_hint = {.right = 500 * mm, .forward = -170 * mm, .up = 120 * mm}},
         }},
     }},
 }};
@@ -2820,7 +2818,7 @@ inline constexpr std::array<HoldCoverResidual, 377> k_hold_cover_residuals{{
      .weapon = weapon::WeaponType::k_boom_blaster,
      .pitch_deg = -89,
      .kind = HoldResidualKind::k_cover,
-     .value = 0.476},
+     .value = 0.477},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_large,
      .weapon = weapon::WeaponType::k_boom_blaster,
