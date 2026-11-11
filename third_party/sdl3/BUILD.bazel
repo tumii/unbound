@@ -48,3 +48,13 @@ alias(
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )
+
+# The Linux counterpart of :runtime_dll: the libSDL3.so.0 a Linux package (//dist) must ship
+# beside the client, taken from :sdl3_linux's per-file output group.
+filegroup(
+    name = "runtime_so",
+    srcs = [":sdl3_linux"],
+    output_group = "libSDL3.so.0",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+)
