@@ -117,9 +117,30 @@ struct ModelRenderResult {
 //                                 page carries that literal text. Player and effect colours have no
 //                                 row outside `player-menu` and `setup-wizard`; both label them
 //                                 "player color" and "effect color", and the page contains no "suit
-//                                 colour". The tutorial_completed row renders in `form-tutorial`;
-//                                 `btn-play-local`, `btn-play-host` and `btn-play-connect` are
-//                                 disabled until it reads true.
+//                                 colour". The tutorial_completed row renders in `form-tutorial` as
+//                                 a checkbox; `btn-play-local`, `btn-play-host` and
+//                                 `btn-play-connect` are disabled until it is ticked. Field rows: a
+//                                 field of kind bool renders as <input type="checkbox"
+//                                 id="k_<key>">, ticked for true, and writes true or false; no
+//                                 other kind renders as a checkbox (an enum is a <select>). A row
+//                                 whose schema entry has "help" carries that text as its `title`
+//                                 and the class `has-help`. A row whose schema entry has "modes"
+//                                 carries the class `off-mode` and is not shown while the selected
+//                                 game_mode is not in that list, with or without the advanced tick;
+//                                 its value stays and is saved unchanged. The page's CSS has a
+//                                 `.off-mode` class selector. Saving: the page has no global save
+//                                 control (it contains no `onclick="save()"`). Each config bar
+//                                 (`cfg-<domain>`, `cfg-crosshair`) holds a name field and one
+//                                 button labelled "save": with a name it saves the shown values
+//                                 under that name and selects it; with an empty name it saves over
+//                                 the selected config; when that name is `default` it asks for a
+//                                 new name first and saves nothing on cancel. Every launch (Play
+//                                 local, Play host, dedicated server, Connect, Start tutorial)
+//                                 first writes all domains. The `actions` element holds only
+//                                 `setup-resume`. Crosshair kind: the zoom select `crosshair-zoom`
+//                                 follows its label `crosshair-zoom-label`. Model tab:
+//                                 `model-mesh-armor` is an <input type="checkbox">, ticked by
+//                                 default; ticked sends mesh_armor on, unticked off.
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
 //                                 charset=utf-8): pages `page-<name>` for home (the logo's
