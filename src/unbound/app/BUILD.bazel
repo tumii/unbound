@@ -196,6 +196,7 @@ cc_test(
     srcs = ["ballistic_tilt_test.cc"],
     deps = [
         ":ballistic_tilt",
+        "//src/unbound/animation:held_arm_model",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
