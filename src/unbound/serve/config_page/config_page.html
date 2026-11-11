@@ -46,6 +46,8 @@ input, select { background:#20202e; color:#dde; border:1px solid #445;
 .cfgbar label { flex:0 0 auto; color:#9ab; }
 .cfgbar input { flex:0 1 10em; }
 input[type=color] { flex:0 0 5em; padding:0.1em; height:2em; }
+#crosshair-zoom-label { flex:0 0 auto; margin:0 0.5em 0 1.5em; }
+#crosshair-resolved { margin-left:2em; }
 .bind { flex:0 0 11em; margin-right:0.4em; cursor:pointer; }
 .bind.capturing { border-color:#8fd6a0; color:#8fd6a0; }
 button.action { background:#2a5c3a; color:#dfe; border:0; padding:0.6em 1.4em;
@@ -196,7 +198,7 @@ weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family
 `weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
 default).</p>
 <div class="row"><label>preview weapon</label><select id="crosshair-weapon"></select>
-<label>zoom</label><select id="crosshair-zoom"><option>2</option><option selected>4</option><option>8</option></select>
+<label id="crosshair-zoom-label" for="crosshair-zoom">zoom</label><select id="crosshair-zoom"><option>2</option><option selected>4</option><option>8</option></select>
 <span id="crosshair-resolved" class="dim"></span></div>
 <canvas id="crosshair-preview" width="384" height="384" style="background:#0a0a12;border:1px solid #334;"></canvas>
 <div class="row"><label>add crosshair for</label><select id="crosshair-add-level"></select>
@@ -288,7 +290,6 @@ with the map and rules above. Terminate it from the terminal.</p>
 <div class="page" id="page-info"><iframe id="info-frame" title="about unbound" style="width:100%;border:0;display:block"></iframe></div>
 
 <div id="actions">
-<button class="action" onclick="save()">Save</button>
 <button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
 </div>
 <pre id="status"></pre>
@@ -302,7 +303,7 @@ const domains = ['player', 'game', 'graphics', 'sound', 'hud', 'input', 'loadout
 const domainForm = { player: 'form-tutorial', game: 'form-game', graphics: 'form-graphics',
                      sound: 'form-sound', hud: 'form-hud', input: 'form-bindings',
                      recording: 'form-recording', server: 'form-serve' };
-// Identity keys edited only in the player card; their values stay in `values`, so Save
+// Identity keys edited only in the player card; their values stay in `values`, so a save
 // round-trips them unchanged.
 const cardOnlyKeys = ['player_name', 'player_color', 'effect_color'];
 
@@ -586,7 +587,7 @@ function hudElementsFromValues(ctx) {
 }
 
 // -- crosshair panel: the crosshair lives in its own file, edited as
-// `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so a plain Save never touches them --
+// `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so save() never touches them --
 // they are saved separately through crosshairSaveAs). `crosshairRowCount` rows, `values['xh_' + i]`
 // each, mirror render/hud_layout.hpp's parseCrosshairFile/crosshairCandidates/resolveCrosshairGroup
 // closely enough for a preview (pixel-exact drawing stays the C++ side's job).
@@ -1071,11 +1072,12 @@ function renderCrosshairCfgBar() {
   select.onchange = () => crosshairLoad(select.value);
   bar.append(select);
   const nameInput = document.createElement('input');
-  nameInput.placeholder = 'save as name';
+  nameInput.placeholder = 'new name';
   bar.append(nameInput);
   const saveAsButton = document.createElement('button');
   saveAsButton.className = 'small';
-  saveAsButton.textContent = 'save as';
+  saveAsButton.textContent = 'save';
+  saveAsButton.title = 'save under the typed name, or over the selected config when the name is empty';
   saveAsButton.onclick = () => crosshairSaveAs(nameInput.value.trim());
   bar.append(saveAsButton);
 }
@@ -1099,10 +1101,13 @@ async function crosshairLoad(name) {
   renderHudPreview();
 }
 
+// The crosshair bar's save: under `name`, or over the selected crosshair file when `name` is
+// empty; a resulting name `default` asks for another name first and saves nothing on cancel.
 async function crosshairSaveAs(name) {
-  if (!name) {
-    document.getElementById('status').textContent = 'enter a name first';
-    return;
+  if (!name) name = crosshairName;
+  if (name === 'default') {
+    name = promptReadOnlyName(['crosshair']);
+    if (name === null) return;
   }
   const lines = [];
   for (let i = 0; i < crosshairRowCount; i++) lines.push(values['xh_' + i] || '');
@@ -1519,11 +1524,12 @@ function renderCfgBar(domain) {
   select.onchange = () => loadDomainConfig(domain, select.value);
   bar.append(select);
   const nameInput = document.createElement('input');
-  nameInput.placeholder = 'save as name';
+  nameInput.placeholder = 'new name';
   bar.append(nameInput);
   const saveAsButton = document.createElement('button');
   saveAsButton.className = 'small';
-  saveAsButton.textContent = 'save as';
+  saveAsButton.textContent = 'save';
+  saveAsButton.title = 'save under the typed name, or over the selected config when the name is empty';
   saveAsButton.onclick = () => saveDomainConfigAs(domain, nameInput.value.trim());
   bar.append(saveAsButton);
 }
@@ -2122,8 +2128,11 @@ async function saveDomainsUnder(domains, name) {
   }
   return true;
 }
+// The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
+// resulting name `default` (read-only) asks for another name first and saves nothing on cancel.
 async function saveDomainConfigAs(domain, name) {
-  if (!name || name === 'default') {
+  if (!name) name = activeSelection[domain];
+  if (name === 'default') {
     name = promptReadOnlyName([domain]);
     if (name === null) return;
   }
@@ -2146,7 +2155,7 @@ function activeSelectionText() {
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
-// Save: domains changed on top of the read-only default are first saved under a prompted name
+// save(): domains changed on top of the read-only default are first saved under a prompted name
 // (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
 // the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
@@ -2515,7 +2524,7 @@ function sizeInfoFrame() {
   document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
 }
 // Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
-// the Save row hidden on home and info, the page's loader run.
+// the actions row hidden on home and info, the page's loader run.
 function showPage(section, page) {
   currentSection = section;
   lastPage[section] = page;
