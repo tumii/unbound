@@ -20,6 +20,7 @@ cc_library(
         ":window_mode",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:round_roster",
     ],
 )
 
@@ -66,6 +67,7 @@ cc_test(
         "//src/unbound/render:hud_layout",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:round_roster",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

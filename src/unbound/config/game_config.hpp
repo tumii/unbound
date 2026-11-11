@@ -907,9 +907,13 @@ std::string serializeGameConfig(GameConfig const& config);
 /// \brief A machine-readable description of every field (key/section/kind/constraints/default) as
 ///   JSON.
 /// \detail Generated from the same descriptor table `parseGameConfig` and `serializeGameConfig`
-///   use. Served at GET /schema so the browser UI can render itself instead of hardcoding field
-///   lists. A field with `hidden` carries "hidden":true; a field with `advanced` carries
-///   "advanced":true (after "hidden" when both are set); others carry no such keys.
+///   use, one object per descriptor in table order. Served at GET /schema so the browser UI can
+///   render itself instead of hardcoding field lists. After "default" an object carries, in this
+///   order and each only when it applies: "hidden":true for a `hidden` field; "advanced":true for
+///   an `advanced` field; "modes":[...] when `fieldAppliesToMode(key, kind)` is false for at least
+///   one kind of `k_all_mode_kinds`, listing the `modeName` of every kind it is true for, in
+///   `k_all_mode_kinds` order (a field every mode reads has no "modes" key); "help":"<text>" when
+///   the descriptor's `help` is not empty, the text JSON-escaped (`"`, `\` and line breaks).
 std::string configSchemaJson();
 
 /// \brief Loads a whole `GameConfig` from `path`.

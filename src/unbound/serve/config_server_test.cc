@@ -48,6 +48,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
 #include "unbound/game/weapon_ttk.hpp"
@@ -3281,6 +3282,92 @@ TEST(MapsRouteTest, SmokeEveryListedStemIsAnAcceptedMapPath) {
             EXPECT_TRUE(parsed.warnings.empty()) << stem;
             EXPECT_EQ(parsed.config.map_path, value);
         }
+    });
+}
+
+// -- Mode rows, help tooltips, per-bar save -----------------------------------
+
+// GET / has no global save control, a `.off-mode` class selector and the `has-help` class
+// (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageHasNoGlobalSaveAndCarriesTheModeAndHelpRowClasses) {
+    std::string const config_dir = tempConfigDir("config_server_test_mode_rows");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_EQ(page->find("onclick=\"save()\""), std::string::npos);
+        EXPECT_NE(page->find(".off-mode"), std::string::npos);
+        EXPECT_NE(page->find("has-help"), std::string::npos);
+        EXPECT_TRUE(duplicateIds(*page).empty()) << ::testing::PrintToString(duplicateIds(*page));
+    });
+}
+
+// The crosshair zoom select follows its label in the markup (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageCrosshairZoomSelectFollowsItsLabel) {
+    std::string const config_dir = tempConfigDir("config_server_test_zoom_label");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const label = page->find(R"(id="crosshair-zoom-label")");
+        std::size_t const select = page->find(R"(id="crosshair-zoom")");
+        ASSERT_NE(label, std::string::npos);
+        ASSERT_NE(select, std::string::npos);
+        EXPECT_LT(label, select);
+    });
+}
+
+// The model tab's mesh armour control is a checkbox input (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageModelMeshArmorIsACheckbox) {
+    std::string const config_dir = tempConfigDir("config_server_test_mesh_armor_box");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const pos = page->find(R"(id="model-mesh-armor")");
+        ASSERT_NE(pos, std::string::npos);
+        std::string const tag = tagAround(*page, pos);
+        EXPECT_TRUE(tag.starts_with("<input")) << tag;
+        EXPECT_NE(tag.find(R"(type="checkbox")"), std::string::npos) << tag;
+    });
+}
+
+// The schema object text for `key`: from its "key" entry up to the next field's.
+std::string schemaObjectIn(std::string const& schema, std::string const& key) {
+    std::size_t const pos = schema.find("\"key\":\"" + key + "\"");
+    if (pos == std::string::npos) return {};
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    return schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+}
+
+// Smoke: the served schema carries each mode-dependent key's modes as fieldAppliesToMode
+// decides them, and a default server domain saved under a name reads back unchanged.
+TEST(ConfigServerTest, ServedSchemaModesAndServerDomainSaveRoundTrip) {
+    std::string const config_dir = tempConfigDir("config_server_test_modes_smoke");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const schema_response = httpRequest(port, "GET", "/schema");
+        ASSERT_TRUE(schema_response.has_value());
+        std::string const schema = responseBody(*schema_response);
+        for (std::string const key : {"score_limit", "match_limit"}) {
+            std::string const object = schemaObjectIn(schema, key);
+            ASSERT_FALSE(object.empty()) << key;
+            std::string expected = "\"modes\":[";
+            bool first = true;
+            for (ModeKind const kind : k_all_mode_kinds) {
+                if (!fieldAppliesToMode(key, kind)) continue;
+                if (!first) expected += ",";
+                expected += "\"" + std::string(modeName(kind)) + "\"";
+                first = false;
+            }
+            expected += "]";
+            EXPECT_NE(object.find(expected), std::string::npos) << expected << " in " << object;
+        }
+
+        std::string const body = serializeGameConfigDomain(ConfigSection::k_server, GameConfig{});
+        auto const saved = httpRequest(port, "POST", "/configs/server/smokeorder", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_TRUE(hasStatus(*saved, "200")) << *saved;
+        auto const read_back = httpRequest(port, "GET", "/configs/server/smokeorder");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_TRUE(hasStatus(*read_back, "200")) << *read_back;
+        EXPECT_EQ(responseBody(*read_back), body);
     });
 }
 

@@ -393,6 +393,18 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
         field.spec);
     if (field.hidden) out << ",\"hidden\":true";
     if (field.advanced) out << ",\"advanced\":true";
+    std::string modes;
+    bool restricted = false;
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (!fieldAppliesToMode(field.key, kind)) {
+            restricted = true;
+            continue;
+        }
+        if (!modes.empty()) modes += ",";
+        modes += jsonString(std::string(modeName(kind)));
+    }
+    if (restricted) out << ",\"modes\":[" << modes << "]";
+    if (!field.help.empty()) out << ",\"help\":" << jsonString(std::string(field.help));
     out << "}";
     return out.str();
 }
