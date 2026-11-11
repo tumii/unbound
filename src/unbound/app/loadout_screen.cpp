@@ -305,6 +305,7 @@ bool drawDeployableCombo(suit::SuitType suit, ArmItem* item) {
 // row makes it screen->selected_row; does not touch focused_slot (only a weapon-slot combo edit or
 // a hover over a closed weapon-slot combo does that).
 void drawRowList(LoadoutScreen* screen) {
+    ImGui::PushID("rows");
     for (int i = 1; i <= 9; ++i) {
         LoadoutScreenRow const& row = screen->rows[i - 1];
         ImGui::PushID(i);
@@ -328,6 +329,7 @@ void drawRowList(LoadoutScreen* screen) {
         }
         ImGui::PopID();
     }
+    ImGui::PopID();
 }
 
 // The left column's editor for screen->selected_row only: name, suit, the suit's own weapon
@@ -337,6 +339,7 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     ComboHover const combo_hover{hover, screen->focused_slot};
     int const i = screen->selected_row;
     LoadoutScreenRow& row = screen->rows[i - 1];
+    ImGui::PushID("editor");
     ImGui::PushID(i);
 
     char name_buf[64];
@@ -451,6 +454,7 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     ImGui::BeginDisabled(!valid);
     if (ImGui::Button("Select")) on_select(i, row.loadout);
     ImGui::EndDisabled();
+    ImGui::PopID();
     ImGui::PopID();
 }
 

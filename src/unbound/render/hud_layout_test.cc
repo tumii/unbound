@@ -2689,5 +2689,100 @@ TEST(KeymapElementTest, ShippedKeysRectIntersectsNoOtherSizedElementAt1280x720) 
     }
 }
 
+// -- offset= is optional (defaults to 0,0) -----------------------------------------
+
+// One line per family without its offset= token; the same line with ` offset=0,0` appended must
+// parse to an equal element.
+TEST(ParseHudElementOffsetTest, AbsentOffsetEqualsExplicitZeroForEveryFamily) {
+    for (char const* line : {
+             "type=fps anchor=top-right",
+             R"(type=text anchor=top-left text="hi there")",
+             "type=panel anchor=bottom size=100,50",
+             "type=bar anchor=left size=20,100 stat=health",
+             "type=crosshair anchor=center file=default",
+             "type=line anchor=center from=-11,0 to=-3,0 thickness=1.5 group=default",
+         }) {
+        HudElement const absent = parseOk(line);
+        HudElement const zero = parseOk(std::string(line) + " offset=0,0");
+        EXPECT_TRUE(sameElement(absent, zero)) << line;
+        EXPECT_FLOAT_EQ(absent.offset_x, 0.0f) << line;
+        EXPECT_FLOAT_EQ(absent.offset_y, 0.0f) << line;
+    }
+}
+
+TEST(ParseHudElementOffsetTest, EveryTypeLineParsesEquallyWithItsOffsetZeroTokenRemoved) {
+    for (TypeLine const& tl : typeLines()) {
+        std::string line = tl.line;
+        std::string const token = " offset=0,0";
+        std::size_t const at = line.find(token);
+        if (at == std::string::npos) continue;  // a line with a non-zero offset
+        line.erase(at, token.size());
+        HudElement const absent = parseOk(line);
+        EXPECT_TRUE(sameElement(absent, parseOk(tl.line))) << line;
+    }
+}
+
+TEST(ParseHudElementOffsetTest, GivenWellFormedOffsetIsParsed) {
+    HudElement const e = parseOk("type=fps anchor=top-right offset=-12,7.5");
+    EXPECT_FLOAT_EQ(e.offset_x, -12.0f);
+    EXPECT_FLOAT_EQ(e.offset_y, 7.5f);
+}
+
+TEST(ParseHudElementOffsetTest, MalformedOffsetStillErrorsNamingOffset) {
+    for (char const* line : {
+             "type=fps anchor=top-right offset=4",
+             "type=fps anchor=top-right offset=a,b",
+             "type=fps anchor=top-right offset=1,2,3",
+         }) {
+        HudParseError const err = parseErr(line);
+        EXPECT_NE(err.message.find("offset"), std::string::npos) << line << ": " << err.message;
+    }
+}
+
+TEST(ParseHudElementOffsetTest, MissingAnchorErrorsWithAndWithoutOffset) {
+    EXPECT_EQ(parseErr("type=fps offset=4,4").message, "missing required key: anchor");
+    EXPECT_EQ(parseErr("type=fps").message, "missing required key: anchor");
+}
+
+TEST(ParseHudElementOffsetTest, OffsetlessElementRoundTripsAndSerializesAnOffset) {
+    HudElement const e = parseOk("type=fps name=fps anchor=top-right");
+    std::string const serialized = serializeHudElement(e);
+    EXPECT_NE(serialized.find(" offset="), std::string::npos) << serialized;
+    EXPECT_TRUE(sameElement(parseOk(serialized), e)) << serialized;
+}
+
+// Smoke: an offset-less fps line in a full 64-line layout draws flush in the top-right corner.
+TEST(ParseHudElementOffsetTest, SmokeOffsetlessFpsLineSitsInTheTopRightCorner) {
+    std::array<std::string, 64> lines = defaultHudLines();
+    std::size_t slot = lines.size();
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (lines[i].empty()) {
+            slot = i;
+            break;
+        }
+    }
+    ASSERT_LT(slot, lines.size()) << "no free line in the default layout";
+    lines[slot] = "type=fps name=fps anchor=top-right";
+    HudLayout const layout = parseHudLayout(lines);
+    for (HudParseError const& err : layout.errors) {
+        EXPECT_NE(err.line_index, slot) << err.message;
+    }
+    HudElement const* fps = nullptr;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_fps && e.name == "fps" &&
+            e.anchor == HudAnchor::k_top_right && e.offset_x == 0.0f && e.offset_y == 0.0f) {
+            fps = &e;
+        }
+    }
+    ASSERT_NE(fps, nullptr);
+    for (auto const [vw, vh] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
+        HudRect const r = resolveHudRect(*fps, vw, vh, /*content_w=*/72.0f, /*content_h=*/18.0f);
+        EXPECT_FLOAT_EQ(r.x + r.w, vw) << vw;
+        EXPECT_FLOAT_EQ(r.y, 0.0f) << vw;
+        EXPECT_FLOAT_EQ(r.w, 72.0f);
+        EXPECT_FLOAT_EQ(r.h, 18.0f);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
