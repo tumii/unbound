@@ -264,9 +264,11 @@ DirectionMilli barrelOf(double yaw_deg, double pitch_deg) {
         .up = static_cast<std::int16_t>(std::lround(1000.0 * std::sin(p)))};
 }
 
-/// \brief The objective of a key: hard failures, residual excess, aim error, distance from seed.
+/// \brief The objective of a key: unyielding failures, yield entries, failure depth, residual
+///   excess, distance from seed, aim error.
 struct Score {
     std::size_t hard = 0;
+    std::size_t yields = 0;
     double depth = 0.0;
     double residual = 0.0;
     double aim = 0.0;
@@ -274,6 +276,7 @@ struct Score {
     bool operator<(Score const& o) const {
         constexpr double k_eps = 1e-9;
         if (hard != o.hard) return hard < o.hard;
+        if (yields != o.yields) return yields < o.yields;
         if (std::abs(depth - o.depth) > k_eps) return depth < o.depth;
         if (std::abs(residual - o.residual) > k_eps) return residual < o.residual;
         if (std::abs(distance - o.distance) > k_eps) return distance < o.distance;
@@ -455,6 +458,42 @@ bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     return holdAimBand(cls, pitch_deg) && m.aim_error_deg > holdAimErrorMax(cls);
 }
 
+std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
+    std::vector<HoldYieldKind> kinds;
+    if (handHold(cls)) return kinds;
+    if (m.reach_margin_mm < 0.0) kinds.push_back(HoldYieldKind::k_reach);
+    if (m.holder_clip > 0) kinds.push_back(HoldYieldKind::k_arm_clip);
+    if (m.gun_clip > 0) kinds.push_back(HoldYieldKind::k_gun_clip);
+    if (holdCoverStrict(cls, pitch_deg) && holdGunBand(cls, pitch_deg) &&
+        m.cover.gun < k_hold_gun_min) {
+        kinds.push_back(HoldYieldKind::k_gun_share);
+    }
+    return kinds;
+}
+
+double holdYieldValue(HoldYieldKind kind, HoldMeasure const& m) {
+    switch (kind) {
+        case HoldYieldKind::k_reach:
+            return std::round(m.reach_margin_mm * 10.0) / 10.0;
+        case HoldYieldKind::k_arm_clip:
+            return static_cast<double>(m.holder_clip);
+        case HoldYieldKind::k_gun_clip:
+            return static_cast<double>(m.gun_clip);
+        case HoldYieldKind::k_gun_share:
+            return std::round(m.cover.gun * 1000.0) / 1000.0;
+    }
+    return 0.0;
+}
+
+bool holdUnyieldingFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
+    if (handHold(cls)) return holdHardFailure(cls, pitch_deg, m);
+    if (!m.limits_ok || m.barrel_up > std::sin(89.0 * k_deg)) return true;
+    if (holdCoverStrict(cls, pitch_deg) && m.cover.cover > holdCoverLimit(cls, pitch_deg)) {
+        return true;
+    }
+    return holdAimBand(cls, pitch_deg) && m.aim_error_deg > holdAimErrorMax(cls);
+}
+
 double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m) {
     double depth = static_cast<double>(m.clip) + std::max(0.0, -m.reach_margin_mm) +
                    (m.limits_ok ? 0.0 : 10.0) +
@@ -554,10 +593,9 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
             for (std::size_t i = 0; i < cases.size(); ++i) {
                 HoldMeasure const& m = measures[i];
                 double const pitch = cases[i].pitch_deg;
-                if (holdHardFailure(cls, pitch, m)) {
-                    ++score.hard;
-                    score.depth += holdFailureDepth(cls, pitch, m);
-                }
+                if (holdUnyieldingFailure(cls, pitch, m)) ++score.hard;
+                score.yields += holdYieldKinds(cls, pitch, m).size();
+                if (holdHardFailure(cls, pitch, m)) score.depth += holdFailureDepth(cls, pitch, m);
                 if (holdResidual(cls, pitch, m)) {
                     score.residual +=
                         std::max(0.0, m.cover.cover - k_hold_cover_max) +
@@ -661,11 +699,14 @@ HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit, H
                      stopped ? " (budget)" : "");
     }
     std::size_t hard = 0;
+    std::size_t yields = 0;
     for (HoldSampleReport const& r : holdReport(table, suit, cls, curve)) {
-        if (holdHardFailure(cls, r.pitch_deg, r.measure)) ++hard;
+        if (holdUnyieldingFailure(cls, r.pitch_deg, r.measure)) ++hard;
+        yields += holdYieldKinds(cls, r.pitch_deg, r.measure).size();
     }
     return HoldSearchResult{.curve = curve,
                             .hard_failures = hard,
+                            .yields = yields,
                             .seconds = std::chrono::duration<double>(Clock::now() - start).count()};
 }
 

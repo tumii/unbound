@@ -30,6 +30,19 @@ cc_library(
     ],
 )
 
+# The accepted deviations of the shipped hold rows (data only), printed by the hold search.
+cc_library(
+    name = "hold_yields",
+    hdrs = ["hold_yields.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:hold_table",
+    ],
+)
+
 # The hold search: measures a suit's hold curves against the hold rules (reach, joint limits, no
 # clip, view cover and visibility, aim error) and refines them locally within a time budget.
 # Tool only; nothing in the game links it.
@@ -39,6 +52,7 @@ cc_library(
     hdrs = ["hold_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":hold_yields",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
