@@ -172,7 +172,8 @@ struct HoldMeasure {
 
 /// \brief The value a yield of `kind` is listed at: `k_reach`: `m.reach_margin_mm` rounded to
 ///   tenths of a mm; `k_arm_clip`: `m.holder_clip`; `k_gun_clip`: `m.gun_clip`; `k_gun_share`:
-///   `m.cover.gun` rounded to thousandths. Rounding half away from zero. Pure.
+///   `m.cover.gun` rounded to thousandths. Rounding half away from zero, keeping the sign: a
+///   negative value that rounds to zero lists as -0.0. Pure.
 [[nodiscard]] double holdYieldValue(HoldYieldKind kind, HoldMeasure const& m);
 
 /// \brief Whether `m` breaks a hard rule that does not yield: for a hand-held class
