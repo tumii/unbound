@@ -38,7 +38,7 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.warmup_s > 0) rules.warmup_s = static_cast<std::uint32_t>(config.warmup_s);
     if (config.intermission_s > 0)
         rules.intermission_s = static_cast<std::uint32_t>(config.intermission_s);
-    if (config.friendly_fire != 0) rules.friendly_fire = true;
+    if (config.friendly_fire) rules.friendly_fire = true;
     std::array<int, 3> const suit_caps{config.suit_cap_light, config.suit_cap_medium,
                                        config.suit_cap_heavy};
     for (std::size_t s = 0; s < suit_caps.size(); ++s) {

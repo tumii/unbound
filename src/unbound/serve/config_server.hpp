@@ -101,8 +101,8 @@ struct ModelRenderResult {
 //                                 the config, active selection, cfg bars, loadouts tab, Play
 //                                 lock and nameplate (the crosshair editor is not reloaded);
 //                                 with unsaved edits only the active player set's
-//                                 tutorial_completed, taken when it reads 1 and never lowering
-//                                 a 1, plus the nameplate. No `id`
+//                                 tutorial_completed, taken when it reads true and never lowering
+//                                 a true, plus the nameplate. No `id`
 //                                 value occurs twice in the served page, the inline SVGs' ids
 //                                 included. Pages are elements
 //                                 `page-<name>` for home, connect, tutorial, host, replays,
@@ -119,7 +119,7 @@ struct ModelRenderResult {
 //                                 "player color" and "effect color", and the page contains no "suit
 //                                 colour". The tutorial_completed row renders in `form-tutorial`;
 //                                 `btn-play-local`, `btn-play-host` and `btn-play-connect` are
-//                                 disabled until it reads 1.
+//                                 disabled until it reads true.
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
 //                                 charset=utf-8): pages `page-<name>` for home (the logo's
@@ -346,7 +346,7 @@ struct ModelRenderResult {
 //                                 saved; 200 / 400 / 409 as /setup/display
 //   POST /setup/finish           body "tutorial" -> the k_tutorial start action (like /start
 //                                 tutorial), 200 with the launcher's status line; body "skip"
-//                                 -> tutorial_completed = 1 written to the active set's player
+//                                 -> tutorial_completed = true written to the active set's player
 //                                 domain, 200 "saved\n"; 400 / 409 as /setup/display (both
 //                                 bodies answer 409 while the active player name is protected)
 //   POST /players/select         body "<slug>" (trimmed) -> 404 "unknown player\n" when
