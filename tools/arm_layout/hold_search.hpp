@@ -29,6 +29,7 @@ namespace unbound::tools {
 inline constexpr MilliMeterF64 k_hold_aim_target_mm = 30'000.0 * mm;
 
 /// \brief The view-cover ceiling (developer decision): at most 30 % of the first-person rays.
+/// \todo ISSUE 26-11-11-05 Steep-down hand-held holds: forearm on the crosshair, off hand lets go
 inline constexpr double k_hold_cover_max = 0.30;
 
 /// \brief The largest cover of a `k_large` gun at a level look: the centre of the screen stays
