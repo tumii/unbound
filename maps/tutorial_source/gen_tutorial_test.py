@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "gen_tutorial.py")
@@ -664,13 +665,52 @@ class GenTutorialEndsTest(unittest.TestCase):
                     out.append((ix, iy, x, y))
         return out
 
-    def test_is_tunnel_is_a_cavity_sample_under_enough_terrain(self):
+    def ceiling_m(self):
         g = gen_tutorial
-        c = g.TUNNEL_FLOOR_Z + g.TUNNEL_H
+        return g.TUNNEL_FLOOR_Z + g.TUNNEL_H + g.TUNNEL_CEILING_MIN
+
+    def with_terrain(self, z_m):
+        return mock.patch.object(gen_tutorial, "terrain_m", lambda x, y: z_m)
+
+    def test_is_tunnel_is_a_cavity_sample_north_of_y0_under_enough_terrain(self):
+        g = gen_tutorial
         for _, _, x, y in self.end_samples():
-            want = g.in_cavity(x, y) and g.terrain_m(x, y) >= c + g.TUNNEL_CEILING_MIN
+            want = (g.in_cavity(x, y) and y > g.TUNNEL_Y0
+                    and g.terrain_m(x, y) >= self.ceiling_m())
             self.assertEqual(g.is_tunnel(x, y), want, (x, y))
         self.assertTrue(g.is_tunnel(g.TUNNEL_X, g.Y_MID))
+
+    def test_is_tunnel_is_true_in_the_cavity_under_enough_terrain(self):
+        g = gen_tutorial
+        y = g.TUNNEL_Y0 + g.CELL_M
+        for z in (self.ceiling_m(), self.ceiling_m() + 10.0):
+            with self.with_terrain(z):
+                self.assertTrue(g.is_tunnel(g.TUNNEL_X, y), z)
+                self.assertTrue(g.is_tunnel(g.TUNNEL_X, g.TUNNEL_Y1), z)
+
+    def test_is_tunnel_is_false_in_the_cavity_under_too_little_terrain(self):
+        g = gen_tutorial
+        with self.with_terrain(self.ceiling_m() - 0.01):
+            self.assertFalse(g.is_tunnel(g.TUNNEL_X, g.Y_MID))
+            self.assertFalse(g.is_tunnel(g.TUNNEL_X, g.TUNNEL_Y0 + g.CELL_M))
+
+    def test_is_tunnel_is_false_on_the_row_y0_whatever_the_terrain(self):
+        g = gen_tutorial
+        self.assertTrue(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y0))
+        for z in (self.ceiling_m() - 1.0, self.ceiling_m(), self.ceiling_m() + 100.0):
+            with self.with_terrain(z):
+                self.assertFalse(g.is_tunnel(g.TUNNEL_X, g.TUNNEL_Y0), z)
+        self.assertFalse(g.is_tunnel(g.TUNNEL_X, g.TUNNEL_Y0))
+
+    def test_is_tunnel_is_false_outside_the_cavity_whatever_the_terrain(self):
+        g = gen_tutorial
+        outside = ((g.TUNNEL_X, g.TUNNEL_Y0 - g.CELL_M), (g.TUNNEL_X, g.TUNNEL_Y1 + g.CELL_M),
+                   (g.TUNNEL_X + g.TUNNEL_HALF_W + 2 * g.CELL_M, g.Y_MID),
+                   (g.TUNNEL_X - g.TUNNEL_HALF_W - 2 * g.CELL_M, g.Y_MID))
+        with self.with_terrain(self.ceiling_m() + 100.0):
+            for x, y in outside:
+                self.assertFalse(g.in_cavity(x, y), (x, y))
+                self.assertFalse(g.is_tunnel(x, y), (x, y))
 
     def test_the_rim_is_flat_out_to_r_flank(self):
         g = gen_tutorial
@@ -1315,6 +1355,82 @@ class GenTutorialSwSiteTest(unittest.TestCase):
         self.assertEqual(c[1] + h[1], g.mm(g.SW_SITE_Y_MAX))
         self.assertEqual(c[2] + h[2], g.mm(g.SW_ROOF_Z))
         self.assertEqual(c[2] - h[2] + roof["carve_bottom_mm"], g.mm(g.LOWLAND_Z))
+
+
+class GenTutorialBeltTest(unittest.TestCase):
+    """belt_z against its docstring: BELT_Z plus the undulation for x <= BELT_X_MAX and
+    y <= BELT_HALF_Y with no fall to the south, falling to base_z over BELT_FALL to the north and
+    to the east; and the bake on the SW site's north line."""
+
+    def full(self, x, y):
+        g = gen_tutorial
+        return g.BELT_Z + g.undulation(x, y)
+
+    def test_full_height_over_the_whole_plateau_including_far_south(self):
+        g = gen_tutorial
+        for x in (g.BELT_X_MAX - 60.0, g.BELT_X_MAX - 7.0, g.BELT_X_MAX):
+            for y in (g.BELT_HALF_Y, 0.0, g.SW_SITE_Y_MAX, g.SW_SITE_Y_MAX - 1.0,
+                      g.SW_SITE_Y_MAX - 40.0):
+                self.assertAlmostEqual(g.belt_z(x, y), self.full(x, y), msg=(x, y))
+
+    def assert_falls_between(self, x, y):
+        g = gen_tutorial
+        lo, hi = sorted((g.base_z(x, y), self.full(x, y)))
+        z = g.belt_z(x, y)
+        self.assertGreater(z, lo, (x, y))
+        self.assertLess(z, hi, (x, y))
+
+    def test_north_fall_band_lies_between_base_and_belt_and_descends_northward(self):
+        g = gen_tutorial
+        x = g.BELT_X_MAX - 10.0
+        ys = [g.BELT_HALF_Y + g.BELT_FALL * f for f in (0.25, 0.5, 0.75)]
+        for y in ys:
+            self.assert_falls_between(x, y)
+        ws = [(g.belt_z(x, y) - g.base_z(x, y)) / (self.full(x, y) - g.base_z(x, y)) for y in ys]
+        self.assertGreater(ws[0], ws[1])
+        self.assertGreater(ws[1], ws[2])
+
+    def test_east_fall_band_lies_between_base_and_belt_and_descends_eastward(self):
+        g = gen_tutorial
+        y = 0.0
+        xs = [g.BELT_X_MAX + g.BELT_FALL * f for f in (0.25, 0.5, 0.75)]
+        for x in xs:
+            self.assert_falls_between(x, y)
+        ws = [(g.belt_z(x, y) - g.base_z(x, y)) / (self.full(x, y) - g.base_z(x, y)) for x in xs]
+        self.assertGreater(ws[0], ws[1])
+        self.assertGreater(ws[1], ws[2])
+
+    def test_beyond_the_falls_it_is_base_z(self):
+        g = gen_tutorial
+        far_n = g.BELT_HALF_Y + g.BELT_FALL
+        far_e = g.BELT_X_MAX + g.BELT_FALL
+        for x, y in ((g.BELT_X_MAX - 10.0, far_n), (g.BELT_X_MAX - 10.0, far_n + 20.0),
+                     (far_e, 0.0), (far_e + 20.0, g.SW_SITE_Y_MAX), (far_e, far_n),
+                     (far_e + 5.0, far_n + 5.0)):
+            self.assertAlmostEqual(g.belt_z(x, y), g.base_z(x, y), msg=(x, y))
+
+    def test_bake_on_the_sw_north_line_keeps_the_belt_and_one_row_south_is_lowland(self):
+        """Smoke: build() equals the files on disk; on the SW site's north line the surface for
+        x <= BELT_X_MAX is at least BELT_Z minus the undulation's 3 m, one row south LOWLAND_Z."""
+        g = gen_tutorial
+        outputs = g.build()
+        for name in OUTPUTS:
+            with open(os.path.join(HERE, name), "rb") as f:
+                self.assertEqual(outputs[name], f.read(), name)
+        rows = g.read_png16(os.path.join(HERE, "tutorial_layer2.png"))
+        iy = next(i for i in range(g.NY) if g.sample_y(i) == g.SW_SITE_Y_MAX)
+        step_m = g.Z_STEP_MM / 1000.0
+        checked = 0
+        for ix in range(g.NX):
+            x = g.sample_x(ix)
+            if x > g.BELT_X_MAX:
+                continue
+            north = (g.Z_ZERO_MM + rows[iy][ix] * g.Z_STEP_MM) / 1000.0
+            south = (g.Z_ZERO_MM + rows[iy - 1][ix] * g.Z_STEP_MM) / 1000.0
+            self.assertGreaterEqual(north, g.BELT_Z - 3.0 - step_m, "x=%g" % x)
+            self.assertAlmostEqual(south, g.LOWLAND_Z, delta=step_m, msg="x=%g" % x)
+            checked += 1
+        self.assertGreater(checked, 0)
 
 
 if __name__ == "__main__":
