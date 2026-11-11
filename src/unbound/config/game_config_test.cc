@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
@@ -3382,6 +3383,168 @@ TEST(FlagHoldScoreWarningTest, LoadGameConfigNamedSetAddsNothingForAnFfaHoldScor
     GameConfig const loaded = loadGameConfigNamedSet(dir, "holdy", &warnings);
     EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
     EXPECT_EQ(loaded.flag_hold_score, 3);
+}
+
+// -- The six keys that are bool fields (game_config_fields.hpp's BoolField) --------
+
+struct BoolKey {
+    char const* key;
+    bool GameConfig::* member;
+};
+
+constexpr std::array<BoolKey, 6> k_bool_keys = {{
+    {"upnp", &GameConfig::upnp},
+    {"friendly_fire", &GameConfig::friendly_fire},
+    {"record_replays", &GameConfig::record_replays},
+    {"tutorial_completed", &GameConfig::tutorial_completed},
+    {"body_motion", &GameConfig::body_motion},
+    {"death_debris", &GameConfig::death_debris},
+}};
+
+// The domain the descriptor table files `key` under, so the tests follow the table.
+ConfigSection sectionOfKey(std::string_view key) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == key) return field.section;
+    }
+    ADD_FAILURE() << "no descriptor for " << key;
+    return ConfigSection::k_game;
+}
+
+// The number of lines of `text` that start with `key =`.
+std::size_t linesForKey(std::string const& text, std::string const& key) {
+    std::size_t count = 0;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (line.starts_with(key + " =")) ++count;
+    }
+    return count;
+}
+
+class BoolKeyTest : public ::testing::TestWithParam<BoolKey> {};
+
+TEST_P(BoolKeyTest, IsADescriptorBoolField) {
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != GetParam().key) continue;
+        found = true;
+        auto const* spec = std::get_if<BoolField>(&field.spec);
+        ASSERT_NE(spec, nullptr) << GetParam().key;
+        EXPECT_EQ(spec->member, GetParam().member) << GetParam().key;
+    }
+    EXPECT_TRUE(found) << GetParam().key;
+}
+
+TEST_P(BoolKeyTest, TrueAndFalseSetTheMemberWithoutAWarning) {
+    BoolKey const k = GetParam();
+    for (bool const value : {true, false}) {
+        std::vector<std::string> warnings;
+        std::string const text = std::string(k.key) + " = " + (value ? "true" : "false") + "\n";
+        EXPECT_EQ(parseGameConfig(text, &warnings).*k.member, value) << text;
+        EXPECT_TRUE(warnings.empty()) << text;
+
+        DomainParseResult const domain = parseGameConfigDomain(sectionOfKey(k.key), text);
+        EXPECT_TRUE(domain.ok()) << text;
+        EXPECT_TRUE(domain.warnings.empty()) << text;
+        EXPECT_EQ(domain.config.*k.member, value) << text;
+    }
+}
+
+TEST_P(BoolKeyTest, AnAbsentKeyGivesTheDeclaredDefault) {
+    BoolKey const k = GetParam();
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).*k.member, GameConfig{}.*k.member) << k.key;
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST_P(BoolKeyTest, AnyOtherValueKeepsTheDefaultAndWarnsOnceNamingTheKey) {
+    BoolKey const k = GetParam();
+    for (char const* bad :
+         {"1", "0", "on", "off", "True", "FALSE", "yes", "rigid", "garbage", ""}) {
+        std::string const text = std::string(k.key) + " = " + bad + "\n";
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig(text, &warnings).*k.member, GameConfig{}.*k.member) << text;
+        ASSERT_EQ(warnings.size(), 1u) << text;
+        EXPECT_NE(warnings[0].find(k.key), std::string::npos) << warnings[0];
+
+        DomainParseResult const domain = parseGameConfigDomain(sectionOfKey(k.key), text);
+        EXPECT_EQ(domain.config.*k.member, GameConfig{}.*k.member) << text;
+        ASSERT_EQ(domain.warnings.size(), 1u) << text;
+        EXPECT_NE(domain.warnings[0].find(k.key), std::string::npos) << domain.warnings[0];
+    }
+}
+
+TEST_P(BoolKeyTest, SerializesOnceInItsOwnDomainAsTrueOrFalseAndRoundTrips) {
+    BoolKey const k = GetParam();
+    ConfigSection const own = sectionOfKey(k.key);
+    for (bool const value : {true, false}) {
+        GameConfig custom;
+        custom.*k.member = value;
+        std::string const text = serializeGameConfigDomain(own, custom);
+        std::string const expected_line = std::string(k.key) + " = " + (value ? "true" : "false");
+        EXPECT_EQ(linesForKey(text, k.key), 1u) << text;
+        EXPECT_NE(text.find(expected_line + "\n"), std::string::npos) << expected_line;
+
+        DomainParseResult const back = parseGameConfigDomain(own, text);
+        EXPECT_TRUE(back.ok());
+        EXPECT_TRUE(back.warnings.empty());
+        EXPECT_EQ(back.config.*k.member, value) << k.key;
+        EXPECT_EQ(serializeGameConfigDomain(own, back.config), text);
+
+        for (ConfigSection const other : allConfigSections()) {
+            if (other == own) continue;
+            EXPECT_EQ(linesForKey(serializeGameConfigDomain(other, custom), k.key), 0u)
+                << k.key << " in " << configSectionName(other);
+        }
+    }
+}
+
+TEST_P(BoolKeyTest, SchemaEntryIsABoolWithTheDefaultAndNoConstraints) {
+    BoolKey const k = GetParam();
+    std::string const object = schemaObjectFor(configSchemaJson(), k.key);
+    ASSERT_FALSE(object.empty()) << k.key;
+    EXPECT_NE(object.find("\"kind\":\"bool\""), std::string::npos) << object;
+    std::string const want_default =
+        std::string("\"default\":") + (GameConfig{}.*k.member ? "true" : "false");
+    EXPECT_NE(object.find(want_default), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"min\""), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"max\""), std::string::npos) << object;
+    EXPECT_EQ(object.find("\"choices\""), std::string::npos) << object;
+}
+
+INSTANTIATE_TEST_SUITE_P(SixKeys, BoolKeyTest, ::testing::ValuesIn(k_bool_keys),
+                         [](::testing::TestParamInfo<BoolKey> const& info) {
+                             return std::string(info.param.key);
+                         });
+
+// The defaults the header declares for the six keys.
+TEST(GameConfigTest, TheSixBoolKeysDefaultAsDeclared) {
+    GameConfig const d{};
+    EXPECT_TRUE(d.upnp);
+    EXPECT_FALSE(d.friendly_fire);
+    EXPECT_TRUE(d.record_replays);
+    EXPECT_FALSE(d.tutorial_completed);
+    EXPECT_TRUE(d.body_motion);
+    EXPECT_TRUE(d.death_debris);
+}
+
+TEST(GameConfigTest, FriendlyFireTrueTurnsItOnInEveryMode) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        config.friendly_fire = true;
+        EXPECT_TRUE(modeRulesFromConfig(config).friendly_fire) << modeName(kind);
+    }
+}
+
+TEST(GameConfigTest, FriendlyFireFalseLeavesThePresetsValue) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        GameConfig config;
+        config.game_mode = std::string(modeName(kind));
+        config.friendly_fire = false;
+        EXPECT_EQ(modeRulesFromConfig(config).friendly_fire, rulesFor(kind).friendly_fire)
+            << modeName(kind);
+    }
 }
 
 }  // namespace
