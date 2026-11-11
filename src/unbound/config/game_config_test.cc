@@ -1041,7 +1041,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 41 keys FieldDescriptor::advanced's own doc lists ("exactly these 41 keys, no others").
+// The 54 keys FieldDescriptor::advanced's own doc lists ("exactly these 54 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1087,6 +1087,17 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "color_enemy_projectile",
         "color_enemy_projectile_percent",
         "server_clamp",
+        "team_count",
+        "bots",
+        "respawn_delay_s",
+        "suit_cap_light",
+        "suit_cap_medium",
+        "suit_cap_heavy",
+        "flag_return_s",
+        "flag_kill_holder",
+        "flag_kill_others",
+        "flag_hold_score",
+        "replay_fidelity",
     };
     std::set<std::string_view> advanced;
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -3260,7 +3271,7 @@ TEST(FlagScoreConfigTest, ServerDomainSerializeThenParseIsAFixedPoint) {
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_server, round.config), text);
 }
 
-TEST(FlagScoreConfigTest, TheKeysAreVisibleServerIntFieldsRangedZeroToAThousand) {
+TEST(FlagScoreConfigTest, TheKeysAreAdvancedServerIntFieldsRangedZeroToAThousand) {
     for (FlagScoreKey const& k : k_flag_score_keys) {
         auto const it =
             std::find_if(fieldDescriptors().begin(), fieldDescriptors().end(),
@@ -3268,7 +3279,7 @@ TEST(FlagScoreConfigTest, TheKeysAreVisibleServerIntFieldsRangedZeroToAThousand)
         ASSERT_NE(it, fieldDescriptors().end()) << k.key;
         EXPECT_EQ(it->section, ConfigSection::k_server) << k.key;
         EXPECT_FALSE(it->hidden) << k.key;
-        EXPECT_FALSE(it->advanced) << k.key;
+        EXPECT_TRUE(it->advanced) << k.key;
         IntField const* field = std::get_if<IntField>(&it->spec);
         ASSERT_NE(field, nullptr) << k.key;
         EXPECT_EQ(field->member, k.member) << k.key;
