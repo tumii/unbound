@@ -201,6 +201,7 @@ cc_test(
     tags = ["exclusive"],
     deps = [
         ":hold_search",
+        ":hold_yields",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:suit",
         "//unbound/common:units",
