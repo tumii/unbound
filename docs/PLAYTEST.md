@@ -726,6 +726,8 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Grab the enemy flag at speed, throw it to the second client who catches it, let the bot's flag be returned by touch. Correct: "(N km/h) you grabbed [DEEP FLAG] ⚑", "(N m) mate caught [DEEP FLAG] ⚑", "(N m) you returned [CORE FLAG] ⚑"; flag symbols in the skull column, in the flag's colour. Wait 10-12 s: each flag symbol fades with its line's text (unphotographed). Wrong: a solid flag beside faded text.
   - Give both players 32-character names. Known: the killer's name is cut too (issue 26-11-11-00); note whether it matters in play. Over-corrected: 13 px too small to read at arm's length at 1080p (note it; the font is one token in the hud file).
 
+- P-HUD-42 HUD line without offset (1280x720 and 1920x1080): in the personal `*.hud.cfg` set the fps line to `type=fps name=fps anchor=top-right` (no offset), start `./play`. Correct: the fps readout sits in the top-right corner, flush with both edges. Wrong: no readout. Then `./play --configure`, HUD tab, same line: drag the fps box in the preview. Correct: the box follows and the line gains `offset=<x>,<y>` after `anchor=top-right`. Wrong: the box snaps back or the line does not change.
+
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
@@ -1304,6 +1306,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Sword: each tap swings, as with the option off. Option off: E holds as before.
   - Wrong: a tap that lowers then instantly raises again (a flicker); needing two taps after the sim dropped it; the sword stops swinging.
   - Over-corrected: fire with the melee slot drawn (slot key, then click) starts toggling too.
+- P-CFG-41 Loadout screen id scopes (`./play`, loadout screen N, 1280x720 and 1920x1080): select row 1 ("Light" in the default set), click the suit radio "Medium", then "Light" again. Correct: the suit changes both times, no red outline, no "MESSAGE FROM DEAR IMGUI" box. Wrong: the radio does not react or the red box appears. Then rename row 2 to "Select", click the row and then the "Select" button. Correct: the row is selected by its line, the button selects the loadout. Wrong: red outlines or a dead button.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
