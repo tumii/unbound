@@ -44,11 +44,11 @@ Vec3<double> barrelUnit(DirectionMilli d) {
 
 double length(Vec3<double> v) { return std::sqrt((v.x * v.x) + (v.y * v.y) + (v.z * v.z)); }
 
-TEST(HoldCurvesTest, EveryHandHeldBarrelStaysWithinTwoDegreesOfTheAimAtEveryWholeDegree) {
+TEST(HoldCurvesTest, EveryBarrelStaysWithinTwoDegreesOfTheAimAtEveryWholeDegree) {
     double const max_rad = 2.0 * std::numbers::pi / 180.0;
     for (suit::SuitType const suit : k_suits) {
-        for (HoldClass const cls :
-             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+        for (HoldClass const cls : {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium,
+                                    HoldClass::k_large, HoldClass::k_arm}) {
             for (int deg = -89; deg <= 89; ++deg) {
                 double const p = deg * std::numbers::pi / 180.0;
                 Vec3<double> const a{0.0, std::cos(p), std::sin(p)};

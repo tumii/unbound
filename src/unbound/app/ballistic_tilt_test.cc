@@ -223,6 +223,25 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
     EXPECT_DOUBLE_EQ(tilts[0].aim_point_mm.z, target.z);
 }
 
+// The drawn large gun points along the fired round: posed in its launch frame, the barrel of a
+// still heavy's mortar lies within 3 degrees of the round's direction (the 2 degree barrel rule of
+// `k_hold_curves` plus the eye-to-muzzle parallax at 30 m).
+TEST(BallisticTiltsTest, TheDrawnLargeBarrelPointsAlongTheFiredRound) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const heavy = mortarHeavy();
+    std::vector<PlayerState> const agents{heavy};
+    std::optional<BallisticLaunch> const launch = ballisticLaunch(
+        agents, map, freeHeading(), heavy, heavy.live.slots.current, nextShotId(heavy));
+    ASSERT_TRUE(launch.has_value());
+    Vec3<Length> const aim_point = toLength(launch->aim_point);
+    WeaponAim const drawn_aim = withLaunchFrame(weaponAimOf(heavy), heavy, aim_point);
+    Vec3<double> const barrel = heldWeaponPose(heavy, drawn_aim).forward;
+    WeaponAim const fired_aim = weaponAim(heavy, aim_point, aimDirFromViewAngles(heavy));
+    Vec3<double> const round = roundDirection(toLength(launch->muzzle), fired_aim);
+    double const cos_angle = std::clamp(dot(barrel, round), -1.0, 1.0);
+    EXPECT_LE(std::acos(cos_angle), 3.0 * std::numbers::pi / 180.0);
+}
+
 // --- BallisticTiltCache ---
 
 TEST(BallisticTiltCacheTest, TheFirstUpdateSolves) {
