@@ -596,7 +596,10 @@ cc_library(
     visibility = ["//visibility:public"],
     srcs = ["voice_menu.cpp"],
     hdrs = ["voice_menu.hpp"],
-    deps = ["//unbound/game:voice_line"],
+    deps = [
+        "//unbound/game:poll_state",
+        "//unbound/game:voice_line",
+    ],
 )
 
 cc_test(
@@ -604,7 +607,32 @@ cc_test(
     srcs = ["voice_menu_test.cc"],
     deps = [
         ":voice_menu",
+        "//unbound/game:poll_state",
         "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The poll panel's content (vote tally or ready standing) from the client's poll state; pure.
+cc_library(
+    name = "poll_panel",
+    visibility = ["//visibility:public"],
+    srcs = ["poll_panel.cpp"],
+    hdrs = ["poll_panel.hpp"],
+    deps = [
+        "//src/unbound/world:team_palette",
+        "//unbound/game:poll_state",
+    ],
+)
+
+cc_test(
+    name = "poll_panel_test",
+    srcs = ["poll_panel_test.cc"],
+    deps = [
+        ":poll_panel",
+        "//src/unbound/world:team_palette",
+        "//unbound/game:poll_state",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -806,6 +806,15 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<ui::VoiceMenuNodeId> const node = ui::voiceMenuNodeAt(value);
             if (!node) return "invalid --voice-menu '" + std::string(value) + "'";
             script.voice_menu = *node;
+        } else if (flag == "--poll") {
+            if (value == "vote") {
+                script.poll.vote =
+                    VotePoll{"map drop (ctf)", 2, 2, 9, 5, PollBallot::k_none, 21000};
+            } else if (value == "ready") {
+                script.poll.ready = ReadyPoll{{{1, 3, 1}, {2, 2, 2}}, false, true};
+            } else {
+                return "unknown --poll '" + std::string(value) + "'";
+            }
         } else if (flag == "--menu") {
             if (value == "config") {
                 script.menu = SceneMenu::k_config;

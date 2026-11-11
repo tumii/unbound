@@ -23,6 +23,7 @@
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/types.hpp"
@@ -140,6 +141,11 @@ struct FrameLabels {
     std::uint8_t chat_own_team = 0;   ///< the viewer's team for the chat colours
     /// The open voice menu, ui::voiceMenuView of RoutingState::voice_menu; nullopt while closed.
     std::optional<ui::VoiceMenuView> voice_menu;
+    /// ui::pollPanelView of the session's poll aged by FrameInputs::now_ns minus its
+    /// received_at_ns (floored at 0), with voiceMenuAllowed as menu_reachable and the voice-menu
+    /// binding's name (its primary key, else its secondary); nullopt while the voice menu is open
+    /// or the poll holds nothing.
+    std::optional<ui::PollPanelView> poll_panel;
     /// The summary screen's tag to draw: MatchSummaryScreenState::shown when matchSummaryDrawn
     /// holds over this frame's gates (Tab held, settings, loadout screen, chat, app mode, the
     /// after-death view, a running highlight), else null.
@@ -240,12 +246,14 @@ struct ShellOutputs {
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
 ///      the app fills the match HUD view in); the death prompt; the labels (voice_menu: the menu
-///      as the frame ends it). The hit marker is
+///      as the frame ends it, its rows by the poll's availability; poll_panel while it is
+///      closed). The hit marker is
 ///      the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
 ///   Every spawn the funnel or death publishes re-points the slice (local play), clears the
 ///   trails and re-seeds the look; an opened spawn screen resets the map view: each as a
 ///   RendererOp in the order it happened. Requests of every step go into `requests` (a
-///   SayVoiceLine issues VoiceRequest{0, call} into requests.voice); a
+///   SayVoiceLine issues VoiceRequest{0, call} into requests.voice, a SendPollAction
+///   PollActionRequest{0, action} into requests.poll); a
 ///   time-scale key changes the time scale from in.time_scale and reports it there.
 ///   Reads a value a later step writes: the death module's kill-cam flags as beginDeathFrame set
 ///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last

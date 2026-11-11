@@ -44,6 +44,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -977,13 +978,22 @@ int main(int argc, char** argv) {
         if (script.killcam_label.has_value()) {
             unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
         }
-        if (script.voice_menu.has_value()) {
+        std::optional<unbound::ui::PollPanelView> const poll_panel =
+            unbound::ui::pollPanelView(script.poll, 0, true, "V");
+        if (script.voice_menu.has_value() || poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
             if (voice_element.enabled) {
-                unbound::app::drawVoiceMenu(unbound::ui::voiceMenuView(*script.voice_menu),
-                                            unbound::render::resolveHudRect(voice_element, ui.width,
-                                                                            ui.height, 0.0f, 0.0f));
+                unbound::render::HudRect const voice_rect =
+                    unbound::render::resolveHudRect(voice_element, ui.width, ui.height, 0.0f, 0.0f);
+                if (script.voice_menu.has_value()) {
+                    unbound::app::drawVoiceMenu(
+                        unbound::ui::voiceMenuView(*script.voice_menu,
+                                                   unbound::ui::voiceMenuAvailability(script.poll)),
+                        voice_rect);
+                } else {
+                    unbound::app::drawPollPanel(*poll_panel, voice_rect);
+                }
             }
         }
         renderer.drawFrame(scene, hud_state, palette);
