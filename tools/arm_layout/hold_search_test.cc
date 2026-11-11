@@ -367,8 +367,10 @@ TEST(HoldLargeRowsTest, TheShippedRowsKeepTheLevelCoverLimit) {
 
 class HoldMatrixTest : public ::testing::TestWithParam<HoldClass> {};
 
-// Criteria 1-5: holder on the grip in reach and limits, no clip, cover and gun share in their
-// bands, aim error in its band (`k_hold_curves`: no unyielding failure on the shipped rows);
+// Criteria 1-5: joint limits kept, barrel within its ceiling, cover in its strict band and aim
+// error within 2 degrees at every pitch (`k_hold_curves`: no unyielding failure on the shipped
+// rows); a robot-arm sample may break reach, clip or the strict gun share only as a listed yield
+// (`k_hold_yields`), a hand-held sample never;
 // outside the strict bands a residual is listed exactly when the report finds one, at its measure
 // rounded to thousandths (`k_hold_cover_residuals`).
 TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtItsValue) {
