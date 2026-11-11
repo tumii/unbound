@@ -607,6 +607,7 @@ cc_test(
     srcs = ["voice_menu_test.cc"],
     deps = [
         ":voice_menu",
+        "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -622,5 +623,17 @@ cc_library(
     deps = [
         "//src/unbound/world:team_palette",
         "//unbound/game:poll_state",
+    ],
+)
+
+cc_test(
+    name = "poll_panel_test",
+    srcs = ["poll_panel_test.cc"],
+    deps = [
+        ":poll_panel",
+        "//src/unbound/world:team_palette",
+        "//unbound/game:poll_state",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
