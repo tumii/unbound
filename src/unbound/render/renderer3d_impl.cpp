@@ -865,7 +865,9 @@ class Renderer3d final : public Renderer {
     ///   s.aim_clamp)` with `p` = `s.ego_aim_point`, else `m_ego_look_aim` -- the crosshair point
     ///   picked on this frame's camera, which sits at this frame's blended eye, so the drawn gun
     ///   and arms stay still relative to the camera. `m_last_aim` would lag one frame behind the
-    ///   eye and the look. The first- and third-person aim then goes through `withBallisticTilt`.
+    ///   eye and the look. The first- and third-person aim then goes through `withBallisticTilt`
+    ///   with `stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch)`, the same eye and
+    ///   look the aim's frame is measured from.
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     [[nodiscard]] WeaponAim egoAim(FrameScene const& s) const {
         if (s.view_mode == ViewMode::k_side) {
@@ -873,26 +875,30 @@ class Renderer3d final : public Renderer {
                              aimDirFromViewAngles(s.ego), s.aim_clamp);
         }
         return withBallisticTilt(
-            s, s.ego,
+            s, stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
             weaponAimForLook(s.ego, roundedAimPoint(s.ego_aim_point.value_or(m_ego_look_aim)),
                              s.look_heading_yaw, s.look_view_pitch, s.aim_clamp));
     }
 
-    /// \brief `aim` with its `target` replaced by the `aim_point_mm` of `agent`'s entry in
-    ///   `s.ballistic_tilts`, moved by `agent.live.body.position - agent_position_mm` (the drawn
-    ///   sub-tick blend), rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
-    ///   none. The frame is kept, so only the held weapons' barrels (which point at the target)
-    ///   tilt.
-    [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s, PlayerState const& agent,
-                                                     WeaponAim aim) {
+    /// \brief `aim` with `large_frame` set by `withLaunchFrame(aim, look_state, T, s.aim_clamp)`
+    ///   for the first entry of `s.ballistic_tilts` whose `agent_id` is `look_state`'s, `T` its
+    ///   `aim_point_mm` moved by `look_state.live.body.position - agent_position_mm` (the drawn
+    ///   sub-tick blend) and rounded to whole mm (`roundedAimPoint`); `aim` unchanged when it has
+    ///   none. `frame` and `target` are kept, so only the large carrier's gun, its muzzle and its
+    ///   arm's elbow tilt onto the launch.
+    [[nodiscard]] static WeaponAim withBallisticTilt(FrameScene const& s,
+                                                     PlayerState const& look_state, WeaponAim aim) {
         for (BallisticTilt const& tilt : s.ballistic_tilts) {
-            if (tilt.agent_id != agent.spawn.agent_id) continue;
-            unbound::Vec3<Length> const feet = toLength(agent.live.body.position);
-            aim.target = roundedAimPoint(Vec3d{
-                tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
-                tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
-                tilt.aim_point_mm.z + feet.z.numerical_value_in(mm) - tilt.agent_position_mm.z});
-            break;
+            if (tilt.agent_id != look_state.spawn.agent_id) continue;
+            unbound::Vec3<Length> const feet = toLength(look_state.live.body.position);
+            return withLaunchFrame(
+                aim, look_state,
+                roundedAimPoint(Vec3d{
+                    tilt.aim_point_mm.x + feet.x.numerical_value_in(mm) - tilt.agent_position_mm.x,
+                    tilt.aim_point_mm.y + feet.y.numerical_value_in(mm) - tilt.agent_position_mm.y,
+                    tilt.aim_point_mm.z + feet.z.numerical_value_in(mm) -
+                        tilt.agent_position_mm.z}),
+                s.aim_clamp);
         }
         return aim;
     }
