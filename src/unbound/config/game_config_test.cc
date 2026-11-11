@@ -21,6 +21,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/round_roster.hpp"
 
 // Config-as-data: a typo in the file must never take the game down (bad
 // values warn and keep defaults), and the serialized form must parse back to
@@ -3556,6 +3557,213 @@ TEST(GameConfigTest, FriendlyFireFalseLeavesThePresetsValue) {
         EXPECT_EQ(modeRulesFromConfig(config).friendly_fire, rulesFor(kind).friendly_fire)
             << modeName(kind);
     }
+}
+
+// -- Mode-dependent keys, help texts, server row order -----------------------
+
+// The relation fieldAppliesToMode's Doxygen states for `key` under `kind`'s preset, computed
+// from rulesFor and usesLadder; nullopt for a key the Doxygen puts under "every other key".
+std::optional<bool> documentedAppliesToMode(std::string_view key, ModeKind kind) {
+    ModeRules const preset = rulesFor(kind);
+    if (key == "score_limit") return preset.scoring != ScoringKind::k_none;
+    if (key == "match_limit" || key == "map_time_limit_s") {
+        return usesLadder(preset.kind, preset.life);
+    }
+    if (key == "friendly_fire" || key == "bot_team") return preset.team_count > 0;
+    if (key == "ctf_overtime_min") return kind == ModeKind::k_ctf;
+    if (key == "flag_hold_score") {
+        return preset.team_count == 0 && preset.scoring == ScoringKind::k_kills;
+    }
+    if (key == "flag_kill_holder" || key == "flag_kill_others") {
+        return preset.scoring == ScoringKind::k_kills || preset.scoring == ScoringKind::k_lives;
+    }
+    return std::nullopt;
+}
+
+constexpr std::array<std::string_view, 9> k_mode_restricted_keys{
+    "score_limit",      "match_limit",     "map_time_limit_s", "friendly_fire",    "bot_team",
+    "ctf_overtime_min", "flag_hold_score", "flag_kill_holder", "flag_kill_others",
+};
+
+TEST(FieldAppliesToModeTest, EachRestrictedKeyFollowsItsDocumentedRuleInEveryMode) {
+    for (std::string_view const key : k_mode_restricted_keys) {
+        for (ModeKind const kind : k_all_mode_kinds) {
+            std::optional<bool> const expected = documentedAppliesToMode(key, kind);
+            ASSERT_TRUE(expected.has_value()) << key;
+            EXPECT_EQ(fieldAppliesToMode(key, kind), *expected) << key << " " << modeName(kind);
+        }
+    }
+}
+
+TEST(FieldAppliesToModeTest, UnrestrictedServerKeysApplyToEveryMode) {
+    for (std::string_view const key : {"time_limit_s", "warmup_s", "team_count"}) {
+        for (ModeKind const kind : k_all_mode_kinds) {
+            EXPECT_TRUE(fieldAppliesToMode(key, kind)) << key << " " << modeName(kind);
+        }
+    }
+}
+
+TEST(FieldAppliesToModeTest, EveryServerKeyOutsideTheRestrictedListAppliesToEveryMode) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_server) continue;
+        if (documentedAppliesToMode(field.key, ModeKind::k_roam).has_value()) continue;
+        for (ModeKind const kind : k_all_mode_kinds) {
+            EXPECT_TRUE(fieldAppliesToMode(field.key, kind)) << field.key << " " << modeName(kind);
+        }
+    }
+}
+
+TEST(FieldAppliesToModeTest, KeysOfOtherSectionsApplyToEveryMode) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_server) continue;
+        for (ModeKind const kind : k_all_mode_kinds) {
+            EXPECT_TRUE(fieldAppliesToMode(field.key, kind)) << field.key << " " << modeName(kind);
+        }
+    }
+}
+
+TEST(FieldAppliesToModeTest, UnknownAndEmptyKeysApplyToEveryMode) {
+    for (std::string_view const key : {"no_such_key", "", "score_limit_x", "SCORE_LIMIT"}) {
+        for (ModeKind const kind : k_all_mode_kinds) {
+            EXPECT_TRUE(fieldAppliesToMode(key, kind)) << "'" << key << "' " << modeName(kind);
+        }
+    }
+}
+
+std::vector<FieldDescriptor const*> serverRows() {
+    std::vector<FieldDescriptor const*> rows;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_server) rows.push_back(&field);
+    }
+    return rows;
+}
+
+TEST(GameConfigTest, ServerRowsStartWithTheTwelveDocumentedVisibleKeysInOrder) {
+    constexpr std::array<std::string_view, 12> k_first{
+        "server_name",   "map_path",    "game_mode",        "max_players",
+        "score_limit",   "match_limit", "map_time_limit_s", "time_limit_s",
+        "friendly_fire", "warmup_s",    "intermission_s",   "record_replays",
+    };
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    ASSERT_GT(rows.size(), k_first.size());
+    for (std::size_t i = 0; i < k_first.size(); ++i) {
+        EXPECT_EQ(rows[i]->key, k_first[i]) << i;
+        EXPECT_FALSE(rows[i]->advanced) << rows[i]->key;
+    }
+}
+
+TEST(GameConfigTest, ServerRowsAfterTheTwelfthAreAdvancedAndEndWithServerClamp) {
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    ASSERT_GT(rows.size(), 12u);
+    for (std::size_t i = 12; i < rows.size(); ++i) {
+        EXPECT_TRUE(rows[i]->advanced) << rows[i]->key;
+    }
+    EXPECT_EQ(rows.back()->key, "server_clamp");
+}
+
+TEST(GameConfigTest, EveryServerRowHasAOneLineHelpText) {
+    for (FieldDescriptor const* row : serverRows()) {
+        EXPECT_FALSE(row->help.empty()) << row->key;
+        EXPECT_EQ(row->help.find('\n'), std::string_view::npos) << row->key;
+        EXPECT_EQ(row->help.find('\r'), std::string_view::npos) << row->key;
+    }
+}
+
+// The JSON string escaping configSchemaJson's Doxygen names for a help text.
+std::string jsonEscaped(std::string_view text) {
+    std::string out;
+    for (char const c : text) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (c == '\n') {
+            out += "\\n";
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonCarriesModesExactlyWhereSomeModeSkipsTheField) {
+    std::string const schema = configSchemaJson();
+    std::size_t with_modes = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        std::string const object = schemaObjectFor(schema, std::string(field.key));
+        ASSERT_FALSE(object.empty()) << field.key;
+        std::vector<std::string> expected;
+        bool skipped = false;
+        for (ModeKind const kind : k_all_mode_kinds) {
+            if (fieldAppliesToMode(field.key, kind)) {
+                expected.emplace_back(modeName(kind));
+            } else {
+                skipped = true;
+            }
+        }
+        if (skipped) {
+            ++with_modes;
+            ASSERT_NE(object.find("\"modes\":["), std::string::npos) << object;
+            EXPECT_EQ(schemaArrayTokens(object, "modes"), expected) << field.key;
+        } else {
+            EXPECT_EQ(object.find("\"modes\""), std::string::npos) << object;
+        }
+    }
+    EXPECT_GT(with_modes, 0u);
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonCarriesHelpExactlyWhereTheDescriptorHasIt) {
+    std::string const schema = configSchemaJson();
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        std::string const object = schemaObjectFor(schema, std::string(field.key));
+        ASSERT_FALSE(object.empty()) << field.key;
+        if (field.help.empty()) {
+            EXPECT_EQ(object.find("\"help\""), std::string::npos) << object;
+        } else {
+            EXPECT_NE(object.find("\"help\":\"" + jsonEscaped(field.help) + "\""),
+                      std::string::npos)
+                << object;
+        }
+    }
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonOrdersHiddenAdvancedModesHelpAfterDefault) {
+    std::string const schema = configSchemaJson();
+    std::size_t objects_with_several = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        std::string const object = schemaObjectFor(schema, std::string(field.key));
+        std::size_t const def = object.find("\"default\":");
+        ASSERT_NE(def, std::string::npos) << object;
+        std::size_t previous = def;
+        std::size_t present = 0;
+        for (char const* mark : {"\"hidden\":", "\"advanced\":", "\"modes\":", "\"help\":"}) {
+            std::size_t const pos = object.find(mark);
+            if (pos == std::string::npos) continue;
+            ++present;
+            EXPECT_GT(pos, previous) << field.key << " " << mark << " in " << object;
+            previous = pos;
+        }
+        if (present > 1) ++objects_with_several;
+    }
+    EXPECT_GT(objects_with_several, 0u);
+}
+
+TEST(GameConfigTest, DefaultServerDomainListsEveryServerKeyOnceInRowOrderAndRoundTrips) {
+    GameConfig const defaults;
+    std::string const text = "\n" + serializeGameConfigDomain(ConfigSection::k_server, defaults);
+    std::size_t last = 0;
+    for (FieldDescriptor const* row : serverRows()) {
+        std::string const key(row->key);
+        EXPECT_EQ(linesForKey(text, key), 1u) << key;
+        std::size_t const at = text.find("\n" + key + " =");
+        ASSERT_NE(at, std::string::npos) << key;
+        EXPECT_GE(at, last) << key;
+        last = at;
+    }
+    std::string const body = text.substr(1);
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_server, body);
+    EXPECT_TRUE(parsed.ok());
+    EXPECT_TRUE(parsed.warnings.empty());
+    EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_server, parsed.config), body);
 }
 
 }  // namespace
