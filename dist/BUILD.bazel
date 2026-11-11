@@ -1,4 +1,5 @@
-load("@rules_pkg//pkg:mappings.bzl", "pkg_filegroup", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
 load("@rules_python//python:defs.bzl", "py_test")
 
@@ -36,17 +37,15 @@ pkg_files(
     strip_prefix = strip_prefix.from_pkg(),
 )
 
-# README.txt and the portable marker file both live in this package already.
+# The portable marker file lives in this package already.
 pkg_files(
     name = "data_docs",
-    srcs = [
-        "README.txt",
-        "unbound.portable",
-    ],
+    srcs = ["unbound.portable"],
     prefix = "unbound",
 )
 
-# The OS-independent half of the portable folder: buildable (and, via
+# The OS-independent half of the portable folder: maps, sounds, default configs and the
+# unbound.portable marker. Each package adds its own README.txt. Buildable (and, via
 # :data_zip below, testable) on Linux even though the zip that actually ships
 # (:unbound_windows_zip) is Windows-only.
 pkg_filegroup(
@@ -80,6 +79,13 @@ pkg_files(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
+# The Windows README, shipped as unbound/README.txt in the zip.
+pkg_files(
+    name = "windows_docs",
+    srcs = ["README.txt"],
+    prefix = "unbound",
+)
+
 # `bazel build //dist:unbound_windows_zip` on the Windows build PC
 # produces the portable zip: unzip
 # anywhere writable, double-click unbound.exe -- see README.txt.
@@ -88,9 +94,61 @@ pkg_zip(
     srcs = [
         ":data",
         ":windows_bin",
+        ":windows_docs",
     ],
     package_file_name = "unbound-windows-x64.zip",
     target_compatible_with = ["@platforms//os:windows"],
+)
+
+# The Linux README, shipped as unbound/README.txt in the tarball.
+pkg_files(
+    name = "linux_docs",
+    srcs = ["README-linux.txt"],
+    prefix = "unbound",
+    renames = {"README-linux.txt": "README.txt"},
+)
+
+# The Linux client and its SDL library, placed the way the unpacked folder expects:
+# unbound/unbound (the client, mode 0755) and unbound/libSDL3.so.0 (mode 0755). The client's
+# RUNPATH contains $ORIGIN, so it loads the libSDL3.so.0 beside itself before any system copy.
+# Linux-only: //third_party/sdl3:runtime_so does not exist elsewhere.
+pkg_files(
+    name = "linux_bin",
+    srcs = [
+        "//src/unbound/app:main",
+        "//third_party/sdl3:runtime_so",
+    ],
+    attributes = pkg_attributes(mode = "0755"),
+    include_runfiles = False,
+    prefix = "unbound",
+    renames = {
+        "//src/unbound/app:main": "unbound",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# `bazel build //dist:unbound_linux_tar` writes bazel-bin/dist/unbound-linux-x64.tar.gz, a gzip
+# tar (not a zip: a zip loses the executable bit). Its file entries are exactly:
+#   unbound/unbound, unbound/libSDL3.so.0,
+#   unbound/README.txt (the bytes of dist/README-linux.txt),
+#   unbound/unbound.portable,
+#   and everything :data holds: unbound/maps/<file> for each file of //maps:all_fpsmaps and
+#   //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
+#   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs.
+# No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
+# resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
+# a machine with the build machine's glibc and libstdc++ or newer.
+# tools/package-linux.sh builds it in the dev image for a defined glibc floor.
+pkg_tar(
+    name = "unbound_linux_tar",
+    srcs = [
+        ":data",
+        ":linux_bin",
+        ":linux_docs",
+    ],
+    extension = "tar.gz",
+    package_file_name = "unbound-linux-x64.tar.gz",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # The OS-independent half zipped on its own, buildable on Linux, so
@@ -117,5 +175,24 @@ py_test(
     main = "layout_test.py",
     # rules_pkg's zip builder tool is not exercised on Windows here; the real
     # Windows zip is built on the build PC.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Asserts :unbound_linux_tar against the contract in its comment: the entry list (data part
+# derived from the same labels :layout_test reads), no duplicates, the client's execute bit, the
+# README bytes, and an `ldd` of the unpacked client -- see the test's own docstring.
+py_test(
+    name = "linux_layout_test",
+    srcs = ["linux_layout_test.py"],
+    data = [
+        "README-linux.txt",
+        ":unbound_linux_tar",
+        "//configs:default_cfgs",
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+        "//sounds:voice_samples",
+    ],
+    legacy_create_init = False,
+    main = "linux_layout_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )

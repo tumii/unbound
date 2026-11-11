@@ -1,0 +1,45 @@
+unbound -- portable Linux build
+===============================
+
+1. Start
+   Unpack the archive somewhere you can write to (not /opt):
+       tar -xzf unbound-linux-x64.tar.gz
+   then run ./unbound from a terminal in the unbound folder. A browser
+   tab opens with the configure / play / host / connect front door. If
+   none opens (no xdg-open), copy the address from the terminal line
+   "[config] launcher at http://127.0.0.1:..." into your browser.
+
+2. Requirements
+   - x86-64 with glibc 2.43 or newer (Ubuntu 26.04, Fedora 44, current
+     Arch/Manjaro or newer).
+   - A Vulkan driver (Mesa or NVIDIA). Without Vulkan there is no game.
+   - The window uses X11; on a Wayland desktop it runs through XWayland.
+   - Sound uses ALSA; on PipeWire or PulseAudio it goes through their
+     ALSA layer (pipewire-alsa / pulseaudio-alsa).
+
+3. Firewall
+   Hosting needs UDP 7777 open, for example:
+       ufw allow 7777/udp
+   or
+       firewall-cmd --add-port=7777/udp
+
+4. Joining a game
+   You need the host's public IPv4 address and port (the default
+   port is 7777).
+
+5. Hosting a game
+   The terminal prints whether your router's port was opened
+   automatically (UPnP) and the address to share with friends.
+   If it was not, forward UDP 7777 on your router by hand. You
+   cannot test your own public address from inside your own network
+   -- ask a friend to try connecting.
+
+6. Playing together
+   Everyone needs the build from the same commit, tarball or Windows
+   zip -- there is no version check yet, so a mismatched build may
+   behave unpredictably.
+
+7. Settings and uninstalling
+   Settings are saved in the configs/ folder inside this unpacked
+   folder, so the whole thing is portable. To uninstall, just delete
+   the folder.
