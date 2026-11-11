@@ -394,7 +394,6 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     HudElement e;
     e.type = *type_opt;
     bool seen_anchor = false;
-    bool seen_offset = false;
     bool seen_size = false;
     bool seen_pivot = false;
     bool seen_stat = false;
@@ -442,7 +441,6 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             if (!parseTwoFloats(value, &e.offset_x, &e.offset_y)) {
                 return HudParseError{line_index, "offset must be two comma-separated numbers"};
             }
-            seen_offset = true;
         } else if (key == "size") {
             if (!parseTwoFloats(value, &e.width, &e.height)) {
                 return HudParseError{line_index, "size must be two comma-separated numbers"};
@@ -611,7 +609,6 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
 
     if (!seen_pivot) e.pivot = e.anchor;
     if (!seen_anchor) return HudParseError{line_index, "missing required key: anchor"};
-    if (!seen_offset) return HudParseError{line_index, "missing required key: offset"};
     if (typeRequiresSize(e.type) && !seen_size) {
         return HudParseError{line_index, "missing required key: size"};
     }

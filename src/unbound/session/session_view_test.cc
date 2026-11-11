@@ -17,6 +17,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -438,6 +439,42 @@ TEST(SessionViewBuilderTest, SetWorldPublishesTheWorldsEffectiveConstraint) {
     world.rules.constraint = freeHeading();
     builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind{}, 0);
     EXPECT_FALSE(builder.current().constraint.clamped());
+}
+
+// setPoll: empty by default, carried by every later publish, replaced (or emptied) by the next set.
+TEST(SessionViewBuilderSetPollTest, DefaultsEmptyPersistsAcrossPublishesAndIsReplaced) {
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().poll.state, PollState{});
+
+    PollState vote_state;
+    vote_state.vote = VotePoll{.question = "map cave (tdm)",
+                               .yes = 1,
+                               .eligible = 2,
+                               .needed = 2,
+                               .own = PollBallot::k_yes,
+                               .idle_remaining_ms = 1000};
+    builder.setPoll(vote_state, 123);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().poll.state, vote_state);
+    EXPECT_EQ(buffer.read().poll.received_at_ns, 123);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().poll.state, vote_state);
+    EXPECT_EQ(buffer.read().poll.received_at_ns, 123);
+
+    PollState ready_state;
+    ready_state.ready = ReadyPoll{.rows = {ReadyPollRow{.team_id = 1, .humans = 1, .ready = 1}},
+                                  .own_ready = true,
+                                  .own_counts = true};
+    builder.setPoll(ready_state, 456);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().poll.state, ready_state);
+    EXPECT_EQ(buffer.read().poll.received_at_ns, 456);
+
+    builder.setPoll({}, 789);
+    builder.publish(&buffer);
+    EXPECT_EQ(buffer.read().poll.state, PollState{});
 }
 
 }  // namespace

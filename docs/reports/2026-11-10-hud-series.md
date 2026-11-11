@@ -1,6 +1,6 @@
 # HUD series run log
 
-Next: D9, O1
+Next: D10, O1
 
 Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll-wire, eventlog-lines, poll-session, vote-hud.
 
@@ -14,6 +14,7 @@ Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll
 - D6 eventlog-lines: the flag symbol did not fade with its line (the plan asked for both `drawOverviewFlagSymbol` and the line's alpha); decided as must-fix: `drawOverviewFlagSymbol` got an alpha parameter defaulting to opaque.
 - D7 eventlog-lines' round 1 (flag alpha plus three nits) was judged by the orchestrator from the diff, without reviewer, critic or tester reruns: the fix matches the finding exactly, drawing has no testable seam, and the viewer cannot age the staged log (the faded flag is a P-HUD-40 check).
 - D8 The run continues past the HUD series on every ready plan (developer's word: unattended until no ready plan remains). Lanes by file overlap: poll-session with flag-team-zero (snapshot 80); config-bool-fields waits on poll-session (`app/main.cpp`), roof-walk on flag-team-zero (`map_fixtures.hpp`), configure-page on config-bool-fields, vote-hud on poll-session; hud-offset-default and loadout-id-scopes fill free slots.
+- D9 loadout-id-scopes ran without a tester: its test contract asks for no new test (no public function changed; ImGui's id stack is off limits); reviewer_low only.
 
 ## Open points for the developer
 
@@ -47,3 +48,23 @@ Checklist: STATUS touched (chat commands/vote bullet; snapshot bullet trimmed fo
 The snapshot decoder accepts a team 0 (MERC) flag, so Rabbit Hole loads in local play; snapshot format 80, both kernel identity hashes re-pinned. No fix round; one stale test comment removed before merge.
 MERGED ef5ba2f, 687 unit + 2 smoke.
 Checklist: STATUS touched (versions: snapshot 80, both hashes); issues unchanged; PLAYTEST touched (P-NET-38); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+
+### poll-session
+`SessionView::poll` carries the vote and ready standing on client and host (local play: empty), and `ShellRequests::poll` sends ballots and ready toggles; nothing drawn until vote-hud. No fix round. Commit ae6718a lacks the attribution trailer (hook hiccup; history not rewritten).
+MERGED 2f24211, 688 unit + 2 smoke.
+Checklist: STATUS touched (vote bullet); issues touched (26-11-11-02 joiner spawn order undocumented, with link); PLAYTEST unchanged (P-HUD-41 with vote-hud); KEYS unchanged; MAP unchanged (types in existing headers); plan deleted; worktree and branch removed; journals none.
+
+### hud-offset-default
+A HUD or crosshair line without `offset=` parses with offset 0,0 (draws at its anchor) instead of failing; the config page's drag inserts the offset after `anchor=`. No fix round; reviewer nit on the JS token match (plan code verbatim) left for the planner.
+MERGED e907f40, 688 unit + 2 smoke.
+Checklist: STATUS touched (HUD bullet); issues unchanged; PLAYTEST touched (P-HUD-42); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### loadout-id-scopes
+The loadout screen's row list and selected-row editor push separate ImGui id scopes, so a row named like an editor item no longer collides (red outline, dead radio). No tester (D9), no fix round.
+MERGED e237271, 688 unit + 2 smoke.
+Checklist: STATUS unchanged (no behaviour STATUS describes); issues unchanged; PLAYTEST touched (P-CFG-41); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### vote-hud
+The voice-menu element shows a VOTE or READY poll panel while the menu is closed; the V menu gains Y/N (vote) and R (ready) when available, sent as poll actions. Reviewer and critic: mergeable as is; open-cell contrast, unstaged states and the unbound-key hint filed (issue 26-11-11-03). No fix round. This ends the HUD series.
+MERGED d7fb580, 689 unit + 2 smoke.
+Checklist: STATUS touched (vote bullet; toolchain bullet trimmed for the cap); issues touched (26-11-11-03 with link); PLAYTEST touched (P-HUD-41); KEYS touched (voice menu row: V Y, V N, V R); MAP touched (ui: poll_panel, voice_menu availability); plan deleted; worktree and branch removed; journals none.

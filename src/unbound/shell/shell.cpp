@@ -302,6 +302,7 @@ class Frame {
         context.team_count = m_s.funnel.join_funnel.team_count;
         context.window_width = m_in.window_width;
         context.window_height = m_in.window_height;
+        context.voice_availability = ui::voiceMenuAvailability(m_view.poll.state);
         context.killcam_bindings = &release.killcam;
         context.play_release_bindings = &release.play_release;
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
@@ -446,6 +447,8 @@ class Frame {
                     m_out.renderer.emplace_back(MapViewDrag{c.dx, c.dy});
                 } else if constexpr (std::is_same_v<T, SayVoiceLine>) {
                     issue(m_s.request_ids, m_out.requests, VoiceRequest{0, c.call});
+                } else if constexpr (std::is_same_v<T, SendPollAction>) {
+                    issue(m_s.request_ids, m_out.requests, PollActionRequest{0, c.action});
                 } else if constexpr (std::is_same_v<T, ToggleMatchSummary>) {
                     toggleMatchSummary(m_s.match_summary);
                     m_panels.match_summary_focused = m_s.match_summary.focused;
@@ -796,7 +799,17 @@ class Frame {
             m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
             m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
         if (m_s.routing.voice_menu.has_value()) {
-            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu);
+            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu,
+                                                  ui::voiceMenuAvailability(m_view.poll.state));
+        } else {
+            GameConfig::Binding const& menu_key = m_config.bind_voice_menu;
+            bool const menu_reachable = voiceMenuAllowed(
+                m_s.routing, m_frame_in,
+                routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras)));
+            labels.poll_panel = ui::pollPanelView(
+                m_view.poll.state,
+                std::max<std::int64_t>(0, m_in.now_ns - m_view.poll.received_at_ns), menu_reachable,
+                menu_key.primary.empty() ? menu_key.secondary : menu_key.primary);
         }
         SummaryDrawGates summary_gates;
         summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);
