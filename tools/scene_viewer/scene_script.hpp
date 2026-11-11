@@ -17,6 +17,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -391,6 +392,15 @@ struct SceneScript {
     ///   without `--hud`). A PATH voiceMenuNodeAt refuses is the parse error
     ///   "invalid --voice-menu '<PATH>'" (exit 2). nullopt (absent flag): no voice menu.
     std::optional<ui::VoiceMenuNodeId> voice_menu;
+    /// `--poll vote|ready`: the staged poll state. `vote` is VotePoll{"map drop (ctf)", yes 2,
+    ///   no 2, eligible 9, needed 5, own k_none, idle_remaining_ms 21000}; `ready` is two rows
+    ///   (team 1: 3 humans, 1 ready; team 2: 2 humans, 2 ready), own_ready false, own_counts
+    ///   true. scene_viewer.cpp draws ui::pollPanelView of it at age 0 (menu_reachable true, key
+    ///   name "V") in the `--hud` layout's voice_menu element; with `--voice-menu` the menu takes
+    ///   that place instead and its rows follow ui::voiceMenuAvailability of this state. Any other
+    ///   value is the parse error "unknown --poll '<v>'" (exit 2). Absent flag: an empty state,
+    ///   no panel.
+    PollState poll;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states

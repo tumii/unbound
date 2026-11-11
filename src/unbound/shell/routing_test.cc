@@ -14,6 +14,7 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 
 namespace unbound::shell {
@@ -1274,6 +1275,70 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.tutorial_dialog_open = true; }));
     EXPECT_TRUE(refused([](S& s, I&, C&, P&) { s.chat_input_open = true; }));
+}
+
+// --- the voice menu's poll entries -------------------------------------------------------------
+
+TEST_F(VoiceMenuRoutingTest, VoteYesWithAVoteSendsThePollActionAndCloses) {
+    m_context.voice_availability.vote = true;
+    openAtRoot();
+    EventRoute const y = route(down(k_y));
+    EXPECT_EQ(y.consumer, RouteConsumer::k_shell);
+    ASSERT_EQ(countOf<SendPollAction>(y.commands), 1u);
+    EXPECT_EQ(std::get<SendPollAction>(y.commands[*indexOf<SendPollAction>(y.commands)]).action,
+              PollAction::k_vote_yes);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(holdsKey(k_v));
+    EXPECT_TRUE(holdsKey(k_y));
+}
+
+TEST_F(VoiceMenuRoutingTest, VoteNoWithAVoteSendsThePollAction) {
+    m_context.voice_availability.vote = true;
+    openAtRoot();
+    EventRoute const n = route(down(k_n));
+    ASSERT_EQ(countOf<SendPollAction>(n.commands), 1u);
+    EXPECT_EQ(std::get<SendPollAction>(n.commands[*indexOf<SendPollAction>(n.commands)]).action,
+              PollAction::k_vote_no);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(holdsKey(k_n));
+}
+
+TEST_F(VoiceMenuRoutingTest, VoteYesWithoutAVoteMissesAndIsNotCaptured) {
+    m_context.voice_availability = {false, true, false};  // ready does not offer Y
+    openAtRoot();
+    EventRoute const r = route(down(k_y));
+    EXPECT_EQ(countOf<SendPollAction>(r.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_y));
+}
+
+TEST_F(VoiceMenuRoutingTest, VoteNoWithoutAVoteMissesAndIsNotCaptured) {
+    openAtRoot();
+    EventRoute const r = route(down(k_n));
+    EXPECT_EQ(countOf<SendPollAction>(r.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_n));
+}
+
+TEST_F(VoiceMenuRoutingTest, ReadyWithReadyAvailableTogglesReady) {
+    m_context.voice_availability.ready = true;
+    openAtRoot();
+    EventRoute const r = route(down(k_r));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
+    ASSERT_EQ(countOf<SendPollAction>(r.commands), 1u);
+    EXPECT_EQ(std::get<SendPollAction>(r.commands[*indexOf<SendPollAction>(r.commands)]).action,
+              PollAction::k_toggle_ready);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(holdsKey(k_r));
+}
+
+TEST_F(VoiceMenuRoutingTest, ReadyWithoutReadyAvailableMissesAndIsNotCaptured) {
+    m_context.voice_availability = {true, false, true};  // a vote does not offer R
+    openAtRoot();
+    EventRoute const r = route(down(k_r));
+    EXPECT_EQ(countOf<SendPollAction>(r.commands), 0u);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_FALSE(holdsKey(k_r));
 }
 
 }  // namespace
