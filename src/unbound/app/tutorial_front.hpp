@@ -79,7 +79,7 @@ class TutorialFrontEnd {
     ///     configNameFromPlayerName(name)). On success that slug becomes the run's config set
     ///     ("[tutorial] config '<slug>' is now active"); on failure "[tutorial] could not write
     ///     config '<slug>' -- this session only". Either way `*config` becomes the fresh set.
-    ///   write_completion: config->tutorial_completed = 1, then the player domain is saved into
+    ///   write_completion: config->tutorial_completed = true, then the player domain is saved into
     ///     the run's config set when there is one; "[tutorial] complete -- free play unlocked".
     ///     It is applied before this call returns, so a quit never skips it.
     /// \return rebind iff install_player_config fired this frame (the caller re-applies its

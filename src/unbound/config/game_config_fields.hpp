@@ -22,6 +22,16 @@ struct IntField {
     int min;
     int max;
 };
+/// \brief A yes-or-no key: the value `true` or `false`, exactly those two words. Any other
+///   value (`1`, `0`, `on`, `off`, `yes`, an empty value, another case) is a bad value, so the
+///   parse keeps the default and adds one note. Serialized as `true` or `false`;
+///   `configSchemaJson` gives it kind "bool" and a JSON boolean default.
+/// \detail The bool keys are: vsync, third_1_enabled, third_2_enabled, third_3_enabled,
+///   client_record_replays, replay_ring, spectator_rewind_buffer, kill_cam,
+///   auto_close_spawn_screen, mouse_fov_scaling, trajectory_preview_toggle, marker_laser_toggle,
+///   melee_deploy_toggle, jet_down_enabled, attach_with_ski, attach_with_direction,
+///   dash_while_carrying, and body_motion, death_debris, tutorial_completed, upnp,
+///   friendly_fire, record_replays.
 struct BoolField {
     bool GameConfig::* member;
 };

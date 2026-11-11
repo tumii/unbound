@@ -2648,7 +2648,7 @@ TEST(SetupRoutesTest, PostSetupFinishSkipMarksTheTutorialCompleted) {
     });
     EXPECT_TRUE(launched.empty());
     std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
-    EXPECT_EQ(loadGameConfigNamedSet(config_dir, slug).tutorial_completed, 1);
+    EXPECT_TRUE(loadGameConfigNamedSet(config_dir, slug).tutorial_completed);
 }
 
 TEST(SetupRoutesTest, PostSetupFinishTutorialHandsATutorialStartToTheLauncher) {
@@ -2908,7 +2908,7 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
                                applyKeyScheme(defaults, defaults, KeyScheme::k_simplified)));
 
     // Criterion 7, skip: the tutorial counts as done.
-    EXPECT_EQ(loaded.tutorial_completed, 1);
+    EXPECT_TRUE(loaded.tutorial_completed);
 }
 
 // --- POST /model_view and GET /model_view.png (config_server.hpp's route table) ---

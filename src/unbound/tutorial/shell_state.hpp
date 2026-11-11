@@ -66,7 +66,7 @@ struct TutorialShellActions {
     /// Set on the one frame an accepted name_confirmed arrives: the sanitized name
     /// (tutorialNameFromInput) and the clamped colours to install as a fresh config set.
     std::optional<NameDialogResult> install_player_config;
-    /// Write `tutorial_completed = 1` into the tutorial's config set -- the frame the director's
+    /// Write `tutorial_completed = true` into the tutorial's config set -- the frame the director's
     /// view first reports `completed`, once.
     bool write_completion = false;
     /// Set on the one call a popup_quit is taken: main.cpp ends the process. The popup's kind

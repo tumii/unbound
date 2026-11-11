@@ -1187,10 +1187,10 @@ SetupReply setupKeys(std::string const& config_dir, std::string const& body) {
     return savedOrFailed(writeSetDomains(config_dir, *name, updated, {ConfigSection::k_input}));
 }
 
-/// \brief POST /setup/finish "skip": tutorial_completed = 1 in the active set's player domain.
+/// \brief POST /setup/finish "skip": tutorial_completed = true in the active set's player domain.
 SetupReply setupSkipTutorial(std::string const& config_dir, std::string const& name) {
     GameConfig updated = loadGameConfigNamedSet(config_dir, name);
-    updated.tutorial_completed = 1;
+    updated.tutorial_completed = true;
     return savedOrFailed(writeSetDomains(config_dir, name, updated, {ConfigSection::k_player}));
 }
 
