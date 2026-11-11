@@ -68,3 +68,8 @@ Checklist: STATUS unchanged (no behaviour STATUS describes); issues unchanged; P
 The voice-menu element shows a VOTE or READY poll panel while the menu is closed; the V menu gains Y/N (vote) and R (ready) when available, sent as poll actions. Reviewer and critic: mergeable as is; open-cell contrast, unstaged states and the unbound-key hint filed (issue 26-11-11-03). No fix round. This ends the HUD series.
 MERGED d7fb580, 689 unit + 2 smoke.
 Checklist: STATUS touched (vote bullet; toolchain bullet trimmed for the cap); issues touched (26-11-11-03 with link); PLAYTEST touched (P-HUD-41); KEYS touched (voice menu row: V Y, V N, V R); MAP touched (ui: poll_panel, voice_menu availability); plan deleted; worktree and branch removed; journals none.
+
+### roof-walk
+`pinchDepth` no longer pinches a body standing on the upper half of a closing slab, so the suits walk over the tutorial tunnel's hill instead of stopping on open ground; kernel hashes unchanged. No fix round; one test comment corrected and one link-only allowlist line before merge.
+MERGED ba128c3, 690 unit + 2 smoke.
+Checklist: STATUS touched (world volume bullet); issues unchanged; PLAYTEST touched (P-MOV-27); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
