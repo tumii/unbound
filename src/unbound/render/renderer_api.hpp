@@ -229,10 +229,10 @@ struct MarkerBeam {
 
 /// \brief One agent whose large weapon is drawn tilted onto its ballistic launch (the solve its
 ///   next shot would fire along, `ballisticLaunch` in physics/ballistic_aim.hpp).
-/// \detail The renderer poses the agent with its usual aim (`frame` unchanged: body, arms and
-///   laser keep facing the crosshair) but with `target = aim_point_mm + (drawn feet -
-///   agent_position_mm)`, so the held weapon, whose
-///   barrel points from its firing point at the aim's target, pitches to the launch elevation.
+/// \detail The renderer poses the agent with its usual aim (`frame` and `target` unchanged: body,
+///   arms and laser keep facing the crosshair) and `large_frame` from `withLaunchFrame` toward
+///   `aim_point_mm + (drawn feet - agent_position_mm)`, so the large carrier's gun, its muzzle
+///   and its arm are posed where the simulation fires the shot from.
 struct BallisticTilt {
     std::uint64_t agent_id = 0;
     /// The solved launch aim point, world mm (`BallisticLaunch::aim_point`).
@@ -454,7 +454,8 @@ struct FrameScene {
     /// The agents (ego or not) whose large weapon is drawn tilted onto its ballistic launch this
     /// frame, at most one entry per agent id (`app::ballisticTilts`); main.cpp- and
     /// scene-viewer-owned like `trajectory_tubes`. Only the 3D backend reads it: an agent listed
-    /// here is posed with `aim.target` replaced by its moved `aim_point_mm` (see `BallisticTilt`).
+    /// here is posed with `aim.large_frame` set toward its moved `aim_point_mm` (see
+    /// `BallisticTilt`).
     std::vector<BallisticTilt> ballistic_tilts;
     /// The launch elevation of the crosshair's owner (the ego, or the agent followed in first
     /// person) when it has a `ballistic_tilts` entry, else nullopt
