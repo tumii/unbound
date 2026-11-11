@@ -51,6 +51,24 @@ bool pairOpenOver(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_m
     return false;
 }
 
+/// \brief Whether `bottom_mm` is at or above the middle of the finite solid run whose lower bound
+///   is layer `floor_layer + 1` at this column; false when that run is absent or has no finite top.
+bool bodyOverSlab(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_mm,
+                  MilliMeterF64 y_mm, double bottom_mm) {
+    auto const ceiling_index = static_cast<std::uint32_t>(floor_layer + 1);
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        if (!interval.lower.has_value() || interval.lower->face.origin != FaceOrigin::k_layer ||
+            interval.lower->face.index != ceiling_index) {
+            continue;
+        }
+        if (!interval.upper.has_value()) return false;
+        double const slab_bottom_mm = interval.lower->height_mm.numerical_value_in(mm);
+        double const slab_top_mm = interval.upper->height_mm.numerical_value_in(mm);
+        return bottom_mm >= 0.5 * (slab_bottom_mm + slab_top_mm);
+    }
+    return false;
+}
+
 }  // namespace
 
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
@@ -98,6 +116,8 @@ MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeter
     if (depth <= 0.0 * mm) return depth;
     double const reach_mm = (bottom_z_mm + body_height).numerical_value_in(mm);
     if (pairOpenOver(map, floor_layer, x_mm, y_mm, floor_mm, reach_mm)) return 0.0 * mm;
+    if (bodyOverSlab(map, floor_layer, x_mm, y_mm, bottom_z_mm.numerical_value_in(mm)))
+        return 0.0 * mm;
     return depth;
 }
 

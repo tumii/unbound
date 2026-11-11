@@ -63,6 +63,7 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
   - Stop on the wall (let the climb run out) and keep holding the toward key for 10 s: you stay at your height while energy lasts, then slide down steadily. Wrong: you rock back and forth (a swing of about 2 s).
   - Hold the away key, then release: you descend, gaining speed, and the line eases level noticeably faster than it tilted.
   - Judge the 30 degree tilt and the slower tilt rate in a fight (ride, aim, steer).
+- P-MOV-27 Walk over a tunnel roof (tutorial map, each suit): from the volcano's west flank at about (-266, 135) m walk and then ski east over the hill above the tunnel to x = -240 m, and back. Correct: no stop, no stutter at the two lines 8 m either side of the tunnel's axis. Wrong: a dead stop on open ground. Inside the tunnel walk into both side walls and jump at the ceiling. Correct: walls and ceiling hold as before; nobody ends up inside the roof. On rabbit_hole walk and ski over the central hill, across the cavern roof and the tunnel roofs, uphill and downhill; report any spot that blocks, with the minimap in the screenshot and the direction of travel.
 - P-MOV-20 Pipe steering (`./play --host`, map `skatepark`, 3D first person, `speed_unit kmh`, light then heavy): ride the half pipe at y = 132 m at the wall's height, then steer.
   - Away key: you come down the wall, leave the lock near 60 deg and ski the floor. Toward key: you ride back up and lock again.
   - Toward key at the rim: you leave over the rim on your momentum, onto the deck or back into the pipe.
@@ -727,6 +728,13 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Give both players 32-character names. Known: the killer's name is cut too (issue 26-11-11-00); note whether it matters in play. Over-corrected: 13 px too small to read at arm's length at 1080p (note it; the font is one token in the hud file).
 
 - P-HUD-42 HUD line without offset (1280x720 and 1920x1080): in the personal `*.hud.cfg` set the fps line to `type=fps name=fps anchor=top-right` (no offset), start `./play`. Correct: the fps readout sits in the top-right corner, flush with both edges. Wrong: no readout. Then `./play --configure`, HUD tab, same line: drag the fps box in the preview. Correct: the box follows and the line gains `offset=<x>,<y>` after `anchor=top-right`. Wrong: the box snaps back or the line does not change.
+
+- P-HUD-41 Vote and ready from the V menu (`./play --host` plus two `./play --connect 127.0.0.1`, tdm with `warmup_s` 30, a team picked on each; 3D; 1280x720 and 1920x1080):
+  - In warmup. Correct: a READY panel above the status box on all three with one bar per team; V lists "R Ready"; V R fills a cell on every screen within a moment and the entry reads "Unready" with the hint "V R unready"; V R again empties it. Wrong: no panel, R missing in warmup, R present once live.
+  - Live, one client types `/vote <other map>`. Correct: the VOTE panel shows the question, one green cell, the marker at the majority, a countdown from about 30 s; after a ballot the title row reads "you: yes"/"you: no"; V Y on the second client turns a cell green and the vote passes; repeat with V N on both others: red cells from the right and "vote failed". Wrong: panel only after a chat line scrolls, cells not matching the chat tally, the countdown not restarting on a ballot. Note whether the open (grey) part of the bar reads against the panel (issue 26-11-11-03).
+  - Hold a movement key and press V then Y during a vote. Correct: the ballot is cast and Y does nothing else. Press V then Y with no vote: the menu closes and Y does its own job.
+  - Spectate (F8) during a vote. Correct: the panel still shows, its hint reads "/y yes   /n no", V does not open the menu.
+  - Over-corrected: the panel covering the chat or the status box at either size. Unphotographed: own ballot, Unready, the chat hint, a long question.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
