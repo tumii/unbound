@@ -3134,5 +3134,70 @@ TEST(TutorialMapPhysicsTest, EverySuitReachesTheNicheBoothFromTheTopFloor) {
     }
 }
 
+// -- The hill over the tunnel ----------------------------------------------------------------
+
+/// \brief Half the width of the tunnel's bounded layer pair footprint, metres: its border lines
+///   lie one 2 m cell outside the cavity's own half width plus a cell margin.
+constexpr double k_roof_half_m = 8.0;
+
+/// \brief Walks `suit` on the surface at y `y_m` from `from_x_m` toward `to_x_m` (forward, view
+///   along x) and returns every sample.
+std::vector<course_dims::Sample> walkAlongX(suit::SuitType suit, double y_m, double from_x_m,
+                                            double to_x_m) {
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(from_x_m);
+    m.feet_y_mm = toMm(y_m);
+    m.feet_z_mm = toMm(topLayer(tutorialMap(), from_x_m, y_m) + 0.5);
+    m.yaw = yawToQuantum(to_x_m > from_x_m ? 0.0 : std::numbers::pi);
+    m.max_ticks = 1500;
+    return course_dims::runScripted(tutorialMap(), m,
+                                    [&](std::int32_t, course_dims::Sample const&) {
+                                        PlayerInputState in;
+                                        in.controls.view_yaw = m.yaw;
+                                        in.controls.move_forward = true;
+                                        return in;
+                                    });
+}
+
+/// \brief Every suit walking on the hill over the tunnel crosses the roof in both directions
+///   without being stopped where the pair's floor layer dives under the roof slab.
+TEST(TutorialMapPhysicsTest, EverySuitWalksAcrossTheHillOverTheTunnelBothWays) {
+    constexpr double k_y = 135.0;
+    double const west = k_tunnel_x - 14.0;
+    double const east = k_tunnel_x + 14.0;
+    ASSERT_GT(west, -k_map_half_x);
+    ASSERT_GT(k_y, k_tunnel_y0);
+    ASSERT_LT(k_y, k_tunnel_y1);
+    for (suit::SuitType const suit : k_suits) {
+        for (bool const eastward : {true, false}) {
+            double const from = eastward ? west : east;
+            double const to = eastward ? east : west;
+            std::vector<course_dims::Sample> const samples = walkAlongX(suit, k_y, from, to);
+            ASSERT_FALSE(samples.empty());
+            bool crossed = false;
+            double slowest = 1e9;
+            for (course_dims::Sample const& s : samples) {
+                double const x = static_cast<double>(s.x_mm) / 1000.0;
+                if (eastward ? x > to : x < to) {
+                    crossed = true;
+                    break;
+                }
+                if (std::abs(x - k_tunnel_x) < k_roof_half_m) {
+                    slowest = std::min(slowest, std::hypot(static_cast<double>(s.vx_mm_s),
+                                                           static_cast<double>(s.vy_mm_s)) /
+                                                    1000.0);
+                    EXPECT_GT(static_cast<double>(s.z_mm) / 1000.0, k_ceiling_z)
+                        << "suit " << static_cast<int>(suit) << " under the roof at x " << x;
+                }
+            }
+            EXPECT_TRUE(crossed) << "suit " << static_cast<int>(suit) << " eastward " << eastward
+                                 << " ended at x " << samples.back().x_mm;
+            EXPECT_GE(slowest, 1.0)
+                << "suit " << static_cast<int>(suit) << " eastward " << eastward;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
