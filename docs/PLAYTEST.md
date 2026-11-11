@@ -728,6 +728,13 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
 
 - P-HUD-42 HUD line without offset (1280x720 and 1920x1080): in the personal `*.hud.cfg` set the fps line to `type=fps name=fps anchor=top-right` (no offset), start `./play`. Correct: the fps readout sits in the top-right corner, flush with both edges. Wrong: no readout. Then `./play --configure`, HUD tab, same line: drag the fps box in the preview. Correct: the box follows and the line gains `offset=<x>,<y>` after `anchor=top-right`. Wrong: the box snaps back or the line does not change.
 
+- P-HUD-41 Vote and ready from the V menu (`./play --host` plus two `./play --connect 127.0.0.1`, tdm with `warmup_s` 30, a team picked on each; 3D; 1280x720 and 1920x1080):
+  - In warmup. Correct: a READY panel above the status box on all three with one bar per team; V lists "R Ready"; V R fills a cell on every screen within a moment and the entry reads "Unready" with the hint "V R unready"; V R again empties it. Wrong: no panel, R missing in warmup, R present once live.
+  - Live, one client types `/vote <other map>`. Correct: the VOTE panel shows the question, one green cell, the marker at the majority, a countdown from about 30 s; after a ballot the title row reads "you: yes"/"you: no"; V Y on the second client turns a cell green and the vote passes; repeat with V N on both others: red cells from the right and "vote failed". Wrong: panel only after a chat line scrolls, cells not matching the chat tally, the countdown not restarting on a ballot. Note whether the open (grey) part of the bar reads against the panel (issue 26-11-11-03).
+  - Hold a movement key and press V then Y during a vote. Correct: the ballot is cast and Y does nothing else. Press V then Y with no vote: the menu closes and Y does its own job.
+  - Spectate (F8) during a vote. Correct: the panel still shows, its hint reads "/y yes   /n no", V does not open the menu.
+  - Over-corrected: the panel covering the chat or the status box at either size. Unphotographed: own ballot, Unready, the chat hint, a long question.
+
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 

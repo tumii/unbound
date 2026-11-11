@@ -116,6 +116,7 @@ void drawPollBar(ImDrawList* draw_list, ui::PollBar const& bar, float x, float y
 
 }  // namespace
 
+// ISSUE 26-11-11-03 Poll panel: open cells barely differ from the panel; several states unstaged
 void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect) {
     ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
