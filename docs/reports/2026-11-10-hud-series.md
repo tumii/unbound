@@ -86,3 +86,19 @@ Checklist: STATUS unchanged (no sentence spelled the old values); issues unchang
 The tutorial's belt keeps its height up to the SW building's north wall (no ditch to fall into); the tunnel mouth is unchanged. Critic judged two batches (8 shots): mergeable; the darker strip at the wall's foot was added to issue 26-11-10-19. No fix round.
 MERGED b1dce68, 690 unit + 2 smoke.
 Checklist: STATUS unchanged (map geometry detail); issues touched (26-11-10-19 gains the outside case); PLAYTEST touched (P-MAP-52); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### configure-page
+The browser panel's host tab lists twelve visible rows in a fixed order (eleven more keys advanced), every host row has a one-line tooltip, rows that do not apply to the selected mode hide at once, bools are checkboxes, and each config bar saves (the global Save is gone). Unphotographed (browser panel): P-CFG-40. No fix round; follow-ups filed (issue 26-11-11-04).
+MERGED 994285a, 690 unit + 2 smoke.
+Checklist: STATUS touched (browser panel bullet; trimmed for the cap); issues touched (26-11-11-04 with link); PLAYTEST touched (P-CFG-40, P-CFG-37 wording); KEYS unchanged; MAP touched (config: fieldAppliesToMode reads game/round_roster); plan deleted; worktree and branch removed; journals none.
+
+## Points of attention
+
+- Plans written against an older main drift in line numbers fast when several land in a day (main.cpp, hud.cpp, config_page.html, match.cpp); every brief needed a drift addendum. Plans that cite symbols rather than line numbers would survive this.
+- Plans contradict themselves between acceptance criteria and test contract more than once (roof-walk's tutorial coordinates, eventlog-lines' "no `the `" vs the "the world" tag, vote-hud's staged scene numbers); the planner checklist could cross-check the two lists.
+- Two plans asked for an API the code could not honour as written (event-distances' defaulted `operator==` over `Vec3Point`, eventlog-lines' opaque `drawOverviewFlagSymbol` vs "the line's alpha"); both cost a round.
+- The tutorial premise in hud-layout (a 2:5 map) was wrong; a one-line probe of map dimensions would have caught it.
+- The scene viewer cannot stage several states plans ask to judge (faded event-log lines, own ballot, Unready, chat hint); an aging/staging flag per HUD feature would let the critic close them.
+- STATUS sits at its 45 KB cap; every plan forced trimming of unrelated detail. It needs a deliberate pruning pass or a higher cap.
+- Agents hit the `.git/config` lock warning on every branch deletion (a read-only `config.lock` from session start); branches still delete, but `git config` writes fail all session.
+- A coder's commit (poll-session ae6718a) went in without the attribution trailer after a hook failure; the coder contract could say to retry the same message rather than drop the trailer.
