@@ -281,7 +281,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 43> k_advanced_keys = {
+constexpr std::array<std::string_view, 54> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "spectator_fly_speed_mps",
@@ -325,6 +325,17 @@ constexpr std::array<std::string_view, 43> k_advanced_keys = {
     "color_enemy_projectile",
     "color_enemy_projectile_percent",
     "server_clamp",
+    "team_count",
+    "bots",
+    "respawn_delay_s",
+    "suit_cap_light",
+    "suit_cap_medium",
+    "suit_cap_heavy",
+    "flag_return_s",
+    "flag_kill_holder",
+    "flag_kill_others",
+    "flag_hold_score",
+    "replay_fidelity",
 };
 
 /// \brief Whether `key` is one of the advanced keys listed above.
@@ -333,6 +344,80 @@ bool isAdvancedKey(std::string_view key) {
         if (advanced_key == key) return true;
     }
     return false;
+}
+
+// Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
+// keys; every server key has one.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 29> k_field_help = {{
+    {"server_name", "Name shown to players who query this server."},
+    {"map_path", "Map the server starts on."},
+    {"game_mode",
+     "Match mode the server starts with. /force mode or a passed vote changes it in game."},
+    {"max_players", "Player slots. A full server refuses further joins."},
+    {"score_limit",
+     "What ends a match, by mode. ffa: kills of one player. ctf: captures. duel, shootout, "
+     "slice_wars: round wins. tdm: lives each team starts with. 0 keeps the mode's preset. Not "
+     "read in roam."},
+    {"match_limit",
+     "duel and slice_wars: matches (sets) played on a map before the map ends. 0 keeps the mode's "
+     "preset, -1 means no limit."},
+    {"map_time_limit_s",
+     "duel and slice_wars: seconds a map runs before the map verdict decides it. 0 keeps the "
+     "mode's preset, -1 means no map clock."},
+    {"time_limit_s",
+     "Seconds of the live clock. ffa, tdm, ctf: length of a match. duel, slice_wars: length of a "
+     "round, which then ends as a draw. shootout: the bout clock, after which both fighters lose "
+     "armor. 0 keeps the mode's preset."},
+    {"friendly_fire", "Damage to teammates lands. Unticked keeps the mode's preset."},
+    {"warmup_s",
+     "Shortest warmup before a match goes live, in seconds; with players present it then waits for "
+     "/ready. 0 keeps the mode's preset."},
+    {"intermission_s", "Pause after a round or a match, in seconds. 0 keeps the mode's preset."},
+    {"record_replays",
+     "Record a replay of every map from its start. /record starts and stops recording either way."},
+    {"team_count",
+     "Team count override. 0 keeps the mode's own number of teams. Shootout always runs two."},
+    {"bots", "Test bots added at start; their suits cycle light, medium, heavy. 0 means none."},
+    {"bot_team", "Team the bots join when the mode has that team; otherwise they are teamless."},
+    {"respawn_delay_s",
+     "Seconds a fresh spawn is held before it can move, fire or take damage. 0 means live at "
+     "once."},
+    {"spawn_reservation_distance_m",
+     "Closest a spawn pick may be to a teammate's chosen spot, in metres."},
+    {"suit_cap_light",
+     "Share of a team that may field the light suit, in thirds: 0 closes it, 3 means no cap, -1 "
+     "keeps the mode's preset."},
+    {"suit_cap_medium",
+     "Share of a team that may field the medium suit, in thirds: 0 closes it, 3 means no cap, -1 "
+     "keeps the mode's preset."},
+    {"suit_cap_heavy",
+     "Share of a team that may field the heavy suit, in thirds: 0 closes it, 3 means no cap, -1 "
+     "keeps the mode's preset."},
+    {"flag_return_s",
+     "Seconds a dropped or flying flag waits before it returns home on its own. 0 keeps the "
+     "default."},
+    {"ctf_overtime_min",
+     "ctf: minutes of sudden death after the clock runs out on a tie. 0 means none, -1 means no "
+     "end."},
+    {"flag_kill_holder",
+     "What a kill by a flag carrier is worth: points in ffa, lives taken in tdm."},
+    {"flag_kill_others",
+     "What a kill by anyone not carrying a flag is worth. 0 means only the carrier scores."},
+    {"flag_hold_score", "ffa: points per second for carrying a flag. 0 means none."},
+    {"replay_fidelity", "Detail of the replays this server records: low or high."},
+    {"net_port", "Port the server listens on."},
+    {"upnp", "Try a UPnP port forward for net_port on start; released on a clean stop."},
+    {"server_clamp",
+     "none: free heading. y0: every client is clamped to the shared y=0 slice. no_slice: free "
+     "heading, and clients may not use the 2D slice view."},
+}};
+
+/// \brief The help text of `key` from k_field_help, or an empty view when it has none.
+std::string_view fieldHelp(std::string_view key) {
+    for (auto const& [help_key, text] : k_field_help) {
+        if (help_key == key) return text;
+    }
+    return {};
 }
 
 // The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
@@ -480,29 +565,29 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"auto_close_spawn_screen", ConfigSection::k_game,
          BoolField{&GameConfig::auto_close_spawn_screen}},
 
-        {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
-        {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
-        {"upnp", ConfigSection::k_server, BoolField{&GameConfig::upnp}},
         {"server_name", ConfigSection::k_server, StringField{&GameConfig::server_name}},
-        {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
-        {"server_clamp", ConfigSection::k_server,
-         EnumField{&GameConfig::server_clamp, {"none", "y0", "no_slice"}}},
-        {"respawn_delay_s", ConfigSection::k_server,
-         DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
-        {"spawn_reservation_distance_m", ConfigSection::k_server,
-         DoubleField{&GameConfig::spawn_reservation_distance_m, 0.0, 50.0}},
+        {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"game_mode", ConfigSection::k_server,
          EnumField{&GameConfig::game_mode, modeTokens(true), modeTokens(false)}},
-        {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
+        {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
         {"score_limit", ConfigSection::k_server, IntField{&GameConfig::score_limit, 0, 1'000'000}},
         {"match_limit", ConfigSection::k_server, IntField{&GameConfig::match_limit, -1, 100}},
         {"map_time_limit_s", ConfigSection::k_server,
          IntField{&GameConfig::map_time_limit_s, -1, 24 * 60 * 60}},
         {"time_limit_s", ConfigSection::k_server,
          IntField{&GameConfig::time_limit_s, 0, 24 * 60 * 60}},
+        {"friendly_fire", ConfigSection::k_server, BoolField{&GameConfig::friendly_fire}},
         {"warmup_s", ConfigSection::k_server, IntField{&GameConfig::warmup_s, 0, 3600}},
         {"intermission_s", ConfigSection::k_server, IntField{&GameConfig::intermission_s, 0, 3600}},
-        {"friendly_fire", ConfigSection::k_server, BoolField{&GameConfig::friendly_fire}},
+        {"record_replays", ConfigSection::k_server, BoolField{&GameConfig::record_replays}},
+        {"team_count", ConfigSection::k_server, IntField{&GameConfig::team_count, 0, k_max_teams}},
+        {"bots", ConfigSection::k_server, IntField{&GameConfig::bots, 0, 32}},
+        {"bot_team", ConfigSection::k_server,
+         IntField{&GameConfig::bot_team, 0, static_cast<int>(k_max_teams)}},
+        {"respawn_delay_s", ConfigSection::k_server,
+         DoubleField{&GameConfig::respawn_delay_s, 0.0, 10.0}},
+        {"spawn_reservation_distance_m", ConfigSection::k_server,
+         DoubleField{&GameConfig::spawn_reservation_distance_m, 0.0, 50.0}},
         {"suit_cap_light", ConfigSection::k_server, IntField{&GameConfig::suit_cap_light, -1, 3}},
         {"suit_cap_medium", ConfigSection::k_server, IntField{&GameConfig::suit_cap_medium, -1, 3}},
         {"suit_cap_heavy", ConfigSection::k_server, IntField{&GameConfig::suit_cap_heavy, -1, 3}},
@@ -515,12 +600,12 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          IntField{&GameConfig::flag_kill_others, 0, 1000}},
         {"flag_hold_score", ConfigSection::k_server,
          IntField{&GameConfig::flag_hold_score, 0, 1000}},
-        {"bots", ConfigSection::k_server, IntField{&GameConfig::bots, 0, 32}},
-        {"bot_team", ConfigSection::k_server,
-         IntField{&GameConfig::bot_team, 0, static_cast<int>(k_max_teams)}},
-        {"record_replays", ConfigSection::k_server, BoolField{&GameConfig::record_replays}},
         {"replay_fidelity", ConfigSection::k_server,
          EnumField{&GameConfig::replay_fidelity, {"low", "high"}}},
+        {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
+        {"upnp", ConfigSection::k_server, BoolField{&GameConfig::upnp}},
+        {"server_clamp", ConfigSection::k_server,
+         EnumField{&GameConfig::server_clamp, {"none", "y0", "no_slice"}}},
 
         {"mouse_dpi", ConfigSection::k_input, IntField{&GameConfig::mouse_dpi, 100, 32000}},
         {"mouse_cm_per_360", ConfigSection::k_input,
@@ -665,7 +750,10 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
     }();
     (void)k_hud_fields_appended;
     static bool const k_advanced_marked = [] {
-        for (FieldDescriptor& field : k_table) field.advanced = isAdvancedKey(field.key);
+        for (FieldDescriptor& field : k_table) {
+            field.advanced = isAdvancedKey(field.key);
+            field.help = fieldHelp(field.key);
+        }
         return true;
     }();
     (void)k_advanced_marked;
