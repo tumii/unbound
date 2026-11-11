@@ -6,14 +6,15 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ## Build, run, test
 
-- Toolchain: C++20, Bazel bzlmod (`.bazelversion`, Bazelisk), clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is a determinism requirement; never drop it. On Linux external repositories' include paths are `-isystem`, so their headers raise no warnings.
+- Toolchain: C++20, Bazel bzlmod (Bazelisk), clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is required for determinism. External headers are `-isystem` on Linux (no warnings).
 - Windows: clang-cl via execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`); the Windows arms are unproven. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
-- Hermetic deps in `MODULE.bazel`; SDL3 is CMake-built (`rules_foreign_cc`, X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm). Docker dev image in `tools/docker/`.
+- Hermetic deps in `MODULE.bazel`; SDL3 is CMake-built (`rules_foreign_cc`, X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm).
 - Shaders: checked-in SPIR-V beside the GLSL in `src/unbound/render/shaders/`; the build never runs `glslc`: after a shader edit run `tools/shaders/recompile.sh` and commit the `.spv` (`--check` names stale ones).
 - Binaries: `//src/unbound/app:main` (client; flags in `app/cli_args.hpp`) and `:server_main` (headless, links no SDL/ImGui); both run `runDedicatedServer`. `unbound.portable` beside the exe makes a bare start open the browser panel.
-- Maps are build products: `maps/<name>_source/` -> `map_compile` -> `.fpsmap` (unversioned; after a build refresh `./play`'s copies: `cp -f bazel-bin/maps/*.fpsmap maps/`); `//maps:all_fpsmaps` is a data dep of both binaries and `scene_viewer`. Runtime paths: `platform::resolveRuntimePath`; config dir `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`.
+- Packages: `//dist:unbound_windows_zip`, `//dist:unbound_linux_tar` (SDL beside the client, `$ORIGIN` RUNPATH); `tools/package-linux.sh` builds the tarball in the `tools/docker/` image (glibc 2.43 floor).
+- Maps are build products: `maps/<name>_source/` -> `map_compile` -> `.fpsmap` (after a build refresh `./play`'s copies: `cp -f bazel-bin/maps/*.fpsmap maps/`); `//maps:all_fpsmaps` is a data dep of both binaries. Config dir `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`.
 - Tests: `tools/run_tests.sh` = `bazel test //...`, then `//:smoke` only if that passed. Merge gates in CLAUDE.md. A `guidance/deviation-*.md` must pin a CSV row in the info page's format, else `serve:info_page` fails.
-- `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` is off (`fmt` via mp-units).
+- `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` is off.
 
 ## Current versions
 
