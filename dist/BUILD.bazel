@@ -177,3 +177,22 @@ py_test(
     # Windows zip is built on the build PC.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Asserts :unbound_linux_tar against the contract in its comment: the entry list (data part
+# derived from the same labels :layout_test reads), no duplicates, the client's execute bit, the
+# README bytes, and an `ldd` of the unpacked client -- see the test's own docstring.
+py_test(
+    name = "linux_layout_test",
+    srcs = ["linux_layout_test.py"],
+    data = [
+        "README-linux.txt",
+        ":unbound_linux_tar",
+        "//configs:default_cfgs",
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+        "//sounds:voice_samples",
+    ],
+    legacy_create_init = False,
+    main = "linux_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
