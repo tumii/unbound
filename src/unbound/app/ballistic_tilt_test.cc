@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -9,6 +10,8 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/animation/held_arm_model.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -485,6 +488,42 @@ TEST(BallisticTiltCacheTest, ATickWithoutAMarkDropsTheStoredSolve) {
         cache.update(t2, std::vector<PlayerState>{p2}, map, freeHeading());
     ASSERT_EQ(third.size(), 1U);
     expectSameSolve(third[0], freshTilt(p2, map));
+}
+
+// --- the drawn large gun in its launch frame (withLaunchFrame) ---
+
+// A still heavy with a mortar on its large carrier (placedOn), laser warm, on the floor 30 m
+// ahead: the muzzle posed with the launch frame is where the fire path launches the next shot
+// from, and the gun tilts up exactly when the launch frame is above the view frame.
+TEST(LaunchFrameSmokeTest, TheTiltedMuzzleIsTheFiredOriginAndTheGunTiltsWithTheFrame) {
+    GameMap const map = wideFlatFloor();
+    PlayerState heavy = agentAt(k_heavy_id, suit::SuitType::k_heavy, 0.0);
+    auto const [weapons, slot] = placedOn(suit::SuitType::k_heavy, WeaponType::k_mortar,
+                                          weapon::WeaponCategoryType::k_large);
+    for (std::size_t i = 0; i < weapons.size(); ++i) {
+        if (weapons[i] != WeaponType::k_none)
+            equip(heavy, static_cast<InventorySlot>(i), weapons[i]);
+    }
+    heavy.live.slots.current = static_cast<std::uint8_t>(slot);
+    heavy.live.look.view_pitch = pitchOnFloorAhead(heavy, 30'000.0);
+    std::vector<PlayerState> const agents{heavy};
+    std::optional<BallisticLaunch> const launch =
+        drawnBallisticLaunch(agents, map, freeHeading(), heavy);
+    ASSERT_TRUE(launch.has_value());
+    WeaponAim const view = weaponAimOf(heavy);
+    WeaponAim const tilted = withLaunchFrame(view, heavy, toLength(launch->aim_point));
+    ASSERT_TRUE(tilted.large_frame.has_value());
+
+    Vec3<Length> const fired =
+        toLength(fireLaunchBasis(heavy, launch->aim_point, nextShotId(heavy)).origin);
+    Vec3<Length> const drawn = muzzlePoint(heavy, tilted, heavy.live.projectiles_spawned);
+    EXPECT_LE(magnitude(drawn - fired), 1.5 * mm);
+
+    auto elevation = [](Vec3<double> const& v) { return std::asin(std::clamp(v.z, -1.0, 1.0)); };
+    bool const frame_up = elevation(*tilted.large_frame) > elevation(view.frame);
+    bool const gun_up = elevation(heldWeaponPose(heavy, tilted).forward) >
+                        elevation(heldWeaponPose(heavy, view).forward);
+    EXPECT_EQ(gun_up, frame_up);
 }
 
 // --- crosshairOwner ---
