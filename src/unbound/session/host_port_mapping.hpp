@@ -9,7 +9,7 @@
 namespace unbound::app {
 
 /// \brief RAII owner of the host's UPnP port-forward thread for one UDP port.
-/// \detail `enabled` false (GameConfig::upnp == 0) makes every member a no-op: no thread starts,
+/// \detail `enabled` false (GameConfig::upnp false) makes every member a no-op: no thread starts,
 ///   nothing touches the network, construction and destruction both return immediately. `enabled`
 ///   true starts a std::jthread that calls requestUdpPortMapping once and prints the one
 ///   describePortMapping line to the console (prefixed "[net] ", like the host's other net

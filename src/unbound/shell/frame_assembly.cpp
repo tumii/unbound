@@ -420,8 +420,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         render::suitModelFromToken(config.suit_model).value_or(render::SuitModel::k_body);
     overlays.self_view =
         render::selfViewFromToken(config.self_view).value_or(render::SelfView::k_med);
-    overlays.body_motion = config.body_motion != "off";
-    overlays.death_debris = config.death_debris != "off";
+    overlays.body_motion = config.body_motion;
+    overlays.death_debris = config.death_debris;
     overlays.glow_percent = config.glow_percent;
     overlays.first_person_tilt_percent = config.first_person_tilt_percent;
     overlays.have_live_pick = funnel.have_live_pick;

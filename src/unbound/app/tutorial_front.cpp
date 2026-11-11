@@ -65,7 +65,7 @@ TutorialFrameResult TutorialFrontEnd::update(SessionView const& view,
         rebind = true;
     }
     if (actions.write_completion) {
-        config->tutorial_completed = 1;
+        config->tutorial_completed = true;
         if (m_config_name.has_value()) {
             saveConfigDomain(config_dir, ConfigSection::k_player, *m_config_name, *config);
         }

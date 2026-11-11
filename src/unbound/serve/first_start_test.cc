@@ -95,7 +95,7 @@ GameConfig customized() {
     c.jet_down_enabled = true;
     c.player_name = "Custom";
     c.player_color_r = 3;
-    c.tutorial_completed = 1;
+    c.tutorial_completed = true;
     c.loadout_1_name = "Custom Loadout";
     c.hud_element_1 = "type=fps name=fps anchor=top-left offset=8,28";
     return c;
@@ -311,17 +311,17 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
                 case DetailLevel::k_low:
                     EXPECT_EQ(out.glow_percent, 0);
                     EXPECT_EQ(out.suit_model, "capsule");
-                    EXPECT_EQ(out.death_debris, "off");
+                    EXPECT_FALSE(out.death_debris);
                     break;
                 case DetailLevel::k_medium:
                     EXPECT_EQ(out.glow_percent, GameConfig{}.glow_percent);
                     EXPECT_EQ(out.suit_model, "body");
-                    EXPECT_EQ(out.death_debris, "on");
+                    EXPECT_TRUE(out.death_debris);
                     break;
                 case DetailLevel::k_high:
                     EXPECT_EQ(out.glow_percent, GameConfig{}.glow_percent);
                     EXPECT_EQ(out.suit_model, "mesh");
-                    EXPECT_EQ(out.death_debris, "on");
+                    EXPECT_TRUE(out.death_debris);
                     break;
             }
         }
