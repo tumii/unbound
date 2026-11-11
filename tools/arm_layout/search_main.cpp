@@ -349,15 +349,24 @@ void printHoldTable(std::array<SuitHoldCurves, 3> const& curves) {
     std::printf("}};\n");
 }
 
-/// \brief Prints the report of `type` and `cls`: one `key` line per key pitch (worst over the
-///   guns: aim error, cover, gun share, reach margin), one `fail` line per hard failure and one
-///   `residual` line per residual sample (as `k_hold_cover_residuals` entries, each value its
-///   measure rounded half away from zero to thousandths); returns the
-///   residual entries' C++ lines.
-std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::SuitType type,
-                                         HoldClass cls, HoldCurve const& curve) {
-    std::vector<tools::HoldSampleReport> const reports = tools::holdReport(table, type, cls, curve);
+/// \brief The C++ lines of one class's report: the `k_hold_cover_residuals` entries and the
+///   `k_hold_yields` entries.
+struct HoldReportLines {
     std::vector<std::string> residuals;
+    std::vector<std::string> yields;
+};
+
+/// \brief Prints the report of `type` and `cls`: one `key` line per key pitch (worst over the
+///   guns: aim error, cover, gun share, reach margin), one `fail` line per unyielding failure
+///   (`holdUnyieldingFailure`), one `yield` line per yield (`holdYieldKinds`, at
+///   `holdYieldValue`) and one `residual` line per residual sample (as `k_hold_cover_residuals`
+///   entries, each value its measure rounded half away from zero to thousandths); returns the
+///   residual and the yield entries' C++ lines.
+HoldReportLines printHoldReport(JointLimitTable const& table, suit::SuitType type, HoldClass cls,
+                                HoldCurve const& curve) {
+    std::vector<tools::HoldSampleReport> const reports = tools::holdReport(table, type, cls, curve);
+    HoldReportLines lines;
+    std::vector<std::string>& residuals = lines.residuals;
     char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
                             : type == suit::SuitType::k_medium ? "k_medium"
                                                                : "k_heavy";
@@ -381,7 +390,7 @@ std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::Sui
     std::size_t hard = 0;
     for (tools::HoldSampleReport const& r : reports) {
         tools::HoldMeasure const& m = r.measure;
-        if (tools::holdHardFailure(cls, r.pitch_deg, m)) {
+        if (tools::holdUnyieldingFailure(cls, r.pitch_deg, m)) {
             ++hard;
             std::printf(
                 "fail %s %s %s %g aim %.2f cover %.3f gun %.3f reach %.1f limits %d clip %zu/%zu "
@@ -390,6 +399,26 @@ std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::Sui
                 std::string(weapon::name(r.weapon)).c_str(), r.pitch_deg, m.aim_error_deg,
                 m.cover.cover, m.cover.gun, m.reach_margin_mm, m.limits_ok ? 1 : 0, m.gun_clip,
                 m.holder_clip, m.barrel_up);
+        }
+        for (tools::HoldYieldKind const kind : tools::holdYieldKinds(cls, r.pitch_deg, m)) {
+            constexpr std::array<char const*, 4> k_kind_names = {"reach", "arm_clip", "gun_clip",
+                                                                 "gun_share"};
+            constexpr std::array<char const*, 4> k_kind_formats = {"%.1f", "%.0f", "%.0f", "%.3f"};
+            auto const k = static_cast<std::size_t>(kind);
+            char text[32];
+            std::snprintf(text, sizeof(text), k_kind_formats[k], tools::holdYieldValue(kind, m));
+            std::printf("yield %s %s %s %g %s %s\n", std::string(suit::name(type)).c_str(),
+                        holdClassName(cls), std::string(weapon::name(r.weapon)).c_str(),
+                        r.pitch_deg, k_kind_names[k], text);
+            char line[256];
+            std::snprintf(line, sizeof(line),
+                          "    {.suit = suit::SuitType::%s, .cls = HoldClass::%s, .weapon = "
+                          "weapon::WeaponType::k_%s, .pitch_deg = %d, .kind = "
+                          "HoldYieldKind::k_%s, .value = %s},",
+                          suit_name, class_names[static_cast<std::size_t>(cls)],
+                          std::string(weapon::name(r.weapon)).c_str(),
+                          static_cast<int>(std::lround(r.pitch_deg)), k_kind_names[k], text);
+            lines.yields.emplace_back(line);
         }
         if (!tools::holdResidual(cls, r.pitch_deg, m)) continue;
         bool const cover_over = m.cover.cover > tools::k_hold_cover_max;
@@ -423,15 +452,15 @@ std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::Sui
     }
     std::printf("summary %s %s hard %zu residuals %zu\n", std::string(suit::name(type)).c_str(),
                 holdClassName(cls), hard, residuals.size());
-    return residuals;
+    return lines;
 }
 
 /// \brief The hold stage: for every suit (or `only_suit`) and every class it has a carrier of (or
 ///   `only_class`), `searchHold` from the table's row (or the row of `rows`) within
 ///   `k_hold_budget_s` unless `report_only`, then its report; prints every curve as `row` lines,
 ///   the whole table as C++ (a class the suit has no carrier of takes the curve of the next smaller
-///   class it has) and the residual list. Returns the exit code (2 for an unreadable rows
-///   file, 3 when a joint-limit table cannot be read).
+///   class it has), the residual list and the yield list. Returns the exit code (2 for an
+///   unreadable rows file, 3 when a joint-limit table cannot be read).
 int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> only_class,
             bool report_only, std::optional<std::string> const& rows) {
     std::array<SuitHoldCurves, 3> curves = k_hold_curves;
@@ -444,6 +473,7 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
         curves = *read;
     }
     std::vector<std::string> residuals;
+    std::vector<std::string> yields;
     for (suit::SuitType const type :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         if (only_suit.has_value() && *only_suit != type) continue;
@@ -462,14 +492,14 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
                 tools::HoldSearchResult const result = tools::searchHold(
                     *table, type, cls, suit_curves[c], suit_curves, tools::k_hold_budget_s);
                 suit_curves[c] = result.curve;
-                std::printf("searched %s %s in %.1f s, %zu hard failures\n",
+                std::printf("searched %s %s in %.1f s, %zu hard failures, %zu yields\n",
                             std::string(suit::name(type)).c_str(), holdClassName(cls),
-                            result.seconds, result.hard_failures);
+                            result.seconds, result.hard_failures, result.yields);
             }
             printHoldRows(type, cls, suit_curves[c]);
-            std::vector<std::string> const of_class =
-                printHoldReport(*table, type, cls, suit_curves[c]);
-            residuals.insert(residuals.end(), of_class.begin(), of_class.end());
+            HoldReportLines const of_class = printHoldReport(*table, type, cls, suit_curves[c]);
+            residuals.insert(residuals.end(), of_class.residuals.begin(), of_class.residuals.end());
+            yields.insert(yields.end(), of_class.yields.begin(), of_class.yields.end());
         }
     }
     for (suit::SuitType const type :
@@ -485,6 +515,9 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
     std::printf("inline constexpr std::array<HoldCoverResidual, %zu> k_hold_cover_residuals{{\n",
                 residuals.size());
     for (std::string const& line : residuals) std::printf("%s\n", line.c_str());
+    std::printf("}};\n");
+    std::printf("inline constexpr std::array<HoldYield, %zu> k_hold_yields{{\n", yields.size());
+    for (std::string const& line : yields) std::printf("%s\n", line.c_str());
     std::printf("}};\n");
     return 0;
 }
