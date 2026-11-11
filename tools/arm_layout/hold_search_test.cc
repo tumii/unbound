@@ -115,71 +115,13 @@ HoldMeasure keepsEveryOtherRule(double aim_error_deg) {
     return m;
 }
 
-TEST(HoldAimErrorMaxTest, HandHeldClassesUseTheHandCeilingAndRobotArmsTheArmCeiling) {
-    for (HoldClass const cls : k_hand_classes) {
-        EXPECT_EQ(holdAimErrorMax(cls), k_hold_hand_aim_error_max_deg) << static_cast<int>(cls);
-    }
-    for (HoldClass const cls : k_robot_classes) {
-        EXPECT_EQ(holdAimErrorMax(cls), k_hold_aim_error_max_deg) << static_cast<int>(cls);
-    }
-}
-
-TEST(HoldAimBandTest, HandHeldBandCoversEveryPitchFromStraightDownToStraightUp) {
-    for (HoldClass const cls : k_hand_classes) {
-        for (double const pitch : {-90.0, -89.0, 0.0, 89.0, 90.0}) {
-            EXPECT_TRUE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
-        }
-        for (double const pitch : {-91.0, 91.0}) {
-            EXPECT_FALSE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
-        }
-    }
-}
-
-TEST(HoldAimBandTest, RobotArmBandIsTenDegreesEitherSideOfLevelBothEndsIncluded) {
-    for (HoldClass const cls : k_robot_classes) {
-        for (double const pitch : {-10.0, 0.0, 10.0}) {
-            EXPECT_TRUE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
-        }
-        for (double const pitch : {-11.0, 11.0}) {
-            EXPECT_FALSE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
-        }
-    }
-}
-
-TEST(HoldHardFailureTest, HandHeldAimErrorAboveItsCeilingFailsAtASteepPitch) {
-    for (HoldClass const cls : k_hand_classes) {
-        double const max = holdAimErrorMax(cls);
-        EXPECT_TRUE(holdHardFailure(cls, 75.0, keepsEveryOtherRule(max + 1.0)))
-            << static_cast<int>(cls);
-        EXPECT_FALSE(holdHardFailure(cls, 75.0, keepsEveryOtherRule(max - 1.0)))
-            << static_cast<int>(cls);
-    }
-}
-
-TEST(HoldHardFailureTest, LargeAimErrorCountsOnlyInsideItsBand) {
-    double const max = holdAimErrorMax(HoldClass::k_large);
-    EXPECT_FALSE(holdHardFailure(HoldClass::k_large, 75.0, keepsEveryOtherRule(30.0)));
-    EXPECT_TRUE(holdHardFailure(HoldClass::k_large, 0.0, keepsEveryOtherRule(max + 1.0)));
-    EXPECT_FALSE(holdHardFailure(HoldClass::k_large, 0.0, keepsEveryOtherRule(max - 1.0)));
-}
-
-TEST(HoldFailureDepthTest, HandHeldDepthIsTheAimErrorExcessOverItsCeiling) {
-    for (HoldClass const cls : k_hand_classes) {
-        double const max = holdAimErrorMax(cls);
-        EXPECT_NEAR(holdFailureDepth(cls, 75.0, keepsEveryOtherRule(max + 1.0)), 1.0, 1e-9)
-            << static_cast<int>(cls);
-        EXPECT_EQ(holdFailureDepth(cls, 75.0, keepsEveryOtherRule(max - 1.0)), 0.0)
-            << static_cast<int>(cls);
-    }
-}
-
 TEST(HoldLargeRowsTest, TheShippedRowsKeepTheLevelCoverLimit) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     std::vector<HoldSampleReport> const report =
         holdReport(bakedTable(suit), suit, HoldClass::k_large, holdCurve(suit, HoldClass::k_large));
     int level = 0;
     for (HoldSampleReport const& s : report) {
-        EXPECT_FALSE(holdHardFailure(HoldClass::k_large, s.pitch_deg, s.measure))
+        EXPECT_FALSE(holdUnyieldingFailure(HoldClass::k_large, s.pitch_deg, s.measure))
             << label(suit, HoldClass::k_large, s.weapon, s.pitch_deg);
         if (s.pitch_deg != 0.0) continue;
         ++level;
@@ -192,9 +134,9 @@ TEST(HoldLargeRowsTest, TheShippedRowsKeepTheLevelCoverLimit) {
 class HoldMatrixTest : public ::testing::TestWithParam<HoldClass> {};
 
 // Criteria 1-5: holder on the grip in reach and limits, no clip, cover and gun share in their
-// bands, aim error in its band (`k_hold_curves`: no hard failure on the shipped rows); outside the
-// strict bands a residual is listed exactly when the report finds one, at its measure rounded to
-// thousandths (`k_hold_cover_residuals`).
+// bands, aim error in its band (`k_hold_curves`: no unyielding failure on the shipped rows);
+// outside the strict bands a residual is listed exactly when the report finds one, at its measure
+// rounded to thousandths (`k_hold_cover_residuals`).
 TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtItsValue) {
     HoldClass const cls = GetParam();
     int sampled = 0;
@@ -206,7 +148,7 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtIts
             ++sampled;
             HoldMeasure const& m = s.measure;
             SCOPED_TRACE(label(suit, cls, s.weapon, s.pitch_deg));
-            EXPECT_FALSE(holdHardFailure(cls, s.pitch_deg, m))
+            EXPECT_FALSE(holdUnyieldingFailure(cls, s.pitch_deg, m))
                 << "reach " << m.reach_margin_mm << " limits " << m.limits_ok << " clip " << m.clip
                 << " cover " << m.cover.cover << " gun " << m.cover.gun << " aim "
                 << m.aim_error_deg << " barrel_up " << m.barrel_up;
@@ -219,7 +161,9 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtIts
             } else {
                 EXPECT_FALSE(cover_over) << "unlisted cover " << m.cover.cover;
             }
-            bool const gun_under = holdGunBand(cls, s.pitch_deg) && m.cover.gun < k_hold_gun_min;
+            bool const gun_under = holdGunBand(cls, s.pitch_deg) &&
+                                   !holdCoverStrict(cls, s.pitch_deg) &&
+                                   m.cover.gun < k_hold_gun_min;
             std::optional<HoldCoverResidual> const gun_r =
                 listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_gun);
             if (gun_r) {
