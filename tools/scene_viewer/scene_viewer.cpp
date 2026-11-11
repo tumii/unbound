@@ -981,7 +981,7 @@ int main(int argc, char** argv) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 hud.present ? hud.layout : unbound::render::HudLayout{});
             if (voice_element.enabled) {
-                unbound::app::drawVoiceMenu(unbound::ui::voiceMenuView(*script.voice_menu),
+                unbound::app::drawVoiceMenu(unbound::ui::voiceMenuView(*script.voice_menu, {}),
                                             unbound::render::resolveHudRect(voice_element, ui.width,
                                                                             ui.height, 0.0f, 0.0f));
             }
