@@ -13,6 +13,7 @@
 #include "src/unbound/config/window_mode.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/round_roster.hpp"
 
 namespace unbound {
 
@@ -690,6 +691,22 @@ bool g_enum_choices_ever_installed = false;
 std::vector<FieldDescriptor> const& fieldDescriptors() {
     g_field_descriptors_read = true;
     return mutableFieldDescriptors();
+}
+
+bool fieldAppliesToMode(std::string_view key, ModeKind kind) {
+    ModeRules const preset = rulesFor(kind);
+    bool const kills = preset.scoring == ScoringKind::k_kills;
+    if (key == "score_limit") return preset.scoring != ScoringKind::k_none;
+    if (key == "match_limit" || key == "map_time_limit_s") {
+        return usesLadder(preset.kind, preset.life);
+    }
+    if (key == "friendly_fire" || key == "bot_team") return preset.team_count > 0;
+    if (key == "ctf_overtime_min") return kind == ModeKind::k_ctf;
+    if (key == "flag_hold_score") return preset.team_count == 0 && kills;
+    if (key == "flag_kill_holder" || key == "flag_kill_others") {
+        return kills || preset.scoring == ScoringKind::k_lives;
+    }
+    return true;
 }
 
 std::string_view canonicalLoadoutKey(std::string_view key) {

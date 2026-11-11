@@ -20,6 +20,7 @@ cc_library(
         ":window_mode",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:round_roster",
     ],
 )
 

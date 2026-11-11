@@ -7,6 +7,7 @@
 
 #include "src/unbound/config/config_section.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound {
 
@@ -84,13 +85,15 @@ struct FieldDescriptor {
     // click away from being edited into a collision.
     bool hidden = false;
     // True for a field both EDITORS show only while their "advanced options" tick is on
-    // (fine-tuning and bookkeeping). Exactly these 43 keys, no others:
+    // (fine-tuning and bookkeeping). Exactly these 54 keys, no others:
     // tutorial_completed, auto_close_spawn_screen, spectator_fly_speed_mps, spectator_fly_boost,
     // spectator_flyto_max_speed_mps, spectator_flyto_accel_mps2, spectator_flyto_turn_dps,
     // glow_percent, third_1_distance_m, third_1_height_m, third_1_side_m, third_2_distance_m,
     // third_2_height_m, third_2_side_m, third_3_distance_m, third_3_height_m, third_3_side_m,
     // fov_step_deg, fov_transition_ms, dash_double_tap_ms, dash_while_carrying,
-    // spawn_reservation_distance_m, ctf_overtime_min, bot_team, upnp, net_port, server_clamp, and
+    // spawn_reservation_distance_m, ctf_overtime_min, bot_team, upnp, net_port, server_clamp,
+    // team_count, bots, respawn_delay_s, suit_cap_light, suit_cap_medium, suit_cap_heavy,
+    // flag_return_s, flag_kill_holder, flag_kill_others, flag_hold_score, replay_fidelity, and
     // the 16 colour overrides color_own_team, color_own_team_percent, color_own_player,
     // color_own_player_percent, color_own_effect, color_own_effect_percent,
     // color_own_projectile, color_own_projectile_percent, color_enemy_team,
@@ -100,10 +103,31 @@ struct FieldDescriptor {
     // Parsing, serialization and the files are unaffected; configSchemaJson marks it
     // "advanced":true.
     bool advanced = false;
+    // What the field does, for an editor's tooltip: one line of plain text without a line break;
+    // empty when the field has none. Every field of ConfigSection::k_server has one. Parsing and
+    // serialization never read it; configSchemaJson emits it as "help".
+    std::string_view help{};
 };
 
 /// \brief One row per `GameConfig` field, in the order the config file groups them.
+/// \detail The rows of ConfigSection::k_server come in this order: server_name, map_path,
+///   game_mode, max_players, score_limit, match_limit, map_time_limit_s, time_limit_s,
+///   friendly_fire, warmup_s, intermission_s, record_replays (none of them advanced), then the
+///   section's advanced rows, of which server_clamp is the last.
 std::vector<FieldDescriptor> const& fieldDescriptors();
+
+/// \brief Whether a server started in mode `kind` reads the config key `key`.
+/// \detail Judged on the mode's preset `rulesFor(kind)`; a `team_count` override in the same
+///   config is not considered. Per key:
+///   - score_limit: the preset's scoring is not ScoringKind::k_none.
+///   - match_limit, map_time_limit_s: `usesLadder(preset.kind, preset.life)`.
+///   - friendly_fire, bot_team: the preset has teams (team_count > 0).
+///   - ctf_overtime_min: `kind` is ModeKind::k_ctf.
+///   - flag_hold_score: the preset is teamless (team_count == 0) with ScoringKind::k_kills.
+///   - flag_kill_holder, flag_kill_others: the preset's scoring is k_kills or k_lives.
+///   - every other key, including one no descriptor has: true.
+///   Pure; total over both arguments.
+[[nodiscard]] bool fieldAppliesToMode(std::string_view key, ModeKind kind);
 
 /// \brief The canonical key `key` is a read-only alias of, or an
 ///   empty `string_view` if `key` names no known alias (every ordinary key, `fieldDescriptors()`'
