@@ -5,8 +5,11 @@
 // decoding the snapshot poses the same held box.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include "src/unbound/physics/world_state.hpp"
@@ -16,6 +19,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -154,6 +158,83 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
     EXPECT_QUANTITY_NEAR(ego_box.center.z, remote_box.center.z, 1e-6 * mm);
     EXPECT_NEAR(dot(ego_box.forward, remote_box.forward), 1.0, 1e-12);
     EXPECT_NEAR(dot(ego_box.right, remote_box.right), 1.0, 1e-12);
+}
+
+// A medium suit with the medium chaingun in a hand slot looks 30 degrees down at a point 10 m out
+// on its view ray and fires: the round leaves the post-step muzzle, its line passes through the
+// aim point, and it leaves along the drawn barrel within the hand-held aim rule (2 degrees) plus
+// the parallax of a muzzle up to 0.35 m from the eye at 10 m.
+TEST(MuzzleAlignmentSmokeTest, MediumChaingunLookingDownFiresAlongTheDrawnBarrel) {
+    GameMap const map = flatFloor();
+    PlayerState shooter;
+    shooter.spawn.agent_id = k_shooter;
+    shooter.spawn.suit_type = suit::SuitType::k_medium;
+    shooter.live.vitals.energy = suit::describe(shooter.spawn.suit_type).energy;
+    shooter.live.vitals.armor = suit::describe(shooter.spawn.suit_type).armor;
+    shooter.live.body.grounded = true;
+    shooter.live.arm.items_ready = armCapacity(shooter.spawn.suit_type, shooter.live.arm.item);
+    auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_chaingun_m;
+    shooter.live.slots.magazine_rounds[slot] = magazineRounds(WeaponType::k_chaingun_m);
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    // 30 degrees down in int16 turns (a quarter turn is 16384).
+    std::int16_t const pitch = -static_cast<std::int16_t>(std::lround(30.0 / 360.0 * 65536.0));
+    shooter.live.look.view_pitch = pitch;
+    WorldState world;
+    world.agents.push_back(shooter);
+
+    Vec3<Length> const eye = eyePoint(shooter);
+    Vec3<double> const view = aimDirFromViewAngles(shooter);
+    ASSERT_LT(view.z, 0.0) << "the view does not look down";
+    Vec3<Length> const target = eye + view * (10'000.0 * mm);
+    Vec3Point<ExactLength> const aim_point{std::llround(target.x.numerical_value_in(mm)) * mm,
+                                           std::llround(target.y.numerical_value_in(mm)) * mm,
+                                           std::llround(target.z.numerical_value_in(mm)) * mm};
+
+    PlayerInputState in;
+    in.controls.view_pitch = pitch;
+    in.controls.aim_target = aim_point;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+
+    bool fired = false;
+    for (int t = 0; t < 400 && !fired; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        WorldState const next = stepWorld(world, wi, map, nullptr, &events);
+        in.intents.fire_pressed = false;
+        PlayerState const* author = findAgent(next, k_shooter);
+        ASSERT_NE(author, nullptr);
+
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
+            FireEvent const* fire = nullptr;
+            for (FireEvent const& f : events.fires) {
+                if (f.projectile_id == r.action.first_projectile_id) fire = &f;
+            }
+            ASSERT_NE(fire, nullptr);
+            WeaponAim const aim = weaponAimOf(*author);
+            std::uint64_t const count = r.action.first_projectile_id & 0xFFFF'FFFFU;
+            Vec3<Length> const muzzle = muzzlePoint(*author, aim, count);
+            Vec3<Length> const origin = asLength(fire->position);
+            EXPECT_QUANTITY_NEAR(muzzle.x, origin.x, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(muzzle.y, origin.y, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(muzzle.z, origin.z, 1.0 * mm);
+
+            Vec3<double> const dir = asDirection(fire->velocity, r.action.basis.shooter_velocity);
+            EXPECT_QUANTITY_NEAR(0.0 * mm, distanceFromLine(origin, dir, asLength(aim_point)),
+                                 1.0 * mm);
+
+            Vec3<double> const barrel = heldWeaponPose(*author, aim).forward;
+            double const cos_angle = std::clamp(dot(barrel, dir), -1.0, 1.0);
+            EXPECT_LE(std::acos(cos_angle), 4.0 * std::numbers::pi / 180.0);
+            fired = true;
+        }
+        world = next;
+    }
+    EXPECT_TRUE(fired) << "the medium chaingun did not fire";
 }
 
 }  // namespace

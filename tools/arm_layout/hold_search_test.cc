@@ -98,6 +98,81 @@ TEST(HoldHardFailureTest, CoverBetweenTheLimitsFailsOnlyTheLargeClassAtALevelLoo
     EXPECT_FALSE(holdHardFailure(HoldClass::k_medium, 0.0, m));
 }
 
+constexpr std::array<HoldClass, 3> k_hand_classes = {HoldClass::k_side_arm, HoldClass::k_small,
+                                                     HoldClass::k_medium};
+constexpr std::array<HoldClass, 2> k_robot_classes = {HoldClass::k_large, HoldClass::k_arm};
+
+// A measure that keeps every hard rule except possibly the aim error.
+HoldMeasure keepsEveryOtherRule(double aim_error_deg) {
+    HoldMeasure m;
+    m.reach_margin_mm = 10.0;
+    m.limits_ok = true;
+    m.clip = 0;
+    m.cover.cover = k_hold_large_level_cover_max / 2.0;
+    m.cover.gun = k_hold_gun_min * 2.0;
+    m.barrel_up = 0.5;
+    m.aim_error_deg = aim_error_deg;
+    return m;
+}
+
+TEST(HoldAimErrorMaxTest, HandHeldClassesUseTheHandCeilingAndRobotArmsTheArmCeiling) {
+    for (HoldClass const cls : k_hand_classes) {
+        EXPECT_EQ(holdAimErrorMax(cls), k_hold_hand_aim_error_max_deg) << static_cast<int>(cls);
+    }
+    for (HoldClass const cls : k_robot_classes) {
+        EXPECT_EQ(holdAimErrorMax(cls), k_hold_aim_error_max_deg) << static_cast<int>(cls);
+    }
+}
+
+TEST(HoldAimBandTest, HandHeldBandCoversEveryPitchFromStraightDownToStraightUp) {
+    for (HoldClass const cls : k_hand_classes) {
+        for (double const pitch : {-90.0, -89.0, 0.0, 89.0, 90.0}) {
+            EXPECT_TRUE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
+        }
+        for (double const pitch : {-91.0, 91.0}) {
+            EXPECT_FALSE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
+        }
+    }
+}
+
+TEST(HoldAimBandTest, RobotArmBandIsTenDegreesEitherSideOfLevelBothEndsIncluded) {
+    for (HoldClass const cls : k_robot_classes) {
+        for (double const pitch : {-10.0, 0.0, 10.0}) {
+            EXPECT_TRUE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
+        }
+        for (double const pitch : {-11.0, 11.0}) {
+            EXPECT_FALSE(holdAimBand(cls, pitch)) << static_cast<int>(cls) << " " << pitch;
+        }
+    }
+}
+
+TEST(HoldHardFailureTest, HandHeldAimErrorAboveItsCeilingFailsAtASteepPitch) {
+    for (HoldClass const cls : k_hand_classes) {
+        double const max = holdAimErrorMax(cls);
+        EXPECT_TRUE(holdHardFailure(cls, 75.0, keepsEveryOtherRule(max + 1.0)))
+            << static_cast<int>(cls);
+        EXPECT_FALSE(holdHardFailure(cls, 75.0, keepsEveryOtherRule(max - 1.0)))
+            << static_cast<int>(cls);
+    }
+}
+
+TEST(HoldHardFailureTest, LargeAimErrorCountsOnlyInsideItsBand) {
+    double const max = holdAimErrorMax(HoldClass::k_large);
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_large, 75.0, keepsEveryOtherRule(30.0)));
+    EXPECT_TRUE(holdHardFailure(HoldClass::k_large, 0.0, keepsEveryOtherRule(max + 1.0)));
+    EXPECT_FALSE(holdHardFailure(HoldClass::k_large, 0.0, keepsEveryOtherRule(max - 1.0)));
+}
+
+TEST(HoldFailureDepthTest, HandHeldDepthIsTheAimErrorExcessOverItsCeiling) {
+    for (HoldClass const cls : k_hand_classes) {
+        double const max = holdAimErrorMax(cls);
+        EXPECT_NEAR(holdFailureDepth(cls, 75.0, keepsEveryOtherRule(max + 1.0)), 1.0, 1e-9)
+            << static_cast<int>(cls);
+        EXPECT_EQ(holdFailureDepth(cls, 75.0, keepsEveryOtherRule(max - 1.0)), 0.0)
+            << static_cast<int>(cls);
+    }
+}
+
 TEST(HoldLargeRowsTest, TheShippedRowsKeepTheLevelCoverLimit) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     std::vector<HoldSampleReport> const report =
