@@ -37,6 +37,7 @@ struct HoldYield {
 ///   its entry here at `holdYieldValue`, and every entry here is such a sample. The barrel rule
 ///   (2 degrees at every pitch) comes first; a tuning pass that moves a key to remove a yield
 ///   deletes its entry (the report prints the new list).
+/// \todo ISSUE 26-11-11-06 Robot-arm hold yields: tune them away
 inline constexpr std::array<HoldYield, 170> k_hold_yields{{
     {.suit = suit::SuitType::k_light,
      .cls = HoldClass::k_arm,
