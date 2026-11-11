@@ -34,15 +34,20 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 .row.selected { outline: 1px solid #ffd866; }
 .row.advanced { display:none; }
 body.show-advanced .row.advanced { display:flex; }
+.row.off-mode, body.show-advanced .row.off-mode { display:none; }
+.row.has-help > label { cursor:help; text-decoration:underline dotted; }
 label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
 .row input { flex:1; }
+.row input[type=checkbox] { flex:0 0 auto; }
 .cfgbar { display:flex; align-items:center; gap:0.4em; margin:0 0 1em 0;
           padding-bottom:0.6em; border-bottom:1px solid #334; }
 .cfgbar label { flex:0 0 auto; color:#9ab; }
 .cfgbar input { flex:0 1 10em; }
 input[type=color] { flex:0 0 5em; padding:0.1em; height:2em; }
+#crosshair-zoom-label { flex:0 0 auto; margin:0 0.5em 0 1.5em; }
+#crosshair-resolved { margin-left:2em; }
 .bind { flex:0 0 11em; margin-right:0.4em; cursor:pointer; }
 .bind.capturing { border-color:#8fd6a0; color:#8fd6a0; }
 button.action { background:#2a5c3a; color:#dfe; border:0; padding:0.6em 1.4em;
@@ -193,7 +198,7 @@ weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family
 `weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
 default).</p>
 <div class="row"><label>preview weapon</label><select id="crosshair-weapon"></select>
-<label>zoom</label><select id="crosshair-zoom"><option>2</option><option selected>4</option><option>8</option></select>
+<label id="crosshair-zoom-label" for="crosshair-zoom">zoom</label><select id="crosshair-zoom"><option>2</option><option selected>4</option><option>8</option></select>
 <span id="crosshair-resolved" class="dim"></span></div>
 <canvas id="crosshair-preview" width="384" height="384" style="background:#0a0a12;border:1px solid #334;"></canvas>
 <div class="row"><label>add crosshair for</label><select id="crosshair-add-level"></select>
@@ -225,9 +230,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <div class="row"><label>suit model</label><select id="model-suit-model">
 <option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
 </select></div>
-<div class="row"><label>mesh armour</label><select id="model-mesh-armor">
-<option value="on" selected>on</option><option value="off">off</option>
-</select></div>
+<div class="row"><label>mesh armour</label><input type="checkbox" id="model-mesh-armor" checked></div>
 <div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
 <div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
@@ -287,7 +290,6 @@ with the map and rules above. Terminate it from the terminal.</p>
 <div class="page" id="page-info"><iframe id="info-frame" title="about unbound" style="width:100%;border:0;display:block"></iframe></div>
 
 <div id="actions">
-<button class="action" onclick="save()">Save</button>
 <button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
 </div>
 <pre id="status"></pre>
@@ -301,7 +303,7 @@ const domains = ['player', 'game', 'graphics', 'sound', 'hud', 'input', 'loadout
 const domainForm = { player: 'form-tutorial', game: 'form-game', graphics: 'form-graphics',
                      sound: 'form-sound', hud: 'form-hud', input: 'form-bindings',
                      recording: 'form-recording', server: 'form-serve' };
-// Identity keys edited only in the player card; their values stay in `values`, so Save
+// Identity keys edited only in the player card; their values stay in `values`, so a save
 // round-trips them unchanged.
 const cardOnlyKeys = ['player_name', 'player_color', 'effect_color'];
 
@@ -333,14 +335,61 @@ function sdlName(e) {
 }
 const mouseNames = ['Mouse Left', 'Mouse Middle', 'Mouse Right', 'Mouse X1', 'Mouse X2'];
 
-function markAdvanced(row, field) {
+// Tags a field row with its key (data-key), the class `advanced` for an advanced field, and the
+// field's help text as tooltip (title, class `has-help`). `field` may be undefined.
+function decorateRow(row, field, key) {
+  row.dataset.key = key;
   if (field && field.advanced) row.classList.add('advanced');
+  if (field && field.help) {
+    row.title = field.help;
+    row.classList.add('has-help');
+  }
+}
+
+// The one field-row dispatch of both form renders: keybind, map_path, bool (checkbox), enum
+// (dropdown), hud grammar line, else a plain input. `field` may be undefined (an unknown key).
+function makeFieldRow(parent, field, key, value) {
+  const kind = field ? field.kind : 'string';
+  if (kind === 'keybind') makeBindRow(parent, key, value);
+  else if (key === 'map_path') makeMapRow(parent, field, value);
+  else if (kind === 'bool') makeCheckRow(parent, field, key, value);
+  else if (kind === 'enum') makeSelectRow(parent, field, key, value);
+  else if (field && field.section === 'hud') makeHudRow(parent, field, key, value);
+  else makeRow(parent, field, key, value);
+}
+
+// A bool field: a checkbox ticked for 'true' that writes 'true' or 'false'. A value that is
+// neither word shows unticked and stays in `values` until the first click.
+function makeCheckRow(parent, field, key, value) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  decorateRow(row, field, key);
+  const label = document.createElement('label');
+  label.textContent = key;
+  row.append(label);
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.id = 'k_' + key;
+  input.checked = value === 'true';
+  input.addEventListener('change', () => { values[key] = input.checked ? 'true' : 'false'; });
+  row.append(input);
+  parent.append(row);
+}
+
+// Hides (class `off-mode`) every field row whose schema entry lists "modes" without the selected
+// game_mode; shows it again otherwise. The hidden row's value stays in `values`.
+function applyModeRows() {
+  for (const row of document.querySelectorAll('.row[data-key]')) {
+    const field = fieldsByKey[row.dataset.key];
+    const off = !!(field && field.modes && !field.modes.includes(values.game_mode));
+    row.classList.toggle('off-mode', off);
+  }
 }
 
 function makeRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -538,7 +587,7 @@ function hudElementsFromValues(ctx) {
 }
 
 // -- crosshair panel: the crosshair lives in its own file, edited as
-// `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so a plain Save never touches them --
+// `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so save() never touches them --
 // they are saved separately through crosshairSaveAs). `crosshairRowCount` rows, `values['xh_' + i]`
 // each, mirror render/hud_layout.hpp's parseCrosshairFile/crosshairCandidates/resolveCrosshairGroup
 // closely enough for a preview (pixel-exact drawing stays the C++ side's job).
@@ -892,6 +941,7 @@ function makeHudRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
   row.id = 'row_' + key;
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1022,11 +1072,12 @@ function renderCrosshairCfgBar() {
   select.onchange = () => crosshairLoad(select.value);
   bar.append(select);
   const nameInput = document.createElement('input');
-  nameInput.placeholder = 'save as name';
+  nameInput.placeholder = 'new name';
   bar.append(nameInput);
   const saveAsButton = document.createElement('button');
   saveAsButton.className = 'small';
-  saveAsButton.textContent = 'save as';
+  saveAsButton.textContent = 'save';
+  saveAsButton.title = 'save under the typed name, or over the selected config when the name is empty';
   saveAsButton.onclick = () => crosshairSaveAs(nameInput.value.trim());
   bar.append(saveAsButton);
 }
@@ -1050,10 +1101,13 @@ async function crosshairLoad(name) {
   renderHudPreview();
 }
 
+// The crosshair bar's save: under `name`, or over the selected crosshair file when `name` is
+// empty; a resulting name `default` asks for another name first and saves nothing on cancel.
 async function crosshairSaveAs(name) {
-  if (!name) {
-    document.getElementById('status').textContent = 'enter a name first';
-    return;
+  if (!name) name = crosshairName;
+  if (name === 'default') {
+    name = promptReadOnlyName(['crosshair']);
+    if (name === null) return;
   }
   const lines = [];
   for (let i = 0; i < crosshairRowCount; i++) lines.push(values['xh_' + i] || '');
@@ -1210,7 +1264,7 @@ function titleCaseToken(token) {
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, key);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1231,7 +1285,10 @@ function makeSelectRow(parent, field, key, value) {
     if (choice === value) option.selected = true;
     select.append(option);
   }
-  select.onchange = () => { values[key] = select.value; };
+  select.onchange = () => {
+    values[key] = select.value;
+    if (key === 'game_mode') applyModeRows();
+  };
   row.append(select);
   parent.append(row);
 }
@@ -1249,7 +1306,7 @@ function makeMapRow(parent, field, value) {
   }
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, field);
+  decorateRow(row, field, 'map_path');
   const label = document.createElement('label');
   label.textContent = 'map_path';
   row.append(label);
@@ -1274,7 +1331,7 @@ function makeMapRow(parent, field, value) {
 function makeBindRow(parent, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
-  markAdvanced(row, fieldsByKey[key]);
+  decorateRow(row, fieldsByKey[key], key);
   const label = document.createElement('label');
   label.textContent = key.startsWith('bind_') ? key.slice('bind_'.length) : key;
   row.append(label);
@@ -1361,18 +1418,14 @@ async function loadConfigState() {
     const field = fieldsByKey[key];
     if (field && field.hidden) continue;
     if (cardOnlyKeys.includes(key)) continue;
-    const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
     // The loadouts page renders its own two-column cards below (renderLoadoutsTab), reading the
     // same `values`/`fieldsByKey` this loop fills but laying them out itself.
     if (section === 'loadouts') continue;
     const parent = document.getElementById(field ? domainForm[section] : 'form-game');
-    if (kind === 'keybind') makeBindRow(parent, key, values[key]);
-    else if (key === 'map_path') makeMapRow(parent, field, values[key]);
-    else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
-    else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
-    else makeRow(parent, field, key, values[key]);
+    makeFieldRow(parent, field, key, values[key]);
   }
+  applyModeRows();
   // ISSUE 26-10-29-13 Panel refresh on focus clears the HUD editor's undo history
   hudResetUndoAndSelection();
   applyHudLayoutKind();
@@ -1427,7 +1480,7 @@ async function refreshFromDisk() {
       if (completed && values.tutorial_completed !== 'true') {
         values.tutorial_completed = 'true';
         const field = document.getElementById('k_tutorial_completed');
-        if (field) field.value = 'true';
+        if (field) field.checked = true;
         refreshPlayButtons();
       }
     }
@@ -1471,11 +1524,12 @@ function renderCfgBar(domain) {
   select.onchange = () => loadDomainConfig(domain, select.value);
   bar.append(select);
   const nameInput = document.createElement('input');
-  nameInput.placeholder = 'save as name';
+  nameInput.placeholder = 'new name';
   bar.append(nameInput);
   const saveAsButton = document.createElement('button');
   saveAsButton.className = 'small';
-  saveAsButton.textContent = 'save as';
+  saveAsButton.textContent = 'save';
+  saveAsButton.title = 'save under the typed name, or over the selected config when the name is empty';
   saveAsButton.onclick = () => saveDomainConfigAs(domain, nameInput.value.trim());
   bar.append(saveAsButton);
 }
@@ -1507,12 +1561,9 @@ function renderDomainForm(domain) {
   parent.innerHTML = '';
   for (const field of fieldsForDomain(domain)) {
     if (field.hidden || cardOnlyKeys.includes(field.key)) continue;
-    if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
-    else if (field.key === 'map_path') makeMapRow(parent, field, values[field.key] || '');
-    else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
-    else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
-    else makeRow(parent, field, field.key, values[field.key] || '');
+    makeFieldRow(parent, field, field.key, values[field.key] || '');
   }
+  applyModeRows();
   if (domain === 'hud') {
     hudResetUndoAndSelection();
     applyHudLayoutKind();
@@ -2011,8 +2062,7 @@ function hookTutorialLock() {
   refreshPlayButtons();
 }
 function refreshPlayButtons() {
-  const field = document.getElementById('k_tutorial_completed');
-  const locked = !field || field.value !== 'true';
+  const locked = values.tutorial_completed !== 'true';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
     if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
@@ -2078,8 +2128,11 @@ async function saveDomainsUnder(domains, name) {
   }
   return true;
 }
+// The bar's save: under `name`, or over the domain's selected config when `name` is empty; a
+// resulting name `default` (read-only) asks for another name first and saves nothing on cancel.
 async function saveDomainConfigAs(domain, name) {
-  if (!name || name === 'default') {
+  if (!name) name = activeSelection[domain];
+  if (name === 'default') {
     name = promptReadOnlyName([domain]);
     if (name === null) return;
   }
@@ -2102,7 +2155,7 @@ function activeSelectionText() {
   for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
-// Save: domains changed on top of the read-only default are first saved under a prompted name
+// save(): domains changed on top of the read-only default are first saved under a prompted name
 // (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
 // the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
@@ -2471,7 +2524,7 @@ function sizeInfoFrame() {
   document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
 }
 // Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
-// the Save row hidden on home and info, the page's loader run.
+// the actions row hidden on home and info, the page's loader run.
 function showPage(section, page) {
   currentSection = section;
   lastPage[section] = page;
@@ -2645,7 +2698,7 @@ function modelSpecText() {
   const lines = [
     ['suit', field('model-suit')],
     ['suit_model', field('model-suit-model')],
-    ['mesh_armor', field('model-mesh-armor')],
+    ['mesh_armor', document.getElementById('model-mesh-armor').checked ? 'on' : 'off'],
     ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
     ['in_hand', modelInHand],
     ['team', field('model-team') || 'merc'],
