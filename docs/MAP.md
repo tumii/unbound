@@ -241,7 +241,7 @@ The shell binary. Binaries: `//src/unbound/app:main` (client; selects the backen
 Test-only support (quantity matchers are in `//unbound/test_support`): `map_fixtures.hpp` (small in-C++ map builders), `net_test_util.hpp`, `equirect_fixture.hpp` (synthetic skybox image), `snapshot_receiver.hpp` (`:snapshot_receiver`, the one `testing -> net` edge: `TestSnapshotReceiver` assembles `k_snapshot_part` datagrams through a `SnapshotIntake` and returns a tick once complete, with the ticks to ack).
 
 ### dist (top level, no C++)
-Packaging via `rules_pkg`. `:data` (maps, default configs, README, the `unbound.portable` marker) builds everywhere and is checked by `:layout_test`; `:windows_bin` and `:unbound_windows_zip` are `target_compatible_with` Windows and take the DLL from `//third_party/sdl3:runtime_dll`. Nothing depends on it.
+Packaging via `rules_pkg`. `:data` (maps, sounds, default configs, the `unbound.portable` marker; no README) builds everywhere and is checked by `:layout_test`; each package adds its own README (`:windows_docs` = `README.txt`, `:linux_docs` = `README-linux.txt` renamed). `:windows_bin` and `:unbound_windows_zip` are `target_compatible_with` Windows and take the DLL from `//third_party/sdl3:runtime_dll`; `:linux_bin` and `:unbound_linux_tar` are Linux-only, take `//third_party/sdl3:runtime_so`, and are checked by `:linux_layout_test`. `tools/package-linux.sh` builds the tarball in the dev image. Nothing depends on it.
 
 ## Tests and tools outside `src/unbound/`
 
