@@ -8,6 +8,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/view_cover.hpp"
+#include "tools/arm_layout/hold_yields.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
@@ -40,9 +41,8 @@ inline constexpr double k_hold_large_level_cover_max = 0.15;
 ///   the rays.
 inline constexpr double k_hold_gun_min = 0.008;
 
-/// \brief The aim-error ceiling (degrees) of the robot-arm classes (`k_large`, `k_arm`) inside
-///   their aim band (`holdAimBand`).
-inline constexpr double k_hold_aim_error_max_deg = 20.0;
+/// \brief The aim-error ceiling (degrees), every class, every pitch. Developer decision.
+inline constexpr double k_hold_aim_error_max_deg = 2.0;
 
 /// \brief The largest spread (mm) of the small and medium grips of one suit at one key.
 inline constexpr double k_hold_small_medium_spread_mm = 60.0;
@@ -53,17 +53,6 @@ inline constexpr double k_hold_budget_s = 30.0;
 /// \brief Whether `cls` is held by the human right hand (`k_side_arm`, `k_small`, `k_medium`).
 [[nodiscard]] constexpr bool handHold(HoldClass cls) {
     return cls == HoldClass::k_side_arm || cls == HoldClass::k_small || cls == HoldClass::k_medium;
-}
-
-/// \brief The aim-error ceiling (degrees) of a hand-held class (`handHold`), at every pitch.
-///   Developer decision.
-inline constexpr double k_hold_hand_aim_error_max_deg = 2.0;
-
-/// \brief The aim-error ceiling (degrees) of `cls` inside `holdAimBand`:
-///   `k_hold_hand_aim_error_max_deg` when `handHold(cls)`, `k_hold_aim_error_max_deg` otherwise.
-///   Pure.
-[[nodiscard]] constexpr double holdAimErrorMax(HoldClass cls) {
-    return handHold(cls) ? k_hold_hand_aim_error_max_deg : k_hold_aim_error_max_deg;
 }
 
 /// \brief The strict cover band of `cls`: the pitches (degrees) at which the cover must stay at or
@@ -86,14 +75,6 @@ inline constexpr double k_hold_hand_aim_error_max_deg = 2.0;
 ///   [-89, 30] for a hand-held class, [-10, 10] for `k_large` and `k_arm`.
 [[nodiscard]] constexpr bool holdGunBand(HoldClass cls, double pitch_deg) {
     if (handHold(cls)) return pitch_deg <= 30.0;
-    return pitch_deg >= -10.0 && pitch_deg <= 10.0;
-}
-
-/// \brief The aim band of `cls`: every pitch in [-90, 90] for a hand-held class (`handHold`),
-///   [-10, 10] for `k_large` and `k_arm`; inside it the aim error stays within
-///   `holdAimErrorMax(cls)`. Both ends included.
-[[nodiscard]] constexpr bool holdAimBand(HoldClass cls, double pitch_deg) {
-    if (handHold(cls)) return pitch_deg >= -90.0 && pitch_deg <= 90.0;
     return pitch_deg >= -10.0 && pitch_deg <= 10.0;
 }
 
@@ -146,7 +127,7 @@ struct HoldCase {
 ///   `heldArmPoseViolations`), and for the robot arms plus the `armFiringViolationsAt` entries
 ///   of kinds `k_hint_chord`, `k_arm_body`, `k_arm_head`, `k_arm_gun`, `k_gun_body`,
 ///   `k_gun_head` and `k_view`; `gun_clip` the gun's own samples of that count, `holder_clip` the
-///   rest. `barrel_up`: `|barrel.up|`.
+///   rest, so `clip == gun_clip + holder_clip` always. `barrel_up`: `|barrel.up|`.
 struct HoldMeasure {
     double aim_error_deg = 0.0;
     ViewCover cover;
@@ -167,17 +148,40 @@ struct HoldMeasure {
 /// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
 ///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
 ///   `holdCoverLimit` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
-///   `holdCoverStrict` and `holdGunBand`, or the aim error above `holdAimErrorMax(cls)` inside
-///   `holdAimBand`. Pure.
+///   `holdCoverStrict` and `holdGunBand`, or the aim error above `k_hold_aim_error_max_deg` (at
+///   every pitch). Pure.
 [[nodiscard]] bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
 /// \brief How far `m` breaks the hard rules of `holdHardFailure` (0 when it keeps them): the clip
 ///   count, plus the reach deficit in mm, plus 10 for a joint-limit break, plus 10000 times the
 ///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
 ///   `holdCoverLimit` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
-///   plus the aim error's excess over `holdAimErrorMax(cls)` (degrees) inside `holdAimBand`.
+///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) at every pitch.
 ///   The search's tie-breaker among equal failure counts. Pure.
 [[nodiscard]] double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m);
+
+/// \brief The rules `m` breaks that a robot-arm class may break, in `HoldYieldKind` order, each
+///   at most once; empty for a hand-held class (`handHold(cls)`).
+/// \detail For `k_large` and `k_arm`: `k_reach` when `m.reach_margin_mm < 0`; `k_arm_clip` when
+///   `m.holder_clip > 0`; `k_gun_clip` when `m.gun_clip > 0`; `k_gun_share` when
+///   `holdCoverStrict(cls, pitch_deg)`, `holdGunBand(cls, pitch_deg)` and `m.cover.gun <
+///   k_hold_gun_min`. Aim error, joint limits, `barrel_up` and the strict cover limit are never
+///   in the result. Pure.
+[[nodiscard]] std::vector<HoldYieldKind> holdYieldKinds(HoldClass cls, double pitch_deg,
+                                                        HoldMeasure const& m);
+
+/// \brief The value a yield of `kind` is listed at: `k_reach`: `m.reach_margin_mm` rounded to
+///   tenths of a mm; `k_arm_clip`: `m.holder_clip`; `k_gun_clip`: `m.gun_clip`; `k_gun_share`:
+///   `m.cover.gun` rounded to thousandths. Rounding half away from zero, keeping the sign: a
+///   negative value that rounds to zero lists as -0.0. Pure.
+[[nodiscard]] double holdYieldValue(HoldYieldKind kind, HoldMeasure const& m);
+
+/// \brief Whether `m` breaks a hard rule that does not yield: for a hand-held class
+///   `holdHardFailure(cls, pitch_deg, m)`; for `k_large` and `k_arm` the joint limits,
+///   `|barrel.up| > sin 89 degrees`, the cover above `holdCoverLimit` inside `holdCoverStrict`,
+///   or the aim error above `k_hold_aim_error_max_deg`. So for every sample `holdHardFailure`
+///   holds exactly when `holdUnyieldingFailure` holds or `holdYieldKinds` is not empty. Pure.
+[[nodiscard]] bool holdUnyieldingFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
 
 /// \brief Whether `m` is an acceptable residual outside the strict bands: the cover above
 ///   `k_hold_cover_max` outside `holdCoverStrict`, or the gun share below `k_hold_gun_min` inside
@@ -209,11 +213,13 @@ struct HoldSampleReport {
                                                        suit::SuitType suit, HoldClass cls,
                                                        HoldCurve const& curve);
 
-/// \brief The refined curve and what it reached: the curve, the number of hard failures of its
-///   report, and the seconds used (the refinement and the final report together).
+/// \brief The refined curve and what it reached: the curve, the unyielding failures
+///   (`holdUnyieldingFailure`) and the yield entries (`holdYieldKinds`) of its report, and the
+///   seconds used (the refinement and the final report together).
 struct HoldSearchResult {
     HoldCurve curve;
     std::size_t hard_failures = 0;
+    std::size_t yields = 0;
     double seconds = 0.0;
 };
 
@@ -221,25 +227,26 @@ struct HoldSearchResult {
 ///   within `budget_s` seconds (a share per key).
 /// \detail Per key its grip (right, forward, up), its barrel (yaw and pitch of the direction, in
 ///   degrees, about the hold frame's up and right) and its elbow hint (right, forward, up) form
-///   the state; the objective, lexicographic, is (the hard failures, then their summed depth, then
-///   the sum of the cover above `k_hold_cover_max` and of the gun share below `k_hold_gun_min`
-///   over the residual samples, then the L1 distance of the grip and the elbow hint from the seed
-///   in mm, then the summed aim error in degrees: the search moves a key only to remove a failure
-///   or a residual, and otherwise only turns its barrel)
+///   the state; the objective, lexicographic, is (the unyielding failures, then the yield
+///   entries, then the summed `holdFailureDepth` of the hard-failing samples, then the cover
+///   residual (the sum of the cover above `k_hold_cover_max` and of the gun share below
+///   `k_hold_gun_min` over the residual samples), then the L1 distance of the grip and the elbow
+///   hint from the seed in mm, then the summed aim error in degrees: the search never trades the
+///   barrel rule for a yielding one, moves a key only to remove a failure, a yield or a residual,
+///   and otherwise only turns its barrel)
 ///   over the samples the key moves (every check pitch strictly between its neighbouring keys and
 ///   the key's own) of the class's representative guns (`holdRepresentatives(holdGunSet(suit,
 ///   cls))`), evaluated on one thread; for `k_small` and `k_medium` a grip more than
-///   `k_hold_small_medium_spread_mm` from the other class's key of `curves` counts as a hard
-///   failure, and among equal failure counts the summed `holdFailureDepth` of the failing samples
-///   decides before the residual. Coordinate descent: each parameter in turn by -s, +s, the best
+///   `k_hold_small_medium_spread_mm` from the other class's key of `curves` counts as an
+///   unyielding failure. Coordinate descent: each parameter in turn by -s, +s, the best
 ///   strictly better move applied, with steps 80, 40, 20, 10, 5, 2, 1 mm and 8, 4, 2, 1, 0.5,
 ///   0.25, 0.25 degrees, each step until no move improves; no restarts, no random sampling. A key
 ///   that runs out of its share keeps the best found; the share is checked before each candidate
 ///   evaluation, so a key overruns it by at most one candidate evaluation (its seed's evaluation
 ///   always runs). Deterministic up to the budget's cut. Prints
 ///   its progress to stderr. Only the refinement is bounded by `budget_s`: after it,
-///   `hard_failures` counts the hard failures of `holdReport` of the result (every gun, exact
-///   rule), which runs outside the budget.
+///   `hard_failures` counts the unyielding failures and `yields` the yield entries of `holdReport`
+///   of the result (every gun, exact rule), which runs outside the budget.
 /// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `budget_s > 0`.
 [[nodiscard]] HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit,
                                           HoldClass cls, HoldCurve const& seed,
