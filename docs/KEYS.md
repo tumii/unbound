@@ -180,7 +180,7 @@ kill-cam and then do their own job. In play and in the kill-cam any key except
 view, playback, screen, screenshot and window keys releases a held body once
 ready (a press before ready is latched).
 
-## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
+## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = false`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
 and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)

@@ -1,6 +1,6 @@
 # HUD series run log
 
-Next: D10, O1
+Next: D10, O2
 
 Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll-wire, eventlog-lines, poll-session, vote-hud.
 
@@ -17,6 +17,9 @@ Plans: hud-layout (merged before this log), hud-seed-sync, event-distances, poll
 - D9 loadout-id-scopes ran without a tester: its test contract asks for no new test (no public function changed; ImGui's id stack is off limits); reviewer_low only.
 
 ## Open points for the developer
+
+- O1 Convert your personal, gitignored `configs/*.cfg` once, from the repo root, or a finished player set reads `tutorial_completed` as false (one warning) and starts the tutorial again:
+  `sed -i -E -e 's/^(upnp|friendly_fire|record_replays|tutorial_completed) *= *1 *$/\1 = true/' -e 's/^(upnp|friendly_fire|record_replays|tutorial_completed) *= *0 *$/\1 = false/' -e 's/^(body_motion|death_debris) *= *on *$/\1 = true/' -e 's/^(body_motion|death_debris) *= *off *$/\1 = false/' configs/*.cfg`
 
 ## Plans
 
@@ -73,3 +76,8 @@ Checklist: STATUS touched (vote bullet; toolchain bullet trimmed for the cap); i
 `pinchDepth` no longer pinches a body standing on the upper half of a closing slab, so the suits walk over the tutorial tunnel's hill instead of stopping on open ground; kernel hashes unchanged. No fix round; one test comment corrected and one link-only allowlist line before merge.
 MERGED ba128c3, 690 unit + 2 smoke.
 Checklist: STATUS touched (world volume bullet); issues unchanged; PLAYTEST touched (P-MOV-27); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+### config-bool-fields
+`upnp`, `friendly_fire`, `record_replays`, `tutorial_completed`, `body_motion`, `death_debris` are BoolFields written `true`/`false` (checkboxes in both editors); any other value keeps the default with one warning. Personal config files need a one-time conversion (O1). No fix round.
+MERGED 830f0e3, 690 unit + 2 smoke.
+Checklist: STATUS unchanged (no sentence spelled the old values); issues unchanged; PLAYTEST touched (P-CFG-39; 14 old spellings in other steps rewritten); KEYS touched (tutorial heading); MAP unchanged; plan deleted; worktree and branch removed; journals none.

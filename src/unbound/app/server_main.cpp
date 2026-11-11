@@ -88,13 +88,13 @@ int main(int argc, char** argv) {
     unbound::replay::Settings const replay_settings{
         unbound::replay::parseFidelity(config.replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
-        config.record_replays != 0, false, unbound::platform::resolveRuntimePath("replays")};
+        config.record_replays, false, unbound::platform::resolveRuntimePath("replays")};
     unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                unbound::app::sliceViewAllowedByClamp(config.server_clamp),
                                replay_settings},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
+        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
 }
