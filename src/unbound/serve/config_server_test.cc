@@ -2651,6 +2651,24 @@ TEST(SetupRoutesTest, PostSetupFinishSkipMarksTheTutorialCompleted) {
     EXPECT_TRUE(loadGameConfigNamedSet(config_dir, slug).tutorial_completed);
 }
 
+// Smoke: the panel's skip writes the player file with the bool word, and the set loads it back.
+TEST(SetupRoutesTest, SmokeSkipWritesTutorialCompletedTrueToThePlayerFile) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_skip_bool");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/finish", "skip")), 200);
+    });
+    std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
+    std::vector<std::string> warnings;
+    EXPECT_TRUE(loadGameConfigNamedSet(config_dir, slug, &warnings).tutorial_completed);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
+    auto const files = snapshotConfigFiles(config_dir);
+    std::string const file = domainFileName(slug, ConfigSection::k_player);
+    ASSERT_TRUE(files.contains(file)) << file;
+    EXPECT_NE(files.at(file).find("tutorial_completed = true\n"), std::string::npos)
+        << files.at(file);
+}
+
 TEST(SetupRoutesTest, PostSetupFinishTutorialHandsATutorialStartToTheLauncher) {
     std::string const config_dir = firstStartDir("config_server_test_setup_finish_tutorial");
     std::vector<StartAction> const launched = withRecordingPanel(config_dir, [&](std::uint16_t p) {
