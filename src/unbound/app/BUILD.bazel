@@ -798,6 +798,11 @@ cc_library(
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
+    # A packaged client looks for libSDL3.so.0 in its own directory.
+    linkopts = select({
+        "@platforms//os:linux": ["-Wl,-rpath,$$ORIGIN"],
+        "//conditions:default": [],
+    }),
     data = [
         "//maps:all_fpsmaps",
         "//maps:internal_maps",
