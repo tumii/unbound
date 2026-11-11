@@ -66,7 +66,12 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
 ///   lower bound is layer `floor_layer + 1` (a void region carved it, or it merged into the rock
 ///   below), AND the solid interval holding layer `floor_layer`'s height (within
 ///   `k_ground_epsilon_mm`) has a finite top at or below `bottom_z_mm + body_height`. Such a pair
-///   encloses nothing the body could be in.
+///   encloses nothing the body could be in;
+///   (4) the raw depth is positive, the solid interval of `solidIntervals` at this column whose
+///   lower bound is layer `floor_layer + 1` has a finite top, and `bottom_z_mm` is at or above the
+///   middle of that interval (`(lower + upper) / 2`): the body's lowest point is on the upper side
+///   of the slab that closes the void, where bearingFace resolves it onto the slab's top, so it
+///   passes over the void, not into it. Below the middle the positive depth is returned.
 ///   Outside the footprints of a bounded pair (MapLayer::pair_bounded) whose ceiling is
 ///   `floor_layer + 1`, that layer bounds no void, so the result is 0 by the same rule as for a
 ///   carved or merged pair.

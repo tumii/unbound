@@ -10,6 +10,7 @@
 //src/unbound/app:chaingun_barrel_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:hold_fire_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:layer_pair_bounded_test -> //src/unbound/physics:sim  # link: stepWorld, pinchDepth and insideSolid, declared in :types headers, are defined in :sim
+//src/unbound/physics:roof_walk_test -> //src/unbound/physics:sim  # link: stepWorld, pinchDepth and insideSolid, declared in :types headers, are defined in :sim
 //src/unbound/physics:boom_blaster_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:weapon_ttk_sim_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:direct_hit_contact_test -> //src/unbound/physics:sim  # link: stepWorld and resolveProjectileCollisions, which its :types headers declare, are defined in :sim; stepWorld in the smoke test
