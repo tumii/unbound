@@ -212,6 +212,10 @@ struct ScrubRelease {};
 struct SayVoiceLine {
     VoiceCall call;
 };
+/// \brief The voice menu chose a poll action: the shell issues PollActionRequest{0, action}.
+struct SendPollAction {
+    PollAction action;
+};
 
 /// \brief One shell action an event asks for.
 using ShellCommand = std::variant<
@@ -222,7 +226,7 @@ using ShellCommand = std::variant<
     ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
     ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
     SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
-    SayVoiceLine, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
+    SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
 
 /// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -298,6 +302,9 @@ struct RouteContext {
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
     int window_height = 0;        ///< the window's applied drawable height in pixels
+    /// The poll entries the voice menu offers this frame (ui::voiceMenuAvailability of the
+    /// session's poll state).
+    ui::VoiceMenuAvailability voice_availability;
     app::KillCamBindings const* killcam_bindings = nullptr;
     app::KillCamBindings const* play_release_bindings = nullptr;
 };
@@ -397,9 +404,11 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_voice_menu: a key up goes on (k_start already released it). While the
 ///     menu is open: a repeat key down whose key is in voice_menu_keys ends the event (no
 ///     command), any other repeat goes on; a non-repeat Escape down closes the menu and ends the
-///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu turns into
-///     VoiceMenuDescend moves the menu there, adds the key to voice_menu_keys and ends, and into
-///     VoiceMenuSay gives SayVoiceLine{call}, closes the menu, adds the key and ends; any other
+///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu (called
+///     with context.voice_availability) turns into VoiceMenuDescend moves the menu there, adds
+///     the key to voice_menu_keys and ends, into VoiceMenuSay gives SayVoiceLine{call}, closes
+///     the menu, adds the key and ends, and into VoiceMenuAct gives SendPollAction{action},
+///     closes the menu, adds the key and ends; any other
 ///     non-repeat key down (no letter, or VoiceMenuMiss) closes the menu and goes on. Button,
 ///     motion, wheel and text events go on and leave the menu as it is. Captured events have
 ///     consumer k_shell. A key is added to voice_menu_keys at most once.

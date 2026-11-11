@@ -55,6 +55,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
 
@@ -92,7 +93,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                    SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
                    profile::ThreadProfile* profile,
-                   SnapshotBuffer<VoiceRequest> const* voice_buffer) {
+                   SnapshotBuffer<VoiceRequest> const* voice_buffer,
+                   SnapshotBuffer<PollActionRequest> const* poll_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -199,6 +201,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     RequestCursor spawn_release_cursor;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
+    RequestCursor poll_cursor;
     app::LocalDeathTracker local_death;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -316,6 +319,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalVoiceCall(voice_request->call);
         }
 
+        if (std::optional<PollActionRequest> const poll_request = poll_cursor.take(poll_buffer)) {
+            host.localPollAction(poll_request->action);
+        }
+
         // Replay keys (F9 toggle, F10 ring save): answered in the host's own chat, like /record.
         if (std::optional<ReplayRequest> const replay_request = replay_cursor.take(replay_buffer)) {
             std::array<std::string, 1> const line{runReplayRequest(replay, replay_request->kind)};
@@ -395,6 +402,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // Match state + announcements for the local ego: the host never sends
         // itself a k_match_event, so it drains the server's own set.
+        if (PollState const poll = host.pollStateFor(k_ego_agent_id);
+            !samePollStanding(poll, session_view.current().poll.state)) {
+            session_view.setPoll(poll, nowNs());
+        }
         MatchStateData const match_state = host.matchState();
         for (MatchSummary const& summary : host.matchSummaries()) {
             session_view.setMatchSummary(summary, nowNs());

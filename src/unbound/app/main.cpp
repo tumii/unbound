@@ -822,6 +822,7 @@ int main(int argc, char** argv) {
     // Voice request channel (session_datums.hpp's VoiceRequest): the voice menu's calls; the
     // session thread routes them through the server and shows and plays what comes back.
     unbound::SnapshotBuffer<unbound::VoiceRequest> voice_buffer;
+    unbound::SnapshotBuffer<unbound::PollActionRequest> poll_buffer;
     // Replay key channel (shell/session_datums.hpp's ReplayRequest): F9/F10 presses for the host
     // and client threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
@@ -915,7 +916,8 @@ int main(int argc, char** argv) {
                 effective_bots, config.bot_team,
                 tutorial_front.has_value() ? tutorial_front->channels()
                                            : unbound::tutorial::TutorialChannels{},
-                &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer);
+                &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer,
+                &poll_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -929,7 +931,7 @@ int main(int argc, char** argv) {
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
                 &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
-                &voice_buffer);
+                &voice_buffer, &poll_buffer);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -941,7 +943,7 @@ int main(int argc, char** argv) {
                 &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
                 &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
-                &voice_buffer);
+                &voice_buffer, &poll_buffer);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
@@ -978,6 +980,7 @@ int main(int argc, char** argv) {
         if (requests.identity) identity_buffer.publish(*requests.identity);
         if (requests.chat) chat_buffer.publish(*requests.chat);
         if (requests.voice) voice_buffer.publish(*requests.voice);
+        if (requests.poll) poll_buffer.publish(*requests.poll);
         if (requests.replay) replay_buffer.publish(*requests.replay);
         if (requests.playback) playback_command_buffer.publish(*requests.playback);
         if (requests.spawn_release) spawn_release_buffer.publish(*requests.spawn_release);
@@ -1610,15 +1613,20 @@ int main(int argc, char** argv) {
             }
         }
 
-        // The open voice menu, in the layout's voice_menu element (or the shipped default one).
-        if (labels.voice_menu.has_value()) {
+        // The open voice menu, or while it is closed the poll panel, in the layout's voice_menu
+        // element (or the shipped default one).
+        if (labels.voice_menu.has_value() || labels.poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 unbound::shell::activeHudLayout(shell.assembly, shell.reload));
             if (voice_element.enabled) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
-                unbound::app::drawVoiceMenu(*labels.voice_menu, unbound::render::resolveHudRect(
-                                                                    voice_element, display_size.x,
-                                                                    display_size.y, 0.0f, 0.0f));
+                unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
+                    voice_element, display_size.x, display_size.y, 0.0f, 0.0f);
+                if (labels.voice_menu.has_value()) {
+                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect);
+                } else {
+                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect);
+                }
             }
         }
 

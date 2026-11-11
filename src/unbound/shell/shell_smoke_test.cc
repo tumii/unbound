@@ -22,6 +22,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -30,6 +31,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -325,6 +327,92 @@ TEST_F(ShellSmokeTest, VoiceMenuVgsIssuesOneRequestAndMasksTheSelectingKey) {
     ShellOutputs const after = frame(view(true));
     EXPECT_FALSE(after.requests.voice.has_value());
     EXPECT_TRUE(after.controls.levels[k_back]) << "released keys reach gameplay again";
+}
+
+// --- the poll panel and the menu's poll entries -------------------------------------------------
+
+class ShellPollTest : public ShellSmokeTest {
+   protected:
+    static constexpr KeyCode k_v = 25;
+    static constexpr KeyCode k_y = k_key_a + ('Y' - 'A');
+    static constexpr KeyCode k_n = k_key_a + ('N' - 'A');
+
+    ShellPollTest() {
+        m_bindings.voice_menu.keys[0] = k_v;
+        m_state.screen.app_mode = AppMode::k_playing;
+    }
+
+    std::shared_ptr<SessionView> voteView() {
+        auto v = view(true);
+        v->poll.state.vote = VotePoll{"map drop (ctf)", 1, 0, 4, 3, PollBallot::k_none, 20'000};
+        v->poll.received_at_ns = m_now_ns;
+        return v;
+    }
+
+    static std::vector<ShellEvent> tap(KeyCode key) {
+        return {KeyEvent{key, true, false, 0}, KeyEvent{key, false, false, 0}};
+    }
+};
+
+TEST_F(ShellPollTest, ThePanelShowsWhileTheMenuIsClosedAndHidesWhileItIsOpen) {
+    ShellOutputs const closed = frame(voteView());
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ASSERT_TRUE(closed.labels.poll_panel.has_value());
+    EXPECT_EQ(closed.labels.poll_panel->question, "map drop (ctf)");
+
+    ShellOutputs const open = frame(voteView(), tap(k_v));
+    ASSERT_TRUE(open.labels.voice_menu.has_value());
+    EXPECT_FALSE(open.labels.poll_panel.has_value());
+}
+
+TEST_F(ShellPollTest, NoPollNoPanel) {
+    ShellOutputs const out = frame(view(true));
+    EXPECT_FALSE(out.labels.poll_panel.has_value());
+}
+
+TEST_F(ShellPollTest, TheOpenMenuListsTheBallotsWhileAVoteRuns) {
+    (void)frame(voteView());
+    ShellOutputs const open = frame(voteView(), tap(k_v));
+    ASSERT_TRUE(open.labels.voice_menu.has_value());
+    EXPECT_EQ(open.labels.voice_menu,
+              ui::voiceMenuView(ui::k_voice_menu_root, {true, false, false}));
+}
+
+TEST_F(ShellPollTest, EachPollActionIsARequestWithAFreshId) {
+    (void)frame(voteView());
+    (void)frame(voteView(), tap(k_v));
+    ShellOutputs const yes = frame(voteView(), tap(k_y));
+    ASSERT_TRUE(yes.requests.poll.has_value());
+    EXPECT_EQ(yes.requests.poll->action, PollAction::k_vote_yes);
+    EXPECT_NE(yes.requests.poll->request_id, 0U);
+
+    (void)frame(voteView(), tap(k_v));
+    ShellOutputs const no = frame(voteView(), tap(k_n));
+    ASSERT_TRUE(no.requests.poll.has_value());
+    EXPECT_EQ(no.requests.poll->action, PollAction::k_vote_no);
+    EXPECT_NE(no.requests.poll->request_id, 0U);
+    EXPECT_NE(no.requests.poll->request_id, yes.requests.poll->request_id);
+}
+
+// The plan's smoke: a vote shows the panel, V Y casts one ballot, the vote ending hides the panel.
+TEST_F(ShellPollTest, VoteYesFromTheMenuEndToEnd) {
+    ShellOutputs const first = frame(voteView());
+    EXPECT_TRUE(first.labels.poll_panel.has_value());
+    EXPECT_FALSE(first.requests.poll.has_value());
+
+    ShellOutputs const v = frame(voteView(), {KeyEvent{k_v, true, false, 0}});
+    EXPECT_FALSE(v.requests.poll.has_value());
+    ShellOutputs const y = frame(voteView(), {KeyEvent{k_y, true, false, 0}});
+    ASSERT_TRUE(y.requests.poll.has_value());
+    EXPECT_EQ(y.requests.poll->action, PollAction::k_vote_yes);
+    EXPECT_FALSE(y.labels.voice_menu.has_value());
+
+    ShellOutputs const held = frame(voteView());
+    EXPECT_FALSE(held.requests.poll.has_value()) << "one request per action";
+    EXPECT_TRUE(held.labels.poll_panel.has_value());
+
+    ShellOutputs const over = frame(view(true));
+    EXPECT_FALSE(over.labels.poll_panel.has_value());
 }
 
 }  // namespace

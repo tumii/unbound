@@ -30,6 +30,8 @@ namespace unbound {
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
 [[nodiscard]] SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped);
 
+/// \todo ISSUE 26-11-11-02 A tdm joiner spawns only after a team request and a later spawn request
+/// (undocumented)
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
@@ -140,6 +142,10 @@ namespace unbound {
 ///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
 ///   publishes voiceChatLine through publishChatLine and pushes its voiceLineSound over the
 ///   client's current world agents to the live spool's sounds.
+///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new
+///   request_id is handled once and sent to the server as a reliable k_poll_action. Each received
+///   k_poll_state is published as `SessionView::poll` with the receive time; a reconnect and a
+///   map-change Welcome publish an empty poll until the next one arrives.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -154,6 +160,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                      SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
                      profile::ThreadProfile* profile = nullptr,
-                     SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
+                     SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr,
+                     SnapshotBuffer<PollActionRequest> const* poll_buffer = nullptr);
 
 }  // namespace unbound

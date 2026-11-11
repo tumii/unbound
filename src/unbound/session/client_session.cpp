@@ -147,7 +147,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                      SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
                      profile::ThreadProfile* profile,
-                     SnapshotBuffer<VoiceRequest> const* voice_buffer) {
+                     SnapshotBuffer<VoiceRequest> const* voice_buffer,
+                     SnapshotBuffer<PollActionRequest> const* poll_buffer) {
     SessionViewBuilder session_view;
     // The client's own recording: its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
@@ -261,6 +262,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             client.reset();
             session_view.resetRounds();
             session_view.clearMatchSummaries();
+            session_view.setPoll({}, nowNs());
             joiner_link.local_id = k_unspawned_agent_id;
             joiner_link.awaiting_map_welcome = true;
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
@@ -315,6 +317,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     restore_loadouts(world);
                     session_view.resetRounds();
                     session_view.clearMatchSummaries();
+                    session_view.setPoll({}, nowNs());
                     joiner_link.map_generation = decodeWelcomeMapGeneration(datagram);
                     replay_map_begun_since_welcome = false;
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
@@ -383,6 +386,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     bool watching_by_choice = false;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
+    RequestCursor poll_cursor;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
     // The server's latest k_match_state, kept sticky: the HUD, the ladder and
@@ -625,6 +629,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         restore_loadouts(world);
                         session_view.resetRounds();
                         session_view.clearMatchSummaries();
+                        session_view.setPoll({}, nowNs());
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -887,6 +892,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             return;
                         }
                     case MessageType::k_poll_state:
+                        session_view.setPoll(decodePollState(datagram), nowNs());
+                        break;
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }
@@ -1062,6 +1069,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
             if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
                 reliable.send(encodeVoiceCall(voice_request->call));
+            }
+
+            if (std::optional<PollActionRequest> const poll_request =
+                    poll_cursor.take(poll_buffer)) {
+                reliable.send(encodePollAction(poll_request->action));
             }
 
             // Live identity edit (config menu): re-announce it to the host,

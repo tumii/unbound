@@ -177,8 +177,9 @@ struct HudParseError {
 /// \brief Parses one `key=value ...` HUD element line.
 /// \detail Tokens are space-separated `key=value` pairs; a value containing a space must be
 ///   double-quoted (`text="two words"` keeps the space, `text=two words` fails to tokenize and
-///   is an error). The first token must be `type=<type>`; `anchor=<ref>` and `offset=<dx>,<dy>`
-///   are required on every line; every other generic token (`enabled`, `pivot`, `size`, `color`,
+///   is an error). The first token must be `type=<type>`; `anchor=<ref>` is required on every
+///   line; `offset=<dx>,<dy>` is optional and defaults to `0,0` (the element's pivot sits on its
+///   anchor's screen reference); every other generic token (`enabled`, `pivot`, `size`, `color`,
 ///   `bg`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is optional
 ///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
 ///   every type; their value must be non-empty and consist of letters, digits, `_` or `-`

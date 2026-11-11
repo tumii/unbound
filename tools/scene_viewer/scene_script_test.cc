@@ -18,6 +18,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/poll_state.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -138,6 +139,40 @@ TEST(ParseSceneArgsTest, VoiceMenuRejectsALeafAnUnknownAndAnEmptyPath) {
         ASSERT_TRUE(std::holds_alternative<std::string>(result)) << path;
         EXPECT_NE(std::get<std::string>(result).find("--voice-menu"), std::string::npos);
     }
+}
+
+TEST(ParseSceneArgsTest, PollAbsentStagesNothing) {
+    std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
+    EXPECT_EQ(std::get<SceneScript>(none).poll, unbound::PollState{});
+}
+
+TEST(ParseSceneArgsTest, PollVoteStagesAVoteOnly) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--poll", "vote"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    unbound::PollState const& poll = std::get<SceneScript>(result).poll;
+    EXPECT_TRUE(poll.vote.has_value());
+    EXPECT_FALSE(poll.ready.has_value());
+}
+
+TEST(ParseSceneArgsTest, PollReadyStagesACountingNotReadyStanding) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--poll", "ready"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    unbound::PollState const& poll = std::get<SceneScript>(result).poll;
+    EXPECT_FALSE(poll.vote.has_value());
+    ASSERT_TRUE(poll.ready.has_value());
+    EXPECT_EQ(poll.ready->rows.size(), 2U);
+    EXPECT_TRUE(poll.ready->own_counts);
+    EXPECT_FALSE(poll.ready->own_ready);
+}
+
+TEST(ParseSceneArgsTest, PollRejectsAnUnknownValue) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--poll", "both"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("unknown --poll 'both'"), std::string::npos);
 }
 
 // --suit-model picks how suits are drawn; the default is the game's, the generated meshes.

@@ -138,7 +138,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                       profile::ThreadProfile* profile,
-                      SnapshotBuffer<VoiceRequest> const* voice_buffer) {
+                      SnapshotBuffer<VoiceRequest> const* voice_buffer,
+                      SnapshotBuffer<PollActionRequest> const* poll_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -234,6 +235,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     bool watching_by_choice = false;
     RequestCursor chat_cursor;
     RequestCursor voice_cursor;
+    RequestCursor poll_cursor;
     std::vector<PendingCommand> pending_commands;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -490,6 +492,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
         }
 
+        static_cast<void>(poll_cursor.take(poll_buffer));
         if (std::optional<VoiceRequest> const voice_request = voice_cursor.take(voice_buffer)) {
             // ISSUE 26-10-25-14 Local-play voice delivery in the physics thread has no test
             // seam
