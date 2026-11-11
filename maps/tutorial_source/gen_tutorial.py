@@ -433,8 +433,11 @@ def volcano_z(x, y):
 
 
 def belt_z(x, y):
-    w = 1.0 - smoothstep((-BELT_HALF_Y - y) / BELT_FALL)
-    w *= 1.0 - smoothstep((y - BELT_HALF_Y) / BELT_FALL)
+    """The belt plateau over the lowland: BELT_Z plus the undulation for x <= BELT_X_MAX and
+    y <= BELT_HALF_Y, falling to base_z over BELT_FALL to the north and to the east. It has no
+    fall to the south: it keeps its height up to the SW site's line y = SW_SITE_Y_MAX, where the
+    SW building's north wall stands and its roof carves the site."""
+    w = 1.0 - smoothstep((y - BELT_HALF_Y) / BELT_FALL)
     w *= 1.0 - smoothstep((x - BELT_X_MAX) / BELT_FALL)
     return lerp(base_z(x, y), BELT_Z + undulation(x, y), w)
 
@@ -641,9 +644,10 @@ def in_cavity(x, y):
 
 
 def is_tunnel(x, y):
-    """Whether (x, y) is a tunnel sample: in_cavity with terrain_m at least TUNNEL_CEILING_MIN
-    above the ceiling TUNNEL_FLOOR_Z + TUNNEL_H."""
-    return (in_cavity(x, y)
+    """Whether (x, y) is a tunnel sample: in_cavity north of the row y == TUNNEL_Y0 (the roof's
+    south lip) with terrain_m at least TUNNEL_CEILING_MIN above the ceiling TUNNEL_FLOOR_Z +
+    TUNNEL_H."""
+    return (in_cavity(x, y) and y > TUNNEL_Y0
             and terrain_m(x, y) >= TUNNEL_FLOOR_Z + TUNNEL_H + TUNNEL_CEILING_MIN)
 
 
