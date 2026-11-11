@@ -98,7 +98,7 @@ using VoiceMenuStep = std::variant<VoiceMenuMiss, VoiceMenuDescend, VoiceMenuSay
 ///   k_toggle_ready needs `available.ready`) and VoiceMenuMiss when not. No such child (another
 ///   letter, a lowercase letter, any other char) gives VoiceMenuMiss. Pure.
 [[nodiscard]] VoiceMenuStep stepVoiceMenu(VoiceMenuNodeId at, char letter,
-                                          VoiceMenuAvailability available = {});
+                                          VoiceMenuAvailability available);
 
 /// \brief The node the letters `path` reach from the root, the root letter first: "V" is the
 ///   root, "VG" the Global node. nullopt when `path` is empty, does not start with the root's
@@ -136,6 +136,6 @@ struct VoiceMenuView {
 ///   the k_toggle_ready row's label is "Unready" when `available.own_ready`, else the node's
 ///   label.
 /// \pre As stepVoiceMenu.
-[[nodiscard]] VoiceMenuView voiceMenuView(VoiceMenuNodeId at, VoiceMenuAvailability available = {});
+[[nodiscard]] VoiceMenuView voiceMenuView(VoiceMenuNodeId at, VoiceMenuAvailability available);
 
 }  // namespace unbound::ui

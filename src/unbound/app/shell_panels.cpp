@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
 #include <cmath>
 #include <limits>
 #include <span>
 #include <string>
 
 #include "src/unbound/config/loadout_config.hpp"
+#include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -63,6 +65,120 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
         std::string const text = std::string("[") + row.letter + "] " + row.label;
         ImGui::TextUnformatted(text.c_str());
     }
+    ImGui::End();
+}
+
+namespace {
+
+/// \brief The open cells' grey, the weapon rows' bar track.
+constexpr ImU32 k_poll_track_color = IM_COL32(40, 40, 40, 200);
+/// \brief The dividers between cells.
+constexpr ImU32 k_poll_divider_color = IM_COL32(0, 0, 0, 200);
+/// \brief A cell must be at least this wide for dividers to be drawn, px.
+constexpr float k_poll_divider_min_cell_px = 4.0f;
+/// \brief The marker's width and its overhang above and below the bar, px.
+constexpr float k_poll_marker_px = 2.0f;
+/// \brief The width a ready bar's team label takes left of its bar, px.
+constexpr float k_poll_label_w_px = 48.0f;
+
+/// \brief `color` as an ImGui colour.
+ImU32 pollColor(SDL_FColor color) {
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(color.r, color.g, color.b, color.a));
+}
+
+/// \brief Draws `bar` into `draw_list` over the box at (`x`, `y`) of `w` x `h` px.
+void drawPollBar(ImDrawList* draw_list, ui::PollBar const& bar, float x, float y, float w,
+                 float h) {
+    draw_list->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), k_poll_track_color);
+    if (bar.cells == 0) return;
+    float const cell_w = w / static_cast<float>(bar.cells);
+    for (int i = 0; i < bar.cells; ++i) {
+        float const x0 = x + cell_w * static_cast<float>(i);
+        if (i < bar.left) {
+            draw_list->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + cell_w, y + h),
+                                     pollColor(k_banner_good_color));
+        } else if (i >= bar.cells - bar.right) {
+            draw_list->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + cell_w, y + h),
+                                     pollColor(k_banner_bad_color));
+        }
+    }
+    if (cell_w >= k_poll_divider_min_cell_px) {
+        for (int i = 1; i < bar.cells; ++i) {
+            float const xd = std::floor(x + cell_w * static_cast<float>(i));
+            draw_list->AddRectFilled(ImVec2(xd, y), ImVec2(xd + 1.0f, y + h), k_poll_divider_color);
+        }
+    }
+    float const xm = x + cell_w * static_cast<float>(bar.marker) - k_poll_marker_px / 2.0f;
+    draw_list->AddRectFilled(ImVec2(xm, y - k_poll_marker_px),
+                             ImVec2(xm + k_poll_marker_px, y + h + k_poll_marker_px),
+                             IM_COL32(255, 255, 255, 255));
+}
+
+}  // namespace
+
+void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect) {
+    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
+    ImGui::Begin("##poll_panel", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    ImFont* const font = ImGui::GetFont();
+    float const font_px = render::k_hud_row_caption_font_px;
+    ImVec2 const pad = ImGui::GetStyle().WindowPadding;
+    float const left = rect.x + pad.x;
+    float const right = rect.x + rect.w - pad.x;
+    float const bottom = rect.y + rect.h - pad.y;
+    float const row_h = font_px + 3.0f;
+    ImU32 const text_color = ImGui::GetColorU32(ImGuiCol_Text);
+    float y = rect.y + pad.y;
+    auto const fits = [&](float h) { return y + h <= bottom; };
+    auto const text_at = [&](float x, std::string const& text) {
+        draw_list->AddText(font, font_px, ImVec2(x, y), text_color, text.c_str());
+    };
+    auto const text_right = [&](std::string const& text) {
+        float const w = font->CalcTextSizeA(font_px, FLT_MAX, 0.0f, text.c_str()).x;
+        text_at(right - w, text);
+    };
+    draw_list->PushClipRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h), true);
+    if (fits(row_h)) {
+        text_at(left, view.title);
+        if (!view.own.empty()) text_right(view.own);
+        y += row_h;
+    }
+    if (!view.question.empty() && fits(row_h)) {
+        draw_list->PushClipRect(ImVec2(left, y), ImVec2(right, y + row_h), true);
+        text_at(left, view.question);
+        draw_list->PopClipRect();
+        y += row_h;
+    }
+    float const bar_h = render::k_hud_row_bar_h_px;
+    for (ui::PollBar const& bar : view.bars) {
+        if (bar.label.empty()) {
+            if (!fits(bar_h + 2.0f * k_poll_marker_px)) break;
+            drawPollBar(draw_list, bar, left, y + k_poll_marker_px, right - left, bar_h);
+            y += bar_h + 2.0f * k_poll_marker_px + 1.0f;
+        } else {
+            float const h = std::max(row_h, bar_h + 2.0f * k_poll_marker_px);
+            if (!fits(h)) break;
+            text_at(left, bar.label);
+            drawPollBar(draw_list, bar, left + k_poll_label_w_px, y + (h - bar_h) / 2.0f,
+                        right - left - k_poll_label_w_px, bar_h);
+            y += h;
+        }
+    }
+    if ((!view.counts.empty() || !view.time.empty()) && fits(row_h)) {
+        text_at(left, view.counts);
+        text_right(view.time);
+        y += row_h;
+    }
+    if (!view.hint.empty() && fits(row_h)) {
+        text_at(left, view.hint);
+        y += row_h;
+    }
+    draw_list->PopClipRect();
     ImGui::End();
 }
 

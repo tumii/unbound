@@ -84,28 +84,28 @@ TEST(StepVoiceMenuTest, OtherLettersLowercaseAndNulMiss) {
                  ++c) {
                 is_child = is_child || k_voice_menu[c].letter == letter;
             }
-            VoiceMenuStep const step = stepVoiceMenu(id, letter);
+            VoiceMenuStep const step = stepVoiceMenu(id, letter, {});
             if (!is_child) EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(step)) << letter;
             // Lowercase never matches.
             EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(
-                stepVoiceMenu(id, static_cast<char>(letter - 'A' + 'a'))))
+                stepVoiceMenu(id, static_cast<char>(letter - 'A' + 'a'), {})))
                 << letter;
         }
-        EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(stepVoiceMenu(id, '\0')));
-        EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(stepVoiceMenu(id, '1')));
+        EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(stepVoiceMenu(id, '\0', {})));
+        EXPECT_TRUE(std::holds_alternative<VoiceMenuMiss>(stepVoiceMenu(id, '1', {})));
     }
 }
 
 TEST(StepVoiceMenuTest, TheDocumentedPathsSayTheirCalls) {
-    VoiceMenuStep const g = stepVoiceMenu(k_voice_menu_root, 'G');
+    VoiceMenuStep const g = stepVoiceMenu(k_voice_menu_root, 'G', {});
     ASSERT_TRUE(std::holds_alternative<VoiceMenuDescend>(g));
-    VoiceMenuStep const gs = stepVoiceMenu(std::get<VoiceMenuDescend>(g).node, 'S');
+    VoiceMenuStep const gs = stepVoiceMenu(std::get<VoiceMenuDescend>(g).node, 'S', {});
     ASSERT_TRUE(std::holds_alternative<VoiceMenuSay>(gs));
     EXPECT_EQ(std::get<VoiceMenuSay>(gs).call, k_vgs);
 
-    VoiceMenuStep const v = stepVoiceMenu(k_voice_menu_root, 'V');
+    VoiceMenuStep const v = stepVoiceMenu(k_voice_menu_root, 'V', {});
     ASSERT_TRUE(std::holds_alternative<VoiceMenuDescend>(v));
-    VoiceMenuStep const vs = stepVoiceMenu(std::get<VoiceMenuDescend>(v).node, 'S');
+    VoiceMenuStep const vs = stepVoiceMenu(std::get<VoiceMenuDescend>(v).node, 'S', {});
     ASSERT_TRUE(std::holds_alternative<VoiceMenuSay>(vs));
     EXPECT_EQ(std::get<VoiceMenuSay>(vs).call, k_vvs);
 }
@@ -114,7 +114,7 @@ TEST(VoiceMenuNodeAtTest, FindsTheRootAndTheGlobalNode) {
     EXPECT_EQ(voiceMenuNodeAt("V"), std::optional<VoiceMenuNodeId>{k_voice_menu_root});
     std::optional<VoiceMenuNodeId> const vg = voiceMenuNodeAt("VG");
     ASSERT_TRUE(vg.has_value());
-    VoiceMenuStep const s = stepVoiceMenu(*vg, 'S');
+    VoiceMenuStep const s = stepVoiceMenu(*vg, 'S', {});
     ASSERT_TRUE(std::holds_alternative<VoiceMenuSay>(s));
     EXPECT_EQ(std::get<VoiceMenuSay>(s).call, k_vgs);
 }
@@ -144,7 +144,7 @@ TEST(VoiceMenuPathTest, EveryLeafPathRoundTripsThroughNodeAtAndStep) {
         std::optional<VoiceMenuNodeId> const parent =
             voiceMenuNodeAt(std::string_view{*path}.substr(0, path->size() - 1));
         ASSERT_TRUE(parent.has_value()) << *path;
-        VoiceMenuStep const step = stepVoiceMenu(*parent, path->back());
+        VoiceMenuStep const step = stepVoiceMenu(*parent, path->back(), {});
         ASSERT_TRUE(std::holds_alternative<VoiceMenuSay>(step)) << *path;
         EXPECT_EQ(std::get<VoiceMenuSay>(step).call, *n.call);
     }

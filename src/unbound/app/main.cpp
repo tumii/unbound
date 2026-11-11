@@ -1613,15 +1613,20 @@ int main(int argc, char** argv) {
             }
         }
 
-        // The open voice menu, in the layout's voice_menu element (or the shipped default one).
-        if (labels.voice_menu.has_value()) {
+        // The open voice menu, or while it is closed the poll panel, in the layout's voice_menu
+        // element (or the shipped default one).
+        if (labels.voice_menu.has_value() || labels.poll_panel.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
                 unbound::shell::activeHudLayout(shell.assembly, shell.reload));
             if (voice_element.enabled) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
-                unbound::app::drawVoiceMenu(*labels.voice_menu, unbound::render::resolveHudRect(
-                                                                    voice_element, display_size.x,
-                                                                    display_size.y, 0.0f, 0.0f));
+                unbound::render::HudRect const voice_rect = unbound::render::resolveHudRect(
+                    voice_element, display_size.x, display_size.y, 0.0f, 0.0f);
+                if (labels.voice_menu.has_value()) {
+                    unbound::app::drawVoiceMenu(*labels.voice_menu, voice_rect);
+                } else {
+                    unbound::app::drawPollPanel(*labels.poll_panel, voice_rect);
+                }
             }
         }
 

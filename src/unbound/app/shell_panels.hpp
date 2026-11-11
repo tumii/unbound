@@ -15,6 +15,7 @@
 #include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/poll_panel.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -40,6 +41,20 @@ void drawModalDim();
 ///   the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout) is
 ///   enabled, with resolveHudRect of that element; by the scene viewer the same way.
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
+
+/// \brief Draws the poll panel as one input-transparent ImGui window over `rect` (logical UI
+///   px) at the HUD caption font (render::k_hud_row_caption_font_px): the HUD panel background,
+///   then the title row with `own` right-aligned, and for a vote the question (clipped to the
+///   width), the bar (render::k_hud_row_bar_h_px tall), counts and time on one row (time
+///   right-aligned); for ready one row per bar with its label left of the bar; last the hint.
+///   Rows below rect's bottom are not drawn.
+/// \detail A bar has one cell per head: `left` cells from the left in k_banner_good_color,
+///   `right` from the right in k_banner_bad_color, the rest the weapon rows' grey track; 1 px
+///   dividers between cells only when a cell is at least 4 px wide; the marker a 2 px white line
+///   after `marker` cells, over the bar's height plus 2 px each side. Called by main.cpp when
+///   FrameLabels::poll_panel is set and voiceMenuElement(active layout) is enabled, with
+///   resolveHudRect of that element; by the scene viewer the same way.
+void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect);
 
 /// \brief The kill-cam label and countdown's font size, as a multiple of the HUD font.
 inline constexpr float k_killcam_label_font_scale = 1.5f;
