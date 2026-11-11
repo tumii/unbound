@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -42,6 +43,23 @@ Vec3<double> barrelUnit(DirectionMilli d) {
 }
 
 double length(Vec3<double> v) { return std::sqrt((v.x * v.x) + (v.y * v.y) + (v.z * v.z)); }
+
+TEST(HoldCurvesTest, EveryHandHeldBarrelStaysWithinTwoDegreesOfTheAimAtEveryWholeDegree) {
+    double const max_rad = 2.0 * std::numbers::pi / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (HoldClass const cls :
+             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+            for (int deg = -89; deg <= 89; ++deg) {
+                double const p = deg * std::numbers::pi / 180.0;
+                Vec3<double> const a{0.0, std::cos(p), std::sin(p)};
+                Vec3<double> const b = holdAt(suit, cls, static_cast<double>(deg)).barrel;
+                double const d = std::clamp((a.x * b.x) + (a.y * b.y) + (a.z * b.z), -1.0, 1.0);
+                EXPECT_LE(std::acos(d), max_rad) << "suit " << static_cast<int>(suit) << " class "
+                                                 << static_cast<int>(cls) << " pitch " << deg;
+            }
+        }
+    }
+}
 
 TEST(HoldCoverResidualsTest, ASideArmRowIsOfTheSideArmClass) {
     for (HoldCoverResidual const& residual : k_hold_cover_residuals) {
