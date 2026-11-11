@@ -3136,9 +3136,9 @@ TEST(TutorialMapPhysicsTest, EverySuitReachesTheNicheBoothFromTheTopFloor) {
 
 // -- The hill over the tunnel ----------------------------------------------------------------
 
-/// \brief Half the width of the tunnel's bounded layer pair footprint, metres: its border lines
-///   lie one 2 m cell outside the cavity's own half width plus a cell margin.
-constexpr double k_roof_half_m = 8.0;
+/// \brief Half the width of the tunnel's bounded layer pair footprint, metres, as the generator
+///   builds it: the cavity's half width plus two 2 m cells, less 1 m.
+constexpr double k_roof_half_m = k_tunnel_half_w + 2.0 * 2.0 - 1.0;
 
 /// \brief Walks `suit` on the surface at y `y_m` from `from_x_m` toward `to_x_m` (forward, view
 ///   along x) and returns every sample.
