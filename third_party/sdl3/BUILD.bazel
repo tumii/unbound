@@ -13,11 +13,17 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-# SDL3 built from source by CMake into a shared libSDL3.so.0 -- see
-# @sdl3_src's release-3.4.14 tarball in MODULE.bazel. SDL_*_SHARED backends
-# (X11/Wayland/PulseAudio/PipeWire/ALSA/...) keep their upstream defaults
-# (ON, dlopen'd at runtime), so this needs the matching system -dev headers
-# to configure but links none of them.
+# SDL3 built from source by CMake into a shared libSDL3.so.0 (@sdl3_src in MODULE.bazel).
+# Contract of the built library on Linux:
+#  - Its only NEEDED entries are libm.so.6 and libc.so.6: every windowing and audio backend is
+#    loaded with dlopen at run time, none is linked.
+#  - It carries the video backends Wayland and X11 and the audio backends PipeWire, PulseAudio
+#    and ALSA: the file contains each of the names libwayland-client.so.0, libX11.so.6,
+#    libpipewire-0.3.so.0, libpulse.so.0 and libasound.so.2 as a string.
+# The configure switches a backend off silently when its -dev headers are missing on the build
+# machine (libwayland-dev, libxkbcommon-dev, libdecor-0-dev, libpulse-dev, libpipewire-0.3-dev,
+# libasound2-dev and the X11 set in tools/docker/Dockerfile, or the distro's equivalents); such
+# a machine does not meet this contract.
 cmake(
     name = "sdl3_linux",
     cache_entries = {
@@ -28,6 +34,11 @@ cmake(
         "SDL_EXAMPLES": "OFF",
         "SDL_INSTALL_DOCS": "OFF",
         "CMAKE_BUILD_TYPE": "Release",
+    },
+    # Bazel's own pkg-config searches /usr/lib/pkgconfig and /usr/share/pkgconfig; Debian and
+    # Ubuntu keep their .pc files in the multiarch directory.
+    env = {
+        "PKG_CONFIG_PATH": "/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig",
     },
     generate_args = ["-GNinja"],
     lib_source = "@sdl3_src//:all_srcs",
