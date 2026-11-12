@@ -109,6 +109,7 @@
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/map_load_notice.hpp"
 #include "src/unbound/shell/replay_label.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
@@ -582,6 +583,7 @@ int main(int argc, char** argv) {
     std::string current_map_name = tutorial_active ? "maps/tutorial.fpsmap"
                                    : replay_mode   ? replay_map_name
                                                    : config.map_path;
+    unbound::shell::MapLoadState map_load_state;
     unbound::GameMap map;
     try {
         // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
@@ -1209,10 +1211,13 @@ int main(int argc, char** argv) {
         // Latest server-announced session info: a map change reloads the map (the shell then
         // treats the next spawn as a first spawn and follows the session onto the spawn screen).
         bool map_changed = false;
+        unbound::shell::MapLoadFrame map_load_frame;
         {
             unbound::SessionInfo const& announced = view->session;
-            if (!replay_mode && !announced.map_name.empty() &&
-                announced.map_name != current_map_name) {
+            map_load_frame = unbound::shell::stepMapLoad(
+                map_load_state, replay_mode ? std::string_view{} : announced.map_name,
+                current_map_name, now_ns);
+            if (map_load_frame.load_now) {
                 try {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
@@ -1230,6 +1235,7 @@ int main(int argc, char** argv) {
                     renderer = make_renderer(render3d);
                     applied_relative_mouse.reset();
                     map_changed = true;
+                    unbound::shell::noteMapLoaded(map_load_state, now_ns);
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
                 } catch (std::exception const& e) {
@@ -1446,7 +1452,15 @@ int main(int argc, char** argv) {
         }
         renderer->beginFrame();
 
-        if (connecting || view->connect.refusal != unbound::ConnectRefusal::k_none) {
+        if (map_load_frame.draw_box) {
+            unbound::app::drawMapLoadBox(
+                unbound::shell::mapLoadText(map_load_state.shown,
+                                            unbound::modeName(view->match.mode)),
+                ui_w, ui_h);
+            unbound::shell::markMapLoadBoxPresented(map_load_state);
+        }
+        if ((connecting && !map_load_frame.draw_box) ||
+            view->connect.refusal != unbound::ConnectRefusal::k_none) {
             unbound::app::drawConnectingBox(net.host_address, net.port, ui_w, ui_h, view->connect);
         }
 
