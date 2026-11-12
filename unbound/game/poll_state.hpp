@@ -46,17 +46,33 @@ struct ReadyPoll {
     [[nodiscard]] bool operator==(ReadyPoll const&) const = default;
 };
 
-/// \brief What a client shows of votes and ready; both absent = nothing to show.
+/// \brief A map change the host has announced and is holding, as every viewer sees it.
+struct MapSwitchPoll {
+    std::string map;   ///< the map's catalogue stem
+    std::string mode;  ///< the mode's name after the change (modeName)
+    /// ms until the host changes the map, at the moment the state was made, in whole ms.
+    std::uint32_t remaining_ms = 0;
+    [[nodiscard]] bool operator==(MapSwitchPoll const&) const = default;
+};
+
+/// \brief What a client shows of votes, ready and a pending map change; all absent = nothing.
 struct PollState {
-    std::optional<VotePoll> vote;    ///< set while a vote runs
-    std::optional<ReadyPoll> ready;  ///< set in warmup while readyTally has a row
+    std::optional<VotePoll> vote;             ///< set while a vote runs
+    std::optional<ReadyPoll> ready;           ///< set in warmup while readyTally has a row
+    std::optional<MapSwitchPoll> map_switch;  ///< set while the host holds a map change
     [[nodiscard]] bool operator==(PollState const&) const = default;
 };
 
-/// \brief Whether two states are the same apart from the vote's idle_remaining_ms: the same
-///   presence of vote and ready, and every other field equal. Pure.
+/// \brief Whether two states are the same apart from the two countdowns
+///   (vote->idle_remaining_ms and map_switch->remaining_ms): the same presence of vote, ready
+///   and map_switch, and every other field equal. Pure.
 [[nodiscard]] inline bool samePollStanding(PollState const& a, PollState const& b) {
-    if (a.vote.has_value() != b.vote.has_value() || a.ready != b.ready) {
+    if (a.vote.has_value() != b.vote.has_value() || a.ready != b.ready ||
+        a.map_switch.has_value() != b.map_switch.has_value()) {
+        return false;
+    }
+    if (a.map_switch.has_value() &&
+        (a.map_switch->map != b.map_switch->map || a.map_switch->mode != b.map_switch->mode)) {
         return false;
     }
     if (!a.vote.has_value()) {
