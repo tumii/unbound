@@ -538,63 +538,42 @@ TEST_F(DeathTest, LoadoutRepickWithoutAHeldBodyOnlyClears) {
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickInMapEditDoesNotPublish) {
+TEST_F(DeathTest, LoadoutRepickInMapEditRepublishesAndEndsMapEdit) {
     setHeldBody(false);
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_funnel.map_edit_mode = true;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenRepublishesInPlay) {
+TEST_F(DeathTest, LoadoutRepickInPlayRepublishesTheHeldBody) {
     setHeldBody(false);
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
     (void)frame();
     EXPECT_EQ(g_bodies_made, 1);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_FALSE(m_state.loadout_repick_pending);
-    EXPECT_FALSE(m_state.loadout_repick_closed_screen) << "the flag holds for one frame";
 }
 
-TEST_F(DeathTest, LoadoutRepickInPlayWithoutTheFlagDoesNotPublish) {
+TEST_F(DeathTest, LoadoutRepickInPlayWithoutASpotDoesNotPublish) {
     setHeldBody(false);
+    m_screen.app_mode = AppMode::k_playing;
+    m_funnel.remembered_spawn.reset();
+    m_state.loadout_repick_pending = true;
+    (void)frame();
+    EXPECT_EQ(g_bodies_made, 0);
+}
+
+TEST_F(DeathTest, LoadoutRepickInPlayWithALiveReleasedBodyDoesNotPublish) {
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
     (void)frame();
     EXPECT_EQ(g_bodies_made, 0);
     EXPECT_FALSE(m_state.loadout_repick_pending);
-}
-
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenInMapEditDoesNotPublish) {
-    setHeldBody(false);
-    m_screen.app_mode = AppMode::k_playing;
-    m_funnel.map_edit_mode = true;
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
-    (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
-}
-
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenWithoutASpotDoesNotPublish) {
-    setHeldBody(false);
-    m_screen.app_mode = AppMode::k_playing;
-    m_funnel.remembered_spawn.reset();
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
-    (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
-}
-
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenWithoutAHeldBodyDoesNotPublish) {
-    m_screen.app_mode = AppMode::k_playing;
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
-    (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
 }
 
 // --- the body's arrival ---

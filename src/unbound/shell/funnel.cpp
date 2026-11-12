@@ -153,7 +153,7 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
     state.pending_loadout_index = index;
     ++state.loadout_picks;
     ui::confirmLoadout(&state.join_funnel);
-    if (heldForRelease(view.local)) death.loadout_repick_pending = true;
+    if (spawnHeld(view.local) || death.awaiting_respawn) death.loadout_repick_pending = true;
     return true;
 }
 
@@ -171,7 +171,6 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
         state.spawn_exit_refused_at_ns.reset();
         leaveSpawnPicks(state);
         screen.app_mode = AppMode::k_playing;
-        death.loadout_repick_closed_screen = death.loadout_repick_pending;
     }
 }
 

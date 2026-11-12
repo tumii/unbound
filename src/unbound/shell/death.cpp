@@ -54,18 +54,23 @@ void startDeathZoom(DeathState& state, CameraRequest& camera, CameraPose const& 
 }
 
 /// \brief Publishes the held re-spawn: map-edit mode ends and, with a remembered spot, a spawn is
-///   published there; returns whether one was.
-bool publishHeldRespawn(DeathState const& state, ScreenState& screen, FunnelState& funnel,
+///   published there asking for a hold until release when `hold_until_release`; returns whether
+///   one was.
+bool publishHeldRespawn(bool hold_until_release, ScreenState& screen, FunnelState& funnel,
                         FrameInputs const& in, FunnelContext const& context, RequestState& ids,
                         ShellRequests& requests) {
     funnel.map_edit_mode = false;
     if (!funnel.remembered_spawn.has_value()) return false;
     Slice const spot = *funnel.remembered_spawn;
-    return publishRespawn(funnel, screen, in, context, state.had_real_spawn, spot.origin,
+    return publishRespawn(funnel, screen, in, context, hold_until_release, spot.origin,
                           spot.direction, ids, requests, AfterPick::k_close);
 }
 
 }  // namespace
+
+bool spawnHeld(LocalPlayerView const& local) {
+    return local.has_body && local.state.live.vitals.spawn_hold_remaining_ns > 0 * ns;
+}
 
 bool heldForRelease(LocalPlayerView const& local) {
     return local.has_body && local.state.spawn.hold_until_release &&
@@ -187,6 +192,8 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
     ShellSession const& session = *in.session;
     std::int64_t const now_ns = in.now_ns;
     bool const held = heldForRelease(local);
+    bool const spawn_held = spawnHeld(local);
+    bool const respawn_awaited = state.awaiting_respawn;
     bool const watching = funnel.join_funnel.watching;
     bool const waiting_turn = waitingForTurn(local);
 
@@ -214,7 +221,7 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
         funnel.map_edit_mode = false;
         bool const held_respawn =
             !waiting_turn && state.had_real_spawn && funnel.remembered_spawn.has_value() &&
-            publishHeldRespawn(state, screen, funnel, in, context, ids, requests);
+            publishHeldRespawn(state.had_real_spawn, screen, funnel, in, context, ids, requests);
         if (held_respawn) noteRespawnPublished(state);
         state.automatic_respawn_in_flight = held_respawn;
         state.death_respawn_published = held_respawn;
@@ -256,12 +263,11 @@ CameraRequest updateDeath(DeathState& state, ScreenState& screen, FunnelState& f
 
     if (state.loadout_repick_pending) {
         state.loadout_repick_pending = false;
-        bool const from_spawn_screen = screen.app_mode == AppMode::k_birds_eye_select_spawn ||
-                                       state.loadout_repick_closed_screen;
-        state.loadout_repick_closed_screen = false;
-        if (held && funnel.remembered_spawn.has_value() && from_spawn_screen &&
-            !funnel.map_edit_mode) {
-            if (publishHeldRespawn(state, screen, funnel, in, context, ids, requests)) {
+        if (!session.tutorial_active && !watching && funnel.remembered_spawn.has_value() &&
+            (spawn_held || respawn_awaited)) {
+            bool const hold_kind =
+                spawn_held ? local.state.spawn.hold_until_release : state.had_real_spawn;
+            if (publishHeldRespawn(hold_kind, screen, funnel, in, context, ids, requests)) {
                 noteRespawnPublished(state);
             }
         }

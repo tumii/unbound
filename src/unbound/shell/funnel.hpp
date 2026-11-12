@@ -84,8 +84,8 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 ///   ui::bodiesInSuit(*view.others, that team, that suit)) is false.
 /// \detail Sets pending_loadout and pending_loadout_index, adds one to loadout_picks, confirms the
 /// funnel's loadout step
-///   (ui::confirmLoadout, a no-op before a team pick or while watching), and, while the view's
-///   body waits for SPAWN NOW (heldForRelease), sets death.loadout_repick_pending.
+///   (ui::confirmLoadout, a no-op before a team pick or while watching), and sets
+///   death.loadout_repick_pending when spawnHeld(view.local) or death.awaiting_respawn.
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
                    std::optional<int> index, Loadout const& loadout);
 
@@ -94,8 +94,8 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
 ///   app::loadoutSelectedText(name) shown at `now_ns`. Then, when it was taken, app_mode is
 ///   k_birds_eye_select_spawn and ui::spawnScreenClosesOnPick(k_loadout, state.reopen_with_spot,
 ///   `auto_close`, `tutorial`): the exit nag ends (spawn_exit_refused_at_ns resets),
-///   leaveSpawnPicks, app_mode becomes k_playing and death.loadout_repick_closed_screen takes
-///   death.loadout_repick_pending, so updateDeath still re-spawns a held body with the new loadout.
+///   leaveSpawnPicks, app_mode becomes k_playing. Nothing else is recorded: updateDeath re-spawns a
+///   pending re-pick on any screen.
 void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& death,
                         SessionView const& view, int index, Loadout const& loadout,
                         std::string_view name, std::int64_t now_ns, bool auto_close, bool tutorial);
