@@ -357,7 +357,9 @@ class GameHost {
     ///   ms, host time being the ticks since start x k_physics_tick_ns. `ready` is set iff the
     ///   match is in warmup and readyTally() is not empty: its rows (counts saturated at 255),
     ///   isReady(agent), readyCounts(agent). An unknown agent gets the same counts with own =
-    ///   k_none, own_ready = own_counts = false. Otherwise both are absent.
+    ///   k_none, own_ready = own_counts = false. Otherwise both are absent. `map_switch` is set
+    ///   exactly while pendingMapSwitch() is: its map_stem, modeName(its mode) and its
+    ///   remaining_ns in whole ms (rounded down). The same for every agent.
     [[nodiscard]] PollState pollStateFor(std::uint64_t agent) const;
 
     /// \brief The host's own ego acts on the poll.
