@@ -469,21 +469,26 @@ VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram);
 ///   8 + 3 bytes. Round trip identity for every valid delivery.
 VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// \brief k_poll_state (server -> client, reliable): the recipient's PollState.
-/// \detail Payload: one flags byte (bit 0 vote present, bit 1 ready present; other bits 0).
+/// \detail Payload: one flags byte (bit 0 vote present, bit 1 ready present, bit 2 map switch
+///   present; other bits 0), then the vote, ready and map switch sections, each present iff its
+///   bit is set, in that order.
 ///   Vote: question as a short string (one length byte, then the bytes) of at most
 ///   k_max_chat_text_bytes (a longer question is cut to that many bytes), then yes, no, eligible,
 ///   needed, own (0..2) as bytes, idle_remaining_ms as u32 LE. Ready: own_ready and own_counts as
-///   bytes (0 or 1), a row count byte, then per row team_id, humans, ready. \pre a present ready
-///   has 1..k_max_teams + 1 rows, each with team_id <= k_max_teams and ready <= humans, and a
-///   present vote has idle_remaining_ms <= k_vote_idle_close_ns in ms (else the decoder refuses the
-///   datagram).
+///   bytes (0 or 1), a row count byte, then per row team_id, humans, ready. Map switch: map as a
+///   short string, then mode as a short string (each at most k_max_chat_text_bytes; a longer one
+///   is cut to that many bytes, as the question is), then remaining_ms as u32 LE (any value).
+/// \pre a present ready has 1..k_max_teams + 1 rows, each with team_id <= k_max_teams and
+///   ready <= humans, and a present vote has idle_remaining_ms <= k_vote_idle_close_ns in ms (else
+///   the decoder refuses the datagram).
 [[nodiscard]] std::vector<std::byte> encodePollState(PollState const& state);
-/// \brief Decodes k_poll_state; decodePollState(encodePollState(s)) == s for every valid s.
+/// \brief Decodes k_poll_state; decodePollState(encodePollState(s)) == s for every valid s
+///   whose strings fit k_max_chat_text_bytes.
 /// \detail Throws std::runtime_error("net message: …") on a wrong type, a truncated payload, a
-///   flags byte with unknown bits, a question longer than k_max_chat_text_bytes, own > 2, a bool
-///   byte above 1, a row count of 0 or above k_max_teams + 1, a team id above k_max_teams,
-///   ready > humans, or idle_remaining_ms above k_vote_idle_close_ns in ms. Bytes after the
-///   payload are ignored.
+///   flags byte with unknown bits, a question, map or mode longer than k_max_chat_text_bytes,
+///   own > 2, a bool byte above 1, a row count of 0 or above k_max_teams + 1, a team id above
+///   k_max_teams, ready > humans, or idle_remaining_ms above k_vote_idle_close_ns in ms. Bytes
+///   after the payload are ignored.
 [[nodiscard]] PollState decodePollState(std::vector<std::byte> const& datagram);
 /// \brief k_poll_action (client -> server, reliable): one byte, the PollAction.
 [[nodiscard]] std::vector<std::byte> encodePollAction(PollAction action);
