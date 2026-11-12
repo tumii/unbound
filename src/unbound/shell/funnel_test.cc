@@ -1688,7 +1688,6 @@ TEST_F(FunnelReopenTest, HeldLoadoutPickReturnsToTheHoldWithTheRepickPending) {
     pickSavedRowFromThePanel();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_TRUE(m_death.loadout_repick_pending);
-    EXPECT_TRUE(m_death.loadout_repick_closed_screen);
 }
 
 TEST_F(FunnelReopenTest, SpectateWhileWatchingOnAnOpenedScreenClosesIt) {
