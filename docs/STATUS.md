@@ -11,7 +11,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Hermetic deps in `MODULE.bazel`; SDL3 is CMake-built (`rules_foreign_cc`, X11 + ALSA only; `//third_party/sdl3:sdl3` is a `select` with no default arm).
 - Shaders: checked-in SPIR-V beside the GLSL in `src/unbound/render/shaders/`; the build never runs `glslc`: after a shader edit run `tools/shaders/recompile.sh` and commit the `.spv` (`--check` names stale ones).
 - Binaries: `//src/unbound/app:main` (client; flags in `app/cli_args.hpp`) and `:server_main` (headless, links no SDL/ImGui); both run `runDedicatedServer`. `unbound.portable` beside the exe makes a bare start open the browser panel.
-- Packages: `//dist:unbound_windows_zip`, `//dist:unbound_linux_tar` (SDL beside the client), `//dist:unbound_server_linux_tar` (server, no SDL); `tools/package-linux.sh` builds both in the `tools/docker/` image (glibc 2.43 floor).
+- Packages: `//dist:unbound_windows_zip`, `//dist:unbound_linux_tar` (SDL beside the client), `//dist:unbound_server_linux_tar` (no SDL); `tools/package-linux.sh` builds both in the `tools/docker/` image (glibc 2.43 floor).
 - Maps are build products: `maps/<name>_source/` -> `map_compile` -> `.fpsmap` (after a build refresh `./play`'s copies: `cp -f bazel-bin/maps/*.fpsmap maps/`); `//maps:all_fpsmaps` is a data dep of both binaries. Config dir `--config-dir` > `UNBOUND_CONFIG_DIR` > `configs`.
 - Tests: `tools/run_tests.sh` = `bazel test //...`, then `//:smoke` only if that passed. Merge gates in CLAUDE.md. A `guidance/deviation-*.md` must pin a CSV row in the info page's format, else `serve:info_page` fails.
 - `.bazelignore` excludes `.claude` (worktree symlinks); `layering_check` is off.
