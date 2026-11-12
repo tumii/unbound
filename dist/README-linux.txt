@@ -13,9 +13,11 @@ unbound -- portable Linux build
    - x86-64 with glibc 2.43 or newer (Ubuntu 26.04, Fedora 44, current
      Arch/Manjaro or newer).
    - A Vulkan driver (Mesa or NVIDIA). Without Vulkan there is no game.
-   - The window uses X11; on a Wayland desktop it runs through XWayland.
-   - Sound uses ALSA; on PipeWire or PulseAudio it goes through their
-     ALSA layer (pipewire-alsa / pulseaudio-alsa).
+   - The window uses Wayland or X11, whichever the desktop offers. On
+     GNOME install libdecor (libdecor-0-0 on Debian/Ubuntu) if the
+     window has no title bar.
+   - Sound uses PipeWire, PulseAudio or ALSA. To force one, start with
+     SDL_VIDEO_DRIVER=x11 ./unbound or SDL_AUDIO_DRIVER=alsa ./unbound.
 
 3. Firewall
    Hosting needs UDP 7777 open, for example:
