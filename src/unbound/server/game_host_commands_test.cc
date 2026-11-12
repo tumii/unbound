@@ -625,6 +625,7 @@ TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
         ASSERT_NE(a.agent_id, k_unspawned_agent_id);
         rig.say(a, {&a}, "/force map testbed");
         EXPECT_TRUE(rig.host.takePendingCommands().empty());
+        EXPECT_FALSE(rig.host.pendingMapSwitch().has_value()) << "a refused map was held";
         EXPECT_TRUE(heard(a, "no map matches 'testbed'"));
     }
     {
@@ -944,6 +945,7 @@ TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
     ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
     EXPECT_FALSE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+    EXPECT_FALSE(v.rig.host.pendingMapSwitch().has_value()) << "a failed vote held a map switch";
     EXPECT_TRUE(heard(v.b, "vote failed: map cave (" + modeText(ModeKind::k_tdm) + ")"));
 }
 
@@ -1008,6 +1010,7 @@ TEST(GameHostVoteTest, AMapChangeCancelsTheRunningVote) {
     EXPECT_TRUE(heard(v.a, cancelled));
     EXPECT_TRUE(heard(v.b, cancelled));
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+    EXPECT_FALSE(v.rig.host.pendingMapSwitch().has_value()) << "a cancelled vote held a switch";
 }
 
 TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {

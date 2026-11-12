@@ -2646,8 +2646,9 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
     EXPECT_EQ(private_lines[0].text, "changing map to cave");
     for (ChatLine const& line : host.takeLocalChat()) {
-        EXPECT_NE(line.text, "changing map to cave")
-            << "the private reply must not also reach the local ego";
+        EXPECT_EQ(line.from_agent, k_server_chat_agent_id) << line.text;
+        EXPECT_TRUE(line.text.starts_with("switching map"))
+            << "the local ego got more than the countdown broadcast: " << line.text;
     }
 
     std::vector<PendingCommand> const commands = host.takePendingCommands();

@@ -266,6 +266,16 @@ TEST(GameHostMapSwitchTest, AReleasedMapComesAfterCommandsAlreadyWaiting) {
     EXPECT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[1].command));
 }
 
+TEST(GameHostMapSwitchTest, AForcedMapBetweenTicksLosesOneTickAtTheNextTick) {
+    Rig rig(egoWorld());
+    rig.host.tick();
+    rig.host.postLocalChat(ChatScope::k_all, "/force map cave");
+    rig.host.tick();
+    std::optional<PendingMapSwitch> const held = rig.host.pendingMapSwitch();
+    ASSERT_TRUE(held.has_value());
+    EXPECT_EQ(held->remaining_ns, k_hold_ns - k_physics_tick_ns);
+}
+
 // --- pendingMapSwitch ----------------------------------------------------------------------
 
 TEST(GameHostMapSwitchTest, PendingMapSwitchFallsOneTickPerTickUntilRelease) {
@@ -303,6 +313,7 @@ TEST(GameHostMapSwitchTest, AHeldSwitchSurvivesChangeMap) {
     ASSERT_TRUE(after.has_value()) << "changeMap dropped the held switch";
     EXPECT_EQ(after->map_stem, "cave");
     EXPECT_EQ(after->mode, before->mode);
+    EXPECT_EQ(after->remaining_ns, before->remaining_ns);
 
     std::vector<ChangeMapCommand> released;
     for (std::int64_t t = 0; t < k_hold_ticks + 1 && released.empty(); ++t) {
@@ -399,8 +410,8 @@ TEST(GameHostMapSwitchTest, AJoinersBallotStartsTheHoldInTheVerdictTick) {
             verdict_step = step;
             std::optional<PendingMapSwitch> const held = rig.host.pendingMapSwitch();
             ASSERT_TRUE(held.has_value()) << "the passing tick did not start the hold";
-            EXPECT_GE(held->remaining_ns, k_hold_ns - k_physics_tick_ns);
-            EXPECT_LE(held->remaining_ns, k_hold_ns);
+            // Passed on the ballot in poll(), so this step's tick() already counted one off.
+            EXPECT_EQ(held->remaining_ns, k_hold_ns - k_physics_tick_ns);
         } else if (verdict_step < 0) {
             EXPECT_FALSE(rig.host.pendingMapSwitch().has_value());
         }
