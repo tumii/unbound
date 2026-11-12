@@ -124,7 +124,12 @@ struct PendingMapSwitch {
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
 ///     held here (handleVoteCommand, settleVote); its call, ballot and result lines are broadcast
 ///     server chat lines, and a passed vote's proposal is queued for takePendingCommands as the
-///     matching /force command, from the caller. One vote at a time; voteRunning() tells.
+///     matching /force command, from the caller. The verdict is taken right after every call and
+///     ballot (in poll() for a joiner's line or k_poll_action, in postLocalChat or
+///     localPollAction for the host's), and once per tick() for the idle close and leavers; a
+///     vote that passes there is queued at that moment, so a passed map vote's hold starts then
+///     (at the current ticks since start), not at the next tick(). One vote at a time;
+///     voteRunning() tells.
 ///     Every vote line is clamped to k_max_chat_text_bytes. Broadcast (deliverChat,
 ///     k_server_chat_agent_id, ChatScope::k_all): the call "<caller> called a vote: <question>;
 ///     /y or /n (<yes>/<needed> yes)"; a ballot "<name> votes yes: <yes>/<needed> yes, <no> no"
@@ -496,7 +501,8 @@ class GameHost {
     ///   takePendingCommands(). `remaining_ns` is (due tick - ticks since start) *
     ///   k_physics_tick_ns: k_map_switch_hold_s seconds when queued, falling by one
     ///   k_physics_tick_ns per tick(). `mode` is fixed when the command is queued: the command's
-    ///   mode, else the running ModeRules' kind. changeMap() leaves a held switch held.
+    ///   mode, else the running ModeRules' kind. changeMap() leaves a held switch held, with its
+    ///   remaining time unchanged.
     [[nodiscard]] std::optional<PendingMapSwitch> pendingMapSwitch() const;
 
     /// \brief Whether a vote is running (called through /vote, not yet passed, failed or
@@ -542,8 +548,12 @@ class GameHost {
     ///   1); no other joiner gets them and neither ever reaches the record feed. Then, after the
     ///   vote verdict, its k_poll_state when its pollStateFor changed (the class's Poll rule);
     ///   never fed to the record feed.
-    /// \detail Map switch: after the vote verdict (a map vote passing in this tick is held from
-    ///   this tick) and before the per-joiner sends. While a switch is held, with `left` = due
+    /// \detail Map switch: after the vote verdict and before the per-joiner sends. A switch is
+    ///   held from the moment it is queued: a map vote passing in this tick's verdict is held
+    ///   from this tick and gets its first countdown step at the next tick(); a switch queued
+    ///   between ticks (a /force map line or a vote passing on a call or ballot in poll(),
+    ///   postLocalChat or localPollAction) is held from the current ticks since start, so the next
+    ///   tick() already counts one tick off its hold. While a switch is held, with `left` = due
     ///   tick - ticks since start (after this tick's advance) and `n` = ceil(left / ticks per
     ///   second): `left <= 0` releases the command (appended to the pending commands with its
     ///   original sender) and ends the hold; otherwise the first tick at which `n` is below the
