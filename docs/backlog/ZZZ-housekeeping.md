@@ -14,4 +14,4 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 
 * features:
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
-  * animations - add reload animations for all weapons
+  * animations - add reload animations for all weapons; these do not need to involve the other hand but can also be "passive" like the one for the impaler variants.
