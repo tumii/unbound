@@ -163,5 +163,50 @@ TEST(PollPanelViewTest, AVoteWinsOverAReadyStanding) {
     EXPECT_EQ(v, view(voteState(2, 2, 9, 5)));
 }
 
+PollState switchState(std::uint32_t remaining_ms) {
+    PollState state;
+    state.map_switch = MapSwitchPoll{"cave", "ctf", remaining_ms};
+    return state;
+}
+
+TEST(PollPanelViewTest, AMapSwitchShowsTheMapChangePanel) {
+    PollPanelView const v = view(switchState(5'000), 0, true, "V");
+    EXPECT_EQ(v.title, "MAP CHANGE");
+    EXPECT_EQ(v.question, "switching map to cave (ctf)");
+    EXPECT_TRUE(v.bars.empty());
+    EXPECT_TRUE(v.counts.empty());
+    EXPECT_TRUE(v.own.empty());
+    EXPECT_TRUE(v.hint.empty());
+    EXPECT_EQ(view(switchState(5'000), 0, false, "Mouse 4"), v);
+}
+
+TEST(PollPanelViewTest, MapSwitchTimeIsTheRemainingWholeSecondsRoundedUp) {
+    PollState const state = switchState(5'000);
+    EXPECT_EQ(view(state, 0).time, "5 s");
+    EXPECT_EQ(view(state, 999 * k_ms_ns).time, "5 s");
+    EXPECT_EQ(view(state, 1'000 * k_ms_ns).time, "4 s");
+    EXPECT_EQ(view(state, 1'001 * k_ms_ns).time, "4 s");
+    EXPECT_EQ(view(state, 4'999 * k_ms_ns).time, "1 s");
+    EXPECT_EQ(view(state, 5'000 * k_ms_ns).time, "0 s");
+    EXPECT_EQ(view(switchState(4'001), 0).time, "5 s");
+}
+
+TEST(PollPanelViewTest, MapSwitchTimeBeyondTheRemainingIsZero) {
+    EXPECT_EQ(view(switchState(2'000), 60'000 * k_ms_ns).time, "0 s");
+    EXPECT_EQ(view(switchState(0), 0).time, "0 s");
+}
+
+TEST(PollPanelViewTest, AMapSwitchWinsOverAVoteAndAReadyStanding) {
+    PollPanelView const alone = view(switchState(3'000));
+    PollState with_vote = voteState(2, 2, 9, 5);
+    with_vote.map_switch = switchState(3'000).map_switch;
+    EXPECT_EQ(view(with_vote), alone);
+    PollState with_ready = readyState({{1, 3, 1}}, true, true);
+    with_ready.map_switch = switchState(3'000).map_switch;
+    EXPECT_EQ(view(with_ready), alone);
+    with_vote.ready = with_ready.ready;
+    EXPECT_EQ(view(with_vote), alone);
+}
+
 }  // namespace
 }  // namespace unbound::ui

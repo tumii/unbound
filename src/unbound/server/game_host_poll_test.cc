@@ -391,14 +391,93 @@ TEST(GameHostPollSendTest, EachChangeIsSentOnceToEveryJoiner) {
         EXPECT_EQ(peer->polls.back().vote->no, 1);
     }
 
-    // The verdict ends the vote: the next state has none.
+    // The verdict ends the vote: the next state has none, only the map switch it holds.
     p.clearReceived();
     p.sayLater(p.b, "/y");
     ASSERT_FALSE(p.rig.host.voteRunning());
     for (Peer* peer : p.peers) {
         ASSERT_FALSE(peer->polls.empty());
-        EXPECT_EQ(peer->polls.back(), PollState{});
+        EXPECT_FALSE(peer->polls.back().vote.has_value());
+        EXPECT_FALSE(peer->polls.back().ready.has_value());
+        ASSERT_TRUE(peer->polls.back().map_switch.has_value());
+        EXPECT_EQ(peer->polls.back().map_switch->map, "cave");
+        EXPECT_EQ(peer->polls.back().map_switch->mode, k_tdm);
     }
+}
+
+// --- a held map switch -------------------------------------------------------------------------
+
+TEST(GameHostPollStateTest, AHeldSwitchIsTheSameForEveryAgentAndMatchesPendingMapSwitch) {
+    PollRig p;
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    std::optional<PendingMapSwitch> const pending = p.rig.host.pendingMapSwitch();
+    ASSERT_TRUE(pending.has_value());
+    for (std::uint64_t const id : {k_ego_agent_id, p.a.agent_id, p.b.agent_id, k_unknown_id}) {
+        std::optional<MapSwitchPoll> const s = p.rig.host.pollStateFor(id).map_switch;
+        ASSERT_TRUE(s.has_value()) << id;
+        EXPECT_EQ(s->map, pending->map_stem) << id;
+        EXPECT_EQ(s->map, "drop") << id;
+        EXPECT_EQ(s->mode, std::string(modeName(pending->mode))) << id;
+        EXPECT_EQ(s->remaining_ms, static_cast<std::uint32_t>(pending->remaining_ns / 1'000'000))
+            << id;
+    }
+}
+
+TEST(GameHostPollStateTest, TheHeldSwitchCountsDownAndIsGoneOnRelease) {
+    PollRig p;
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value());
+    std::uint32_t const first =
+        p.rig.host.pollStateFor(p.a.agent_id).map_switch.value().remaining_ms;
+    p.idle(k_ticks_per_s / 2);
+    std::optional<PendingMapSwitch> const pending = p.rig.host.pendingMapSwitch();
+    ASSERT_TRUE(pending.has_value());
+    std::optional<MapSwitchPoll> const later = p.rig.host.pollStateFor(p.a.agent_id).map_switch;
+    ASSERT_TRUE(later.has_value());
+    EXPECT_LT(later->remaining_ms, first);
+    EXPECT_EQ(later->remaining_ms, static_cast<std::uint32_t>(pending->remaining_ns / 1'000'000));
+
+    runOutMapSwitchHold(p.rig.host);
+    ASSERT_FALSE(p.rig.host.pendingMapSwitch().has_value());
+    EXPECT_FALSE(p.rig.host.pollStateFor(p.a.agent_id).map_switch.has_value());
+}
+
+TEST(GameHostPollSendTest, TheReleaseSendsEachJoinerOneStateWithoutTheSwitch) {
+    PollRig p;
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    p.rig.pump(p.peers, 2);
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value());
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        ASSERT_TRUE(peer->polls.back().map_switch.has_value());
+    }
+    p.clearReceived();
+    for (int t = 0; t < 100'000 && p.rig.host.pendingMapSwitch().has_value(); ++t) p.idle(1);
+    ASSERT_FALSE(p.rig.host.pendingMapSwitch().has_value());
+    p.idle(10);  // no changeMap: the released command stays with the caller
+    for (Peer* peer : p.peers) {
+        ASSERT_EQ(peer->polls.size(), 1u);
+        EXPECT_FALSE(peer->polls.back().map_switch.has_value());
+        EXPECT_TRUE(samePollStanding(peer->polls.back(), p.rig.host.pollStateFor(peer->agent_id)));
+    }
+}
+
+TEST(GameHostPollSendTest, AHeldSwitchIsSentOnceAndItsCountdownSendsNothing) {
+    PollRig p;
+    p.clearReceived();
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    p.rig.pump(p.peers, 2);
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value());
+    for (Peer* peer : p.peers) {
+        ASSERT_EQ(peer->polls.size(), 1u);
+        ASSERT_TRUE(peer->polls.back().map_switch.has_value());
+        EXPECT_EQ(peer->polls.back().map_switch->map, "drop");
+    }
+    p.clearReceived();
+    p.idle(k_ticks_per_s);
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value());
+    EXPECT_TRUE(p.a.polls.empty());
+    EXPECT_TRUE(p.b.polls.empty());
 }
 
 TEST(GameHostPollSendTest, TheFirstStateAJoinerGetsIsNeverEmpty) {
