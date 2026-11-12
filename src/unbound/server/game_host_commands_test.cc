@@ -35,6 +35,13 @@
 namespace unbound {
 namespace {
 
+/// \brief Ticks `host` through a held map switch, so a queued ChangeMapCommand is released.
+void runOutMapSwitchHold(GameHost& host) {
+    for (std::int64_t t = 0; t < k_map_switch_hold_s * 1'000'000'000LL / k_physics_tick_ns; ++t) {
+        host.tick();
+    }
+}
+
 // One test-side joiner: its endpoint, its reliable sub-stream and what it has heard.
 struct Peer {
     Channel* link = nullptr;
@@ -626,6 +633,7 @@ TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
         joined_rig(rig, a);
         ASSERT_NE(a.agent_id, k_unspawned_agent_id);
         rig.say(a, {&a}, "/dev_test_map testbed");
+        runOutMapSwitchHold(rig.host);
         std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
         ASSERT_EQ(pending.size(), 1u);
         EXPECT_EQ(pending[0].from_agent, a.agent_id);
@@ -878,6 +886,7 @@ TEST(GameHostVoteTest, ALoneHumansCallPassesAtOnceAndBotsDoNotVote) {
 
     rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
     EXPECT_FALSE(rig.host.voteRunning());
+    runOutMapSwitchHold(rig.host);
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
@@ -966,6 +975,7 @@ TEST(GameHostVoteTest, ASecondCallIsRefusedPrivatelyAndLeavesTheRunningVote) {
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
 
     v.sayLater(v.b, "/y");
+    runOutMapSwitchHold(v.rig.host);
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
@@ -1023,6 +1033,7 @@ TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {
     EXPECT_FALSE(v.rig.host.voteRunning());
     std::vector<ChatLine> const local = v.rig.host.takeLocalChat();
     EXPECT_TRUE(serverLineIn(local, v.name(k_ego_agent_id) + " votes yes: 2/2 yes, 0 no"));
+    runOutMapSwitchHold(v.rig.host);
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
@@ -1049,6 +1060,7 @@ TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
         EXPECT_TRUE(heard(*peer, "vote passed: " + question));
     }
 
+    runOutMapSwitchHold(v.rig.host);
     std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
