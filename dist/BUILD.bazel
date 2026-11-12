@@ -271,3 +271,22 @@ pkg_tar(
     package_file_name = "unbound-server-linux-x64.tar.gz",
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Asserts :unbound_server_linux_tar against the contract in its comment: the entry list (data
+# part derived from the same labels :layout_test reads), the empty replays directory, no
+# duplicates, the server's execute bit, the README bytes, and an `ldd` of the unpacked server --
+# see the test's own docstring.
+py_test(
+    name = "server_layout_test",
+    srcs = ["server_layout_test.py"],
+    data = [
+        "README-server.txt",
+        ":unbound_server_linux_tar",
+        "//configs:default_cfgs",
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+    ],
+    legacy_create_init = False,
+    main = "server_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
