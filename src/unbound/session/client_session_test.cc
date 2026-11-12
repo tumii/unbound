@@ -469,6 +469,72 @@ TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapC
     EXPECT_FALSE(view.read().poll.state.map_switch.has_value()) << "a switch came back";
 }
 
+// A joined client's MatchViewState::mode_announced: true once a k_match_state arrived, false from
+// a SessionInfo with a new map name until the next k_match_state, then true again. Drives a REAL
+// runClientThread against a REAL GameHost over loopback UDP.
+TEST(ModeAnnouncedTest, AJoinersModeIsAnnouncedAgainAfterAMapChange) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    GameHost host(
+        map, WorldState{}, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    host.configureServerInfo("test", "flat", 8, false);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> view;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+
+    std::jthread client(runClientThread, &input_buffer, &view, &respawn_buffer, &identity_buffer,
+                        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+                        &map, std::string("flat"), std::string("127.0.0.1"), host_link->localPort(),
+                        identity, /*replay_buffer=*/nullptr, replay::Settings{},
+                        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr,
+                        nullptr);
+
+    auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
+        auto const deadline = std::chrono::steady_clock::now() + budget;
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    ASSERT_TRUE(
+        pump_until([&] { return view.read().match.mode_announced; }, std::chrono::seconds(3)))
+        << "the joiner's mode was never announced";
+
+    host.changeMap("cave", loadMap("maps/cave.fpsmap"), WorldState{});
+    EXPECT_TRUE(
+        pump_until([&] { return view.read().session.map_name != "flat"; }, std::chrono::seconds(3)))
+        << "the joiner never saw the new map name";
+    EXPECT_TRUE(pump_until(
+        [&] {
+            SessionView const v = view.read();
+            return v.session.map_name != "flat" && v.match.mode_announced;
+        },
+        std::chrono::seconds(3)))
+        << "the mode was never announced again for the new map";
+}
+
 // The stems of every replay file in `dir`, as their headers name them.
 std::vector<std::string> recordedStems(std::filesystem::path const& dir) {
     std::vector<std::string> stems;
