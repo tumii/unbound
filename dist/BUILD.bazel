@@ -1,4 +1,4 @@
-load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files", "pkg_mkdirs", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
 load("@rules_python//python:defs.bzl", "py_test")
@@ -194,5 +194,80 @@ py_test(
     ],
     legacy_create_init = False,
     main = "linux_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The dedicated server's own data, in its own folder (the :data_* rules carry the client
+# folder's prefix): every baked map with internal_maps.txt, and the default configs with the
+# shipped server presets.
+pkg_files(
+    name = "server_maps",
+    srcs = [
+        "//maps:all_fpsmaps",
+        "//maps:internal_maps",
+    ],
+    prefix = "unbound-server/maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+pkg_files(
+    name = "server_configs",
+    srcs = ["//configs:default_cfgs"],
+    prefix = "unbound-server/configs",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# The server README, shipped as unbound-server/README.txt.
+pkg_files(
+    name = "server_docs",
+    srcs = ["README-server.txt"],
+    prefix = "unbound-server",
+    renames = {"README-server.txt": "README.txt"},
+)
+
+# An empty replays directory beside the server, so recordings land in the unpacked folder
+# whatever the working directory is (a runtime path found under no root is created in the
+# working directory).
+pkg_mkdirs(
+    name = "server_dirs",
+    dirs = ["unbound-server/replays"],
+)
+
+# The headless server as unbound-server/unbound-server, mode 0755. It links no SDL, so no
+# library ships beside it.
+pkg_files(
+    name = "server_bin",
+    srcs = ["//src/unbound/app:server_main"],
+    attributes = pkg_attributes(mode = "0755"),
+    include_runfiles = False,
+    prefix = "unbound-server",
+    renames = {
+        "//src/unbound/app:server_main": "unbound-server",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# `bazel build //dist:unbound_server_linux_tar` writes
+# bazel-bin/dist/unbound-server-linux-x64.tar.gz, a gzip tar. Its file entries are exactly:
+#   unbound-server/unbound-server,
+#   unbound-server/README.txt (the bytes of dist/README-server.txt),
+#   unbound-server/maps/<file> for each file of //maps:all_fpsmaps and //maps:internal_maps,
+#   unbound-server/configs/<file> for each file of //configs:default_cfgs.
+# It also holds the directory entry unbound-server/replays/ with nothing under it. It holds no
+# sounds, no unbound.portable and no libSDL3. No entry appears twice. Unpacked anywhere,
+# `ldd unbound-server/unbound-server` reports nothing "not found" on a machine with the build
+# machine's glibc and libstdc++ or newer, and names no libSDL3.
+# tools/package-linux.sh builds it in the dev image for a defined glibc floor.
+pkg_tar(
+    name = "unbound_server_linux_tar",
+    srcs = [
+        ":server_bin",
+        ":server_configs",
+        ":server_dirs",
+        ":server_docs",
+        ":server_maps",
+    ],
+    extension = "tar.gz",
+    package_file_name = "unbound-server-linux-x64.tar.gz",
     target_compatible_with = ["@platforms//os:linux"],
 )
