@@ -2,7 +2,8 @@
 # Builds the Linux playtest tarballs (client and dedicated server) in the dev image
 # (tools/docker/Dockerfile), so their glibc and libstdc++ floor is that image's and not the
 # host's, copies them to dist-out/, then unpacks them in the stock image the dev image is built
-# from (no dev packages) and fails if either executable has an unresolved library.
+# from (no dev packages) and fails if either executable has an unresolved library, or if the
+# packaged SDL lacks the Wayland, PipeWire, PulseAudio, ALSA or X11 backend.
 #
 #   tools/package-linux.sh   # -> dist-out/unbound-linux-x64.tar.gz
 #                            #    dist-out/unbound-server-linux-x64.tar.gz
@@ -20,6 +21,15 @@ stock_image="$(sed -n 's/^FROM //p' "$root/tools/docker/Dockerfile" | head -n 1)
     bin="$(bazel info "$symlinks" bazel-bin)"
     mkdir -p dist-out
     for name in "$@"; do cp -f "$bin/dist/$name" dist-out/; done
+    sdl="$(bazel info "$symlinks" execution_root)/$(bazel cquery "$symlinks" --output=files //third_party/sdl3:runtime_so)"
+    for lib in libwayland-client.so.0 libpipewire-0.3.so.0 libpulse.so.0 libasound.so.2 libX11.so.6; do
+        if strings -a "$sdl" | grep -cx "$lib" >/dev/null; then
+            echo "SDL backend: $lib"
+        else
+            echo "FAIL: libSDL3.so.0 was built without $lib (missing -dev headers in the image?)" >&2
+            exit 1
+        fi
+    done
     for exe in main server_main; do
         printf "glibc floor (%s): %s\n" "$exe" "$(objdump -T "$bin/src/unbound/app/$exe" | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -n 1)"
     done

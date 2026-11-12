@@ -19,7 +19,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # clang-21 is the reference compiler and this release's default clang; clang-format and
 # clang-tidy must be the same major version so the pre-commit hook formats identically everywhere.
-# The X11 and ALSA headers are what SDL3's CMake configure needs (its backends are dlopen'd, so
+# The X11, Wayland, ALSA, PulseAudio and PipeWire headers are what SDL3's CMake configure needs (its backends are dlopen'd, so
 # nothing links them). Mesa's Vulkan drivers include lavapipe, the CPU fallback the scene viewer
 # renders on when no GPU is passed in. glslc is for tools/shaders/recompile.sh.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -27,6 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         clang-21 lld-21 clang-format-21 clang-tidy-21 \
         libasound2-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev \
         libxrandr-dev libxss-dev libxtst-dev \
+        libwayland-dev libxkbcommon-dev libdecor-0-dev libpulse-dev libpipewire-0.3-dev \
         libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth \
         bubblewrap ripgrep socat \
     && rm -rf /var/lib/apt/lists/*
