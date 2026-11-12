@@ -838,6 +838,7 @@ cc_binary(
         ":launch",
         "//src/unbound/config:loadout_config",
         ":loadout_screen",
+        "//src/unbound/shell:map_load_notice",
         ":match_hud_view",
         ":match_summary_screen",
         ":model_shot",

@@ -50,6 +50,24 @@ cc_test(
     ],
 )
 
+# The "loading <map> (<mode>)" box's text and the state machine that defers a session-map load by
+# one presented frame and holds the box afterwards.
+cc_library(
+    name = "map_load_notice",
+    hdrs = ["map_load_notice.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "map_load_notice_test",
+    srcs = ["map_load_notice_test.cc"],
+    deps = [
+        ":map_load_notice",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The datums the session threads and the render thread exchange: the shell's requests and the
 # published SessionView. Free of the session stack (no sync, net, server or replay recorder).
 cc_library(

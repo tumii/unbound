@@ -85,6 +85,10 @@ struct MatchSummaryTag {
 ///   of view.
 struct MatchViewState {
     ModeKind mode = ModeKind::k_roam;
+    /// \brief `mode` was announced by the server for the map this view belongs to. False for a
+    ///   default view and for a networked client from a map announcement until the next
+    ///   k_match_state arrives; makeMatchView sets it true.
+    bool mode_announced = false;
     MatchPhase phase = MatchPhase::k_live;
     bool round_based = false;
     // Remaining time in the current phase; 0 when no clock is running (roam,
