@@ -757,6 +757,7 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
