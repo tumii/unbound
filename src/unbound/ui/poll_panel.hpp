@@ -8,7 +8,8 @@
 
 #include "unbound/game/poll_state.hpp"
 
-// The poll panel's content: a running vote's tally or the warmup's ready standing, as text rows
+// The poll panel's content: a pending map switch, a running vote's tally or the warmup's ready
+// standing, as text rows
 // and tally bars, built purely from the client's poll state.
 namespace unbound::ui {
 
@@ -25,20 +26,23 @@ struct PollBar {
 
 /// \brief What the poll panel shows.
 struct PollPanelView {
-    std::string title;     ///< "VOTE" or "READY"
-    std::string question;  ///< the vote's question; empty for ready
+    std::string title;     ///< "MAP CHANGE", "VOTE" or "READY"
+    std::string question;  ///< the map switch line or the vote's question; empty for ready
     std::vector<PollBar> bars;
-    std::string counts;  ///< vote: "<yes> yes  <no> no  <open> open"; ready: empty
-    std::string time;    ///< vote: "<n> s"; ready: empty
+    std::string counts;  ///< vote: "<yes> yes  <no> no  <open> open"; map switch, ready: empty
+    std::string time;    ///< map switch, vote: "<n> s"; ready: empty
     std::string own;     ///< "you: yes" / "you: no" / "you: ready" / "you: not ready" / ""
     std::string hint;
     bool operator==(PollPanelView const&) const = default;
 };
 
-/// \brief The panel for `state` aged `age_ns`, or nullopt when it holds neither a vote nor a
-///   ready standing.
+/// \brief The panel for `state` aged `age_ns`, or nullopt when it holds neither a map switch,
+///   a vote nor a ready standing.
 /// \pre age_ns >= 0.
-/// \detail A vote wins when both are set.
+/// \detail A map switch wins over a vote, a vote over ready.
+///   Map switch: title "MAP CHANGE"; question "switching map to <map> (<mode>)"; no bars;
+///   counts, own and hint empty; time = ceil(max(0, remaining_ms - age_ns / 1e6) / 1000) then
+///   " s".
 ///   Vote: title "VOTE"; question; one bar {"", eligible, left = min(yes, eligible), right =
 ///   min(no, eligible - left), marker = min(needed, eligible)}; counts "<left> yes  <right> no
 ///   <open> open" (two spaces between the parts) with open = eligible - left - right; time =
