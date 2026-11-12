@@ -299,7 +299,7 @@ ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
 WALLS = [{"x": (147.5, 148.0), "y": (36.5, 68.0)}]
-WALL_Z = (TOP_Z + 5.0, TOP_Z + 11.0)
+WALL_Z = (TOP_Z + 3.0, TOP_Z + 13.0)
 ORB_LARGE = (146.0, -46.0, TOP_Z + 18.0)
 ORB_LARGE_R = 2.5
 ORBS_SMALL = [(161.0, -55.0, TOP_Z + 14.0), (159.0, -36.0, TOP_Z + 11.0)]
@@ -900,6 +900,8 @@ def sphere(cx, cy, cz, r):
 
 
 def leg_a_walls():
+    """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]: the lower edge
+    above the tallest suit standing at TOP_Z, the top WALL_Z[1] - WALL_Z[0] above it."""
     return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
 
 
