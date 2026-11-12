@@ -442,6 +442,26 @@ TEST(GameHostPollStateTest, TheHeldSwitchCountsDownAndIsGoneOnRelease) {
     EXPECT_FALSE(p.rig.host.pollStateFor(p.a.agent_id).map_switch.has_value());
 }
 
+TEST(GameHostPollSendTest, TheReleaseSendsEachJoinerOneStateWithoutTheSwitch) {
+    PollRig p;
+    p.rig.host.postLocalChat(ChatScope::k_all, "/force map drop");
+    p.rig.pump(p.peers, 2);
+    ASSERT_TRUE(p.rig.host.pendingMapSwitch().has_value());
+    for (Peer* peer : p.peers) {
+        ASSERT_FALSE(peer->polls.empty());
+        ASSERT_TRUE(peer->polls.back().map_switch.has_value());
+    }
+    p.clearReceived();
+    for (int t = 0; t < 100'000 && p.rig.host.pendingMapSwitch().has_value(); ++t) p.idle(1);
+    ASSERT_FALSE(p.rig.host.pendingMapSwitch().has_value());
+    p.idle(10);  // no changeMap: the released command stays with the caller
+    for (Peer* peer : p.peers) {
+        ASSERT_EQ(peer->polls.size(), 1u);
+        EXPECT_FALSE(peer->polls.back().map_switch.has_value());
+        EXPECT_TRUE(samePollStanding(peer->polls.back(), p.rig.host.pollStateFor(peer->agent_id)));
+    }
+}
+
 TEST(GameHostPollSendTest, AHeldSwitchIsSentOnceAndItsCountdownSendsNothing) {
     PollRig p;
     p.clearReceived();
