@@ -16,7 +16,7 @@ The floating wall of the tutorial's leg A ("Ride the wall to pillar A") is easie
 - Out:
   - The step's completion rule (`k_in_zone_after_wall_ride`, the technique latch): unchanged by decision.
   - The lesson text, the wall's plan position, length and thickness.
-  - Any physics change. Two lock behaviours the probe showed are in `PLAN-ski-cut-and-lock` (draft): a rider that attaches without speed along the wall stays at rest, and the lock's 0.5 m reach.
+  - Any physics change. The probe showed that a rider who attaches without speed along the wall stays at rest; the developer decided that acceleration on a wall is a feature gap beyond v0 (it also needs animation and tuning). The lock's 0.5 m reach stays.
 
 ## Current state
 
@@ -94,17 +94,17 @@ Do not test: 3 m, 13 m, 39 000 or 49 000 as literals; the lock's reach or view a
 
 ## Playtest steps
 
-- P-MOD-70 Tutorial, leg A ("Ride the wall to pillar A"), each suit, default keys, first person. From the roof's edge spawn jump, jet north-east up to the wall, fly close beside it, look along it and hold ski + forward. Correct: the wall now starts just above head height and is visibly taller; attaching works anywhere on its face; riding to its north end and dropping onto pillar A completes the step. Wrong: the suit bumps its head on the wall while still on the roof, or the wall hides pillar A from the roof. Report separately if the suit attaches but then hangs without moving along the wall (known, `PLAN-ski-cut-and-lock`).
+- P-MOD-70 Tutorial, leg A ("Ride the wall to pillar A"), each suit, default keys, first person. From the roof's edge spawn jump, jet north-east up to the wall, fly close beside it, look along it and hold ski + forward. Correct: the wall now starts just above head height and is visibly taller; attaching works anywhere on its face; riding to its north end and dropping onto pillar A completes the step. Wrong: the suit bumps its head on the wall while still on the roof, or the wall hides pillar A from the roof. Known and kept for v0: a suit that attaches with no speed along the wall hangs there without moving; arrive with speed along the wall.
 
 ## Sequencing
 
 1. Edit `WALL_Z`, update `leg_a_walls()`'s docstring, run the generator, commit `gen_tutorial.py` and `tutorial.json` together.
 
-One step; the tree builds. `map_test.cc`'s two wall tests fail until the tester moves them, in the same branch. Parallel with every other open plan except `PLAN-ski-cut-and-lock` if that one comes to change the tutorial map.
+One step; the tree builds. `map_test.cc`'s two wall tests fail until the tester moves them, in the same branch. Parallel with every other open plan; `PLAN-carve-normals` changes the bake, not the generator, and the two compose.
 
 ## Out of scope / follow-ups
 
-- "Attached but the step did not complete": with the same-flight rule kept, a rider that attaches at rest, hangs, drops and touches ground outside pillar A's zone loses the latch by design. The hang itself is `PLAN-ski-cut-and-lock` item 3.
+- "Attached but the step did not complete": with the same-flight rule kept, a rider that attaches at rest, hangs, drops and touches ground outside pillar A's zone loses the latch by design. The hang itself is the feature gap named under Scope.
 - The lesson text still says "Climb above its lower edge first"; the probe shows a lock from half a metre below it, and that the real conditions are "within half a metre of the face" and "looking along it". A wording pass belongs to `docs/backlog/finish-tutorial-for-v0.md`.
 
 ## Open questions
