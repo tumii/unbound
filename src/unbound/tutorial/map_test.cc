@@ -735,15 +735,25 @@ RegionPoint zoneCentre(std::string_view name) {
 
 constexpr double k_top_z_mm = k_top_z * 1000.0;
 
-/// \brief The leg A walls: boxes whose lower edge is at least 5 m above TOP_Z and whose centre
-///   lies between the roof's north edge and A's south edge, south to north.
+/// \brief The tallest suit's standing height, mm.
+double tallestSuitMm() {
+    double tallest = 0.0;
+    for (suit::SuitType const t : k_suits) {
+        tallest =
+            std::max(tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
+    }
+    return tallest;
+}
+
+/// \brief The leg A walls: boxes whose lower edge is above TOP_Z by more than the tallest suit
+///   and whose centre lies between the roof's north edge and A's south edge, south to north.
 std::vector<StructurePrimitive> legAWalls() {
     double const roof_north = zoneBox("roof").max_y_mm;
     double const a_south = zoneBox("pillar_a").min_y_mm;
     std::vector<StructurePrimitive> walls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
         if (st.kind != StructureKind::k_box) continue;
-        if (st.center_z_mm - st.half_z_mm < k_top_z_mm + 5000.0) continue;
+        if (st.center_z_mm - st.half_z_mm <= k_top_z_mm + tallestSuitMm()) continue;
         if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
         walls.push_back(st);
     }
@@ -759,8 +769,10 @@ TEST(TutorialMapLegsTest, OneFlyingWallWestOfPillarAReachingAlongsideIt) {
     ASSERT_EQ(walls.size(), 1U);
     StructurePrimitive const& w = walls[0];
     RegionAabbMm const a = zoneBox("pillar_a");
-    EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
-    EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
+    double const lower = w.center_z_mm - w.half_z_mm;
+    double const top = w.center_z_mm + w.half_z_mm;
+    EXPECT_GT(lower - k_top_z_mm, tallestSuitMm()) << "nobody on the roof reaches the lower edge";
+    EXPECT_GT(top - lower, lower - k_top_z_mm) << "taller than its clearance over the roof";
     EXPECT_LT(w.center_x_mm + w.half_x_mm, a.min_x_mm) << "east face west of pillar A";
     EXPECT_GT(w.center_y_mm + w.half_y_mm, a.min_y_mm - 5000.0) << "reaches alongside pillar A";
 }
@@ -949,6 +961,52 @@ TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTo
             });
         EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
                                 [](course_dims::Sample const& s) { return s.ski_locked; }))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+/// \brief Whether a `suit` rider at rest beside wall `w`'s east face, its capsule well within
+///   the lock's reach of it, feet at `feet_z_mm`, looking north along the wall and holding ski,
+///   attach and forward, takes a ski lock within 60 ticks.
+bool restingRiderLocks(StructurePrimitive const& w, suit::SuitType suit, double feet_z_mm) {
+    auto const radius = static_cast<double>(suit::describe(suit).radius.numerical_value_in(mm));
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.airborne = true;
+    m.feet_x_mm = std::llround(w.center_x_mm + w.half_x_mm + radius + 150.0);
+    m.feet_y_mm = std::llround(w.center_y_mm);
+    m.feet_z_mm = std::llround(feet_z_mm);
+    m.yaw = yawToQuantum(std::numbers::pi / 2);
+    m.max_ticks = 60;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            in.controls.ski_held = true;
+            in.controls.attach_held = true;
+            return in;
+        });
+    return std::any_of(samples.begin(), samples.end(),
+                       [](course_dims::Sample const& s) { return s.ski_locked; });
+}
+
+TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitWithItsFeetAtTheLowerEdge) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_TRUE(restingRiderLocks(w, suit, w.center_z_mm - w.half_z_mm))
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitWithItsFeetJustBelowTheTop) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_TRUE(restingRiderLocks(w, suit, w.center_z_mm + w.half_z_mm - 200.0))
             << "suit " << static_cast<int>(suit);
     }
 }
