@@ -219,9 +219,15 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
 // suit above the roof's zone floor, south-most of those north of the roof.
 StructurePrimitive const& firstLegWall() {
     double const roof_mm = targetZone(tutorial::Phase::k_leg_e).z_span->min_mm;
+    double tallest = 0.0;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        tallest =
+            std::max(tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
+    }
     StructurePrimitive const* best = nullptr;
     for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm < roof_mm + 2500.0) {
+        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm <= roof_mm + tallest) {
             continue;
         }
         if (st.center_y_mm <= 0.0) continue;

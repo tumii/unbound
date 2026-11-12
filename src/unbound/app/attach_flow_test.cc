@@ -420,8 +420,8 @@ RegionAabbMm zoneBox(std::string_view name) {
 }
 
 /// \brief The tutorial's leg-A walls (boxes whose lower edge is more than the tallest suit above
-/// the 36 m top
-///   floor, centred between the roof's north edge and pillar A's south edge), south to north.
+///   the 36 m top floor, centred between the roof's north edge and pillar A's south edge), south to
+///   north.
 std::vector<StructurePrimitive> legAWalls() {
     constexpr double k_top_z_mm = 36'000.0;
     double const roof_north = zoneBox("roof").max_y_mm;
@@ -429,7 +429,12 @@ std::vector<StructurePrimitive> legAWalls() {
     std::vector<StructurePrimitive> walls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
         if (st.kind != StructureKind::k_box) continue;
-        if (st.center_z_mm - st.half_z_mm < k_top_z_mm + 2500.0) continue;
+        double tallest = 0.0;
+        for (suit::SuitType const t : k_suits) {
+            tallest = std::max(
+                tallest, static_cast<double>(suit::describe(t).height.numerical_value_in(mm)));
+        }
+        if (st.center_z_mm - st.half_z_mm <= k_top_z_mm + tallest) continue;
         if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
         walls.push_back(st);
     }
