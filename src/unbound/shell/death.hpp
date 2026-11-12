@@ -36,8 +36,8 @@ struct DeathZoom {
 ///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
 ///   publishes). The funnel writes into DeathState: had_real_spawn (cleared on a mode change),
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
-///   loadout_repick_pending (a loadout pick while the body is held),
-///   loadout_repick_closed_screen (that pick also closed the spawn screen), spawn_release_latched
+///   loadout_repick_pending (a loadout pick while the body is spawn-held or a respawn is awaited),
+///   spawn_release_latched
 ///   (a release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
 ///   pending_crater_zoom (releaseSpawn and openSpawnScreen, which it calls for K, M, SPAWN NOW and
 ///   the release).
@@ -75,17 +75,21 @@ struct DeathState {
     /// A key or click asked for the held body's release before it was ready; it is released the
     /// moment it is.
     bool spawn_release_latched = false;
-    /// A loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with the
-    /// new loadout.
+    /// A loadout pick while the body was spawn-held or a respawn was awaited: this frame's
+    /// updateDeath re-spawns the body with the new loadout.
     bool loadout_repick_pending = false;
-    /// The pending loadout pick closed the spawn screen this frame: the re-spawn is still owed
-    /// though app_mode is already k_playing.
-    bool loadout_repick_closed_screen = false;
     /// This frame: a kill-cam is on screen (the published one, unless the shell left it).
     bool killcam_on = false;
     /// This frame: the after-death view has been on screen for app::killCamSkipDelay.
     bool killcam_skip_allowed = false;
 };
+
+/// \brief Whether the published local body is still in its spawn hold: it exists and
+///   local.state.live.vitals.spawn_hold_remaining_ns > 0. hold_until_release is not read, so a
+///   timed hold (a first spawn, the go-live respawn) counts as much as one waiting for SPAWN NOW.
+/// \detail False without a body and for a hold of exactly 0. heldForRelease(local) implies
+///   spawnHeld(local).
+[[nodiscard]] bool spawnHeld(LocalPlayerView const& local);
 
 /// \brief Whether the published local body waits for SPAWN NOW: it exists, holds until release
 ///   and its hold has not run out to 0 (a hold of 0 is a live body whatever the flag says).
@@ -173,9 +177,12 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   spawn_release_latched are cleared. "Publish the held re-spawn" ends
 ///   map-edit mode and, with a remembered spot, calls publishRespawn at it with
 ///   state.had_real_spawn; without one nothing is published. A loadout_repick_pending is consumed
-///   here: a held body with a remembered spot, off map-edit mode, on the spawn screen or with
-///   loadout_repick_closed_screen, gets the held re-spawn (noteRespawnPublished when published,
-///   app_mode untouched); in play without that flag nothing is published. In this order ("land" and
+///   here, the frame the pick was made, whatever screen is up: it is cleared, and when not in a
+///   tutorial, not watching, with a remembered spot, and spawnHeld(view.local) or
+///   state.awaiting_respawn as it stood when this call began, it ends map-edit mode and publishes
+///   at that spot with `had_real_spawn` = (spawnHeld(view.local) ? the body's
+///   spawn.hold_until_release : state.had_real_spawn), noteRespawnPublished when published,
+///   app_mode untouched; otherwise nothing is published. In this order ("land" and
 ///   "dismiss" as applyDeathCommand defines them; "held" is heldForRelease of the view):
 ///   - A kill-cam entering (on, none shown) becomes the shown one, starts the after-death clock
 ///     when unset, ends the grace, the picks end and k_playing. A kill-cam leaving (off, one
@@ -195,10 +202,9 @@ void applyDeathCommand(DeathState& state, ScreenState& screen, FunnelState& funn
 ///   - A latched release lapses when nothing is held or in flight, off k_playing or with a
 ///     kill-cam on; else, once the body is release-ready, the latch clears and it fires
 ///     (releaseSpawn).
-///   - A pending loadout re-pick clears, and loadout_repick_closed_screen with it, the frame the
-///     pick was made; held, with a remembered spot, on the spawn screen or with
-///     loadout_repick_closed_screen, and not in map-edit mode, it publishes the held re-spawn
-///     (noted when published).
+///   - A pending loadout re-pick clears the frame the pick was made and, as described above,
+///     re-spawns a spawn-held body or an awaited respawn at the remembered spot with the new
+///     loadout.
 ///   - A body sets had_real_spawn. A live body (armor above 0) clears awaiting_respawn and the
 ///     automatic respawn, and leaves a spawn screen for play unless in map-edit mode or held.
 ///     Otherwise, while waiting, those two and spawn_release_latched are cleared; else, outside a

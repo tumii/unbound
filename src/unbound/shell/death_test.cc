@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <ostream>
+#include <tuple>
+#include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
@@ -21,6 +24,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -190,6 +194,46 @@ TEST_F(DeathTest, HeldForReleaseNeedsABodyTheFlagAndAHoldLeft) {
     run_out.state.live.vitals.spawn_hold_remaining_ns = 0 * ns;
     run_out.spawn_hold_left = 0 * ns;
     EXPECT_FALSE(heldForRelease(run_out));
+}
+
+// --- spawnHeld ---
+
+TEST_F(DeathTest, SpawnHeldNeedsABodyWithAHoldLeftWhateverTheReleaseFlag) {
+    LocalPlayerView none;
+    EXPECT_FALSE(spawnHeld(none));
+
+    LocalPlayerView body;
+    body.has_body = true;
+    body.state.live.vitals.spawn_hold_remaining_ns = 0 * ns;
+    EXPECT_FALSE(spawnHeld(body)) << "a hold of 0 is a live body";
+    body.state.spawn.hold_until_release = true;
+    EXPECT_FALSE(spawnHeld(body)) << "a hold of 0 is a live body whatever the flag says";
+
+    body.state.live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    body.state.spawn.hold_until_release = false;
+    EXPECT_TRUE(spawnHeld(body)) << "a timed hold of one nanosecond is held";
+    body.state.spawn.hold_until_release = true;
+    EXPECT_TRUE(spawnHeld(body));
+
+    LocalPlayerView no_body = body;
+    no_body.has_body = false;
+    EXPECT_FALSE(spawnHeld(no_body));
+}
+
+TEST_F(DeathTest, HeldForReleaseImpliesSpawnHeld) {
+    for (bool const has_body : {false, true}) {
+        for (bool const flag : {false, true}) {
+            for (std::int64_t const hold : {std::int64_t{0}, std::int64_t{1}, k_second_ns}) {
+                LocalPlayerView local;
+                local.has_body = has_body;
+                local.state.spawn.hold_until_release = flag;
+                local.state.live.vitals.spawn_hold_remaining_ns = hold * ns;
+                if (heldForRelease(local)) {
+                    EXPECT_TRUE(spawnHeld(local)) << has_body << flag << hold;
+                }
+            }
+        }
+    }
 }
 
 // --- the death edge and the held re-spawn ---
@@ -538,30 +582,37 @@ TEST_F(DeathTest, LoadoutRepickWithoutAHeldBodyOnlyClears) {
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickInMapEditDoesNotPublish) {
+TEST_F(DeathTest, LoadoutRepickInMapEditRepublishesAndEndsMapEdit) {
     setHeldBody(false);
     m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     m_funnel.map_edit_mode = true;
     m_state.loadout_repick_pending = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_EQ(g_bodies_made, 1);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenRepublishesInPlay) {
+TEST_F(DeathTest, LoadoutRepickInPlayRepublishesTheHeldBody) {
     setHeldBody(false);
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
     (void)frame();
     EXPECT_EQ(g_bodies_made, 1);
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_FALSE(m_state.loadout_repick_pending);
-    EXPECT_FALSE(m_state.loadout_repick_closed_screen) << "the flag holds for one frame";
 }
 
-TEST_F(DeathTest, LoadoutRepickInPlayWithoutTheFlagDoesNotPublish) {
+TEST_F(DeathTest, LoadoutRepickInPlayWithoutASpotDoesNotPublish) {
     setHeldBody(false);
+    m_screen.app_mode = AppMode::k_playing;
+    m_funnel.remembered_spawn.reset();
+    m_state.loadout_repick_pending = true;
+    (void)frame();
+    EXPECT_EQ(g_bodies_made, 0);
+}
+
+TEST_F(DeathTest, LoadoutRepickInPlayWithALiveReleasedBodyDoesNotPublish) {
     m_screen.app_mode = AppMode::k_playing;
     m_state.loadout_repick_pending = true;
     (void)frame();
@@ -569,32 +620,163 @@ TEST_F(DeathTest, LoadoutRepickInPlayWithoutTheFlagDoesNotPublish) {
     EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenInMapEditDoesNotPublish) {
-    setHeldBody(false);
-    m_screen.app_mode = AppMode::k_playing;
+// --- the loadout re-pick over body x screen x spot ---
+
+enum class RepickBody : std::uint8_t { k_timed_hold, k_until_release, k_awaited, k_live_released };
+
+struct RepickCase {
+    RepickBody body;
+    bool had_real_spawn;  // read only for k_awaited
+    AppMode mode;
+    bool spot;
+};
+
+// gtest finds its printer by this exact name.
+void PrintTo(RepickCase const& c, std::ostream* os) {  // NOLINT(readability-identifier-naming)
+    *os << "body " << static_cast<int>(c.body) << " real " << c.had_real_spawn << " mode "
+        << static_cast<int>(c.mode) << " spot " << c.spot;
+}
+
+std::vector<RepickCase> allRepickCases() {
+    std::vector<RepickCase> out;
+    for (RepickBody const body : {RepickBody::k_timed_hold, RepickBody::k_until_release,
+                                  RepickBody::k_awaited, RepickBody::k_live_released}) {
+        for (bool const real : {false, true}) {
+            if (body != RepickBody::k_awaited && real) {
+                continue;
+            }
+            for (AppMode const mode : {AppMode::k_playing, AppMode::k_birds_eye_select_spawn}) {
+                for (bool const spot : {true, false}) {
+                    out.push_back({body, real, mode, spot});
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// The hold_until_release updateDeath promises for a re-pick: the held body's own flag, else
+// had_real_spawn for an awaited respawn.
+bool expectedRepickHold(RepickCase const& c) {
+    switch (c.body) {
+        case RepickBody::k_timed_hold:
+            return false;
+        case RepickBody::k_until_release:
+            return true;
+        case RepickBody::k_awaited:
+            return c.had_real_spawn;
+        case RepickBody::k_live_released:
+            return false;
+    }
+    return false;
+}
+
+Vec3d const k_repick_spot{250.0, 0.0, 0.0};
+
+class DeathRepickTest : public DeathTest {
+   protected:
+    DeathRepickTest() {
+        m_context.respawn_hold = 3 * k_second_ns * ns;
+        m_funnel.remembered_spawn = Slice{k_repick_spot, Vec3d{1.0, 0.0, 0.0}};
+    }
+
+    void setUp(RepickCase const& c, suit::SuitType suit) {
+        m_funnel.pending_loadout = defaultLoadout(suit);
+        m_screen.app_mode = c.mode;
+        if (!c.spot) {
+            m_funnel.remembered_spawn.reset();
+        }
+        auto view = freshView();
+        switch (c.body) {
+            case RepickBody::k_timed_hold:
+            case RepickBody::k_until_release:
+                view->local.has_body = true;
+                view->local.state.live.vitals.armor = 500;
+                view->local.state.live.vitals.spawn_hold_remaining_ns = k_second_ns * ns;
+                view->local.spawn_hold_left = k_second_ns * ns;
+                view->local.state.spawn.hold_until_release = c.body == RepickBody::k_until_release;
+                break;
+            case RepickBody::k_awaited:
+                m_state.awaiting_respawn = true;
+                m_state.had_real_spawn = c.had_real_spawn;
+                break;
+            case RepickBody::k_live_released:
+                view->local.has_body = true;
+                view->local.state.live.vitals.armor = 500;
+                break;
+        }
+        m_state.loadout_repick_pending = true;
+    }
+};
+
+class DeathRepickMatrixTest
+    : public DeathRepickTest,
+      public ::testing::WithParamInterface<std::tuple<RepickCase, suit::SuitType>> {};
+
+TEST_P(DeathRepickMatrixTest, PublishesExactlyForAHeldOrAwaitedBodyWithASpotOnEitherScreen) {
+    auto const& [c, suit] = GetParam();
+    setUp(c, suit);
+    (void)frame();
+    EXPECT_FALSE(m_state.loadout_repick_pending);
+    bool const publishes = c.spot && c.body != RepickBody::k_live_released;
+    if (!publishes) {
+        EXPECT_FALSE(m_requests.respawn.has_value());
+        return;
+    }
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    RespawnRequest const& r = *m_requests.respawn;
+    EXPECT_FALSE(r.reserve_only);
+    EXPECT_EQ(r.loadout.suit, suit);
+    EXPECT_NEAR(r.slice.origin.x, k_repick_spot.x, 1e-6);
+    EXPECT_NEAR(r.slice.origin.y, k_repick_spot.y, 1e-6);
+    EXPECT_EQ(r.hold_until_release, expectedRepickHold(c));
+    // A held body here is alive (armor above 0): the same call's arrival step then clears
+    // awaiting_respawn and leaves the spawn screen for a body not held for release, so the
+    // re-pick's own noteRespawnPublished and untouched app_mode are only observable for an awaited
+    // respawn.
+    if (c.body == RepickBody::k_awaited) {
+        EXPECT_TRUE(m_state.awaiting_respawn) << "noted as published";
+        EXPECT_EQ(m_screen.app_mode, c.mode) << "app_mode untouched";
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(BodyScreenSpotSuit, DeathRepickMatrixTest,
+                         ::testing::Combine(::testing::ValuesIn(allRepickCases()),
+                                            ::testing::Values(suit::SuitType::k_light,
+                                                              suit::SuitType::k_medium,
+                                                              suit::SuitType::k_heavy)));
+
+TEST_F(DeathRepickTest, RepickInMapEditPublishesAFullRespawnAndEndsMapEdit) {
+    setUp({RepickBody::k_timed_hold, false, AppMode::k_birds_eye_select_spawn, true},
+          suit::SuitType::k_heavy);
     m_funnel.map_edit_mode = true;
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
 }
 
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenWithoutASpotDoesNotPublish) {
-    setHeldBody(false);
-    m_screen.app_mode = AppMode::k_playing;
-    m_funnel.remembered_spawn.reset();
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
+TEST_F(DeathRepickTest, RepickInATutorialPublishesNoRespawn) {
+    m_session.tutorial_active = true;
+    setUp({RepickBody::k_until_release, false, AppMode::k_playing, true}, suit::SuitType::k_heavy);
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_state.loadout_repick_pending);
 }
 
-TEST_F(DeathTest, LoadoutRepickThatClosedTheScreenWithoutAHeldBodyDoesNotPublish) {
-    m_screen.app_mode = AppMode::k_playing;
-    m_state.loadout_repick_pending = true;
-    m_state.loadout_repick_closed_screen = true;
+TEST_F(DeathRepickTest, RepickWhileWatchingPublishesNoRespawn) {
+    m_funnel.join_funnel.watching = true;
+    setUp({RepickBody::k_awaited, true, AppMode::k_playing, true}, suit::SuitType::k_heavy);
     (void)frame();
-    EXPECT_EQ(g_bodies_made, 0);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_state.loadout_repick_pending);
+}
+
+TEST_F(DeathRepickTest, NoPendingRepickPublishesNothingForAHeldBody) {
+    setUp({RepickBody::k_timed_hold, false, AppMode::k_playing, true}, suit::SuitType::k_heavy);
+    m_state.loadout_repick_pending = false;
+    (void)frame();
+    EXPECT_FALSE(m_requests.respawn.has_value());
 }
 
 // --- the body's arrival ---

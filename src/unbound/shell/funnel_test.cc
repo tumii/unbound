@@ -947,6 +947,64 @@ TEST_F(FunnelTest, LoadoutPickWithoutAHeldBodyAsksForNoRepick) {
     EXPECT_FALSE(m_death.loadout_repick_pending);
 }
 
+TEST_F(FunnelTest, LoadoutPickInATimedHoldAsksForARepick) {
+    walkToSpawnStep();
+    auto view = freshView();
+    view->local.has_body = true;
+    view->local.state.live.vitals.armor = 500;
+    view->local.state.live.vitals.spawn_hold_remaining_ns = 1 * ns;
+    view->local.state.spawn.hold_until_release = false;
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+    EXPECT_TRUE(m_death.loadout_repick_pending);
+}
+
+TEST_F(FunnelTest, LoadoutPickWithNoBodyAndARespawnAwaitedAsksForARepick) {
+    walkToSpawnStep();
+    m_death.awaiting_respawn = true;
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *m_in.view, 1, defaultLoadout(suit::SuitType::k_light)));
+    EXPECT_TRUE(m_death.loadout_repick_pending);
+}
+
+TEST_F(FunnelTest, LoadoutPickWithALiveReleasedBodyAndNothingAwaitedAsksForNoRepick) {
+    walkToSpawnStep();
+    setLiveBody();
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *m_in.view, 1, defaultLoadout(suit::SuitType::k_medium)));
+    EXPECT_FALSE(m_death.loadout_repick_pending);
+}
+
+// Heavy closed for team 1.
+std::shared_ptr<SessionView> heavyClosed(std::shared_ptr<SessionView> view) {
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+    return view;
+}
+
+TEST_F(FunnelTest, RefusedLoadoutPickWhileHeldLeavesTheRepickFlagAsItWas) {
+    m_funnel.join_funnel.team = 1;
+    for (bool const before : {false, true}) {
+        setHeldBody(false);
+        auto view = heavyClosed(std::make_shared<SessionView>(*m_in.view));
+        m_death.loadout_repick_pending = before;
+        EXPECT_FALSE(
+            chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+        EXPECT_EQ(m_death.loadout_repick_pending, before);
+    }
+}
+
+TEST_F(FunnelTest, RefusedLoadoutPickWithARespawnAwaitedLeavesTheRepickFlagAsItWas) {
+    m_funnel.join_funnel.team = 1;
+    m_death.awaiting_respawn = true;
+    auto view = heavyClosed(freshView());
+    EXPECT_FALSE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+    EXPECT_FALSE(m_death.loadout_repick_pending);
+}
+
 // --- suit caps ---
 
 PlayerState teammateIn(std::uint8_t team, suit::SuitType s) {
@@ -1688,7 +1746,6 @@ TEST_F(FunnelReopenTest, HeldLoadoutPickReturnsToTheHoldWithTheRepickPending) {
     pickSavedRowFromThePanel();
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
     EXPECT_TRUE(m_death.loadout_repick_pending);
-    EXPECT_TRUE(m_death.loadout_repick_closed_screen);
 }
 
 TEST_F(FunnelReopenTest, SpectateWhileWatchingOnAnOpenedScreenClosesIt) {
