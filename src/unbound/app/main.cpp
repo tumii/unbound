@@ -1455,7 +1455,9 @@ int main(int argc, char** argv) {
         if (map_load_frame.draw_box) {
             unbound::app::drawMapLoadBox(
                 unbound::shell::mapLoadText(map_load_state.shown,
-                                            unbound::modeName(view->match.mode)),
+                                            view->match.mode_announced
+                                                ? unbound::modeName(view->match.mode)
+                                                : std::string_view{}),
                 ui_w, ui_h);
             unbound::shell::markMapLoadBoxPresented(map_load_state);
         }

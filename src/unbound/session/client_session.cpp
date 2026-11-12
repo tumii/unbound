@@ -236,10 +236,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the k_welcome case below reloads defensively for, since a Welcome may (rarely) be
     // processed before the SessionInfo the same host tick sent alongside it.
     std::string last_announced_map_name = initial_map_name;
+    bool match_state_since_map = false;
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
         begin_replay_map(info.map_name);
+        if (!info.map_name.empty() && info.map_name != last_announced_map_name) {
+            match_state_since_map = false;
+            MatchViewState stale_match = session_view.current().match;
+            stale_match.mode_announced = false;
+            session_view.setMatch(std::move(stale_match));
+        }
         // Flushed immediately (not batched to the next tick's end-of-loop publish): this lambda
         // also runs from the pre-loop handshake spin below, before the main tick loop -- and
         // hence its own end-of-tick publish -- has run even once. main.cpp's k_connecting exit
@@ -737,6 +744,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // -- not a local config guess, which is
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
+                        match_state_since_map = true;
                         if (!mode_changes_baseline) {
                             mode_changes_baseline = announced_match_state->mode_changes;
                         }
@@ -1235,10 +1243,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // deadline is on the authoritative clock, so it is measured against the
         // newest applied snapshot's tick, never the predicted one.
         if (announced_match_state) {
-            session_view.setMatch(makeMatchView(
+            MatchViewState match_view = makeMatchView(
                 *announced_match_state,
                 last_applied_snapshot_ns >= 0 ? last_applied_snapshot_ns : toNanos(client->tick()),
-                joiner_link.local_id, session_team, match_event_ring));
+                joiner_link.local_id, session_team, match_event_ring);
+            match_view.mode_announced = match_state_since_map;
+            session_view.setMatch(std::move(match_view));
         }
         // Continuous loops for every audible agent: the ego predicted, the remotes' loop inputs
         // from the newest applied snapshot (prediction runs them with empty controls) at their

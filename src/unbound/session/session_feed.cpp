@@ -207,6 +207,7 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
                              std::deque<MatchEventTag> const& events) {
     MatchViewState view;
     view.mode = state.mode;
+    view.mode_announced = true;
     view.phase = state.phase;
     view.round_based = rulesFor(state.mode).life == LifeKind::k_round_based;
     view.phase_remaining_ns = state.phase_ends_ns > world_ns ? state.phase_ends_ns - world_ns : 0;

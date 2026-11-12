@@ -54,8 +54,8 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
 
 /// \brief The render-side match view of the broadcast `state`: its fields copied, `round_based`
 ///   from the mode's rules (`shootout_lines` included), `events` = `events`, the local agent and
-///   team as given, and the phase deadline re-expressed as `phase_remaining_ns` = phase_ends_ns -
-///   world_ns (0 once passed).
+///   team as given, `mode_announced` true, and the phase deadline re-expressed as
+///   `phase_remaining_ns` = phase_ends_ns - world_ns (0 once passed).
 /// \todo ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
 [[nodiscard]] MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
