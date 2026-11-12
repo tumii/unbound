@@ -9,8 +9,7 @@
 #include "unbound/game/poll_state.hpp"
 
 // The poll panel's content: a pending map switch, a running vote's tally or the warmup's ready
-// standing, as text rows
-// and tally bars, built purely from the client's poll state.
+// standing, as text rows and tally bars, built purely from the client's poll state.
 namespace unbound::ui {
 
 /// \brief One tally bar: `cells` heads, `left` filled from the left, `right` from the right, a
@@ -26,8 +25,9 @@ struct PollBar {
 
 /// \brief What the poll panel shows.
 struct PollPanelView {
-    std::string title;     ///< "MAP CHANGE", "VOTE" or "READY"
-    std::string question;  ///< the map switch line or the vote's question; empty for ready
+    std::string title;  ///< "MAP CHANGE", "VOTE" or "READY"
+    /// the map switch line or the vote's question; empty for ready. Drawn wrapped at spaces.
+    std::string question;
     std::vector<PollBar> bars;
     std::string counts;  ///< vote: "<yes> yes  <no> no  <open> open"; map switch, ready: empty
     std::string time;    ///< map switch, vote: "<n> s"; ready: empty
