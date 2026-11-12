@@ -1,32 +1,37 @@
 #!/usr/bin/env bash
-# Builds the Linux playtest tarball in the dev image (tools/docker/Dockerfile), so its glibc and
-# libstdc++ floor is that image's and not the host's, copies it to dist-out/, then unpacks it in
-# the stock image the dev image is built from (no dev packages) and fails if the client has an
-# unresolved library.
+# Builds the Linux playtest tarballs (client and dedicated server) in the dev image
+# (tools/docker/Dockerfile), so their glibc and libstdc++ floor is that image's and not the
+# host's, copies them to dist-out/, then unpacks them in the stock image the dev image is built
+# from (no dev packages) and fails if either executable has an unresolved library.
 #
-#   tools/package-linux.sh        # -> dist-out/unbound-linux-x64.tar.gz
+#   tools/package-linux.sh   # -> dist-out/unbound-linux-x64.tar.gz
+#                            #    dist-out/unbound-server-linux-x64.tar.gz
 #
 # Needs docker. Bazel's convenience symlinks in the checkout are left alone, so the host's
 # bazel-bin and ./play keep pointing at the host build.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-name=unbound-linux-x64.tar.gz
+names=(unbound-linux-x64.tar.gz unbound-server-linux-x64.tar.gz)
 stock_image="$(sed -n 's/^FROM //p' "$root/tools/docker/Dockerfile" | head -n 1)"
 
 "$root/tools/docker/run.sh" bash -euo pipefail -c '
     symlinks=--experimental_convenience_symlinks=ignore
-    bazel build "$symlinks" //dist:unbound_linux_tar
+    bazel build "$symlinks" //dist:unbound_linux_tar //dist:unbound_server_linux_tar
     bin="$(bazel info "$symlinks" bazel-bin)"
     mkdir -p dist-out
-    cp -f "$bin/dist/'"$name"'" dist-out/
-    printf "glibc floor: %s\n" "$(objdump -T "$bin/src/unbound/app/main" | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -n 1)"
-'
+    for name in "$@"; do cp -f "$bin/dist/$name" dist-out/; done
+    for exe in main server_main; do
+        printf "glibc floor (%s): %s\n" "$exe" "$(objdump -T "$bin/src/unbound/app/$exe" | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -n 1)"
+    done
+' package "${names[@]}"
 
 docker run --rm -v "$root/dist-out:/pkg:ro" "$stock_image" bash -euo pipefail -c '
     cd /tmp
-    tar -xzf /pkg/'"$name"'
-    test -x unbound/unbound
-    ldd unbound/unbound | tee ldd.txt
-    if grep -q "not found" ldd.txt; then echo "FAIL: unresolved library" >&2; exit 1; fi
-'
-echo "OK: $root/dist-out/$name"
+    for name in "$@"; do tar -xzf "/pkg/$name"; done
+    for exe in unbound/unbound unbound-server/unbound-server; do
+        test -x "$exe"
+        ldd "$exe" | tee ldd.txt
+        if grep -q "not found" ldd.txt; then echo "FAIL: unresolved library in $exe" >&2; exit 1; fi
+    done
+' verify "${names[@]}"
+for name in "${names[@]}"; do echo "OK: $root/dist-out/$name"; done
