@@ -215,13 +215,13 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
     return swing;
 }
 
-// The leg A wall nearest the roof: the box structure whose lower face lies at least 5 m above
-// the roof's zone floor, south-most of those north of the roof.
+// The leg A wall nearest the roof: the box structure whose lower face lies more than the tallest
+// suit above the roof's zone floor, south-most of those north of the roof.
 StructurePrimitive const& firstLegWall() {
     double const roof_mm = targetZone(tutorial::Phase::k_leg_e).z_span->min_mm;
     StructurePrimitive const* best = nullptr;
     for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm < roof_mm + 4900.0) {
+        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm < roof_mm + 2500.0) {
             continue;
         }
         if (st.center_y_mm <= 0.0) continue;
