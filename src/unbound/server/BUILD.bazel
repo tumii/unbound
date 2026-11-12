@@ -221,6 +221,31 @@ cc_test(
     ],
 )
 
+# GameHost's map switch hold: the held ChangeMapCommand, its countdown lines and its release.
+cc_test(
+    name = "game_host_map_switch_test",
+    srcs = ["game_host_map_switch_test.cc"],
+    deps = [
+        ":game_host",
+        ":server_command",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/rules:match",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_catalog",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameHost's poll state, its k_poll_state send rule and the poll actions, over the loopback link.
 cc_test(
     name = "game_host_poll_test",
