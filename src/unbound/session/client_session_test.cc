@@ -38,9 +38,11 @@
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -371,6 +373,100 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         << "the rebuilt client never spawned again on the new map";
 
     std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
+}
+
+// Smoke: a host's /force map is held; the joined client's published poll carries the pending
+// switch during the hold and none after the map-change Welcome. Drives a REAL runClientThread
+// against a REAL GameHost over loopback UDP; the test plays the app's part of releasing the held
+// ChangeMapCommand into changeMap.
+TEST(PollMapSwitchSmokeTest, AJoinersPollShowsTheHeldSwitchAndClearsAfterTheMapChange) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    GameHost host(
+        map, WorldState{}, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+    host.configureServerInfo("test", "flat", 8, false);
+    host.setMapCatalog(MapCatalog{.listed = {"drop", "flat"}, .all = {"drop", "flat"}});
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> view;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<PollActionRequest> poll_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, loadout, Slice{},
+                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    std::jthread client(runClientThread, &input_buffer, &view, &respawn_buffer, &identity_buffer,
+                        &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue, &scene_queue,
+                        &map, std::string("flat"), std::string("127.0.0.1"), host_link->localPort(),
+                        identity, /*replay_buffer=*/nullptr, replay::Settings{},
+                        /*playback_commands=*/nullptr,
+                        /*spawn_release_buffer=*/nullptr, /*killcam_requests=*/nullptr,
+                        /*kill_cam=*/false, nullptr, nullptr, &poll_buffer);
+
+    auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
+        auto const deadline = std::chrono::steady_clock::now() + budget;
+        while (std::chrono::steady_clock::now() < deadline) {
+            host.poll();
+            host.tick();
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    ASSERT_TRUE(pump_until([&] { return view.read().local.has_body; }, std::chrono::seconds(3)))
+        << "the joiner never spawned";
+    ASSERT_FALSE(view.read().poll.state.map_switch.has_value());
+
+    host.postLocalChat(ChatScope::k_all, "/force map drop");
+    ASSERT_TRUE(host.pendingMapSwitch().has_value()) << "/force map was not held";
+    ASSERT_TRUE(pump_until([&] { return view.read().poll.state.map_switch.has_value(); },
+                           std::chrono::seconds(2)))
+        << "the held switch never reached the joiner's view";
+    ASSERT_TRUE(host.pendingMapSwitch().has_value()) << "the hold ended before the view saw it";
+    std::optional<MapSwitchPoll> const seen = view.read().poll.state.map_switch;
+    ASSERT_TRUE(seen.has_value());
+    EXPECT_EQ(seen->map, "drop");
+    EXPECT_EQ(seen->map, host.pendingMapSwitch()->map_stem);
+    EXPECT_EQ(seen->mode, std::string(modeName(host.pendingMapSwitch()->mode)));
+
+    // The hold runs out (driven tick by tick, without wall-clock pacing), then the app's part.
+    for (int t = 0; t < 100'000 && host.pendingMapSwitch().has_value(); ++t) host.tick();
+    ASSERT_FALSE(host.pendingMapSwitch().has_value());
+    std::vector<PendingCommand> const released = host.takePendingCommands();
+    ASSERT_EQ(released.size(), 1u);
+    ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(released[0].command));
+    EXPECT_EQ(std::get<ChangeMapCommand>(released[0].command).stem, "drop");
+    host.changeMap("drop", makeFlatMap(), WorldState{});
+
+    EXPECT_TRUE(pump_until([&] { return !view.read().local.has_body; }, std::chrono::seconds(3)))
+        << "the client never took the map-change Welcome";
+    EXPECT_TRUE(pump_until([&] { return !view.read().poll.state.map_switch.has_value(); },
+                           std::chrono::seconds(2)))
+        << "the joiner's view still shows the switch after the map change";
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 20; ++i) {
+        host.poll();
+        host.tick();
+    }
+    EXPECT_FALSE(view.read().poll.state.map_switch.has_value()) << "a switch came back";
 }
 
 // The stems of every replay file in `dir`, as their headers name them.
