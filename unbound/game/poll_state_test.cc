@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 namespace unbound {
 namespace {
 
@@ -72,6 +74,45 @@ TEST(SamePollStandingTest, PresenceMakesADifference) {
         EXPECT_FALSE(samePollStanding(b, a));
     }
     EXPECT_FALSE(samePollStanding(no_vote, no_ready));
+}
+
+PollState switchState(std::uint32_t remaining_ms = 4'000) {
+    PollState s = fullState();
+    s.map_switch = MapSwitchPoll{.map = "cave", .mode = "ctf", .remaining_ms = remaining_ms};
+    return s;
+}
+
+TEST(SamePollStandingTest, EqualStatesWithAMapSwitchAreTheSame) {
+    EXPECT_TRUE(samePollStanding(switchState(), switchState()));
+    PollState only;
+    only.map_switch = MapSwitchPoll{.map = "cave", .mode = "ctf", .remaining_ms = 1};
+    EXPECT_TRUE(samePollStanding(only, only));
+}
+
+TEST(SamePollStandingTest, OnlyTheMapSwitchRemainingMsDifferingIsTheSame) {
+    EXPECT_TRUE(samePollStanding(switchState(4'000), switchState(0)));
+    EXPECT_TRUE(samePollStanding(switchState(0), switchState(UINT32_MAX)));
+    PollState both = switchState(0);
+    both.vote->idle_remaining_ms = 0;
+    EXPECT_TRUE(samePollStanding(switchState(4'000), both));
+}
+
+TEST(SamePollStandingTest, MapSwitchPresenceMapAndModeMakeADifference) {
+    PollState const a = switchState();
+    auto differs = [&](PollState const& b) {
+        return !samePollStanding(a, b) && !samePollStanding(b, a);
+    };
+    EXPECT_TRUE(differs(fullState()));
+    PollState other_map = a;
+    other_map.map_switch->map = "drop";
+    EXPECT_TRUE(differs(other_map));
+    PollState other_mode = a;
+    other_mode.map_switch->mode = "ffa";
+    EXPECT_TRUE(differs(other_mode));
+    PollState lone;
+    lone.map_switch = a.map_switch;
+    EXPECT_FALSE(samePollStanding(lone, PollState{}));
+    EXPECT_FALSE(samePollStanding(PollState{}, lone));
 }
 
 }  // namespace
