@@ -47,6 +47,18 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
     ImGui::End();
 }
 
+void drawMapLoadBox(std::string const& text, int window_width, int window_height) {
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::Begin("Loading map", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoInputs);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::End();
+}
+
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
     ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
