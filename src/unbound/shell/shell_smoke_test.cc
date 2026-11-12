@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -101,6 +102,7 @@ class ShellSmokeTest : public ::testing::Test {
         in.session = &m_session;
         in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
+        in.panel_actions = std::exchange(m_panels, PanelActions{});
         ShellOutputs out = stepShell(m_state, in);
         m_relative_mouse = out.window.relative_mouse;
         return out;
@@ -120,6 +122,7 @@ class ShellSmokeTest : public ::testing::Test {
     std::int64_t m_now_ns = 0;
     std::optional<bool> m_relative_mouse;
     ActionLevels m_levels{};
+    PanelActions m_panels;  ///< the next frame's panel clicks
 };
 
 TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
@@ -250,6 +253,74 @@ TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
     EXPECT_FALSE(pick.requests.respawn->reserve_only);
     EXPECT_EQ(pick.requests.respawn->loadout.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+}
+
+// The first spawn arrives in a timed hold; a pick on the loadout screen in play re-spawns it at the
+// spot with the new loadout, not held for SPAWN NOW.
+TEST_F(ShellSmokeTest, LoadoutPickInPlayDuringATimedHoldRespawnsWithTheNewLoadout) {
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+
+    auto const timed = [this] {
+        auto v = view(true);
+        v->local.state.spawn.hold_until_release = false;
+        v->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        return v;
+    };
+    (void)frame(timed());
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    m_panels.loadout_screen_select =
+        PanelLoadoutPick{1, defaultLoadout(suit::SuitType::k_heavy), "Heavy"};
+    ShellOutputs const pick = frame(timed());
+    ASSERT_TRUE(pick.requests.respawn.has_value());
+    EXPECT_FALSE(pick.requests.respawn->reserve_only);
+    EXPECT_EQ(pick.requests.respawn->loadout.suit, suit::SuitType::k_heavy);
+    EXPECT_NEAR(pick.requests.respawn->slice.origin.x, k_pick.x, 1e-6);
+    EXPECT_NEAR(pick.requests.respawn->slice.origin.y, k_pick.y, 1e-6);
+    EXPECT_FALSE(pick.requests.respawn->hold_until_release);
+    EXPECT_FALSE(m_state.death.loadout_repick_pending);
+}
+
+// A death, the held re-spawn arrives waiting for SPAWN NOW, M and a saved row on the funnel panel:
+// one held re-spawn with the new loadout, whether or not the screen closes on the pick.
+TEST_F(ShellSmokeTest, SavedRowPickOnTheSpawnScreenRespawnsTheHeldBodyWithTheNewLoadout) {
+    m_bindings.map.keys[0] = k_key_q;
+    for (bool const auto_close : {true, false}) {
+        SCOPED_TRACE(auto_close ? "auto close" : "stays open");
+        m_config.auto_close_spawn_screen = auto_close;
+        m_state = makeShellState(m_session, m_config);
+        (void)frame(view(false), {keyDown(k_key_f1)});
+        (void)frame(view(false), {keyDown(k_key_1)});
+        MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+        MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+        ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+        (void)frame(view(true));
+        ShellOutputs const dead = frame(view(false));
+        ASSERT_TRUE(dead.requests.respawn.has_value());
+
+        auto const held = [this] {
+            auto v = view(true);
+            v->local.state.spawn.hold_until_release = true;
+            v->local.state.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+            return v;
+        };
+        (void)frame(held());
+        if (m_state.screen.app_mode != AppMode::k_birds_eye_select_spawn) {
+            (void)frame(held(), {keyDown(k_key_q)});
+        }
+        ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+        m_panels.funnel_loadout =
+            PanelLoadoutPick{1, defaultLoadout(suit::SuitType::k_light), "Light"};
+        ShellOutputs const pick = frame(held());
+        ASSERT_TRUE(pick.requests.respawn.has_value());
+        EXPECT_FALSE(pick.requests.respawn->reserve_only);
+        EXPECT_EQ(pick.requests.respawn->loadout.suit, suit::SuitType::k_light);
+        EXPECT_NEAR(pick.requests.respawn->slice.origin.x, k_pick.x, 1e-6);
+        EXPECT_TRUE(pick.requests.respawn->hold_until_release);
+    }
 }
 
 // A shootout fighter dies and waits for its turn: no held re-spawn, no spawn screen, no death
