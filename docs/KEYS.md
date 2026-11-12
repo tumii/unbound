@@ -167,7 +167,8 @@ ready change is broadcast with the tally; local play answers "local play starts
 without ready". One vote runs at a time: the caller counts as yes; it
 passes when more than half of all human players say yes, fails once yes cannot
 reach that or after 30 s without a ballot, and a map change cancels it; local
-play passes it at once. Every player may run `/force`. `core`, `deep`
+play passes it at once. Every map change, forced or voted, waits 3 s with a
+chat countdown; a newer map command replaces it. Every player may run `/force`. `core`, `deep`
 and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and

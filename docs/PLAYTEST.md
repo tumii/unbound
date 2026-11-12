@@ -897,6 +897,8 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Over-corrected: the beam starts downrange of the host, leaving a gap at the muzzle.
 - P-NET-38 Team 0 flag in local play: `./play`, PLAY LOCAL with the `rabbit` server preset (ffa on Rabbit Hole) and once with mode roam on `rabbit_hole`. Correct: the match loads, the MERC flag stands in the cavern, grabbing it works, "REC" shows. Wrong: the process terminates with "deserialize: bad flag team_id".
 
+- P-NET-39 Map switch countdown (unphotographed: chat). Listen host plus one joiner. (a) `/force map <other map>` on the host. Correct: both see "switching map to <map> (<mode>) in 3 s", then "switching map in 2 s", "switching map in 1 s" in chat, play goes on for 3 s, then both land on the new map's spawn screen. Wrong: an instant switch, a missing line, the countdown continuing after the switch. (b) The joiner calls `/vote <map> ctf`, the host votes yes: "vote passed" then the same countdown naming ctf. (c) During a countdown `/force map <third map>`: the countdown starts again for the third map and only that one loads.
+
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body, and after warmup the round goes live with fresh bodies in their spawn orbs.
   - Third player queued, round ends: promoted challenger gets a body at the spot it last picked (not map origin, not an unchosen suit); a standing player is not moved or re-suited then.
