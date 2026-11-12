@@ -879,6 +879,7 @@ namespace {
 
 constexpr std::uint8_t k_poll_flag_vote = 1U;
 constexpr std::uint8_t k_poll_flag_ready = 2U;
+constexpr std::uint8_t k_poll_flag_map_switch = 4U;
 constexpr std::uint32_t k_poll_idle_max_ms =
     static_cast<std::uint32_t>(k_vote_idle_close_ns / 1'000'000);
 
@@ -900,6 +901,7 @@ std::vector<std::byte> encodePollState(PollState const& state) {
     std::uint8_t flags = 0;
     if (state.vote.has_value()) flags |= k_poll_flag_vote;
     if (state.ready.has_value()) flags |= k_poll_flag_ready;
+    if (state.map_switch.has_value()) flags |= k_poll_flag_map_switch;
     payload.push_back(static_cast<std::byte>(flags));
     if (state.vote.has_value()) {
         VotePoll const& vote = *state.vote;
@@ -924,6 +926,14 @@ std::vector<std::byte> encodePollState(PollState const& state) {
             payload.push_back(static_cast<std::byte>(row.ready));
         }
     }
+    if (state.map_switch.has_value()) {
+        MapSwitchPoll const& map_switch = *state.map_switch;
+        putShortString(payload, map_switch.map, k_max_chat_text_bytes);
+        putShortString(payload, map_switch.mode, k_max_chat_text_bytes);
+        for (int i = 0; i < 4; ++i) {
+            payload.push_back(static_cast<std::byte>((map_switch.remaining_ms >> (8 * i)) & 0xFFU));
+        }
+    }
     return withType(MessageType::k_poll_state, std::move(payload));
 }
 
@@ -931,7 +941,7 @@ PollState decodePollState(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_poll_state);
     std::size_t pos = 1;
     std::uint8_t const flags = pollByte(datagram, &pos);
-    if ((flags & ~(k_poll_flag_vote | k_poll_flag_ready)) != 0) {
+    if ((flags & ~(k_poll_flag_vote | k_poll_flag_ready | k_poll_flag_map_switch)) != 0) {
         throw std::runtime_error("net message: poll state: unknown flag bits");
     }
     PollState state;
@@ -979,6 +989,16 @@ PollState decodePollState(std::vector<std::byte> const& datagram) {
             ready.rows.push_back(row);
         }
         state.ready = std::move(ready);
+    }
+    if ((flags & k_poll_flag_map_switch) != 0) {
+        MapSwitchPoll map_switch;
+        map_switch.map = getShortString(datagram, &pos, k_max_chat_text_bytes);
+        map_switch.mode = getShortString(datagram, &pos, k_max_chat_text_bytes);
+        for (int i = 0; i < 4; ++i) {
+            map_switch.remaining_ms |= static_cast<std::uint32_t>(pollByte(datagram, &pos))
+                                       << (8 * i);
+        }
+        state.map_switch = std::move(map_switch);
     }
     return state;
 }

@@ -149,11 +149,17 @@ void drawPollPanel(ui::PollPanelView const& view, render::HudRect rect) {
         if (!view.own.empty()) text_right(view.own);
         y += row_h;
     }
-    if (!view.question.empty() && fits(row_h)) {
+    char const* line = view.question.data();
+    char const* const question_end = line + view.question.size();
+    while (line < question_end && fits(row_h)) {
+        char const* const word_end = std::find(line, question_end, ' ');
+        char const* const line_end = std::max(
+            font->CalcWordWrapPosition(font_px, line, question_end, right - left), word_end);
         draw_list->PushClipRect(ImVec2(left, y), ImVec2(right, y + row_h), true);
-        text_at(left, view.question);
+        draw_list->AddText(font, font_px, ImVec2(left, y), text_color, line, line_end);
         draw_list->PopClipRect();
         y += row_h;
+        line = std::find_if(line_end, question_end, [](char c) { return c != ' '; });
     }
     float const bar_h = render::k_hud_row_bar_h_px;
     for (ui::PollBar const& bar : view.bars) {

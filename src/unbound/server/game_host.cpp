@@ -858,6 +858,11 @@ PollState GameHost::pollStateFor(std::uint64_t agent) const {
             state.ready = std::move(ready);
         }
     }
+    if (std::optional<PendingMapSwitch> const pending = pendingMapSwitch()) {
+        state.map_switch =
+            MapSwitchPoll{pending->map_stem, std::string(modeName(pending->mode)),
+                          static_cast<std::uint32_t>(pending->remaining_ns / 1'000'000)};
+    }
     return state;
 }
 

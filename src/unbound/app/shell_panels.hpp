@@ -44,10 +44,13 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 
 /// \brief Draws the poll panel as one input-transparent ImGui window over `rect` (logical UI
 ///   px) at the HUD caption font (render::k_hud_row_caption_font_px): the HUD panel background,
-///   then the title row with `own` right-aligned, and for a vote the question (clipped to the
-///   width), the bar (render::k_hud_row_bar_h_px tall), counts and time on one row (time
-///   right-aligned); for ready one row per bar with its label left of the bar; last the hint.
-///   Rows below rect's bottom are not drawn.
+///   then the title row with `own` right-aligned, then the question wrapped at spaces to the
+///   width over as many rows as it needs (a question that fits draws on one row; a single word
+///   wider than the row is clipped at its right edge), then for a vote the bar
+///   (render::k_hud_row_bar_h_px tall), counts and time on one row (time right-aligned), for a
+///   map switch the time right-aligned on its own row; for ready one row per bar with its label
+///   left of the bar; last the hint. Rows below rect's bottom are not drawn; the rows after a
+///   wrapped question move down by its extra rows.
 /// \detail A bar has one cell per head: `left` cells from the left in k_banner_good_color,
 ///   `right` from the right in k_banner_bad_color, the rest the weapon rows' grey track; 1 px
 ///   dividers between cells only when a cell is at least 4 px wide; the marker a 2 px white line

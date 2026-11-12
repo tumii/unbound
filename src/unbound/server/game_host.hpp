@@ -147,7 +147,7 @@ struct PendingMapSwitch {
 ///     k_map_switch_hold_s - 1 down to 1 (tick()).
 ///   - Poll: once per tick(), after the vote verdict, every joiner with an agent id gets
 ///     pollStateFor(its id) as one k_poll_state on its reliable stream when it differs from the
-///     last one sent to it, compared with samePollStanding (idle_remaining_ms left out). A joiner
+///     last one sent to it, compared with samePollStanding (the two countdowns left out). A joiner
 ///     that never got one since its Hello counts as last sent the empty state, so an empty state is
 ///     never the first message; a Hello (join or reconnect) resets that memory. A joiner's
 ///     k_poll_action runs k_vote_yes / k_vote_no as handleVoteCommand(CastVoteCommand{its id,
@@ -357,7 +357,9 @@ class GameHost {
     ///   ms, host time being the ticks since start x k_physics_tick_ns. `ready` is set iff the
     ///   match is in warmup and readyTally() is not empty: its rows (counts saturated at 255),
     ///   isReady(agent), readyCounts(agent). An unknown agent gets the same counts with own =
-    ///   k_none, own_ready = own_counts = false. Otherwise both are absent.
+    ///   k_none, own_ready = own_counts = false. Otherwise both are absent. `map_switch` is set
+    ///   exactly while pendingMapSwitch() is: its map_stem, modeName(its mode) and its
+    ///   remaining_ns in whole ms (rounded down). The same for every agent.
     [[nodiscard]] PollState pollStateFor(std::uint64_t agent) const;
 
     /// \brief The host's own ego acts on the poll.
