@@ -391,13 +391,15 @@ TEST(GameHostPollSendTest, EachChangeIsSentOnceToEveryJoiner) {
         EXPECT_EQ(peer->polls.back().vote->no, 1);
     }
 
-    // The verdict ends the vote: the next state has none.
+    // The verdict ends the vote: the next state has none, only the map switch it holds.
     p.clearReceived();
     p.sayLater(p.b, "/y");
     ASSERT_FALSE(p.rig.host.voteRunning());
     for (Peer* peer : p.peers) {
         ASSERT_FALSE(peer->polls.empty());
-        EXPECT_EQ(peer->polls.back(), PollState{});
+        EXPECT_FALSE(peer->polls.back().vote.has_value());
+        EXPECT_FALSE(peer->polls.back().ready.has_value());
+        EXPECT_TRUE(peer->polls.back().map_switch.has_value());
     }
 }
 
