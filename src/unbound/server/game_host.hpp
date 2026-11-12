@@ -29,6 +29,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -78,6 +79,16 @@ inline constexpr std::string_view k_pick_team_first_line = "pick a team first";
 /// \brief A joiner's poll actions closer together than this are dropped.
 inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
 
+/// \brief Whole seconds GameHost holds a map change after announcing it (developer decision).
+inline constexpr int k_map_switch_hold_s = 3;
+
+/// \brief A map change the host has announced and not yet released.
+struct PendingMapSwitch {
+    std::string map_stem;  ///< the catalogue stem the change loads
+    ModeKind mode{};       ///< the mode after the change: the command's, else the running one
+    std::int64_t remaining_ns{};  ///< time until the command is released, > 0
+};
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -122,6 +133,13 @@ inline constexpr std::int64_t k_poll_action_min_interval_ns = 1'000'000'000;
 ///     <question>" (the running one's) to a caller while a vote runs, "no vote is running" to a
 ///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
 ///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
+///   - Map switch: every ChangeMapCommand (a /force map or /dev_test_map line, or a passed map
+///     vote) is held k_map_switch_hold_s seconds of ticks before takePendingCommands returns it
+///     (pendingMapSwitch). Broadcast (deliverChat, k_server_chat_agent_id, ChatScope::k_all,
+///     clamped to k_max_chat_text_bytes): "switching map to <stem> (<mode name>) in
+///     <k_map_switch_hold_s> s" when one is queued (also when it replaces a held one, whose hold
+///     then starts again), then "switching map in <n> s" for each whole second n from
+///     k_map_switch_hold_s - 1 down to 1 (tick()).
 ///   - Poll: once per tick(), after the vote verdict, every joiner with an agent id gets
 ///     pollStateFor(its id) as one k_poll_state on its reliable stream when it differs from the
 ///     last one sent to it, compared with samePollStanding (idle_remaining_ms left out). A joiner
@@ -464,7 +482,22 @@ class GameHost {
     ///   postLocalChat/handleDatagram's k_chat case after the sender's private reply went out, or
     ///   by a passed vote (from its caller, see handleVoteCommand); GameHost never executes one
     ///   itself (map I/O and the bot roster belong on the session thread).
+    ///   A ChangeMapCommand is not returned before its hold has run out: it is appended, after
+    ///   every command already waiting, by the tick() k_map_switch_hold_s seconds of ticks
+    ///   (k_map_switch_hold_s * 1'000'000'000 / k_physics_tick_ns ticks) after it was queued, with
+    ///   its original sender. A second ChangeMapCommand queued during the hold replaces the held
+    ///   one, which is never returned. Every other command is returned by the first call after it
+    ///   was queued, also while a map change is held.
     [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
+
+    /// \brief The announced map change, or nullopt when none is held.
+    /// \detail Set from the moment a ChangeMapCommand is queued (a `/force map` or
+    ///   `/dev_test_map` chat command, or a passed map vote) until the tick() that releases it to
+    ///   takePendingCommands(). `remaining_ns` is (due tick - ticks since start) *
+    ///   k_physics_tick_ns: k_map_switch_hold_s seconds when queued, falling by one
+    ///   k_physics_tick_ns per tick(). `mode` is fixed when the command is queued: the command's
+    ///   mode, else the running ModeRules' kind. changeMap() leaves a held switch held.
+    [[nodiscard]] std::optional<PendingMapSwitch> pendingMapSwitch() const;
 
     /// \brief Whether a vote is running (called through /vote, not yet passed, failed or
     ///   cancelled).
@@ -509,6 +542,13 @@ class GameHost {
     ///   1); no other joiner gets them and neither ever reaches the record feed. Then, after the
     ///   vote verdict, its k_poll_state when its pollStateFor changed (the class's Poll rule);
     ///   never fed to the record feed.
+    /// \detail Map switch: after the vote verdict (a map vote passing in this tick is held from
+    ///   this tick) and before the per-joiner sends. While a switch is held, with `left` = due
+    ///   tick - ticks since start (after this tick's advance) and `n` = ceil(left / ticks per
+    ///   second): `left <= 0` releases the command (appended to the pending commands with its
+    ///   original sender) and ends the hold; otherwise the first tick at which `n` is below the
+    ///   last announced number broadcasts "switching map in <n> s" and announces `n`. For a switch
+    ///   queued at tick T at 100 Hz: "in 2 s" at T + 100, "in 1 s" at T + 200, release at T + 300.
     /// \detail Fighter spawn: in k_shootout, every k_up_next of the tick's match events calls
     ///   spawnPromoted(subject, true); when it returns false, GameServer::skipFighter(subject). In
     ///   every other mode k_up_next calls spawnPromoted(subject, false).
@@ -758,8 +798,8 @@ class GameHost {
     void deliverChat(ChatLine const& line);
     // The one chat entry every path (postLocalChat, handleDatagram's k_chat) funnels through:
     // dispatches `text` via server/chat_commands.hpp's handleChatOrCommand, then either
-    // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command onto
-    // m_pending_commands (a command's reply). A refused (whitespace-only) line is a no-op.
+    // deliverChat's routing (an ordinary line) or deliverPrivateChat + queueing the command
+    // (queueCommand; a command's reply). A refused (whitespace-only) line is a no-op.
     // A CallVoteCommand or CastVoteCommand is handled here (handleVoteCommand) and never queued.
     void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
     /// \brief Runs a vote command; every vote line is broadcast with deliverChat
@@ -776,9 +816,16 @@ class GameHost {
     void handleVoteCommand(ServerCommand const& command);
     /// \brief Takes the running vote's verdict (voteVerdict over the eligible voters, now).
     /// \detail k_passed: "vote passed: <question>" is broadcast, the vote ends, and the proposal is
-    ///   appended to m_pending_commands as PendingCommand{caller, proposal}. k_failed: "vote
+    ///   queued as PendingCommand{caller, proposal} (queueCommand). k_failed: "vote
     ///   failed: <question>" is broadcast and the vote ends. k_open or no vote: nothing.
     void settleVote();
+    /// \brief Queues one command for takePendingCommands.
+    /// \detail A ChangeMapCommand becomes the held switch (replacing a held one, restarting the
+    ///   hold) and "switching map to <stem> (<mode name>) in <k_map_switch_hold_s> s" is
+    ///   broadcast; any other command is appended to m_pending_commands.
+    void queueCommand(PendingCommand pending);
+    /// \brief The tick() step of a held map switch: countdown lines and release.
+    void advanceMapSwitch();
     /// \brief Whether `agent_id` is in the world, owned by no joiner and not k_ego_agent_id.
     [[nodiscard]] bool isBot(std::uint64_t agent_id) const;
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
@@ -921,6 +968,14 @@ class GameHost {
     // See setMapCatalog.
     MapCatalog m_map_catalog;
     std::vector<PendingCommand> m_pending_commands;
+    // The held map switch, if any (see queueCommand, advanceMapSwitch).
+    struct HeldMapSwitch {
+        PendingCommand pending;
+        ModeKind mode{};
+        std::uint64_t due_tick = 0;
+        std::int64_t last_announced_s = 0;
+    };
+    std::optional<HeldMapSwitch> m_map_switch;
     // The running vote, if any (see handleVoteCommand).
     struct RunningVote {
         std::uint64_t caller = 0;

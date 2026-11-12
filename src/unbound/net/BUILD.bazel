@@ -445,6 +445,7 @@ cc_test(
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
