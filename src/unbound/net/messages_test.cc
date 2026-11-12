@@ -2551,8 +2551,92 @@ TEST(PollStateCodecTest, AWrongTypeAndATruncatedPayloadAreRefused) {
 TEST(PollStateCodecTest, AFlagsByteWithUnknownBitsIsRefused) {
     std::vector<std::byte> dg = encodePollState(PollState{});
     ASSERT_GE(dg.size(), 2u);
-    dg[1] |= std::byte{0x04};
-    EXPECT_THROW((void)decodePollState(dg), std::runtime_error);
+    for (std::byte const bit : {std::byte{0x08}, std::byte{0x80}}) {
+        std::vector<std::byte> flagged = dg;
+        flagged[1] |= bit;
+        EXPECT_THROW((void)decodePollState(flagged), std::runtime_error);
+    }
+}
+
+MapSwitchPoll aSwitch() {
+    return MapSwitchPoll{.map = "drop", .mode = "ctf", .remaining_ms = 2'500};
+}
+
+TEST(PollStateCodecTest, AllEightPresenceCombinationsRoundTrip) {
+    for (int mask = 0; mask < 8; ++mask) {
+        PollState s;
+        if ((mask & 1) != 0) s.vote = aVote();
+        if ((mask & 2) != 0) s.ready = aReady();
+        if ((mask & 4) != 0) s.map_switch = aSwitch();
+        std::vector<std::byte> const dg = encodePollState(s);
+        EXPECT_EQ(messageType(dg), MessageType::k_poll_state) << mask;
+        EXPECT_EQ(decodePollState(dg), s) << mask;
+    }
+}
+
+TEST(PollStateCodecTest, MapSwitchStringsEmptyAndAtTheLimitRoundTrip) {
+    for (std::size_t const len : {std::size_t{0}, k_max_chat_text_bytes}) {
+        PollState s;
+        s.map_switch = MapSwitchPoll{
+            .map = std::string(len, 'm'), .mode = std::string(len, 'o'), .remaining_ms = 1};
+        EXPECT_EQ(roundTrip(s), s) << len;
+    }
+}
+
+TEST(PollStateCodecTest, ALongerMapOrModeIsCutToTheLimit) {
+    PollState s;
+    s.vote = aVote();
+    s.map_switch = MapSwitchPoll{.map = std::string(k_max_chat_text_bytes, 'm') + "x",
+                                 .mode = std::string(k_max_chat_text_bytes, 'o') + "y",
+                                 .remaining_ms = 7};
+    PollState const back = roundTrip(s);
+    ASSERT_TRUE(back.map_switch.has_value());
+    EXPECT_EQ(back.map_switch->map, std::string(k_max_chat_text_bytes, 'm'));
+    EXPECT_EQ(back.map_switch->mode, std::string(k_max_chat_text_bytes, 'o'));
+    EXPECT_EQ(back.map_switch->remaining_ms, 7u);
+    EXPECT_EQ(back.vote, s.vote);
+}
+
+TEST(PollStateCodecTest, MapSwitchRemainingRoundTripsAtZeroAndTheMaximum) {
+    for (std::uint32_t const ms : {std::uint32_t{0}, std::numeric_limits<std::uint32_t>::max()}) {
+        PollState s;
+        s.map_switch = aSwitch();
+        s.map_switch->remaining_ms = ms;
+        EXPECT_EQ(roundTrip(s), s) << ms;
+    }
+}
+
+TEST(PollStateCodecTest, ATruncatedMapSwitchSectionIsRefused) {
+    for (bool const with_others : {false, true}) {
+        PollState s;
+        if (with_others) {
+            s.vote = aVote();
+            s.ready = aReady();
+        }
+        s.map_switch = aSwitch();
+        std::vector<std::byte> const dg = encodePollState(s);
+        PollState before = s;
+        before.map_switch.reset();
+        std::size_t const section_at = encodePollState(before).size();
+        ASSERT_GT(dg.size(), section_at);
+        for (std::size_t cut = section_at; cut < dg.size(); ++cut) {
+            std::vector<std::byte> const shorter(dg.begin(), dg.begin() + static_cast<long>(cut));
+            EXPECT_THROW((void)decodePollState(shorter), std::runtime_error) << cut;
+        }
+    }
+}
+
+// A map-switch-only state: type, flags, map (length byte, bytes), mode (same), the u32.
+TEST(PollStateCodecTest, AMapOrModeLengthRunningPastTheDatagramIsRefused) {
+    PollState s;
+    s.map_switch = MapSwitchPoll{.map = "", .mode = "", .remaining_ms = 0};
+    std::vector<std::byte> const empty = encodePollState(s);
+    ASSERT_EQ(empty.size(), 2u + 1u + 1u + 4u);
+    for (std::size_t const at : {std::size_t{2}, std::size_t{3}}) {
+        std::vector<std::byte> dg = empty;
+        dg[at] = std::byte{static_cast<std::uint8_t>(k_max_chat_text_bytes)};
+        EXPECT_THROW((void)decodePollState(dg), std::runtime_error) << at;
+    }
 }
 
 // A vote-only state ends in: yes, no, eligible, needed, own, idle_remaining_ms (u32 LE).
