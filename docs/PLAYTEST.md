@@ -1217,6 +1217,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Correct: both the north and the south strip draw lit as yours (spawn screen and minimap); a pick in the middle of the map is refused with the outside-zone text; a pick in either strip is accepted and you spawn there. Same in mode `roam`.
   - Wrong: only one strip lit, or a middle pick accepted.
   - Over-corrected: in `tdm` a team-1 player can pick inside the team-2 strip.
+- P-FUNNEL-17 Loadout re-pick while held. Hosted game, `respawn_delay_s = 5`, two saved loadouts of different suits. (a) First spawn: during the 5 s hold press L, Select the other loadout, close. Correct: the body is replaced at once at the same spot in the other suit and its hold starts again; it releases by itself. Wrong: the old suit plays. (b) Die, wait in the held body for SPAWN NOW, press L, Select. Correct: the held body changes suit and still waits for SPAWN NOW. (c) The same two through M and the SELECT LOADOUT panel. (d) Alive and released, L, Select. Correct: nothing happens until the next death. Repeat (a) and (b) as a joiner and in local play.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 
