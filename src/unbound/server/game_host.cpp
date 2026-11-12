@@ -375,7 +375,7 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                std::holds_alternative<CastVoteCommand>(*reply->command))) {
             handleVoteCommand(*reply->command);
         } else if (reply->command) {
-            m_pending_commands.push_back(PendingCommand{from_agent, std::move(*reply->command)});
+            queueCommand(PendingCommand{from_agent, std::move(*reply->command)});
         }
     }
 }
@@ -446,7 +446,7 @@ void GameHost::settleVote() {
         (verdict == VoteVerdict::k_passed ? "vote passed: " : "vote failed: ") + vote.question;
     deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(line)});
     if (verdict == VoteVerdict::k_passed) {
-        m_pending_commands.push_back(PendingCommand{
+        queueCommand(PendingCommand{
             vote.caller, std::visit([](auto const& proposal) -> ServerCommand { return proposal; },
                                     vote.proposal)});
     }
@@ -629,6 +629,52 @@ void GameHost::resetTeamsForNewMode() {
 
 std::vector<PendingCommand> GameHost::takePendingCommands() {
     return std::exchange(m_pending_commands, {});
+}
+
+namespace {
+
+constexpr std::int64_t k_ticks_per_second = 1'000'000'000 / k_physics_tick_ns;
+
+}  // namespace
+
+void GameHost::queueCommand(PendingCommand pending) {
+    auto const* change = std::get_if<ChangeMapCommand>(&pending.command);
+    if (change == nullptr) {
+        m_pending_commands.push_back(std::move(pending));
+        return;
+    }
+    ModeKind const mode = change->mode.value_or(m_server.modeRules().kind);
+    std::string line = "switching map to " + change->stem + " (" + std::string(modeName(mode)) +
+                       ") in " + std::to_string(k_map_switch_hold_s) + " s";
+    m_map_switch = HeldMapSwitch{
+        std::move(pending), mode,
+        m_ticks_since_start + static_cast<std::uint64_t>(k_map_switch_hold_s * k_ticks_per_second),
+        k_map_switch_hold_s};
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(std::move(line))});
+}
+
+void GameHost::advanceMapSwitch() {
+    if (!m_map_switch) return;
+    std::int64_t const left = static_cast<std::int64_t>(m_map_switch->due_tick) -
+                              static_cast<std::int64_t>(m_ticks_since_start);
+    if (left <= 0) {
+        m_pending_commands.push_back(std::move(m_map_switch->pending));
+        m_map_switch.reset();
+        return;
+    }
+    std::int64_t const seconds = (left + k_ticks_per_second - 1) / k_ticks_per_second;
+    if (seconds >= m_map_switch->last_announced_s) return;
+    m_map_switch->last_announced_s = seconds;
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                         clampLine("switching map in " + std::to_string(seconds) + " s")});
+}
+
+std::optional<PendingMapSwitch> GameHost::pendingMapSwitch() const {
+    if (!m_map_switch) return std::nullopt;
+    auto const& change = std::get<ChangeMapCommand>(m_map_switch->pending.command);
+    std::int64_t const left = static_cast<std::int64_t>(m_map_switch->due_tick) -
+                              static_cast<std::int64_t>(m_ticks_since_start);
+    return PendingMapSwitch{change.stem, m_map_switch->mode, left * k_physics_tick_ns};
 }
 
 void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
@@ -1393,6 +1439,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
     settleVote();
+    advanceMapSwitch();
     // Loadouts do not ride snapshots (the Welcome and queueAllLoadouts carry the full set): every
     // change this tick goes to every joiner reliably, at most 255 rows per k_agent_loadouts
     // message.
