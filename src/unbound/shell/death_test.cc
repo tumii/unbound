@@ -631,7 +631,8 @@ struct RepickCase {
     bool spot;
 };
 
-void printTo(RepickCase const& c, std::ostream* os) {
+// gtest finds its printer by this exact name.
+void PrintTo(RepickCase const& c, std::ostream* os) {  // NOLINT(readability-identifier-naming)
     *os << "body " << static_cast<int>(c.body) << " real " << c.had_real_spawn << " mode "
         << static_cast<int>(c.mode) << " spot " << c.spot;
 }
