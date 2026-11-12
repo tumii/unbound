@@ -81,6 +81,11 @@ void drawKillCamLabel(std::string const& label);
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
                        int window_height, ConnectProgress const& progress);
 
+/// \brief Submits the centred auto-sized map load box with the single line `text`, placed and
+///   styled as drawConnectingBox, taking no input.
+/// \pre An ImGui frame is open; window_width > 0 && window_height > 0.
+void drawMapLoadBox(std::string const& text, int window_width, int window_height);
+
 /// \brief What the spawn screen's column shows this frame.
 struct FunnelColumnView {
     ui::FunnelPanels panels;
