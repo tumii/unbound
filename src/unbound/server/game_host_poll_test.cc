@@ -33,6 +33,13 @@
 namespace unbound {
 namespace {
 
+/// \brief Ticks `host` through a held map switch, so a queued ChangeMapCommand is released.
+void runOutMapSwitchHold(GameHost& host) {
+    for (std::int64_t t = 0; t < k_map_switch_hold_s * 1'000'000'000LL / k_physics_tick_ns; ++t) {
+        host.tick();
+    }
+}
+
 // One test-side joiner: its endpoint, its reliable sub-stream and what it has received.
 struct Peer {
     Channel* link = nullptr;
@@ -456,6 +463,7 @@ TEST(GameHostPollActionTest, VoteYesCastsTheJoinersBallotAndCanPassTheVote) {
     p.act(p.b, PollAction::k_vote_yes, 4);
     EXPECT_FALSE(p.rig.host.voteRunning());
     EXPECT_TRUE(heard(p.a, p.rig.name(p.b.agent_id) + " votes yes: 2/2 yes, 0 no"));
+    runOutMapSwitchHold(p.rig.host);
     std::vector<PendingCommand> const pending = p.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, p.a.agent_id);
@@ -572,6 +580,7 @@ TEST(GameHostLocalPollActionTest, VoteActionsCastTheHostsBallotAndAnEqualOneDoes
     EXPECT_TRUE(serverLineIn(p.rig.host.takeLocalChat(), host_name + " votes yes: 2/2 yes, 0 no"));
     p.rig.pump(p.peers, 4);
     EXPECT_TRUE(heard(p.a, host_name + " votes yes: 2/2 yes, 0 no"));
+    runOutMapSwitchHold(p.rig.host);
     std::vector<PendingCommand> const pending = p.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, p.a.agent_id);
@@ -717,6 +726,7 @@ TEST(GameHostPollActionTest, SmokeAJoinerAnswersAMapVoteFromItsPoll) {
         EXPECT_FALSE(peer->polls.back().vote.has_value());
         EXPECT_TRUE(heard(*peer, "vote passed: map drop (" + k_tdm + ")"));
     }
+    runOutMapSwitchHold(p.rig.host);
     std::vector<PendingCommand> const pending = p.rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     ASSERT_TRUE(std::holds_alternative<ChangeMapCommand>(pending[0].command));

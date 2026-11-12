@@ -34,6 +34,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -2623,7 +2624,8 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     }
 
     std::vector<ChatLine> private_lines;
-    for (int t = 0; t < 20; ++t) {
+    std::int64_t const hold_ticks = k_map_switch_hold_s * 1'000'000'000LL / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < hold_ticks + 20; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -2631,8 +2633,11 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
         for (auto& [from, dg] : link.client().receive())
             joiner_stream.unwrap(std::move(dg), &inner);
         for (std::vector<std::byte> const& dg : inner) {
-            if (messageType(dg) == MessageType::k_chat_line)
-                private_lines.push_back(decodeChatLine(dg));
+            if (messageType(dg) == MessageType::k_chat_line) {
+                ChatLine line = decodeChatLine(dg);
+                if (!line.text.starts_with("switching map"))
+                    private_lines.push_back(std::move(line));
+            }
         }
         for (std::vector<std::byte>& dg : joiner_stream.drainOutgoing(++ticks)) {
             link.client().send(std::move(dg));
@@ -2640,8 +2645,11 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     }
     ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
     EXPECT_EQ(private_lines[0].text, "changing map to cave");
-    EXPECT_TRUE(host.takeLocalChat().empty())
-        << "the private reply must not also reach the local ego";
+    for (ChatLine const& line : host.takeLocalChat()) {
+        EXPECT_EQ(line.from_agent, k_server_chat_agent_id) << line.text;
+        EXPECT_TRUE(line.text.starts_with("switching map"))
+            << "the local ego got more than the countdown broadcast: " << line.text;
+    }
 
     std::vector<PendingCommand> const commands = host.takePendingCommands();
     ASSERT_EQ(commands.size(), 1u);
