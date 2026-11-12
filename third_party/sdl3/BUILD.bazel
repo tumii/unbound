@@ -1,4 +1,5 @@
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
+load("@rules_python//python:defs.bzl", "py_test")
 
 # //third_party/sdl3:sdl3 is the label every consumer depends on (render,
 # render3d, app, audio, the ImGui backends). No system SDL3 and no system
@@ -68,4 +69,15 @@ filegroup(
     output_group = "libSDL3.so.0",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:public"],
+)
+
+# Checks the backend contract of :sdl3_linux on the built libSDL3.so.0.
+py_test(
+    name = "backends_test",
+    srcs = ["backends_test.py"],
+    args = ["$(rootpath :runtime_so)"],
+    data = [":runtime_so"],
+    legacy_create_init = False,
+    main = "backends_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
 )
