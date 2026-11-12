@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -142,6 +143,16 @@ TEST(ApplyViewMessageTest, MatchStateIsKeptAndSetsTheTeamCountButNotTheSession) 
     EXPECT_EQ(f.state.match_state->round_index, 3u);
     EXPECT_EQ(f.view.current().team_count, 2);
     EXPECT_EQ(f.view.current().session.map_name, "cave");
+}
+
+TEST(MakeMatchViewTest, MarksTheModeAnnounced) {
+    EXPECT_FALSE(MatchViewState{}.mode_announced);
+    MatchStateData match;
+    match.mode = ModeKind::k_roam;
+    std::deque<MatchEventTag> const events;
+    MatchViewState const view = makeMatchView(match, 0, 1, 0, events);
+    EXPECT_TRUE(view.mode_announced);
+    EXPECT_EQ(view.mode, ModeKind::k_roam);
 }
 
 TEST(ApplyViewMessageTest, SessionInfoSetsTheSessionAndKeepsTheTeamCount) {
