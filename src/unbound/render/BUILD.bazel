@@ -2495,6 +2495,18 @@ cc_test(
     ],
 )
 
+# Pure packer of one layer's terrain paints into the terrain fragment uniform block at slot 2.
+cc_library(
+    name = "terrain_paint_uniforms",
+    srcs = ["terrain_paint_uniforms.cpp"],
+    hdrs = ["terrain_paint_uniforms.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:paint_outline",
+        "//src/unbound/world:terrain_paint",
+    ],
+)
+
 # Structure vertex shader: terrain.vert plus a per-vertex crease-edge distance
 # passthrough (StructureVertex::edge_mm) for structure.frag's outline pass.
 glsl_shader(
