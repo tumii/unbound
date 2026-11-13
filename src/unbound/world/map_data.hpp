@@ -9,6 +9,7 @@
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/terrain_paint.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -122,6 +123,9 @@ struct GameMap {
     // Text signs the 3D view draws, in manifest order; render-only, never in the sim.
     std::vector<MapSign> signs;
 
+    // Terrain paints the 3D terrain pass draws, in manifest order; render-only, never in the sim.
+    std::vector<TerrainPaint> terrain_paints;
+
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
     // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
@@ -195,9 +199,9 @@ GameMap loadMap(std::string const& path);
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
-///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present. A layer
-///   round-trips as its grid size, heights, normals, style and `pair_bounded`, each bit for bit
-///   (a non-finite height included).
+///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
+///   every TerrainPaint field (paints follow the signs). A layer round-trips as its grid size,
+///   heights, normals, style and `pair_bounded`, each bit for bit (a non-finite height included).
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

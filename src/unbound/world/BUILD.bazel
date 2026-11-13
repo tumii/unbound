@@ -32,7 +32,25 @@ cc_library(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+        ":terrain_paint",
     ],
+)
+
+# Terrain paint data: the outline vertices, the paint and its per-layer caps.
+cc_library(
+    name = "terrain_paint",
+    hdrs = ["terrain_paint.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/structure:layer_style"],
+)
+
+# Pure plan-view geometry of a terrain paint outline: arcs, inside test, distance, bounds, validation.
+cc_library(
+    name = "paint_outline",
+    srcs = ["paint_outline.cpp"],
+    hdrs = ["paint_outline.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":terrain_paint"],
 )
 
 # The solid-volume queries over a GameMap: column intervals, boundaries, sweeps, boundary loops.
@@ -108,6 +126,31 @@ cc_library(
     deps = [
         ":map_data",
         "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_test(
+    name = "paint_outline_test",
+    srcs = ["paint_outline_test.cc"],
+    deps = [
+        ":paint_outline",
+        ":terrain_paint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "terrain_paint_map_test",
+    srcs = ["terrain_paint_map_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":paint_outline",
+        ":terrain_paint",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -661,6 +704,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:sign_text",
         ":layer_pair",
+        ":paint_outline",
         ":structure_reflect",
         ":map_data",
         ":top_surface",
