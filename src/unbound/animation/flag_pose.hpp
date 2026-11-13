@@ -153,9 +153,11 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   aim_dir, now)` with `holder.live.arm.item == ArmItem::k_flag` (`heldFlagPose`'s own `\pre` --
 ///   any other `arm_item` gives a DIFFERENT, equally well-defined pose, not the flag's own carry
 ///   posture, and this function has no way to tell the difference); `eye_mm` =
-///   `kinematics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
-///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own
-///   `firstPersonEyeOffsetMm` shares `eyePoint`'s `lookEyeOffset` source); `yaw_rad`/`pitch_rad` =
+///   `kinematics/weapon_pose.hpp`'s `eyePoint(holder)` (the eye both
+///   renderers place the first-person camera at while it is clear of the map volume, else the
+///   camera stands pulled back towards the body's axis, `render/view_cameras.hpp`'s
+///   `firstPersonCameraPositionMm`; its `firstPersonEyeOffsetMm` shares `eyePoint`'s
+///   `lookEyeOffset` source); `yaw_rad`/`pitch_rad` =
 ///   the holder's own view angles (`yawFromQuantum(holder.view_yaw)` /
 ///   `pitchFromQuantum(holder.view_pitch)`), NOT `aim_dir` itself (`aim_dir` only drives
 ///   `heldFlagPose`'s own arm/heading placement -- see that function's own doc -- it need not be

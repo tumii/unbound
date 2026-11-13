@@ -54,9 +54,33 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 [[nodiscard]] unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type,
                                                              double heading_yaw, double view_pitch);
 
-/// \brief Positions the first-person camera at `ego_pos + firstPersonEyeOffsetMm(suit_type,
-///   heading_yaw, view_pitch)`, looking along (`heading_yaw`, `view_pitch`). No dolly.
-/// \pre as `firstPersonEyeOffsetMm`.
+/// \brief Daylight the first-person camera keeps from a floor or ceiling of the map volume, mm
+///   (engineering; below every suit's height minus its highest eye height).
+inline constexpr double k_first_person_eye_clearance_mm = 30.0;
+/// \brief Marching step of the first-person camera's arm, mm (engineering).
+inline constexpr double k_first_person_eye_step_mm = 50.0;
+
+/// \brief Where the first-person camera stands for a body with its feet at `ego_pos`: the eye
+///   point `ego_pos + firstPersonEyeOffsetMm(suit_type, heading_yaw, view_pitch)` when the way
+///   to it is clear of the map volume, else the furthest clear point towards it.
+/// \pre as `firstPersonEyeOffsetMm`; `map` as `render3d::resolveSpringArm` needs it.
+/// \detail With `o` that offset, `pivot = ego_pos + (0, 0, o.z)` (the body's axis at the eye's
+///   height) and `eye = ego_pos + o`, the result is `render3d::resolveSpringArm(map, pivot, eye,
+///   0, k_first_person_eye_clearance_mm, k_first_person_eye_step_mm).position`. So: it lies on
+///   the segment from `pivot` to `eye`, at the eye's height; it is exactly `eye` when no
+///   marching sample of that segment is nearer than the clearance to a floor or ceiling of the
+///   map's solid intervals or inside them; otherwise it is the last clear point before the first
+///   blocked sample (bisection-refined), and `pivot` itself when `pivot` is not clear. When the
+///   view pitches up the offset points behind the axis and the arm runs backwards. Structures
+///   are not queried. On a map whose volume the segment never meets (open ground) the result
+///   equals `eye` bit for bit. Pure.
+[[nodiscard]] unbound::render3d::Vec3 firstPersonCameraPositionMm(
+    unbound::GameMap const& map, unbound::render3d::Vec3 const& ego_pos,
+    unbound::suit::SuitType suit_type, double heading_yaw, double view_pitch);
+
+/// \brief Positions the first-person camera at `firstPersonCameraPositionMm(map, ego_pos,
+///   suit_type, heading_yaw, view_pitch)`, looking along (`heading_yaw`, `view_pitch`). No dolly.
+/// \pre as `firstPersonCameraPositionMm`.
 /// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera. Sets near/far to
 ///   k_chase_near_mm / k_chase_far_mm and `camera->roll = 0`: this is the frame's roll-free
 ///   placement; the ego's first-person tilt (`firstPersonTiltRad`) is applied by the renderer after
@@ -64,7 +88,7 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos,
                              unbound::suit::SuitType suit_type, double heading_yaw,
-                             double view_pitch);
+                             double view_pitch, unbound::GameMap const& map);
 
 /// \brief The first-person camera roll for an ego whose smoothed board roll is `board_roll_rad`
 ///   (animation/body_motion.hpp BodyMotion::board_roll):

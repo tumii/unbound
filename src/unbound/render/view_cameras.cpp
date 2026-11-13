@@ -69,11 +69,25 @@ unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type
                                    unbound::toMillimetersF64(offset.up)};
 }
 
+unbound::render3d::Vec3 firstPersonCameraPositionMm(unbound::GameMap const& map,
+                                                    unbound::render3d::Vec3 const& ego_pos,
+                                                    unbound::suit::SuitType suit_type,
+                                                    double heading_yaw, double view_pitch) {
+    unbound::render3d::Vec3 const offset =
+        firstPersonEyeOffsetMm(suit_type, heading_yaw, view_pitch);
+    unbound::render3d::Vec3 const pivot = ego_pos + unbound::render3d::Vec3{0.0, 0.0, offset.z};
+    unbound::render3d::Vec3 const eye = ego_pos + offset;
+    return unbound::render3d::resolveSpringArm(
+               map, pivot, eye, 0.0, k_first_person_eye_clearance_mm, k_first_person_eye_step_mm)
+        .position;
+}
+
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos,
                              unbound::suit::SuitType suit_type, double heading_yaw,
-                             double view_pitch) {
-    camera->position = ego_pos + firstPersonEyeOffsetMm(suit_type, heading_yaw, view_pitch);
+                             double view_pitch, unbound::GameMap const& map) {
+    camera->position =
+        firstPersonCameraPositionMm(map, ego_pos, suit_type, heading_yaw, view_pitch);
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
     camera->near_mm = k_chase_near_mm;
