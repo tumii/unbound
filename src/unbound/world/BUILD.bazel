@@ -679,6 +679,7 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:sign_text",
         ":layer_pair",
+        ":paint_outline",
         ":structure_reflect",
         ":map_data",
         ":top_surface",
