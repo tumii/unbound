@@ -623,6 +623,7 @@ std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary) {
             putLe(out, static_cast<std::uint64_t>(accuracy.hit), 8);
         }
         putByte(out, static_cast<std::uint8_t>(row.role));
+        putLe(out, static_cast<std::uint64_t>(row.score), 8);
     }
     putByte(out, static_cast<std::uint8_t>(summary.awards.size()));
     for (Award const& award : summary.awards) {
@@ -684,6 +685,7 @@ MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram) {
         std::uint8_t const role = in.u8();
         requireSummary(role < 3);
         row.role = static_cast<PlayerRole>(role);
+        row.score = in.i64();
         summary.rows.push_back(std::move(row));
     }
     std::uint8_t const award_count = in.u8();
