@@ -2918,23 +2918,29 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
 
 namespace {
 
-/// \brief On a map with at least one bounded pair, recomputes every layer's surface normals so
-/// that no slope is taken across a footprint border and no layer of a bounded pair reads a sample
-/// its pair does not use; a map without a bounded pair is left untouched.
+/// \brief On a map with at least one bounded pair or void k_z_span region, recomputes every
+/// layer's surface normals so that no slope is taken across a footprint border, no layer of a
+/// bounded pair reads a sample its pair does not use, and no slope is taken through terrain a
+/// void k_z_span region removes; any other map is left untouched.
 /// \pre `heights_mm[i]` holds layer i's final-grid heights in millimetres (row-major, the
 ///   layer's grid size), the region index is built, and `cell_mm` is the grid cell size.
-/// \detail The rule is the one stated in bakeMap's Normals paragraph: a pair layer treats
-///   neighbours its pair does not use as absent and skips its own unused samples (they keep
-///   their first-pass normal); along each axis the two plan points half a cell from the sample
-///   are tested against the footprints (a pair layer: its own pair's; any other layer: every
+/// \detail The rules are the ones stated in bakeMap's Normals paragraph: a pair layer treats
+///   neighbours its pair does not use as absent, and its own unused samples see every on-grid
+///   neighbour and only the span-cut rule; along each axis the two plan points half a cell from the
+///   sample are tested against the footprints (a pair layer: its own pair's; any other layer: every
 ///   bounded pair's), and when exactly one is inside the neighbour on the outside half (pair
-///   layer) or the inside half (other layer) is dropped before `slopeAxis`.
-void rebakeNormalsAroundBoundedPairs(GameMap* map,
-                                     std::vector<std::vector<double>> const& heights_mm,
-                                     double cell_mm) {
+///   layer) or the inside half (other layer) is dropped; a neighbour whose half-cell point at
+///   the mean of the two heights lies inside a void k_z_span region (above its bottom by more
+///   than k_span_cut_slack_mm and below its top) is dropped too, before `slopeAxis`.
+void rebakeNormalsAroundCuts(GameMap* map, std::vector<std::vector<double>> const& heights_mm,
+                             double cell_mm) {
     std::size_t const n = map->layers.size();
     bool any = false;
     for (std::size_t li = 1; li + 1 < n; li += 2) any = any || map->layers[li].pair_bounded;
+    bool const any_pair = any;
+    for (Region const& r : map->regions) {
+        any = any || (r.sign == RegionSign::k_void && r.extent == RegionExtent::k_z_span);
+    }
     if (!any) return;
     for (std::size_t li = 0; li < n; ++li) {
         MapLayer& layer = map->layers[li];
@@ -2955,12 +2961,26 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
             }
             return false;
         };
-        auto const at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
+        auto const cut = [&](double x, double y, double z) {
+            for (Region const& r : map->regions) {
+                if (r.sign != RegionSign::k_void || r.extent != RegionExtent::k_z_span) continue;
+                if (!(r.z_min_mm + k_span_cut_slack_mm < z && z < r.z_max_mm)) continue;
+                if (pointInOrOnPlanShape(*map, planShapeOf(r), x, y)) return true;
+            }
+            return false;
+        };
+        auto const in_use = [&](std::int64_t ix, std::int64_t iy) {
+            return !own.has_value() || pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
+                                                       static_cast<std::uint32_t>(iy));
+        };
+        auto const at = [&](std::int64_t ix, std::int64_t iy,
+                            bool pair_rules) -> std::optional<double> {
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
             std::size_t const j = static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
                                   static_cast<std::size_t>(ix);
-            if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
-                                                    static_cast<std::uint32_t>(iy))) {
+            if (pair_rules && own.has_value() &&
+                !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
+                                 static_cast<std::uint32_t>(iy))) {
                 return std::nullopt;
             }
             return h[j];
@@ -2970,21 +2990,20 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
                 std::size_t const idx =
                     static_cast<std::size_t>(iy) * static_cast<std::size_t>(fw) +
                     static_cast<std::size_t>(ix);
-                if (own.has_value() && !pairSampleInUse(*map, *own, static_cast<std::uint32_t>(ix),
-                                                        static_cast<std::uint32_t>(iy))) {
-                    continue;
-                }
+                bool const used = in_use(ix, iy);
                 double const x = -static_cast<double>(fw - 1) * cell_mm / 2.0 +
                                  static_cast<double>(ix) * cell_mm;
                 double const y = -static_cast<double>(fh - 1) * cell_mm / 2.0 +
                                  static_cast<double>(iy) * cell_mm;
                 auto const slope = [&](std::int64_t dx, std::int64_t dy) {
-                    std::optional<double> lo = at(ix - dx, iy - dy);
-                    std::optional<double> hi = at(ix + dx, iy + dy);
-                    bool const in_lo = in_footprints(x - static_cast<double>(dx) * cell_mm / 2.0,
-                                                     y - static_cast<double>(dy) * cell_mm / 2.0);
-                    bool const in_hi = in_footprints(x + static_cast<double>(dx) * cell_mm / 2.0,
-                                                     y + static_cast<double>(dy) * cell_mm / 2.0);
+                    std::optional<double> lo = at(ix - dx, iy - dy, used);
+                    std::optional<double> hi = at(ix + dx, iy + dy, used);
+                    double const lx = x - static_cast<double>(dx) * cell_mm / 2.0;
+                    double const ly = y - static_cast<double>(dy) * cell_mm / 2.0;
+                    double const hx = x + static_cast<double>(dx) * cell_mm / 2.0;
+                    double const hy = y + static_cast<double>(dy) * cell_mm / 2.0;
+                    bool const in_lo = used && any_pair && in_footprints(lx, ly);
+                    bool const in_hi = used && any_pair && in_footprints(hx, hy);
                     if (in_lo != in_hi) {
                         bool const drop_inside = !own.has_value();
                         if (in_lo == drop_inside) {
@@ -2993,6 +3012,8 @@ void rebakeNormalsAroundBoundedPairs(GameMap* map,
                             hi.reset();
                         }
                     }
+                    if (lo.has_value() && cut(lx, ly, (h[idx] + *lo) / 2.0)) lo.reset();
+                    if (hi.has_value() && cut(hx, hy, (h[idx] + *hi) / 2.0)) hi.reset();
                     return slopeAxis(lo, hi, h[idx], cell_mm);
                 };
                 double const nx = -slope(1, 0);
@@ -3157,7 +3178,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         buildRegionIndex(&map);
     }
     validateLayerOrder(map);
-    rebakeNormalsAroundBoundedPairs(&map, all_heights_mm, cell_mm);
+    rebakeNormalsAroundCuts(&map, all_heights_mm, cell_mm);
     map.zones = spec.zones;
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
