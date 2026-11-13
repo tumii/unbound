@@ -1048,6 +1048,18 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     for (auto const& [id, stats] : table.base) identify(id);
     for (auto const& [id, row] : table.rows) identify(id);
     summary.rows = buildSummaryRows(table, k_max_summary_rows, identities);
+    bool const banked =
+        m_match.rules.team_count == 0 && m_match.rules.scoring == ScoringKind::k_kills;
+    ScoreWeights const weights = scoreWeightsFor(m_match.rules.scoring);
+    for (SummaryRow& row : summary.rows) {
+        if (banked) {
+            auto const it = m_match.agent_kills.find(row.agent_id);
+            row.score = it == m_match.agent_kills.end() ? 0 : it->second;
+        } else {
+            row.score = scoreFor(row.base.kills, row.base.damage_dealt, row.base.captures,
+                                 row.base.returns, weights);
+        }
+    }
     if (summary.kind == MatchSummaryKind::k_map) {
         summary.awards = pickAwards(summary.mode, summary.rows);
     }

@@ -12,6 +12,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/accuracy.hpp"
+#include "unbound/game/game_mode.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -65,6 +66,7 @@ TEST(MatchSummaryLayoutTest, CtfColumnsAreTheFlagList) {
         SummaryColumnId::k_carrier_assists,
         SummaryColumnId::k_returns,
         SummaryColumnId::k_spotted,
+        SummaryColumnId::k_score,
     };
     EXPECT_EQ(summaryColumns(ModeKind::k_ctf), expected);
 }
@@ -74,7 +76,7 @@ TEST(MatchSummaryLayoutTest, DuelColumnsAreTheDuelList) {
         SummaryColumnId::k_kills,           SummaryColumnId::k_deaths,
         SummaryColumnId::k_damage_dealt,    SummaryColumnId::k_damage_taken,
         SummaryColumnId::k_midairs,         SummaryColumnId::k_damage_per_kill,
-        SummaryColumnId::k_taken_per_death,
+        SummaryColumnId::k_taken_per_death, SummaryColumnId::k_score,
     };
     EXPECT_EQ(summaryColumns(ModeKind::k_duel), expected);
 }
@@ -405,6 +407,159 @@ TEST(MatchSummaryLayoutTest, AwardLinesKeepOrderNameUnknownAndCarryMoments) {
     EXPECT_EQ(layout.awards[1].agent_id, 99U);
     EXPECT_EQ(layout.awards[1].player, "?");
     EXPECT_FALSE(layout.awards[1].moment_tick.has_value());
+}
+
+// ---- score column ----
+
+MatchSummary ffaSummary(std::vector<SummaryRow> rows) {
+    MatchSummary s = tdmSummary(std::move(rows));
+    s.mode = ModeKind::k_ffa;
+    return s;
+}
+
+SummaryRow scored(SummaryRow row, std::int64_t score) {
+    row.score = score;
+    return row;
+}
+
+TEST(MatchSummaryLayoutTest, EveryModeEndsInTheScoreColumnExactlyOnce) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        std::vector<SummaryColumnId> const columns = summaryColumns(mode);
+        ASSERT_FALSE(columns.empty()) << static_cast<int>(mode);
+        EXPECT_EQ(columns.back(), SummaryColumnId::k_score) << static_cast<int>(mode);
+        EXPECT_EQ(std::count(columns.begin(), columns.end(), SummaryColumnId::k_score), 1)
+            << static_cast<int>(mode);
+    }
+}
+
+TEST(MatchSummaryLayoutTest, ScoreHeaderIsScoreAndDistinctFromTheOthers) {
+    EXPECT_EQ(summaryHeader(SummaryColumnId::k_score), "Score");
+    for (int c = 0; c < static_cast<int>(SummaryColumnId::k_score); ++c) {
+        EXPECT_NE(summaryHeader(static_cast<SummaryColumnId>(c)), "Score") << c;
+    }
+}
+
+TEST(MatchSummaryLayoutTest, ScoreCellIsTheDecimalScoreWithItsSign) {
+    SummaryRow row;
+    row.base.kills = 7;  // the score cell reads row.score, never the stats
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_score, scored(row, 0)), "0");
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_score, scored(row, 312)), "312");
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_score, scored(row, -4)), "-4");
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_score, scored(row, INT64_MAX)),
+              std::to_string(INT64_MAX));
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_score, scored(row, INT64_MIN)),
+              std::to_string(INT64_MIN));
+}
+
+TEST(MatchSummaryLayoutTest, FfaRowsSortByScoreBeforeKills) {
+    MatchSummary const s = ffaSummary({
+        scored(makeRow(1, "killer", 0, 9, 0, 900), 5),
+        scored(makeRow(2, "carrier", 0, 1, 5, 10), 40),
+    });
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]), (std::vector<std::string>{"carrier", "killer"}));
+}
+
+TEST(MatchSummaryLayoutTest, FfaEqualScoresFallBackToKillsDeathsDamageName) {
+    // Every row scores the same; each adjacent pair differs only in the next key.
+    MatchSummary const s = ffaSummary({
+        scored(makeRow(2, "z_dmg_lo", 0, 5, 2, 10), 20),
+        scored(makeRow(3, "z_dmg_hi", 0, 5, 2, 20), 20),
+        scored(makeRow(4, "z_more_deaths", 0, 5, 3, 20), 20),
+        scored(makeRow(5, "z_fewer_kills", 0, 4, 0, 0), 20),
+        scored(makeRow(6, "most_kills", 0, 6, 9, 0), 20),
+        scored(makeRow(7, "b_name", 0, 5, 2, 10), 20),
+    });
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]),
+              (std::vector<std::string>{"most_kills", "z_dmg_hi", "b_name", "z_dmg_lo",
+                                        "z_more_deaths", "z_fewer_kills"}));
+}
+
+TEST(MatchSummaryLayoutTest, FfaAbsentRowWithTheTopScoreStaysBelowPresentRows) {
+    MatchSummary const s = ffaSummary({
+        scored(makeRow(1, "gone", 0, 50, 0, 0, false), 1000),
+        scored(makeRow(2, "low", 0, 0, 0, 0), -3),
+        scored(makeRow(3, "high", 0, 0, 0, 0), 2),
+    });
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]), (std::vector<std::string>{"high", "low", "gone"}));
+}
+
+TEST(MatchSummaryLayoutTest, TeamModeOrderIgnoresTheScore) {
+    MatchSummary const s = tdmSummary({
+        scored(makeRow(1, "few_kills", 1, 1, 0, 0), 900),
+        scored(makeRow(2, "many_kills", 1, 8, 0, 0), -900),
+    });
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]), (std::vector<std::string>{"many_kills", "few_kills"}));
+}
+
+TEST(MatchSummaryLayoutTest, CtfOrderIgnoresTheScore) {
+    MatchSummary s = tdmSummary({
+        scored(makeRow(1, "killer", 1, 9, 0, 0), 900),
+        scored(makeRow(2, "capper", 1, 1, 0, 0), 0),
+    });
+    s.mode = ModeKind::k_ctf;
+    s.rows[1].base.captures = 1;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]), (std::vector<std::string>{"capper", "killer"}));
+}
+
+TEST(MatchSummaryLayoutTest, DuelMapOrderIgnoresTheScore) {
+    MatchSummary s = tdmSummary({
+        scored(makeRow(1, "few_kills", 1, 1, 0, 0), 900),
+        scored(makeRow(2, "many_kills", 2, 8, 0, 0), 0),
+    });
+    s.mode = ModeKind::k_duel;
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.blocks.size(), 1U);
+    EXPECT_EQ(namesOf(layout.blocks[0]), (std::vector<std::string>{"many_kills", "few_kills"}));
+}
+
+TEST(MatchSummaryLayoutTest, DuelCardsCarryTheScoreHeaderAndCell) {
+    MatchSummary s;
+    s.kind = MatchSummaryKind::k_match;
+    s.mode = ModeKind::k_duel;
+    s.rows = {scored(makeRow(1, "one", 1), 3), scored(makeRow(2, "two", 2), -1)};
+    auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+    ASSERT_EQ(layout.kind, SummaryLayoutKind::k_duel_cards);
+    ASSERT_FALSE(layout.headers.empty());
+    EXPECT_EQ(layout.headers.back(), summaryHeader(SummaryColumnId::k_score));
+    for (auto const& b : layout.blocks) {
+        for (auto const& p : b.players) {
+            ASSERT_EQ(p.cells.size(), layout.columns.size());
+            std::int64_t const score = p.agent_id == 1 ? 3 : -1;
+            EXPECT_EQ(p.cells.back(), std::to_string(score));
+        }
+    }
+}
+
+TEST(MatchSummaryLayoutTest, EveryModeAndKindGivesOneCellPerColumnEndingInTheScore) {
+    for (ModeKind const mode : k_all_mode_kinds) {
+        for (MatchSummaryKind const kind : {MatchSummaryKind::k_match, MatchSummaryKind::k_map}) {
+            MatchSummary s;
+            s.kind = kind;
+            s.mode = mode;
+            s.rows = {scored(makeRow(1, "a", 1, 2), 11), scored(makeRow(2, "b", 2, 1), -7),
+                      scored(makeRow(3, "c", 0), 0)};
+            auto const layout = layoutMatchSummary(s, render::SpeedUnit::k_kmh);
+            EXPECT_EQ(layout.columns, summaryColumns(mode));
+            EXPECT_EQ(layout.headers.size(), layout.columns.size());
+            for (auto const& b : layout.blocks) {
+                for (auto const& p : b.players) {
+                    ASSERT_EQ(p.cells.size(), layout.columns.size()) << static_cast<int>(mode);
+                    SummaryRow const& row = s.rows[p.agent_id - 1];
+                    EXPECT_EQ(p.cells.back(), std::to_string(row.score)) << static_cast<int>(mode);
+                }
+            }
+        }
+    }
 }
 
 // ---- awardLabel / awardValueText ----

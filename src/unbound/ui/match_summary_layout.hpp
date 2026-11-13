@@ -38,6 +38,7 @@ enum class SummaryColumnId : std::uint8_t {
     k_carrier_assists,
     k_returns,
     k_spotted,
+    k_score,
 };
 
 /// \brief One ranked weapon of a player's accuracy: the weapon, hit * 1000 / fired, and the
@@ -98,22 +99,23 @@ struct MatchSummaryLayout {
 
 /// \brief The columns of `mode`'s summary, in display order.
 /// \detail ModeKind::k_ctf: role, kills, assists, captures, capture assists, grabs, carrier kills,
-///   carrier assists, returns, spotted. k_duel: kills, deaths, damage dealt, damage taken,
-///   midairs, damage per kill, taken per death. Every other mode: the duel list with assists
-///   after deaths. Pure.
+///   carrier assists, returns, spotted, score. k_duel: kills, deaths, damage dealt, damage
+///   taken, midairs, damage per kill, taken per death, score. Every other mode: the duel list
+///   with assists after deaths. Score is the last column in every mode. Pure.
 [[nodiscard]] std::vector<SummaryColumnId> summaryColumns(ModeKind mode);
 
 /// \brief The header of `column`: "Role", "Kills", "Deaths", "Assists", "Damage", "Taken",
 ///   "Midairs", "Dmg/kill", "Taken/death", "Caps", "Cap assists", "Grabs", "Carrier kills",
-///   "Carrier assists", "Returns", "Spotted". Pure.
+///   "Carrier assists", "Returns", "Spotted", "Score". Pure.
 [[nodiscard]] std::string_view summaryHeader(SummaryColumnId column);
 
-/// \brief The cell of `column` for `row`: integers in decimal; role "OFF" / "DEF" / "FLX";
+/// \brief The cell of `column` for `row`: integers in decimal (score a full
+///   int64, a negative value with its '-'); role "OFF" / "DEF" / "FLX";
 ///   damage per kill = damage_dealt / kills (integer division), "-" when kills == 0; taken per
 ///   death = damage_taken / max(deaths, 1) (integer division). Pure.
 /// \detail Sources: kills, deaths, damage dealt, damage taken, midairs, captures and returns read
 ///   `row.base`; assists, capture assists, grabs, carrier kills, carrier assists and spotted
-///   (spotted_carriers) read `row.stats`; role reads `row.role`.
+///   (spotted_carriers) read `row.stats`; role reads `row.role`; score reads `row.score`.
 [[nodiscard]] std::string summaryCell(SummaryColumnId column, SummaryRow const& row);
 
 /// \brief `row`'s ranked weapons: those with fired >= k_accuracy_min_rounds, by hit * 1000 /
@@ -149,9 +151,11 @@ struct MatchSummaryLayout {
 ///   mode: one block per distinct row team_id, numbered teams ascending, then 0, then
 ///   k_spectator_team; team_score = team_scores[team_id] for a numbered team, else 0; block
 ///   winner = winner_team != 0 && team_id == winner_team. Rows inside a block: present first,
-///   then CTF captures desc, kills desc, damage_dealt desc, name asc; other modes kills desc,
-///   deaths asc, damage_dealt desc, name asc. Player winner = winner_agent != 0 && agent_id ==
-///   winner_agent. Verdict: winner_team != 0 -> "<teamDisplayName> WINS"; else winner_agent != 0
+///   then CTF captures desc, kills desc, damage_dealt desc, name asc; ffa score desc, kills
+///   desc, deaths asc, damage_dealt desc, name asc; other modes kills desc, deaths asc,
+///   damage_dealt desc, name asc (score is not a key there). Player winner = winner_agent != 0 &&
+///   agent_id == winner_agent. Verdict: winner_team != 0 -> "<teamDisplayName> WINS"; else
+///   winner_agent != 0
 ///   -> "<its row name, or ?> WINS"; else "DRAW". Title: duel k_match "SET <round_index + 1>",
 ///   duel k_map "MAP OVER", otherwise "MATCH OVER". Award line: awardLabel, agent_id, player
 ///   name, awardValueText, moment_tick = moment.tick iff moment.set. Pure.

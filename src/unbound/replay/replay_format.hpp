@@ -53,7 +53,7 @@ inline constexpr std::uint8_t k_record_kind_count = 7;
 /// \brief "UBRP" read little-endian.
 inline constexpr std::uint32_t k_replay_magic = 0x50524255;
 /// \brief Rejects files of other builds; there is no backward-compat reader (GUIDELINES).
-inline constexpr std::uint8_t k_replay_format_version = 7;
+inline constexpr std::uint8_t k_replay_format_version = 8;
 /// \brief Low fidelity samples the world every this many ticks (20 Hz, the live snapshot cadence).
 inline constexpr std::int64_t k_low_period_ticks = 5;
 /// \brief Every chain writes a key at the first record at or after each multiple of this tick
