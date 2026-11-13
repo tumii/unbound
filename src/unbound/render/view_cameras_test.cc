@@ -116,10 +116,11 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
 }
 
 TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
+    GameMap const map = makeFlatGroundMap();
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
     updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, suit::SuitType::k_light, 0.2,
-                            -0.1);
+                            -0.1, map);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
 
@@ -478,10 +479,11 @@ TEST(FirstPersonTiltRadTest, GrowsWithThePercent) {
 }
 
 TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
+    GameMap const map = makeFlatGroundMap();
     unbound::render3d::Camera3D cam;
     cam.roll = 0.4;
     updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0},
-                            unbound::suit::SuitType::k_medium, 0.3, 0.1);
+                            unbound::suit::SuitType::k_medium, 0.3, 0.1, map);
     EXPECT_EQ(cam.roll, 0.0);
 }
 
@@ -523,11 +525,12 @@ TEST(FirstPersonEyeOffsetMmTest, IsTheSimulationsEyePointForTheSameLookRelativeT
 }
 
 TEST(UpdateFirstPersonCameraTest, SitsAtTheFeetPlusTheEyeOffsetLookingAlongTheLook) {
+    GameMap const map = makeFlatGroundMap();
     render3d::Vec3 const feet{1200.0, -3400.0, 250.0};
     for (suit::SuitType const suit : k_eye_suits) {
         render3d::Camera3D cam;
         cam.roll = 0.3;
-        updateFirstPersonCamera(&cam, feet, suit, 0.6, -1.2);
+        updateFirstPersonCamera(&cam, feet, suit, 0.6, -1.2, map);
         render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.6, -1.2);
         EXPECT_NEAR(cam.position.x, feet.x + o.x, 1e-9);
         EXPECT_NEAR(cam.position.y, feet.y + o.y, 1e-9);
