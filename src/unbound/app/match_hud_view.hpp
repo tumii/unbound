@@ -26,6 +26,8 @@ struct MatchHudContext {
     PlayerState const* ego = nullptr;
     /// Every other body in view.
     std::span<PlayerState const> others;
+    /// The scoreboard rows in view (any order); only `agent_id`, `score` and `present` are read.
+    std::span<PlayerScore const> scores;
 };
 
 /// \brief The display name of an agent id.
@@ -35,8 +37,9 @@ using AgentNameFn = std::function<std::string(std::uint64_t)>;
 /// \pre `name_for` is callable.
 /// \detail Field by field:
 ///   - `mode`, `round_index`, `round_based`: copied from `match`.
-///   - `show`: (`match.round_based` or `match.team_count > 0`) and `context.allowed`. Every
-///     other field is filled whatever `show` is.
+///   - `solo`: `match.mode == ModeKind::k_ffa && match.team_count == 0`.
+///   - `show`: (`match.round_based` or `match.team_count > 0` or `solo`) and `context.allowed`.
+///     Every other field is filled whatever `show` is.
 ///   - `phase_name`: "warmup", "live" or "intermission" for `match.phase`.
 ///   - `phase_remaining_s`: `match.phase_remaining_ns` in seconds.
 ///   - `overtime`: `match.overtime != OvertimeKind::k_none` and the phase is live.
@@ -66,6 +69,18 @@ using AgentNameFn = std::function<std::string(std::uint64_t)>;
 ///     `context.ego` when its agent id is the holder, else of the first `context.others` body
 ///     with that id, else 0; k_flying and k_dropped: `return_remaining_s` = the flag's
 ///     `return_remaining_ns` in seconds; every other field default.
+///   - `solo_scores`: empty unless `solo`. Over the rows of `context.scores` with `present`:
+///     the own row is the first with `agent_id == match.local_agent_id`, and only when
+///     `context.spectating` is false; rows are ranked by `score` descending, ties by `agent_id`
+///     ascending. With an own row whose score is >= every other present row's: {own, best other
+///     row}. With an own row below some other row: {best other row, own}. Without an own row:
+///     {best row, second best row}. A missing row leaves its entry out (one present row gives
+///     one entry, none gives an empty vector). `own` is true for the own row's entry only.
+///     Absent rows (`present == false`) are never read, not even an absent own row.
+///   - `solo_flag`: unset unless `solo`. Else the `flags` entry (as built above) of the first
+///     `context.flags` flag whose phase is not k_home, whatever its team; unset when every flag
+///     is at home or there is none.
+///   `team_scores` and `flags` are filled as before in every mode, solo included.
 [[nodiscard]] MatchHudView matchHudViewFrom(MatchViewState const& match,
                                             MatchHudContext const& context,
                                             AgentNameFn const& name_for);
