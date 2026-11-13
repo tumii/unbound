@@ -19,6 +19,7 @@
 #include "json.hpp"
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/layer_pair.hpp"
+#include "src/unbound/world/paint_outline.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
@@ -564,6 +565,57 @@ MapSign parseSign(json const& j, std::size_t index) {
     }
     if (j.contains("color")) out.color = parseLayerRgba(j.at("color"), ctx + ".color");
     out.max_distance_mm = optNumber(j, "max_distance_mm", 0.0, (ctx + ".max_distance_mm").c_str());
+    return out;
+}
+
+// One "terrain_paints" entry: layers into layer_mask, points_mm with the optional per-point
+// arc_deg sweeps, and the required fill and grid colours. Outline geometry and layer existence are
+// bakeMap's checks.
+TerrainPaint parseTerrainPaint(json const& j, std::size_t index) {
+    std::string const ctx = "manifest.terrain_paints[" + std::to_string(index) + "]";
+    if (!j.is_object()) fail(ctx + ": expected an object");
+    for (auto const& [key, value] : j.items()) {
+        bool const known = key == "layers" || key == "points_mm" || key == "arc_deg" ||
+                           key == "fill_color" || key == "grid_color";
+        if (!known) fail(ctx + ": unknown field \"" + key + "\"");
+    }
+    TerrainPaint out;
+    std::string const layers_error = ctx +
+                                     ": layers must be a non-empty array of distinct integers "
+                                     "in [0, " +
+                                     std::to_string(k_max_terrain_paint_layer) + "]";
+    json const& layers = requireMember(j, "layers", ctx.c_str());
+    if (!layers.is_array() || layers.empty()) fail(layers_error);
+    for (json const& layer : layers) {
+        if (!layer.is_number_integer()) fail(layers_error);
+        std::int64_t const k = layer.get<std::int64_t>();
+        if (k < 0 || k > static_cast<std::int64_t>(k_max_terrain_paint_layer)) fail(layers_error);
+        std::uint32_t const bit = std::uint32_t{1} << static_cast<std::uint32_t>(k);
+        if ((out.layer_mask & bit) != 0) fail(layers_error);
+        out.layer_mask |= bit;
+    }
+    std::string const points_ctx = ctx + ".points_mm";
+    json const& points = requireMember(j, "points_mm", ctx.c_str());
+    if (!points.is_array()) fail(points_ctx + ": expected [x, y] pairs");
+    for (json const& p : points) {
+        if (!p.is_array() || p.size() != 2) fail(points_ctx + ": expected [x, y] pairs");
+        out.outline.push_back(PaintVertex{.x_mm = readNumber(p[0], points_ctx.c_str()),
+                                          .y_mm = readNumber(p[1], points_ctx.c_str())});
+    }
+    if (j.contains("arc_deg")) {
+        json const& arcs = j.at("arc_deg");
+        if (!arcs.is_array() || arcs.size() != points.size()) {
+            fail(ctx + ": arc_deg must have one entry per point");
+        }
+        std::string const arc_ctx = ctx + ".arc_deg";
+        for (std::size_t i = 0; i < arcs.size(); ++i) {
+            out.outline[i].sweep_deg = readNumber(arcs[i], arc_ctx.c_str());
+        }
+    }
+    out.fill_color =
+        parseLayerRgba(requireMember(j, "fill_color", ctx.c_str()), ctx + ".fill_color");
+    out.grid_color =
+        parseLayerRgba(requireMember(j, "grid_color", ctx.c_str()), ctx + ".grid_color");
     return out;
 }
 
@@ -1931,6 +1983,36 @@ void validateSigns(GameMap const& map) {
     }
 }
 
+// Terrain paints, in map order: a valid outline, every masked layer present, and per layer at most
+// k_max_terrain_paints_per_layer paints and k_max_terrain_paint_edges_per_layer outline vertices.
+// The failing index is the first paint whose outline, layer or running count breaks a rule.
+void validateTerrainPaints(GameMap const& map) {
+    std::array<std::uint32_t, k_max_terrain_paint_layer + 1> paints_per_layer{};
+    std::array<std::size_t, k_max_terrain_paint_layer + 1> edges_per_layer{};
+    for (std::size_t i = 0; i < map.terrain_paints.size(); ++i) {
+        TerrainPaint const& paint = map.terrain_paints[i];
+        std::string const prefix = "bake: terrain_paints[" + std::to_string(i) + "] ";
+        if (std::optional<std::string> const error = paintOutlineError(paint.outline)) {
+            fail(prefix + *error);
+        }
+        for (std::uint32_t k = 0; k <= k_max_terrain_paint_layer; ++k) {
+            if ((paint.layer_mask & (std::uint32_t{1} << k)) == 0) continue;
+            std::string const layer = "layer " + std::to_string(k);
+            if (k >= map.layers.size()) fail(prefix + layer + " does not exist");
+            paints_per_layer[k] += 1;
+            edges_per_layer[k] += paint.outline.size();
+            if (paints_per_layer[k] > k_max_terrain_paints_per_layer) {
+                fail(prefix + layer + " has more than " +
+                     std::to_string(k_max_terrain_paints_per_layer) + " paints");
+            }
+            if (edges_per_layer[k] > k_max_terrain_paint_edges_per_layer) {
+                fail(prefix + layer + " has more than " +
+                     std::to_string(k_max_terrain_paint_edges_per_layer) + " paint edges");
+            }
+        }
+    }
+}
+
 // The play area (optional): its bounding rectangle must lie within the (mirror-expanded) map
 // extent, and every spawn-zone anchor and objective must lie inside the area itself, so a
 // placement never sits somewhere a suit cannot reach. Runs in the authored (pre-flip/rotate)
@@ -2062,6 +2144,30 @@ char const* mirrorName(MirrorMode mode) {
 }
 
 json layerRgbaToJson(LayerRgba const& c) { return json::array({c.r, c.g, c.b, c.a}); }
+
+// One terrain paint as a "terrain_paints" entry: layers ascending, points_mm, arc_deg only when
+// some sweep is nonzero, then the two colours.
+json terrainPaintToJson(TerrainPaint const& paint) {
+    json layers = json::array();
+    for (std::uint32_t k = 0; k <= k_max_terrain_paint_layer; ++k) {
+        if ((paint.layer_mask & (std::uint32_t{1} << k)) != 0) layers.push_back(k);
+    }
+    json points = json::array();
+    json arcs = json::array();
+    bool any_arc = false;
+    for (PaintVertex const& v : paint.outline) {
+        points.push_back(json::array({v.x_mm, v.y_mm}));
+        arcs.push_back(v.sweep_deg);
+        any_arc = any_arc || v.sweep_deg != 0.0;
+    }
+    json j;
+    j["layers"] = layers;
+    j["points_mm"] = points;
+    if (any_arc) j["arc_deg"] = arcs;
+    j["fill_color"] = layerRgbaToJson(paint.fill_color);
+    j["grid_color"] = layerRgbaToJson(paint.grid_color);
+    return j;
+}
 
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
     json j;
@@ -2418,6 +2524,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
         for (std::size_t i = 0; i < signs.size(); ++i) spec.signs.push_back(parseSign(signs[i], i));
     }
 
+    if (doc.contains("terrain_paints")) {
+        json const& paints = doc.at("terrain_paints");
+        if (!paints.is_array()) fail("manifest.terrain_paints must be an array");
+        for (std::size_t i = 0; i < paints.size(); ++i) {
+            spec.terrain_paints.push_back(parseTerrainPaint(paints[i], i));
+        }
+    }
+
     spec.skybox = parseSkybox(doc);
     spec.flip_x = optBool(doc, "flip_x", false, "manifest.flip_x");
     spec.rotate_quarter_turns = parseRotateQuarterTurns(doc);
@@ -2764,6 +2878,18 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
             sign.yaw_rad = orientedAzimuthRad(*sign.yaw_rad, flip_x, quarter_turns);
         }
     }
+    for (TerrainPaint& paint : map.terrain_paints) {
+        for (PaintVertex& v : paint.outline) {
+            RegionPoint p{v.x_mm, v.y_mm};
+            if (flip_x) {
+                p.x_mm = -p.x_mm;
+                v.sweep_deg = -v.sweep_deg;
+            }
+            p = rotatePointQuarterTurns(p, quarter_turns);
+            v.x_mm = p.x_mm;
+            v.y_mm = p.y_mm;
+        }
+    }
 
     if (map.play_bounds.has_value() && map.play_bounds->shape == PlayBoundsShape::k_circle) {
         PlayBoundsMm const& b = *map.play_bounds;
@@ -3044,6 +3170,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validateSpawnZones(map);
     map.signs = spec.signs;
     validateSigns(map);
+    map.terrain_paints = spec.terrain_paints;
+    validateTerrainPaints(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
     map.structure_style = spec.structure_style;
@@ -3233,6 +3361,13 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["signs"] = signs;
     }
 
+    if (!spec.terrain_paints.empty()) {
+        json paints = json::array();
+        for (TerrainPaint const& paint : spec.terrain_paints)
+            paints.push_back(terrainPaintToJson(paint));
+        doc["terrain_paints"] = paints;
+    }
+
     if (spec.skybox.has_value()) {
         json sb;
         sb["equirect"] = spec.skybox->equirect_path;
@@ -3299,6 +3434,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;
     spec.signs = map.signs;
+    spec.terrain_paints = map.terrain_paints;
     spec.region_points = map.region_points;
     spec.play_bounds = map.play_bounds;
     spec.bounds_style = map.bounds_style;

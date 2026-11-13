@@ -156,8 +156,9 @@ struct ManifestSpec {
     std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
     std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
-    std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
-    std::optional<SkyboxSource> skybox;      // absent = no skybox
+    std::vector<TerrainPaint> terrain_paints;  // "terrain_paints": manifest order, never mirrored
+    std::vector<RegionPoint> region_points;    // shared pool, polygon footprints index into it
+    std::optional<SkyboxSource> skybox;        // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
                                    // duplicated, unlike `mirror`)
     int rotate_quarter_turns = 0;  // "rotate_quarter_turns": 0..3 CCW quarter turns seen from +z,
@@ -193,7 +194,17 @@ struct LayerImage {
 /// (including "show" or "prefix" on a text entry), "prefix needs show name" (a prefix on a stats
 /// entry), "prefix is empty", "prefix holds a character outside printable ASCII" ('\n' included),
 /// "prefix is longer than <k_sign_wrap_columns> characters", or a missing-field / wrong-type
-/// message; height, distance and position are checked by bakeMap. A top-level "skybox" object
+/// message; height, distance and position are checked by bakeMap. An optional top-level
+/// "terrain_paints" array (else `manifest.terrain_paints must be an array`) fills
+/// `spec.terrain_paints` in order. Each entry is an object with these keys and no others: "layers"
+/// (a non-empty array of distinct integers in [0, k_max_terrain_paint_layer], stored as
+/// `layer_mask` bits), "points_mm" (an array of [x, y]), optional "arc_deg" (an array of numbers
+/// the same length as points_mm, entry i is vertex i's `sweep_deg`; absent = all 0), and required
+/// "fill_color" and "grid_color" ([r, g, b, a] in [0, 1]). Failures read
+/// `manifest.terrain_paints[<i>]: <reason>`: "unknown field \"<key>\"", "layers must be a
+/// non-empty array of distinct integers in [0, 31]", "arc_deg must have one entry per point", or a
+/// missing-field / wrong-type message; the outline geometry and the layers' existence are checked
+/// by bakeMap. A top-level "skybox" object
 /// (optional; absent leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0>, "stars": <bool, default true>, "sun": <optional object> }`; a
@@ -377,7 +388,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   points rewritten in place, a flip
 ///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
 ///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
-///   with std::remainder(yaw, 2*pi) into [-pi, pi]), play_bounds (when set: a
+///   with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints (vertices like points; a
+///   flip negates every sweep_deg, order kept), play_bounds (when set: a
 ///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
 ///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
 ///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
@@ -460,7 +472,15 @@ inline constexpr double k_carve_sky_margin_mm = 1000.0;
 /// source with weapon k_none or out of range ("unknown weapon \"<byte>\""); a suit source with a
 /// suit out of range ("unknown suit \"<byte>\""); height_mm not > 0 ("height_mm must be > 0");
 /// max_distance_mm not >= 0 ("max_distance_mm must be >= 0"); |x_mm| or |y_mm| beyond the
-/// mirror-expanded map's half extent ("position outside the map"). `map.structure_style` is copied
+/// mirror-expanded map's half extent ("position outside the map"). `map.terrain_paints =
+/// spec.terrain_paints` (never mirror-expanded, no extent check: a paint may reach beyond the map),
+/// validated in map order before transformMapOrientation, failing `bake: terrain_paints[<i>]
+/// <reason>` with the first that applies: paintOutlineError's message; "layer <k> does not exist"
+/// (k >= map.layers.size()); "layer <k> has more than 8 paints" (more than
+/// k_max_terrain_paints_per_layer paints hold layer k; <i> is the first paint over the cap);
+/// "layer <k> has more than 96 paint edges" (the outline sizes of the paints holding layer k sum
+/// past k_max_terrain_paint_edges_per_layer; <i> is the first paint to cross it). The cap numbers
+/// are spelled from the constants. `map.structure_style` is copied
 /// from `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
 /// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
 /// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
@@ -689,7 +709,10 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   max]` only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
 ///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set. A layer whose
 ///   LayerSource::bounded is set writes `"bounded": true` (after `"z_step_mm"`); an unbounded
-///   layer writes nothing for it.
+///   layer writes nothing for it. A non-empty `spec.terrain_paints` writes `"terrain_paints"`:
+///   per paint `"layers"` ascending, `"points_mm"`, `"arc_deg"` only when some sweep is nonzero,
+///   `"fill_color"` and `"grid_color"`; the sweeps are written in degrees as stored, so the paints
+///   survive parseManifest(serializeManifest(spec)) equal.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -719,7 +742,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "show" for a weapon or suit, "prefix" for a weapon or suit name sign with non-empty text,
 /// "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in
 /// degrees), "color" and "max_distance_mm"); re-baking the export gives back the same signs, the
-/// yaw within floating-point rounding of the degree conversion. Each layer's `pair_bounded`
+/// yaw within floating-point rounding of the degree conversion. Terrain paints export 1:1 in map
+/// order as `terrain_paints` entries (serializeManifest's rule); re-baking the export gives back
+/// equal paints. Each layer's `pair_bounded`
 /// becomes its entry's `bounded`.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
