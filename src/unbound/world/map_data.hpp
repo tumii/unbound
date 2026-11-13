@@ -199,9 +199,9 @@ GameMap loadMap(std::string const& path);
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
-///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present. A layer
-///   round-trips as its grid size, heights, normals, style and `pair_bounded`, each bit for bit
-///   (a non-finite height included).
+///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
+///   every TerrainPaint field (paints follow the signs). A layer round-trips as its grid size,
+///   heights, normals, style and `pair_bounded`, each bit for bit (a non-finite height included).
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
