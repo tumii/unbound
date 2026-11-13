@@ -203,8 +203,9 @@ struct LayerImage {
 /// "fill_color" and "grid_color" ([r, g, b, a] in [0, 1]). Failures read
 /// `manifest.terrain_paints[<i>]: <reason>`: "unknown field \"<key>\"", "layers must be a
 /// non-empty array of distinct integers in [0, 31]", "arc_deg must have one entry per point", or a
-/// missing-field / wrong-type message (a points_mm that is not an array or holds an entry other
-/// than two numbers fails `manifest.terrain_paints[<i>].points_mm: expected [x, y] pairs`; a
+/// missing-field / wrong-type message (a points_mm that is not an array or holds an entry that is
+/// not a two-element array fails `manifest.terrain_paints[<i>].points_mm: expected [x, y] pairs`,
+/// a non-numeric coordinate `manifest.terrain_paints[<i>].points_mm: expected a number`; a
 /// non-object entry `manifest.terrain_paints[<i>]: expected an object`); the outline geometry and
 /// the layers' existence are checked by bakeMap. A top-level "skybox" object (optional; absent
 /// leaves `spec.skybox` empty) is read as
