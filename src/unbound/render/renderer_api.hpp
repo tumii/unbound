@@ -161,6 +161,13 @@ struct FlagStatusView {
     double return_remaining_s = 0;
 };
 
+/// \brief One number of the score element's row in a teamless match.
+struct SoloScoreView {
+    std::int64_t score = 0;
+    /// The local player's own score (drawn white; the other number grey).
+    bool own = false;
+};
+
 /// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and
 ///   this frame's transient round banner -- all resolved by the shell from the server's own
 ///   broadcast, so a backend only lays them out.
@@ -202,6 +209,15 @@ struct MatchHudView {
 
     /// \brief One entry per `FrameScene::flags`, same order.
     std::vector<FlagStatusView> flags;
+
+    /// \brief The match is a teamless free-for-all: the score element draws `solo_scores` and
+    ///   `solo_flag` instead of `team_scores` and the per-team flag columns.
+    bool solo = false;
+    /// \brief Solo only: the numbers of the score row, left to right; 0, 1 or 2 entries, at most
+    ///   one with `own`. Empty draws "0".
+    std::vector<SoloScoreView> solo_scores;
+    /// \brief Solo only: the flag shown in the left side column; unset draws none.
+    std::optional<FlagStatusView> solo_flag;
 };
 
 /// \brief A predicted path drawn as a translucent tube: consecutive centres (mm, world) joined

@@ -1633,6 +1633,38 @@ std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette
     return {HudTextSegment{"has the "}, HudTextSegment{"flag", flag_color}};
 }
 
+/// \brief The two text rows of one score-box flag column.
+struct ScoreFlagTexts {
+    std::string row1_text;
+    ImU32 row1_color = IM_COL32(255, 255, 255, 255);
+    std::vector<HudTextSegment> row2_segments;
+};
+
+/// \brief The text rows of `flag`'s score-box column; unset while the flag is at home.
+/// \detail k_carried: row 1 the carrier's name, white or the carrier's team effect colour when
+///   the carrier's team is numbered, row 2 `scoreFlagCarriedSegments` for the flag's team.
+///   k_flying and k_dropped: row 1 "dropped", row 2 "back in <ceil(return_remaining_s)> s".
+std::optional<ScoreFlagTexts> scoreFlagTexts(ColorPalette const& palette,
+                                             FlagStatusView const& flag) {
+    ScoreFlagTexts texts;
+    if (flag.phase == FlagPhase::k_carried) {
+        texts.row1_text = flag.carrier_name;
+        texts.row2_segments = scoreFlagCarriedSegments(palette, flag.team_id);
+        if (isNumberedTeam(flag.carrier_team)) {
+            texts.row1_color =
+                colorU32FromPalette(paletteTeam(palette, flag.carrier_team).effect, 1.0f);
+        }
+    } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
+        texts.row1_text = "dropped";
+        texts.row2_segments.push_back(HudTextSegment{
+            "back in " +
+            std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) + " s"});
+    } else {
+        return std::nullopt;
+    }
+    return texts;
+}
+
 // ISSUE 26-09-15-03 CTF flag highlight, score bar and carried-flag art
 void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
                       render::HudRect const& rect, render::HudElement const& e) {
@@ -1660,7 +1692,17 @@ void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
         ImU32 color;
     };
     std::vector<ScoreSegment> segments;
-    if (match.team_scores.empty()) {
+    if (match.solo) {
+        constexpr ImU32 k_own_color = IM_COL32(255, 255, 255, 255);
+        constexpr ImU32 k_other_color = IM_COL32(170, 170, 170, 255);
+        if (match.solo_scores.empty()) segments.push_back({"0", k_own_color});
+        for (std::size_t i = 0; i < match.solo_scores.size(); ++i) {
+            if (i > 0) segments.push_back({" : ", k_own_color});
+            SoloScoreView const& entry = match.solo_scores[i];
+            segments.push_back(
+                {std::to_string(entry.score), entry.own ? k_own_color : k_other_color});
+        }
+    } else if (match.team_scores.empty()) {
         segments.push_back({"0", IM_COL32(255, 255, 255, 255)});
     } else {
         for (std::size_t i = 0; i < match.team_scores.size(); ++i) {
@@ -1690,28 +1732,28 @@ void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
     float const right_x = rect.x + rect.w - 8.0f;
     float const side_row1_y = rect.y + 8.0f;
     float const side_row2_y = side_row1_y + k_score_sub_font_px + 2.0f;
+    if (match.solo) {
+        if (!match.solo_flag) return;
+        std::optional<ScoreFlagTexts> const texts = scoreFlagTexts(palette, *match.solo_flag);
+        if (!texts) return;
+        draw_list->PushClipRect(ImVec2(left_x, rect.y), ImVec2(centre_x0 - 4.0f, rect.y + rect.h),
+                                true);
+        addTextWithHalo(draw_list, ImVec2(left_x, side_row1_y), texts->row1_color,
+                        texts->row1_text.c_str(), k_score_sub_font_px);
+        drawTextSegments(draw_list, texts->row2_segments, left_x, side_row2_y, k_score_sub_font_px,
+                         SDL_FColor{220.0f / 255.0f, 220.0f / 255.0f, 220.0f / 255.0f, 1.0f}, 1.0f);
+        draw_list->PopClipRect();
+        return;
+    }
     for (FlagStatusView const& flag : match.flags) {
         bool const left_side = flag.team_id == 1;
         if (!left_side && flag.team_id != 2) continue;
 
-        std::string row1_text;
-        std::vector<HudTextSegment> row2_segments;
-        ImU32 row1_color = IM_COL32(255, 255, 255, 255);
-        if (flag.phase == FlagPhase::k_carried) {
-            row1_text = flag.carrier_name;
-            row2_segments = scoreFlagCarriedSegments(palette, flag.team_id);
-            if (isNumberedTeam(flag.carrier_team)) {
-                row1_color =
-                    colorU32FromPalette(paletteTeam(palette, flag.carrier_team).effect, 1.0f);
-            }
-        } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
-            row1_text = "dropped";
-            row2_segments.push_back(HudTextSegment{
-                "back in " +
-                std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) + " s"});
-        } else {
-            continue;
-        }
+        std::optional<ScoreFlagTexts> const texts = scoreFlagTexts(palette, flag);
+        if (!texts) continue;
+        std::string const& row1_text = texts->row1_text;
+        std::vector<HudTextSegment> const& row2_segments = texts->row2_segments;
+        ImU32 const row1_color = texts->row1_color;
 
         ImVec2 const row1_size = calcTextSizeAt(row1_text.c_str(), k_score_sub_font_px);
         float const row2_w = segmentsWidth(row2_segments, k_score_sub_font_px);
