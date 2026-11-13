@@ -99,16 +99,17 @@ TEST(FollowCameraPoseTest, PositiveSideOffsetPutsTheCameraToTheRight) {
     EXPECT_LT(pose.position_mm.y, 0.0);
 }
 
-// Under convergingGap's ceiling, descending along +x, the feet stand where the ceiling is just
-// above the eye: the level eye ahead is inside the clearance, so k_first is pulled back, and it
-// is exactly firstPersonCameraPositionMm for the blended anchor.
+// Under convergingGap's ceiling, descending along +x, the feet stand where the ceiling is less
+// than the clearance above the eye's height on the body's axis: the pivot itself is not clear, so
+// k_first stands at the pivot, behind the eye, and it is exactly firstPersonCameraPositionMm for
+// the blended anchor.
 TEST(FollowCameraPoseTest, FirstPersonIsFirstPersonCameraPositionUnderADescendingCeiling) {
     GameMap const map = convergingGap();
     ui::FollowLook const look{0.0, 0.0};
     double const h = render::firstPersonEyeOffsetMm(PlayerState{}.spawn.suit_type, 0.0, 0.0).z;
     // convergingGap: ceiling(x) = 5000 * (8000 - x) / 16000.
-    auto const feet_x =
-        static_cast<std::int64_t>(std::lround(8000.0 - 16000.0 * (h + 10.0) / 5000.0));
+    auto const feet_x = static_cast<std::int64_t>(std::lround(
+        8000.0 - 16000.0 * (h + render::k_first_person_eye_clearance_mm / 3.0) / 5000.0));
     PlayerState const agent = agentMoving(feet_x - 600, feet_x, 0);
     CameraPose const pose =
         followCameraPose(agent, ui::FollowView::k_first, look, ThirdPersonRig{}, 1.0, map, 1.0);
