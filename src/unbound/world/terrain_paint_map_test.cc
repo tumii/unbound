@@ -206,8 +206,8 @@ TEST(TerrainPaintParse, RejectsAnArcListOfTheWrongLength) {
 TEST(TerrainPaintParse, RejectsPointsThatAreNotXyPairs) {
     for (std::string const& pts :
          {std::string("3"), std::string("[[0, 0], [1, 2, 3], [5, 5]]"),
-          std::string("[[0, 0], [1], [5, 5]]"), std::string("[[0, 0], [\"a\", 1], [5, 5]]"),
-          std::string("[[0, 0], 4, [5, 5]]")}) {
+          std::string("[[0, 0], [1], [5, 5]]"), std::string("[[0, 0], [], [5, 5]]"),
+          std::string("{ \"x\": 0 }"), std::string("[[0, 0], 4, [5, 5]]")}) {
         expectThrowWith(
             [&] {
                 (void)parseManifest(manifestWithPaints(
@@ -215,6 +215,20 @@ TEST(TerrainPaintParse, RejectsPointsThatAreNotXyPairs) {
                     R"json(, "fill_color": [1, 0, 0, 1], "grid_color": [0, 0, 0, 1] }])json"));
             },
             "manifest.terrain_paints[1].points_mm: expected [x, y] pairs");
+    }
+}
+
+TEST(TerrainPaintParse, RejectsANonNumericCoordinate) {
+    for (std::string const& pts :
+         {std::string("[[0, 0], [\"a\", 1], [5, 5]]"), std::string("[[0, 0], [1, null], [5, 5]]"),
+          std::string("[[0, 0], [1, [2]], [5, 5]]")}) {
+        expectThrowWith(
+            [&] {
+                (void)parseManifest(manifestWithPaints(
+                    "[" + k_valid_entry + R"json(, { "layers": [0], "points_mm": )json" + pts +
+                    R"json(, "fill_color": [1, 0, 0, 1], "grid_color": [0, 0, 0, 1] }])json"));
+            },
+            "manifest.terrain_paints[1].points_mm: expected a number");
     }
 }
 
