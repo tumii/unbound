@@ -35,6 +35,23 @@ cc_library(
     ],
 )
 
+# Terrain paint data: the outline vertices, the paint and its per-layer caps.
+cc_library(
+    name = "terrain_paint",
+    hdrs = ["terrain_paint.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/structure:layer_style"],
+)
+
+# Pure plan-view geometry of a terrain paint outline: arcs, inside test, distance, bounds, validation.
+cc_library(
+    name = "paint_outline",
+    srcs = ["paint_outline.cpp"],
+    hdrs = ["paint_outline.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":terrain_paint"],
+)
+
 # The solid-volume queries over a GameMap: column intervals, boundaries, sweeps, boundary loops.
 cc_library(
     name = "volume_sample",
