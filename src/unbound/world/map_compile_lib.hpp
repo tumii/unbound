@@ -419,6 +419,11 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   layer sample.
 inline constexpr double k_carve_sky_margin_mm = 1000.0;
 
+/// \brief How far above a void k_z_span region's bottom a layer must lie, in mm, before the
+///   region counts as removing it for the bake's normals (the lateral-wall step tolerance of
+///   world/volume_sample; engineering).
+inline constexpr double k_span_cut_slack_mm = 2.0;
+
 /// \brief Bakes a parsed manifest + its decoded layer images into a
 /// GameMap: decodes heights (finite at every sample of every layer), bakes normals, validates
 /// layer dimensions and order, and copies the flat structure list (absolute z).
@@ -523,8 +528,19 @@ inline constexpr double k_carve_sky_margin_mm = 1000.0;
 ///   points is inside, the neighbour on one side is absent: for a layer of the pair the outside
 ///   one, for any other layer the inside one.
 /// So no slope is taken across a footprint's border: a pair's layers take their border normals
-/// from inside the footprint, every other layer takes them from outside, and a map without a
-/// bounded pair bakes exactly the first paragraph.
+/// from inside the footprint and every other layer takes them from outside.
+/// Span cuts. On a map with at least one void `k_z_span` region (authored, or baked from a
+/// `carve_terrain` structure) one more rule applies to every layer, in the same frame: along
+/// each axis, for each of the sample's two neighbours, take the plan point half a cell from the
+/// sample towards that neighbour and the height `(h(sample) + h(neighbour)) / 2`. When that
+/// point lies in or on the plan shape of such a region (`pointInOrOnPlanShape`) and
+/// `z_min_mm + k_span_cut_slack_mm < height < z_max_mm` for it, the neighbour is absent.
+/// A neighbour is absent when any rule of this section makes it absent. A sample a bounded
+/// pair does not use still keeps its first-paragraph normal.
+/// So no slope is taken through terrain a span cut removes: a sample beside a cut takes its
+/// normal from the side that is still there, a flat floor beside a cut-away rise has normal
+/// (0, 0, 1), and a map with neither a bounded pair nor a void `k_z_span` region bakes exactly
+/// the first paragraph.
 /// ground_relative. A structure's or objective's ground_relative z is its authored z plus
 /// `topSurfaceHeight` at its (x, y): for a structure on the map with its authored regions and
 /// without any carve region, for an objective on the finished map (carve regions included). In a
