@@ -1,20 +1,24 @@
 # Playtest series (2026-11-12)
 
-Next: D4, O4
+Next: D5, O7
 
-Plans in order: `PLAN-map-switch-hold`, `PLAN-map-switch-panel`, `PLAN-map-load-box`, `PLAN-loadout-repick-held`, `PLAN-tutorial-wall-ride`, `PLAN-linux-server-dist`, `PLAN-sdl-wayland-pipewire`, one at a time.
+Plans in order: `PLAN-map-switch-hold`, `PLAN-map-switch-panel`, `PLAN-map-load-box`, `PLAN-loadout-repick-held`, `PLAN-tutorial-wall-ride`, `PLAN-linux-server-dist`, `PLAN-sdl-wayland-pipewire`, one at a time; then (2026-11-13) `PLAN-ffa-score-hud` and `PLAN-ffa-summary-score` in parallel.
 
 ## Decisions (D)
 
 - D1: STATUS was at its 45 KB cap; to fit the map-switch line I cut the part-layout sentence from the snapshot bullet (the layout lives in `sync/record_delta`'s header).
 - D2: map-switch-panel: the plan's fixed line "switching map to <map> (<mode>)" overflows the 240 px voice-menu element for long stems (acceptance criterion 5). Round 1 makes the poll panel's question wrap at spaces to the element width, rows below moving down; a one-row question draws as before. Unphotographed: the scene viewer cannot stage a map switch (the plan's Out of scope), so P-HUD-43 carries the visual check.
 - D3: map-load-box merges without pictures: the scene viewer has no staging for the map load box (only the connecting box); P-SHELL-06 carries the visual check.
+- D4: ffa-score-hud ran without an art critic: the viewer stages no ffa scores or flag, so its only new picture is the solo box reading "0". I judged five shots myself (`generated/sv/ffa-score-hud/`: ffa at 720p and 1080p shows the box, tdm and ctf unchanged, roam shows none); P-HUD-44 carries the real check.
 
 ## Open points (O)
 
 - O1: playtests from this series, roughly in order of value: P-NET-39 (map switch countdown), P-HUD-43 (map change panel, unphotographed), P-SHELL-06 (map load box, unphotographed), P-FUNNEL-17 (loadout re-pick while held), P-MOD-70 (tutorial wall; `cp -f bazel-bin/maps/tutorial.fpsmap maps/` first), P-WIN-11 to -14 (docker packaging and a Wayland desktop; nobody ran `tools/package-linux.sh` this series).
 - O2: the map change panel and the map load box have no scene-viewer staging, so no critic saw them; issue 26-11-11-03 (b) now names both. Decide whether staging is worth a small plan before the next HUD work.
 - O3: `docs/STATUS.md` sat at its 45 KB cap through the whole series; every merge needed a cut of code pointers (snapshot part layout, damage details, crossbow lengths, buckler mesh paths). Consider a planned pruning pass rather than per-merge trims.
+- O4: `PLAN-carve-normals` and `PLAN-first-person-eye-clear` read `Status: ready` but are uncommitted and were not run; say whether they join this series.
+- O5: three locked worktrees from earlier sessions remain (`agent-a7280170d4f47146f`, `agent-a7d9cc347d2172cab`, `agent-ac4e15bb0d011203c`); I left them, since nothing in this series made them.
+- O6: ISSUE 26-10-30-00 (light team-0 HUD fill) now hits the score box every ffa player sees; the plan suggests raising its priority.
 
 ## Plans
 
@@ -67,9 +71,25 @@ MERGED 10b77b9, 696 unit and 2 smoke green.
 Checklist: STATUS touched (Build, run, test: SDL; buckler bullet trimmed for the cap); issues touched (26-09-03-06 deleted by the coder, no link dangles); PLAYTEST touched (P-WIN-13, P-WIN-14); KEYS unchanged; MAP unchanged (no module added); plan deleted; worktree and branch removed; journals none.
 Runs: coder_low 26 calls 3.5 min; tester 9 calls 0.9 min; reviewer_low 3 calls 0.7 min; 6 files changed.
 
+### PLAN-ffa-score-hud
+
+In teamless ffa the score box now shows the leader and the own score (own white) over the clock, and the first non-home flag in its left column; team modes draw as before. No fix round; nits: raw local pointers in `matchHudViewFrom`'s solo block, the row-2 colour written twice in `hud.cpp`. Judged from my own shots (D4); P-HUD-44.
+MERGED 3709ca8, 696 unit and 2 smoke green.
+Checklist: STATUS touched (HUD, menus, UI: score element; flag scoring bullet trimmed for the cap); issues touched (26-10-30-00 note, 26-09-15-12 (e) ffa staging); PLAYTEST touched (P-HUD-44); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; journals none.
+Runs: coder_low 33 calls 8.4 min; tester 15 calls 2.1 min; reviewer_low 8 calls 0.7 min; 6 files changed.
+
+### PLAN-ffa-summary-score
+
+Every end-of-match table and duel card ends in a Score column (banked tally in teamless kill scoring, else `scoreFor` over the summary row), ffa tables are ordered by it, and the replay format is 8 (old recordings are refused). No fix round; two mid-branch commits fail `match_summary_layout_test` until the branch's last coder commit (history kept); test gaps: no carrier who also kills, the server score checked for tdm and duel only. Unphotographed: P-MOD-71.
+MERGED 9ffae4b, 696 unit and 2 smoke green.
+Checklist: STATUS touched (Current versions: replay 8; Game modes: summary Score column; trimmed for the cap); issues touched (26-10-29-21 (f): eleven CTF columns); PLAYTEST touched (P-MOD-71); KEYS unchanged; MAP unchanged (headers only modified); plan deleted; worktree and branch removed; journals none.
+Runs: coder 19 calls 10.2 min; tester 59 calls 9.7 min; reviewer 10 calls 1.3 min; 13 files changed.
+
 ## Points of attention
 
 - Plans whose visible result the scene viewer cannot stage (two of three visible plans here) merge without a critic; a plan that adds a HUD element should name its staging, or say why none.
 - Two plans assumed a published value was valid when it was not yet (`match.mode` before the first match state; the panel width for the longest map stem). Both were caught in review; planners could check "valid on the first frame" and "longest string fits" explicitly.
 - `coder_low` ran all four `Pair: low` plans without a fix round except map-load-box; its reports were complete and honest about what it could not run.
 - The STATUS cap costs a trim on almost every merge (O3).
+- Two disjoint plans ran in parallel cleanly; the second lane only had to wait for worktree switches, and merging `main` into it before its tester gave the suite the combined tree.
+- A coder whose test fix-up lands after a signature change leaves red commits mid-branch; the coder contract could ask for existing tests to move in the same commit.
