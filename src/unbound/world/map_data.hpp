@@ -9,6 +9,7 @@
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/terrain_paint.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -121,6 +122,9 @@ struct GameMap {
 
     // Text signs the 3D view draws, in manifest order; render-only, never in the sim.
     std::vector<MapSign> signs;
+
+    // Terrain paints the 3D terrain pass draws, in manifest order; render-only, never in the sim.
+    std::vector<TerrainPaint> terrain_paints;
 
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
