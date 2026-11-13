@@ -1049,6 +1049,12 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Wrong: SCORE jumps by 100 per kill or moves with damage in ffa.
   - Over-corrected: SCORE in `/force mode tdm` or `ctf` shows small tallies instead of the hundreds and thousands it showed before.
 - P-MOD-70 Tutorial, leg A ("Ride the wall to pillar A"), each suit, default keys, first person (`cp -f bazel-bin/maps/tutorial.fpsmap maps/` first). From the roof's edge spawn jump, jet north-east up to the wall, fly close beside it, look along it and hold ski + forward. Correct: the wall now starts just above head height and is visibly taller; attaching works anywhere on its face; riding to its north end and dropping onto pillar A completes the step. Wrong: the suit bumps its head on the wall while still on the roof, or the wall hides pillar A from the roof. Also judge: from the exact spawn point the wall's lower south corner touches pillar A's stopper ring in view and the two read as one shape (a step aside separates them); say if that misleads. Known and kept for v0: a suit that attaches with no speed along the wall hangs there without moving; arrive with speed along the wall.
+- P-MOD-71 Points on the end screen (unphotographed: the scene viewer cannot stage the summary). `server = rabbit` in `configs/active.cfg`, `./play --host`, `/force bot spawn 0 3`, ready up, carry the flag until the match ends; 1280x720 and 1920x1080.
+  - Correct: MATCH OVER lists a last column "Score"; the winner's Score is at least 300 and its row is on top even when a bot has more kills; each Score equals what Tab showed for that player just before the end.
+  - Wrong: no Score column; rows ordered by kills; Score showing hundreds per kill in ffa.
+  - Over-corrected: `/force mode tdm` or `/force mode ctf` (on `skatepark`): rows inside a team no longer ordered by kills (tdm) or captures (ctf).
+  - Also judge at 1280x720 in ctf: whether the eleven columns still fit their headers (ISSUE 26-10-29-21 (f)); and a duel set's cards show "Score: N" as their last line.
+  - Any `.ubreplay` recorded before this change: opening it reports a version error instead of playing.
 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
