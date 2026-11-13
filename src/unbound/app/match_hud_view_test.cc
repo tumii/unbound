@@ -105,7 +105,7 @@ TEST(MatchHudViewShowTest, ContinuousWithTeamsShows) {
 
 TEST(MatchHudViewShowTest, ContinuousWithoutTeamsHides) {
     MatchViewState match;
-    match.mode = ModeKind::k_ffa;
+    match.mode = ModeKind::k_roam;
     EXPECT_FALSE(matchHudViewFrom(match, {}, k_names).show);
 }
 
@@ -470,6 +470,263 @@ TEST(MatchHudViewFlagsTest, DroppedAndFlyingFlagsReportTheirReturnSeconds) {
     EXPECT_DOUBLE_EQ(view.flags[0].return_remaining_s, 42.0);
     EXPECT_TRUE(view.flags[0].carrier_name.empty());
     EXPECT_DOUBLE_EQ(view.flags[1].return_remaining_s, 1.5);
+}
+
+// --- solo (teamless ffa) -------------------------------------------------------------------
+
+MatchViewState soloMatch(std::uint64_t local_id = 1) {
+    MatchViewState match;
+    match.mode = ModeKind::k_ffa;
+    match.team_count = 0;
+    match.local_agent_id = local_id;
+    return match;
+}
+
+PlayerScore row(std::uint64_t id, std::int64_t score, bool present = true) {
+    PlayerScore entry;
+    entry.agent_id = id;
+    entry.score = score;
+    entry.present = present;
+    return entry;
+}
+
+std::vector<SoloScoreView> soloOf(MatchViewState const& match, std::vector<PlayerScore> const& rows,
+                                  bool spectating = false) {
+    return matchHudViewFrom(match, {.spectating = spectating, .scores = rows}, k_names).solo_scores;
+}
+
+void expectEntry(SoloScoreView const& entry, std::int64_t score, bool own) {
+    EXPECT_EQ(entry.score, score);
+    EXPECT_EQ(entry.own, own);
+}
+
+TEST(MatchHudViewSoloTest, FfaWithoutTeamsIsSoloAndShows) {
+    MatchHudView const view = matchHudViewFrom(soloMatch(), {}, k_names);
+    EXPECT_TRUE(view.solo);
+    EXPECT_TRUE(view.show);
+}
+
+TEST(MatchHudViewSoloTest, FfaNotAllowedHidesButStillFillsSolo) {
+    PlayerScore const rows[] = {row(1, 5), row(2, 3)};
+    MatchHudView const view =
+        matchHudViewFrom(soloMatch(), {.allowed = false, .scores = rows}, k_names);
+    EXPECT_FALSE(view.show);
+    EXPECT_TRUE(view.solo);
+    EXPECT_EQ(view.solo_scores.size(), 2u);
+}
+
+TEST(MatchHudViewSoloTest, NonSoloModesLeaveSoloFieldsEmptyEvenWithScoresAndFlags) {
+    MatchViewState ffa_teams = soloMatch();
+    ffa_teams.team_count = 2;
+    MatchViewState roam;
+    roam.mode = ModeKind::k_roam;
+    roam.local_agent_id = 1;
+    MatchViewState tdm = continuousTwoTeams();
+    tdm.local_agent_id = 1;
+    MatchViewState duel;
+    duel.mode = ModeKind::k_duel;
+    duel.round_based = true;
+    duel.team_count = 2;
+    duel.local_agent_id = 1;
+
+    PlayerScore const rows[] = {row(1, 5), row(2, 3)};
+    FlagState flags[] = {flagOf(0, FlagPhase::k_carried)};
+    flags[0].live.holder = 1;
+    struct Case {
+        MatchViewState match;
+        bool show;
+    };
+    for (Case const& c :
+         {Case{ffa_teams, true}, Case{roam, false}, Case{tdm, true}, Case{duel, true}}) {
+        MatchHudView const view =
+            matchHudViewFrom(c.match, {.flags = flags, .scores = rows}, k_names);
+        EXPECT_EQ(view.show, c.show) << modeName(c.match.mode);
+        EXPECT_FALSE(view.solo) << modeName(c.match.mode);
+        EXPECT_TRUE(view.solo_scores.empty()) << modeName(c.match.mode);
+        EXPECT_FALSE(view.solo_flag.has_value()) << modeName(c.match.mode);
+        EXPECT_EQ(view.flags.size(), 1u) << modeName(c.match.mode);
+    }
+}
+
+TEST(MatchHudViewSoloTest, SoloStillFillsTeamScoresAndFlags) {
+    FlagState const flags[] = {flagOf(0, FlagPhase::k_home)};
+    MatchHudView const view = matchHudViewFrom(soloMatch(), {.flags = flags}, k_names);
+    EXPECT_TRUE(view.team_scores.empty());
+    ASSERT_EQ(view.flags.size(), 1u);
+    EXPECT_EQ(view.flags[0].phase, FlagPhase::k_home);
+}
+
+TEST(MatchHudViewSoloScoresTest, OwnStrictlyTopWithOneOtherIsOwnThenOther) {
+    auto const s = soloOf(soloMatch(1), {row(2, 3), row(1, 9)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 9, true);
+    expectEntry(s[1], 3, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, OwnStrictlyTopWithSeveralOthersIsOwnThenBestOther) {
+    auto const s = soloOf(soloMatch(1), {row(2, 3), row(3, 7), row(1, 9), row(4, 5)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 9, true);
+    expectEntry(s[1], 7, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, OwnTiedWithTheBestOtherComesFirst) {
+    // The other has the lower id, so a plain rank would put it first.
+    auto const s = soloOf(soloMatch(5), {row(2, 7), row(5, 7), row(3, 1)});
+    ASSERT_EQ(s.size(), 2u);
+    EXPECT_TRUE(s[0].own);
+    EXPECT_FALSE(s[1].own);
+    EXPECT_EQ(s[0].score, s[1].score);
+}
+
+TEST(MatchHudViewSoloScoresTest, OwnBelowIsBestOtherThenOwn) {
+    auto const s = soloOf(soloMatch(1), {row(1, 2), row(2, 3), row(3, 8)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 8, false);
+    expectEntry(s[1], 2, true);
+}
+
+TEST(MatchHudViewSoloScoresTest, NoOwnRowIsBestThenSecondBest) {
+    auto const s = soloOf(soloMatch(9), {row(1, 2), row(2, 6), row(3, 4)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 6, false);
+    expectEntry(s[1], 4, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, SpectatingIgnoresTheLocalIdsRow) {
+    auto const s = soloOf(soloMatch(1), {row(1, 2), row(2, 6), row(3, 4)}, true);
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 6, false);
+    expectEntry(s[1], 4, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, OnePresentRowGivesOneEntry) {
+    auto const own = soloOf(soloMatch(1), {row(1, 4)});
+    ASSERT_EQ(own.size(), 1u);
+    expectEntry(own[0], 4, true);
+    auto const other = soloOf(soloMatch(1), {row(2, 4)});
+    ASSERT_EQ(other.size(), 1u);
+    expectEntry(other[0], 4, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, NoRowsGiveNoEntries) {
+    EXPECT_TRUE(soloOf(soloMatch(1), {}).empty());
+}
+
+TEST(MatchHudViewSoloScoresTest, AnAbsentBestRowIsSkipped) {
+    auto const s = soloOf(soloMatch(9), {row(1, 99, false), row(2, 6), row(3, 4)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 6, false);
+    expectEntry(s[1], 4, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, AnAbsentOwnRowIsNoOwnRow) {
+    auto const s = soloOf(soloMatch(1), {row(1, 99, false), row(2, 6), row(3, 4)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 6, false);
+    expectEntry(s[1], 4, false);
+}
+
+// `SoloScoreView` carries no agent id, so which of two tied rows was picked is not observable;
+// only that ties among others still give two entries of the tied score.
+TEST(MatchHudViewSoloScoresTest, TiedOthersGiveTwoEntriesOfTheTiedScore) {
+    auto const s = soloOf(soloMatch(1), {row(8, 5), row(4, 5), row(3, 5)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 5, false);
+    expectEntry(s[1], 5, false);
+}
+
+TEST(MatchHudViewSoloScoresTest, LocalAgentIdZeroIsAValidOwnRow) {
+    auto const s = soloOf(soloMatch(0), {row(0, 3), row(2, 7)});
+    ASSERT_EQ(s.size(), 2u);
+    expectEntry(s[0], 7, false);
+    expectEntry(s[1], 3, true);
+}
+
+TEST(MatchHudViewSoloFlagTest, NoFlagsLeavesItUnset) {
+    EXPECT_FALSE(matchHudViewFrom(soloMatch(), {}, k_names).solo_flag.has_value());
+}
+
+TEST(MatchHudViewSoloFlagTest, AllHomeLeavesItUnset) {
+    FlagState const flags[] = {flagOf(1, FlagPhase::k_home), flagOf(2, FlagPhase::k_home)};
+    EXPECT_FALSE(matchHudViewFrom(soloMatch(), {.flags = flags}, k_names).solo_flag.has_value());
+}
+
+TEST(MatchHudViewSoloFlagTest, CarriedTeamZeroFlagNamesTheCarrierWithItsBodysTeam) {
+    FlagState flags[] = {flagOf(0, FlagPhase::k_carried)};
+    flags[0].live.holder = 4;
+    PlayerState const ego = body(4, 0);
+    PlayerState const others[] = {body(6, 0)};
+
+    MatchHudView const by_ego =
+        matchHudViewFrom(soloMatch(4), {.flags = flags, .ego = &ego}, k_names);
+    ASSERT_TRUE(by_ego.solo_flag.has_value());
+    EXPECT_EQ(by_ego.solo_flag->team_id, 0);
+    EXPECT_EQ(by_ego.solo_flag->phase, FlagPhase::k_carried);
+    EXPECT_EQ(by_ego.solo_flag->carrier_name, nameOf(4));
+    EXPECT_EQ(by_ego.solo_flag->carrier_team, ego.spawn.team_id);
+
+    flags[0].live.holder = 6;
+    PlayerState const others_team[] = {body(6, 3)};
+    MatchHudView const by_other = matchHudViewFrom(
+        soloMatch(4), {.flags = flags, .ego = &ego, .others = others_team}, k_names);
+    ASSERT_TRUE(by_other.solo_flag.has_value());
+    EXPECT_EQ(by_other.solo_flag->carrier_name, nameOf(6));
+    EXPECT_EQ(by_other.solo_flag->carrier_team, 3);
+
+    flags[0].live.holder = 77;
+    MatchHudView const by_none =
+        matchHudViewFrom(soloMatch(4), {.flags = flags, .ego = &ego, .others = others}, k_names);
+    ASSERT_TRUE(by_none.solo_flag.has_value());
+    EXPECT_EQ(by_none.solo_flag->carrier_name, nameOf(77));
+    EXPECT_EQ(by_none.solo_flag->carrier_team, 0);
+}
+
+TEST(MatchHudViewSoloFlagTest, DroppedFlagReportsItsReturnSeconds) {
+    FlagState flags[] = {flagOf(0, FlagPhase::k_dropped)};
+    flags[0].live.return_remaining_ns = 7'500'000'000 * ns;
+    MatchHudView const view = matchHudViewFrom(soloMatch(), {.flags = flags}, k_names);
+    ASSERT_TRUE(view.solo_flag.has_value());
+    EXPECT_EQ(view.solo_flag->phase, FlagPhase::k_dropped);
+    EXPECT_DOUBLE_EQ(view.solo_flag->return_remaining_s, 7.5);
+}
+
+TEST(MatchHudViewSoloFlagTest, AHomeFlagFirstIsPassedOverForTheCarriedSecond) {
+    FlagState flags[] = {flagOf(1, FlagPhase::k_home), flagOf(2, FlagPhase::k_carried)};
+    flags[1].live.holder = 3;
+    MatchHudView const view = matchHudViewFrom(soloMatch(), {.flags = flags}, k_names);
+    ASSERT_TRUE(view.solo_flag.has_value());
+    EXPECT_EQ(view.solo_flag->team_id, 2);
+    EXPECT_EQ(view.solo_flag->carrier_name, nameOf(3));
+}
+
+TEST(MatchHudViewSoloFlagTest, OfTwoNonHomeFlagsTheFirstIsChosen) {
+    FlagState flags[] = {flagOf(1, FlagPhase::k_dropped), flagOf(2, FlagPhase::k_carried)};
+    flags[0].live.return_remaining_ns = 2'000'000'000 * ns;
+    flags[1].live.holder = 3;
+    MatchHudView const view = matchHudViewFrom(soloMatch(), {.flags = flags}, k_names);
+    ASSERT_TRUE(view.solo_flag.has_value());
+    EXPECT_EQ(view.solo_flag->team_id, 1);
+    EXPECT_EQ(view.solo_flag->phase, FlagPhase::k_dropped);
+}
+
+TEST(MatchHudViewSoloSmokeTest, FfaThreeRowsAndALocalCarrier) {
+    MatchViewState const match = soloMatch(2);
+    PlayerScore const rows[] = {row(1, 10), row(2, 40), row(3, 25)};
+    FlagState flags[] = {flagOf(0, FlagPhase::k_carried)};
+    flags[0].live.holder = 2;
+    PlayerState const ego = body(2, 0);
+    PlayerState const others[] = {body(1, 0), body(3, 0)};
+    MatchHudView const view = matchHudViewFrom(
+        match, {.flags = flags, .ego = &ego, .others = others, .scores = rows}, k_names);
+    EXPECT_TRUE(view.show);
+    EXPECT_TRUE(view.solo);
+    ASSERT_EQ(view.solo_scores.size(), 2u);
+    EXPECT_TRUE(view.solo_scores[0].own);
+    EXPECT_FALSE(view.solo_scores[1].own);
+    EXPECT_GE(view.solo_scores[0].score, view.solo_scores[1].score);
+    ASSERT_TRUE(view.solo_flag.has_value());
+    EXPECT_EQ(view.solo_flag->carrier_name, nameOf(2));
 }
 
 }  // namespace
