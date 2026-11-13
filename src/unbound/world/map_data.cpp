@@ -366,6 +366,23 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, sign.max_distance_mm);
     }
 
+    writeRaw(out, static_cast<std::uint32_t>(map.terrain_paints.size()));
+    for (TerrainPaint const& paint : map.terrain_paints) {
+        writeRaw(out, paint.layer_mask);
+        writeRaw(out, static_cast<std::uint32_t>(paint.outline.size()));
+        for (PaintVertex const& v : paint.outline) {
+            writeRaw(out, v.x_mm);
+            writeRaw(out, v.y_mm);
+            writeRaw(out, v.sweep_deg);
+        }
+        for (LayerRgba const* c : {&paint.fill_color, &paint.grid_color}) {
+            writeRaw(out, c->r);
+            writeRaw(out, c->g);
+            writeRaw(out, c->b);
+            writeRaw(out, c->a);
+        }
+    }
+
     writeRaw(out, map.skybox.face_size);
     if (map.skybox.face_size > 0) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
@@ -679,6 +696,27 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, sign.color.b);
         readRaw(in, sign.color.a);
         readRaw(in, sign.max_distance_mm);
+    }
+
+    std::uint32_t paint_count = 0;
+    readRaw(in, paint_count);
+    map.terrain_paints.resize(paint_count);
+    for (TerrainPaint& paint : map.terrain_paints) {
+        readRaw(in, paint.layer_mask);
+        std::uint32_t vertex_count = 0;
+        readRaw(in, vertex_count);
+        paint.outline.resize(vertex_count);
+        for (PaintVertex& v : paint.outline) {
+            readRaw(in, v.x_mm);
+            readRaw(in, v.y_mm);
+            readRaw(in, v.sweep_deg);
+        }
+        for (LayerRgba* c : {&paint.fill_color, &paint.grid_color}) {
+            readRaw(in, c->r);
+            readRaw(in, c->g);
+            readRaw(in, c->b);
+            readRaw(in, c->a);
+        }
     }
 
     readRaw(in, map.skybox.face_size);
