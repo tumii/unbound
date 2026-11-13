@@ -8,11 +8,13 @@
 #include <cstdint>
 #include <limits>
 
+#include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::app {
@@ -95,6 +97,57 @@ TEST(FollowCameraPoseTest, PositiveSideOffsetPutsTheCameraToTheRight) {
         followCameraPose(agent, ui::FollowView::k_third, look, rig, 1.0, map, 1.0);
     // Right of heading yaw 0 is (sin 0, -cos 0) = -y.
     EXPECT_LT(pose.position_mm.y, 0.0);
+}
+
+// Under convergingGap's ceiling, descending along +x, the feet stand where the ceiling is just
+// above the eye: the level eye ahead is inside the clearance, so k_first is pulled back, and it
+// is exactly firstPersonCameraPositionMm for the blended anchor.
+TEST(FollowCameraPoseTest, FirstPersonIsFirstPersonCameraPositionUnderADescendingCeiling) {
+    GameMap const map = convergingGap();
+    ui::FollowLook const look{0.0, 0.0};
+    double const h = render::firstPersonEyeOffsetMm(PlayerState{}.spawn.suit_type, 0.0, 0.0).z;
+    // convergingGap: ceiling(x) = 5000 * (8000 - x) / 16000.
+    auto const feet_x =
+        static_cast<std::int64_t>(std::lround(8000.0 - 16000.0 * (h + 10.0) / 5000.0));
+    PlayerState const agent = agentMoving(feet_x - 600, feet_x, 0);
+    CameraPose const pose =
+        followCameraPose(agent, ui::FollowView::k_first, look, ThirdPersonRig{}, 1.0, map, 1.0);
+    render3d::Vec3 const anchor{static_cast<double>(feet_x), 0.0, 0.0};
+    render3d::Vec3 const expected = render::firstPersonCameraPositionMm(
+        map, anchor, agent.spawn.suit_type, look.yaw_rad, look.pitch_rad);
+    render3d::Vec3 const eye =
+        render::firstPersonEyeOffsetMm(agent.spawn.suit_type, look.yaw_rad, look.pitch_rad);
+    ASSERT_LT(expected.x, anchor.x + eye.x) << "premise: the ceiling pulls the camera back";
+    EXPECT_EQ(pose.position_mm.x, expected.x);
+    EXPECT_EQ(pose.position_mm.y, expected.y);
+    EXPECT_EQ(pose.position_mm.z, expected.z);
+    EXPECT_DOUBLE_EQ(pose.yaw_rad, look.yaw_rad);
+    EXPECT_DOUBLE_EQ(pose.pitch_rad, look.pitch_rad);
+}
+
+// The third-person views are still updateThirdPersonCamera against the map.
+TEST(FollowCameraPoseTest, ThirdPersonIsTheThirdPersonCameraOnTheMap) {
+    GameMap const map = convergingGap();
+    PlayerState const agent = agentMoving(0, 0, 0);
+    ui::FollowLook const look{0.4, -0.1};
+    ThirdPersonRig rig;
+    rig.distance_mm = 2500.0;
+    rig.side_mm = 300.0;
+    double const height_mm =
+        static_cast<double>(suit::describe(agent.spawn.suit_type).height.numerical_value_in(mm)) +
+        rig.height_above_head_mm;
+    render3d::Camera3D cam;
+    render::updateThirdPersonCamera(&cam, render3d::Vec3{0.0, 0.0, 0.0}, look.yaw_rad,
+                                    look.pitch_rad, rig.distance_mm * 1.5, height_mm, rig.side_mm,
+                                    map);
+    for (ui::FollowView const view : {ui::FollowView::k_third, ui::FollowView::k_freelook}) {
+        CameraPose const pose = followCameraPose(agent, view, look, rig, 1.5, map, 1.0);
+        EXPECT_NEAR(pose.position_mm.x, cam.position.x, 1e-9);
+        EXPECT_NEAR(pose.position_mm.y, cam.position.y, 1e-9);
+        EXPECT_NEAR(pose.position_mm.z, cam.position.z, 1e-9);
+        EXPECT_DOUBLE_EQ(pose.yaw_rad, cam.yaw);
+        EXPECT_DOUBLE_EQ(pose.pitch_rad, cam.pitch);
+    }
 }
 
 TEST(MaxTerrainHeightMmTest, IsTheHighestLayer) {
