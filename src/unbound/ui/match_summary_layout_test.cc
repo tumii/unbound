@@ -65,6 +65,7 @@ TEST(MatchSummaryLayoutTest, CtfColumnsAreTheFlagList) {
         SummaryColumnId::k_carrier_assists,
         SummaryColumnId::k_returns,
         SummaryColumnId::k_spotted,
+        SummaryColumnId::k_score,
     };
     EXPECT_EQ(summaryColumns(ModeKind::k_ctf), expected);
 }
@@ -74,7 +75,7 @@ TEST(MatchSummaryLayoutTest, DuelColumnsAreTheDuelList) {
         SummaryColumnId::k_kills,           SummaryColumnId::k_deaths,
         SummaryColumnId::k_damage_dealt,    SummaryColumnId::k_damage_taken,
         SummaryColumnId::k_midairs,         SummaryColumnId::k_damage_per_kill,
-        SummaryColumnId::k_taken_per_death,
+        SummaryColumnId::k_taken_per_death, SummaryColumnId::k_score,
     };
     EXPECT_EQ(summaryColumns(ModeKind::k_duel), expected);
 }
