@@ -342,7 +342,7 @@ class Renderer3d final : public Renderer {
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
         render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, m_third_distance,
                                         render::k_third_height_mm, 0.0, map);
-        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0);
+        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0, map);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
         m_active = m_chase;
     }
@@ -500,7 +500,7 @@ class Renderer3d final : public Renderer {
                                         third_person_distance, third_person_height,
                                         third_person_side, *m_map);
         render::updateFirstPersonCamera(&m_first, anchor_pos, anchor_suit, s.look_heading_yaw,
-                                        s.look_view_pitch);
+                                        s.look_view_pitch, *m_map);
         m_ego_look_aim =
             s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
                 ? m_last_aim

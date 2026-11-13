@@ -3163,12 +3163,33 @@ cc_test(
         ":view_cameras",
         ":view_tuning",
         "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
         "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The first-person camera on the baked rabbit_hole map, at poses where the eye is in the volume.
+cc_test(
+    name = "first_person_eye_rabbit_hole_test",
+    srcs = ["first_person_eye_rabbit_hole_test.cc"],
+    data = ["//maps:rabbit_hole_fpsmap"],
+    deps = [
+        ":camera3d",
+        ":view_cameras",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

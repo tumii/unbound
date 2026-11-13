@@ -14,8 +14,8 @@ namespace unbound::app {
 /// \brief The pose the 3D backend's follow camera has on `agent` this frame, so a fly-to glide
 ///   ends exactly where the follow camera takes over.
 /// \detail The anchor is the agent's feet blended like `buildFrameScene` blends a follow target:
-///   `lerpPoint(body.prev_position, body.position, agent_frac)`, in whole mm. `k_first`: at the
-///   anchor plus `render::firstPersonEyeOffsetMm(agent.spawn.suit_type, look.yaw_rad,
+///   `lerpPoint(body.prev_position, body.position, agent_frac)`, in whole mm. `k_first`: at
+///   `render::firstPersonCameraPositionMm(map, anchor, agent.spawn.suit_type, look.yaw_rad,
 ///   look.pitch_rad)`, oriented (`look`). Else
 ///   (`k_third`, `k_freelook`): `render::updateThirdPersonCamera` with heading `look.yaw_rad`, view
 ///   pitch `look.pitch_rad`, arm pitch 0, distance `rig.distance_mm * distance_scale`, height the

@@ -1134,10 +1134,12 @@ cc_test(
     srcs = ["follow_camera_pose_test.cc"],
     deps = [
         ":follow_camera_pose",
+        "//src/unbound/render:camera3d",
         "//src/unbound/render:view_cameras",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
         "//src/unbound/world:layer_pair",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
