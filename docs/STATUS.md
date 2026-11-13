@@ -6,7 +6,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 
 ## Build, run, test
 
-- Toolchain: C++20, Bazel bzlmod (Bazelisk), clang-21 pinned in `.bazelrc` (clang-22 has an open mp-units regression); other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is required for determinism. External headers are `-isystem` on Linux (no warnings).
+- Toolchain: C++20, Bazel bzlmod (Bazelisk), clang-21 pinned in `.bazelrc`; other machines run `tools/toolchain/select-compiler.sh`. `-ffp-contract=off` is required for determinism. External headers are `-isystem` on Linux (no warnings).
 - Windows: clang-cl via execution platform `//:x64_windows_clang` + `--extra_toolchains` (not `--compiler`); the Windows arms are unproven. `kernel_identity_test` and `//maps/tools:ter_to_source_test` are Linux-only.
 - Hermetic deps in `MODULE.bazel`; SDL3 is CMake-built (`rules_foreign_cc`; X11, Wayland, ALSA, PulseAudio, PipeWire loaded at run time, -dev headers needed at build; `//third_party/sdl3:sdl3` is a `select` with no default arm).
 - Shaders: checked-in SPIR-V beside the GLSL in `src/unbound/render/shaders/`; the build never runs `glslc`: after a shader edit run `tools/shaders/recompile.sh` and commit the `.spv` (`--check` names stale ones).
@@ -89,10 +89,10 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 - Spectator cameras: `ui/spectator_camera.hpp`; debug spectate (F5, 3D): `shell/debug_spectate.hpp`. Kill-cam: `shell/killcam.hpp`, `session/local_death.hpp`.
 
 ### Rendering 2D
-- Every suit draws as a capsule; no body parts, hands, carrier arms or debris. Slice ground: `render/slice_ground.hpp`. The scene viewer cannot shoot 2D.
+- Every suit draws as a capsule; no body parts, hands, carrier arms or debris. Slice ground: `render/slice_ground.hpp`.
 
 ### Rendering 3D (SDL_GPU)
-- Conventions in `render/camera3d.hpp`'s header comment: double math, world mm, RH z-up, depth 0..1, no y-flip. One render pass, scene before the ImGui HUD; glow is a bloom chain the HUD skips. Rigid mesh draws whose bounding sphere is outside the view are skipped (`render/view_cull.hpp`); an agent whose `k_agent_draw_reach_mm` sphere is outside draws only its shadow and grapple cord (`render/agent_cull.hpp`). Striped tubes (CORE stalks, tentacle arms) are one skinned draw per 24 rings through `tube.vert` (`render/tube_skin.hpp`), thinned by size on screen (`render/detail_level.hpp`), stripes off when far.
+- Conventions in `render/camera3d.hpp`'s header comment: double math, world mm, RH z-up, depth 0..1, no y-flip. First-person camera: the eye kept out of rock (`render/view_cameras.hpp`). One render pass, scene before the ImGui HUD; glow is a bloom chain the HUD skips. Rigid mesh draws whose bounding sphere is outside the view are skipped (`render/view_cull.hpp`); an agent whose `k_agent_draw_reach_mm` sphere is outside draws only its shadow and grapple cord (`render/agent_cull.hpp`). Striped tubes (CORE stalks, tentacle arms) are one skinned draw per 24 rings through `tube.vert` (`render/tube_skin.hpp`), thinned by size on screen (`render/detail_level.hpp`), stripes off when far.
 - `suit_model` = `body` | `capsule` | `mesh` (default mesh); faction looks for mesh suits in `render/faction_style.hpp`; each faction's flag pole and T-bar is one rigid mesh in its material language (`render/flag_mesh.hpp`), drawn with the team palette (thruster roots `render/thruster_root`, pack `render/pack_ridge`). Cameras: first person on the posed head (`self_view`; where no wrist is drawn, at none, low and capsule levels, the own wrist beam enters from the screen border along its line, `render/screen_edge_beam.hpp`), third-person ports, spring-arm chase, top-down map select.
 - Colour roles: `world/team_palette.hpp` (MERC 0, CORE 1, DEEP 2); only the shell builds `ShellState::palette`, consumers take it `const&`.
 - Trails, shield flash and death debris (renderer-only, own worker thread) in `render/`; previews (trajectory, laser, grapple aim) are 3D-only and local (`preview/`, `app:overlays_worker`). While a grapple charges, its aim help draws the hook's predicted flight (sampled every 5th tick) as a thin rope-coloured line to an orb: opaque on a hold, translucent grey on ground, none on a miss; there is no reach shell.
