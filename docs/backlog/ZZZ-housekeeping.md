@@ -1,4 +1,4 @@
-more human-recorded issues than a plan base, but maybe we can cluster from here:
+THIS IS NOT A BACKLOG ITEM BUT RATHER THE HUMAN SCRATCHPAD TO PERSIST FINDINGS/IDEAS PRE BACKLOG ITEM
 
 * map pass:
   * flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
@@ -15,3 +15,15 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 * features:
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons; these do not need to involve the other hand but can also be "passive" like the one for the impaler variants.
+  * wall attach and acceleration
+    -> if you approach a wall and attach at low speeds, you gain speed through locomotion (steadied sideways by thrust, e-cost apply) until you are at ski speed
+    - needs animation of running at a wall
+    - needs thruster e-calculation
+  
+
+* leftovers:
+  - Renaming explosive_damage to a yield name. It touches a header about 900 targets depend on, so it should be its own small plan with the cheaper low coder/reviewer pair.
+  - Your deviation file for the impulse payload.
+  - The open question of how far a concussion drops the flag.
+  * go through all in-game menus and reorder/hide etc.
+    - QUIT must stay on top, SAVE can go (every tab has its save, nag on quit with unsaved changes)
