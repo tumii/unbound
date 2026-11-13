@@ -637,7 +637,7 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 ///   quickest_conversion, longest_conversion, longest_pass, longest_midair_hit,
 ///   longest_midair_kill, best_damage_window; each u8 set, i64 value, i64 tick ns, u64
 ///   other_agent), u8 accuracy entry count then per entry (u8 weapon, i64 fired, i64 hit) in
-///   weapon order, u8 role. An award: u8 kind, u64 agent_id, i64 value, one highlight.
+///   weapon order, u8 role, i64 score. An award: u8 kind, u64 agent_id, i64 value, one highlight.
 /// \pre `summary.rows.size() <= k_max_summary_rows`, every name <= k_max_player_name_bytes,
 ///   awards.size() <= k_award_kind_count.
 std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
@@ -648,7 +648,8 @@ std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
 ///   a row count > k_max_summary_rows, a weapon byte >= weapon::WeaponType::k_count, a role byte
 ///   >= 3, an award kind >= k_award_kind_count, a name length > k_max_player_name_bytes, or
 ///   hit > fired ("net message: bad match summary"). A non-zero `present` or highlight `set` byte
-///   reads as true.
+///   reads as true. A datagram that ends inside a row's score is truncated; every i64 score
+///   decodes.
 MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_session_info datagram encoded by `encodeSessionInfo`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including a

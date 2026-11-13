@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -6864,6 +6865,187 @@ TEST(GameServerDistanceTest, AnOwnBlastSelfKillReadsEnvironment) {
     ASSERT_TRUE(kill.has_value()) << "test setup: the own blast must kill";
     EXPECT_EQ(kill->other_agent, id);
     EXPECT_EQ(kill->detail, k_kill_detail_environment);
+}
+
+// --- GameServer::matchSummaries row score -------------------------------------------
+
+// What one summary tick left behind: the summaries and the teamless tally read on that tick.
+struct SummaryTick {
+    std::vector<MatchSummary> summaries;
+    std::map<std::uint64_t, std::int64_t> agent_kills;
+};
+
+// Ticks (with `shooter`, when set, firing at the (3000, 0, 1500) point) until a tick leaves a
+// summary; returns that tick's summaries and agent_kills, or no summaries.
+SummaryTick tickUntilSummary(GameServer& server, int max_ticks,
+                             std::optional<std::uint64_t> shooter = std::nullopt) {
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < max_ticks; ++t) {
+        if (shooter) {
+            in.controls.tick = server.state().tick;
+            server.setInput(*shooter, in);
+        }
+        server.tick();
+        if (!server.matchSummaries().empty()) {
+            if (shooter) server.setInput(*shooter, PlayerInputState{});
+            return {server.matchSummaries(), server.match().agent_kills};
+        }
+    }
+    return {};
+}
+
+std::int64_t tallyOf(std::map<std::uint64_t, std::int64_t> const& tally, std::uint64_t id) {
+    auto const it = tally.find(id);
+    return it == tally.end() ? 0 : it->second;
+}
+
+SummaryRow const* summaryRowOf(MatchSummary const& s, std::uint64_t id) {
+    auto const it = std::find_if(s.rows.begin(), s.rows.end(),
+                                 [&](SummaryRow const& r) { return r.agent_id == id; });
+    return it == s.rows.end() ? nullptr : &*it;
+}
+
+std::int64_t baseScore(SummaryRow const& row, ScoringKind scoring) {
+    return scoreFor(row.base.kills, row.base.damage_dealt, row.base.captures, row.base.returns,
+                    scoreWeightsFor(scoring));
+}
+
+// A tdm server with two duelists on opposing teams, `shooter` at x = 0 facing `target` at 3000.
+struct TdmPair {
+    explicit TdmPair(ModeRules const& rules) {
+        server.setModeRules(rules);
+        shooter = server.addAgent(makeDuelist(0.0));
+        target = server.addAgent(makeDuelist(3000.0));
+        EXPECT_TRUE(server.assignTeam(shooter, 1));
+        EXPECT_TRUE(server.assignTeam(target, 2));
+    }
+    GameServer server{makeFlatMap(), Slice{}, 1024};
+    std::uint64_t shooter = 0;
+    std::uint64_t target = 0;
+};
+
+ModeRules teamlessKillRules() {
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.scoring = ScoringKind::k_kills;
+    rules.life = LifeKind::k_continuous;
+    rules.warmup_s = 0;
+    rules.intermission_s = 5;
+    return rules;
+}
+
+TEST(GameServerSummaryScoreTest, TeamlessKillScoringRowsCarryTheTallyForAgentZeroAndNoEntry) {
+    ModeRules rules = teamlessKillRules();
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    GameServer server(makeFlatMap(), KilledPair::world(), 1024);
+    server.setModeRules(rules);
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(server, 400, KilledPair::k_shooter);
+    ASSERT_FALSE(end.summaries.empty()) << "agent 0's kill reaches the score limit";
+    ASSERT_GT(tallyOf(end.agent_kills, KilledPair::k_shooter), 0) << "setup: agent 0 banked";
+    ASSERT_EQ(end.agent_kills.count(KilledPair::k_victim), 0u) << "setup: no entry";
+    for (MatchSummary const& s : end.summaries) {
+        SummaryRow const* shooter = summaryRowOf(s, KilledPair::k_shooter);
+        SummaryRow const* victim = summaryRowOf(s, KilledPair::k_victim);
+        ASSERT_NE(shooter, nullptr);
+        ASSERT_NE(victim, nullptr);
+        EXPECT_EQ(shooter->score, tallyOf(end.agent_kills, KilledPair::k_shooter));
+        EXPECT_EQ(victim->score, 0);
+        for (SummaryRow const& row : s.rows) {
+            EXPECT_EQ(row.score, tallyOf(end.agent_kills, row.agent_id)) << row.agent_id;
+        }
+    }
+}
+
+TEST(GameServerSummaryScoreTest, TeamlessKillsThatBankNothingScoreTheTallyNotTheKills) {
+    ModeRules rules = teamlessKillRules();
+    rules.flag_kill_others = 0;  // a kill without a flag banks nothing
+    rules.score_limit = 0;
+    rules.time_limit_s = 2;
+    KilledPair p(rules);
+    ASSERT_TRUE(p.live);
+    ASSERT_TRUE(p.killed);
+    SummaryTick const end = tickUntilSummary(p.server, 600);
+    ASSERT_FALSE(end.summaries.empty()) << "the time limit ends the match";
+    ASSERT_EQ(tallyOf(end.agent_kills, KilledPair::k_shooter), 0) << "setup: nothing banked";
+    for (MatchSummary const& s : end.summaries) {
+        SummaryRow const* shooter = summaryRowOf(s, KilledPair::k_shooter);
+        ASSERT_NE(shooter, nullptr);
+        ASSERT_GT(shooter->base.kills, 0) << "setup: the kill is in the row";
+        EXPECT_EQ(shooter->score, tallyOf(end.agent_kills, KilledPair::k_shooter));
+        EXPECT_NE(shooter->score, baseScore(*shooter, ScoringKind::k_kills));
+    }
+}
+
+TEST(GameServerSummaryScoreTest, TeamModeRowsScoreTheirBaseWithTheModeWeights) {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    rules.score_limit = 0;
+    rules.time_limit_s = 2;
+    TdmPair p(rules);
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 2000));
+    SummaryTick const end = tickUntilSummary(p.server, 600, p.shooter);
+    ASSERT_FALSE(end.summaries.empty());
+    ScoringKind const scoring = p.server.modeRules().scoring;
+    bool any_positive = false;
+    for (MatchSummary const& s : end.summaries) {
+        for (SummaryRow const& row : s.rows) {
+            EXPECT_EQ(row.score, baseScore(row, scoring)) << row.agent_id;
+            any_positive = any_positive || row.score > 0;
+        }
+    }
+    EXPECT_TRUE(any_positive) << "setup: the kill scores";
+}
+
+TEST(GameServerSummaryScoreTest, RoundBasedRowsScoreTheirBaseWithTheModeWeights) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(1));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    SummaryTick const end = tickUntilSummary(server, 400, a);
+    ASSERT_FALSE(end.summaries.empty());
+    ScoringKind const scoring = server.modeRules().scoring;
+    bool any_positive = false;
+    for (MatchSummary const& s : end.summaries) {
+        ASSERT_EQ(s.mode, ModeKind::k_duel);
+        for (SummaryRow const& row : s.rows) {
+            EXPECT_EQ(row.score, baseScore(row, scoring)) << row.agent_id;
+            any_positive = any_positive || row.score > 0;
+        }
+    }
+    EXPECT_TRUE(any_positive) << "setup: the winning kill scores";
+}
+
+TEST(GameServerSummaryScoreTest, ARowsScoreFollowsItsBaseNotTheLifetimeStats) {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 60;
+    rules.score_limit = 0;
+    rules.time_limit_s = 2;
+    TdmPair p(rules);
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(tickUntilKilled(p.server, p.shooter, p.target, 400));
+    ASSERT_EQ(p.server.match().phase, MatchPhase::k_warmup) << "setup: the kill is a warmup kill";
+    ASSERT_TRUE(tickUntilPhase(p.server, MatchPhase::k_live, 8000));
+    SummaryTick const end = tickUntilSummary(p.server, 600);
+    ASSERT_FALSE(end.summaries.empty());
+    ASSERT_EQ(p.server.stats().count(p.shooter), 1u);
+    PlayerStats const& lifetime = p.server.stats().at(p.shooter);
+    ScoringKind const scoring = p.server.modeRules().scoring;
+    for (MatchSummary const& s : end.summaries) {
+        SummaryRow const* shooter = summaryRowOf(s, p.shooter);
+        ASSERT_NE(shooter, nullptr);
+        ASSERT_NE(shooter->base, lifetime) << "setup: stats() and the summary row differ";
+        EXPECT_EQ(shooter->score, baseScore(*shooter, scoring));
+    }
 }
 
 }  // namespace
