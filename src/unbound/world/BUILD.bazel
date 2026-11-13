@@ -130,6 +130,31 @@ cc_library(
 )
 
 cc_test(
+    name = "paint_outline_test",
+    srcs = ["paint_outline_test.cc"],
+    deps = [
+        ":paint_outline",
+        ":terrain_paint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "terrain_paint_map_test",
+    srcs = ["terrain_paint_map_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":paint_outline",
+        ":terrain_paint",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "structure_footprint_test",
     srcs = ["structure_footprint_test.cc"],
     deps = [
