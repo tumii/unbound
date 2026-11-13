@@ -1805,7 +1805,8 @@ int main(int argc, char** argv) {
              .now_ns = frame.epoch_now_ns,
              .flags = flags,
              .ego = local_view.has_body ? &snapshot : nullptr,
-             .others = bots},
+             .others = bots,
+             .scores = *view->stats},
             name_for);
         out.frame.hud.match = &match_view;
         out.frame.overlays.match = match_view;
