@@ -780,8 +780,13 @@ class GameServer {
     ///   state().tick; rows = buildSummaryRows of the kind's table (match table for k_match, map
     ///   table for k_map) with at most k_max_summary_rows rows and each id's nameOf (truncated to
     ///   k_max_player_name_bytes), teamOf and isPresent; awards = pickAwards(mode, rows) for k_map,
-    ///   empty for k_match. After a k_map summary the map table is emptied. The teamless top
-    ///   scorer rule applies to a continuous k_match_end only, never to k_map_end.
+    ///   empty for k_match. Each row's `score`: with modeRules().team_count == 0 and scoring ==
+    ///   ScoringKind::k_kills, the row id's entry in match().agent_kills after the tick's stepMatch
+    ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
+    ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
+    ///   `base` (world/score_rules.hpp). Agent 0 is a valid id. After a k_map summary the map table
+    ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
+    ///   to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
         return m_match_summaries;
     }
