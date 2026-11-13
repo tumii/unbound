@@ -2280,6 +2280,35 @@ TEST(MatchSummaryCodecTest, RejectsMoreHitsThanFiredTooManyRowsAndALongName) {
     expectBad(empty, empty.size() - 2, static_cast<std::uint8_t>(k_max_summary_rows + 1));
 }
 
+TEST(MatchSummaryCodecTest, RowScoresRoundTripOverTheFullInt64Range) {
+    for (std::int64_t const score :
+         {std::int64_t{0}, std::int64_t{1}, std::int64_t{-1},
+          std::numeric_limits<std::int64_t>::max(), std::numeric_limits<std::int64_t>::min()}) {
+        MatchSummary s = fullSummary(2, "pilot");
+        s.rows[0].score = score;
+        s.rows[1].score = -score / 2;  // a second, different score per datagram
+        MatchSummary const decoded = decodeMatchSummary(encodeMatchSummary(s));
+        EXPECT_EQ(decoded, s) << score;
+        ASSERT_EQ(decoded.rows.size(), 2U);
+        EXPECT_EQ(decoded.rows[0].score, score);
+    }
+}
+
+TEST(MatchSummaryCodecTest, ADatagramCutInsideTheLastRowsScoreThrows) {
+    // Without awards the datagram ends "... u8 role, i64 score" of the last row, then the u8
+    // award count; every cut from the score's first byte up to its last is truncated.
+    MatchSummary s = fullSummary(2, "pilot");
+    s.rows[1].score = -123'456'789'012;
+    s.awards.clear();
+    std::vector<std::byte> const dg = encodeMatchSummary(s);
+    ASSERT_EQ(decodeMatchSummary(dg), s);
+    std::size_t const score_begin = dg.size() - 1 - 8;
+    for (std::size_t len = score_begin; len < score_begin + 8; ++len) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(len));
+        EXPECT_THROW((void)decodeMatchSummary(cut), std::runtime_error) << len;
+    }
+}
+
 // --- k_snapshot_part ---
 
 std::vector<std::byte> someDelta() {
