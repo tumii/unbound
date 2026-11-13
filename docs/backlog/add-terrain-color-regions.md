@@ -1,0 +1,2 @@
+add the possibility to define a region of the map that is colored in a certain way (base color, grid lines).
+shape shall be a polygon, or built from lines and circle arcs (so you could have a round region smoothly rather than building a polygon with a lot of points).

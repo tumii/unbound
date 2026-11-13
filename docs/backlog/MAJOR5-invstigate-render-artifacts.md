@@ -1,2 +1,0 @@
-NOTE: was on net-17 commit
-  * render issue win/nvidia: in crater when NOT looking straight a rough gray outline is seen through the black/orange layer; top of mountain has z issues (same for flagstand slice valley) => try to evaluate what is different in the crater, you may create an extra test map so a windows/nvidia tester can try to check any hypothesis
