@@ -38,8 +38,9 @@ std::string playerName(MatchSummary const& summary, std::uint64_t agent_id) {
 }
 
 /// \brief Whether `a` sorts before `b` inside a block (layoutMatchSummary's row order). Pure.
-bool rowBefore(SummaryRow const& a, SummaryRow const& b, bool ctf) {
+bool rowBefore(SummaryRow const& a, SummaryRow const& b, bool ctf, bool ffa) {
     if (a.present != b.present) return a.present;
+    if (ffa && a.score != b.score) return a.score > b.score;
     if (ctf && a.base.captures != b.base.captures) return a.base.captures > b.base.captures;
     if (a.base.kills != b.base.kills) return a.base.kills > b.base.kills;
     if (!ctf && a.base.deaths != b.base.deaths) return a.base.deaths < b.base.deaths;
@@ -94,17 +95,25 @@ std::string conversionText(std::int64_t ns) {
 std::vector<SummaryColumnId> summaryColumns(ModeKind mode) {
     using C = SummaryColumnId;
     if (mode == ModeKind::k_ctf) {
-        return {C::k_role,          C::k_kills,           C::k_assists,
-                C::k_captures,      C::k_capture_assists, C::k_grabs,
-                C::k_carrier_kills, C::k_carrier_assists, C::k_returns,
-                C::k_spotted};
+        return {C::k_role,
+                C::k_kills,
+                C::k_assists,
+                C::k_captures,
+                C::k_capture_assists,
+                C::k_grabs,
+                C::k_carrier_kills,
+                C::k_carrier_assists,
+                C::k_returns,
+                C::k_spotted,
+                C::k_score};
     }
     if (mode == ModeKind::k_duel) {
-        return {C::k_kills,   C::k_deaths,          C::k_damage_dealt,   C::k_damage_taken,
-                C::k_midairs, C::k_damage_per_kill, C::k_taken_per_death};
+        return {C::k_kills,   C::k_deaths,          C::k_damage_dealt,    C::k_damage_taken,
+                C::k_midairs, C::k_damage_per_kill, C::k_taken_per_death, C::k_score};
     }
-    return {C::k_kills,        C::k_deaths,  C::k_assists,         C::k_damage_dealt,
-            C::k_damage_taken, C::k_midairs, C::k_damage_per_kill, C::k_taken_per_death};
+    return {C::k_kills,           C::k_deaths,          C::k_assists,
+            C::k_damage_dealt,    C::k_damage_taken,    C::k_midairs,
+            C::k_damage_per_kill, C::k_taken_per_death, C::k_score};
 }
 
 std::string_view summaryHeader(SummaryColumnId column) {
@@ -141,6 +150,8 @@ std::string_view summaryHeader(SummaryColumnId column) {
             return "Returns";
         case SummaryColumnId::k_spotted:
             return "Spotted";
+        case SummaryColumnId::k_score:
+            return "Score";
     }
     return "";
 }
@@ -189,6 +200,8 @@ std::string summaryCell(SummaryColumnId column, SummaryRow const& row) {
             return std::to_string(row.base.returns);
         case SummaryColumnId::k_spotted:
             return std::to_string(row.stats.spotted_carriers);
+        case SummaryColumnId::k_score:
+            return std::to_string(row.score);
     }
     return "";
 }
@@ -290,6 +303,7 @@ MatchSummaryLayout layoutMatchSummary(MatchSummary const& summary, render::Speed
     MatchSummaryLayout layout;
     bool const duel = summary.mode == ModeKind::k_duel;
     bool const ctf = summary.mode == ModeKind::k_ctf;
+    bool const ffa = summary.mode == ModeKind::k_ffa;
     bool const with_accuracy = !ctf;
     layout.kind = duel && summary.kind == MatchSummaryKind::k_match
                       ? SummaryLayoutKind::k_duel_cards
@@ -314,8 +328,8 @@ MatchSummaryLayout layoutMatchSummary(MatchSummary const& summary, render::Speed
     }
 
     auto block_of = [&](std::uint8_t team_id, std::vector<SummaryRow const*> rows) {
-        std::ranges::stable_sort(rows, [ctf](SummaryRow const* a, SummaryRow const* b) {
-            return rowBefore(*a, *b, ctf);
+        std::ranges::stable_sort(rows, [ctf, ffa](SummaryRow const* a, SummaryRow const* b) {
+            return rowBefore(*a, *b, ctf, ffa);
         });
         SummaryBlock block;
         block.team_id = team_id;
