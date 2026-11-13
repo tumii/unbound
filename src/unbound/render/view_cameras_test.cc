@@ -684,7 +684,8 @@ TEST(FirstPersonCameraPositionMmTest, EyeInsideASteepLayerFaceIsPulledBackClearO
 TEST(FirstPersonCameraPositionMmTest, PivotNotClearReturnsThePivot) {
     for (suit::SuitType const suit : k_eye_suits) {
         render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.3, 0.0);
-        GameMap const map = cavern([h = o.z](double, double) { return h + 10.0; });
+        GameMap const map =
+            cavern([h = o.z](double, double) { return h + k_first_person_eye_clearance_mm / 3.0; });
         render3d::Vec3 const feet{0.0, 0.0, 0.0};
         expectBitEqual(firstPersonCameraPositionMm(map, feet, suit, 0.3, 0.0),
                        render3d::Vec3{feet.x, feet.y, feet.z + o.z});

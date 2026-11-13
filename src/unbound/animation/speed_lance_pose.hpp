@@ -120,7 +120,9 @@ struct SpeedLancePose {
 /// \brief `state` with its committed look replaced: `live.look.view_yaw =
 ///   yawToQuantum(heading_yaw)` and `live.look.view_pitch = pitchToQuantum(view_pitch)`
 ///   (common/angle.hpp), every other field unchanged. For drawing the ego's lance on the frame's
-///   own look, so its tip is the first-person camera's centre.
+///   own look, so its tip lies on the eye's look ray at the first-person view's centre (the
+///   camera itself stands pulled back from the eye when the eye is not clear of the map volume,
+///   `render/view_cameras.hpp`'s `firstPersonCameraPositionMm`).
 /// \pre `heading_yaw` and `view_pitch` finite (radians); `view_pitch` within the look's clamp of
 ///   +-pi/2.
 /// \detail So `speedLanceAxis(stateWithLook(s, y, p)).tip` is `eyePointForLook(s, y', p') +
