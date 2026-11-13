@@ -536,7 +536,9 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// point lies in or on the plan shape of such a region (`pointInOrOnPlanShape`) and
 /// `z_min_mm + k_span_cut_slack_mm < height < z_max_mm` for it, the neighbour is absent.
 /// A neighbour is absent when any rule of this section makes it absent. A sample a bounded
-/// pair does not use still keeps its first-paragraph normal.
+/// pair does not use takes only this rule, over its layer's own heights with every on-grid
+/// neighbour present before it, so with no span cut near it it keeps its first-paragraph
+/// normal.
 /// So no slope is taken through terrain a span cut removes: a sample beside a cut takes its
 /// normal from the side that is still there, a flat floor beside a cut-away rise has normal
 /// (0, 0, 1), and a map with neither a bounded pair nor a void `k_z_span` region bakes exactly
