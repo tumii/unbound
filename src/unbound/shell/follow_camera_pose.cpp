@@ -26,7 +26,7 @@ CameraPose followCameraPose(PlayerState const& agent, ui::FollowView view,
     render3d::Camera3D camera;
     if (view == ui::FollowView::k_first) {
         render::updateFirstPersonCamera(&camera, anchor, agent.spawn.suit_type, look.yaw_rad,
-                                        look.pitch_rad);
+                                        look.pitch_rad, map);
     } else {
         double const height_mm = toMillimetersF64(suit::describe(agent.spawn.suit_type).height) +
                                  rig.height_above_head_mm;
