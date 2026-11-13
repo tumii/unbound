@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <numbers>
 #include <string>
 #include <tuple>
@@ -15,12 +16,17 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::render {
 
@@ -538,6 +544,246 @@ TEST(UpdateFirstPersonCameraTest, SitsAtTheFeetPlusTheEyeOffsetLookingAlongTheLo
         EXPECT_DOUBLE_EQ(cam.yaw, 0.6);
         EXPECT_DOUBLE_EQ(cam.pitch, -1.2);
         EXPECT_EQ(cam.roll, 0.0);
+    }
+}
+
+// --- firstPersonCameraPositionMm ---
+
+namespace {
+
+constexpr std::uint32_t k_cave_cells = 81;  // 8 m x 8 m at 100 mm, centred on the origin
+constexpr double k_cave_cell_mm = 100.0;
+
+// A floor at z = 0 and a ceiling layer at `ceiling_mm(x, y)`: void between them, solid above.
+GameMap cavern(std::function<double(double, double)> const& ceiling_mm) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_cave_cells, k_cave_cells, k_cave_cell_mm);
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_cave_cells, k_cave_cells, k_cave_cell_mm,
+                                                         [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_cave_cells, k_cave_cells, k_cave_cell_mm, ceiling_mm));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// One layer only: solid below `floor_mm(x, y)`, open sky above.
+GameMap openFloor(std::function<double(double, double)> const& floor_mm) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_cave_cells, k_cave_cells, k_cave_cell_mm);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_cave_cells, k_cave_cells, k_cave_cell_mm, floor_mm));
+    buildRegionIndex(&map);
+    return map;
+}
+
+bool solidAt(GameMap const& map, double x, double y, double z) {
+    using namespace mp_units::si::unit_symbols;
+    return pointInSolidColumn(map, x * mm, y * mm, z * mm);
+}
+
+void expectBitEqual(render3d::Vec3 const& a, render3d::Vec3 const& b) {
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
+// The documented shape of every result: on the pivot-eye segment, at the eye's height.
+void expectOnTheArm(render3d::Vec3 const& r, render3d::Vec3 const& feet, render3d::Vec3 const& o) {
+    render3d::Vec3 const pivot{feet.x, feet.y, feet.z + o.z};
+    render3d::Vec3 const eye{feet.x + o.x, feet.y + o.y, feet.z + o.z};
+    EXPECT_DOUBLE_EQ(r.z, eye.z);
+    double const d = std::hypot(r.x - pivot.x, r.y - pivot.y);
+    double const reach = std::hypot(eye.x - pivot.x, eye.y - pivot.y);
+    EXPECT_LE(d, reach + 1e-9);
+    EXPECT_NEAR((r.x - pivot.x) * (eye.y - pivot.y) - (r.y - pivot.y) * (eye.x - pivot.x), 0.0,
+                1e-6 * (reach + 1.0) * (reach + 1.0));
+    EXPECT_GE((r.x - pivot.x) * (eye.x - pivot.x) + (r.y - pivot.y) * (eye.y - pivot.y), 0.0);
+}
+
+// A ceiling descending along +x, `margin_at_eye_mm` above the eye's height at the eye and 500 mm
+// above it at the axis; `*expected_stop_x` is where the ceiling is the clearance above the eye.
+render3d::Vec3 underDescendingCeiling(suit::SuitType suit, double margin_at_eye_mm,
+                                      double* expected_stop_x) {
+    render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+    double const at_axis = 500.0;
+    double const slope = (at_axis - margin_at_eye_mm) / o.x;
+    GameMap const map = cavern([=](double x, double) { return o.z + at_axis - slope * x; });
+    *expected_stop_x = (at_axis - k_first_person_eye_clearance_mm) / slope;
+    return firstPersonCameraPositionMm(map, render3d::Vec3{0.0, 0.0, 0.0}, suit, 0.0, 0.0);
+}
+
+}  // namespace
+
+TEST(FirstPersonCameraPositionMmTest, OnOpenGroundIsTheEyeBitForBit) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Vec3 const feet{1200.0, -3400.0, 0.0};
+    for (suit::SuitType const suit : k_eye_suits) {
+        for (double const yaw : {0.0, 0.8, -2.4}) {
+            for (double const pitch : {-1.5, -0.6, 0.0, 0.7, 1.5}) {
+                render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, yaw, pitch);
+                expectBitEqual(firstPersonCameraPositionMm(map, feet, suit, yaw, pitch),
+                               render3d::Vec3{feet.x + o.x, feet.y + o.y, feet.z + o.z});
+            }
+        }
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, UnderAHighCeilingIsTheEye) {
+    GameMap const map = cavern([](double, double) { return 6000.0; });
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.5, -0.3);
+        expectBitEqual(
+            firstPersonCameraPositionMm(map, render3d::Vec3{0.0, 0.0, 0.0}, suit, 0.5, -0.3),
+            render3d::Vec3{o.x, o.y, o.z});
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, EyeInsideADescendingCeilingIsPulledBackToTheClearance) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        ASSERT_GT(o.x, 20.0) << "premise: the level eye sits ahead of the axis";
+        double stop_x = 0.0;
+        render3d::Vec3 const r = underDescendingCeiling(suit, -100.0, &stop_x);
+        expectOnTheArm(r, render3d::Vec3{0.0, 0.0, 0.0}, o);
+        EXPECT_LT(r.x, o.x);
+        EXPECT_GT(r.x, 0.0);
+        EXPECT_NEAR(r.x, stop_x, 2.0) << static_cast<int>(suit);
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, ClearEyeWithinTheClearanceOfACeilingIsPulledBack) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        double stop_x = 0.0;
+        // The eye is in the void, but the ceiling there is nearer than the clearance.
+        render3d::Vec3 const r =
+            underDescendingCeiling(suit, k_first_person_eye_clearance_mm / 3.0, &stop_x);
+        expectOnTheArm(r, render3d::Vec3{0.0, 0.0, 0.0}, o);
+        EXPECT_LT(r.x, o.x);
+        EXPECT_GT(r.x, 0.0);
+        EXPECT_NEAR(r.x, stop_x, 2.0) << static_cast<int>(suit);
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, EyeInsideASteepLayerFaceIsPulledBackClearOfIt) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        double const slope = 400.0 / o.x;  // the floor rises from h - 300 at the axis to h + 100
+        GameMap const map = openFloor([=](double x, double) { return o.z - 300.0 + slope * x; });
+        ASSERT_TRUE(solidAt(map, o.x, o.y, o.z));
+        render3d::Vec3 const r =
+            firstPersonCameraPositionMm(map, render3d::Vec3{0.0, 0.0, 0.0}, suit, 0.0, 0.0);
+        expectOnTheArm(r, render3d::Vec3{0.0, 0.0, 0.0}, o);
+        EXPECT_LT(r.x, o.x);
+        EXPECT_GT(r.x, 0.0);
+        EXPECT_FALSE(solidAt(map, r.x, r.y, r.z));
+        EXPECT_NEAR(r.x, (300.0 - k_first_person_eye_clearance_mm) / slope, 2.0);
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, PivotNotClearReturnsThePivot) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.3, 0.0);
+        GameMap const map = cavern([h = o.z](double, double) { return h + 10.0; });
+        render3d::Vec3 const feet{0.0, 0.0, 0.0};
+        expectBitEqual(firstPersonCameraPositionMm(map, feet, suit, 0.3, 0.0),
+                       render3d::Vec3{feet.x, feet.y, feet.z + o.z});
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, LookingUpTheArmRunsBackwardsFromTheAxis) {
+    double const pitch = 1.3;
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, pitch);
+        ASSERT_LT(o.x, -20.0) << "premise: looking up puts the eye behind the axis";
+        double const slope = 600.0 / -o.x;  // ceiling descends along -x, eye 100 mm inside it
+        GameMap const map = cavern([=](double x, double) { return o.z + 500.0 + slope * x; });
+        render3d::Vec3 const r =
+            firstPersonCameraPositionMm(map, render3d::Vec3{0.0, 0.0, 0.0}, suit, 0.0, pitch);
+        expectOnTheArm(r, render3d::Vec3{0.0, 0.0, 0.0}, o);
+        EXPECT_LT(r.x, 0.0);
+        EXPECT_GT(r.x, o.x);
+        EXPECT_NEAR(r.x, -(500.0 - k_first_person_eye_clearance_mm) / slope, 2.0);
+    }
+}
+
+// resolveSpringArm keeps "at least" the clearance: a flat ceiling 1 mm more than the clearance
+// above the eye's height leaves the eye; 1 mm less blocks the whole arm, so the pivot is returned.
+TEST(FirstPersonCameraPositionMmTest, FlatCeilingOneMillimetreEitherSideOfTheClearance) {
+    render3d::Vec3 const feet{0.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        GameMap const above =
+            cavern([h = o.z](double, double) { return h + k_first_person_eye_clearance_mm + 1.0; });
+        GameMap const below =
+            cavern([h = o.z](double, double) { return h + k_first_person_eye_clearance_mm - 1.0; });
+        expectBitEqual(firstPersonCameraPositionMm(above, feet, suit, 0.0, 0.0),
+                       render3d::Vec3{o.x, o.y, o.z});
+        expectBitEqual(firstPersonCameraPositionMm(below, feet, suit, 0.0, 0.0),
+                       render3d::Vec3{0.0, 0.0, o.z});
+    }
+}
+
+TEST(FirstPersonCameraPositionMmTest, AStructureEnclosingTheEyeChangesNothing) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.4, -0.2);
+        render3d::Vec3 const feet{0.0, 0.0, 0.0};
+        GameMap map = makeFlatGroundMap();
+        render3d::Vec3 const without = firstPersonCameraPositionMm(map, feet, suit, 0.4, -0.2);
+        StructurePrimitive box;
+        box.kind = StructureKind::k_box;
+        box.center_x_mm = o.x;
+        box.center_y_mm = o.y;
+        box.center_z_mm = o.z;
+        box.half_x_mm = 1000.0;
+        box.half_y_mm = 1000.0;
+        box.half_z_mm = 1000.0;
+        map.structures.push_back(box);
+        expectBitEqual(firstPersonCameraPositionMm(map, feet, suit, 0.4, -0.2), without);
+    }
+}
+
+// On a ceiling symmetric about the vertical through the feet (a cone sampled on a grid centred
+// there), quarter turns of the heading turn the result with them.
+TEST(FirstPersonCameraPositionMmTest, RotatesWithTheHeadingOnASymmetricMap) {
+    double const half_pi = std::numbers::pi / 2.0;
+    render3d::Vec3 const feet{0.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        double const slope = 600.0 / o.x;
+        GameMap const map =
+            cavern([=](double x, double y) { return o.z + 500.0 - slope * std::hypot(x, y); });
+        render3d::Vec3 const r0 = firstPersonCameraPositionMm(map, feet, suit, 0.0, 0.0);
+        ASSERT_LT(r0.x, o.x) << "premise: the cone pulls the camera back";
+        for (int k = 1; k < 4; ++k) {
+            double const yaw = k * half_pi;
+            render3d::Vec3 const r = firstPersonCameraPositionMm(map, feet, suit, yaw, 0.0);
+            EXPECT_NEAR(r.x, r0.x * std::cos(yaw), 0.5) << k;
+            EXPECT_NEAR(r.y, r0.x * std::sin(yaw), 0.5) << k;
+            EXPECT_DOUBLE_EQ(r.z, r0.z);
+        }
+    }
+}
+
+TEST(UpdateFirstPersonCameraTest, StandsAtFirstPersonCameraPositionUnderACeiling) {
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.0, 0.0);
+        double const slope = 600.0 / o.x;
+        GameMap const map = cavern([=](double x, double) { return o.z + 500.0 - slope * x; });
+        render3d::Vec3 const feet{0.0, 0.0, 0.0};
+        render3d::Camera3D cam;
+        cam.roll = 0.3;
+        cam.vertical_fov = 0.123;
+        updateFirstPersonCamera(&cam, feet, suit, 0.0, 0.0, map);
+        render3d::Vec3 const expected = firstPersonCameraPositionMm(map, feet, suit, 0.0, 0.0);
+        ASSERT_LT(expected.x, o.x) << "premise: the ceiling pulls the camera back";
+        expectBitEqual(cam.position, expected);
+        EXPECT_DOUBLE_EQ(cam.yaw, 0.0);
+        EXPECT_DOUBLE_EQ(cam.pitch, 0.0);
+        EXPECT_EQ(cam.roll, 0.0);
+        EXPECT_DOUBLE_EQ(cam.near_mm, k_chase_near_mm);
+        EXPECT_DOUBLE_EQ(cam.far_mm, k_chase_far_mm);
+        EXPECT_DOUBLE_EQ(cam.vertical_fov, 0.123);
     }
 }
 
