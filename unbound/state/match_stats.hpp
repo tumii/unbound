@@ -184,6 +184,8 @@ struct SummaryRow {
     PlayerStats base;
     MatchStatsRow stats;
     PlayerRole role = PlayerRole::k_flex;
+    /// The player's score for the summarised match or map (GameServer::matchSummaries).
+    std::int64_t score = 0;
     [[nodiscard]] bool operator==(SummaryRow const&) const = default;
 };
 
