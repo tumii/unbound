@@ -78,7 +78,11 @@ bool pointInPaintOutline(std::span<PaintVertex const> outline, double x_mm, doub
         PaintVertex const& b = outline[nextIndex(i, n)];
         PaintArcCircle const c = paintEdgeArc(a, b);
         if (std::hypot(x_mm - c.center_x_mm, y_mm - c.center_y_mm) > c.radius_mm) continue;
-        double const side = chordSide(a, b, x_mm, y_mm);
+        double side = chordSide(a, b, x_mm, y_mm);
+        if (side == 0.0) {
+            double const dy = b.y_mm - a.y_mm;
+            side = dy != 0.0 ? -dy : b.x_mm - a.x_mm;
+        }
         bool const on_arc_side = a.sweep_deg > 0.0 ? side < 0.0 : side > 0.0;
         if (on_arc_side) inside = !inside;
     }

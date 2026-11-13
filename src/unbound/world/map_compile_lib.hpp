@@ -203,9 +203,11 @@ struct LayerImage {
 /// "fill_color" and "grid_color" ([r, g, b, a] in [0, 1]). Failures read
 /// `manifest.terrain_paints[<i>]: <reason>`: "unknown field \"<key>\"", "layers must be a
 /// non-empty array of distinct integers in [0, 31]", "arc_deg must have one entry per point", or a
-/// missing-field / wrong-type message; the outline geometry and the layers' existence are checked
-/// by bakeMap. A top-level "skybox" object
-/// (optional; absent leaves `spec.skybox` empty) is read as
+/// missing-field / wrong-type message (a points_mm that is not an array or holds an entry other
+/// than two numbers fails `manifest.terrain_paints[<i>].points_mm: expected [x, y] pairs`; a
+/// non-object entry `manifest.terrain_paints[<i>]: expected an object`); the outline geometry and
+/// the layers' existence are checked by bakeMap. A top-level "skybox" object (optional; absent
+/// leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0>, "stars": <bool, default true>, "sun": <optional object> }`; a
 /// missing "equirect", a "face_size" that is not a power of two in [64, 2048], a "stars" that is
@@ -475,8 +477,10 @@ inline constexpr double k_carve_sky_margin_mm = 1000.0;
 /// mirror-expanded map's half extent ("position outside the map"). `map.terrain_paints =
 /// spec.terrain_paints` (never mirror-expanded, no extent check: a paint may reach beyond the map),
 /// validated in map order before transformMapOrientation, failing `bake: terrain_paints[<i>]
-/// <reason>` with the first that applies: paintOutlineError's message; "layer <k> does not exist"
-/// (k >= map.layers.size()); "layer <k> has more than 8 paints" (more than
+/// <reason>` with the first that applies. Per paint the outline is checked first
+/// (paintOutlineError's message); then, for each bit k set in layer_mask in ascending order, layer
+/// existence, the paint cap and the edge cap, in that order, with that paint counted in: "layer <k>
+/// does not exist" (k >= map.layers.size()); "layer <k> has more than 8 paints" (more than
 /// k_max_terrain_paints_per_layer paints hold layer k; <i> is the first paint over the cap);
 /// "layer <k> has more than 96 paint edges" (the outline sizes of the paints holding layer k sum
 /// past k_max_terrain_paint_edges_per_layer; <i> is the first paint to cross it). The cap numbers
