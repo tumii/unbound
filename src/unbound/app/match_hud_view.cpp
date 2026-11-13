@@ -20,7 +20,8 @@ MatchHudView matchHudViewFrom(MatchViewState const& match, MatchHudContext const
                               AgentNameFn const& name_for) {
     MatchHudView view;
     view.mode = match.mode;
-    view.show = (match.round_based || match.team_count > 0) && context.allowed;
+    view.solo = match.mode == ModeKind::k_ffa && match.team_count == 0;
+    view.show = (match.round_based || match.team_count > 0 || view.solo) && context.allowed;
     switch (match.phase) {
         case MatchPhase::k_warmup:
             view.phase_name = "warmup";
@@ -103,6 +104,40 @@ MatchHudView matchHudViewFrom(MatchViewState const& match, MatchHudContext const
                 static_cast<double>(toNanos(flag.live.return_remaining_ns)) / 1e9;
         }
         view.flags.push_back(status);
+    }
+    if (view.solo) {
+        for (std::size_t i = 0; i < context.flags.size(); ++i) {
+            if (context.flags[i].live.phase == FlagPhase::k_home) continue;
+            view.solo_flag = view.flags[i];
+            break;
+        }
+        PlayerScore const* own = nullptr;
+        std::vector<PlayerScore const*> others;
+        for (PlayerScore const& row : context.scores) {
+            if (!row.present) continue;
+            if (own == nullptr && !context.spectating && row.agent_id == match.local_agent_id) {
+                own = &row;
+            } else {
+                others.push_back(&row);
+            }
+        }
+        std::sort(others.begin(), others.end(), [](PlayerScore const* a, PlayerScore const* b) {
+            if (a->score != b->score) return a->score > b->score;
+            return a->agent_id < b->agent_id;
+        });
+        if (own == nullptr) {
+            for (std::size_t i = 0; i < others.size() && i < 2; ++i) {
+                view.solo_scores.push_back({others[i]->score, false});
+            }
+        } else if (others.empty()) {
+            view.solo_scores.push_back({own->score, true});
+        } else if (own->score >= others[0]->score) {
+            view.solo_scores.push_back({own->score, true});
+            view.solo_scores.push_back({others[0]->score, false});
+        } else {
+            view.solo_scores.push_back({others[0]->score, false});
+            view.solo_scores.push_back({own->score, true});
+        }
     }
     return view;
 }

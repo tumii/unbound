@@ -105,7 +105,7 @@ TEST(MatchHudViewShowTest, ContinuousWithTeamsShows) {
 
 TEST(MatchHudViewShowTest, ContinuousWithoutTeamsHides) {
     MatchViewState match;
-    match.mode = ModeKind::k_ffa;
+    match.mode = ModeKind::k_roam;
     EXPECT_FALSE(matchHudViewFrom(match, {}, k_names).show);
 }
 
