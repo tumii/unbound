@@ -203,6 +203,31 @@ TEST(TerrainPaintParse, RejectsAnArcListOfTheWrongLength) {
     }
 }
 
+TEST(TerrainPaintParse, RejectsPointsThatAreNotXyPairs) {
+    for (std::string const& pts :
+         {std::string("3"), std::string("[[0, 0], [1, 2, 3], [5, 5]]"),
+          std::string("[[0, 0], [1], [5, 5]]"), std::string("[[0, 0], [\"a\", 1], [5, 5]]"),
+          std::string("[[0, 0], 4, [5, 5]]")}) {
+        expectThrowWith(
+            [&] {
+                (void)parseManifest(manifestWithPaints(
+                    "[" + k_valid_entry + R"json(, { "layers": [0], "points_mm": )json" + pts +
+                    R"json(, "fill_color": [1, 0, 0, 1], "grid_color": [0, 0, 0, 1] }])json"));
+            },
+            "manifest.terrain_paints[1].points_mm: expected [x, y] pairs");
+    }
+}
+
+TEST(TerrainPaintParse, RejectsANonObjectEntry) {
+    for (std::string const& entry : {"7", "[1, 2]", "\"paint\""}) {
+        expectThrowWith(
+            [&] {
+                (void)parseManifest(manifestWithPaints("[" + k_valid_entry + ", " + entry + "]"));
+            },
+            "manifest.terrain_paints[1]: expected an object");
+    }
+}
+
 TEST(TerrainPaintParse, RejectsMissingOrMistypedFieldsNamingTheEntry) {
     for (std::string const& entry : {
              std::string(R"json({ "layers": [0], "points_mm": [[0, 0], [1000, 0], [1000, 1000]],
@@ -299,6 +324,28 @@ TEST(TerrainPaintBake, EdgesPerLayerCap) {
                     "bake: terrain_paints[" + std::to_string(count - 1) +
                         "] layer 0 has more than " +
                         std::to_string(k_max_terrain_paint_edges_per_layer) + " paint edges");
+}
+
+// Per paint: outline first, then each mask bit ascending (existence, paint cap, edge cap).
+TEST(TerrainPaintBake, ChecksTheOutlineFirstThenEachLayerBitAscending) {
+    ManifestSpec spec = specWithLayers(3);
+    spec.terrain_paints = {paint({{0, 0, 0}, {1000, 0, 0}, {2000, 0, 0}}, maskOf({5}))};
+    expectThrowWith([&] { (void)bakeMap(spec, imagesFor(3)); },
+                    "bake: terrain_paints[0] encloses no area");
+
+    spec.terrain_paints.clear();
+    for (std::uint32_t i = 0; i < k_max_terrain_paints_per_layer; ++i) {
+        spec.terrain_paints.push_back(paint(regularPolygon(3), maskOf({1})));
+    }
+    spec.terrain_paints.push_back(paint(regularPolygon(3), maskOf({1, 5})));
+    std::string const at =
+        "bake: terrain_paints[" + std::to_string(k_max_terrain_paints_per_layer) + "] ";
+    expectThrowWith(
+        [&] { (void)bakeMap(spec, imagesFor(3)); },
+        at + "layer 1 has more than " + std::to_string(k_max_terrain_paints_per_layer) + " paints");
+
+    spec.terrain_paints.back().layer_mask = maskOf({0, 5});
+    expectThrowWith([&] { (void)bakeMap(spec, imagesFor(3)); }, at + "layer 5 does not exist");
 }
 
 TEST(TerrainPaintBake, APaintMayReachBeyondTheMap) {

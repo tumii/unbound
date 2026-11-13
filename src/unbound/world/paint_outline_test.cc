@@ -197,6 +197,55 @@ TEST(PointInPaintOutline, PointOnAnArcChordIsClassifiedByTheArc) {
     expectClassified(circle(1000), {{0, 0}, {500, 0}, {-500, 0}}, {{1500, 0}});
 }
 
+// The chord-line tie: a point exactly on an arc's chord line gets the answer of a point nudged
+// towards +x (towards +y on a horizontal chord), like the crossing parity's edge rule.
+TEST(PointInPaintOutline, ChordLinePointsAgreeWithTheirTieNudge) {
+    for (Outline const& o :
+         {circle(1000), squareWithArcs(), squareWithMajorArc(),
+          Outline{{0, 0, 0}, {3000, 500, 90}, {2500, 2500, 0}, {-500, 1500, -45}},
+          Outline{{0, 0, 60}, {1000, 700, -120}, {-300, 1200, 200}}}) {
+        ASSERT_FALSE(paintOutlineError(o).has_value());
+        for (Outline const& v : {o, reversed(o)}) {
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                PaintVertex const& a = v[i];
+                PaintVertex const& b = v[(i + 1) % v.size()];
+                if (a.sweep_deg == 0) {
+                    continue;
+                }
+                bool const horizontal = b.y_mm == a.y_mm;
+                for (double t = -0.5; t <= 1.5; t += 0.0625) {
+                    double const x = a.x_mm + t * (b.x_mm - a.x_mm);
+                    double const y = a.y_mm + t * (b.y_mm - a.y_mm);
+                    if (paintOutlineDistanceMm(v, x, y) < 1.0) {
+                        continue;
+                    }
+                    double const nx = horizontal ? x : x + 1e-3;
+                    double const ny = horizontal ? y + 1e-3 : y;
+                    EXPECT_EQ(pointInPaintOutline(v, x, y), pointInPaintOutline(v, nx, ny))
+                        << "edge " << i << " t " << t;
+                }
+            }
+        }
+    }
+}
+
+TEST(PointInPaintOutline, PositiveSweepBulgesOutwardOnCcwAndInwardOnCw) {
+    // CCW square, every edge a +90 arc: points just beyond each edge midpoint are inside.
+    Outline ccw = square();
+    for (PaintVertex& v : ccw) {
+        v.sweep_deg = 90;
+    }
+    for (Probe p : {Probe{500, -100}, Probe{1100, 500}, Probe{500, 1100}, Probe{-100, 500}}) {
+        EXPECT_TRUE(inside(ccw, p)) << p.x << ", " << p.y;
+    }
+    // The same square walked clockwise with +90 arcs: the arcs cut into it.
+    Outline cw = {{0, 0, 90}, {0, 1000, 90}, {1000, 1000, 90}, {1000, 0, 90}};
+    for (Probe p : {Probe{500, 100}, Probe{900, 500}, Probe{500, 900}, Probe{100, 500}}) {
+        EXPECT_FALSE(inside(cw, p)) << p.x << ", " << p.y;
+    }
+    EXPECT_TRUE(inside(cw, {500, 500}));
+}
+
 TEST(PointInPaintOutline, SelfIntersectingBowTieIsEvenOdd) {
     expectClassified(bowTie(), {{200, 800}, {900, 500}}, {{500, 200}, {500, 1500}});
 }
@@ -320,6 +369,28 @@ TEST(PaintOutlineError, SweepOutsideTheAllowedBand) {
     o[3].sweep_deg = 0.5;
     o[1] = {o[0].x_mm, o[0].y_mm, 0};
     EXPECT_EQ(err(o), "point 3 has sweep_deg outside +-[1, 359]");
+}
+
+// One pass in index order checks each vertex for non-finite, then for its sweep band.
+TEST(PaintOutlineError, VertexFaultsReportInIndexOrder) {
+    double const nan = std::numeric_limits<double>::quiet_NaN();
+    Outline o = square();
+    o[0].sweep_deg = 400;
+    o[1].x_mm = nan;
+    EXPECT_EQ(err(o), "point 0 has sweep_deg outside +-[1, 359]");
+    o = square();
+    o[0].y_mm = nan;
+    o[1].sweep_deg = 0.5;
+    EXPECT_EQ(err(o), "point 0 is not finite");
+    o = square();
+    o[2].sweep_deg = nan;
+    o[3].sweep_deg = 400;
+    EXPECT_EQ(err(o), "point 2 is not finite");
+    // The coincidence pass runs only after every vertex passed.
+    o = square();
+    o[1] = {o[0].x_mm, o[0].y_mm, 0};
+    o[3].x_mm = nan;
+    EXPECT_EQ(err(o), "point 3 is not finite");
 }
 
 TEST(PaintOutlineError, SweepBandEdgesAndZeroAreAccepted) {
