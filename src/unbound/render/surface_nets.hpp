@@ -35,6 +35,7 @@ struct SurfaceNetsGrid {
 ///   cell edge well below the solid's thinnest feature). Deterministic: the same `sdf` and grid
 ///   give the same vertices and indices.
 /// \todo ISSUE 26-10-05-00 Fix joint ball patches and pod bridging
+/// \todo ISSUE 26-11-02-16 Surface nets: ambiguous faces can open a mesh
 [[nodiscard]] EntityMeshData buildSurfaceNets(
     std::function<double(std::array<double, 3>)> const& sdf, SurfaceNetsGrid const& grid,
     MeshTone tone);
