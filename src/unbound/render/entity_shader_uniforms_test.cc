@@ -19,6 +19,7 @@ static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
 static_assert(offsetof(EntityFragUniforms, light) == 96);
 static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
 static_assert(offsetof(EntityFragUniforms, view) == 128);
+static_assert(offsetof(EntityFragUniforms, clip) == 144);
 static_assert(sizeof(EntityVertex) == 44);
 static_assert(offsetof(EntityVertex, position) == 0);
 static_assert(offsetof(EntityVertex, normal) == 12);
@@ -67,6 +68,46 @@ TEST(UniformColorFragUniformsTest, LightingIsTheFlatSetAndViewIsZero) {
         EXPECT_EQ(u.tone_specular[i], k_flat_entity_lighting.tone_specular[i]) << i;
     }
     for (int i = 0; i < 3; ++i) EXPECT_EQ(u.view[i], 0.0f) << i;
+}
+
+TEST(UniformColorFragUniformsTest, ClipIsZeroSoNothingIsDiscarded) {
+    EntityFragUniforms const u = uniformColorFragUniforms(k_color, k_glow);
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(u.clip[i], 0.0f) << i;
+    EXPECT_TRUE(halfSpaceKeeps({-500.0f, -500.0f, -500.0f}, u.clip));
+}
+
+// halfSpaceKeeps, the written definition of entity.frag's half-space branch.
+constexpr float k_clip_on[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+static_assert(halfSpaceKeeps({0.0f, 0.0f, 1.0f}, k_clip_on));
+static_assert(!halfSpaceKeeps({0.0f, 0.0f, -1.0f}, k_clip_on));
+
+TEST(HalfSpaceKeepsTest, WAtOrBelowHalfKeepsEveryPoint) {
+    for (float const w : {0.0f, 0.5f}) {
+        float const clip[4] = {1.0f, 0.0f, 0.0f, w};
+        EXPECT_TRUE(halfSpaceKeeps({300.0f, 0.0f, 0.0f}, clip)) << w;
+        EXPECT_TRUE(halfSpaceKeeps({-300.0f, 0.0f, 0.0f}, clip)) << w;
+        EXPECT_TRUE(halfSpaceKeeps({0.0f, 40.0f, 0.0f}, clip)) << w;
+    }
+}
+
+TEST(HalfSpaceKeepsTest, WAboveHalfKeepsTheNormalSideAndThePlane) {
+    for (float const w : {0.51f, 1.0f}) {
+        float const clip[4] = {0.6f, 0.0f, 0.8f, w};
+        EXPECT_TRUE(halfSpaceKeeps({600.0f, 0.0f, 800.0f}, clip)) << w;
+        EXPECT_FALSE(halfSpaceKeeps({-600.0f, 0.0f, -800.0f}, clip)) << w;
+        // On the plane (dot exactly 0), including the origin.
+        EXPECT_TRUE(halfSpaceKeeps({0.0f, 0.0f, 0.0f}, clip)) << w;
+        EXPECT_TRUE(halfSpaceKeeps({0.0f, 900.0f, 0.0f}, clip)) << w;
+    }
+}
+
+TEST(HalfSpaceKeepsTest, PointsAMicronOffThePlaneFallOnTheirSide) {
+    float const clip[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+    EXPECT_TRUE(halfSpaceKeeps({250.0f, 1e-3f, -40.0f}, clip));
+    EXPECT_FALSE(halfSpaceKeeps({250.0f, -1e-3f, -40.0f}, clip));
+    float const flipped[4] = {0.0f, -1.0f, 0.0f, 1.0f};
+    EXPECT_FALSE(halfSpaceKeeps({250.0f, 1e-3f, -40.0f}, flipped));
+    EXPECT_TRUE(halfSpaceKeeps({250.0f, -1e-3f, -40.0f}, flipped));
 }
 
 constexpr EntityFragUniforms suitLitConstant() {
