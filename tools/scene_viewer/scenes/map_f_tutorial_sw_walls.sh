@@ -25,6 +25,7 @@ shoot() {
         --at 100
 }
 
+# ISSUE 26-11-14-01 this camera sits below the belt; the wall is not in frame
 shoot north_outside -90000,-10000,16000 -98000,-18000,2000
 shoot east_outside 8000,-146000,7000 -4000,-154000,2500
 shoot hall_north_inside -90000,-22000,2500 -98000,-19000,1000

@@ -24,5 +24,6 @@ shoot() {
 }
 
 shoot outside_uphill 14000,-9000,7000 0,0,1000
+# ISSUE 26-11-14-02 the suit hides the floor; tone step unexplained
 shoot inside_east -2500,0,1000 3500,0,500
 shoot above -1000,-1000,22000 0,0,0
