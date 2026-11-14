@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/render/view_cull.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/terrain_paint.hpp"
 
@@ -158,11 +159,14 @@ class TerrainRenderer {
     ///   draw this frame (the shader's `RubberParams`). Pushes fragment slot 2 with
     ///   makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot 0 is pushed
     ///   for a layer; the region-wall draws get a slot-2 block with count 0, so walls are never
-    ///   painted.
+    ///   painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside `frustum`
+    ///   (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is always
+    ///   drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed one
+    ///   draws every chunk.
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
-                render::RubberPatchFragUniforms const& rubber);
+                ViewFrustum const& frustum, float camera_x_mm, float camera_y_mm, float camera_z_mm,
+                bool overview, render::RubberPatchFragUniforms const& rubber);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base
@@ -183,6 +187,7 @@ class TerrainRenderer {
         bool ceiling = false;
         bool wall = false;
         std::size_t layer = 0;
+        BoundingSphere sphere;
     };
 
     SDL_GPUDevice* m_device = nullptr;
