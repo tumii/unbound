@@ -50,7 +50,8 @@ struct SuitMeshStats {
 ///   order, one row for every `i < body.size()` whose `meshes[i]` has at least one triangle in
 ///   `base`, `armor` or `shell`, with `kind` and `side` of `body[i]`. `optics` counts
 ///   `render3d::buildHelmetStyleMeshes(suit, style.helmet).optics`. `total` is the sum of every
-///   row's three counts plus `optics`. Deterministic.
+///   row's three counts plus `optics`. A left part's row has the same counts as its right twin's
+///   (the left meshes are mirrored copies). Deterministic.
 [[nodiscard]] SuitMeshStats suitMeshStats(suit::SuitType suit, render::Faction faction);
 
 /// \brief "merc", "core", "deep" for `k_merc`, `k_core`, `k_deep`.

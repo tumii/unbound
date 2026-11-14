@@ -5,9 +5,11 @@
 # the suit's left (`--camera free --camera-at -450,650,<h> --look-at 0,0,<h>`, so the held gun
 # stays out of the chin and chest), with <h> 1615, 1790, 1965 mm for light, medium, heavy: 50 mm
 # below the eye heights 1665, 1840, 2015 mm (`eye_up` in unbound/modelling/suit/suit_geometry.hpp).
+# The wireframe view adds front and side at 1.2 m: at 3 m the body's edges merge into a pale
+# silhouette, at 1.2 m the limbs show their triangles.
 # Usage: fidelity_sheet.sh [out] [faction ...], factions merc, core, deep, default all three.
-# Output: <out>/<faction>_<suit>/<shot>_<view>/100.png, <shot> one of front, side, back, head; 36
-# launches per faction.
+# Output: <out>/<faction>_<suit>/<shot>_<view>/100.png, <shot> one of front, side, back, head,
+# and for the wireframe view also front_1200 and side_1200; 38 launches per faction.
 # Correct: shaded pictures look like the game; wireframe pictures show the suit as pale triangle
 # edges over the normal sky and ground, back faces hidden; clay pictures show the suit in one grey
 # with a lit and a shaded side, no stripes, patterns or glow. Wrong: a wireframe picture with
@@ -64,6 +66,12 @@ for faction in "${factions[@]}"; do
                 "$V" --out "$out/${faction}_${suit}/${shot}_${view}" "${common[@]}" \
                     --camera "$shot" --distance 3000
             done
+            if [ "$view" = wireframe ]; then
+                for shot in front side; do
+                    "$V" --out "$out/${faction}_${suit}/${shot}_1200_${view}" "${common[@]}" \
+                        --camera "$shot" --distance 1200
+                done
+            fi
             "$V" --out "$out/${faction}_${suit}/head_${view}" "${common[@]}" \
                 --camera free --camera-at "-450,650,$h" --look-at "0,0,$h"
         done

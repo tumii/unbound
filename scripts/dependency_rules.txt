@@ -240,6 +240,8 @@ render:entity_renderer -> render:entity_shader_uniforms
 # The mesh inspection views: the view setting and its per-draw uniform override.
 render:entity_renderer -> render:mesh_view
 render:entity_renderer -> render:mesh_view_uniforms
+
+# The mesh inspection views' uniform override reads the fragment block and the view setting.
 render:mesh_view_uniforms -> render:entity_shader_uniforms
 render:mesh_view_uniforms -> render:mesh_view
 render:entity_renderer -> render:entity_vert

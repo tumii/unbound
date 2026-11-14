@@ -156,8 +156,13 @@ class EntityRenderer {
     ///   `applyMeshView(uniforms, k_wireframe)`; outline and ghost-shell draws are skipped. On a
     ///   device without line fill SDL fills the triangles instead. `k_clay`: the opaque and tube
     ///   draws through their usual pipelines with `applyMeshView(uniforms, k_clay)`; translucent,
-    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed.
+    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed. The
+    ///   backend does not record the mesh-suit contact shadow while the view is `k_wireframe`, so
+    ///   both inspection views show entity geometry only.
     void setMeshView(render::MeshView view);
+
+    /// \brief The view `setMeshView` set this frame; `MeshView::k_shaded` after `begin()`.
+    [[nodiscard]] render::MeshView meshView() const { return m_mesh_view; }
 
     /// \brief `render3d::projectedSizePx(scale, camera, at_mm, size_mm)` with the scale of
     ///   `setDetailScale` and the camera position of `begin()`: positive infinity while no scale
