@@ -1,4 +1,4 @@
-Next: D12, O10
+Next: D15, O11
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -17,6 +17,9 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D9 Terrain-refine single-layer and ground-lean ran as parallel lanes (disjoint files); multi-layer started after single-layer merged, with the landed Doxygen and generator-script drift as a binding addendum.
 - D10 Terrain-refine single-layer fix round 1 was Doxygen only (limitedCubic tolerance, bakeMap mm-before-cast sentence and refine precondition); the reviewer was not rerun, the tester was.
 - D11 The art critic's request for a valid before/after pair was met after its mergeable verdict with a batch from main's viewer (`generated/sv/terrain-refine-single-layer/before` vs `after2`), judged by the orchestrator: all nine pairs differ, the refined valley reads somewhat smoother, the sky slabs in `rh_back` are already on main. A first "before" batch was invalid (the worktree viewer loads maps from its own runfiles, not `maps/`).
+- D12 Terrain-refine multi-layer: the coder widened the skatepark seam smoke to 2 in 100; accepted after the reviewer measured that the rule changes nothing on skatepark and the misses are the T-junctions of ISSUE 26-11-09-12 multiplied by the finer grid (216 of 19 495 vs 28 of 8 114); the test links that issue.
+- D13 Terrain-refine multi-layer fix round 1 was Doxygen only (bakeMap's grown range above layer 0, the float cast's half-ulp slack); reviewer not rerun, tester rerun.
+- D14 `PLAN-terrain-refine-multi-layer.md` is not deleted although it landed: it carries the developer's uncommitted edits.
 
 ## Open points for the developer (O)
 
@@ -29,6 +32,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O7 Inspection-view gaps, ISSUE 26-11-14-16: CORE heavy shell inspectable in no view; wireframe has no hidden-line removal; MERC visor optics coplanar with the shell (z-fighting visible in clay); clay highlight burns a flat facet near white.
 - O8 Planner-facing plan inaccuracies: VF-01 plan's softCapScale sentence was false for white <= 1 and its key-light relation was untestable; VF-00 plan expected per-package render edges and no intra-render rules, its "Out: hands, arms" conflicts with its own row definition, its smoke items are unit tests; VF-10 plan's snap-limit test case is untestable (rate x limit > pi), its 250 ms smoke bound implicitly pins the rate to >= about 720 deg/s, its scene "Wrong" sentence fails a correct result; VF-20 plan asked for a `:camera3d` dep the code does not need and did not list the new dependency rules.
 - O9 Refined maps make replays and bench baselines on the nine maps stale; and `./play` needs `cp -f bazel-bin/maps/*.fpsmap maps/` after pulling. P-MAP-55.
+- O10 Ground-lean: the steady forward lean (about 3-4 degrees at 8.3 m/s) barely reads at 4 m and not at 20 m (art critic, taste); and the backward lean is capped at 1 degree until the hold tables are fixed.
 
 ## Per plan
 
@@ -64,3 +68,8 @@ MERGED 42f8439, 709 unit + 2 smoke.
 A manifest key `refine` bakes single-layer terrain at `cell_size_mm / N` through a slope-limited cubic that keeps every authored sample and never overshoots; the nine single-layer maps bake at 1 m. Reviewer and critic: mergeable, no blockers; one Doxygen-only round. Leftovers in ISSUE 26-11-14-18.
 MERGED 04bfdcd, 713 unit + 2 smoke.
 - STATUS touched: maps bullet (`refine`). Issues touched: 26-11-14-18 filed with code links. PLAYTEST touched: P-MAP-55. KEYS unchanged: no bindings. MAP touched: world `terrain_refine`. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-23 terrain refine, multi layer (`PLAN-terrain-refine-multi-layer`)
+Every layer of a multi-layer map is refined, then `restoreLayerOrder` keeps touching layers touching and ordered layers uncrossed; cave and skatepark bake at refine 4, testbed at 2. Reviewer and critic: mergeable, no blockers (25 before/after pairs incl. the cave rim, shaft mouths and skatepark ceiling rims up close); one Doxygen-only round.
+MERGED 46521c7, 714 unit + 2 smoke.
+- STATUS touched: maps bullet. Issues touched: 26-11-09-12 counts and test link, 26-10-31-07 one item. PLAYTEST touched: P-MAP-56. KEYS unchanged: no bindings. MAP touched: world `terrain_refine` (`restoreLayerOrder`). Plan not deleted (D14). Worktree and branch removed. Journals: none.
