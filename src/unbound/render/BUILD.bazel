@@ -3018,12 +3018,11 @@ cc_test(
     ],
 )
 
-# Pure spring-arm resolution for the third-person/chase cameras: shortens the
-# arm toward the ego when the desired (dolly) camera position is blocked by
-# solid volume, walking world/volume_sample.hpp's solidIntervals (the same
-# model the movement sim resolves contacts against) rather than heightfield_
-# pick's layer-0-only raycast -- see the header for why. Standard-library +
-# world only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
+# Pure camera placement against the map: resolveCameraBoom for the third-person
+# and chase cameras (clearance on every side from the map volume and its
+# structures) and resolveSpringArm for the first-person eye (vertical clearance
+# from world/volume_sample.hpp's solidIntervals). Standard-library + world
+# only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
 cc_library(
     name = "camera_arm",
     srcs = ["camera_arm.cpp"],

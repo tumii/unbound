@@ -9,12 +9,13 @@
 // first-person eye only.
 //
 // VOLUME-AWARE, not layer-0-only (unlike heightfield_pick.hpp's
-// intersectRayWithHeightfield): it walks world/volume_sample.hpp's
-// solidIntervals, the same solid-interval model the movement sim resolves
-// contacts against, so a cave ceiling or a region wall blocks the arm exactly
-// as it blocks a body -- not just layer-0 terrain. A naive layer-0
-// raycast was rejected here (a cave map would let the arm reach straight
-// through the roof).
+// intersectRayWithHeightfield): both functions test the same solid-volume
+// model the movement sim resolves contacts against, so a cave ceiling or a
+// region wall blocks the camera as it blocks a body. resolveCameraBoom tests
+// a 15-point stencil with pointInSolidColumn and structureContainsPoint, so
+// its clearance holds on every side and structures stop it too.
+// resolveSpringArm walks solidIntervals per column, so its clearance pads only
+// the floors and ceilings and structures are not tested.
 //
 // Pure math over the GameMap volume model; no SDL, no GPU, no mp-units --
 // exercised entirely by gtest, same house pattern as heightfield_pick.hpp.

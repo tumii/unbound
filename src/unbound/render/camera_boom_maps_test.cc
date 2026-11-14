@@ -1,6 +1,6 @@
-// Smoke on the baked testbed, cave and tutorial maps: at poses where a camera ending in rock or in
-// a structure was observed, the third-person and chase cameras stand clear of solid (or at the
-// boom's base, inside the body).
+// Smoke on the baked testbed, cave and tutorial maps: at poses pressed against rock walls, under
+// cave ceilings and beside structures, the third-person and chase cameras stand clear of solid (or
+// at the boom's base, inside the body).
 
 #include <gtest/gtest.h>
 
