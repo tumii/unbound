@@ -7,6 +7,7 @@
 
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/helmet_style_test_util.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -23,61 +24,17 @@
 namespace unbound::render3d {
 namespace {
 
+using helmet_test::expectIdentical;
+using helmet_test::HelmetStyleTest;
+using helmet_test::justBelowTheCompoundChin;
+using helmet_test::landmarks;
+using helmet_test::mmOf;
+using helmet_test::outside;
+using helmet_test::rfu;
+using helmet_test::V3;
 using render::HelmetStyle;
-using V3 = std::array<double, 3>;
 
 constexpr HelmetStyle k_compound = HelmetStyle::k_compound_optics;
-
-double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
-V3 rfu(FrameOffsetMm const& o) { return {mmOf(o.right), mmOf(o.forward), mmOf(o.up)}; }
-
-FrameOffsetMm headJoint(suit::SuitType suit) {
-    return suitSkeleton(suit).joint[toUnderlying(Bone::k_head)];
-}
-
-// Vertex position in the body frame `(right, forward, up)`.
-V3 bodyPoint(EntityVertex const& v, suit::SuitType suit) {
-    FrameOffsetMm const j = headJoint(suit);
-    return {v.position[0] + mmOf(j.right), v.position[2] + mmOf(j.forward),
-            v.position[1] + mmOf(j.up)};
-}
-
-double outside(suit::SuitType suit, HelmetStyle style, V3 const& p) {
-    return helmetStyleOutsideMm(suit, style, p[0], p[1], p[2]);
-}
-
-BodyLandmarks landmarks(suit::SuitType suit) {
-    return bodyLandmarks(suitGeometry(suit).body_proportions);
-}
-
-void expectIdentical(EntityMeshData const& a, EntityMeshData const& b) {
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
-    }
-}
-
-// A point a small step under the compound chin, on the centre line.
-V3 justBelowTheCompoundChin(suit::SuitType suit) {
-    EntityMeshData const shell = buildHelmetShellMesh(suit);
-    V3 low = bodyPoint(shell.vertices.front(), suit);
-    for (EntityVertex const& v : shell.vertices) {
-        V3 const p = bodyPoint(v, suit);
-        if (p[2] < low[2]) low = p;
-    }
-    V3 p{0.0, low[1], low[2]};
-    while (helmetShellOutsideMm(suit, p[0], p[1], p[2]) <= 0.0) p[2] -= 0.5;
-    p[2] -= 0.5;
-    return p;
-}
-
-class HelmetStyleTest : public ::testing::TestWithParam<suit::SuitType> {
-   protected:
-    suit::SuitType suit() const { return GetParam(); }
-};
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, HelmetStyleTest,
                          ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,

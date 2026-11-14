@@ -848,6 +848,13 @@ render:helmet_style_mesh -> render:mesh_quality
 render:helmet_style_mesh -> render:plate_mesh
 render:helmet_style_mesh -> render:surface_hit
 render:helmet_style_mesh -> render:surface_nets
+# The testonly helpers shared by the three helmet style test files read the helmet meshes and the
+# body they are measured against.
+render:helmet_style_test_util -> modelling
+render:helmet_style_test_util -> render:anatomy_mesh
+render:helmet_style_test_util -> render:entity_vertex
+render:helmet_style_test_util -> render:faction_style
+render:helmet_style_test_util -> render:helmet_style_mesh
 render:backend_3d -> render:anatomy_mesh
 render:backend_3d -> render:helmet_style_mesh
 # The mesh-mode utility arm and large arm (segments, balls, chamfered blocks) from the arm and
