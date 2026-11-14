@@ -18,6 +18,7 @@ using unbound::render3d::EntityFragUniforms;
 using unbound::render3d::EntityLighting;
 using unbound::render3d::k_clay_color;
 using unbound::render3d::k_clay_entity_lighting;
+using unbound::render3d::k_suit_lighting;
 using unbound::render3d::k_unlit_entity_lighting;
 using unbound::render3d::k_wireframe_color;
 using unbound::render3d::setFragLighting;
@@ -63,6 +64,7 @@ EntityFragUniforms distinctUniforms() {
     for (float& f : u.tone_specular) f = next++;
     for (float& f : u.view) f = next++;
     for (float& f : u.clip) f = next++;
+    for (float& f : u.exposure) f = next++;
     return u;
 }
 
@@ -87,6 +89,7 @@ void expectLightingIs(EntityFragUniforms const& u, EntityLighting const& lightin
     setFragLighting(expected, lighting);
     expectArraysEqual(u.light, expected.light, 4, "light");
     expectArraysEqual(u.tone_specular, expected.tone_specular, 4, "tone_specular");
+    expectArraysEqual(u.exposure, expected.exposure, 4, "exposure");
 }
 
 TEST(ApplyMeshViewTest, ShadedChangesNothing) {
@@ -100,6 +103,7 @@ TEST(ApplyMeshViewTest, ShadedChangesNothing) {
     expectArraysEqual(after.tone_specular, before.tone_specular, 4, "tone_specular");
     expectArraysEqual(after.view, before.view, 4, "view");
     expectArraysEqual(after.clip, before.clip, 4, "clip");
+    expectArraysEqual(after.exposure, before.exposure, 4, "exposure");
 }
 
 TEST(ApplyMeshViewTest, WireframeIsPaleUnlitAndPatternless) {
@@ -144,6 +148,24 @@ TEST(MeshViewConstantsTest, ClayLightingHasSkyAboveGroundAKeyLightAndEqualHighli
     for (int tone = 1; tone < 4; ++tone) {
         EXPECT_EQ(k_clay_entity_lighting.tone_specular[tone],
                   k_clay_entity_lighting.tone_specular[0]);
+    }
+}
+
+TEST(MeshViewConstantsTest, BothInspectionLightingsHaveNoExposureGainAndNoSoftCap) {
+    for (EntityLighting const& lighting : {k_clay_entity_lighting, k_unlit_entity_lighting}) {
+        EXPECT_EQ(lighting.exposure, 1.0f);
+        EXPECT_LE(lighting.white, 0.0f);
+    }
+}
+
+// The suit's exposure gain does not leak into either inspection view.
+TEST(ApplyMeshViewTest, NeitherViewKeepsTheSuitExposure) {
+    for (MeshView const view : {MeshView::k_wireframe, MeshView::k_clay}) {
+        EntityFragUniforms u = distinctUniforms();
+        setFragLighting(u, k_suit_lighting);
+        applyMeshView(u, view);
+        EXPECT_EQ(u.exposure[0], 1.0f) << meshViewToken(view);
+        EXPECT_LE(u.exposure[1], 0.0f) << meshViewToken(view);
     }
 }
 
