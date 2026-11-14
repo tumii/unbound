@@ -1,0 +1,597 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <numbers>
+#include <numeric>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
+#include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/helmet_style_mesh.hpp"
+#include "src/unbound/render/helmet_style_test_util.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
+#include "src/unbound/render/surface_hit.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/anatomy.hpp"
+#include "unbound/modelling/suit/armor.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// buildHelmetStyleMeshes, coreHelmetDomes and helmetStyleOutsideMm for k_twin_domes against their
+// Doxygen: relations per suit, no literal geometry.
+namespace unbound::render3d {
+namespace {
+
+using helmet_test::bodyPoint;
+using helmet_test::coreHead;
+using helmet_test::dist;
+using helmet_test::dot;
+using helmet_test::expectClosed;
+using helmet_test::expectIdentical;
+using helmet_test::expectMirrored;
+using helmet_test::expectTone;
+using helmet_test::expectUnitNormals;
+using helmet_test::HelmetStyleTest;
+using helmet_test::justBelowTheCompoundChin;
+using helmet_test::landmarks;
+using helmet_test::mmOf;
+using helmet_test::outside;
+using helmet_test::rfu;
+using helmet_test::V3;
+using render::HelmetStyle;
+
+constexpr HelmetStyle k_domes = HelmetStyle::k_twin_domes;
+
+double lowestUp(EntityMeshData const& m, suit::SuitType suit) {
+    double low = std::numeric_limits<double>::max();
+    for (EntityVertex const& v : m.vertices) low = std::min(low, bodyPoint(v, suit)[2]);
+    return low;
+}
+
+double volume6(EntityMeshData const& m) {
+    double total = 0.0;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        auto const at = [&](std::size_t k) {
+            auto const& p = m.vertices[m.indices[t + k]].position;
+            return V3{p[0], p[1], p[2]};
+        };
+        V3 const a = at(0);
+        V3 const b = at(1);
+        V3 const c = at(2);
+        total += dot(
+            a, {b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]});
+    }
+    return total;
+}
+
+// What keeps `m` from being closed, empty when it is: every edge between positions (rounded to 1e-3
+// mm) needs one triangle each way. Names the first bad edges by their distance off the nearer dome.
+std::string twinDomesClosureFailure(EntityMeshData const& m, suit::SuitType suit) {
+    using Key = std::tuple<long long, long long, long long>;
+    auto const key = [&](std::uint32_t i) {
+        auto const& p = m.vertices[i].position;
+        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                   std::llround(p[2] * 1000.0)};
+    };
+    std::map<std::pair<Key, Key>, int> edges;
+    std::map<std::pair<Key, Key>, std::uint32_t> corner;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            Key const a = key(m.indices[t + k]);
+            Key const b = key(m.indices[t + ((k + 1) % 3)]);
+            if (a == b) continue;
+            ++edges[{a, b}];
+            corner[{a, b}] = m.indices[t + k];
+        }
+    }
+    auto const domes = coreHelmetDomes(suit);
+    int open = 0;
+    int crowded = 0;
+    std::ostringstream where;
+    for (auto const& [edge, count] : edges) {
+        auto const reverse = edges.find({edge.second, edge.first});
+        bool const is_open = reverse == edges.end();
+        if (!is_open && count == 1 && reverse->second == 1) continue;
+        (is_open ? open : crowded) += 1;
+        if (open + crowded > 5) continue;
+        V3 const p = bodyPoint(m.vertices[corner[edge]], suit);
+        double const nearest = std::min(dist(p, domes[0].center), dist(p, domes[1].center));
+        where << "\n  " << (is_open ? "open" : "crowded") << " edge at (right, forward, up) = ("
+              << p[0] << ", " << p[1] << ", " << p[2] << "), " << nearest - domes[0].radius
+              << " mm off the nearer dome";
+    }
+    if (open + crowded == 0) return {};
+    std::ostringstream report;
+    report << "the k_twin_domes shell of suit " << static_cast<int>(suit)
+           << " is not closed: " << open << " open edges, " << crowded
+           << " edges with more than two faces, of " << edges.size() << "; k_core_shell_cell_mm "
+           << k_core_shell_cell_mm << ", dome radius " << domes[0].radius << "." << where.str();
+    return report.str();
+}
+
+// How many connected pieces the triangles of `m` form, joining equal positions.
+std::size_t components(EntityMeshData const& m) {
+    std::vector<std::size_t> parent(m.vertices.size());
+    std::iota(parent.begin(), parent.end(), std::size_t{0});
+    auto const find = [&](std::size_t x) {
+        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+        return x;
+    };
+    std::map<std::array<float, 3>, std::size_t> first;
+    for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+        auto const [it, fresh] = first.try_emplace(m.vertices[v].position, v);
+        if (!fresh) parent[find(v)] = find(it->second);
+    }
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        parent[find(m.indices[t + 1])] = find(m.indices[t]);
+        parent[find(m.indices[t + 2])] = find(m.indices[t]);
+    }
+    std::size_t roots = 0;
+    for (std::size_t v = 0; v < parent.size(); ++v) roots += find(v) == v ? 1 : 0;
+    return roots;
+}
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, HelmetStyleTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+// One build per suit; the vertex loops below share it.
+HelmetMeshes const& twinDomes(suit::SuitType suit) {
+    static std::array<HelmetMeshes, 3> const k_meshes{
+        buildHelmetStyleMeshes(suit::SuitType::k_light, k_domes),
+        buildHelmetStyleMeshes(suit::SuitType::k_medium, k_domes),
+        buildHelmetStyleMeshes(suit::SuitType::k_heavy, k_domes)};
+    return k_meshes[static_cast<std::size_t>(suit)];
+}
+
+HelmetMeshes const& twinDomesUltra(suit::SuitType suit) {
+    static std::array<HelmetMeshes, 3> const k_meshes{
+        buildHelmetStyleMeshes(suit::SuitType::k_light, k_domes, render::MeshQuality::k_ultra),
+        buildHelmetStyleMeshes(suit::SuitType::k_medium, k_domes, render::MeshQuality::k_ultra),
+        buildHelmetStyleMeshes(suit::SuitType::k_heavy, k_domes, render::MeshQuality::k_ultra)};
+    return k_meshes[static_cast<std::size_t>(suit)];
+}
+
+// The unit central-difference gradient of the twin-domes solid at `p`.
+V3 twinDomesGradient(suit::SuitType suit, V3 const& p) {
+    constexpr double k_h = 0.5;
+    V3 g{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        V3 a = p;
+        V3 b = p;
+        a[k] += k_h;
+        b[k] -= k_h;
+        g[k] = outside(suit, k_domes, a) - outside(suit, k_domes, b);
+    }
+    double const len = std::sqrt(dot(g, g));
+    return {g[0] / len, g[1] / len, g[2] / len};
+}
+
+// --- coreHelmetDomes ---
+
+TEST_P(HelmetStyleTest, TheRightDomeComesFirstAndTheLeftIsItsExactMirror) {
+    auto const [right, left] = coreHelmetDomes(suit());
+    EXPECT_GT(right.center[0], 0.0);
+    EXPECT_EQ(left.center[0], -right.center[0]);
+    EXPECT_EQ(left.center[1], right.center[1]);
+    EXPECT_EQ(left.center[2], right.center[2]);
+    EXPECT_EQ(left.radius, right.radius);
+}
+
+// The cast's hit lies on the line of the share of the grown head's half width at the eye height,
+// and the centre is the hit moved by `R (1 - k_core_dome_proud_share)`, whatever the normal.
+TEST_P(HelmetStyleTest, EachDomeIsCastFromItsShareOfTheGrownHeadAtTheEyeHeight) {
+    auto const& body = suitGeometry(suit()).body_proportions;
+    double const grown = mmOf(body.helmet_half.right) + mmOf(body.inflation) -
+                         mmOf(armorLayout(suit()).plate_thickness);
+    double const cast_right = k_core_dome_right_share * grown;
+    double const eye = mmOf(body.eye_up);
+    auto const [right, left] = coreHelmetDomes(suit());
+    double const moved = right.radius * (1.0 - k_core_dome_proud_share);
+    EXPECT_LE(std::hypot(right.center[0] - cast_right, right.center[2] - eye), moved + 1e-3);
+    EXPECT_LE(std::hypot(left.center[0] + cast_right, left.center[2] - eye), moved + 1e-3);
+}
+
+TEST_P(HelmetStyleTest, TheDomesAreLargerThanTheSmallOpticsAndDisjoint) {
+    auto const [right, left] = coreHelmetDomes(suit());
+    EXPECT_GT(right.radius, 2.0 * mmOf(k_eye_orb_radius));
+    EXPECT_GT(dist(right.center, left.center), 2.0 * right.radius);
+}
+
+TEST_P(HelmetStyleTest, TheDomeRadiusIsItsShareOfTheHelmetHalfWidth) {
+    double const half_right = mmOf(suitGeometry(suit()).body_proportions.helmet_half.right);
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        EXPECT_DOUBLE_EQ(dome.radius, k_core_dome_radius_share * half_right);
+    }
+}
+
+TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
+    auto const a = coreHelmetDomes(suit());
+    auto const b = coreHelmetDomes(suit());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        EXPECT_EQ(a[i].center, b[i].center);
+        EXPECT_EQ(a[i].radius, b[i].radius);
+    }
+}
+
+// "Around it": a ring one shell cell past the dome's radius, the finest the shell resolves.
+TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
+    double const ring = k_core_shell_cell_mm;
+    double const axis =
+        mmOf(bodyLandmarks(suitGeometry(suit()).body_proportions).head_center.forward);
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        int hits = 0;
+        double const span = std::hypot(dome.center[0], dome.center[1] - axis);
+        V3 const out{dome.center[0] / span, (dome.center[1] - axis) / span, 0.0};
+        V3 const across{-out[1], out[0], 0.0};
+        double const pole =
+            dot(V3{dome.center[0], dome.center[1], dome.center[2]}, out) + dome.radius;
+        V3 const tip{dome.center[0] + dome.radius * out[0], dome.center[1] + dome.radius * out[1],
+                     dome.center[2]};
+        EXPECT_GT(outside(suit(), k_domes, tip), 0.0);
+        for (auto const [dr, du] : {std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0},
+                                    std::pair{0.0, -1.0}}) {
+            double const away = dome.radius + ring;
+            V3 const origin{dome.center[0] + (dr * away * across[0]) + (1000.0 * out[0]),
+                            dome.center[1] + (dr * away * across[1]) + (1000.0 * out[1]),
+                            dome.center[2] + (du * away)};
+            std::optional<SurfaceHit> const hit =
+                surfaceHit([&](V3 const& q) { return outside(suit(), k_domes, q); }, origin,
+                           {-out[0], -out[1], 0.0}, 2000.0);
+            if (!hit.has_value()) continue;
+            EXPECT_LT(dot(hit->point, out), pole);
+            ++hits;
+        }
+        EXPECT_GE(hits, 3);
+    }
+}
+
+TEST_P(HelmetStyleTest, EachDomeCentreIsInsideTheSolidAndItsOutwardPoleOutside) {
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        EXPECT_LT(outside(suit(), k_domes, dome.center), 0.0);
+        V3 const n = twinDomesGradient(suit(), dome.center);
+        V3 const pole{dome.center[0] + dome.radius * n[0], dome.center[1] + dome.radius * n[1],
+                      dome.center[2] + dome.radius * n[2]};
+        EXPECT_GT(outside(suit(), k_domes, pole), 0.0);
+    }
+}
+
+// The rim is where the dome's sphere meets the solid's zero set. Along each half great circle from
+// the outward pole the first crossing is bisected; two opposite directions about the gradient axis
+// give two opposite rim points, half their distance the cap's width.
+TEST_P(HelmetStyleTest, EachCapOutsideTheShellIsAtLeastTheDocumentedShareWide) {
+    double const half_right = mmOf(suitGeometry(suit()).body_proportions.helmet_half.right);
+    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+        V3 const n = twinDomesGradient(suit(), dome.center);
+        V3 const seed = std::fabs(n[2]) < 0.9 ? V3{0.0, 0.0, 1.0} : V3{1.0, 0.0, 0.0};
+        V3 u{n[1] * seed[2] - n[2] * seed[1], n[2] * seed[0] - n[0] * seed[2],
+             n[0] * seed[1] - n[1] * seed[0]};
+        double const ul = std::sqrt(dot(u, u));
+        u = {u[0] / ul, u[1] / ul, u[2] / ul};
+        V3 const v{n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]};
+        auto const on_sphere = [&](V3 const& w, double phi) {
+            double const c = std::cos(phi);
+            double const s = std::sin(phi);
+            return V3{dome.center[0] + dome.radius * (c * n[0] + s * w[0]),
+                      dome.center[1] + dome.radius * (c * n[1] + s * w[1]),
+                      dome.center[2] + dome.radius * (c * n[2] + s * w[2])};
+        };
+        auto const rim = [&](V3 const& w) -> std::optional<V3> {
+            constexpr int k_steps = 360;
+            double prev = 0.0;
+            for (int i = 1; i <= k_steps; ++i) {
+                double const phi = std::numbers::pi * i / k_steps;
+                if (outside(suit(), k_domes, on_sphere(w, phi)) > 0.0) {
+                    prev = phi;
+                    continue;
+                }
+                double lo = prev;
+                double hi = phi;
+                for (int b = 0; b < 40; ++b) {
+                    double const mid = (lo + hi) / 2.0;
+                    (outside(suit(), k_domes, on_sphere(w, mid)) > 0.0 ? lo : hi) = mid;
+                }
+                return on_sphere(w, (lo + hi) / 2.0);
+            }
+            return std::nullopt;
+        };
+        double narrowest = std::numeric_limits<double>::max();
+        for (int k = 0; k < 18; ++k) {
+            double const theta = std::numbers::pi * k / 18;
+            V3 const w{std::cos(theta) * u[0] + std::sin(theta) * v[0],
+                       std::cos(theta) * u[1] + std::sin(theta) * v[1],
+                       std::cos(theta) * u[2] + std::sin(theta) * v[2]};
+            std::optional<V3> const a = rim(w);
+            std::optional<V3> const b = rim({-w[0], -w[1], -w[2]});
+            ASSERT_TRUE(a.has_value() && b.has_value()) << theta;
+            narrowest = std::min(narrowest, dist(*a, *b) / 2.0);
+        }
+        EXPECT_GE(narrowest, 0.47 * half_right);
+    }
+}
+
+TEST_P(HelmetStyleTest, TheTwinDomesShellHoldsTheHeadCentreAndNotTheFarOutside) {
+    V3 const head = rfu(landmarks(suit()).head_center);
+    double const far = mmOf(landmarks(suit()).head_reach) * 4.0;
+    EXPECT_LT(outside(suit(), k_domes, head), 0.0);
+    EXPECT_GT(outside(suit(), k_domes, {head[0] + far, head[1], head[2]}), 0.0);
+    EXPECT_GT(outside(suit(), k_domes, {head[0], head[1] + far, head[2]}), 0.0);
+    EXPECT_GT(outside(suit(), k_domes, {head[0], head[1], head[2] + far}), 0.0);
+}
+
+TEST_P(HelmetStyleTest, EveryCoreHeadPointIsInside) {
+    V3 const c = rfu(landmarks(suit()).head_center);
+    double const reach = mmOf(landmarks(suit()).head_reach);
+    double const step = reach / 8.0;
+    int checked = 0;
+    for (double r = -reach; r <= reach; r += step) {
+        for (double f = -reach; f <= reach; f += step) {
+            for (double u = -reach; u <= reach; u += step) {
+                V3 const p{c[0] + r, c[1] + f, c[2] + u};
+                if (bodyPartOutsideMm(coreHead(suit()), p[0], p[1], p[2]) >= 0.0) continue;
+                ++checked;
+                EXPECT_LT(outside(suit(), k_domes, p), 0.0);
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(HelmetStyleTest, TheChinReachesBelowTheCompoundShell) {
+    V3 const p = justBelowTheCompoundChin(suit());
+    EXPECT_GT(helmetShellOutsideMm(suit(), p[0], p[1], p[2]), 0.0);
+    EXPECT_LT(outside(suit(), k_domes, p), 0.0);
+}
+
+TEST_P(HelmetStyleTest, TheTwinDomesDistanceNeverGrowsFasterThanTheDistanceMoved) {
+    V3 const c = rfu(landmarks(suit()).head_center);
+    double const reach = mmOf(landmarks(suit()).head_reach) * 1.5;
+    constexpr int k_steps = 7;
+    std::vector<V3> points;
+    for (int i = 0; i <= k_steps; ++i) {
+        for (int j = 0; j <= k_steps; ++j) {
+            for (int k = 0; k <= k_steps; ++k) {
+                auto const at = [&](int n) { return reach * ((2.0 * n / k_steps) - 1.0); };
+                points.push_back({c[0] + at(i), c[1] + at(j), c[2] + at(k)});
+            }
+        }
+    }
+    std::vector<double> values;
+    values.reserve(points.size());
+    for (V3 const& p : points) values.push_back(outside(suit(), k_domes, p));
+    for (std::size_t a = 0; a < points.size(); ++a) {
+        for (std::size_t b = a + 1; b < points.size(); ++b) {
+            ASSERT_LE(std::fabs(values[a] - values[b]), dist(points[a], points[b]) + 1e-6)
+                << a << " " << b;
+        }
+    }
+}
+
+TEST_P(HelmetStyleTest, ACastOntoTheTwinDomesShellLandsOnItsSurface) {
+    V3 const c = rfu(landmarks(suit()).head_center);
+    double const reach = mmOf(landmarks(suit()).head_reach);
+    auto const f = [&](V3 const& q) { return outside(suit(), k_domes, q); };
+    std::optional<SurfaceHit> const hit =
+        surfaceHit(f, {c[0], c[1] + (reach * 4.0), c[2]}, {0.0, -1.0, 0.0}, reach * 8.0);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_LE(std::fabs(f(hit->point)), 0.01);
+}
+
+// --- buildHelmetStyleMeshes: k_twin_domes shell ---
+
+TEST_P(HelmetStyleTest, TheShellIsClosed) {
+    EntityMeshData const& shell = twinDomes(suit()).shell;
+    ASSERT_FALSE(shell.vertices.empty());
+    std::string const failure = twinDomesClosureFailure(shell, suit());
+    EXPECT_TRUE(failure.empty()) << failure;
+}
+
+// The report is proved on a shell with a hole cut in it.
+TEST_P(HelmetStyleTest, AHoleInTheShellIsReportedWithItsEdgesAndTheTuning) {
+    EntityMeshData holed = twinDomes(suit()).shell;
+    ASSERT_GE(holed.indices.size(), 3u);
+    holed.indices.resize(holed.indices.size() - 3);
+    std::string const failure = twinDomesClosureFailure(holed, suit());
+    EXPECT_NE(failure.find("3 open edges"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("k_core_shell_cell_mm"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("mm off the nearer dome"), std::string::npos) << failure;
+}
+
+TEST_P(HelmetStyleTest, TheShellIsOutwardAndPrimary) {
+    EntityMeshData const& shell = twinDomes(suit()).shell;
+    ASSERT_FALSE(shell.vertices.empty());
+    expectTone(shell, MeshTone::k_primary);
+    expectUnitNormals(shell);
+    EXPECT_GT(volume6(shell), 0.0);
+}
+
+TEST_P(HelmetStyleTest, EveryShellVertexLiesWithinOneCellOfTheShell) {
+    double const cell = k_core_shell_cell_mm;
+    double worst = 0.0;
+    for (EntityVertex const& v : twinDomes(suit()).shell.vertices) {
+        worst = std::max(worst, std::fabs(outside(suit(), k_domes, bodyPoint(v, suit()))));
+    }
+    EXPECT_LE(worst, cell);
+}
+
+TEST_P(HelmetStyleTest, TheShellIsMirrorSymmetricWithinOneCell) {
+    expectMirrored(twinDomes(suit()).shell, k_core_shell_cell_mm);
+}
+
+TEST_P(HelmetStyleTest, TheShellsLowestVertexIsBelowTheCompoundShells) {
+    EXPECT_LT(lowestUp(twinDomes(suit()).shell, suit()),
+              lowestUp(buildHelmetShellMesh(suit()), suit()));
+}
+
+// --- buildHelmetStyleMeshes: k_twin_domes at k_ultra ---
+
+TEST_P(HelmetStyleTest, TheDefaultQualityIsHigh) {
+    HelmetMeshes const high = buildHelmetStyleMeshes(suit(), k_domes, render::MeshQuality::k_high);
+    expectIdentical(high.shell, twinDomes(suit()).shell);
+    expectIdentical(high.optics, twinDomes(suit()).optics);
+}
+
+TEST_P(HelmetStyleTest, TheUltraShellIsClosedOutwardAndPrimary) {
+    EntityMeshData const& shell = twinDomesUltra(suit()).shell;
+    ASSERT_FALSE(shell.vertices.empty());
+    std::string const failure = twinDomesClosureFailure(shell, suit());
+    EXPECT_TRUE(failure.empty()) << failure;
+    expectTone(shell, MeshTone::k_primary);
+    expectUnitNormals(shell);
+    EXPECT_GT(volume6(shell), 0.0);
+}
+
+TEST_P(HelmetStyleTest, EveryUltraShellVertexLiesWithinOneUltraCellOfTheShell) {
+    double const cell = k_core_shell_cell_mm * render::meshCellScale(render::MeshQuality::k_ultra);
+    double worst = 0.0;
+    for (EntityVertex const& v : twinDomesUltra(suit()).shell.vertices) {
+        worst = std::max(worst, std::fabs(outside(suit(), k_domes, bodyPoint(v, suit()))));
+    }
+    EXPECT_LE(worst, cell);
+}
+
+TEST_P(HelmetStyleTest, TheUltraShellIsMirrorSymmetricWithinOneUltraCell) {
+    expectMirrored(twinDomesUltra(suit()).shell,
+                   k_core_shell_cell_mm * render::meshCellScale(render::MeshQuality::k_ultra));
+}
+
+TEST_P(HelmetStyleTest, TheUltraShellHasMoreTrianglesThanTheHighShell) {
+    EXPECT_GT(twinDomesUltra(suit()).shell.indices.size(), twinDomes(suit()).shell.indices.size());
+}
+
+TEST_P(HelmetStyleTest, TheOpticsAreTheSameAtBothQualities) {
+    expectIdentical(twinDomesUltra(suit()).optics, twinDomes(suit()).optics);
+}
+
+// --- buildHelmetStyleMeshes: k_twin_domes optics ---
+
+TEST_P(HelmetStyleTest, TheOpticsAreTwoClosedOutwardEmissiveSpheres) {
+    EntityMeshData const& optics = twinDomes(suit()).optics;
+    ASSERT_FALSE(optics.vertices.empty());
+    expectClosed(optics);
+    expectTone(optics, MeshTone::k_emissive);
+    expectUnitNormals(optics);
+    EXPECT_GT(volume6(optics), 0.0);
+    EXPECT_EQ(components(optics), 2u);
+}
+
+TEST_P(HelmetStyleTest, EachOpticsVertexLiesOnItsDomeTheRightOneFirst) {
+    auto const domes = coreHelmetDomes(suit());
+    EntityMeshData const& optics = twinDomes(suit()).optics;
+    ASSERT_EQ(optics.vertices.size() % 2, 0u);
+    for (std::size_t v = 0; v < optics.vertices.size(); ++v) {
+        HelmetDome const& dome = domes[v < optics.vertices.size() / 2 ? 0 : 1];
+        EXPECT_NEAR(dist(bodyPoint(optics.vertices[v], suit()), dome.center), dome.radius, 1e-3);
+    }
+}
+
+TEST_P(HelmetStyleTest, EachSphereReachesItsPolesAndItsFrontLiesAHalfRadiusBeforeItsCentre) {
+    auto const domes = coreHelmetDomes(suit());
+    EntityMeshData const& optics = twinDomes(suit()).optics;
+    std::size_t const half = optics.vertices.size() / 2;
+    for (std::size_t d = 0; d < domes.size(); ++d) {
+        double top = -std::numeric_limits<double>::max();
+        double bottom = std::numeric_limits<double>::max();
+        double front = -std::numeric_limits<double>::max();
+        for (std::size_t v = d * half; v < (d + 1) * half; ++v) {
+            V3 const p = bodyPoint(optics.vertices[v], suit());
+            top = std::max(top, p[2]);
+            bottom = std::min(bottom, p[2]);
+            front = std::max(front, p[1]);
+        }
+        EXPECT_NEAR(top, domes[d].center[2] + domes[d].radius, 1e-3);
+        EXPECT_NEAR(bottom, domes[d].center[2] - domes[d].radius, 1e-3);
+        EXPECT_GE(front - domes[d].center[1], domes[d].radius / 2.0);
+    }
+}
+
+TEST_P(HelmetStyleTest, TheOpticsAreMirrorSymmetric) {
+    expectMirrored(twinDomes(suit()).optics, 1e-3);
+}
+
+// --- clearance ---
+
+TEST_P(HelmetStyleTest, EveryShellVertexAboveTheJawLiesWithinHeadReach) {
+    BodyProportions const& p = suitGeometry(suit()).body_proportions;
+    double const jaw_top = mmOf(p.chin_up) + 2.0 * mmOf(p.jaw_half.up);
+    V3 const c = rfu(landmarks(suit()).head_center);
+    for (EntityVertex const& v : twinDomes(suit()).shell.vertices) {
+        V3 const q = bodyPoint(v, suit());
+        if (q[2] < jaw_top) continue;
+        EXPECT_LE(dist(q, c), mmOf(landmarks(suit()).head_reach));
+    }
+}
+
+TEST_P(HelmetStyleTest, TheChinTipIsNarrowerThanTheCompoundChinTip) {
+    double const forward = mmOf(suitGeometry(suit()).body_proportions.jaw_forward);
+    auto const tip_half_width = [&](HelmetStyle style, EntityMeshData const& shell) {
+        double const up = lowestUp(shell, suit()) + 5.0;
+        double width = 0.0;
+        for (double r = 0.0; r < 200.0; r += 0.5) {
+            if (outside(suit(), style, {r, forward, up}) < 0.0) width = r;
+        }
+        return width;
+    };
+    double const compound =
+        tip_half_width(HelmetStyle::k_compound_optics,
+                       buildHelmetStyleMeshes(suit(), HelmetStyle::k_compound_optics).shell);
+    EXPECT_GT(compound, 0.0);
+    EXPECT_LT(tip_half_width(k_domes, twinDomes(suit()).shell), compound);
+}
+
+TEST_P(HelmetStyleTest, EveryOpticsVertexLiesWithinHeadReach) {
+    BodyLandmarks const land = landmarks(suit());
+    for (EntityVertex const& v : twinDomes(suit()).optics.vertices) {
+        EXPECT_LE(dist(bodyPoint(v, suit()), rfu(land.head_center)), mmOf(land.head_reach));
+    }
+}
+
+TEST_P(HelmetStyleTest, EveryVertexOfBothMeshesKeepsTheStowGap) {
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit());
+    double const gap = mmOf(k_stow_gap) - 1.0;
+    HelmetMeshes const& helmet = twinDomes(suit());
+    for (EntityMeshData const* mesh : {&helmet.shell, &helmet.optics}) {
+        double nearest = std::numeric_limits<double>::max();
+        for (EntityVertex const& v : mesh->vertices) {
+            V3 const p = bodyPoint(v, suit());
+            for (ArmLayoutStow const& stow : stows) {
+                for (std::size_t k = 0; k < stow.solid_count; ++k) {
+                    nearest = std::min(nearest, weaponBoxOutsideMm(stow.solids[k],
+                                                                   Vec3<double>{p[0], p[1], p[2]}));
+                }
+            }
+        }
+        EXPECT_GE(nearest, gap);
+    }
+}
+
+// --- determinism ---
+
+TEST_P(HelmetStyleTest, TwoBuildsAreIdentical) {
+    HelmetMeshes const again = buildHelmetStyleMeshes(suit(), k_domes);
+    expectIdentical(again.shell, twinDomes(suit()).shell);
+    expectIdentical(again.optics, twinDomes(suit()).optics);
+}
+
+}  // namespace
+}  // namespace unbound::render3d
