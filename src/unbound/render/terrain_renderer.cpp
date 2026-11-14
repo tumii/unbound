@@ -36,9 +36,9 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds two
-    // (slot 0 fog/palette params, slot 1 rubber patches). SDL infers the set from
-    // the stage; num_uniform_buffers is the count within that stage's uniform set.
+    // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds three
+    // (slot 0 fog/palette params, slot 1 rubber patches, slot 2 terrain paints). SDL infers the set
+    // from the stage; num_uniform_buffers is the count within that stage's uniform set.
     info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 3 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
