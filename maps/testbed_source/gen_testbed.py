@@ -187,6 +187,38 @@ def main():
         # A demo sign above the map centre, between the floor (about 1.5 m there) and the
         # ceiling layer (about 6 m): 2 m letters turning to face the camera.
         "signs": [{"text": "TESTBED", "position_mm": [0.0, 0.0, 4000.0], "height_mm": 2000.0}],
+        # One demo paint per layer: a red circle (r 6 m) on the slab top, a brown polygon with an
+        # outward semicircle (r 6 m, apex at y = +2 m) on the cavern floor north of the solid wall,
+        # and a blue circle (r 3 m) on the cavern ceiling. Outlines run counter-clockwise, so a
+        # positive arc_deg bulges outward.
+        "terrain_paints": [
+            {
+                "layers": [2],
+                "points_mm": [[2000.0, 8000.0], [14000.0, 8000.0]],
+                "arc_deg": [180.0, 180.0],
+                "fill_color": [0.80, 0.20, 0.15, 1.0],
+                "grid_color": [0.45, 0.08, 0.05, 1.0],
+            },
+            {
+                "layers": [0],
+                "points_mm": [
+                    [-6000.0, -10000.0],
+                    [6000.0, -10000.0],
+                    [6000.0, -4000.0],
+                    [-6000.0, -4000.0],
+                ],
+                "arc_deg": [0.0, 0.0, 180.0, 0.0],
+                "fill_color": [0.45, 0.30, 0.16, 1.0],
+                "grid_color": [0.30, 0.18, 0.08, 1.0],
+            },
+            {
+                "layers": [1],
+                "points_mm": [[3000.0, 10000.0], [9000.0, 10000.0]],
+                "arc_deg": [180.0, 180.0],
+                "fill_color": [0.15, 0.35, 0.85, 1.0],
+                "grid_color": [0.08, 0.20, 0.55, 1.0],
+            },
+        ],
     }
 
     with open(os.path.join(out_dir, "testbed.json"), "w") as f:
