@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -367,9 +368,28 @@ TEST(MapCompileRefineBake, CellMustBeAMultipleOfRefine) {
 
 // --- bakeMap: several layers -------------------------------------------------
 
-// Float metres hold a baked height to well under this (mm); the contact tolerance plus it bounds
-// a crossing or a corner-range overshoot after the cast.
-constexpr double k_float_slack_mm = 0.01;
+// Half a float ulp of `v` (metres): the most the bake's cast to float moves a height.
+double halfUlpM(float v) {
+    return 0.5 *
+           (std::nextafter(std::abs(v), std::numeric_limits<float>::infinity()) - std::abs(v));
+}
+
+// The layer-0 promise: inside the authored cell's exact corner range, up to the cast.
+void expectBakedLayerZeroInRange(MapLayer const& layer, std::vector<double> const& authored_mm,
+                                 std::uint32_t w, std::uint32_t h, int n) {
+    auto const un = static_cast<std::uint32_t>(n);
+    std::uint32_t const rw = layer.grid_width;
+    for (std::uint32_t iy = 0; iy < layer.grid_height; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            std::uint32_t const cx = std::min(ix / un, w - 2), cy = std::min(iy / un, h - 2);
+            double const a = authored_mm[cy * w + cx], b = authored_mm[cy * w + cx + 1],
+                         c = authored_mm[(cy + 1) * w + cx], d = authored_mm[(cy + 1) * w + cx + 1];
+            float const v = layer.heights_m[static_cast<std::size_t>(iy) * rw + ix];
+            ASSERT_GE(v, std::min({a, b, c, d}) / 1000.0 - halfUlpM(v)) << ix << "," << iy;
+            ASSERT_LE(v, std::max({a, b, c, d}) / 1000.0 + halfUlpM(v)) << ix << "," << iy;
+        }
+    }
+}
 
 // Three ordered 9 x 9 layers (mm): a bumpy floor with a cliff; a ceiling on the floor over the
 // west third and 3 m and more above it elsewhere; a top on the ceiling over the north third and
@@ -402,7 +422,7 @@ void expectBakedPairOrdered(MapLayer const& lower, MapLayer const& upper,
                             std::vector<double> const& upper_mm, std::uint32_t w, std::uint32_t h,
                             int n) {
     auto const un = static_cast<std::uint32_t>(n);
-    double const tol_m = (k_layer_contact_mm + k_float_slack_mm) / 1000.0;
+    double const e_m = k_layer_contact_mm / 1000.0;
     std::uint32_t const rw = upper.grid_width;
     ASSERT_EQ(rw, refinedGridSize(w, n));
     ASSERT_EQ(upper.grid_height, refinedGridSize(h, n));
@@ -419,11 +439,12 @@ void expectBakedPairOrdered(MapLayer const& lower, MapLayer const& upper,
                 lo = std::min(lo, upper_mm[k]);
                 hi = std::max(hi, upper_mm[k]);
             }
-            double const u = upper.heights_m[i], l = lower.heights_m[i];
-            ASSERT_GE(u, l - tol_m) << "crossed at " << ix << "," << iy;
-            if (all_touch) ASSERT_EQ(upper.heights_m[i], lower.heights_m[i]) << ix << "," << iy;
-            ASSERT_GE(u, lo / 1000.0 - tol_m) << ix << "," << iy;
-            ASSERT_LE(u, hi / 1000.0 + tol_m) << ix << "," << iy;
+            float const uf = upper.heights_m[i], lf = lower.heights_m[i];
+            double const u = uf, l = lf, cast_m = halfUlpM(uf) + halfUlpM(lf);
+            ASSERT_GE(u, l - e_m - cast_m) << "crossed at " << ix << "," << iy;
+            if (all_touch) ASSERT_EQ(uf, lf) << ix << "," << iy;
+            ASSERT_GE(u, lo / 1000.0 - e_m - halfUlpM(uf)) << ix << "," << iy;
+            ASSERT_LE(u, hi / 1000.0 + e_m + halfUlpM(uf)) << ix << "," << iy;
         }
     }
 }
@@ -447,6 +468,7 @@ TEST(MapCompileRefineBake, ThreeBakedLayersStayOrderedAndTouchingCellsCoincide) 
         SCOPED_TRACE(::testing::Message() << "refine " << n);
         GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, n), images);
         ASSERT_EQ(map.layers.size(), 3u);
+        expectBakedLayerZeroInRange(map.layers[0], millimetres(images[0]), 9, 9, n);
         expectBakedPairOrdered(map.layers[0], map.layers[1], millimetres(images[0]),
                                millimetres(images[1]), 9, 9, n);
         expectBakedPairOrdered(map.layers[1], map.layers[2], millimetres(images[1]),
@@ -473,7 +495,19 @@ TEST(MapCompileRefineBake, ThreeLayersKeepTheirAuthoredSamples) {
 
 // The bakeMap Normals rule (no bounded pair, no void region) over each layer's corrected heights.
 TEST(MapCompileRefineBake, ThreeLayersNormalsAreThoseOfTheCorrectedHeights) {
-    GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, 4), threeOrderedLayers());
+    std::vector<LayerImage> const images = threeOrderedLayers();
+    GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, 4), images);
+    // The fixture must need a correction: some upper-layer height differs from its plain
+    // refinement by more than the cast could explain.
+    std::size_t corrected = 0;
+    for (std::size_t li = 1; li < 3; ++li) {
+        std::vector<double> const plain = refineHeights(millimetres(images[li]), 9, 9, 4);
+        for (std::size_t i = 0; i < plain.size(); ++i) {
+            float const v = map.layers[li].heights_m[i];
+            if (std::abs(v - plain[i] / 1000.0) > 2.0 * halfUlpM(v) + 1e-9) ++corrected;
+        }
+    }
+    ASSERT_GT(corrected, 0u) << "no layer needed restoreLayerOrder; the normals check is vacuous";
     double const cell = map.cell_size_m;
     for (std::size_t li = 0; li < map.layers.size(); ++li) {
         MapLayer const& l = map.layers[li];
