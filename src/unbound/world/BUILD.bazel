@@ -678,7 +678,13 @@ cc_test(
     deps = [
         ":layer_pair",
         ":map_data",
+        ":paint_outline",
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_footprint",
+        ":terrain_paint",
         ":volume_sample",
+        "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

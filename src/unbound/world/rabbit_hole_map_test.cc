@@ -12,11 +12,17 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/layer_pair.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/paint_outline.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_bounds.hpp"
+#include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_footprint.hpp"
+#include "src/unbound/world/terrain_paint.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
@@ -506,6 +512,357 @@ TEST(RabbitHoleMapTest, OnlyTheSpheresCarryTheirOwnColours) {
                                                     << s.center_x_mm << "," << s.center_y_mm;
         }
     }
+}
+
+// ---- Layer rule per class (the generator's layer-rule table) ----
+
+constexpr double k_near_trench_mm = 1000.0;
+
+// Plan distance from (x, y) to an axis-aligned box, 0 inside it.
+double boxDistanceMm(Box const& b, double x_mm, double y_mm) {
+    double const dx = std::max({b.lo_x - x_mm, 0.0, x_mm - b.hi_x});
+    double const dy = std::max({b.lo_y - y_mm, 0.0, y_mm - b.hi_y});
+    return std::hypot(dx, dy);
+}
+
+// Within 1 m of one of the six trench rectangles (the first six regions), inside included.
+bool nearTrench(double x_mm, double y_mm) {
+    GameMap const& map = rabbitHole();
+    for (std::size_t i = 0; i < 6; ++i) {
+        if (boxDistanceMm(boxOf(map, map.regions[i]), x_mm, y_mm) <= k_near_trench_mm) return true;
+    }
+    return false;
+}
+
+// Inside a terrain paint (a tunnel footprint) or within 1 m of its outline.
+bool nearPaint(double x_mm, double y_mm) {
+    return std::ranges::any_of(rabbitHole().terrain_paints, [&](TerrainPaint const& p) {
+        return pointInPaintOutline(p.outline, x_mm, y_mm) ||
+               paintOutlineDistanceMm(p.outline, x_mm, y_mm) <= 1000.0;
+    });
+}
+
+// Every sample by its class: outside ROOF the three layers are one surface; inside ROOF off the
+// tunnels (layers 0 and 1 meet) both lie at the apron height under layer 2; on a tunnel (a void
+// between layers 0 and 1) layer 1 never rises above layer 2. Each class holds samples.
+TEST(RabbitHoleMapTest, EverySampleFollowsTheLayerRuleOfItsClass) {
+    GameMap const& map = rabbitHole();
+    std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;
+    double const half = (w - 1) / 2.0;
+    int outside = 0, buried = 0, tunnel = 0;
+    for (std::uint32_t iy = 0; iy < h; ++iy) {
+        for (std::uint32_t ix = 0; ix < w; ++ix) {
+            double const x = (ix - half) * 1000.0, y = (iy - half) * 1000.0;
+            double const l0 = heightMm(map.layers[0], ix, iy);
+            double const l1 = heightMm(map.layers[1], ix, iy);
+            double const l2 = heightMm(map.layers[2], ix, iy);
+            if (!inRoof(x, y)) {
+                ++outside;
+                ASSERT_NEAR(l1, l0, k_quant_mm) << "outside ROOF at " << x << "," << y;
+                ASSERT_NEAR(l2, l0, k_quant_mm) << "outside ROOF at " << x << "," << y;
+            } else if (l1 - l0 <= k_quant_mm) {
+                // A tunnel's floor meets its ceiling along its sides and at the trench ends, so a
+                // sample within 1 m of a trench or a tunnel's footprint (its paint) is not known
+                // to be off the tunnels.
+                if (nearTrench(x, y) || nearPaint(x, y)) continue;
+                ++buried;
+                ASSERT_NEAR(l0, 1000.0, k_quant_mm) << "under the hill at " << x << "," << y;
+                ASSERT_NEAR(l1, 1000.0, k_quant_mm) << "under the hill at " << x << "," << y;
+                ASSERT_GE(l2, l1 - k_quant_mm) << "under the hill at " << x << "," << y;
+            } else {
+                ++tunnel;
+                ASSERT_LE(l1, l2 + k_quant_mm)
+                    << "tunnel ceiling over the surface at " << x << "," << y;
+                ASSERT_TRUE(nearPaint(x, y)) << "unpainted tunnel at " << x << "," << y;
+            }
+        }
+    }
+    EXPECT_GT(outside, 0);
+    EXPECT_GT(buried, 0);
+    EXPECT_GT(tunnel, 0);
+}
+
+// ---- The drawn hill surface (acceptance criterion 3) ----
+
+constexpr double k_normal_bound_deg = 10.0;
+constexpr double k_normal_bound_near_trench_deg = 15.0;
+constexpr double k_coincide_mm = 1.0;
+
+// In |x| <= 120 m, |y| <= 60 m: the drawn surface's baked normal (layer 0's where all three
+// layers coincide within 1 mm, else layer 2's) is within 10 degrees of the central-difference
+// normal of layer 2's heights, 15 degrees within 1 m of a trench rectangle. Both kinds of drawn
+// sample occur in the window.
+TEST(RabbitHoleMapTest, TheDrawnHillSurfaceFollowsTheSlopeOfLayerTwo) {
+    GameMap const& map = rabbitHole();
+    ASSERT_EQ(map.regions.size(), 12u);
+    MapLayer const& l2 = map.layers[2];
+    std::uint32_t const w = l2.grid_width;
+    int const half = static_cast<int>((w - 1) / 2);
+    double const cell_mm = map.cell_size_m * 1000.0;
+    int drawn0 = 0, drawn2 = 0, faults = 0;
+    for (int ym = -60; ym <= 60; ++ym) {
+        for (int xm = -120; xm <= 120; ++xm) {
+            auto const ix = static_cast<std::uint32_t>(xm + half);
+            auto const iy = static_cast<std::uint32_t>(ym + half);
+            double const h0 = heightMm(map.layers[0], ix, iy);
+            double const h1 = heightMm(map.layers[1], ix, iy);
+            double const h2 = heightMm(l2, ix, iy);
+            bool const coincide =
+                std::abs(h0 - h1) <= k_coincide_mm && std::abs(h1 - h2) <= k_coincide_mm;
+            MapLayer const& drawn = coincide ? map.layers[0] : l2;
+            (coincide ? drawn0 : drawn2) += 1;
+            std::size_t const k = 3 * (static_cast<std::size_t>(iy) * w + ix);
+            double const nx = drawn.normals_xyz_m[k], ny = drawn.normals_xyz_m[k + 1],
+                         nz = drawn.normals_xyz_m[k + 2];
+            double const dzdx =
+                (heightMm(l2, ix + 1, iy) - heightMm(l2, ix - 1, iy)) / (2.0 * cell_mm);
+            double const dzdy =
+                (heightMm(l2, ix, iy + 1) - heightMm(l2, ix, iy - 1)) / (2.0 * cell_mm);
+            double const cn = std::sqrt(dzdx * dzdx + dzdy * dzdy + 1.0);
+            double const dn = std::sqrt(nx * nx + ny * ny + nz * nz);
+            double const cosang = (-dzdx * nx - dzdy * ny + nz) / (cn * dn);
+            double const deg = std::acos(std::clamp(cosang, -1.0, 1.0)) * 180.0 / M_PI;
+            double const x = xm * cell_mm, y = ym * cell_mm;
+            double const bound =
+                nearTrench(x, y) ? k_normal_bound_near_trench_deg : k_normal_bound_deg;
+            if (deg > bound && ++faults <= 10) {
+                ADD_FAILURE() << "normal off by " << deg << " deg (bound " << bound << ") at " << xm
+                              << "," << ym << " m, drawn layer " << (coincide ? 0 : 2);
+            }
+        }
+    }
+    EXPECT_EQ(faults, 0);
+    EXPECT_GT(drawn0, 0);
+    EXPECT_GT(drawn2, 0);
+}
+
+// ---- Skate pits (acceptance criterion 4) ----
+
+struct Pit {
+    Region const* region;
+    double cx_mm, cy_mm;
+    std::vector<StructurePrimitive const*> square;  // the skate square's primitives in the pit
+};
+
+constexpr double k_square_reach_mm = 15000.0;  // a square's primitives lie this near its pit centre
+
+std::vector<Pit> skatePits() {
+    GameMap const& map = rabbitHole();
+    std::vector<Pit> pits;
+    for (Region const& r : map.regions) {
+        if (r.extent != RegionExtent::k_z_span || r.point_count == 0) continue;
+        Box const b = boxOf(map, r);
+        Pit p{&r, (b.lo_x + b.hi_x) / 2.0, (b.lo_y + b.hi_y) / 2.0, {}};
+        for (StructurePrimitive const& s : map.structures) {
+            if (s.kind == StructureKind::k_sphere) continue;
+            if (std::hypot(s.center_x_mm - p.cx_mm, s.center_y_mm - p.cy_mm) < k_square_reach_mm)
+                p.square.push_back(&s);
+        }
+        pits.push_back(std::move(p));
+    }
+    return pits;
+}
+
+TEST(RabbitHoleMapTest, FourSkatePitsEachHoldOneSkateSquare) {
+    std::vector<Pit> const pits = skatePits();
+    ASSERT_EQ(pits.size(), 4u);
+    for (Pit const& p : pits) {
+        EXPECT_EQ(p.square.size(), 14u) << "pit at " << p.cx_mm << "," << p.cy_mm;
+        EXPECT_FALSE(inRoof(p.cx_mm, p.cy_mm)) << "pit at " << p.cx_mm << "," << p.cy_mm;
+    }
+}
+
+// No point of a square's shell lies outside its pit's polygon: sampled on a 200 mm plan grid
+// over the square's reach and 100 mm in z over its height.
+TEST(RabbitHoleMapTest, EveryPitPolygonContainsItsSquaresShell) {
+    GameMap const& map = rabbitHole();
+    for (Pit const& p : skatePits()) {
+        ASSERT_FALSE(p.square.empty());
+        double z_lo = 1e300, z_hi = -1e300;
+        for (StructurePrimitive const* s : p.square) {
+            StructureBounds const b = structureBounds(*s);
+            z_lo = std::min(z_lo, b.min_mm.z);
+            z_hi = std::max(z_hi, b.max_mm.z);
+        }
+        int outside_points = 0, faults = 0;
+        for (double y = p.cy_mm - 13000.0; y <= p.cy_mm + 13000.0; y += 200.0) {
+            for (double x = p.cx_mm - 13000.0; x <= p.cx_mm + 13000.0; x += 200.0) {
+                if (pointInRegionFootprint(map, *p.region, x, y)) continue;
+                ++outside_points;
+                for (StructurePrimitive const* s : p.square) {
+                    StructureBounds const b = structureBounds(*s);
+                    if (x < b.min_mm.x || x > b.max_mm.x || y < b.min_mm.y || y > b.max_mm.y)
+                        continue;
+                    for (double z = z_lo; z <= z_hi; z += 100.0) {
+                        if (structureContainsPoint(*s, Vec3<double>{x, y, z}) && ++faults <= 5) {
+                            ADD_FAILURE()
+                                << "shell outside the pit at " << x << "," << y << "," << z;
+                        }
+                    }
+                }
+            }
+        }
+        EXPECT_GT(outside_points, 0);
+        EXPECT_EQ(faults, 0) << "pit at " << p.cx_mm << "," << p.cy_mm;
+    }
+}
+
+TEST(RabbitHoleMapTest, EveryPitFloorLiesAtOrBelowItsSquaresLowestPoint) {
+    for (Pit const& p : skatePits()) {
+        for (StructurePrimitive const* s : p.square) {
+            double const lowest = structureBounds(*s).min_mm.z + k_structure_bounds_slack_mm;
+            EXPECT_LE(p.region->z_min_mm, lowest)
+                << "pit at " << p.cx_mm << "," << p.cy_mm << ", kind " << static_cast<int>(s->kind);
+        }
+    }
+}
+
+// The square's lip (its highest top, which the docstring puts at the apron height) is flush with
+// the terrain at every vertex of the pit's rim, within one quantisation step, and the pit's void
+// reaches above it so the bowl is open to the sky.
+TEST(RabbitHoleMapTest, EveryPitRimIsFlushWithItsSquaresLip) {
+    GameMap const& map = rabbitHole();
+    for (Pit const& p : skatePits()) {
+        double lip = -1e300;
+        for (StructurePrimitive const* s : p.square) {
+            // A bend's footprint top is center + r_out whatever its section, so the lip is read
+            // off the straight sections and the table.
+            if (s->kind != StructureKind::k_arc && s->kind != StructureKind::k_box) continue;
+            lip = std::max(lip, structureFootprint(*s).top_z_mm);
+        }
+        EXPECT_NEAR(lip, 1000.0, k_quant_mm) << "pit at " << p.cx_mm << "," << p.cy_mm;
+        EXPECT_GT(p.region->z_max_mm, lip) << "pit at " << p.cx_mm << "," << p.cy_mm;
+        for (std::uint32_t i = 0; i < p.region->point_count; ++i) {
+            RegionPoint const& v = map.region_points[p.region->first_point + i];
+            for (std::size_t li = 0; li < 3; ++li) {
+                EXPECT_NEAR(layerMm(li, v.x_mm, v.y_mm), lip, k_quant_mm)
+                    << "layer " << li << " at rim vertex " << v.x_mm << "," << v.y_mm;
+            }
+        }
+    }
+}
+
+// ---- Spheres and walls (acceptance criterion 5) ----
+
+TEST(RabbitHoleMapTest, EverySphereLiesInsideThePlayBoundsWithItsRadius) {
+    GameMap const& map = rabbitHole();
+    ASSERT_TRUE(map.play_bounds.has_value());
+    PlayBoundsMm const& b = *map.play_bounds;
+    int spheres = 0;
+    for (StructurePrimitive const& s : map.structures) {
+        if (s.kind != StructureKind::k_sphere) continue;
+        ++spheres;
+        EXPECT_GE(s.center_x_mm - s.radius_mm, b.min_x_mm) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(s.center_x_mm + s.radius_mm, b.max_x_mm) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GE(s.center_y_mm - s.radius_mm, b.min_y_mm) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_LE(s.center_y_mm + s.radius_mm, b.max_y_mm) << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_GT(s.center_z_mm - s.radius_mm, layerMm(2, s.center_x_mm, s.center_y_mm))
+            << "sphere in the ground at " << s.center_x_mm << "," << s.center_y_mm;
+    }
+    EXPECT_EQ(spheres, 4);
+}
+
+// The boxes outside every skate square are the two walls: one north, one south, each across its
+// pad line y = +-88 m, floating clear of the ground, mirror images of each other.
+TEST(RabbitHoleMapTest, OneFloatingWallStandsOverEachPad) {
+    GameMap const& map = rabbitHole();
+    std::vector<Pit> const pits = skatePits();
+    std::vector<StructurePrimitive const*> walls;
+    for (StructurePrimitive const& s : map.structures) {
+        if (s.kind != StructureKind::k_box) continue;
+        bool const in_square = std::ranges::any_of(
+            pits, [&](Pit const& p) { return std::ranges::find(p.square, &s) != p.square.end(); });
+        if (!in_square) walls.push_back(&s);
+    }
+    ASSERT_EQ(walls.size(), 2u);
+    for (double const sy : {-1.0, 1.0}) {
+        auto const n = std::ranges::count_if(
+            walls, [&](StructurePrimitive const* s) { return s->center_y_mm * sy > 0.0; });
+        EXPECT_EQ(n, 1) << "walls on side " << sy;
+    }
+    for (StructurePrimitive const* s : walls) {
+        double const pad_y = s->center_y_mm > 0.0 ? 88000.0 : -88000.0;
+        EXPECT_LE(std::abs(s->center_y_mm - pad_y), s->half_y_mm) << "wall at " << s->center_y_mm;
+        EXPECT_GT(s->center_z_mm - s->half_z_mm, layerMm(2, s->center_x_mm, s->center_y_mm))
+            << "wall not floating at " << s->center_x_mm << "," << s->center_y_mm;
+    }
+    EXPECT_NEAR(walls[0]->center_y_mm, -walls[1]->center_y_mm, 1.0);
+    EXPECT_NEAR(walls[0]->center_x_mm, walls[1]->center_x_mm, 1.0);
+    EXPECT_NEAR(walls[0]->center_z_mm, walls[1]->center_z_mm, k_quant_mm);
+}
+
+// ---- Terrain paints ----
+
+TEST(RabbitHoleMapTest, SixValidPaintsOnLayersZeroAndOneOnly) {
+    GameMap const& map = rabbitHole();
+    ASSERT_EQ(map.terrain_paints.size(), 6u);
+    for (std::size_t i = 0; i < map.terrain_paints.size(); ++i) {
+        TerrainPaint const& p = map.terrain_paints[i];
+        EXPECT_EQ(p.layer_mask, 0b11u) << "paint " << i;
+        EXPECT_FALSE(paintOutlineError(p.outline).has_value()) << "paint " << i;
+    }
+}
+
+// The outline's vertex mean; for the cavern's two-vertex circle, its centre.
+std::pair<double, double> paintCentre(TerrainPaint const& p) {
+    double sx = 0.0, sy = 0.0;
+    for (PaintVertex const& v : p.outline) {
+        sx += v.x_mm;
+        sy += v.y_mm;
+    }
+    auto const n = static_cast<double>(p.outline.size());
+    return {sx / n, sy / n};
+}
+
+bool inTrench(double x_mm, double y_mm) {
+    GameMap const& map = rabbitHole();
+    for (std::size_t i = 0; i < 6; ++i) {
+        if (pointInRegionFootprint(map, map.regions[i], x_mm, y_mm)) return true;
+    }
+    return false;
+}
+
+// Each paint covers a tunnel: its centre lies inside it, over a column with a void between layer 0
+// and layer 1, unless a trench removes the slab there.
+TEST(RabbitHoleMapTest, EveryPaintCentreLiesOverATunnel) {
+    GameMap const& map = rabbitHole();
+    ASSERT_FALSE(map.terrain_paints.empty());
+    for (std::size_t i = 0; i < map.terrain_paints.size(); ++i) {
+        TerrainPaint const& p = map.terrain_paints[i];
+        auto const [x, y] = paintCentre(p);
+        EXPECT_TRUE(pointInPaintOutline(p.outline, x, y)) << "paint " << i;
+        bool const void_between = layerMm(1, x, y) - layerMm(0, x, y) > k_quant_mm;
+        EXPECT_TRUE(void_between || inTrench(x, y))
+            << "paint " << i << " centre " << x << "," << y << " over no tunnel";
+    }
+}
+
+// A point 1 m outside either long side of a cross-tunnel paint rectangle (the four-vertex paints
+// longer in y than in x) lies outside every paint, along the side's whole length.
+TEST(RabbitHoleMapTest, OneMetreOutsideACrossPaintsLongSideIsUnpainted) {
+    GameMap const& map = rabbitHole();
+    int crosses = 0;
+    for (TerrainPaint const& p : map.terrain_paints) {
+        if (p.outline.size() != 4) continue;
+        Box b;
+        for (PaintVertex const& v : p.outline) {
+            b = {std::min(b.lo_x, v.x_mm), std::max(b.hi_x, v.x_mm), std::min(b.lo_y, v.y_mm),
+                 std::max(b.hi_y, v.y_mm)};
+        }
+        if (b.hi_y - b.lo_y <= b.hi_x - b.lo_x) continue;
+        ++crosses;
+        for (double const x : {b.lo_x - 1000.0, b.hi_x + 1000.0}) {
+            // The short side at the main tunnel meets the W-E paint, so the side is walked from
+            // 1 m past either end.
+            for (double y = b.lo_y + 1000.0; y <= b.hi_y - 1000.0; y += 500.0) {
+                for (std::size_t j = 0; j < map.terrain_paints.size(); ++j) {
+                    EXPECT_FALSE(pointInPaintOutline(map.terrain_paints[j].outline, x, y))
+                        << "paint " << j << " at " << x << "," << y;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(crosses, 4);
 }
 
 }  // namespace
