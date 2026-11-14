@@ -1,4 +1,4 @@
-Next: D24, O15
+Next: D25, O15
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -29,6 +29,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D21 Core-head: ISSUE 26-11-02-16 rewritten as a mesher-only issue linked at `buildSurfaceNets` instead of closed (the plan closed it; its locus outlives the sockets). The critic's optional close-ups were not shot (they settle taste only).
 - D22 Classic-maps: the four T2 flags were made `ground_relative` (offset kept from the old grid) although the plan forbade touching objects, because refinement otherwise buried katabatic_t2 team 1's stand (critic blocker); raindance_t2 team 2, already 74 mm inside on main, now sits on its pedestal.
 - D23 Classic-maps fix round judged by the orchestrator from the flag table and a new flag shot, without a second critic run; no tester rerun (manifest data only, suite green).
+- D24 Helmet-style-split: the plan's shared test header became a testonly library with five new dependency-rule lines, and an unused dep was dropped, both against the plan's "no new target, deps unchanged"; reviewer accepted. No art critic: mesh_stats output byte-identical.
 
 ## Open points for the developer (O)
 
@@ -106,3 +107,8 @@ MERGED 0383829, 717 unit + 2 smoke.
 katabatic_t2, raindance_t2, raindance_t1 and dangerous_crossing_t1 store their 8 m source samples and refine by 8 (`ter_to_source.py --unsample`); dangerous_crossing_t2 and riverdance_t2 stay at 4 m (O12). No 8 m zigzag on diagonal ridges; one fix round for buried flag stands (D22).
 MERGED 58eb330, 717 unit + 2 smoke.
 - STATUS touched: maps bullet. Issues touched: 26-11-15-01 filed with code link. PLAYTEST touched: P-MAP-57. KEYS unchanged. MAP unchanged: tool mode only. Plan deleted. Worktree and branch removed. Journals: none.
+
+### helmet style split (`PLAN-helmet-style-split`)
+The CORE and MERC helmets live in their own private sources behind the unchanged `helmet_style_mesh.hpp`; the helmet tests are split per style over a shared testonly header. Byte-identical meshes. Pair low; one round for the shared header (D24).
+MERGED e2de830, 719 unit + 2 smoke.
+- STATUS unchanged: no behaviour change. Issues unchanged. PLAYTEST unchanged. KEYS unchanged. MAP touched: render `helmet_style_mesh` sources and test header. Plan deleted. Worktree and branch removed. Journals: none.
