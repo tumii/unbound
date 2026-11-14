@@ -3,16 +3,18 @@
 # the melee key from 100 ms to 700 ms (`melee_hold`). Shots at 50, 200, 400 and 800 ms in first
 # person, first person at `--self-view none`, third person, front, side and the 2D view: 50 ms
 # nothing; 200 ms the projector (a small effect-coloured half-orb over the left fist) half grown and
-# the dome (a large effect-coloured half-orb in front of the body, toward the look) at half
-# strength; 400 ms both full, the projector covering the whole closed fist, the dome's edge glowing
-# faintly from outside; 800 ms both gone. In first person (every self-view, `none` included) a
-# faint tint, nearly clear around the image centre and a little stronger toward the edges, no rim
-# in view. In 2D a translucent half disc on the facing side of the capsule and a small one at the
-# left fist. `look60` / `look-60` (front and first, 400 ms, view pitch +-60 degrees): the dome
-# turns with the look, its clear centre stays on the image centre in first person. Wrong: no dome
-# in first person at self-view none; the dome on the back side; the clear spot off the image
-# centre; the projector not covering the fist (a hand stub poking out); a shell at 800 ms; the
-# outside dome hiding the suit's colours. Run `bazel build //tools/scene_viewer` first; this only
+# the shell (an effect-coloured half capsule hugging the body, slightly larger than the suit, on
+# the look side, cut by the plane through the capsule centre across the look) at half strength;
+# 400 ms both full, the projector covering the whole closed fist, the shell's edge glowing faintly
+# from outside; 800 ms both gone. In first person (every self-view, `none` included) a faint tint,
+# nearly clear around the image centre and a little stronger toward the edges, no rim in view. In
+# 2D a translucent half stadium (the capsule outline grown a little, cut through its centre) on the
+# facing side of the capsule and a small half disc at the left fist. `look60` / `look-60` (front
+# and first, 400 ms, view pitch +-60 degrees): the shell's cut tilts with the look, its clear
+# centre stays on the image centre in first person. Wrong: no dome in first person at self-view
+# none; a large half sphere reaching well beyond the body; the shell on the back side; the clear
+# spot off the image centre; the projector not covering the fist (a hand stub poking out); a shell
+# at 800 ms; the outside shell hiding the suit's colours. Run `bazel build //tools/scene_viewer` first; this only
 # runs the already-built binary (run it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
