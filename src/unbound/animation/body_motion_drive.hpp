@@ -89,10 +89,11 @@
 //      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
 //      arms never.
 //   I. Leaning on foot (`leansOnFoot`), view pitches -45 to +45: with the lean of `groundLean` at
-//      its largest forward, left and right (8 degrees) and backward (1 degree) every gun is clear
-//      on every suit, both feet stand on their targets and the right hand reaches the grip of
-//      every gun with at least 20 mm to spare (measured: at least 176 mm, the light leaning right
-//      8 degrees).
+//      its largest forward, left and right (8 degrees), backward (1 degree) and along the four
+//      diagonals (8 degrees long, the backward part clamped to 1 degree as `groundLean` clamps
+//      it), every gun is clear on every suit, both feet stand on their targets and the right hand
+//      reaches the grip of every gun with at least 20 mm to spare (measured: at least 176 mm, the
+//      light leaning right 8 degrees; on the diagonals at least 186 mm).
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
 // `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
 // backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
@@ -135,6 +136,12 @@ inline constexpr double k_ground_lean_max = 8.0 * k_body_motion_degree;
 ///   impaler M enters the right shin by 1.30 mm, at 3 degrees the right thigh by 12.40 mm (view
 ///   pitch -45, phase 7 of 16). Promise I holds at it as well.
 inline constexpr double k_ground_lean_back_max = 1.0 * k_body_motion_degree;
+
+/// \brief Below this `feet_level` (and above 1 minus it) `resolveBodyMotion` snaps the smoothed
+///   share to 0 (1): 1e-4, reached about 1.1 s after the share starts to decay. Engineering: the
+///   snap moves an ankle target by a 1e-4 share of the distance between its two rules' targets
+///   (well below 0.1 mm), and ends the level-stance drop's evaluation after leaving the ground.
+inline constexpr double k_feet_level_snap = 1e-4;
 
 /// \brief The steady lean at `k_run_top_speed`, radians (4 degrees). Engineering.
 inline constexpr double k_ground_lean_run = 4.0 * k_body_motion_degree;
@@ -647,14 +654,18 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///     target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the same share as
 ///     `approachBodyMotion`; then each foot of the motion is `scaledFootStep(gaitFootStep(gait,
 ///     foot, suit, S), gait_share)`.
+///     After the approach, `feet_level` below `k_feet_level_snap` becomes 0 and above `1 -
+///     k_feet_level_snap` becomes 1.
 ///   - Last, in both cases, after the feet are set: when `motion.feet_level > 0`, `motion.drop =
-///     max(motion.drop, levelStanceDrop(state, aim.frame, motion) * motion.feet_level)`. On foot,
-///     once `feet_level` has settled at 1, the drawn feet reach their targets on every frame.
-///     The raise follows the smoothed `feet_level` rather than `leansOnFoot`, so at take-off and
-///     landing (where `feet_level` moves continuously between 1 and 0) `drop` does not jump:
-///     between two frames it changes by no more than the approach and the change of
-///     `levelStanceDrop` with the smoothed fields allow. While `feet_level` is between 0 and 1 the
-///     feet may stand off their targets (the raise is partial).
+///     max(motion.drop, levelStanceDrop(state, aim.frame, motion))`, so every frame with
+///     `feet_level > 0` (on foot, and the take-off and landing blends) puts the drawn feet on their
+///     ankle targets whenever the drop stays below `levelStanceDrop`'s cap. The raise is gated on
+///     the smoothed `feet_level`, not on `leansOnFoot`; `levelStanceDrop` is continuous in
+///     `feet_level` (the ankle targets are linear in it, and at 0 they are the swung targets,
+///     which need no drop without a step), so at take-off and landing `drop` changes between two
+///     frames only as far as the smoothed fields do, and the snap of `feet_level` moves each
+///     ankle target by at most `k_feet_level_snap` of the distance between its swung and its
+///     levelled target.
 ///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
 ///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
 ///   only through `drop`, whose walking value follows the lagged speed's gate and which the
@@ -697,6 +708,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
                                              entry.lagged_velocity_mm_s);
         if (stepping && !presentation.ski_preparing) target.drop = walkDrop(suit) * look_scale;
         entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
+        if (entry.motion.feet_level < k_feet_level_snap) entry.motion.feet_level = 0.0;
+        if (entry.motion.feet_level > 1.0 - k_feet_level_snap) entry.motion.feet_level = 1.0;
         if (elapsed_ns > 0) {
             double const share = -std::expm1(-static_cast<double>(elapsed_ns) /
                                              static_cast<double>(k_body_motion_time_constant_ns));
@@ -709,8 +722,7 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
     }
     if (entry.motion.feet_level > 0.0) {
         entry.motion.drop =
-            std::max(entry.motion.drop,
-                     levelStanceDrop(state, aim.frame, entry.motion) * entry.motion.feet_level);
+            std::max(entry.motion.drop, levelStanceDrop(state, aim.frame, entry.motion));
     }
     entry.last_ns = pose_ns;
     entry.seen = true;

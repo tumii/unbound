@@ -974,14 +974,22 @@ double worstLevelFootMissMm(PlayerState const& state, WeaponAim const& aim,
 
 // Promise I: walking at the two speeds of promise E, five travel directions, eight phases, view
 // pitches -45 to +45 in 15-degree steps, the target's root lean replaced by the largest on-foot
-// lean forward, left and right and the largest backward one (the drop raised to levelStanceDrop):
-// both feet on their targets, every gun clear and the right hand within reach with at least 20 mm
-// to spare on every suit.
-// The four diagonal leans groundLean gives are measured, not promised.
+// lean forward, left and right, the largest backward one, and the four diagonals of length
+// k_ground_lean_max with the backward part clamped as groundLean clamps it (the drop raised to
+// levelStanceDrop): both feet on their targets, every gun clear and the right hand within reach
+// with at least 20 mm to spare on every suit.
+// The four diagonal travels at their steady lean are measured, not promised.
 TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnTheirTargets) {
-    std::array<std::pair<double, double>, 4> const leans = {
-        std::pair{k_ground_lean_max, 0.0}, std::pair{0.0, -k_ground_lean_max},
-        std::pair{0.0, k_ground_lean_max}, std::pair{-k_ground_lean_back_max, 0.0}};
+    double const side = k_ground_lean_max / std::sqrt(2.0);
+    double const back_side = std::max(-side, -k_ground_lean_back_max);
+    std::array<std::pair<double, double>, 8> const leans = {std::pair{k_ground_lean_max, 0.0},
+                                                            std::pair{0.0, -k_ground_lean_max},
+                                                            std::pair{0.0, k_ground_lean_max},
+                                                            std::pair{-k_ground_lean_back_max, 0.0},
+                                                            std::pair{side, side},
+                                                            std::pair{side, -side},
+                                                            std::pair{back_side, side},
+                                                            std::pair{back_side, -side}};
     double const r = 1.0 / std::sqrt(2.0);
     std::array<std::pair<double, double>, 5> const directions = {
         std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0}, std::pair{0.0, -1.0},
@@ -990,6 +998,7 @@ TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnThe
         std::pair{r, r}, std::pair{r, -r}, std::pair{-r, r}, std::pair{-r, -r}};
     Tally tally{};
     Tally diagonal_tally{};
+    Tally diagonal_lean_tally{};
     double worst_foot_mm = 0.0;
     for (suit::SuitType const suit : k_suits) {
         double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
@@ -1020,7 +1029,9 @@ TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnThe
                                       << " phase " << k << " lean " << lean_pitch << ","
                                       << lean_roll;
                                 EXPECT_LE(miss, 1.0) << suit::name(suit) << " " << where.str();
-                                measure(tally, state, aim, h, motion, where.str());
+                                bool const diagonal = lean_pitch != 0.0 && lean_roll != 0.0;
+                                measure(diagonal ? diagonal_lean_tally : tally, state, aim, h,
+                                        motion, where.str());
                             }
                         }
                     }
@@ -1044,8 +1055,10 @@ TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnThe
     }
     std::printf("[measured] I leaning: worst foot miss %.6f mm\n", worst_foot_mm);
     report("I leaning on foot", tally, k_every_suit, k_every_suit);
+    report("I leaning on foot diagonally", diagonal_lean_tally, k_every_suit, k_every_suit);
     for (suit::SuitType const suit : k_suits) {
         EXPECT_LE(tally[suitIndex(suit)].shortfall_mm, -20.0) << suit::name(suit);
+        EXPECT_LE(diagonal_lean_tally[suitIndex(suit)].shortfall_mm, -20.0) << suit::name(suit);
     }
     report("I diagonal leans (logged)", diagonal_tally, k_no_suit, k_no_suit);
 }
