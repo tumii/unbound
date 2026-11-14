@@ -46,16 +46,16 @@ double heightMm(MapLayer const& layer, std::uint32_t ix, std::uint32_t iy) {
            1000.0;
 }
 
-TEST(RabbitHoleMapTest, HasThreeLayersOverEightHundredMetresAtHalfMetreCells) {
+TEST(RabbitHoleMapTest, HasThreeLayersOverEightHundredMetresAtOneMetreCells) {
     GameMap const& map = rabbitHole();
     ASSERT_EQ(map.layers.size(), 3u);
     EXPECT_DOUBLE_EQ(map.width_m, 800.0);
     EXPECT_DOUBLE_EQ(map.depth_m, 800.0);
-    EXPECT_DOUBLE_EQ(map.cell_size_m, 0.5);
+    EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
     for (MapLayer const& layer : map.layers) {
-        EXPECT_EQ(layer.grid_width, 1601u);
-        EXPECT_EQ(layer.grid_height, 1601u);
-        EXPECT_EQ(layer.heights_m.size(), 1601u * 1601u);
+        EXPECT_EQ(layer.grid_width, 801u);
+        EXPECT_EQ(layer.grid_height, 801u);
+        EXPECT_EQ(layer.heights_m.size(), 801u * 801u);
     }
 }
 
