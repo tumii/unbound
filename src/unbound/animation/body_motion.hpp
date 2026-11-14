@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -79,8 +80,21 @@ struct BodyMotion {
     /// Set by the renderer from the drawn ski board (render/ski_dish.hpp `SkiDishDraw::lift_mm`),
     /// not by `bodyMotionTarget`.
     Length foot_lift{};
+    /// How far the feet stay on the level ground under a root lean, in [0, 1]: 0 swings the legs
+    /// with the leaned body (flight, ski lock), 1 keeps each ankle target at its rest height with
+    /// level soles (on foot). Without a root lean it has no effect. `torsoSkeletonPose` states
+    /// the rule.
+    double feet_level = 0.0;
     constexpr bool operator==(BodyMotion const&) const = default;
 };
+
+/// \brief The margin (mm) `levelStanceDrop` keeps inside the leg's reach (0.5 mm). Below the
+///   rest leg's slack (its hip-to-ankle line is shorter than thigh plus shin by at least 0.78 mm,
+///   the heavy's), so the rest stance needs no drop.
+inline constexpr Length k_level_stance_reach_margin = 0.5 * mm;
+
+/// \brief The largest drop `levelStanceDrop` returns, as a share of `restLegLength`.
+inline constexpr double k_level_stance_drop_cap_share = 0.45;
 
 namespace detail {
 
@@ -108,6 +122,28 @@ namespace detail {
                      .up = frame.up * c + frame.right * s};
 }
 
+/// \brief One leg's ankle target under `torsoSkeletonPose`'s leg rule.
+/// \detail With `A = rest_place` (the foot's rest place under the root transform), `S = step`:
+///   `swung = A + root.forward * S.forward + root.right * S.right + root.up * (S.lift +
+///   foot_lift)`, `levelled = (A.x, A.y, rest_height) + flat.forward * S.forward + flat.right *
+///   S.right + flat.up * (S.lift + foot_lift)`; the result is `swung + (levelled - swung) *
+///   level_share`, exactly `swung` for `level_share == 0` and exactly `levelled` for
+///   `level_share == 1`. Only `root`'s and `flat`'s axes are read. Pure.
+[[nodiscard]] inline Vec3<Length> legAnkleTarget(Vec3<Length> const& rest_place, Length rest_height,
+                                                 BoneFrame const& root, BoneFrame const& flat,
+                                                 FootStep const& step, Length foot_lift,
+                                                 double level_share) {
+    Length const lift = step.lift + foot_lift;
+    Vec3<Length> const swung =
+        rest_place + root.forward * step.forward + root.right * step.right + root.up * lift;
+    if (level_share == 0.0) return swung;
+    Vec3<Length> const levelled = Vec3<Length>{rest_place.x, rest_place.y, rest_height} +
+                                  flat.forward * step.forward + flat.right * step.right +
+                                  flat.up * lift;
+    if (level_share == 1.0) return levelled;
+    return swung + (levelled - swung) * level_share;
+}
+
 }  // namespace detail
 
 /// \brief The rest distance from `suit`'s hip to its ankle (thigh joint to foot joint).
@@ -125,7 +161,7 @@ namespace detail {
 ///   the ready pose carried by the chest.
 /// \pre `aim_dir` unit; `state.spawn.suit_type` valid; every field of `motion` finite; `0 <=
 ///   motion.drop`, and `motion.drop` below `restLegLength(state.spawn.suit_type)`; each
-///   `FootStep::lift >= 0`.
+///   `FootStep::lift >= 0`; `0 <= motion.feet_level <= 1`.
 /// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
 ///   state.live.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A
 ///   pitch by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p
@@ -160,21 +196,34 @@ namespace detail {
 ///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
 ///   - Drop: with `d = motion.drop`, every bone but thighs, shins and feet is moved by `-T.up *
 ///     d` after the rules above.
-///   - Legs, when `drop != 0`, `foot_lift != 0` or a `FootStep` has a nonzero `right`, `forward` or
-///     `lift` (else they stay as above): per side with `S` that side's step, the ankle target is
-///     the foot's rest place under `T` plus `T.forward * S.forward + T.right * S.right + T.up *
-///     (S.lift + foot_lift)`. A leg with no drop, no foot lift and no such step of its own stays
-///     as above, so a step on one foot moves only that side's thigh, shin and foot. The hip is the
-///     thigh's rest origin under `T`, lowered by `drop` along `T.up` with the pelvis.
-///     `solveTwoBone(hip, ankle target, a, b, T.forward)` gives the knee (its joint) and, with a
-///     step or a foot lift, the foot's origin (its effector: the target when it is within `a + b`
-///     of the hip, else the point at `a + b` from the hip toward it; without either the foot keeps
-///     its rest origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to
-///     ankle. The foot's axes are `T`'s pitched by `foot_pitch + S.pitch` about `T.right`, then
-///     rolled by `foot_roll` about the pitched `forward`; the feet may differ in pitch. Foot
-///     origins are unchanged by them, and so are thighs, shins and every other bone; the foot
-///     angles do not take part in the "legs re-posed when" trigger above (they
-///     only turn the foot axes). Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
+///   - Legs, with `level = (root_pitch != 0 || root_roll != 0) && feet_level != 0`, when `drop !=
+///     0`, `foot_lift != 0`, `level`, or a `FootStep` has a nonzero `right`, `forward` or `lift`
+///     (else they stay as above): per side with `S` that side's step, `A` the foot's rest place
+///     under `T` and `F = R.bones[k_pelvis]` (the rest pelvis), the ankle target is
+///     (`detail::legAnkleTarget`)
+///     ```
+///     swung    = A + T.forward * S.forward + T.right * S.right + T.up * (S.lift + foot_lift)
+///     base     = (A.x, A.y, R.bones[foot].origin.z)
+///     levelled = base + F.forward * S.forward + F.right * S.right + F.up * (S.lift + foot_lift)
+///     target   = swung + (levelled - swung) * (level ? feet_level : 0)
+///     ```
+///     (exactly `swung` without `level`, exactly `levelled` at `feet_level == 1`). A leg with no
+///     drop, no foot lift, no `level` and no such step of its own stays as above, so a step on one
+///     foot moves only that side's thigh, shin and foot. The hip is the thigh's rest origin under
+///     `T`, lowered by `drop` along `T.up` with the pelvis. `solveTwoBone(hip, ankle target, a, b,
+///     T.forward)` gives the knee (its joint) and, with a step, a foot lift or `level`, the foot's
+///     origin (its effector: the target when it is within `a + b` of the hip, else the point at `a
+///     + b` from the hip toward it; without any of them the foot keeps its rest origin under `T`
+///     exactly); `a`, `b` are the rest distances hip to knee and knee to ankle. The feet's base
+///     axes are `T`'s without `level`; with it, for `s = feet_level`, `forward = unit(T.forward +
+///     (F.forward - T.forward) * s)`, `up = unit(cross(T.right + (F.right - T.right) * s, that
+///     forward mix))`, `right = cross(forward, up)`, and exactly `F`'s axes at `s == 1` (level
+///     soles). The foot's axes are the base axes pitched by `foot_pitch + S.pitch` about their
+///     `right`, then rolled by `foot_roll` about the pitched `forward`; the feet may differ in
+///     pitch. Foot origins are unchanged by the foot angles, and so are thighs, shins and every
+///     other bone; the foot angles do not take part in the "legs re-posed when" trigger above
+///     (they only turn the foot axes).
+///     Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
 ///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
 ///     axes): the hinge `n = unit(cross(d_a, d_b))`, with `r` the world direction of `n0` (no
@@ -195,8 +244,13 @@ namespace detail {
 ///     geometric bend plane `cross(d_a, d_b)` as at rest (`detail::limbFrames`).
 ///   Consequences of the leg rule: `|knee - hip| == a`, `|foot - knee| == b` (1e-6 mm); the knee
 ///   is ahead of the line hip to foot along `T.forward`; the foot is on its target whenever the
-///   target is within `a + b` of the hip; with both steps zero the feet are where they are
-///   without the drop and the legs are the drop-only legs. With a drop the head, chest and
+///   target is within `a + b` of the hip; with both steps zero and no `level` the feet are where
+///   they are without the drop and the legs are the drop-only legs. With `feet_level == 0`, or
+///   without a root lean, every bone is what it is without the `feet_level` rule, bit for bit.
+///   With `feet_level == 1` and a root lean, a foot within reach has its origin at `(A.x, A.y,
+///   rest height) + F.forward * S.forward + F.right * S.right + F.up * (S.lift + foot_lift)` and,
+///   with `foot_pitch == foot_roll == S.pitch == 0`, exactly `F`'s axes. `levelStanceDrop` gives
+///   the drop that brings both feet within reach. With a drop the head, chest and
 ///   pelvis origins are `d` lower along `T.up`; with `d == 0` and no step the leg bones are
 ///   exactly the rest legs under `T` and every bone is what it is without the drop rule. Exactness
 ///   (for `drop == 0`; a drop moves every origin above the legs and re-poses the legs as above): a
@@ -295,14 +349,32 @@ namespace detail {
     Vec3<Length> const head_origin = head.origin;
     head = detail::pitchedFrame(chest, -motion.head_pitch);
     head.origin = head_origin;
+    bool const level = root_moves && motion.feet_level != 0.0;
+    double const level_share = level ? motion.feet_level : 0.0;
+    BoneFrame const& flat = rest.bones[toUnderlying(Bone::k_pelvis)];
+    BoneFrame foot_base = root;
+    if (level_share == 1.0) {
+        foot_base.right = flat.right;
+        foot_base.forward = flat.forward;
+        foot_base.up = flat.up;
+    } else if (level) {
+        Vec3<double> const forward_mix = root.forward + (flat.forward - root.forward) * level_share;
+        Vec3<double> const right_mix = root.right + (flat.right - root.right) * level_share;
+        Vec3<double> const forward = forward_mix * (1.0 / std::sqrt(dot(forward_mix, forward_mix)));
+        Vec3<double> const up_raw = cross(right_mix, forward_mix);
+        Vec3<double> const up = up_raw * (1.0 / std::sqrt(dot(up_raw, up_raw)));
+        foot_base.forward = forward;
+        foot_base.up = up;
+        foot_base.right = cross(forward, up);
+    }
     auto const steps = [](FootStep const& step) {
         return step.right != Length{} || step.forward != Length{} || step.lift != Length{};
     };
     auto const turn_foot = [&](SkeletonPose& turned, Bone foot, FootStep const& step) {
         double const pitch = motion.foot_pitch + step.pitch;
-        if (pitch == 0.0 && motion.foot_roll == 0.0) return;
+        if (pitch == 0.0 && motion.foot_roll == 0.0 && !level) return;
         BoneFrame const foot_axes =
-            detail::rolledFrame(detail::pitchedFrame(root, pitch), motion.foot_roll);
+            detail::rolledFrame(detail::pitchedFrame(foot_base, pitch), motion.foot_roll);
         BoneFrame& bone = turned.bones[toUnderlying(foot)];
         bone.right = foot_axes.right;
         bone.forward = foot_axes.forward;
@@ -314,7 +386,7 @@ namespace detail {
     };
     bool const lifts = motion.foot_lift != Length{};
     if (motion.drop == Length{} && !steps(motion.left_foot) && !steps(motion.right_foot) &&
-        !lifts) {
+        !lifts && !level) {
         turn_feet(pose);
         return pose;
     }
@@ -331,17 +403,18 @@ namespace detail {
     }
     auto const pose_leg = [&](Bone thigh, Bone shin, Bone foot, FootStep const& step) {
         bool const stepping = steps(step);
-        if (motion.drop == Length{} && !stepping && !lifts) return;
+        if (motion.drop == Length{} && !stepping && !lifts && !level) return;
         BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
         BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
         Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
-        Vec3<Length> const target = ankle + root.forward * step.forward + root.right * step.right +
-                                    root.up * (step.lift + motion.foot_lift);
+        Vec3<Length> const target =
+            detail::legAnkleTarget(ankle, rest.bones[toUnderlying(foot)].origin.z, root, flat, step,
+                                   motion.foot_lift, level_share);
         Vec3<Length> const hip = rest_thigh.origin - lowered;
         TwoBonePosture const leg =
             solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
                          magnitude(ankle - rest_shin.origin), root.forward);
-        Vec3<Length> const placed = stepping || lifts ? leg.effector : ankle;
+        Vec3<Length> const placed = stepping || lifts || level ? leg.effector : ankle;
         detail::LimbFrames const limb = detail::limbFrames(
             rest_thigh, {rest_thigh.origin, rest_shin.origin, ankle}, {hip, leg.joint, placed});
         pose.bones[toUnderlying(thigh)] = limb.first;
@@ -352,6 +425,61 @@ namespace detail {
     pose_leg(Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot, motion.right_foot);
     turn_feet(pose);
     return pose;
+}
+
+/// \brief The smallest drop that lets both feet of `motion` reach their ankle targets.
+/// \pre as `torsoSkeletonPose`.
+/// \detail Per leg, with `T`, the ankle `target` and the segment lengths `a`, `b` as
+///   `torsoSkeletonPose` defines them for `motion` (its `drop` is not read), `h0` the thigh's
+///   rest origin under `T`, `u = T.up`, `c = target - h0`, `r = a + b -
+///   k_level_stance_reach_margin`: the hip at drop `d` is `h0 - u d`, and the leg's drop is
+///   `max(0, -(c . u) - sqrt((c . u)^2 - |c|^2 + r^2))` (the smallest `d >= 0` with `|c + u d| <=
+///   r` when one exists; 0 when both roots are negative, a target above the hip that no lowering
+///   brings within reach, where the foot then stops at full reach toward it), or the cap when the
+///   term under the root is negative (no drop reaches).
+///   The result is the larger of the two legs', at most `restLegLength(suit) *
+///   k_level_stance_drop_cap_share` (the cap). So with `drop` set to a result below the cap,
+///   `torsoSkeletonPose` puts each foot on its target (1e-6 mm); with 2 mm less (when the result
+///   is above 2 mm) at least one foot is off its target. 0 for `BodyMotion{}`. Does not depend on
+///   `torso_pitch`, `head_pitch`, the foot angles or `board_roll`. Pure.
+[[nodiscard]] inline Length levelStanceDrop(PlayerState const& state, Vec3<double> const& aim_dir,
+                                            BodyMotion const& motion) {
+    BodyMotion lean_only;
+    lean_only.root_pitch = motion.root_pitch;
+    lean_only.root_roll = motion.root_roll;
+    SkeletonPose const leaned = torsoSkeletonPose(state, aim_dir, lean_only);
+    SkeletonPose const rest = restSkeletonPose(state, aim_dir);
+    BoneFrame const& flat = rest.bones[toUnderlying(Bone::k_pelvis)];
+    BoneFrame const root =
+        detail::rolledFrame(detail::pitchedFrame(flat, motion.root_pitch), motion.root_roll);
+    bool const level =
+        (motion.root_pitch != 0.0 || motion.root_roll != 0.0) && motion.feet_level != 0.0;
+    double const level_share = level ? motion.feet_level : 0.0;
+    double const cap_mm = (restLegLength(state.spawn.suit_type) * k_level_stance_drop_cap_share)
+                              .numerical_value_in(mm);
+    double const margin_mm = k_level_stance_reach_margin.numerical_value_in(mm);
+    auto const leg_drop_mm = [&](Bone thigh, Bone shin, Bone foot, FootStep const& step) {
+        Vec3<Length> const hip = leaned.bones[toUnderlying(thigh)].origin;
+        Vec3<Length> const knee = leaned.bones[toUnderlying(shin)].origin;
+        Vec3<Length> const ankle = leaned.bones[toUnderlying(foot)].origin;
+        Vec3<Length> const target =
+            detail::legAnkleTarget(ankle, rest.bones[toUnderlying(foot)].origin.z, root, flat, step,
+                                   motion.foot_lift, level_share);
+        double const reach_mm = magnitude(knee - hip).numerical_value_in(mm) +
+                                magnitude(ankle - knee).numerical_value_in(mm) - margin_mm;
+        Vec3<Length> const to_target = target - hip;
+        Vec3<double> const c{to_target.x.numerical_value_in(mm), to_target.y.numerical_value_in(mm),
+                             to_target.z.numerical_value_in(mm)};
+        double const along = dot(c, root.up);
+        double const discriminant = along * along - dot(c, c) + reach_mm * reach_mm;
+        if (discriminant < 0.0) return cap_mm;
+        return std::max(0.0, -along - std::sqrt(discriminant));
+    };
+    double const drop_mm = std::max(
+        leg_drop_mm(Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, motion.left_foot),
+        leg_drop_mm(Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot,
+                    motion.right_foot));
+    return std::min(drop_mm, cap_mm) * mm;
 }
 
 /// \brief Where the drawn feet stand and which way their soles face: the rest feet's axes under
@@ -368,7 +496,8 @@ namespace detail {
 ///   `state.live.body.position` (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion`
 ///   only through `root_pitch` and `root_roll`; the axes only through those and `foot_pitch`,
 ///   `foot_roll` (not drop, torso, head, a `FootStep`, `board_roll` or `foot_lift`). Translating
-///   `state.live.body.position` translates the origin. Pure.
+///   `state.live.body.position` translates the origin. It does not read `feet_level`: under a
+///   level-feet lean the drawn feet stand at `torsoSkeletonPose`'s foot bones, not here. Pure.
 [[nodiscard]] inline BoneFrame bodySoleFrame(PlayerState const& state, Vec3<double> const& aim_dir,
                                              BodyMotion const& motion) {
     BodyMotion axes_only;
