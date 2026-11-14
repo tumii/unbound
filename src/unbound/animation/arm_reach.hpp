@@ -166,6 +166,13 @@ struct FlagLean {
 ///     F))`.
 ///   So `sigma <= α`, `|omega| <= α`; `omega > 0` only for `root_side != 0`; the lean is
 ///   continuous in `grip` (bearing) across the chest's mid-plane, where `σ* = 0`.
+///   A grip straight ahead (`r == 0`, `f > 0`) with `root_side != 0` gives `sigma == 0` and
+///   `omega > 0` for every `head`: then `V = U`, the fit puts the upright ray from `root` outside
+///   `H`, so the blocked arc does not contain 0 and the forward swing stops at `min(ω*, lo) > 0`.
+///   Mirror: with `root_side == 0` and `head` symmetric about the chest's mid-plane through `root`
+///   (as `flagLeanHead` returns it for an unmoved, unrolled body), a grip and its mirror across
+///   that plane give the same `sigma` and `omega` and the opposite `side` (exactly so off the
+///   plane; on it, `side` is +1 for both).
 [[nodiscard]] FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip,
                                 BoneFrame const& chest, LeanEllipsoid const& head,
                                 double root_side);
