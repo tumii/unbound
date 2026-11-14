@@ -871,6 +871,8 @@ render:mount_mesh -> render:loft_mesh
 # The pack shell is meshed by surface nets (render/mount_mesh.hpp buildPackShellMesh).
 render:mount_mesh -> render:surface_nets
 render:suit_mesh -> render:mount_mesh
+# buildSuitMeshes passes the mesh quality level on to the head.
+render:suit_mesh -> render:mesh_quality
 render:suit_mesh -> render:pack_ridge
 render:pack_ridge -> animation
 render:pack_ridge -> modelling
