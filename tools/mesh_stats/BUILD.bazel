@@ -11,20 +11,22 @@ cc_library(
         "//src/unbound/render:entity_vertex",
         "//src/unbound/render:faction_style",
         "//src/unbound/render:helmet_style_mesh",
+        "//src/unbound/render:mesh_quality",
         "//src/unbound/render:suit_mesh",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
     ],
 )
 
-# mesh_stats [--faction merc|core|deep] [--suit light|medium|heavy]: the table on stdout, the
-# build time per combination on stderr.
+# mesh_stats [--faction merc|core|deep] [--suit light|medium|heavy] [--quality high|ultra]: the
+# table on stdout, the build time per combination on stderr.
 cc_binary(
     name = "mesh_stats",
     srcs = ["main.cpp"],
     deps = [
         ":mesh_stats_lib",
         "//src/unbound/render:faction_style",
+        "//src/unbound/render:mesh_quality",
         "//unbound/common:suit",
     ],
 )
