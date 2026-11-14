@@ -224,13 +224,11 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    // The T2/T1 routes' 8 m native grid and the T:A route's 4 m native grid
-    // both ship at --upsample 2 (Catmull-Rom-smoothed terrain) -- so a "_ta" map's final cell pitch
-    // is
-    // 2.0 m and every other classic map's is 4.0 m.
+    // A "_ta" map bakes at its 2 m source grid; every other classic map's manifest refines its
+    // grid to 1 m cells.
     std::string const& name = GetParam();
     bool const is_ta = name.size() >= 3 && name.compare(name.size() - 3, 3, "_ta") == 0;
-    EXPECT_DOUBLE_EQ(map.cell_size_m, is_ta ? 2.0 : 4.0);
+    EXPECT_DOUBLE_EQ(map.cell_size_m, is_ta ? 2.0 : 1.0);
     // Not a tight bound (extents follow each mission's own area plus the
     // crop margin, never pinned exactly) -- just above the flag-to-flag
     // distance floor above, so the map is not degenerate. The smallest real

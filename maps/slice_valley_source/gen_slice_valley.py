@@ -222,6 +222,7 @@ def main():
     manifest = {
         "name": "slice_valley",
         "cell_size_mm": CELL_MM,
+        "refine": 2,
         "layers": [
             {
                 "heightmap": "slice_valley_layer0.png",

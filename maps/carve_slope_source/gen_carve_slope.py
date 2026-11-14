@@ -97,6 +97,7 @@ def build():
     manifest = {
         "name": "carve_slope",
         "cell_size_mm": CELL_MM,
+        "refine": 2,
         "layers": [{"heightmap": "carve_slope_layer0.png", "z_zero_mm": Z_ZERO_MM, "z_step_mm": 1}],
         "structures": STRUCTURES,
         "spawn_zones": [
