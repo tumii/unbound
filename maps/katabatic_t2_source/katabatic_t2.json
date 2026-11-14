@@ -1,7 +1,7 @@
 {
   "name": "katabatic_t2",
-  "cell_size_mm": 4000,
-  "refine": 4,
+  "cell_size_mm": 8000,
+  "refine": 8,
   "mirror": "none",
   "layers": [
     {
