@@ -2509,6 +2509,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "terrain_paint_uniforms_test",
+    size = "small",
+    srcs = ["terrain_paint_uniforms_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
+    deps = [
+        ":terrain_paint_uniforms",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:paint_outline",
+        "//src/unbound/world:terrain_paint",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Structure vertex shader: terrain.vert plus a per-vertex crease-edge distance
 # passthrough (StructureVertex::edge_mm) for structure.frag's outline pass.
 glsl_shader(
