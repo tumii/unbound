@@ -2686,6 +2686,24 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# How the 3D backend draws entity meshes for inspection, with its token conversions.
+cc_library(
+    name = "mesh_view",
+    hdrs = ["mesh_view.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The wireframe and clay views' per-draw fragment uniform override. Pure.
+cc_library(
+    name = "mesh_view_uniforms",
+    hdrs = ["mesh_view_uniforms.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":mesh_view",
+    ],
+)
+
 # The fragment block's layout and the one-colour helper.
 cc_test(
     name = "entity_shader_uniforms_test",
