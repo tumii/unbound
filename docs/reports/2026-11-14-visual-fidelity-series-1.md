@@ -1,4 +1,4 @@
-Next: D19, O12
+Next: D22, O14
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -24,6 +24,9 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D16 Multi-layer addendum, rabbit_hole's refine 2 dropped (the plan's fallback) after the critic blocked a 1 m zigzag at the cavern rim; the cause is the plan's cubic at V-shaped creases, which no fix inside the plan removes. Only cave_stress landed.
 - D17 The addendum's last round (the rabbit_hole revert, restoring main's tests) was judged by the orchestrator from the diff, without rerunning tester, reviewer or critic.
 - D18 Ground-lean `k_ground_lean_push_gain` 1 -> 3 (measured: the sim reaches top speed with a ~110 ms time constant, so gain 1 gave no visible start lean); reviewer_high accepted it as a recorded deviation.
+- D19 From here the run is unattended with one subagent at a time (the developer's instruction, to leave room for the planner's probes).
+- D20 Ground-lean round 2 (landing blend, diagonal promise) was not shown to the art critic again: its round-1 verdict was mergeable and the round changed no pose a shot shows except the landing blend.
+- D21 Core-head: ISSUE 26-11-02-16 rewritten as a mesher-only issue linked at `buildSurfaceNets` instead of closed (the plan closed it; its locus outlives the sockets). The critic's optional close-ups were not shot (they settle taste only).
 
 ## Open points for the developer (O)
 
@@ -38,6 +41,8 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O9 Refined maps make replays and bench baselines on the nine maps stale; and `./play` needs `cp -f bazel-bin/maps/*.fpsmap maps/` after pulling. P-MAP-55.
 - O10 Ground-lean: the steady forward lean (about 3-4 degrees at 8.3 m/s) barely reads at 4 m and not at 20 m (art critic, taste); and the backward lean is capped at 1 degree until the hold tables are fixed.
 - O11 Tutorial and rabbit_hole stay unrefined; refining them needs a crease-preserving refinement (ISSUE 26-11-14-18 (e), (f)): a backlog item if wanted.
+- O12 `dangerous_crossing_t2` and `riverdance_t2` stay at 4 m: their spawn zones (written by `--rezone`) reach the old grid's edge, 4 m outside the 8 m extent. Re-run `--rezone` after unsampling, or keep them.
+- O13 Core-head taste for P-REN-82: egg-shaped eye outline, the light's domes visible from directly behind, no dark contact line in clay; the domes are grey, not glowing (ISSUE 26-11-04-03).
 
 ## Per plan
 
@@ -83,3 +88,13 @@ MERGED 46521c7, 714 unit + 2 smoke.
 cave_stress bakes at refine 4 (1 m); the tutorial (a dropped visible face) and rabbit_hole (a zigzag at the cavern rim crease) stay unrefined, both filed. Reviewer: mergeable; critic: blocker on rabbit_hole, resolved by the fallback; one fix round.
 MERGED 2b359f5, 714 unit + 2 smoke.
 - STATUS unchanged: the maps bullet already says maps whose manifest sets `refine`. Issues touched: 26-11-14-18 (e)-(g). PLAYTEST unchanged: P-MAP-56 covers cave, skatepark, testbed. KEYS unchanged. MAP unchanged: no module. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-03 CORE head mesh quality (`PLAN-core-head-mesh-quality`)
+The CORE helmet is a socketless shell at a 16 mm cell (1,876 / 2,652 / 3,704 triangles light / medium / heavy at high) with larger domes; `render::MeshQuality` (high, ultra) threads through the suit mesh builders, the game builds high. Reviewer and art-critic-ultra: mergeable, no fix round.
+MERGED 2a191e4, 716 unit + 2 smoke.
+- STATUS touched: mesh suit bullet. Issues touched: 26-11-01-08 closed by the coder, 26-11-02-16 rewritten and linked, 26-11-02-08 (h). PLAYTEST touched: P-REN-82 added, P-REN-45 stale sentence removed. KEYS unchanged. MAP touched: render `mesh_quality`, `mesh_stats --quality`. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-11 ground lean (`PLAN-ground-lean`)
+On foot the body leans into the run (about 3.4 degrees steady at top speed), harder into starts, stops and reversals (up to 8, push gain 3), backward at most 1 degree; feet stay level, the first-person eye does not move. coder_high and reviewer_high; two fix rounds (start peak, landing feet, diagonals), no tie-breaker.
+MERGED 0383829, 717 unit + 2 smoke.
+- STATUS touched: pose rules bullet. Issues touched: 26-11-14-19 filed with code link, 26-09-19-08 (d). PLAYTEST touched: P-ARM-52. KEYS unchanged. MAP unchanged: no new module. Plan deleted. Worktree and branch removed. Journals: none.
