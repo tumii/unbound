@@ -7,7 +7,10 @@
 // read `radius_range` as zero and collapse every zone vertex onto x=y=0). Header-only, no deps: a
 // leaf both render3d draw passes can depend on without pulling in either one's own translation
 // unit. The fragment block carries a four-tone palette plus per-tone emissive weights, the per-draw
-// lighting and the view direction. Both passes push it through this one struct.
+// lighting, the view direction and a model-space half-space clip. Both passes push it through this
+// one struct.
+
+#include <array>
 
 namespace unbound::render3d {
 
@@ -112,8 +115,21 @@ struct EntityFragUniforms {
     float light[4];
     float tone_specular[4];
     float view[4];
+    float clip[4];  ///< xyz: model-space half-space normal; w > 0.5: discard where dot < 0
 };
-static_assert(sizeof(EntityFragUniforms) == 144);
+static_assert(sizeof(EntityFragUniforms) == 160);
+
+/// \brief Whether entity.frag keeps a fragment at model-space `model_position_mm` under `clip`
+///   (the written definition of the shader's half-space branch): true when `clip[3] <= 0.5`;
+///   otherwise true iff `dot(model_position_mm, (clip[0], clip[1], clip[2])) >= 0`. The
+///   boundary plane is kept. Pure, constexpr.
+[[nodiscard]] constexpr bool halfSpaceKeeps(std::array<float, 3> const& model_position_mm,
+                                            float const clip[4]) {
+    if (!(clip[3] > 0.5f)) return true;
+    float const side = model_position_mm[0] * clip[0] + model_position_mm[1] * clip[1] +
+                       model_position_mm[2] * clip[2];
+    return !(side < 0.0f);
+}
 
 /// \brief Writes `lighting` into `uniforms`' `light` (ambient_ground, ambient_sky, diffuse,
 ///   shininess) and `tone_specular`; every other field is left as it is. Usable in constant
@@ -130,7 +146,7 @@ constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting cons
 
 /// \brief The fragment uniforms of a one-colour, flat-lit draw: `palette` four copies of `color`
 ///   (rgba), `glow` a copy of `glow`, `tone_glow` all 1, `light` and `tone_specular` those of
-///   `k_flat_entity_lighting`, `view` zero. Usable in constant expressions.
+///   `k_flat_entity_lighting`, `view` and `clip` zero. Usable in constant expressions.
 [[nodiscard]] constexpr EntityFragUniforms uniformColorFragUniforms(float const color[4],
                                                                     float const glow[4]) {
     EntityFragUniforms uniforms{};

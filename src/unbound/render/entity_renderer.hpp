@@ -186,6 +186,18 @@ class EntityRenderer {
                                SDL_FColor const& color, float glow = 0.0f,
                                float rim_exponent = 0.0f);
 
+    /// \brief Submits the half of a TRANSLUCENT capsule shell on the `pole` side: the mesh, anchor
+    ///   and `inflate_scale` of addTranslucentCapsule, keeping exactly the fragments whose
+    ///   model-space position (relative to the capsule centre, feet + half height, before the
+    ///   scale) has `dot(position, pole) >= 0` (EntityFragUniforms::clip). Drawn cull-none in the
+    ///   ghost-shell list like addTranslucentHemisphere, so the cut opening shows the inside and a
+    ///   camera inside the shell sees it. `glow` and `rim_exponent` as for addTranslucentCapsule.
+    /// \pre `pole` unit.
+    /// \detail `suit_index` out of range or `color.a <= 0` draws nothing.
+    void addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
+                                   Vec3 const& pole, SDL_FColor const& color, float glow = 0.0f,
+                                   float rim_exponent = 0.0f);
+
     /// \brief Submits an OUTLINE-only capsule shell: same feet anchor/per-suit mesh/`inflate_scale`
     ///   convention as `addTranslucentCapsule`, but through a front-face-culled pipeline instead of
     ///   the ordinary back-face-culled translucent one.
@@ -515,6 +527,9 @@ class EntityRenderer {
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
         // k_glass_orb; pushed as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
+        // The half-space clip pushed as EntityFragUniforms::clip: zero (no clip) for every draw
+        // but addTranslucentHalfCapsule.
+        float clip[4] = {};
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's

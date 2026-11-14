@@ -11,11 +11,11 @@
 namespace unbound::render3d {
 namespace {
 
-static_assert(sizeof(EntityFragUniforms) == 144);
+static_assert(sizeof(EntityFragUniforms) == 160);
 static_assert(offsetof(EntityFragUniforms, palette) == 0);
 static_assert(offsetof(EntityFragUniforms, glow) == 64);
 static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
-// std140: five vec4 after the vec4[4] palette.
+// std140: six vec4 after the vec4[4] palette.
 static_assert(offsetof(EntityFragUniforms, light) == 96);
 static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
 static_assert(offsetof(EntityFragUniforms, view) == 128);
