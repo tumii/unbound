@@ -81,16 +81,13 @@ struct BodyFace {
     Point outward{};
 };
 
-/// \brief One blade of the `k_slit_visor` helmet: its five faces and their planes.
-struct MercBlade {
-    std::array<BodyFace, 5> faces;
-    std::array<MercPlane, 5> planes;
-};
-
-/// \brief The `k_slit_visor` solid of one suit: `P`'s planes and the two blades, right first.
+/// \brief The `k_slit_visor` solid of one suit: `P`'s planes, the brow lens, and the lens's 24
+///   faces (rim edge by rim edge, upper apex before lower) with their planes.
 struct MercHelmetSolid {
     std::vector<MercPlane> facets;
-    std::array<MercBlade, 2> blades;
+    MercBrowLens lens;
+    std::array<BodyFace, 24> lens_faces;
+    std::array<MercPlane, 24> lens_planes;
 };
 
 /// \brief Where a ray leaves `P`, and the normal of the plane it leaves through.
@@ -120,7 +117,7 @@ PolytopeExit polytopeExit(std::vector<MercPlane> const& facets, Point const& ori
 /// \brief `P`'s planes for `suit`: `h(n)` the support of today's shell and its mirror image.
 std::vector<MercPlane> mercFacets(suit::SuitType suit) {
     std::vector<Point> normals{{0.0, 0.0, 1.0}, {0.0, 0.0, -1.0}};
-    for (double const elevation : {60.0, 30.0, 0.0, -30.0, -60.0}) {
+    for (double const elevation : k_merc_helmet_elevations_deg) {
         for (int k = 0; k < k_merc_helmet_azimuths; ++k) {
             normals.push_back(directionAt(360.0 * k / k_merc_helmet_azimuths, elevation));
         }
@@ -140,55 +137,44 @@ std::vector<MercPlane> mercFacets(suit::SuitType suit) {
     return facets;
 }
 
-/// \brief The right blade on `facets`: the prism of `R1, R2, T`.
-MercBlade rightBlade(suit::SuitType suit, std::vector<MercPlane> const& facets) {
-    BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-    Point const center = pointOf(land.head_center);
-    Point const top = polytopeExit(facets, center,
-                                   directionAt(k_merc_blade_root_azimuth_deg,
-                                               k_merc_blade_root_top_elevation_deg))
-                          .point;
-    Point const bottom = polytopeExit(facets, center,
-                                      directionAt(k_merc_blade_root_azimuth_deg,
-                                                  k_merc_blade_root_bottom_elevation_deg))
-                             .point;
-    Point const tip =
-        moved(center, directionAt(k_merc_blade_tip_azimuth_deg, k_merc_blade_tip_elevation_deg),
-              k_merc_blade_reach_share * mmOf(land.head_reach));
-    Point inward = unitOf(crossOf(moved(bottom, top, -1.0), moved(tip, top, -1.0)));
-    if (inward[0] > 0.0) inward = moved({}, inward, -1.0);
-    std::array<Point, 3> const outer{top, bottom, tip};
-    std::array<Point, 3> inner{};
-    for (std::size_t i = 0; i < 3; ++i) {
-        inner[i] = moved(outer[i], inward, k_merc_blade_thickness_mm);
+/// \brief The brow lens on `facets`, as `mercBrowLens` documents.
+MercBrowLens browLens(suit::SuitType suit, std::vector<MercPlane> const& facets) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Point const center = pointOf(bodyLandmarks(p).head_center);
+    double const rim_up = mmOf(p.eye_up) + k_merc_brow_rise_mm;
+    Point const origin{0.0, center[1], rim_up};
+    auto const rim_point = [&](double azimuth_deg, double beyond_mm) {
+        Point const direction = directionAt(azimuth_deg, 0.0);
+        return moved(polytopeExit(facets, origin, direction).point, direction, beyond_mm);
+    };
+    auto const brow_steps =
+        static_cast<std::size_t>(std::lround(k_merc_brow_half_angle_deg / k_merc_brow_step_deg));
+    MercBrowLens lens;
+    for (std::size_t k = 0; k <= brow_steps; ++k) {
+        lens.rim[k] =
+            rim_point(static_cast<double>(k) * k_merc_brow_step_deg, k_merc_brow_overhang_mm);
     }
-    MercBlade blade;
-    blade.faces[0] = {.corners = {outer[0], outer[1], outer[2]},
-                      .outward = moved({}, inward, -1.0)};
-    blade.faces[1] = {.corners = {inner[0], inner[1], inner[2]}, .outward = inward};
-    for (std::size_t i = 0; i < 3; ++i) {
-        std::size_t const next = (i + 1) % 3;
-        Point normal = unitOf(crossOf(moved(outer[next], outer[i], -1.0), inward));
-        Point const to_opposite = moved(outer[(i + 2) % 3], outer[i], -1.0);
-        if (dotOf(normal, to_opposite) > 0.0) normal = moved({}, normal, -1.0);
-        blade.faces[i + 2] = {.corners = {outer[i], outer[next], inner[next], inner[i]},
-                              .outward = normal};
+    lens.rim[5] = rim_point(k_merc_ear_azimuth_deg, k_merc_ear_length_mm);
+    lens.rim[6] = rim_point(180.0, -k_merc_brow_back_inset_mm);
+    double const tilt = k_merc_brow_tilt_deg * std::numbers::pi / 180.0;
+    double const front = lens.rim[0][1];
+    for (std::size_t k = 0; k <= 6; ++k) {
+        lens.rim[k][2] = rim_up + (std::tan(tilt) * (front - lens.rim[k][1]));
     }
-    for (std::size_t i = 0; i < blade.faces.size(); ++i) {
-        blade.planes[i] = {.normal = blade.faces[i].outward,
-                           .offset = dotOf(blade.faces[i].outward, blade.faces[i].corners[0])};
-    }
-    return blade;
+    for (std::size_t k = 1; k <= 5; ++k) lens.rim[12 - k] = mirrorOf(lens.rim[k]);
+    Point const middle{0.0, center[1], rim_up + (std::tan(tilt) * (front - center[1]))};
+    Point const normal{0.0, std::sin(tilt), std::cos(tilt)};
+    lens.apex_up = moved(middle, normal, k_merc_brow_apex_up_mm);
+    lens.apex_down = moved(middle, normal, -k_merc_brow_apex_down_mm);
+    return lens;
 }
 
-/// \brief `blade` mirrored in `right`.
-MercBlade mirroredBlade(MercBlade blade) {
-    for (BodyFace& face : blade.faces) {
-        for (Point& corner : face.corners) corner = mirrorOf(corner);
-        face.outward = mirrorOf(face.outward);
-    }
-    for (MercPlane& plane : blade.planes) plane.normal = mirrorOf(plane.normal);
-    return blade;
+/// \brief The triangle `a, b, c` of a convex solid around `inside`, its normal turned away from
+///   `inside`.
+BodyFace lensFace(Point const& a, Point const& b, Point const& c, Point const& inside) {
+    Point normal = unitOf(crossOf(moved(b, a, -1.0), moved(c, a, -1.0)));
+    if (dotOf(normal, moved(inside, a, -1.0)) > 0.0) normal = moved({}, normal, -1.0);
+    return {.corners = {a, b, c}, .outward = normal};
 }
 
 /// \brief `suit`'s `k_slit_visor` solid, built once: a part seated on the helmet asks for the
@@ -201,8 +187,20 @@ MercHelmetSolid const& mercHelmetSolid(suit::SuitType suit) {
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
             MercHelmetSolid& solid = built[toUnderlying(each)];
             solid.facets = mercFacets(each);
-            MercBlade const right = rightBlade(each, solid.facets);
-            solid.blades = {right, mirroredBlade(right)};
+            solid.lens = browLens(each, solid.facets);
+            Point const inside =
+                moved({}, moved(solid.lens.apex_up, solid.lens.apex_down, 1.0), 0.5);
+            for (std::size_t i = 0; i < solid.lens.rim.size(); ++i) {
+                Point const& from = solid.lens.rim[i];
+                Point const& to = solid.lens.rim[(i + 1) % solid.lens.rim.size()];
+                solid.lens_faces[2 * i] = lensFace(from, to, solid.lens.apex_up, inside);
+                solid.lens_faces[(2 * i) + 1] = lensFace(from, to, solid.lens.apex_down, inside);
+            }
+            for (std::size_t i = 0; i < solid.lens_faces.size(); ++i) {
+                BodyFace const& face = solid.lens_faces[i];
+                solid.lens_planes[i] = {.normal = face.outward,
+                                        .offset = dotOf(face.outward, face.corners[0])};
+            }
         }
         return built;
     }();
@@ -397,10 +395,8 @@ HelmetMeshes slitVisorMeshes(suit::SuitType suit) {
         shell_faces.push_back(
             localFace({.corners = corners, .outward = plane.normal}, joint, MeshTone::k_primary));
     }
-    for (MercBlade const& blade : solid.blades) {
-        for (BodyFace const& face : blade.faces) {
-            shell_faces.push_back(localFace(face, joint, MeshTone::k_primary));
-        }
+    for (BodyFace const& face : solid.lens_faces) {
+        shell_faces.push_back(localFace(face, joint, MeshTone::k_primary));
     }
 
     std::vector<FacetedFace> optics_faces;
@@ -427,11 +423,12 @@ HelmetMeshes slitVisorMeshes(suit::SuitType suit) {
 double slitVisorOutsideMm(suit::SuitType suit, double right, double forward, double up) {
     MercHelmetSolid const& solid = mercHelmetSolid(suit);
     Point const q{right, forward, up};
-    return std::min({planesOutsideMm(solid.facets, q), planesOutsideMm(solid.blades[0].planes, q),
-                     planesOutsideMm(solid.blades[1].planes, q)});
+    return std::min(planesOutsideMm(solid.facets, q), planesOutsideMm(solid.lens_planes, q));
 }
 
 }  // namespace helmet_detail
+
+MercBrowLens mercBrowLens(suit::SuitType suit) { return helmet_detail::mercHelmetSolid(suit).lens; }
 
 std::vector<double> mercStitchRights(suit::SuitType suit) {
     double const s = k_merc_stitch_right_mm;
