@@ -4,6 +4,7 @@
 # in: on the grab the flag flies to the hand, which turns back into the carry over 300ms. Correct:
 # after the grab the flag rides behind the head, upright, pole down, and nothing of it shows in
 # first person. Wrong: the flag in view; the pole horizontal; a pop longer than one frame after 300ms.
+# With the flag 60 degrees to the side the upper arm leans out beside the head toward it.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -32,3 +33,12 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --camera first \
     --size 1280x720 \
     --at 400
+
+bazel-bin/tools/scene_viewer/scene_viewer \
+    --out "$out/side" \
+    --suit medium \
+    --flag-ahead 1600 \
+    --do look:60,0@0 \
+    --camera side \
+    --size 1280x720 \
+    --at 50
