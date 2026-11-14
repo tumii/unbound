@@ -116,6 +116,8 @@ render:backend_2d -> render:hud
 # cursor only while the layout has an enabled crosshair (render::hasEnabledCrosshair).
 render:backend_2d -> render:hud_layout
 render:backend_2d -> render:hud_common
+# The 2D backend gates the OS cursor on the same crosshair weapon the HUD draws (render::crosshairWeapon).
+render:backend_2d -> render:crosshair_weapon
 render:backend_2d -> render:melee_trail
 render:backend_2d -> render:minimap_layout
 render:backend_2d -> render:shield_flash
@@ -196,6 +198,10 @@ render:camera_arm -> world
 # The pixel-scale leaf reads the camera's Vec3 and length.
 render:detail_level -> render:camera3d
 
+# render:crosshair_weapon reads the melee state (buckler, lance, swing) and the melee slot weapon.
+render:crosshair_weapon -> game
+render:crosshair_weapon -> kinematics
+render:crosshair_weapon -> state
 render:disc_pose -> kinematics
 render:disc_pose -> state
 
@@ -273,6 +279,8 @@ render:hud -> overview
 render:hud -> kinematics
 render:hud -> state
 # drawEventLogElement measures and draws feed glyphs (render:feed_glyph).
+# render:hud draws the crosshair for render::crosshairWeapon.
+render:hud -> render:crosshair_weapon
 render:hud -> render:feed_glyph
 render:hud -> render:api
 render:hud -> render:compass_layout
