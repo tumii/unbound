@@ -1,6 +1,7 @@
 {
   "name": "carve_slope",
   "cell_size_mm": 2000,
+  "refine": 2,
   "layers": [
     {
       "heightmap": "carve_slope_layer0.png",
