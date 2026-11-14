@@ -95,6 +95,40 @@ struct MapLoadFrame {
     return frame;
 }
 
+/// \brief A map the session thread is loading right now, as its thread publishes it.
+struct SessionMapLoad {
+    std::string map_name;   ///< the session map name being loaded ("maps/<stem>.fpsmap")
+    std::string mode_name;  ///< the mode the new map runs, modeName of its ModeKind
+};
+
+/// \brief One frame's decision when the session thread may itself be loading `loading`; called
+///   once per frame before the load, in place of stepMapLoad.
+/// \detail - `loading` non-empty and different from `current`: the box names `loading` and
+///     nothing loads: when `loading` differs from `state.pending`, pending = shown = loading,
+///     box_presented = false and loaded_at_ns clears; then draw_box = true, load_now = false
+///     (whatever `announced` says).
+///   - otherwise exactly `stepMapLoad(state, announced, current, now_ns)`.
+///   So when the session finishes and announces the same name with `loading` empty, a box that
+///   was presented loads in that very frame (pending == announced, box_presented true). A
+///   failed session load (loading clears, `announced` stays `current`) drops pending, and the
+///   box disappears without a hold. `loading == current` is treated as no load.
+[[nodiscard]] inline MapLoadFrame stepSessionMapLoad(MapLoadState& state, std::string_view loading,
+                                                     std::string_view announced,
+                                                     std::string_view current,
+                                                     std::int64_t now_ns) {
+    if (loading.empty() || loading == current)
+        return stepMapLoad(state, announced, current, now_ns);
+    if (loading != state.pending) {
+        state.pending = std::string(loading);
+        state.shown = state.pending;
+        state.box_presented = false;
+        state.loaded_at_ns.reset();
+    }
+    MapLoadFrame frame;
+    frame.draw_box = true;
+    return frame;
+}
+
 /// \brief The box was submitted this frame: box_presented becomes true when a load is pending.
 inline void markMapLoadBoxPresented(MapLoadState& state) {
     if (!state.pending.empty()) state.box_presented = true;
