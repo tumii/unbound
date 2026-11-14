@@ -4,6 +4,7 @@
 // a stance foot stays at the ground on every frame.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <numbers>
@@ -56,16 +57,16 @@ PlayerState runner(suit::SuitType suit) {
     return agent;
 }
 
+// Under free heading, forward and back move along the view's heading (+y). The start's lean
+// between 200 and 400 ms is clearly above the lean at 1 s.
 TEST(GroundLeanSmokeTest, TheBodyLeansIntoTheRunFlipsAfterAReversalAndKeepsStanceFeetDown) {
     GameMap const map = wideFlatFloor();
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         WorldState world;
-        // Free heading: forward and back move along the view's heading.
         world.rules.constraint = freeHeading();
         world.agents.push_back(runner(suit));
         PlayerInputState in;
-        // The heading is +y.
         in.controls.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
         BodyMotionHold hold;
         std::int64_t next_frame_ns = 0;
@@ -73,6 +74,8 @@ TEST(GroundLeanSmokeTest, TheBodyLeansIntoTheRunFlipsAfterAReversalAndKeepsStanc
         bool leaned_forward = false;
         std::int64_t flipped_after_ns = -1;
         int stance_feet = 0;
+        double start_peak = 0.0;
+        double at_one_second = 0.0;
         while (toNanos(world.tick) - start_ns < k_forward_ns + k_back_ns) {
             std::int64_t const since_ns = toNanos(world.tick) - start_ns;
             bool const forward = since_ns < k_forward_ns;
@@ -92,6 +95,10 @@ TEST(GroundLeanSmokeTest, TheBodyLeansIntoTheRunFlipsAfterAReversalAndKeepsStanc
             BodyMotion const m = resolveBodyMotion(hold, a, aim, toNanos(world.tick));
             pruneBodyMotionHold(hold);
             SCOPED_TRACE(::testing::Message() << "t " << now_ns);
+            if (now_ns >= 200'000'000 && now_ns <= 400'000'000) {
+                start_peak = std::max(start_peak, m.root_pitch);
+            }
+            if (now_ns == 1'000'000'000) at_one_second = m.root_pitch;
             if (forward && now_ns > k_forward_ns / 2) {
                 EXPECT_GT(m.root_pitch, 0.0);
                 leaned_forward = true;
@@ -110,6 +117,8 @@ TEST(GroundLeanSmokeTest, TheBodyLeansIntoTheRunFlipsAfterAReversalAndKeepsStanc
             }
         }
         EXPECT_TRUE(leaned_forward);
+        EXPECT_GT(at_one_second, 0.0);
+        EXPECT_GT(start_peak, at_one_second * 1.3);
         EXPECT_GE(flipped_after_ns, 0);
         EXPECT_LE(flipped_after_ns, k_sign_change_ns);
         EXPECT_GT(stance_feet, 0);

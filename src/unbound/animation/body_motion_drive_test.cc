@@ -1519,6 +1519,7 @@ TEST(GroundLeanTest, NeverLongerThanTheMaximumNorFurtherBackThanTheBackMaximum) 
 
 // A backward run and a hard stop lean back by at most k_ground_lean_back_max; the sideways part
 // of the lean is kept.
+// A backward and rightward run keeps the roll of the unclamped lean.
 TEST(GroundLeanTest, ABackwardRunAndAHardStopAreClampedAndKeepTheirRoll) {
     double const top = topMmS();
     Vec3<double> const back = k_forward * -top;
@@ -1528,7 +1529,6 @@ TEST(GroundLeanTest, ABackwardRunAndAHardStopAreClampedAndKeepTheirRoll) {
     GroundLean const stop = groundLean({}, fast, k_forward, k_right, 0.0);
     EXPECT_NEAR(stop.pitch, -k_ground_lean_back_max, 1e-12);
     EXPECT_NEAR(stop.roll, 0.0, 1e-12);
-    // Backward and to the right: the roll is the unclamped one's.
     Vec3<double> const back_right = (k_forward * -1.0 + k_right * 0.5) * (top * 0.5);
     GroundLean const g = groundLean(back_right, back_right, k_forward, k_right, 0.0);
     GroundLean const roll_only =
@@ -1804,17 +1804,17 @@ TEST(BodyMotionHoldGroundLeanTest, AStandingStartOvershootsTheSteadyLeanAndSettl
             if (i == 130) at_settle = m.root_pitch;
         }
         SCOPED_TRACE(suit::name(suit));
-        EXPECT_GT(peak, steady * 1.05);
+        EXPECT_GT(peak, steady * 1.3);
         EXPECT_NEAR(at_settle, steady, steady * 0.05);
     }
 }
 
 // A sideways reversal: the roll crosses zero and overshoots the steady roll of the new direction.
+// At yaw 0 the heading's right is -y.
 TEST(BodyMotionHoldGroundLeanTest, AReversalCrossesZeroAndOvershootsIntoTheNewDirection) {
     double const speed = topMmS() * 0.5;
     for (suit::SuitType const suit : k_suits) {
         BodyMotionHold hold;
-        // Yaw 0: right is -y.
         PlayerState const to_right = runner(4, suit, 0.0, -speed);
         PlayerState const to_left = runner(4, suit, 0.0, speed);
         static_cast<void>(resolveBodyMotion(hold, to_right, aimAt(0.0), k_t0));
@@ -1899,6 +1899,40 @@ TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingBlendTheLevelFeetContinuousl
             EXPECT_NEAR(level, previous + (1.0 - previous) * share, 1e-12);
             EXPECT_LT(level, 1.0);
             previous = level;
+        }
+    }
+}
+
+// Take-off and landing from a run: the drop stays at least the level-stance drop scaled by
+// feet_level and does not jump; between two 10 ms frames it changes by no more than the
+// approach's share of the larger settled drop (with half that again for the change of
+// levelStanceDrop with the smoothed fields).
+TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingKeepTheDropContinuous) {
+    double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
+                                        static_cast<double>(k_body_motion_time_constant_ns));
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        PlayerState const run = runner(4, suit, topMmS(), 0.0);
+        PlayerState flight = run;
+        flight.live.body.grounded = false;
+        WeaponAim const aim = aimAt(0.0);
+        std::int64_t now = k_t0;
+        static_cast<void>(resolveBodyMotion(hold, run, aim, now));
+        for (int i = 0; i < 300; ++i) {
+            now += k_10ms;
+            static_cast<void>(resolveBodyMotion(hold, run, aim, now));
+        }
+        BodyMotion previous = heldBodyMotion(hold, 4);
+        Length const settled = std::max(previous.drop, bodyMotionTarget(flight, aim).drop);
+        ASSERT_GT(settled, 0.0 * mm);
+        for (int i = 0; i < 200; ++i) {
+            PlayerState const& state = i < 100 ? flight : run;
+            now += k_10ms;
+            BodyMotion const m = resolveBodyMotion(hold, state, aim, now);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " frame " << i);
+            EXPECT_GE(m.drop, levelStanceDrop(state, aim.frame, m) * m.feet_level - 1e-9 * mm);
+            EXPECT_LE(abs(m.drop - previous.drop), settled * share * 1.5 + 1e-6 * mm);
+            previous = m;
         }
     }
 }
