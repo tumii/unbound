@@ -12,8 +12,10 @@ namespace unbound::render3d {
 /// \brief The soft cap's factor on a lit colour whose peak channel is `peak`:
 ///   `(1 + peak / white^2) / (1 + peak)`.
 /// \pre `peak >= 0`; `white > 0`.
-/// \detail 1 at `peak == 0`; strictly decreasing in `peak`; `peak * softCapScale(peak, white)` is
-///   strictly increasing in `peak`, at most `peak`, and exactly 1 at `peak == white`. Pure.
+/// \detail For every `white > 0`: 1 at `peak == 0`; `peak * softCapScale(peak, white)` is
+///   strictly increasing in `peak` and exactly 1 at `peak == white`. For `white > 1` also: strictly
+///   decreasing in `peak`, above `1 / white^2`, so `peak * softCapScale(peak, white)` is at most
+///   `peak`. With `white == 1` it is 1 for every `peak`; with `white < 1` it rises above 1. Pure.
 [[nodiscard]] float softCapScale(float peak, float white);
 
 /// \brief The lit colour `shaders/entity.frag` computes before the emissive term, for a fragment

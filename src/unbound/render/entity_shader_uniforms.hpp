@@ -42,13 +42,13 @@ struct EntityLighting {
 };
 
 /// \brief The flat lighting: equal ground and sky ambient, no highlight, no exposure gain, no soft
-///   cap. With it the shader's
-///   output equals `colour * (0.65 + 0.35 * lambert) + emissive` for every colour within [0, 1].
+///   cap. With it the shader's output equals `colour * (0.65 + 0.35 * lambert) + emissive` for
+///   every colour within [0, 1].
 inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
 
 /// \brief The unlit lighting: full ambient from every side, no diffuse, no highlight, no exposure
-///   gain, no soft cap. With it the
-///   shader's output equals `colour + emissive` for every colour within [0, 1], whatever the face.
+///   gain, no soft cap. With it the shader's output equals `colour + emissive` for every colour
+///   within [0, 1], whatever the face.
 inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, {0, 0, 0, 0}};
 
 /// \brief The lighting of suit-owned draws in the mesh suit model.
@@ -57,8 +57,9 @@ inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, 
 ///   0.5; the undersuit and emissive highlights are zero; `exposure > 1`; `white > 0` and
 ///   `exposure * (ambient_sky + diffuse) <= white`, so without a highlight no channel of a colour
 ///   within [0, 1] exceeds 1 on any face. A colour whose peak channel lies between 1/4 and 1/3 (the
-///   CORE and DEEP primaries) draws, on a vertical face turned to the key light's heading and
-///   without a highlight, at between 1.0 and 1.2 times itself.
+///   `TeamColors::team` of CORE and DEEP) draws, on a vertical face (`normal.z == 0`) with
+///   `lambert` 0.65 (the shader's key light `normalize(0.4, 0.5, 0.75)` gives 0.649 on a vertical
+///   face turned to its heading) and without a highlight, at between 1.0 and 1.2 times itself.
 inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0},
                                                 2.0f,  2.0f};
 
@@ -146,8 +147,7 @@ static_assert(sizeof(EntityFragUniforms) == 176);
 
 /// \brief Writes `lighting` into `uniforms`' `light` (ambient_ground, ambient_sky, diffuse,
 ///   shininess), `tone_specular` and `exposure` (x: exposure, y: white, z and w: 0); every other
-///   field is left as it is. Usable in constant
-///   expressions.
+///   field is left as it is. Usable in constant expressions.
 constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting const& lighting) {
     uniforms.light[0] = lighting.ambient_ground;
     uniforms.light[1] = lighting.ambient_sky;
