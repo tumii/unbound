@@ -541,6 +541,25 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     applyRimFalloff(&m_translucent.back(), center, rim_exponent);
 }
 
+void EntityRenderer::addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm,
+                                               double inflate_scale, Vec3 const& pole,
+                                               SDL_FColor const& color, float glow,
+                                               float rim_exponent) {
+    if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
+    if (!(color.a > 0.0f)) return;
+    Vec3 center = feet_pos_mm;
+    center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
+    Mat4 const model = translation(center) * uniformScale(inflate_scale);
+    addDraw(&m_ghost_shell, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
+            color, glow);
+    PendingDraw& draw = m_ghost_shell.back();
+    draw.clip[0] = static_cast<float>(pole.x);
+    draw.clip[1] = static_cast<float>(pole.y);
+    draw.clip[2] = static_cast<float>(pole.z);
+    draw.clip[3] = 1.0f;
+    applyRimFalloff(&draw, center, rim_exponent);
+}
+
 void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
                                        double inflate_scale, SDL_FColor const& color, float glow,
                                        float rim_exponent) {
@@ -919,6 +938,7 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             frag_uniforms.view[1] = draw.view[1];
             frag_uniforms.view[2] = draw.view[2];
             frag_uniforms.view[3] = skinPatternSwitch(draw.skin);
+            std::memcpy(frag_uniforms.clip, draw.clip, sizeof(frag_uniforms.clip));
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,

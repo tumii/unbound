@@ -33,6 +33,11 @@ inline constexpr float k_core_dome_glow_share = 1.0f;
 constexpr float k_shield_shell_alpha = 0.3f;
 constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled about capsule center
 
+/// \brief The buckler shell's scale about the capsule centre: outside the shield shell
+///   (k_shield_shell_inflate_scale), so the two never share a surface.
+inline constexpr double k_buckler_shell_inflate_scale = 1.12;
+static_assert(k_buckler_shell_inflate_scale > k_shield_shell_inflate_scale);
+
 /// \brief The buckler dome's alpha seen from outside, at full setup.
 inline constexpr float k_buckler_dome_alpha = 0.12f;
 /// \brief The first-person buckler dome's alpha at 15, 30, 45 and 60 degrees from the view

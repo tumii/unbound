@@ -741,19 +741,24 @@ void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::TickPoint now,
                     SDL_FColor effect_color) {
+    int const suit_index = suitMeshIndex(state.spawn.suit_type);
+    unbound::render3d::Vec3 const feet = toRenderVec3(state.live.body.position);
     std::optional<unbound::BucklerShell> const shell = unbound::bucklerDomeShell(state, now);
     if (shell.has_value()) {
         double const flash = bucklerFlash(presentation, now);
-        addBucklerShell(entity_renderer, *shell,
-                        bucklerDomePalette(effect_color, shell->open, flash),
-                        bucklerDomeGlow(shell->open, flash), k_glow_buckler_rim_exponent);
+        entity_renderer.addTranslucentHalfCapsule(
+            suit_index, feet, k_buckler_shell_inflate_scale, toRenderVec3(shell->pole),
+            bucklerDomePalette(effect_color, shell->open, flash)[0],
+            bucklerDomeGlow(shell->open, flash), k_glow_buckler_rim_exponent);
         return;
     }
     double const broken = bucklerBreakFlash(presentation, now);
     if (broken <= 0.0) return;
-    addBucklerShell(entity_renderer, unbound::bucklerFullDomeShell(state),
-                    bucklerBreakPalette(effect_color, broken), bucklerBreakGlow(broken),
-                    k_glow_buckler_rim_exponent);
+    unbound::Vec3<double> const pole = unbound::bucklerFullDomeShell(state).pole;
+    entity_renderer.addTranslucentHalfCapsule(
+        suit_index, feet, k_buckler_shell_inflate_scale, toRenderVec3(pole),
+        bucklerBreakPalette(effect_color, broken)[0], bucklerBreakGlow(broken),
+        k_glow_buckler_rim_exponent);
 }
 
 // ISSUE 26-11-07-03 Buckler view dome: an unused per-tone draw path
