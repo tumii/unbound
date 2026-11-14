@@ -99,6 +99,13 @@ std::vector<double> metres(LayerImage const& image) {
     return out;
 }
 
+// The authored heights in millimetres (z_zero 0, z_step 1), the units bakeMap refines in.
+std::vector<double> millimetres(LayerImage const& image) {
+    std::vector<double> out;
+    for (std::uint16_t s : image.samples) out.push_back(static_cast<double>(s));
+    return out;
+}
+
 double surfaceMm(GameMap const& map, double x_mm, double y_mm) {
     return topSurfaceHeight(map, x_mm * mm, y_mm * mm).numerical_value_in(mm);
 }
@@ -175,11 +182,13 @@ TEST(MapCompileRefineBake, HeightsAreRefineHeightsOfTheAuthoredGrid) {
     LayerImage const image = bumpyImage();
     for (int n : {2, 3, 4}) {
         GameMap const map = bakeQuiet(specWithLayers(1, 6000.0, n), {image});
+        // Refined on millimetre doubles, then cast to float metres; the header leaves the exact
+        // cast open, so the comparison allows float rounding.
         std::vector<double> const expected =
-            refineHeights(metres(image), image.width, image.height, n);
+            refineHeights(millimetres(image), image.width, image.height, n);
         ASSERT_EQ(map.layers[0].heights_m.size(), expected.size());
         for (std::size_t i = 0; i < expected.size(); ++i) {
-            EXPECT_FLOAT_EQ(map.layers[0].heights_m[i], static_cast<float>(expected[i]))
+            EXPECT_FLOAT_EQ(map.layers[0].heights_m[i], static_cast<float>(expected[i] / 1000.0))
                 << "n=" << n << " i=" << i;
         }
     }
@@ -269,10 +278,13 @@ TEST(MapCompileRefineBake, MirroredRefinedGridIsSymmetricAndKeepsTheSeam) {
     EXPECT_EQ(w, refinedGridSize(coarse.layers[0].grid_width, n));
     for (std::uint32_t y = 0; y < l.grid_height; ++y) {
         for (std::uint32_t x = 0; x < w; ++x) {
-            ASSERT_EQ(l.heights_m[y * w + x], l.heights_m[y * w + (w - 1 - x)]) << x << "," << y;
+            // Symmetric up to float rounding; the header does not promise bit-exact mirroring.
+            ASSERT_NEAR(l.heights_m[y * w + x], l.heights_m[y * w + (w - 1 - x)], 1e-5)
+                << x << "," << y;
         }
     }
-    // The seam column, at the authored samples, keeps the authored heights.
+    // The seam column, at the authored samples, keeps the authored heights exactly ("every
+    // authored sample keeps its height at its place").
     std::uint32_t const seam = (w - 1) / 2;
     std::uint32_t const cw = coarse.layers[0].grid_width;
     for (std::uint32_t y = 0; y < image.height; ++y) {
