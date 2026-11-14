@@ -649,6 +649,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: the lens stays level on a ramp, floats a full cushion thick through a landing, or flickers between two tilts while skiing at a steady height.
   - Over-corrected: the lens jumps up or shrinks when skiing past a ledge or a shaft edge that the feet are not over.
   - Repeat on the tutorial's hill above the tunnel and inside the tunnel; then on katabatic_t2 as the unchanged reference.
+- P-REN-76 Third-person camera against walls and structures (`./play --host`, `bots 0`, 3D, every suit, ports 1, 2 and 3 (`third_*` keys), wheel in and out):
+  - rabbit_hole: stand in each tunnel mouth at the NW and walk along the tunnel walls. In the cavern, back into a steep side. cave: stand at the border where the ceiling meets the floor and turn round. tutorial: stand against the booth and hall walls; walk past pillars and door frames. drop and skatepark: stand next to and under structures, back against a pipe. Also the chase camera and a spectator's third-person follow at one wall each.
+  - Correct: never the inside of rock or of a structure, the far side of a wall, or sky through the ground; near a wall the camera comes in close; pressed into a corner it may sit in the own body, and then the suit is not drawn while weapon, thrusters and shadow still are.
+  - Wrong: rock or structure interior on screen; the suit's inside visible (polygons from behind); the camera stuck 1 m into a wall.
+  - Over-corrected: the camera pulled in on open ground or under open sky; the body vanishing at normal port distances; a thin post pulling the camera in for longer than the moment it is between you and the camera.
+  - Also judge, as input for ISSUE 26-09-13-00: how much the instant snap-out after a pull-in bothers you, and the pulled-in framing (suit out of frame, weapon slab).
 - P-REN-75 Terrain paints on the testbed (`./play --host`, map `testbed`, 3D, any suit, at 1920x1080 and 1280x720):
   - Stand on the slab and look at the red circle north-east of the centre; drop through the shaft (west) into the cavern to the brown floor patch south of the centre, then crouch low and look across it at a grazing angle; look up at the blue ceiling circle north-east of the origin.
   - Correct: each patch has a smooth, unstepped edge about one to three pixels soft at every distance and angle, the grazing view included, and no outline or dashes around it; its grid lines take the patch's darker colour exactly inside it; region walls keep their own colours.
