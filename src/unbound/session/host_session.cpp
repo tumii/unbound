@@ -348,6 +348,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                 session_view.publish(session_view_buffer);
             }
             HostCommandOutcome const outcome = executeHostCommand(command_target, pending);
+            // ISSUE 26-11-14-14 Session map loading: clear on a throwing command, double map read
             if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
             if (outcome.ego_forced) {
                 session_view.setForcedTeamMoves(++forced_team_moves);
