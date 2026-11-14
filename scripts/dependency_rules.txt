@@ -422,10 +422,15 @@ render:layer_clip -> world
 render:terrain_mesh -> render:layer_clip
 render:terrain_mesh -> world
 
+# The terrain paint packer reads the paints and their outline geometry from world.
+render:terrain_paint_uniforms -> world
+
 render:terrain_renderer -> render:region_wall_mesh
 render:terrain_renderer -> render:rubber_patch_visual
 render:terrain_renderer -> render:terrain_frag
 render:terrain_renderer -> render:terrain_mesh
+# The terrain renderer pushes each layer's packed terrain paints at fragment slot 2.
+render:terrain_renderer -> render:terrain_paint_uniforms
 render:terrain_renderer -> render:terrain_vert
 render:terrain_renderer -> world
 
