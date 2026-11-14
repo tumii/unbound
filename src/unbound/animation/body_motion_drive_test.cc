@@ -1873,8 +1873,18 @@ TEST(BodyMotionHoldGroundLeanTest, InASteadyRunTheLeanIsSteadyAndStanceFeetStayO
     }
 }
 
-// Take-off and landing: feet_level moves continuously between 1 and 0 at the approach's share.
-TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingBlendTheLevelFeetContinuously) {
+// The documented snap of the approached feet_level: 0 below k_feet_level_snap, 1 above
+// 1 - k_feet_level_snap, else unchanged.
+double snappedFeetLevel(double approached) {
+    if (approached < k_feet_level_snap) return 0.0;
+    if (approached > 1.0 - k_feet_level_snap) return 1.0;
+    return approached;
+}
+
+// Take-off and landing: feet_level follows the approach's share and then the snap, so it moves
+// continuously between 1 and 0, reaches exactly 0 in flight and exactly 1 after landing, and a
+// snap moves it by less than k_feet_level_snap.
+TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingBlendTheLevelFeetAndSnapAtTheEnds) {
     double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
                                         static_cast<double>(k_body_motion_time_constant_ns));
     for (suit::SuitType const suit : k_suits) {
@@ -1886,27 +1896,45 @@ TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingBlendTheLevelFeetContinuousl
         static_cast<void>(resolveBodyMotion(hold, run, aimAt(0.0), now));
         double previous = heldBodyMotion(hold, 4).feet_level;
         ASSERT_EQ(previous, 1.0);
-        for (int i = 0; i < 100; ++i) {
+        int snaps = 0;
+        for (int i = 0; i < 400; ++i) {
+            bool const flying = i < 200;
             now += k_10ms;
-            double const level = resolveBodyMotion(hold, flight, aimAt(0.0), now).feet_level;
-            EXPECT_NEAR(level, previous * (1.0 - share), 1e-12);
-            EXPECT_GT(level, 0.0);
+            double const level =
+                resolveBodyMotion(hold, flying ? flight : run, aimAt(0.0), now).feet_level;
+            double const approached = previous + ((flying ? 0.0 : 1.0) - previous) * share;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " frame " << i);
+            EXPECT_NEAR(level, snappedFeetLevel(approached), 1e-12);
+            EXPECT_LT(std::abs(level - approached), k_feet_level_snap);
+            if (level != approached && (level == 0.0 || level == 1.0)) ++snaps;
+            if (i == 199) EXPECT_EQ(level, 0.0);
             previous = level;
         }
-        for (int i = 0; i < 100; ++i) {
-            now += k_10ms;
-            double const level = resolveBodyMotion(hold, run, aimAt(0.0), now).feet_level;
-            EXPECT_NEAR(level, previous + (1.0 - previous) * share, 1e-12);
-            EXPECT_LT(level, 1.0);
-            previous = level;
-        }
+        EXPECT_EQ(previous, 1.0) << suit::name(suit);
+        EXPECT_GE(snaps, 2) << suit::name(suit);
     }
 }
 
-// Take-off and landing from a run: the drop stays at least the level-stance drop scaled by
-// feet_level and does not jump; between two 10 ms frames it changes by no more than the
-// approach's share of the larger settled drop (with half that again for the change of
-// levelStanceDrop with the smoothed fields).
+// Where the documented leg rule puts `foot`'s ankle target under `m` (detail::legAnkleTarget with
+// the root lean's axes, the rest pelvis axes and the share feet_level).
+Vec3<Length> ankleTargetOf(PlayerState const& state, WeaponAim const& aim, BodyMotion const& m,
+                           Bone foot) {
+    SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+    SkeletonPose const leaned = torsoSkeletonPose(
+        state, aim.frame, BodyMotion{.root_pitch = m.root_pitch, .root_roll = m.root_roll});
+    bool const level = (m.root_pitch != 0.0 || m.root_roll != 0.0) && m.feet_level != 0.0;
+    return detail::legAnkleTarget(
+        leaned.bones[toUnderlying(foot)].origin, rest.bones[toUnderlying(foot)].origin.z,
+        leaned.bones[toUnderlying(Bone::k_pelvis)], rest.bones[toUnderlying(Bone::k_pelvis)],
+        foot == Bone::k_right_foot ? m.right_foot : m.left_foot, m.foot_lift,
+        level ? m.feet_level : 0.0);
+}
+
+// Take-off and landing from a run: on every frame with feet_level > 0 the drop is at least
+// levelStanceDrop and each drawn foot is on its ankle target (the drop being below the cap);
+// the drop does not jump: between two 10 ms frames it changes by no more than the approach's
+// share of the larger settled drop (with half that again for the change of levelStanceDrop with
+// the smoothed fields).
 TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingKeepTheDropContinuous) {
     double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
                                         static_cast<double>(k_body_motion_time_constant_ns));
@@ -1925,15 +1953,27 @@ TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingKeepTheDropContinuous) {
         BodyMotion previous = heldBodyMotion(hold, 4);
         Length const settled = std::max(previous.drop, bodyMotionTarget(flight, aim).drop);
         ASSERT_GT(settled, 0.0 * mm);
-        for (int i = 0; i < 200; ++i) {
-            PlayerState const& state = i < 100 ? flight : run;
+        int level_frames = 0;
+        for (int i = 0; i < 400; ++i) {
+            PlayerState const& state = i < 200 ? flight : run;
             now += k_10ms;
             BodyMotion const m = resolveBodyMotion(hold, state, aim, now);
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " frame " << i);
-            EXPECT_GE(m.drop, levelStanceDrop(state, aim.frame, m) * m.feet_level - 1e-9 * mm);
             EXPECT_LE(abs(m.drop - previous.drop), settled * share * 1.5 + 1e-6 * mm);
             previous = m;
+            if (m.feet_level == 0.0) continue;
+            ++level_frames;
+            Length const stance = levelStanceDrop(state, aim.frame, m);
+            EXPECT_GE(m.drop, stance - 1e-9 * mm);
+            if (stance >= restLegLength(suit) * k_level_stance_drop_cap_share) continue;
+            SkeletonPose const posed = torsoSkeletonPose(state, aim.frame, m);
+            for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+                Vec3<Length> const miss =
+                    ankleTargetOf(state, aim, m, foot) - posed.bones[toUnderlying(foot)].origin;
+                EXPECT_LE(magnitude(miss), 1e-6 * mm) << "foot " << toUnderlying(foot);
+            }
         }
+        EXPECT_GT(level_frames, 100) << suit::name(suit);
     }
 }
 
