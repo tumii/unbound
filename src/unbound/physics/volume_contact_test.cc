@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -599,6 +601,117 @@ TEST(VolumeContactPinch, ASlabCarvedByAVoidRegionDoesNotPinchInsideItsFootprint)
     EXPECT_QUANTITY_EQ(0.0 * mm, pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, 0.0 * mm));
     EXPECT_QUANTITY_NEAR(height - k_low_ceiling_mm * mm,
                          pinchDepth(map, 0, -6000.0 * mm, 0.0 * mm, height, 0.0 * mm), 1e-6 * mm);
+}
+
+// --- case (5): a floor surface a void region removed ---------------------------
+
+// Fixture for case (5): 16 m square on 2 m cells; layers 0 and 1 coincide at `floor_mm(x, y)`
+// (merged rock, no void between them), layer 2 a top at k_open_top_mm, and a square void k_z_span
+// region (x, y in [-k_cut_half_mm, k_cut_half_mm]) spanning [cut_floor_mm, k_cut_top_mm].
+constexpr double k_cut_half_mm = 5000.0;
+constexpr double k_cut_top_mm = 3000.0;
+constexpr double k_open_top_mm = 5000.0;
+
+GameMap cutMergedPair(std::function<double(double, double)> const& floor_mm, double cut_floor_mm) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, floor_mm));
+    map.layers.push_back(map_fixtures_detail::buildLayer(k_n, k_n, k_cell, floor_mm));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [](double, double) { return k_open_top_mm; }));
+    Region cut;
+    cut.shape = RegionShape::k_polygon;
+    cut.sign = RegionSign::k_void;
+    cut.extent = RegionExtent::k_z_span;
+    cut.z_min_mm = cut_floor_mm;
+    cut.z_max_mm = k_cut_top_mm;
+    cut.first_point = 0;
+    cut.point_count = 4;
+    map.region_points = {{-k_cut_half_mm, -k_cut_half_mm},
+                         {k_cut_half_mm, -k_cut_half_mm},
+                         {k_cut_half_mm, k_cut_half_mm},
+                         {-k_cut_half_mm, k_cut_half_mm}};
+    map.regions.push_back(cut);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// The raw floor is 0 west of x = 0 and rises to 1000 mm over the one cell to x = 2000 mm; the cut's
+// floor is the low height, so it removes the whole rise.
+constexpr double k_rise_mm = 1000.0;
+double risingFloor(double x_mm, double) { return std::clamp(x_mm / 2000.0, 0.0, 1.0) * k_rise_mm; }
+
+// A body bottom far enough below every surface that case (3) never applies: the pair's raw depth is
+// what the other cases give.
+constexpr double k_deep_bottom_mm = -50'000.0;
+
+TEST(VolumeContactPinch, AFloorSurfaceAVoidRegionRemovedDoesNotPinchAtAnyBottom) {
+    GameMap const map = cutMergedPair(risingFloor, 0.0);
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        MilliMeterF64 const height = suitCapsule(type).heightMm();
+        // Every column across the rise whose raw floor lies more than 2 mm above the cut's floor.
+        for (double x = 100.0; x <= 4000.0; x += 100.0) {
+            ASSERT_GT(risingFloor(x, 0.0), 2.0) << x;
+            for (double const bottom : k_bottoms_mm) {
+                EXPECT_QUANTITY_EQ(0.0 * mm,
+                                   pinchDepth(map, 0, x * mm, 1000.0 * mm, height, bottom * mm))
+                    << "x " << x << " bottom " << bottom;
+            }
+        }
+    }
+}
+
+// Outside the cut's footprint the same merged pair under the top layer keeps the result the other
+// cases give: the full body height (the gap is zero) for a body that does not reach the top.
+TEST(VolumeContactPinch, OutsideTheRegionTheMergedPairKeepsItsDepth) {
+    GameMap const cut = cutMergedPair(risingFloor, 0.0);
+    GameMap const merged = flatStack({k_rise_mm, k_rise_mm, k_open_top_mm}, false);
+    MilliMeterF64 const height = lightHeight();
+    for (double const bottom : {k_deep_bottom_mm, 0.0, k_rise_mm}) {
+        MilliMeterF64 const outside =
+            pinchDepth(cut, 0, 7000.0 * mm, 7000.0 * mm, height, bottom * mm);
+        EXPECT_QUANTITY_EQ(pinchDepth(merged, 0, 0.0 * mm, 0.0 * mm, height, bottom * mm), outside)
+            << bottom;
+        EXPECT_QUANTITY_NEAR(height, outside, 1e-6 * mm) << bottom;
+    }
+}
+
+// The widened interval bound: a raw floor 2 mm above the rock's top under the cut (inside the
+// k_ground_epsilon_mm band) is still a floor surface and pinches as before; 3 mm above is open air.
+TEST(VolumeContactPinch, AFloorWithinTheGroundEpsilonOfTheRockTopStillPinches) {
+    ASSERT_DOUBLE_EQ(k_ground_epsilon_mm, 2.0) << "fixture offsets assume the 2 mm band";
+    auto const flat = [](double, double) { return k_rise_mm; };
+    GameMap const inside_band = cutMergedPair(flat, k_rise_mm - 2.0);
+    GameMap const outside_band = cutMergedPair(flat, k_rise_mm - 3.0);
+    MilliMeterF64 const height = lightHeight();
+    EXPECT_QUANTITY_NEAR(
+        height, pinchDepth(inside_band, 0, 0.0 * mm, 0.0 * mm, height, k_deep_bottom_mm * mm),
+        1e-6 * mm);
+    EXPECT_QUANTITY_EQ(
+        0.0 * mm, pinchDepth(outside_band, 0, 0.0 * mm, 0.0 * mm, height, k_deep_bottom_mm * mm));
+}
+
+// A round rolling on the cut's floor across the columns where the raw floor rises through the cut
+// is not held: it rolls on along the floor past the rise.
+TEST(VolumeContactPinch, ARoundRollingIntoTheCutColumnsIsNotClipped) {
+    GameMap const map = cutMergedPair(risingFloor, 0.0);
+    double const radius_mm = TestBall::collisionVolume().radiusMm().numerical_value_in(mm);
+    ProjectileState state =
+        makeProjectile(weapon::ProjectileType::k_ball, -3000.0, 1000.0, std::ceil(radius_mm), 0.0);
+    state.live.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    double furthest_mm = -3000.0;
+    for (int t = 1; t <= 150 && !state.live.should_despawn; ++t) {
+        state = stepProjectile(state, map, tickFromNanos(t * k_physics_tick_ns));
+        furthest_mm =
+            std::max(furthest_mm, static_cast<double>(toMillimeters(state.live.position.x)));
+        EXPECT_LT(static_cast<double>(toMillimeters(state.live.position.z)), k_rise_mm) << t;
+    }
+    EXPECT_FALSE(state.live.should_despawn);
+    // Past the top of the rise (x = 2000 mm), still on the cut's floor.
+    EXPECT_GT(furthest_mm, 2000.0 + radius_mm);
 }
 
 // --- property: the pinch encloses ---------------------------------------------
