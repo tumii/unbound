@@ -1061,6 +1061,29 @@ cc_test(
     ],
 )
 
+# The refined multi-layer shipped maps: 1 m cells, authored samples kept, cave solidity unchanged
+# away from the layers, each against an in-test bake of its source.
+cc_test(
+    name = "refined_layered_maps_test",
+    srcs = ["refined_layered_maps_test.cc"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:cave_source_files",
+        "//maps:skatepark_fpsmap",
+        "//maps:skatepark_source_files",
+        "//maps:testbed_fpsmap",
+        "//maps:testbed_source_files",
+    ],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":volume_sample",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Every shipped map whose manifest refines its grid bakes at 1 m cells.
 cc_test(
     name = "refined_maps_test",
