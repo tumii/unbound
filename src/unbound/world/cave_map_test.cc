@@ -3,12 +3,16 @@
 // authors, checked against the actual compiled maps/cave.fpsmap -- compiler
 // output and runtime queries agreeing with an independent build of the same
 // geometry is itself the property under test.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_refine.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
@@ -123,9 +127,45 @@ GameMap buildCaveFixture() {
 }
 
 // The in-test fixture interpolates the authored grid bilinearly; the shipped map is baked
-// refined (refineHeights), which stays inside each authored cell's corner range but bends
-// between its corners by a few millimetres.
-constexpr double k_refined_surface_tolerance_mm = 10.0;
+// refined, and bakeMap keeps every baked height inside the corner range of the authored cell it is
+// in (an upper layer within k_layer_contact_mm of it, restoreLayerOrder). So a baked value off
+// the authored lattice lies within the fixture's values at the corners of the authored cell
+// around the point; on the lattice it is the fixture's own value. `k_fixture_mm` is the
+// fixture-versus-bake slack the authored samples always had (float metres, bilinear rounding).
+constexpr double k_fixture_mm = 1.0;
+
+// The fixture's authored-cell corners around (x, y); one point when (x, y) is a lattice point.
+std::vector<std::pair<double, double>> fixtureCellCorners(GameMap const& in_test, double x_mm,
+                                                          double y_mm) {
+    double const cell = in_test.cell_size_m * 1000.0;
+    double const x0 = -in_test.width_m * 500.0, y0 = -in_test.depth_m * 500.0;
+    double const fx = (x_mm - x0) / cell, fy = (y_mm - y0) / cell;
+    std::vector<double> xs = {x0 + std::floor(fx) * cell};
+    std::vector<double> ys = {y0 + std::floor(fy) * cell};
+    if (fx != std::floor(fx)) xs.push_back(xs[0] + cell);
+    if (fy != std::floor(fy)) ys.push_back(ys[0] + cell);
+    std::vector<std::pair<double, double>> out;
+    for (double cx : xs) {
+        for (double cy : ys) out.emplace_back(cx, cy);
+    }
+    return out;
+}
+
+// `baked` within the range of `fixture_at` over the fixture cell's corners around (x, y), grown
+// by the contact tolerance and the fixture slack.
+template <typename F>
+void expectInFixtureCellRange(GameMap const& in_test, double x_mm, double y_mm, double baked,
+                              F fixture_at) {
+    double lo = 1e300, hi = -1e300;
+    for (auto const& [cx, cy] : fixtureCellCorners(in_test, x_mm, y_mm)) {
+        double const v = fixture_at(cx, cy);
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    double const slack = k_fixture_mm + k_layer_contact_mm;
+    EXPECT_GE(baked, lo - slack) << "at (" << x_mm << ", " << y_mm << ")";
+    EXPECT_LE(baked, hi + slack) << "at (" << x_mm << ", " << y_mm << ")";
+}
 
 constexpr char const* k_cave_path = "maps/cave.fpsmap";
 
@@ -150,11 +190,13 @@ TEST(CaveIntegrationFixture, LayerSurfaceAgreesAtSamplePoints) {
                       {-30000.0, -70000.0}, {70000.0, -30000.0}, {150000.0, 150000.0}};
     for (std::size_t li = 0; li < in_test.layers.size(); ++li) {
         for (Pt const& p : pts) {
-            LayerSurface const a = layerSurfaceAt(in_test, li, p.x_mm * mm, p.y_mm * mm);
             LayerSurface const b = layerSurfaceAt(baked, li, p.x_mm * mm, p.y_mm * mm);
-            EXPECT_NEAR(a.height_mm.numerical_value_in(mm), b.height_mm.numerical_value_in(mm),
-                        k_refined_surface_tolerance_mm)
-                << "layer " << li << " at (" << p.x_mm << ", " << p.y_mm << ")";
+            SCOPED_TRACE(::testing::Message() << "layer " << li);
+            expectInFixtureCellRange(in_test, p.x_mm, p.y_mm, b.height_mm.numerical_value_in(mm),
+                                     [&](double x, double y) {
+                                         return layerSurfaceAt(in_test, li, x * mm, y * mm)
+                                             .height_mm.numerical_value_in(mm);
+                                     });
         }
     }
 }
