@@ -703,6 +703,7 @@ class Renderer3d final : public Renderer {
                   player_effect_color);
         phase.reset();
         pruneBodyMotionHold(m_body_motion_hold);
+        pruneThrusterAimHold(m_thruster_aim_hold);
     }
 
    private:
@@ -1654,7 +1655,7 @@ class Renderer3d final : public Renderer {
                                    effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
                 render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation, frame_tick,
                                      remote_aim, color, armor, effect, motion, s.suit_model,
-                                     meshesFor(agent.state));
+                                     meshesFor(agent.state), m_thruster_aim_hold, s.pose_ns);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
@@ -1733,7 +1734,8 @@ class Renderer3d final : public Renderer {
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
                 render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
-                                     ego_motion, s.suit_model, meshesFor(s.ego));
+                                     ego_motion, s.suit_model, meshesFor(s.ego),
+                                     m_thruster_aim_hold, s.pose_ns);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {
                     render::addBucklerDome(
@@ -1767,7 +1769,7 @@ class Renderer3d final : public Renderer {
                     render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                          ego_aim, player_color, player_armor_color,
                                          player_effect_color, ego_motion, s.suit_model,
-                                         meshesFor(s.ego));
+                                         meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns);
                     render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 }
             }
@@ -2281,6 +2283,7 @@ class Renderer3d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     std::unordered_map<std::uint64_t, std::optional<render::SkiDishDraw>> m_ski_dish_draws;
     BodyMotionHold m_body_motion_hold;
+    ThrusterAimHold m_thruster_aim_hold;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
     /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, `Faction`

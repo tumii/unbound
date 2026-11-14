@@ -56,7 +56,7 @@ inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2
 ///   drawn body (arm parts excluded, `isThrusterObstacle`) and the pack. Other orbs are not
 ///   obstacles here. \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
 ///   `length >= 0`.
-/// \todo ISSUE 26-10-01-16 Thruster aim slew, raised mains, test gaps
+/// \todo ISSUE 26-10-01-16 Raised mains, test gaps
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
