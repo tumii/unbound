@@ -1350,10 +1350,12 @@ class Renderer3d final : public Renderer {
     /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp) when `model` is `k_mesh`:
     ///   a black translucent cylinder of the shadow's radius and alpha, 2 mm thick about a vertical
     ///   axis through its centre, with the lighting current at the call (the caller keeps it flat)
-    ///   and no glow. Nothing for `k_body` and `k_capsule`, or when `contactShadow` is `nullopt`.
+    ///   and no glow. Nothing for `k_body` and `k_capsule`, in the wireframe mesh view, or when
+    ///   `contactShadow` is `nullopt`.
     /// \todo ISSUE 26-09-07-06 Fix contact shadow under suits
     void addContactShadow(PlayerState const& state, render::SuitModel model) {
         if (model != render::SuitModel::k_mesh) return;
+        if (m_entity->meshView() == render::MeshView::k_wireframe) return;
         std::optional<render::ContactShadow> const shadow = render::contactShadow(state, *m_map);
         if (!shadow.has_value()) return;
         constexpr double k_half_thickness_mm = 1.0;

@@ -7,6 +7,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "tools/mesh_stats/mesh_stats.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // mesh_stats [--faction merc|core|deep] [--suit light|medium|heavy]: prints the triangle and
 // vertex table of the generated suit meshes to stdout and the build time of each combination to
@@ -76,9 +77,7 @@ int main(int argc, char** argv) {
                                 std::chrono::steady_clock::now() - start)
                                 .count();
             std::string_view const faction_name = unbound::mesh_stats::factionName(faction);
-            std::string_view const suit_name = suit == SuitType::k_light    ? "light"
-                                               : suit == SuitType::k_medium ? "medium"
-                                                                            : "heavy";
+            std::string_view const suit_name = unbound::suit::describe(suit).name;
             std::fprintf(stderr, "# %.*s %.*s %lld ms\n", static_cast<int>(faction_name.size()),
                          faction_name.data(), static_cast<int>(suit_name.size()), suit_name.data(),
                          static_cast<long long>(ms));
