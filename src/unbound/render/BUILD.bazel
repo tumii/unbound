@@ -78,6 +78,7 @@ cc_library(
         ":ended_round",
         ":feed_glyph",
         ":hud_layout",
+        ":mesh_view",
         ":self_view",
         ":spectator_row",
         ":speed_unit",
@@ -2687,6 +2688,37 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# How the 3D backend draws entity meshes for inspection, with its token conversions.
+cc_library(
+    name = "mesh_view",
+    hdrs = ["mesh_view.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The wireframe and clay views' per-draw fragment uniform override. Pure.
+cc_library(
+    name = "mesh_view_uniforms",
+    hdrs = ["mesh_view_uniforms.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":mesh_view",
+    ],
+)
+
+# The mesh view tokens and the per-draw uniform override. Pure.
+cc_test(
+    name = "mesh_view_test",
+    srcs = ["mesh_view_test.cc"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":mesh_view",
+        ":mesh_view_uniforms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The fragment block's layout and the one-colour helper.
 cc_test(
     name = "entity_shader_uniforms_test",
@@ -3031,6 +3063,8 @@ cc_library(
         ":entity_vertex",
         ":hemisphere_mesh",
         ":mail_pattern",
+        ":mesh_view",
+        ":mesh_view_uniforms",
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",

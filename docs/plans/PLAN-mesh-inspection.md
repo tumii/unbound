@@ -264,7 +264,7 @@ Must not be tested: any triangle or vertex count of a real suit; the colour and 
 ## Playtest steps
 
 - P-REN-79 Mesh inspection views. After `bazel build //tools/scene_viewer`, run `tools/scene_viewer/scenes/fidelity_sheet.sh generated/sv/fidelity-sheet core` outside the sandbox.
-  - Correct: per suit, twelve pictures. Shaded ones look like the game. Wireframe ones show the suit as pale triangle edges over the normal sky and ground, back faces hidden, the head visibly denser than the limbs. Clay ones show the suit in one grey with a lit and a shaded side, no stripes, patterns or glow.
+  - Correct: per suit, fourteen pictures. Shaded ones look like the game. The 3 m wireframe front, side and back shots show the body as a pale silhouette (its edges merge at that distance); the readable wireframes are the 1.2 m front and side shots (`front_1200_wireframe`, `side_1200_wireframe`) and the head shot, which show the suit as pale triangle edges over the normal sky and ground, back faces hidden, no contact shadow, the head visibly denser than the limbs. Clay ones show the suit in one grey with a lit and a shaded side, no stripes, patterns or glow.
   - Wrong: a wireframe picture with filled pale shapes (the device has no line fill: report the GPU); glow lines or scale patterns in a clay picture; a missing picture; the head shot framing the chest or empty sky.
 
 ## Sequencing
@@ -280,7 +280,7 @@ Each step builds on its own.
    - Usage: `fidelity_sheet.sh [out] [faction ...]`, factions `merc`, `core`, `deep` (teams 0, 1, 2), default all three.
    - Per faction, per suit (`light`, `medium`, `heavy`), per view (`shaded`, `wireframe`, `clay`), four launches: `--camera front`, `side`, `back` with `--distance 3000`, and the head: `--camera free --camera-at -450,650,<h> --look-at 0,0,<h>` with `<h>` 1615, 1790, 1965 for light, medium, heavy: 50 mm below the eye height 1665, 1840, 2015 (the header comment names `suit_geometry.hpp` `eye_up` as their source). The camera stands on the suit's left so the held gun stays out of the chin and chest.
    - Common flags: `--map flat --spawn-xy 0,0 --suit <suit> --ego-team <team> --size 1280x720 --suit-model mesh --mesh-view <view> --at 100`.
-   - Output: `<out>/<faction>_<suit>/<shot>_<view>/100.png` with `<shot>` one of `front`, `side`, `back`, `head`. That is 36 launches per faction.
+   - Output: `<out>/<faction>_<suit>/<shot>_<view>/100.png` with `<shot>` one of `front`, `side`, `back`, `head`, and for the wireframe view also `front_1200` and `side_1200` (`--camera front|side --distance 1200`). That is 38 launches per faction.
 
 Steps 1 to 4 and step 5 touch disjoint files and can be done in either order. This plan can run in parallel with `PLAN-suit-exposure`: both leave `entity.frag` and `entity_shader_uniforms.hpp` to that plan, and `applyMeshView` goes through `setFragLighting`, so it is correct before and after it.
 

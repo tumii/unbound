@@ -730,6 +730,7 @@ int main(int argc, char** argv) {
         scene.suit_model = script.suit_model;
         scene.self_view = script.self_view;
         scene.mesh_armor = script.mesh_armor;
+        scene.mesh_view = script.mesh_view;
         scene.body_motion = script.body_motion;
         scene.death_debris = script.death_debris;
         scene.debris_synchronous = true;
