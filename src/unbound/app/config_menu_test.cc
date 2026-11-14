@@ -15,6 +15,9 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
@@ -828,6 +831,46 @@ TEST(ConfigMenuFieldAppliesLiveTest, UiScalePercentNeedsARelaunch) {
         return;
     }
     FAIL() << "ui_scale_percent missing from the descriptor table";
+}
+
+// mesh_quality is read once when the renderer is created, so it needs a relaunch, and it is a
+// plain graphics row (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, MeshQualityNeedsARelaunchAndIsShownByDefault) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "mesh_quality") continue;
+        EXPECT_FALSE(fieldAppliesLive(field));
+        EXPECT_TRUE(fieldShownInMenu(field, false));
+        return;
+    }
+    FAIL() << "mesh_quality missing from the descriptor table";
+}
+
+// The config's mesh_quality choices and its default spell render::meshQualityToken's words, in
+// the MeshQuality order.
+TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "mesh_quality") continue;
+        EnumField const* const enum_field = std::get_if<EnumField>(&field.spec);
+        ASSERT_NE(enum_field, nullptr);
+        std::vector<std::string_view> const expected = {
+            render::meshQualityToken(render::MeshQuality::k_high),
+            render::meshQualityToken(render::MeshQuality::k_ultra)};
+        EXPECT_EQ(enum_field->choices, expected);
+        return;
+    }
+    FAIL() << "mesh_quality missing from the descriptor table";
+}
+
+TEST(MeshQualityTokensTest, TheConfigDefaultIsTheHighToken) {
+    EXPECT_EQ(GameConfig{}.mesh_quality, render::meshQualityToken(render::MeshQuality::k_high));
+}
+
+// Smoke: the app's path from config text to the renderer's level.
+TEST(MeshQualityTokensTest, AnUltraConfigLineReachesTheUltraLevel) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("mesh_quality = ultra\n", &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(render::meshQualityFromToken(config.mesh_quality), render::MeshQuality::k_ultra);
 }
 
 }  // namespace

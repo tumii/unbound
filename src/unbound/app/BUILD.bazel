@@ -684,6 +684,7 @@ cc_test(
     deps = [
         ":config_menu",
         "//src/unbound/config",
+        "//src/unbound/render:mesh_quality",
         "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
         "@googletest//:gtest",
@@ -701,6 +702,7 @@ cc_library(
     deps = [
         ":screenshot_writer",
         "//src/unbound/render:imgui_ui_scale",
+        "//src/unbound/render:mesh_quality",
         "//src/unbound/render:ui_scale",
         "//src/unbound/render:api",
         "//src/unbound/world:map_data",
@@ -879,6 +881,7 @@ cc_binary(
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
+        "//src/unbound/render:mesh_quality",
         "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",

@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/ended_round.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/self_view.hpp"
@@ -686,9 +687,11 @@ class Renderer {
 /// \pre width > 0 && height > 0 && ui_scale_percent > 0.
 std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
                                            int ui_scale_percent);
-/// \brief Creates the 3D (SDL_GPU) backend; as create2dRenderer.
-/// \pre width > 0 && height > 0 && ui_scale_percent > 0.
-std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
-                                           int ui_scale_percent);
+/// \brief Creates the 3D (SDL_GPU) backend; as create2dRenderer. Every generated suit and helmet
+///   mesh is built once, here, at `mesh_quality`; no later call rebuilds one.
+/// \pre width > 0 && height > 0 && ui_scale_percent > 0; `mesh_quality` a declared enumerator.
+std::unique_ptr<Renderer> create3dRenderer(
+    void* window, GameMap const& map, int width, int height, int ui_scale_percent,
+    render::MeshQuality mesh_quality = render::MeshQuality::k_high);
 
 }  // namespace unbound

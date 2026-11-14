@@ -73,6 +73,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -735,6 +736,9 @@ int main(int argc, char** argv) {
     // way it detects an identity/master-volume edit -- by diffing against the live `config` field.
     std::string local_window_mode_token = config.window_mode;
     int const ui_scale_percent = config.ui_scale_percent;
+    unbound::render::MeshQuality const mesh_quality =
+        unbound::render::meshQualityFromToken(config.mesh_quality)
+            .value_or(unbound::render::MeshQuality::k_high);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -765,7 +769,7 @@ int main(int argc, char** argv) {
 #if defined(UNBOUND_HAVE_3D)
         if (want_3d)
             return unbound::create3dRenderer(window, map, window_width, window_height,
-                                             ui_scale_percent);
+                                             ui_scale_percent, mesh_quality);
 #endif
 #if defined(UNBOUND_HAVE_2D)
         if (!want_3d)
