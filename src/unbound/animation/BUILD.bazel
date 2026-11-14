@@ -213,6 +213,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
@@ -1294,8 +1295,10 @@ cc_test(
 cc_test(
     # ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
     name = "weapon_clearance_test",
-    # About 84 s alone on 16 cores and about 405 s in the full uncached parallel run, past the
-    # medium timeout (sharding into 4 was tried: a shard still took up to 242 s).
+    # Measured under fastbuild: 157 s alone with promise I's sweep at four leans (60 s of it);
+    # with eight leans 212 s in a full parallel run of the suite, and the sweep alone took up to
+    # 313 s on a loaded machine: past the medium timeout, inside the large one (sharding into 4
+    # was tried: a shard still took up to 242 s).
     size = "large",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
@@ -1305,6 +1308,7 @@ cc_test(
         ":body_motion_drive",
         ":human_arm",
         ":pose",
+        ":skeleton_frame",
         ":weapon",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1463,6 +1467,7 @@ cc_test(
     srcs = ["body_motion_test.cc"],
     deps = [
         ":body_motion",
+        ":gait",
         ":skeleton_frame",
         "//unbound/common:angle",
         "//unbound/common:enum",

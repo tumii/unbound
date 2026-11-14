@@ -13,6 +13,7 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -172,6 +173,36 @@ TEST(SuitMeshStatsTest, IsDeterministic) {
         EXPECT_EQ(again.parts[i].base, first.parts[i].base);
         EXPECT_EQ(again.parts[i].armor, first.parts[i].armor);
         EXPECT_EQ(again.parts[i].shell, first.parts[i].shell);
+    }
+}
+
+void expectSameCounts(SuitMeshStats const& a, SuitMeshStats const& b) {
+    EXPECT_EQ(a.total, b.total);
+    EXPECT_EQ(a.optics, b.optics);
+    ASSERT_EQ(a.parts.size(), b.parts.size());
+    for (std::size_t i = 0; i < a.parts.size(); ++i) {
+        EXPECT_EQ(a.parts[i].base, b.parts[i].base) << i;
+        EXPECT_EQ(a.parts[i].armor, b.parts[i].armor) << i;
+        EXPECT_EQ(a.parts[i].shell, b.parts[i].shell) << i;
+    }
+}
+
+TEST(SuitMeshStatsQualityTest, TheDefaultIsHigh) {
+    expectSameCounts(lightMerc(), suitMeshStats(SuitType::k_light, Faction::k_merc,
+                                                unbound::render::MeshQuality::k_high));
+}
+
+TEST(SuitMeshStatsQualityTest, UltraAddsTrianglesToCoreOnly) {
+    using unbound::render::MeshQuality;
+    for (Faction const f : {Faction::k_merc, Faction::k_core, Faction::k_deep}) {
+        SCOPED_TRACE(factionName(f));
+        SuitMeshStats const high = suitMeshStats(SuitType::k_light, f, MeshQuality::k_high);
+        SuitMeshStats const ultra = suitMeshStats(SuitType::k_light, f, MeshQuality::k_ultra);
+        if (f == Faction::k_core) {
+            EXPECT_GT(ultra.total.triangles, high.total.triangles);
+        } else {
+            expectSameCounts(ultra, high);
+        }
     }
 }
 

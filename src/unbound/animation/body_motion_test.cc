@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -11,6 +12,7 @@
 #include <optional>
 #include <utility>
 
+#include "src/unbound/animation/gait.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
@@ -925,6 +927,255 @@ TEST(RestLegLengthTest, IsTheRestDistanceFromHipToAnkle) {
             EXPECT_QUANTITY_NEAR(
                 restLegLength(suit),
                 magnitude(bone(rest, leg.foot).origin - bone(rest, leg.thigh).origin), 1e-9 * mm)
+                << suit::name(suit);
+        }
+    }
+}
+
+// --- the level-feet rule (feet_level) and levelStanceDrop ---
+
+// Test leans (radians): forward, backward, left, right and one diagonal. Inputs, not tuning.
+std::array<BodyMotion, 5> const k_leans = {
+    BodyMotion{.root_pitch = 0.12}, BodyMotion{.root_pitch = -0.12}, BodyMotion{.root_roll = -0.12},
+    BodyMotion{.root_roll = 0.12}, BodyMotion{.root_pitch = 0.09, .root_roll = -0.08}};
+
+BodyMotion leveled(BodyMotion m, double feet_level) {
+    m.feet_level = feet_level;
+    return m;
+}
+
+FootStep const& stepOf(BodyMotion const& m, LegBones const& leg) {
+    return leg.foot == Bone::k_right_foot ? m.right_foot : m.left_foot;
+}
+
+// The documented level target of `leg` under `m` (feet_level 1 with a root lean): the foot's rest
+// place under the root transform at its rest height, plus the step along the rest pelvis axes.
+Vec3<Length> levelTarget(PlayerState const& state, Vec3<double> const& aim, BodyMotion const& m,
+                         LegBones const& leg) {
+    SkeletonPose const rest = restSkeletonPose(state, aim);
+    BodyMotion const lean_only{.root_pitch = m.root_pitch, .root_roll = m.root_roll};
+    Vec3<Length> const a = bone(torsoSkeletonPose(state, aim, lean_only), leg.foot).origin;
+    BoneFrame const& f = bone(rest, Bone::k_pelvis);
+    FootStep const& step = stepOf(m, leg);
+    return Vec3<Length>{a.x, a.y, bone(rest, leg.foot).origin.z} + f.forward * step.forward +
+           f.right * step.right + f.up * (step.lift + m.foot_lift);
+}
+
+void expectOrthonormalRightHanded(BoneFrame const& f) {
+    EXPECT_NEAR(magnitude(f.right), 1.0, 1e-12);
+    EXPECT_NEAR(magnitude(f.forward), 1.0, 1e-12);
+    EXPECT_NEAR(magnitude(f.up), 1.0, 1e-12);
+    EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-12);
+    EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-12);
+    expectDirNear(f.up, cross(f.right, f.forward), 1e-12);
+}
+
+// Steps through the documented cases: none, a stance and a swing stride, and sideways steps.
+std::array<BodyMotion, 4> const k_level_steps = {
+    BodyMotion{}, k_short_step, withPhase(k_short_step, 0.0),
+    BodyMotion{.left_foot = {.right = -60.0 * mm}, .right_foot = {.right = 45.0 * mm}}};
+
+TEST(TorsoSkeletonPoseLevelFeetTest, WithoutALeanFeetLevelChangesNoBone) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& base :
+             {BodyMotion{}, BodyMotion{.torso_pitch = 0.3, .head_pitch = -0.2},
+              dropped(k_short_step, k_drop), BodyMotion{.foot_pitch = 0.1, .foot_roll = -0.1}}) {
+            SkeletonPose const plain = torsoSkeletonPose(state, k_aims[1], base);
+            SkeletonPose const level = torsoSkeletonPose(state, k_aims[1], leveled(base, 1.0));
+            for (std::size_t i = 0; i < plain.bones.size(); ++i) {
+                EXPECT_TRUE(sameFrame(plain.bones[i], level.bones[i]))
+                    << suit::name(suit) << " bone " << i;
+            }
+        }
+    }
+}
+
+// feet_level 0 under a lean is the swung rule: each foot within reach is on the documented swung
+// target (the stride tests' expectation), whatever the lean.
+TEST(TorsoSkeletonPoseLevelFeetTest, FeetLevelZeroUnderALeanSwingsTheLegsWithTheBody) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& lean : k_leans) {
+            BodyMotion const m = leveled(leaningLike(k_short_step, lean), 0.0);
+            SkeletonPose const posed = torsoSkeletonPose(state, k_aims[0], m);
+            for (LegBones const& leg : k_legs) {
+                auto const [expected, reachable] = expectedFoot(state, k_aims[0], m, leg);
+                if (!reachable) continue;
+                expectVecNear(expected, bone(posed, leg.foot).origin, 1e-6 * mm);
+            }
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseLevelFeetTest, LeaningWithoutStepsTheFeetStandLevelAtTheirRestHeight) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            for (BodyMotion const& lean : k_leans) {
+                BodyMotion m = leveled(lean, 1.0);
+                m.drop = levelStanceDrop(state, aim, m);
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch "
+                                                  << lean.root_pitch << " roll " << lean.root_roll);
+                for (LegBones const& leg : k_legs) {
+                    BoneFrame const& foot = bone(posed, leg.foot);
+                    EXPECT_QUANTITY_NEAR(bone(rest, leg.foot).origin.z, foot.origin.z, 1e-6 * mm);
+                    expectVecNear(levelTarget(state, aim, m, leg), foot.origin, 1e-6 * mm);
+                    expectSameAxes(bone(rest, Bone::k_pelvis), foot);
+                    auto const [a, b] = legSegments(state, leg);
+                    EXPECT_QUANTITY_NEAR(
+                        a, magnitude(bone(posed, leg.shin).origin - bone(posed, leg.thigh).origin),
+                        1e-6 * mm);
+                    EXPECT_QUANTITY_NEAR(b, magnitude(foot.origin - bone(posed, leg.shin).origin),
+                                         1e-6 * mm);
+                }
+            }
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseLevelFeetTest, WithStepsEachFootIsOnItsLevelTarget) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& lean : k_leans) {
+            for (BodyMotion const& steps : k_level_steps) {
+                BodyMotion m = leveled(leaningLike(steps, lean), 1.0);
+                m.drop = levelStanceDrop(state, k_aims[1], m);
+                SkeletonPose const posed = torsoSkeletonPose(state, k_aims[1], m);
+                for (LegBones const& leg : k_legs) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " pitch " << lean.root_pitch << " roll "
+                                 << lean.root_roll << " foot " << toUnderlying(leg.foot));
+                    expectVecNear(levelTarget(state, k_aims[1], m, leg),
+                                  bone(posed, leg.foot).origin, 1e-6 * mm);
+                }
+            }
+        }
+    }
+}
+
+// Between 0 and 1 each ankle target lies on the segment between the swung and the levelled
+// targets, at the share feet_level; every frame stays orthonormal and right-handed.
+TEST(TorsoSkeletonPoseLevelFeetTest, APartLevelFootLiesBetweenTheTwoRulesTargets) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& lean : k_leans) {
+            for (BodyMotion const& steps : k_level_steps) {
+                BodyMotion const base = leaningLike(steps, lean);
+                for (double const share : {0.25, 0.5, 0.8}) {
+                    Length const drop =
+                        std::max({levelStanceDrop(state, k_aims[2], leveled(base, 0.0)),
+                                  levelStanceDrop(state, k_aims[2], leveled(base, 1.0)),
+                                  levelStanceDrop(state, k_aims[2], leveled(base, share))});
+                    SkeletonPose const swung =
+                        torsoSkeletonPose(state, k_aims[2], dropped(leveled(base, 0.0), drop));
+                    SkeletonPose const level =
+                        torsoSkeletonPose(state, k_aims[2], dropped(leveled(base, 1.0), drop));
+                    SkeletonPose const part =
+                        torsoSkeletonPose(state, k_aims[2], dropped(leveled(base, share), drop));
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " share " << share);
+                    for (LegBones const& leg : k_legs) {
+                        Vec3<Length> const s = bone(swung, leg.foot).origin;
+                        Vec3<Length> const l = bone(level, leg.foot).origin;
+                        expectVecNear(s + (l - s) * share, bone(part, leg.foot).origin, 1e-6 * mm);
+                    }
+                    for (BoneFrame const& f : part.bones) expectOrthonormalRightHanded(f);
+                }
+            }
+        }
+    }
+}
+
+TEST(LevelStanceDropTest, IsZeroForTheZeroMotion) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_aims) {
+            EXPECT_QUANTITY_EQ(0.0 * mm, levelStanceDrop(standing(suit), aim, BodyMotion{}));
+        }
+    }
+}
+
+// How far (mm) the worse foot of `m` (feet_level 1, leaning) is from its level target.
+double worstFootMissMm(PlayerState const& state, Vec3<double> const& aim, BodyMotion const& m) {
+    SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
+    double worst = 0.0;
+    for (LegBones const& leg : k_legs) {
+        Vec3<Length> const target = levelTarget(state, aim, m, leg);
+        worst = std::max(worst,
+                         magnitude(target - bone(posed, leg.foot).origin).numerical_value_in(mm));
+    }
+    return worst;
+}
+
+// Over suits, leans, steps on the sweep disc and lifts: with the returned drop each foot is on
+// its target; with 2 mm less (when the drop is above 2 mm) one is not.
+TEST(LevelStanceDropTest, IsTheSmallestDropThatPutsBothFeetOnTheirTargets) {
+    int tight = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        Length const radius = legSweepRadius(suit);
+        Length const cap = restLegLength(suit) * k_level_stance_drop_cap_share;
+        for (BodyMotion const& lean : k_leans) {
+            for (int k = 0; k < 8; ++k) {
+                double const a = k * std::numbers::pi / 4.0;
+                for (double const reach : {0.5, 1.0}) {
+                    for (Length const lift : {Length{}, radius * 0.3}) {
+                        BodyMotion m = leveled(lean, 1.0);
+                        m.left_foot = {.right = radius * reach * std::sin(a),
+                                       .forward = radius * reach * std::cos(a),
+                                       .lift = lift};
+                        m.right_foot = {.right = radius * reach * -std::sin(a),
+                                        .forward = radius * reach * -std::cos(a)};
+                        Length const drop = levelStanceDrop(state, k_aims[0], m);
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " pitch " << lean.root_pitch << " roll "
+                                     << lean.root_roll << " dir " << k << " reach " << reach
+                                     << " drop " << drop.numerical_value_in(mm));
+                        ASSERT_LT(drop, cap);
+                        EXPECT_LE(worstFootMissMm(state, k_aims[0], dropped(m, drop)), 1e-6);
+                        if (drop > 2.0 * mm) {
+                            ++tight;
+                            EXPECT_GT(
+                                worstFootMissMm(state, k_aims[0], dropped(m, drop - 2.0 * mm)),
+                                1e-6);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(tight, 0);
+}
+
+TEST(LevelStanceDropTest, NeverExceedsTheCapAndIsTheCapForATargetOutOfReach) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        Length const cap = restLegLength(suit) * k_level_stance_drop_cap_share;
+        for (BodyMotion const& lean : k_leans) {
+            BodyMotion const far = leveled(leaningLike(farStep(suit), lean), 1.0);
+            EXPECT_LE(levelStanceDrop(state, k_aims[0], far), cap) << suit::name(suit);
+            BodyMotion beyond = leveled(lean, 1.0);
+            beyond.left_foot.forward = restLegLength(suit) * 3.0;
+            EXPECT_QUANTITY_EQ(cap, levelStanceDrop(state, k_aims[0], beyond)) << suit::name(suit);
+        }
+    }
+}
+
+TEST(LevelStanceDropTest, IgnoresTheTorsoTheHeadTheFootAnglesTheBoardRollAndTheDrop) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& lean : k_leans) {
+            BodyMotion const m = leveled(leaningLike(k_short_step, lean), 1.0);
+            Length const reference = levelStanceDrop(state, k_aims[1], m);
+            BodyMotion other = m;
+            other.torso_pitch = 0.4;
+            other.head_pitch = -0.3;
+            other.foot_pitch = 0.2;
+            other.foot_roll = -0.15;
+            other.board_roll = 0.25;
+            other.drop = 70.0 * mm;
+            EXPECT_QUANTITY_EQ(reference, levelStanceDrop(state, k_aims[1], other))
                 << suit::name(suit);
         }
     }
