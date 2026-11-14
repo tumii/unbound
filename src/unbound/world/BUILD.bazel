@@ -713,6 +713,7 @@ cc_library(
         ":paint_outline",
         ":structure_reflect",
         ":map_data",
+        ":terrain_refine",
         ":top_surface",
         "//third_party/json",
         "//third_party/stb:stb_image",
