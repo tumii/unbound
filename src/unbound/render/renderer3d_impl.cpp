@@ -1659,8 +1659,10 @@ class Renderer3d final : public Renderer {
                 render::addSpeedLance(*m_entity, agent.state, color);
                 render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
                                             remote_aim, effect, motion);
-                render::addBucklerDome(*m_entity, agent.state, agent.presentation, frame_tick,
-                                       effect);
+                if (!hide_body) {
+                    render::addBucklerDome(*m_entity, agent.state, agent.presentation, frame_tick,
+                                           effect);
+                }
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
@@ -1730,12 +1732,14 @@ class Renderer3d final : public Renderer {
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, meshesFor(s.ego));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
-                render::addBucklerDome(
-                    *m_entity,
-                    s.view_mode == ViewMode::k_side
-                        ? s.ego
-                        : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
-                    s.ego_presentation, frame_tick, player_effect_color);
+                if (!hide_body) {
+                    render::addBucklerDome(
+                        *m_entity,
+                        s.view_mode == ViewMode::k_side
+                            ? s.ego
+                            : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
+                        s.ego_presentation, frame_tick, player_effect_color);
+                }
                 if (toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
                                       player_effect_color,
