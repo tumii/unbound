@@ -193,6 +193,16 @@ cc_library(
 # The target BodyMotion from an agent's state, its smoothing over presentation
 # time and the per-agent memory a renderer keeps of it. Includes body_motion.hpp and gait.hpp.
 cc_library(
+    name = "thruster_slew",
+    hdrs = ["thruster_slew.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_library(
     name = "body_motion_drive",
     hdrs = ["body_motion_drive.hpp"],
     visibility = ["//visibility:public"],
