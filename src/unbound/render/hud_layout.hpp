@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "unbound/common/weapon/weapon_table.hpp"
+// ISSUE 26-11-14-08 Melee crosshair: header include and route doc
 #include "unbound/common/weapon/weapons.hpp"
 
 // The HUD-as-data grammar: one line of `key=value` tokens per HUD element
