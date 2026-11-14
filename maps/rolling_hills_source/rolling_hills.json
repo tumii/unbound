@@ -1,5 +1,6 @@
 {
   "cell_size_mm": 4000,
+  "refine": 4,
   "layers": [
     {
       "heightmap": "rolling_hills_layer0.png",

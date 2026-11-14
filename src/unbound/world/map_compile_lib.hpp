@@ -167,6 +167,8 @@ struct ManifestSpec {
     BoundsStyle bounds_style;                 ///< "play_bounds"'s color/grid_spacing_mm keys
     StructureStyle structure_style;           ///< "structure_fill_color"/"structure_grid_color"/
                                               ///< "structure_outline_color"
+    /// "refine": how many times finer than `cell_size_mm` the baked grid is (1 = as authored).
+    int refine = 1;
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with
@@ -323,6 +325,8 @@ struct LayerImage {
 /// `layer.bounded: only a ceiling layer (odd index) can be bounded`.
 /// A layer entry with a member `kind_mask` (whatever its value) fails
 /// `layer.kind_mask: not supported; a slab ends at a bounded pair's footprint or a void region`.
+/// An optional top-level `refine` must be an integer in [1, `k_max_refine`], else
+/// `manifest.refine must be an integer in [1, 16]`; absent means 1.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -585,6 +589,17 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// covers them. A cut box emits one carve for the host, none per piece. A ground_relative
 /// structure is placed before any carve exists, so it stands on the uncut surface. Like every
 /// region, carves go through transformMapOrientation. exportMap writes a carve as a plain region.
+/// Refine. With `N = spec.refine > 1`: `spec.layers.size()` must be 1, else `bake: refine needs a
+/// single-layer map`; `spec.cell_size_mm` must be a multiple of `N`, else `bake: cell_size_mm must
+/// be a multiple of refine`. After mirror expansion the layer's `W x H` heights are replaced by
+/// `refineHeights(heights, W, H, N)`, run on the millimetre heights as doubles before they are
+/// cast to float metres; the baked map has `cell_size_m = spec.cell_size_mm / N /
+/// 1000`, grid `refinedGridSize(W, N) x refinedGridSize(H, N)` and the unrefined `width_m` and
+/// `depth_m`. Every later step of this function (normals, regions and their index, validation,
+/// `ground_relative`, carve regions, orientation) runs on the refined grid. So every authored
+/// sample keeps its height at its place, and no baked height lies outside the corner range of the
+/// authored cell it is in. With `N == 1` the bake is what it was.
+/// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
@@ -735,7 +750,8 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   layer writes nothing for it. A non-empty `spec.terrain_paints` writes `"terrain_paints"`:
 ///   per paint `"layers"` ascending, `"points_mm"`, `"arc_deg"` only when some sweep is nonzero,
 ///   `"fill_color"` and `"grid_color"`; the sweeps are written in degrees as stored, so the paints
-///   survive parseManifest(serializeManifest(spec)) equal.
+///   survive parseManifest(serializeManifest(spec)) equal. Writes `refine` when it is not 1, so
+///   `parseManifest(serializeManifest(spec))` keeps it.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -768,7 +784,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// yaw within floating-point rounding of the degree conversion. Terrain paints export 1:1 in map
 /// order as `terrain_paints` entries (serializeManifest's rule); re-baking the export gives back
 /// equal paints. Each layer's `pair_bounded`
-/// becomes its entry's `bounded`.
+/// becomes its entry's `bounded`. The exported spec has `refine` 1 and the baked grid's cell: a
+/// refined map exports as its fine grid.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
