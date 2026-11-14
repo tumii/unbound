@@ -213,6 +213,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/kinematics:look_rig",
+        "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
