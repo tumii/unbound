@@ -941,6 +941,16 @@ class Renderer3d final : public Renderer {
                agent.spawn.agent_id == s.follow_state.spawn.agent_id;
     }
 
+    /// \brief Whether `camera_mm` lies inside `agent`'s capsule as render::cameraInsideSuit
+    ///   counts it, so its body mesh and shield and overcharge shells are skipped.
+    [[nodiscard]] static bool cameraInsideAgent(render3d::Vec3 const& camera_mm,
+                                                PlayerState const& agent) {
+        suit::SuitDescription const& stats = suit::describe(agent.spawn.suit_type);
+        return render::cameraInsideSuit(camera_mm, toRenderVec3(agent.live.body.position),
+                                        toMillimetersF64(stats.radius),
+                                        toMillimetersF64(stats.height));
+    }
+
     [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
         double const half_w = m_map->width_m * 1000.0 / 2.0;
         double const half_d = m_map->depth_m * 1000.0 / 2.0;
@@ -1610,21 +1620,27 @@ class Renderer3d final : public Renderer {
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp));
                 BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
-                beginSuitLighting(s.suit_model);
-                render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
-                                    frame_tick, s.suit_model, meshesFor(agent.state), color, armor,
-                                    effect, motion, s.mesh_armor);
-                endSuitLighting();
-                addContactShadow(agent.state, s.suit_model);
-                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
-                        agent.state, agent.presentation, frame_tick, effect)) {
-                    m_entity->addTranslucentCapsule(
-                        render::suitMeshIndex(agent.state.spawn.suit_type),
-                        toRenderVec3(agent.state.live.body.position),
-                        render::k_shield_shell_inflate_scale, *shell_color, shieldFlashGlow(),
-                        render::k_glow_rim_exponent);
+                bool const hide_body = cameraInsideAgent(cam.position, agent.state);
+                if (!hide_body) {
+                    beginSuitLighting(s.suit_model);
+                    render::addSuitBody(*m_entity, agent.state, agent.presentation, remote_aim,
+                                        frame_tick, s.suit_model, meshesFor(agent.state), color,
+                                        armor, effect, motion, s.mesh_armor);
+                    endSuitLighting();
                 }
-                if (render::overchargeBlinkOn(isOvercharged(agent.state), frame_tick)) {
+                addContactShadow(agent.state, s.suit_model);
+                if (!hide_body) {
+                    if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
+                            agent.state, agent.presentation, frame_tick, effect)) {
+                        m_entity->addTranslucentCapsule(
+                            render::suitMeshIndex(agent.state.spawn.suit_type),
+                            toRenderVec3(agent.state.live.body.position),
+                            render::k_shield_shell_inflate_scale, *shell_color, shieldFlashGlow(),
+                            render::k_glow_rim_exponent);
+                    }
+                }
+                if (!hide_body &&
+                    render::overchargeBlinkOn(isOvercharged(agent.state), frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.spawn.suit_type),
                                                 toRenderVec3(agent.state.live.body.position),
                                                 render::k_shield_shell_inflate_scale,
@@ -1682,21 +1698,26 @@ class Renderer3d final : public Renderer {
             bool const view_first = s.view_mode == ViewMode::k_first;
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
             if (!view_first && s.ego_has_body) {
-                beginSuitLighting(s.suit_model);
-                render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                    s.suit_model, meshesFor(s.ego), player_color,
-                                    player_armor_color, player_effect_color, ego_motion,
-                                    s.mesh_armor);
-                endSuitLighting();
-                addContactShadow(s.ego, s.suit_model);
-                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
-                        s.ego, s.ego_presentation, frame_tick, player_effect_color)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
-                                                    ego_pos, render::k_shield_shell_inflate_scale,
-                                                    *shell_color, shieldFlashGlow(),
-                                                    render::k_glow_rim_exponent);
+                bool const hide_body = cameraInsideAgent(cam.position, s.ego);
+                if (!hide_body) {
+                    beginSuitLighting(s.suit_model);
+                    render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                        s.suit_model, meshesFor(s.ego), player_color,
+                                        player_armor_color, player_effect_color, ego_motion,
+                                        s.mesh_armor);
+                    endSuitLighting();
                 }
-                if (render::overchargeBlinkOn(isOvercharged(s.ego), frame_tick)) {
+                addContactShadow(s.ego, s.suit_model);
+                if (!hide_body) {
+                    if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
+                            s.ego, s.ego_presentation, frame_tick, player_effect_color)) {
+                        m_entity->addTranslucentCapsule(
+                            render::suitMeshIndex(s.ego.spawn.suit_type), ego_pos,
+                            render::k_shield_shell_inflate_scale, *shell_color, shieldFlashGlow(),
+                            render::k_glow_rim_exponent);
+                    }
+                }
+                if (!hide_body && render::overchargeBlinkOn(isOvercharged(s.ego), frame_tick)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
                                                 ego_pos, render::k_shield_shell_inflate_scale,
                                                 render::k_overcharge_shell_color,
