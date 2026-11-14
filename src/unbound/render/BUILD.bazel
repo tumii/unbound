@@ -78,6 +78,7 @@ cc_library(
         ":ended_round",
         ":feed_glyph",
         ":hud_layout",
+        ":mesh_view",
         ":self_view",
         ":spectator_row",
         ":speed_unit",
