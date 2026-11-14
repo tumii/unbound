@@ -11,7 +11,7 @@
 namespace unbound::render3d {
 namespace {
 
-static_assert(sizeof(EntityFragUniforms) == 160);
+static_assert(sizeof(EntityFragUniforms) == 176);
 static_assert(offsetof(EntityFragUniforms, palette) == 0);
 static_assert(offsetof(EntityFragUniforms, glow) == 64);
 static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
