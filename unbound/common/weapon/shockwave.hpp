@@ -41,8 +41,8 @@ inline constexpr std::array k_shockwave_extensions =
              .value = {.start_radius = 150.0 * mm,
                        .end_radius = 2'250.0 * mm,
                        .range = 35'000.0 * mm,
-                       .peak_impulse = 8'000'000.0 * kg * mm / s,
-                       .recoil_impulse = 2'000'000.0 * kg * mm / s,
+                       .peak_impulse = 16'000'000.0 * kg * mm / s,
+                       .recoil_impulse = 4'000'000.0 * kg * mm / s,
                        .energy_cost = 800}},
         });
 
