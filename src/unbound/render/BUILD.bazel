@@ -2479,8 +2479,10 @@ cc_library(
         ":rubber_patch_visual",
         ":terrain_frag",
         ":terrain_mesh",
+        ":terrain_paint_uniforms",
         ":terrain_vert",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:terrain_paint",
         "//third_party/sdl3",
     ],
 )
@@ -2490,6 +2492,33 @@ cc_test(
     srcs = ["terrain_renderer_test.cc"],
     deps = [
         ":terrain_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure packer of one layer's terrain paints into the terrain fragment uniform block at slot 2.
+cc_library(
+    name = "terrain_paint_uniforms",
+    srcs = ["terrain_paint_uniforms.cpp"],
+    hdrs = ["terrain_paint_uniforms.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:paint_outline",
+        "//src/unbound/world:terrain_paint",
+    ],
+)
+
+cc_test(
+    name = "terrain_paint_uniforms_test",
+    size = "small",
+    srcs = ["terrain_paint_uniforms_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
+    deps = [
+        ":terrain_paint_uniforms",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:paint_outline",
+        "//src/unbound/world:terrain_paint",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
