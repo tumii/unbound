@@ -37,9 +37,7 @@ inline constexpr int k_pod_rings = 12;
 inline constexpr int k_pod_dish_rings = 4;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
-/// \brief The most vertices one body part's mesh may have, but for the `k_head` base with
-///   `k_twin_domes`.
-/// \todo ISSUE 26-11-01-08 The CORE head is heavier than this maximum
+/// \brief The most vertices one body part's mesh may have.
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
@@ -263,8 +261,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
 ///   the base followed by the armour):
-///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices (with that constant's
-///     `k_head` exception), unit normals, every tone's
+///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone's
 ///     palette index (`paletteToneOf`) a `MeshTone` value, mail bits only as stated above,
 ///     counter-clockwise seen from outside (positive enclosed volume);
 ///   - anatomy base (`hasAnatomy` kinds): every vertex lies within
