@@ -595,6 +595,7 @@ cc_test(
     deps = [
         ":entity_vertex",
         ":faction_style",
+        ":mail_pattern",
         ":overcharge_visual",
         ":visuals",
         "//unbound/common:color",
@@ -2714,6 +2715,8 @@ cc_test(
     deps = [
         ":entity_lighting",
         ":entity_shader_uniforms",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:color",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
