@@ -22,7 +22,11 @@
 // The lighting is per draw. light = (ambient_ground, ambient_sky, diffuse, shininess); the ambient
 // blends from ground to sky with n.z, and tone_specular adds a highlight around the half vector of
 // the light and view (the unit centre-to-camera direction of the draw, zero when unknown: no
-// highlight). The lit colour is capped at 1 before the emissive term, so only emissive faces bloom.
+// highlight). The lit colour before the highlight is multiplied by exposure.x; with exposure.y > 0
+// it is then scaled by one factor on all three channels, (1 + p / white^2) / (1 + p) with p its
+// peak channel, an extended Reinhard soft cap that maps p == white to 1 and keeps the hue. The
+// highlight is added after the cap. The lit colour is capped at 1 before the emissive term, so only
+// emissive faces bloom.
 // render/entity_lighting.hpp entityLitColor is the written definition of this formula. With the
 // flat set (0.65, 0.65, 0.35, 1) and no highlight the output equals the unlit-plus-key-light
 // shader's for every colour within [0, 1].
@@ -62,7 +66,7 @@
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via
 // SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
-// and six vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
+// and seven vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
 
 layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
 layout(location = 1) flat in uint v_tone;
@@ -82,6 +86,7 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 tone_specular;  // highlight strength per tone
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
     vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
+    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); zw: 0
 } u;
 
 // Same key light direction as terrain.frag -- keep the two in sync so
@@ -127,7 +132,7 @@ const float k_mail_seam_mm = 3.0;
 const float k_mail_seam_shade = 0.35;
 const float k_mail_side_seam_shade = 0.7;
 const float k_mail_tilt = 0.35;
-const float k_mail_primary_shade = 0.6;
+const float k_mail_primary_shade = 0.85;
 const float k_mail_fade_start = 0.125;
 const float k_mail_fade_end = 0.25;
 const float k_hex_cell_mm = 48.0;
@@ -410,7 +415,12 @@ void main() {
             highlight = specular * pow(max(dot(n, half_sum / half_length), 0.0), u.light.w);
         }
     }
-    vec3 lit = min(color.rgb * (ambient + u.light.z * lambert) + highlight, vec3(1.0));
+    vec3 exposed = color.rgb * (ambient + u.light.z * lambert) * u.exposure.x;
+    float exposed_peak = max(max(exposed.r, exposed.g), exposed.b);
+    if (u.exposure.y > 0.0 && exposed_peak > 0.0) {
+        exposed *= (1.0 + exposed_peak / (u.exposure.y * u.exposure.y)) / (1.0 + exposed_peak);
+    }
+    vec3 lit = min(exposed + highlight, vec3(1.0));
     float peak_channel = max(max(color.r, color.g), color.b);
     float rim_exponent = length(u.glow.yzw);
     float rim_weight = 1.0;
