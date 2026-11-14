@@ -2705,6 +2705,19 @@ cc_library(
     ],
 )
 
+# The mesh view tokens and the per-draw uniform override. Pure.
+cc_test(
+    name = "mesh_view_test",
+    srcs = ["mesh_view_test.cc"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":mesh_view",
+        ":mesh_view_uniforms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The fragment block's layout and the one-colour helper.
 cc_test(
     name = "entity_shader_uniforms_test",
