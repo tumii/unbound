@@ -27,6 +27,10 @@ float highlight(float strength, float shininess, std::array<float, 3> const& nor
 
 }  // namespace
 
+float softCapScale(float peak, float white) {
+    return (1.0f + peak / (white * white)) / (1.0f + peak);
+}
+
 std::array<float, 3> entityLitColor(EntityLighting const& lighting,
                                     std::array<float, 3> const& color, int tone,
                                     std::array<float, 3> const& normal,
@@ -39,9 +43,16 @@ std::array<float, 3> entityLitColor(EntityLighting const& lighting,
     float const light = ambient + lighting.diffuse * lambert;
     float const added = highlight(lighting.tone_specular[static_cast<std::size_t>(tone)],
                                   lighting.shininess, normal, light_dir, view_dir);
+    std::array<float, 3> exposed{};
+    for (std::size_t channel = 0; channel < 3; ++channel) {
+        exposed[channel] = color[channel] * light * lighting.exposure;
+    }
+    float const peak = std::max({exposed[0], exposed[1], exposed[2]});
+    float const scale =
+        lighting.white > 0.0f && peak > 0.0f ? softCapScale(peak, lighting.white) : 1.0f;
     std::array<float, 3> lit{};
     for (std::size_t channel = 0; channel < 3; ++channel) {
-        lit[channel] = std::min(color[channel] * light + added, 1.0f);
+        lit[channel] = std::min(exposed[channel] * scale + added, 1.0f);
     }
     return lit;
 }
