@@ -461,6 +461,80 @@ TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
     }
 }
 
+// Acceptance criterion 3: on an open map, every suit, default port, wheel scale and yaw step gives
+// exactly the desired eye, and that eye is never inside the framed suit.
+TEST(UpdateThirdPersonCameraTest, OnAnOpenMapEveryDefaultPortIsTheDesiredEyeOutsideTheSuit) {
+    GameMap const map = makeFlatGroundMap();
+    render3d::Vec3 const feet{500.0, -700.0, 0.0};
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const r = static_cast<double>(suit::describe(t).radius.numerical_value_in(mm));
+        double const h = static_cast<double>(suit::describe(t).height.numerical_value_in(mm));
+        for (int port = 1; port <= 3; ++port) {
+            PortRig const rig = defaultPort(port);
+            for (double const scale : {0.4, 1.0, 4.0}) {
+                for (int k = 0; k < 8; ++k) {
+                    double const yaw = k * std::numbers::pi / 4.0;
+                    double const dolly = rig.distance_mm * scale;
+                    double const height = h + rig.height_above_head_mm;
+                    render3d::Camera3D camera;
+                    updateThirdPersonCamera(&camera, feet, yaw, 0.0, dolly, height, rig.side_mm,
+                                            map);
+                    double const ex = feet.x - dolly * std::cos(yaw) + rig.side_mm * std::sin(yaw);
+                    double const ey = feet.y - dolly * std::sin(yaw) - rig.side_mm * std::cos(yaw);
+                    EXPECT_NEAR(camera.position.x, ex, 1e-6) << port << " " << scale << " " << k;
+                    EXPECT_NEAR(camera.position.y, ey, 1e-6) << port << " " << scale << " " << k;
+                    EXPECT_NEAR(camera.position.z, feet.z + height, 1e-6);
+                    EXPECT_FALSE(cameraInsideSuit(camera.position, feet, r, h))
+                        << "suit " << static_cast<int>(t) << " port " << port << " scale " << scale
+                        << " yaw step " << k;
+                }
+            }
+        }
+    }
+}
+
+// --- cameraInsideSuit ---
+
+TEST(CameraInsideSuitTest, TheBoundaryIsTheInflatedCapsuleForEverySuit) {
+    render3d::Vec3 const feet{300.0, -400.0, 120.0};
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const r = static_cast<double>(suit::describe(t).radius.numerical_value_in(mm));
+        double const h = static_cast<double>(suit::describe(t).height.numerical_value_in(mm));
+        double const reach = r + k_camera_suit_hide_margin_mm;
+        double const mid = feet.z + h / 2.0;
+        int const s = static_cast<int>(t);
+        EXPECT_TRUE(cameraInsideSuit(render3d::Vec3{feet.x, feet.y, mid}, feet, r, h)) << s;
+        // Sideways at mid height.
+        EXPECT_TRUE(cameraInsideSuit(render3d::Vec3{feet.x + reach - 1.0, feet.y, mid}, feet, r, h))
+            << s;
+        EXPECT_FALSE(
+            cameraInsideSuit(render3d::Vec3{feet.x + reach + 1.0, feet.y, mid}, feet, r, h))
+            << s;
+        EXPECT_TRUE(cameraInsideSuit(render3d::Vec3{feet.x, feet.y - reach + 1.0, mid}, feet, r, h))
+            << s;
+        EXPECT_FALSE(
+            cameraInsideSuit(render3d::Vec3{feet.x, feet.y - reach - 1.0, mid}, feet, r, h))
+            << s;
+        // Above the head: past the segment's top end.
+        double const top = feet.z + h - r;
+        EXPECT_TRUE(cameraInsideSuit(render3d::Vec3{feet.x, feet.y, top + reach - 1.0}, feet, r, h))
+            << s;
+        EXPECT_FALSE(
+            cameraInsideSuit(render3d::Vec3{feet.x, feet.y, top + reach + 1.0}, feet, r, h))
+            << s;
+        // Below the feet: past the segment's bottom end.
+        double const bottom = feet.z + r;
+        EXPECT_TRUE(
+            cameraInsideSuit(render3d::Vec3{feet.x, feet.y, bottom - reach + 1.0}, feet, r, h))
+            << s;
+        EXPECT_FALSE(
+            cameraInsideSuit(render3d::Vec3{feet.x, feet.y, bottom - reach - 1.0}, feet, r, h))
+            << s;
+    }
+}
+
 // --- firstPersonTiltRad ---------------------------
 
 TEST(FirstPersonTiltRadTest, IsTheClampedPercentOfTheBoardRollKeepingItsSign) {
@@ -708,7 +782,7 @@ TEST(FirstPersonCameraPositionMmTest, LookingUpTheArmRunsBackwardsFromTheAxis) {
     }
 }
 
-// resolveSpringArm keeps "at least" the clearance: a flat ceiling 1 mm more than the clearance
+// The first-person eye keeps "at least" the clearance: a flat ceiling 1 mm more than the clearance
 // above the eye's height leaves the eye; 1 mm less blocks the whole arm, so the pivot is returned.
 TEST(FirstPersonCameraPositionMmTest, FlatCeilingOneMillimetreEitherSideOfTheClearance) {
     render3d::Vec3 const feet{0.0, 0.0, 0.0};

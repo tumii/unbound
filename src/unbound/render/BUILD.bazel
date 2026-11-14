@@ -3045,6 +3045,7 @@ cc_test(
         ":camera_arm",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -3182,6 +3183,25 @@ cc_library(
         "//unbound/common:units",
         "//unbound/kinematics:look_rig",
         "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_test(
+    name = "camera_boom_maps_test",
+    srcs = ["camera_boom_maps_test.cc"],
+    data = ["//maps:all_fpsmaps"],
+    deps = [
+        ":camera3d",
+        ":camera_arm",
+        ":view_cameras",
+        ":view_tuning",
+        "//src/unbound/config",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
