@@ -612,7 +612,8 @@ constexpr double k_cut_half_mm = 5000.0;
 constexpr double k_cut_top_mm = 3000.0;
 constexpr double k_open_top_mm = 5000.0;
 
-GameMap cutMergedPair(std::function<double(double, double)> const& floor_mm, double cut_floor_mm) {
+GameMap cutMergedPair(std::function<double(double, double)> const& floor_mm, double cut_floor_mm,
+                      double cut_top_mm = k_cut_top_mm) {
     constexpr std::uint32_t k_n = 9;
     constexpr double k_cell = 2000.0;
     GameMap map;
@@ -626,7 +627,7 @@ GameMap cutMergedPair(std::function<double(double, double)> const& floor_mm, dou
     cut.sign = RegionSign::k_void;
     cut.extent = RegionExtent::k_z_span;
     cut.z_min_mm = cut_floor_mm;
-    cut.z_max_mm = k_cut_top_mm;
+    cut.z_max_mm = cut_top_mm;
     cut.first_point = 0;
     cut.point_count = 4;
     map.region_points = {{-k_cut_half_mm, -k_cut_half_mm},
@@ -679,19 +680,23 @@ TEST(VolumeContactPinch, OutsideTheRegionTheMergedPairKeepsItsDepth) {
     }
 }
 
-// The widened interval bound: a raw floor 2 mm above the rock's top under the cut (inside the
-// k_ground_epsilon_mm band) is still a floor surface and pinches as before; 3 mm above is open air.
-TEST(VolumeContactPinch, AFloorWithinTheGroundEpsilonOfTheRockTopStillPinches) {
-    ASSERT_DOUBLE_EQ(k_ground_epsilon_mm, 2.0) << "fixture offsets assume the 2 mm band";
+// The widened interval ends are closed: a raw floor exactly k_ground_epsilon_mm above the rock's
+// top under the cut (the widened upper end) or below the rock's underside above it (the widened
+// lower end) is still a floor surface and keeps the positive depth; 1 mm beyond either end lies in
+// open air and gives 0.
+TEST(VolumeContactPinch, AFloorAtEitherWidenedEndOfAnIntervalStillPinches) {
     auto const flat = [](double, double) { return k_rise_mm; };
-    GameMap const inside_band = cutMergedPair(flat, k_rise_mm - 2.0);
-    GameMap const outside_band = cutMergedPair(flat, k_rise_mm - 3.0);
+    double const eps = k_ground_epsilon_mm;
     MilliMeterF64 const height = lightHeight();
-    EXPECT_QUANTITY_NEAR(
-        height, pinchDepth(inside_band, 0, 0.0 * mm, 0.0 * mm, height, k_deep_bottom_mm * mm),
-        1e-6 * mm);
-    EXPECT_QUANTITY_EQ(
-        0.0 * mm, pinchDepth(outside_band, 0, 0.0 * mm, 0.0 * mm, height, k_deep_bottom_mm * mm));
+    auto const depth = [&](GameMap const& map) {
+        return pinchDepth(map, 0, 0.0 * mm, 0.0 * mm, height, k_deep_bottom_mm * mm);
+    };
+    // Upper end: the cut's floor (the rock's top) just below the raw floor.
+    EXPECT_QUANTITY_NEAR(height, depth(cutMergedPair(flat, k_rise_mm - eps)), 1e-6 * mm);
+    EXPECT_QUANTITY_EQ(0.0 * mm, depth(cutMergedPair(flat, k_rise_mm - eps - 1.0)));
+    // Lower end: the cut's top (the underside of the rock above) just above the raw floor.
+    EXPECT_QUANTITY_NEAR(height, depth(cutMergedPair(flat, 0.0, k_rise_mm + eps)), 1e-6 * mm);
+    EXPECT_QUANTITY_EQ(0.0 * mm, depth(cutMergedPair(flat, 0.0, k_rise_mm + eps + 1.0)));
 }
 
 // A round rolling on the cut's floor across the columns where the raw floor rises through the cut
