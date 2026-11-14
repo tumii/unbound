@@ -2946,6 +2946,54 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":helmet_style_mesh",
+        ":mesh_quality",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The MERC slit visor helmet against the helmet_style_mesh Doxygen, relations only.
+cc_test(
+    name = "helmet_slit_visor_test",
+    size = "medium",
+    srcs = ["helmet_slit_visor_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":mesh_quality",
+        ":surface_hit",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The CORE twin domes helmet against the helmet_style_mesh Doxygen, relations only.
+cc_test(
+    name = "helmet_twin_domes_test",
+    size = "medium",
+    srcs = ["helmet_twin_domes_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
         ":mesh_quality",
