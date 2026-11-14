@@ -1384,6 +1384,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "terrain_chunk_cull_test",
+    srcs = ["terrain_chunk_cull_test.cc"],
+    deps = [
+        ":camera3d",
+        ":terrain_chunk_cull",
+        ":terrain_mesh",
+        ":view_cull",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "terrain_mesh",
     srcs = ["terrain_mesh.cpp"],
