@@ -684,6 +684,7 @@ cc_test(
     deps = [
         ":config_menu",
         "//src/unbound/config",
+        "//src/unbound/render:mesh_quality",
         "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
         "@googletest//:gtest",

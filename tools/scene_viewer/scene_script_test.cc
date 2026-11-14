@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/self_view.hpp"
@@ -317,6 +318,45 @@ TEST(ParseSceneArgsTest, UnknownMeshArmorIsTheDocumentedError) {
         ASSERT_TRUE(std::holds_alternative<std::string>(result)) << value;
         EXPECT_EQ(std::get<std::string>(result),
                   "unknown --mesh-armor '" + std::string(value) + "'");
+    }
+}
+
+// --mesh-quality high|ultra; the default is k_high.
+TEST(ParseSceneArgsTest, MeshQualityDefaultsToHigh) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).mesh_quality, unbound::render::MeshQuality::k_high);
+}
+
+TEST(ParseSceneArgsTest, MeshQualityParsesEveryToken) {
+    for (unbound::render::MeshQuality const quality :
+         {unbound::render::MeshQuality::k_high, unbound::render::MeshQuality::k_ultra}) {
+        std::string const token(unbound::render::meshQualityToken(quality));
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--mesh-quality", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).mesh_quality, quality) << token;
+    }
+}
+
+TEST(ParseSceneArgsTest, TheLastMeshQualityWins) {
+    std::variant<SceneScript, std::string> const ultra =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-quality", "high", "--mesh-quality", "ultra"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(ultra));
+    EXPECT_EQ(std::get<SceneScript>(ultra).mesh_quality, unbound::render::MeshQuality::k_ultra);
+    std::variant<SceneScript, std::string> const high =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-quality", "ultra", "--mesh-quality", "high"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(high));
+    EXPECT_EQ(std::get<SceneScript>(high).mesh_quality, unbound::render::MeshQuality::k_high);
+}
+
+TEST(ParseSceneArgsTest, UnknownMeshQualityIsTheDocumentedError) {
+    for (std::string_view const value : {"low", "", "Ultra"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--mesh-quality", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << value;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "unknown --mesh-quality '" + std::string(value) + "'");
     }
 }
 
