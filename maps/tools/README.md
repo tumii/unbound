@@ -67,7 +67,7 @@ exclusive input routes:
 Other flags: `--name`, `--out` (`<name>_source`), `--skybox` (a manifest
 reference only, written verbatim as `skybox.equirect`; nothing is fetched),
 `--upsample N` (Catmull-Rom resample of the source grid to N times finer
-before cropping; the shipped Tribes: Ascend maps use 2, the T1 and T2 maps 1), `--cell-m` (source pitch, default
+before cropping; the shipped Tribes: Ascend maps, `dangerous_crossing_t2` and `riverdance_t2` use 2, the other T1 and T2 maps 1), `--cell-m` (source pitch, default
 8), `--flip-rows` (source row 0 is north), `--ter-header-bytes` (default 1),
 `--flag-tolerance-m` (default 2), `--rezone MANIFEST_JSON` (recompute only the
 two spawn boxes of an existing manifest from its `objectives` and heightmap
@@ -126,8 +126,10 @@ Sanity check: the T1 PNGs are 257x257 (row 256 equals row 0, column 256 equals c
 `I=maps/classic_import`; after each group run `gen_sky.py` for the new names,
 then `bazel build //maps:all`.
 
-The T1 and T2 commands pass `--upsample 1`: the bake refines instead. After
-each, set `"refine": 8` in the new manifest (next to `cell_size_mm` 8000).
+The T1 and T2 commands except `riverdance_t2` and `dangerous_crossing_t2` pass
+`--upsample 1`: the bake refines instead. After each, set `"refine": 8` in the
+new manifest (next to `cell_size_mm` 8000). `riverdance_t2` and
+`dangerous_crossing_t2` pass `--upsample 2` and get `"refine": 4`.
 
 ```sh
 # T2 (route A). Flag tolerance is per map.
@@ -135,10 +137,10 @@ python3 maps/tools/ter_to_source.py --mis $I/t2mis/Katabatic.mis --ter $I/t2mis/
     --name katabatic_t2 --upsample 1 --flag-tolerance-m 20 \
     --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/RiverDance.mis --ter $I/t2mis/RiverDance.ter \
-    --name riverdance_t2 --upsample 1 --flag-tolerance-m 35 \
+    --name riverdance_t2 --upsample 2 --flag-tolerance-m 35 \
     --skybox skybox/riverdance_t2_sky.png --out maps/riverdance_t2_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/DangerousCrossing_nef.mis \
-    --ter $I/t2mis/DangerousCrossing_nef.ter --name dangerous_crossing_t2 --upsample 1 \
+    --ter $I/t2mis/DangerousCrossing_nef.ter --name dangerous_crossing_t2 --upsample 2 \
     --flag-tolerance-m 30 --skybox skybox/kloofendal_overcast_puresky.jpg \
     --out maps/dangerous_crossing_t2_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/Raindance_nef.mis --ter $I/t2mis/Raindance_nef.ter \
