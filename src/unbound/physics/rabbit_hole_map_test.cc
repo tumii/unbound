@@ -285,7 +285,7 @@ bool pastTheRim(PitAim const& pit, double x_mm, double y_mm) {
            pointInRegionFootprint(map, *pit.region, x_mm, y_mm + k_pit_inside_mm);
 }
 
-// Acceptance 6a: from the pad 20 m north of the pit centre, skiing south at x = c_x, every suit's
+// From the pad 20 m north of the pit centre, skiing south at x = c_x, every suit's
 // feet pass 1 m inside the pit within 3 s; the rim does not hold it.
 TEST(RabbitHoleWalkTest, EverySuitSkiingFromItsPadCrossesTheSkatePitRim) {
     std::optional<PitAim> const pit = northEastPit();
