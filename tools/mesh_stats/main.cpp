@@ -5,17 +5,19 @@
 #include <vector>
 
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "tools/mesh_stats/mesh_stats.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// mesh_stats [--faction merc|core|deep] [--suit light|medium|heavy]: prints the triangle and
-// vertex table of the generated suit meshes to stdout and the build time of each combination to
-// stderr. Without a flag every faction and every suit.
+// mesh_stats [--faction merc|core|deep] [--suit light|medium|heavy] [--quality high|ultra]: prints
+// the triangle and vertex table of the generated suit meshes to stdout and the build time of each
+// combination to stderr. Without a flag every faction and every suit at quality high.
 
 namespace {
 
 using unbound::render::Faction;
+using unbound::render::MeshQuality;
 using unbound::suit::SuitType;
 
 /// \brief The faction named `token` ("merc", "core", "deep"), nullopt otherwise.
@@ -42,6 +44,7 @@ std::optional<SuitType> suitFromToken(std::string_view token) {
 int main(int argc, char** argv) {
     std::vector<Faction> factions{Faction::k_merc, Faction::k_core, Faction::k_deep};
     std::vector<SuitType> suits{SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
+    MeshQuality quality = MeshQuality::k_high;
     for (int i = 1; i < argc; i += 2) {
         std::string_view const flag = argv[i];
         if (i + 1 >= argc) {
@@ -63,6 +66,13 @@ int main(int argc, char** argv) {
                 return 2;
             }
             suits = {*suit};
+        } else if (flag == "--quality") {
+            std::optional<MeshQuality> const parsed = unbound::render::meshQualityFromToken(value);
+            if (!parsed) {
+                std::fprintf(stderr, "mesh_stats: unknown --quality '%s'\n", argv[i + 1]);
+                return 2;
+            }
+            quality = *parsed;
         } else {
             std::fprintf(stderr, "mesh_stats: unknown flag '%s'\n", argv[i]);
             return 2;
@@ -72,7 +82,7 @@ int main(int argc, char** argv) {
     for (Faction const faction : factions) {
         for (SuitType const suit : suits) {
             auto const start = std::chrono::steady_clock::now();
-            stats.push_back(unbound::mesh_stats::suitMeshStats(suit, faction));
+            stats.push_back(unbound::mesh_stats::suitMeshStats(suit, faction, quality));
             auto const ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                 std::chrono::steady_clock::now() - start)
                                 .count();

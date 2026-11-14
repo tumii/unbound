@@ -2697,7 +2697,8 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
 }  // namespace
 
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
-                                                            render::SuitMeshStyle const& style) {
+                                                            render::SuitMeshStyle const& style,
+                                                            render::MeshQuality quality) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
@@ -2774,7 +2775,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             }
         }
         if (part.kind == BodyPartKind::k_head) {
-            meshes[i].base = buildHelmetStyleMeshes(suit, style.helmet).shell;
+            meshes[i].base = buildHelmetStyleMeshes(suit, style.helmet, quality).shell;
         }
         if (style.armour == render::ArmourStyle::k_faceted_plates) {
             meshes[i].armor = mercPartArmour(part, joint, context, suit, meshes[i].base);
