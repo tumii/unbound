@@ -9,6 +9,7 @@
 #include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/terrain_frag.spv.h"
 #include "src/unbound/render/terrain_mesh.hpp"
+#include "src/unbound/render/terrain_paint_uniforms.hpp"
 #include "src/unbound/render/terrain_vert.spv.h"
 
 namespace unbound::render3d {
@@ -38,7 +39,7 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds two
     // (slot 0 fog/palette params, slot 1 rubber patches). SDL infers the set from
     // the stage; num_uniform_buffers is the count within that stage's uniform set.
-    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 2 : 1;
+    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 3 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -83,6 +84,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
 
     m_layer_styles.reserve(map.layers.size());
     for (MapLayer const& layer : map.layers) m_layer_styles.push_back(layer.style);
+    m_paints = map.terrain_paints;
 
     // --- Build + flatten the mesh into one vertex + one index buffer ---
     // Chunk indices are chunk-local; each chunk draws with a base vertex
@@ -306,14 +308,22 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // Whichever layer's style was pushed most recently in the current pass;
     // pushGpuFragmentUniformData applies to every draw recorded after it, so
     // each pass re-pushes on its first chunk (no style pushed yet) and again
-    // whenever the next chunk names a different layer.
-    auto const push_for_layer = [&](std::optional<std::size_t>* last_layer, std::size_t layer) {
+    // whenever the next chunk names a different layer. `paints` also pushes
+    // that layer's terrain paints at slot 2; the walls pass leaves its own
+    // empty slot-2 block in place.
+    auto const push_for_layer = [&](std::optional<std::size_t>* last_layer, std::size_t layer,
+                                    bool paints) {
         if (last_layer->has_value() && **last_layer == layer) return;
         LayerStyle const& style =
             layer < m_layer_styles.size() ? m_layer_styles[layer] : k_default_style;
         TerrainFragUniforms const frag_uniforms =
             makeTerrainFragUniforms(camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style);
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+        if (paints) {
+            TerrainPaintFragUniforms const paint_uniforms =
+                makeTerrainPaintFragUniforms(m_paints, layer, overview);
+            SDL_PushGPUFragmentUniformData(cmd, 2, &paint_uniforms, sizeof(paint_uniforms));
+        }
         *last_layer = layer;
     };
 
@@ -339,16 +349,18 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (chunk.biased || chunk.wall) continue;
-        push_for_layer(&last_unbiased_layer, chunk.layer);
+        push_for_layer(&last_unbiased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_walls);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    TerrainPaintFragUniforms const no_paints = makeTerrainPaintFragUniforms({}, 0, overview);
+    SDL_PushGPUFragmentUniformData(cmd, 2, &no_paints, sizeof(no_paints));
     std::optional<std::size_t> last_wall_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.wall) continue;
-        push_for_layer(&last_wall_layer, chunk.layer);
+        push_for_layer(&last_wall_layer, chunk.layer, false);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
@@ -357,7 +369,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_ceiling_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.ceiling) continue;
-        push_for_layer(&last_ceiling_layer, chunk.layer);
+        push_for_layer(&last_ceiling_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
@@ -367,7 +379,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_biased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.biased || chunk.ceiling) continue;
-        push_for_layer(&last_biased_layer, chunk.layer);
+        push_for_layer(&last_biased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }

@@ -2479,8 +2479,10 @@ cc_library(
         ":rubber_patch_visual",
         ":terrain_frag",
         ":terrain_mesh",
+        ":terrain_paint_uniforms",
         ":terrain_vert",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:terrain_paint",
         "//third_party/sdl3",
     ],
 )

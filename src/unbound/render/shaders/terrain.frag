@@ -9,6 +9,10 @@
 // uniform buffers live in set = 3. Params are pushed per-frame (once per layer
 // change) via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Five vec4s
 // keep the std140 layout trivially aligned (no vec3-straddling scalars).
+// Terrain paints are pushed at slot 2 (PaintParams); its array sizes are
+// k_max_terrain_paints_per_layer (8) and k_max_terrain_paint_edges_per_layer (96)
+// from world/terrain_paint.hpp, and the host block is
+// render/terrain_paint_uniforms.hpp TerrainPaintFragUniforms.
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
@@ -31,6 +35,20 @@ layout(set = 3, binding = 1) uniform RubberParams {
     vec4 color;              // rgb: payload colour
     vec4 params;             // x: count, y: rim width (mm), z: fill strength
 } rubber;
+// Terrain paints of this layer, pushed at slot 2. Paint k replaces the layer's fill and grid colour
+// inside its outline (even-odd: chord crossing parity, flipped by every arc's circular segment that
+// holds the point, as world/paint_outline.hpp pointInPaintOutline), with a 1-pixel anti-aliased
+// edge from the distance to the outline (paintOutlineDistanceMm). Later paints lie over earlier
+// ones. A block with count 0 paints nothing (region walls).
+layout(set = 3, binding = 2) uniform PaintParams {
+    vec4 bounds[8];       // min x, min y, max x, max y (mm)
+    vec4 fill[8];         // straight rgba
+    vec4 grid[8];         // straight rgba; a = 0 in overview
+    vec4 range[8];        // x: first edge index, y: edge count
+    vec4 edge_ends[96];   // xy: edge start, zw: edge end (mm)
+    vec4 edge_arc[96];    // xyz: arc centre x, y and radius (mm); w: sweep in radians, 0 = straight
+    vec4 params;          // x: paint count
+} paint;
 // The rim band is never narrower than this many screen pixels (fwidth of the distance to the
 // centre), so it stays a solid ring at range and at grazing angles; up close it is the block's rim
 // width. The band is the full lit payload colour, so it reads as a border even while its glow is
@@ -72,6 +90,8 @@ const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
 
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
 
+const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
+
 // Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
 // from directly above where slope light gives no cue. g in [gray_min, gray_max]
 // over the map's height span, blended into the lit color by gray_strength.
@@ -90,6 +110,51 @@ float lineMask(float coord, float spacing, float width_px) {
     return 1.0 - smoothstep(0.0, width, dist_to_line);
 }
 
+const float k_two_pi = 6.28318530718;
+
+// Distance from p to the segment a-b (mm).
+float segmentDistance(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    float len2 = dot(ab, ab);
+    float t = len2 > 0.0 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
+    return length(p - (a + ab * t));
+}
+
+// Coverage of paint k at p in [0, 1]: 1 well inside its outline, 0 well outside, a linear ramp
+// `k_paint_edge_px` screen pixels wide across the boundary.
+float paintCoverage(int k, vec2 p) {
+    int first = int(paint.range[k].x);
+    int count = int(paint.range[k].y);
+    bool inside = false;
+    float dist = 1e30;
+    for (int e = first; e < first + count; ++e) {
+        vec2 a = paint.edge_ends[e].xy;
+        vec2 b = paint.edge_ends[e].zw;
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+            inside = !inside;
+        }
+        float s = paint.edge_arc[e].w;
+        if (s == 0.0) {
+            dist = min(dist, segmentDistance(p, a, b));
+            continue;
+        }
+        vec2 c = paint.edge_arc[e].xy;
+        float r = paint.edge_arc[e].z;
+        float pc = length(p - c);
+        if (pc <= r) {
+            float side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+            if (side == 0.0) side = b.y != a.y ? -(b.y - a.y) : b.x - a.x;
+            if (s > 0.0 ? side < 0.0 : side > 0.0) inside = !inside;
+        }
+        vec2 cp = p - c;
+        vec2 ca = a - c;
+        float turn = mod((atan(cp.y, cp.x) - atan(ca.y, ca.x)) * sign(s), k_two_pi);
+        dist = min(dist, turn <= abs(s) ? abs(pc - r) : min(length(p - a), length(p - b)));
+    }
+    float w = max(fwidth(dist), k_min_line_width_mm) * k_paint_edge_px;
+    return clamp(0.5 + 0.5 * (inside ? dist : -dist) / w, 0.0, 1.0);
+}
+
 void main() {
     bool overview = u.camera_pos_mm.w > 0.5;
 
@@ -97,7 +162,24 @@ void main() {
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
     vec3 palette = vec3(shade, shade, shade * k_blue_attenuation);
-    vec3 base = mix(palette, u.fill_color.rgb, u.fill_color.a);
+    vec4 fill_color = u.fill_color;
+    vec4 grid_color = u.grid_color;
+    vec2 p = v_world_pos.xy;
+    // The box test is grown by one pixel's world footprint, so every pixel of a 2x2 quad within a
+    // pixel of an outline takes the same branch and paintCoverage's fwidth stays defined there.
+    float margin = max(fwidth(p.x) + fwidth(p.y), k_min_line_width_mm) * k_paint_edge_px;
+    int paint_count = int(paint.params.x);
+    for (int k = 0; k < paint_count; ++k) {
+        vec4 box = paint.bounds[k];
+        if (p.x < box.x - margin || p.y < box.y - margin || p.x > box.z + margin ||
+            p.y > box.w + margin) {
+            continue;
+        }
+        float cov = paintCoverage(k, p);
+        fill_color = mix(fill_color, paint.fill[k], cov);
+        grid_color = mix(grid_color, paint.grid[k], cov);
+    }
+    vec3 base = mix(palette, fill_color.rgb, fill_color.a);
 
     // Overview is shadeless (full ambient) so nothing reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D relief.
@@ -116,7 +198,7 @@ void main() {
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_mask = max(grid_x, grid_y);
-    lit = mix(lit, u.grid_color.rgb, grid_mask * u.grid_color.a);
+    lit = mix(lit, grid_color.rgb, grid_mask * grid_color.a);
 
     // ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
     float contour_mask =
