@@ -61,6 +61,23 @@ cc_library(
     ],
 )
 
+# The melee cover test: a clear line from the attacker's left shoulder to the target's body.
+cc_library(
+    name = "melee_line",
+    srcs = ["melee_line.cpp"],
+    hdrs = ["melee_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+    ],
+)
+
 # Simulation kernel: the algorithm object code (collision sweep, movement
 # integration, projectile/explosion updates, the per-tick stepWorld). Only
 # code that advances the world (server, client-side prediction, the physics
@@ -126,6 +143,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",
         "//src/unbound/world:jet_clearance",
@@ -228,6 +246,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
         "//unbound/common:suit",
@@ -2153,6 +2172,35 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# meleeLineClear on hand-built maps, the melee and lance hit passes with a wall, a stepWorld smoke.
+cc_test(
+    name = "melee_line_test",
+    srcs = ["melee_line_test.cc"],
+    deps = [
+        ":melee_line",
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

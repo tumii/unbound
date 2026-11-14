@@ -19,6 +19,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/hand_weapons.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
+#include "src/unbound/physics/melee_line.hpp"
 #include "src/unbound/physics/melee_step.hpp"
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/rubber_patch.hpp"
@@ -289,8 +290,9 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
     }
 }
 
-void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
-                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+void resolveMeleeHits(GameMap const& map, std::vector<PlayerState>* agents,
+                      std::span<AgentStepOutput const> outputs, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::size_t const count = agents->size();
     std::vector<Capsule> volumes(count);
     std::vector<Vec3<Length>> centers(count);
@@ -336,6 +338,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
 
             PlayerState& target = (*agents)[t];
             if (!damageLands(attacker_id, attacker_team, target, friendly_fire)) continue;
+            if (!meleeLineClear(map, attacker, target)) continue;
             // Already dead this tick (an earlier attacker in this same call zeroed its armor):
             // no knockback, no last_damage touch, no event -- matches resolveProjectileCollisions'
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
