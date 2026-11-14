@@ -94,6 +94,8 @@ render:api -> render:speed_unit
 # HudTextSegment carries a feed glyph (render:feed_glyph, a dependency-free leaf).
 render:api -> render:feed_glyph
 render:api -> render:suit_model
+# The scene viewer's mesh inspection view rides in FrameScene.
+render:api -> render:mesh_view
 render:api -> render:self_view
 render:api -> kinematics
 render:api -> world
@@ -235,6 +237,11 @@ render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:detail_level
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
+# The mesh inspection views: the view setting and its per-draw uniform override.
+render:entity_renderer -> render:mesh_view
+render:entity_renderer -> render:mesh_view_uniforms
+render:mesh_view_uniforms -> render:entity_shader_uniforms
+render:mesh_view_uniforms -> render:mesh_view
 render:entity_renderer -> render:entity_vert
 render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
@@ -575,6 +582,15 @@ session -> world
 tools/info_stats -> game
 tools/info_stats -> kinematics
 
+# tools/mesh_stats: dev tool that builds the generated suit meshes on the CPU and prints their
+# triangle and vertex counts per faction, suit and body part; never linked into a shipped binary.
+tools/mesh_stats -> render:entity_vertex
+tools/mesh_stats -> render:faction_style
+tools/mesh_stats -> render:helmet_style_mesh
+tools/mesh_stats -> render:suit_mesh
+tools/mesh_stats -> modelling
+tools/mesh_stats -> common
+
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
 # binary, so this is its own package rather than folded into `app`.
@@ -593,6 +609,8 @@ tools/scene_viewer -> render:hud_layout
 # direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
+# --mesh-view parses its token with the render leaf.
+tools/scene_viewer -> render:mesh_view
 tools/scene_viewer -> render:self_view
 # Panel sizes for --menu shots are the logical UI viewport.
 tools/scene_viewer -> render:ui_scale
