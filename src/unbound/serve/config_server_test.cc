@@ -44,6 +44,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/deployable_choice.hpp"
@@ -1202,6 +1203,47 @@ TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
         for (char const* marker : {R"(id="hud-kind-player")", R"(id="hud-kind-spectator")",
                                    R"(id="hud-kind-crosshair")", R"(id="crosshair-panel")"}) {
             EXPECT_NE(page->find(marker), std::string::npos) << "missing marker: " << marker;
+        }
+    });
+}
+
+// -- /crosshair_selectors ---------------------------------------------
+
+// The route doc: one row per weapon::WeaponType but none, each carrying "melee", true exactly for
+// weapon::isMeleeWeapon(type).
+TEST(ConfigServerTest, CrosshairSelectorsMarksMeleeOnEveryRowExactlyForMeleeWeapons) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_selectors_melee");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/crosshair_selectors");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_NE(response->find("200 OK"), std::string::npos);
+        std::string body = response->substr(response->find("\r\n\r\n") + 4);
+        std::erase_if(body, [](char c) { return std::isspace(static_cast<unsigned char>(c)); });
+
+        std::map<std::string, bool> melee_by_token;
+        std::size_t rows = 0;
+        for (std::size_t open = body.find('{', 1); open != std::string::npos;
+             open = body.find('{', open + 1)) {
+            std::size_t const close = body.find('}', open);
+            ASSERT_NE(close, std::string::npos);
+            std::string const row = body.substr(open, close - open);
+            std::size_t const tok = row.find("\"token\":\"");
+            if (tok == std::string::npos) continue;
+            ++rows;
+            std::size_t const start = tok + 9;
+            std::string const token = row.substr(start, row.find('"', start) - start);
+            bool const is_true = row.find("\"melee\":true") != std::string::npos;
+            bool const is_false = row.find("\"melee\":false") != std::string::npos;
+            EXPECT_TRUE(is_true != is_false) << "row without a boolean melee: " << row;
+            melee_by_token[token] = is_true;
+        }
+        EXPECT_EQ(rows, static_cast<std::size_t>(weapon::WeaponType::k_count) - 1);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (w == weapon::WeaponType::k_none) continue;
+            auto const it = melee_by_token.find(std::string(weapon::name(w)));
+            ASSERT_NE(it, melee_by_token.end()) << "missing row: " << weapon::name(w);
+            EXPECT_EQ(it->second, weapon::isMeleeWeapon(w)) << weapon::name(w);
         }
     });
 }
