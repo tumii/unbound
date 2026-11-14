@@ -2150,6 +2150,24 @@ cc_test(
     ],
 )
 
+# buildSuitMeshes at both mesh qualities, relations only.
+cc_test(
+    name = "suit_mesh_quality_test",
+    size = "medium",
+    srcs = ["suit_mesh_quality_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":mesh_quality",
+        ":suit_mesh",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
