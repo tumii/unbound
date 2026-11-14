@@ -13,15 +13,16 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/look_rig.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
 // What drives a suit's `BodyMotion`: the target motion an agent's state calls
-// for (head and torso following the look, the lean into the flight, the ski crouch), its smoothing
-// over presentation time, and the per-agent memory a renderer keeps of it. Presentation only; no
-// simulation code reads it. Header-only.
+// for (head and torso following the look, the lean into the flight or the run, the ski crouch),
+// its smoothing over presentation time, and the per-agent memory a renderer keeps of it.
+// Presentation only; no simulation code reads it. Header-only.
 //
 // The promises the constants below are bounded by (the body posed by `posedBodyPartPoses(state,
 // aim, now, bodyMotionTarget(state, aim))` of animation/body_pose.hpp, a settled hold, the target
@@ -47,7 +48,7 @@
 //      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
 //      with at least 171 mm to spare (standing, A, also attached and for walkers at every pitch,
-//      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 239 mm walking (E).
+//      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 230 mm walking (E).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every phase of the steady gait (`bodyMotionTarget`'s `stride_phase`), view pitches -45 to
 //      +45 degrees: every gun is clear and the right hand reaches the grip of every gun. A walker
@@ -87,13 +88,19 @@
 //      -86..-81 (42.0 mm) and the hand at -86 (22.1 mm); heavy chaingun S, the hand at -72
 //      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
 //      arms never.
+//   I. Leaning on foot (`leansOnFoot`), view pitches -45 to +45: with the lean of `groundLean` at
+//      its largest forward, left and right (8 degrees), backward (1 degree) and along the four
+//      diagonals (8 degrees long, the backward part clamped to 1 degree as `groundLean` clamps
+//      it), every gun is clear on every suit, both feet stand on their targets and the right hand
+//      reaches the grip of every gun with at least 20 mm to spare (measured: at least 176 mm, the
+//      light leaning right 8 degrees; on the diagonals at least 186 mm).
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
 // `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
 // backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
 // forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
 // -88 left out): on the
 // shipped hold rows no gun enters the body, and the right hand reaches the grip with at least
-// 239 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
+// 230 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `presentation.structure_supported` (a ski lock is exempt from B and D and leans,
 // above): a whole-degree lean of the body toward the face (root pitch and roll along the face's
@@ -118,6 +125,104 @@ inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 /// \brief The horizontal speed at which the flight lean reaches `k_air_lean_max` (20 m/s, 72
 ///   km/h, a moderate flight speed). Engineering.
 inline constexpr Speed k_air_lean_full_speed = 20.0 * m / s;
+
+/// \brief The largest on-foot lean, radians (8 degrees). Probed: forward and sideways leans keep
+///   every gun clear on every suit.
+inline constexpr double k_ground_lean_max = 8.0 * k_body_motion_degree;
+
+/// \brief The largest backward on-foot lean, radians (1 degree): the largest whole degree that
+///   keeps promise E (file comment). Its walking sweep (16 stride phases) runs backward at
+///   `k_run_top_speed`, where the steady lean is held at this bound: at 2 degrees the medium's
+///   impaler M enters the right shin by 1.30 mm, at 3 degrees the right thigh by 12.40 mm (view
+///   pitch -45, phase 7 of 16). Promise I holds at it as well.
+inline constexpr double k_ground_lean_back_max = 1.0 * k_body_motion_degree;
+
+/// \brief Below this `feet_level` (and above 1 minus it) `resolveBodyMotion` snaps the smoothed
+///   share to 0 (1): 1e-4, reached about 1.1 s after the share starts to decay. Engineering: the
+///   snap moves an ankle target by a 1e-4 share of the distance between its two rules' targets
+///   (well below 0.1 mm), and ends the level-stance drop's evaluation after leaving the ground.
+inline constexpr double k_feet_level_snap = 1e-4;
+
+/// \brief The steady lean at `k_run_top_speed`, radians (4 degrees). Engineering.
+inline constexpr double k_ground_lean_run = 4.0 * k_body_motion_degree;
+
+/// \brief How strongly a change of velocity adds to the lean (3). Engineering: the simulation
+///   brings a standing start to its running speed with a time constant of about 110 ms, shorter
+///   than `k_ground_lean_lag_ns`, so `v - w` peaks at about half the running speed while `v` is
+///   still rising; with 3 the start's lean peaks at about twice the steady lean (measured through
+///   `stepWorld`, medium, after `resolveBodyMotion`'s smoothing: 6.9 degrees at 350 ms, 3.8 at
+///   1 s, 3.4 steady at 8.33 m/s) where a gain of 1 gave 4.3 against 3.4 (a ramp with no
+///   visible peak).
+inline constexpr double k_ground_lean_push_gain = 3.0;
+
+/// \brief The time constant of the lagged velocity the push is taken against, ns (250 ms).
+///   Engineering.
+inline constexpr std::int64_t k_ground_lean_lag_ns = 250'000'000;
+
+/// \brief Up to this view pitch (either way) the on-foot lean is whole, radians (45 degrees).
+inline constexpr double k_ground_lean_full_look = 45.0 * k_body_motion_degree;
+
+/// \brief From this view pitch (either way) the on-foot lean is 0, radians (60 degrees).
+inline constexpr double k_ground_lean_zero_look = 60.0 * k_body_motion_degree;
+
+/// \brief The share of the on-foot lean at view pitch `theta` (radians): 1 for `|theta| <=
+///   k_ground_lean_full_look`, falling linearly to 0 at `k_ground_lean_zero_look`, 0 beyond.
+///   Continuous, even in `theta`, in [0, 1]. Pure.
+[[nodiscard]] inline double groundLeanLookScale(double theta) {
+    double const pitch = std::abs(theta);
+    if (pitch <= k_ground_lean_full_look) return 1.0;
+    return std::clamp(
+        (k_ground_lean_zero_look - pitch) / (k_ground_lean_zero_look - k_ground_lean_full_look),
+        0.0, 1.0);
+}
+
+/// \brief Whether `state` leans on foot: `(body.grounded || presentation.structure_supported) &&
+///   !body.skiing && !body.ski_locked && !presentation.ski_preparing`. Speed plays no part. Pure.
+[[nodiscard]] inline bool leansOnFoot(PlayerState const& state,
+                                      AgentPresentation const& presentation) {
+    return (state.live.body.grounded || presentation.structure_supported) &&
+           !state.live.body.skiing && !state.live.body.ski_locked && !presentation.ski_preparing;
+}
+
+/// \brief An on-foot lean: `pitch` positive forward, `roll` positive right, radians.
+struct GroundLean {
+    double pitch = 0.0;
+    double roll = 0.0;
+    constexpr bool operator==(GroundLean const&) const = default;
+};
+
+/// \brief The on-foot lean for horizontal velocity `velocity_mm_s`, its lagged value
+///   `lagged_velocity_mm_s` and view pitch `theta`, in the heading basis `(forward, right)`.
+/// \pre `forward` and `right` unit, horizontal and orthogonal; all inputs finite. The z parts of
+///   the velocities are ignored.
+/// \detail `u = v + k_ground_lean_push_gain * (v - w)`; `(a, r) = (dot(u, forward), dot(u,
+///   right)) * k_ground_lean_run / k_run_top_speed`; when `hypot(a, r) > k_ground_lean_max` both
+///   are scaled by `k_ground_lean_max / hypot(a, r)`; then `a = max(a, -k_ground_lean_back_max)`;
+///   the result is `{a, r} * groundLeanLookScale(theta)`. So: zero for `v == w == 0`; with `w ==
+///   v` it points along `v` and grows linearly with speed to `k_ground_lean_run` at
+///   `k_run_top_speed`; its length never exceeds `k_ground_lean_max`; its backward part never
+///   exceeds `k_ground_lean_back_max`; a velocity rising against `w` leans further into `v`.
+///   Pure.
+[[nodiscard]] inline GroundLean groundLean(Vec3<double> const& velocity_mm_s,
+                                           Vec3<double> const& lagged_velocity_mm_s,
+                                           Vec3<double> const& forward, Vec3<double> const& right,
+                                           double theta) {
+    Vec3<double> const v{velocity_mm_s.x, velocity_mm_s.y, 0.0};
+    Vec3<double> const w{lagged_velocity_mm_s.x, lagged_velocity_mm_s.y, 0.0};
+    Vec3<double> const push = v + (v - w) * k_ground_lean_push_gain;
+    double const per_speed = k_ground_lean_run / k_run_top_speed.numerical_value_in(mm / s);
+    double pitch = dot(push, forward) * per_speed;
+    double roll = dot(push, right) * per_speed;
+    double const length = std::hypot(pitch, roll);
+    if (length > k_ground_lean_max) {
+        double const shrink = k_ground_lean_max / length;
+        pitch *= shrink;
+        roll *= shrink;
+    }
+    pitch = std::max(pitch, -k_ground_lean_back_max);
+    double const look = groundLeanLookScale(theta);
+    return GroundLean{.pitch = pitch * look, .roll = roll * look};
+}
 
 /// \brief The time constant of the motion's approach to its target, ns (120 ms: settles in about
 ///   a third of a second). Engineering.
@@ -354,15 +459,16 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
-/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `0 <= stride_phase < 1`.
+/// \pre `aim.frame` unit; `state.spawn.suit_type` valid; `0 <= stride_phase < 1`;
+///   `lagged_velocity`, when given, finite.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.live.body.velocity` (mm/s) and "airborne" meaning
 ///   neither `body.grounded` nor `presentation.structure_supported` is set:
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
-///     when airborne, else 0 (also when standing on a structure: the body does not lean onto a
-///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
-///     rule when neither of the two cases below applies; then `foot_pitch = foot_roll =
-///     board_roll = 0`.
+///     when airborne, else 0 (also against a structure: the body does not lean onto a face; on
+///     foot the on-foot lean below takes this 0's place); `root_roll` the same with `h.right`.
+///     Vertical velocity has no effect. This is the rule when none of the three cases below
+///     applies; then `foot_pitch = foot_roll = board_roll = 0`.
 ///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)`, `l = skiLockLeanUp(state,
 ///     k_ski_lock_foot_lean)` and `b = skiLockBoardUp(state)` have values): `root_roll =
 ///     asin(clamp(dot(u, h.right), -1, 1))`, `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with
@@ -382,6 +488,12 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   - Preparing (`presentation.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also
 ///     when
 ///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
+///   - On foot (`leansOnFoot(state, presentation)`): with `G = groundLean(v, w, h.horizontal,
+///     h.right, theta)`, `w = lagged_velocity` or `v` when it is empty: `root_pitch = G.pitch`,
+///     `root_roll = G.roll`, `feet_level = 1`; after the feet and the walking drop are set,
+///     `drop = max(drop, levelStanceDrop(state, aim.frame, m))` with `m` the motion so far. This
+///     replaces "else 0" of the flight-lean rule for a body on foot (also one standing on a
+///     structure top). In every other case `feet_level = 0` and `lagged_velocity` has no effect.
 ///   - `drop = crouchDrop(state.spawn.suit_type)` when `body.skiing` or
 ///     `presentation.ski_preparing`,
 ///     `walkDrop(state.spawn.suit_type) *
@@ -398,14 +510,14 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     feet are zero. `stride_phase` has no other effect. The feet stay within
 ///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
 ///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
-///   without skis gives the zero motion. Depends on `state` only through `suit_type`,
-///   `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked`, `body.ski_normal` and
-///   `body.ski_heading`, and on `presentation` (the agent's, kinematics/presentation_fold.hpp) only
-///   through `structure_supported` and `ski_preparing`; the default presentation has both false.
-///   Pure.
-[[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim,
-                                                 AgentPresentation const& presentation = {},
-                                                 double stride_phase = 0.0) {
+///   without skis still gives the zero motion but for `feet_level == 1`. Depends on `state` only
+///   through `suit_type`, `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked`,
+///   `body.ski_normal` and `body.ski_heading`, on `lagged_velocity` as stated, and on
+///   `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
+///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
+[[nodiscard]] inline BodyMotion bodyMotionTarget(
+    PlayerState const& state, WeaponAim const& aim, AgentPresentation const& presentation = {},
+    double stride_phase = 0.0, std::optional<Vec3<double>> const& lagged_velocity = std::nullopt) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<double> const velocity{
@@ -438,6 +550,12 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.foot_roll = std::asin(std::clamp(dot(b, root.right), -1.0, 1.0));
         motion.foot_pitch = std::atan2(dot(b, root.forward), dot(b, root.up));
         motion.board_roll = std::asin(std::clamp(dot(*level_board_up, heading.right), -1.0, 1.0));
+    } else if (leansOnFoot(state, presentation)) {
+        GroundLean const ground = groundLean(velocity, lagged_velocity.value_or(velocity),
+                                             heading.horizontal, heading.right, theta);
+        motion.root_pitch = ground.pitch;
+        motion.root_roll = ground.roll;
+        motion.feet_level = 1.0;
     } else if (!presentation.ski_preparing) {
         motion.root_pitch = lean(heading.horizontal);
         motion.root_roll = lean(heading.right);
@@ -461,6 +579,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.right_foot = step(GaitFoot::k_right);
         motion.drop = walkDrop(state.spawn.suit_type) * look_scale;
     }
+    if (motion.feet_level != 0.0) {
+        motion.drop = std::max(motion.drop, levelStanceDrop(state, aim.frame, motion));
+    }
     return applyLookPose(motion, theta);
 }
 
@@ -468,10 +589,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
 ///   k_body_motion_time_constant_ns))`.
 /// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
-///   every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`, `board_roll` and
-///   `foot_lift`, all with the same share. `elapsed_ns <= 0` returns `current`. Every field stays
-///   between its current and its target value; two steps of `a` and `b` equal one step of `a + b`
-///   (1e-9 relative). Pure.
+///   every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`, `board_roll`,
+///   `foot_lift` and `feet_level`, all with the same share. `elapsed_ns <= 0` returns `current`.
+///   Every field stays between its current and its target value; two steps of `a` and `b` equal
+///   one step of `a + b` (1e-9 relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
                                                    BodyMotion const& target,
                                                    std::int64_t elapsed_ns) {
@@ -495,16 +616,20 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                       .foot_pitch = toward(current.foot_pitch, target.foot_pitch),
                       .foot_roll = toward(current.foot_roll, target.foot_roll),
                       .board_roll = toward(current.board_roll, target.board_roll),
-                      .foot_lift = toward(current.foot_lift, target.foot_lift)};
+                      .foot_lift = toward(current.foot_lift, target.foot_lift),
+                      .feet_level = toward(current.feet_level, target.feet_level)};
 }
 
 /// \brief One agent's motion memory: its smoothed motion, its gait, how much of the gait is
-///   applied (`gait_share`, in [0, 1]), the pose time it was last resolved at, and whether it was
-///   resolved since the last prune.
+///   applied (`gait_share`, in [0, 1]), the lagged velocity, the pose time it was last resolved
+///   at, and whether it was resolved since the last prune.
 struct BodyMotionHoldEntry {
     BodyMotion motion{};
     GaitState gait{};
     double gait_share = 0.0;
+    /// The horizontal velocity (mm/s, z 0) lagged by `k_ground_lean_lag_ns`, the on-foot lean's
+    /// push reference.
+    Vec3<double> lagged_velocity_mm_s{};
     std::int64_t last_ns = 0;
     bool seen = false;
 };
@@ -518,18 +643,33 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 /// \detail With `S` the agent's `GaitSample` (`on_foot` = grounded and not skiing, the heading of
 ///   `aim.frame`, `view_elevation = theta`), `k = walkLookScale(theta)`:
 ///   - no entry, `pose_ns < last_ns` or a gap above `k_body_motion_snap_ns`: `gait =
-///     settledGait(suit, S, 0)`, the motion is `bodyMotionTarget(state, aim, presentation)`,
-///     `gait_share` is `k` when `walksOnFoot(state)` else 0.
-///   - otherwise: `gait = advanceGait(gait, suit, S, elapsed)`; with `w` = on foot and the lagged
-///     speed above `k_walk_min_speed`, `target = bodyMotionTarget(state, aim, presentation,
-///     gait.phase)` with its `drop` set to `walkDrop(suit) * k` when `w` and the suit is not
-///     preparing to ski; `motion = approachBodyMotion(motion, target, elapsed)`; `gait_share`
-///     moves toward `w ? k : 0` by the same share as `approachBodyMotion`; then each foot of the
-///     motion is `scaledFootStep(gaitFootStep(gait, foot, suit, S), gait_share)`.
+///     settledGait(suit, S, 0)`, `lagged_velocity_mm_s = v` (the horizontal velocity of
+///     `body.velocity`, z 0), the motion is `bodyMotionTarget(state, aim, presentation, 0,
+///     lagged_velocity_mm_s)`, `gait_share` is `k` when `walksOnFoot(state)` else 0.
+///   - otherwise: `gait = advanceGait(gait, suit, S, elapsed)`; first `lagged_velocity_mm_s`
+///     moves toward `v` by `1 - exp(-elapsed / k_ground_lean_lag_ns)`; with `w` = on foot and the
+///     gait's lagged speed above `k_walk_min_speed`, `target = bodyMotionTarget(state, aim,
+///     presentation, gait.phase, lagged_velocity_mm_s)` with its `drop` set to `walkDrop(suit) *
+///     k` when `w` and the suit is not preparing to ski; `motion = approachBodyMotion(motion,
+///     target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the same share as
+///     `approachBodyMotion`; then each foot of the motion is `scaledFootStep(gaitFootStep(gait,
+///     foot, suit, S), gait_share)`.
+///     After the approach, `feet_level` below `k_feet_level_snap` becomes 0 and above `1 -
+///     k_feet_level_snap` becomes 1.
+///   - Last, in both cases, after the feet are set: when `motion.feet_level > 0`, `motion.drop =
+///     max(motion.drop, levelStanceDrop(state, aim.frame, motion))`, so every frame with
+///     `feet_level > 0` (on foot, and the take-off and landing blends) puts the drawn feet on their
+///     ankle targets whenever the drop stays below `levelStanceDrop`'s cap. The raise is gated on
+///     the smoothed `feet_level`, not on `leansOnFoot`; `levelStanceDrop` is continuous in
+///     `feet_level` (the ankle targets are linear in it, and at 0 they are the swung targets,
+///     which need no drop without a step), so at take-off and landing `drop` changes between two
+///     frames only as far as the smoothed fields do, and the snap of `feet_level` moves each
+///     ankle target by at most `k_feet_level_snap` of the distance between its swung and its
+///     levelled target.
 ///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
 ///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
-///   only through `drop`, whose walking value follows the lagged speed's gate; no other field reads
-///   it and the feet alone carry its lag.
+///   only through `drop`, whose walking value follows the lagged speed's gate and which the
+///   level-stance drop may raise; no other field reads it and the feet alone carry its lag.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
                                                   WeaponAim const& aim, std::int64_t pose_ns,
                                                   AgentPresentation const& presentation = {}) {
@@ -549,16 +689,27 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
     BodyMotionHoldEntry& entry = it->second;
     if (inserted || pose_ns < entry.last_ns || pose_ns - entry.last_ns > k_body_motion_snap_ns) {
         entry.gait = settledGait(suit, sample, 0.0);
-        entry.motion = bodyMotionTarget(state, aim, presentation);
+        entry.lagged_velocity_mm_s = sample.velocity_mm_s;
+        entry.motion = bodyMotionTarget(state, aim, presentation, 0.0, entry.lagged_velocity_mm_s);
         entry.gait_share = walksOnFoot(state) ? look_scale : 0.0;
     } else {
         std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
         entry.gait = advanceGait(entry.gait, suit, sample, elapsed_ns);
+        if (elapsed_ns > 0) {
+            double const lag_share = -std::expm1(-static_cast<double>(elapsed_ns) /
+                                                 static_cast<double>(k_ground_lean_lag_ns));
+            entry.lagged_velocity_mm_s =
+                entry.lagged_velocity_mm_s +
+                (sample.velocity_mm_s - entry.lagged_velocity_mm_s) * lag_share;
+        }
         bool const stepping =
             sample.on_foot && entry.gait.speed_mm_s > k_walk_min_speed.numerical_value_in(mm / s);
-        BodyMotion target = bodyMotionTarget(state, aim, presentation, entry.gait.phase);
+        BodyMotion target = bodyMotionTarget(state, aim, presentation, entry.gait.phase,
+                                             entry.lagged_velocity_mm_s);
         if (stepping && !presentation.ski_preparing) target.drop = walkDrop(suit) * look_scale;
         entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
+        if (entry.motion.feet_level < k_feet_level_snap) entry.motion.feet_level = 0.0;
+        if (entry.motion.feet_level > 1.0 - k_feet_level_snap) entry.motion.feet_level = 1.0;
         if (elapsed_ns > 0) {
             double const share = -std::expm1(-static_cast<double>(elapsed_ns) /
                                              static_cast<double>(k_body_motion_time_constant_ns));
@@ -568,6 +719,10 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
             gaitFootStep(entry.gait, GaitFoot::k_left, suit, sample), entry.gait_share);
         entry.motion.right_foot = scaledFootStep(
             gaitFootStep(entry.gait, GaitFoot::k_right, suit, sample), entry.gait_share);
+    }
+    if (entry.motion.feet_level > 0.0) {
+        entry.motion.drop =
+            std::max(entry.motion.drop, levelStanceDrop(state, aim.frame, entry.motion));
     }
     entry.last_ns = pose_ns;
     entry.seen = true;
