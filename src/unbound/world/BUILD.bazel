@@ -1027,6 +1027,13 @@ cc_test(
 )
 
 cc_library(
+    name = "terrain_refine",
+    srcs = ["terrain_refine.cpp"],
+    hdrs = ["terrain_refine.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "layer_pair",
     srcs = ["layer_pair.cpp"],
     hdrs = ["layer_pair.hpp"],
