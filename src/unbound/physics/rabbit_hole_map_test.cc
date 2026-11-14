@@ -15,6 +15,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/angle.hpp"
@@ -246,6 +247,91 @@ TEST(RabbitHoleWalkTest, EverySuitDroppedDownTheShaftComesToRestAtTheFlagStand) 
         EXPECT_GE(zMm(st), flag_z - 1.0) << "suit " << static_cast<int>(t);
         EXPECT_LE(zMm(st), flag_z + 300.0) << "suit " << static_cast<int>(t);
     }
+}
+
+// The skate pit in the +x, +y quadrant (the pits are mirror images), and its plan centre: the
+// middle of its vertices' bounding box.
+struct PitAim {
+    Region const* region;
+    double cx_mm, cy_mm;
+};
+std::optional<PitAim> northEastPit() {
+    GameMap const& map = rabbitHole();
+    for (Region const& r : map.regions) {
+        if (r.extent != RegionExtent::k_z_span || r.point_count == 0) continue;
+        double lo_x = 1e300, hi_x = -1e300, lo_y = 1e300, hi_y = -1e300;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& v = rabbitHole().region_points[r.first_point + i];
+            lo_x = std::min(lo_x, v.x_mm);
+            hi_x = std::max(hi_x, v.x_mm);
+            lo_y = std::min(lo_y, v.y_mm);
+            hi_y = std::max(hi_y, v.y_mm);
+        }
+        PitAim const p{&r, (lo_x + hi_x) / 2.0, (lo_y + hi_y) / 2.0};
+        if (p.cx_mm > 0.0 && p.cy_mm > 0.0) return p;
+    }
+    return std::nullopt;
+}
+
+constexpr double k_pit_run_up_mm = 20000.0;  // start this far outside the pit centre
+constexpr double k_pit_inside_mm = 1000.0;   // the feet count as in once this deep past the rim
+constexpr double k_pit_entry_s = 3.0;
+
+// Feet at least k_pit_inside_mm past the rim along the run: inside the polygon, and so is the
+// point that far back towards the start.
+bool pastTheRim(PitAim const& pit, double x_mm, double y_mm) {
+    GameMap const& map = rabbitHole();
+    return pointInRegionFootprint(map, *pit.region, x_mm, y_mm) &&
+           pointInRegionFootprint(map, *pit.region, x_mm, y_mm + k_pit_inside_mm);
+}
+
+// Acceptance 6a: from the pad 20 m north of the pit centre, skiing south at x = c_x, every suit's
+// feet pass 1 m inside the pit within 3 s; the rim does not hold it.
+TEST(RabbitHoleWalkTest, EverySuitSkiingFromItsPadCrossesTheSkatePitRim) {
+    std::optional<PitAim> const pit = northEastPit();
+    ASSERT_TRUE(pit.has_value());
+    double const x0 = pit->cx_mm, y0 = pit->cy_mm + k_pit_run_up_mm;
+    ASSERT_FALSE(pointInRegionFootprint(rabbitHole(), *pit->region, x0, y0));
+    for (suit::SuitType const t : k_suits) {
+        PlayerState st = makeAgent(t, x0, y0, layerMm(k_surface_layer, x0, y0));
+        PlayerInputState in;
+        in.controls.move_forward = true;
+        in.controls.ski_held = true;
+        in.controls.view_yaw = yawOf(-0.25);  // facing -y
+        bool in_pit = false;
+        for (int tick = 0; tick < ticksFor(k_pit_entry_s) && !in_pit; ++tick) {
+            st = step(st, in, k_step_now, rabbitHole(), freeHeading()).state;
+            ASSERT_FALSE(centreBuried(t, st)) << "suit " << static_cast<int>(t) << " buried";
+            in_pit = pastTheRim(*pit, xMm(st), yMm(st));
+        }
+        EXPECT_TRUE(in_pit) << "suit " << static_cast<int>(t) << " held at (" << xMm(st) << ", "
+                            << yMm(st) << ", " << zMm(st) << ")";
+    }
+}
+
+// Smoke: a medium suit skis from its pad into the north-east skate pit through stepWorld.
+TEST(RabbitHoleWalkTest, SmokeMediumSuitSkisIntoASkatePitThroughStepWorld) {
+    std::optional<PitAim> const pit = northEastPit();
+    ASSERT_TRUE(pit.has_value());
+    double const x0 = pit->cx_mm, y0 = pit->cy_mm + k_pit_run_up_mm;
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    world.agents.push_back(
+        makeAgent(suit::SuitType::k_medium, x0, y0, layerMm(k_surface_layer, x0, y0)));
+    PlayerInputState in;
+    in.controls.move_forward = true;
+    in.controls.ski_held = true;
+    in.controls.view_yaw = yawOf(-0.25);
+    WorldInput input;
+    input.agent_inputs = {in};
+    bool in_pit = false;
+    for (int tick = 0; tick < ticksFor(k_pit_entry_s) && !in_pit; ++tick) {
+        world = stepWorld(world, input, rabbitHole());
+        ASSERT_EQ(world.agents.size(), 1u);
+        in_pit = pastTheRim(*pit, xMm(world.agents[0]), yMm(world.agents[0]));
+    }
+    PlayerState const& st = world.agents[0];
+    EXPECT_TRUE(in_pit) << "held at (" << xMm(st) << ", " << yMm(st) << ", " << zMm(st) << ")";
 }
 
 // Smoke: the main tunnel end to end through stepWorld, the entry point the game steps.

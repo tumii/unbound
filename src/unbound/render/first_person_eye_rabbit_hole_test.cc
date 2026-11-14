@@ -43,6 +43,11 @@ TEST(FirstPersonEyeRabbitHoleTest, TheCameraLeavesTheVolumeWhereTheEyeIsInIt) {
         double const pitch = pose.pitch_deg * deg;
         render3d::Vec3 const o = firstPersonEyeOffsetMm(pose.suit, yaw, pitch);
         render3d::Vec3 const eye{pose.feet.x + o.x, pose.feet.y + o.y, pose.feet.z + o.z};
+        render3d::Vec3 const below{pose.feet.x, pose.feet.y, pose.feet.z - 10.0};
+        render3d::Vec3 const above{pose.feet.x, pose.feet.y, pose.feet.z + 10.0};
+        ASSERT_TRUE(solidAt(map, below) && !solidAt(map, above))
+            << "premise: the feet stand on a floor at (" << pose.feet.x << ", " << pose.feet.y
+            << ", " << pose.feet.z << ")";
         ASSERT_TRUE(solidAt(map, eye))
             << "premise: the eye is in the volume at feet (" << pose.feet.x << ", " << pose.feet.y
             << ", " << pose.feet.z << "); a changed map invalidates this pose";
