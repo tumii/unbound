@@ -2938,6 +2938,26 @@ cc_library(
     ],
 )
 
+# Shared geometry helpers and the per-suit fixture of the helmet style tests.
+cc_library(
+    name = "helmet_style_test_util",
+    testonly = True,
+    hdrs = ["helmet_style_test_util.hpp"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+    ],
+)
+
 # The helmet per style against its Doxygen, relations only.
 cc_test(
     name = "helmet_style_mesh_test",
@@ -2947,6 +2967,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":helmet_style_mesh",
+        ":helmet_style_test_util",
         ":mesh_quality",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -2969,6 +2990,7 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":helmet_style_test_util",
         ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
@@ -2996,6 +3018,7 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":helmet_style_test_util",
         ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",

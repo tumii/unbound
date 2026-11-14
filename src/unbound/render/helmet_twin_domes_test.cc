@@ -22,6 +22,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
+#include "src/unbound/render/helmet_style_test_util.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/enum.hpp"
@@ -41,40 +42,25 @@
 namespace unbound::render3d {
 namespace {
 
+using helmet_test::bodyPoint;
+using helmet_test::coreHead;
+using helmet_test::dist;
+using helmet_test::dot;
+using helmet_test::expectClosed;
+using helmet_test::expectIdentical;
+using helmet_test::expectMirrored;
+using helmet_test::expectTone;
+using helmet_test::expectUnitNormals;
+using helmet_test::HelmetStyleTest;
+using helmet_test::justBelowTheCompoundChin;
+using helmet_test::landmarks;
+using helmet_test::mmOf;
+using helmet_test::outside;
+using helmet_test::rfu;
+using helmet_test::V3;
 using render::HelmetStyle;
-using V3 = std::array<double, 3>;
 
 constexpr HelmetStyle k_domes = HelmetStyle::k_twin_domes;
-
-V3 sub(V3 const& a, V3 const& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
-double dot(V3 const& a, V3 const& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-double dist(V3 const& a, V3 const& b) { return std::sqrt(dot(sub(a, b), sub(a, b))); }
-double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
-V3 rfu(FrameOffsetMm const& o) { return {mmOf(o.right), mmOf(o.forward), mmOf(o.up)}; }
-V3 mirrored(V3 const& a) { return {-a[0], a[1], a[2]}; }
-
-FrameOffsetMm headJoint(suit::SuitType suit) {
-    return suitSkeleton(suit).joint[toUnderlying(Bone::k_head)];
-}
-
-// Vertex position in the body frame `(right, forward, up)`.
-V3 bodyPoint(EntityVertex const& v, suit::SuitType suit) {
-    FrameOffsetMm const j = headJoint(suit);
-    return {v.position[0] + mmOf(j.right), v.position[2] + mmOf(j.forward),
-            v.position[1] + mmOf(j.up)};
-}
-
-double outside(suit::SuitType suit, HelmetStyle style, V3 const& p) {
-    return helmetStyleOutsideMm(suit, style, p[0], p[1], p[2]);
-}
-
-BodyLandmarks landmarks(suit::SuitType suit) {
-    return bodyLandmarks(suitGeometry(suit).body_proportions);
-}
-
-BodyPart const& coreHead(suit::SuitType suit) {
-    return suitCoreBody(suit)[toUnderlying(BodyPartKind::k_head)];
-}
 
 double lowestUp(EntityMeshData const& m, suit::SuitType suit) {
     double low = std::numeric_limits<double>::max();
@@ -96,83 +82,6 @@ double volume6(EntityMeshData const& m) {
             a, {b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]});
     }
     return total;
-}
-
-// Every edge between positions (rounded to 1e-3 mm) has one triangle each way.
-void expectClosed(EntityMeshData const& m) {
-    using Key = std::tuple<long long, long long, long long>;
-    auto const key = [&](std::uint32_t i) {
-        auto const& p = m.vertices[i].position;
-        return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
-                   std::llround(p[2] * 1000.0)};
-    };
-    std::map<std::pair<Key, Key>, int> edges;
-    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
-        for (std::size_t k = 0; k < 3; ++k) {
-            Key const a = key(m.indices[t + k]);
-            Key const b = key(m.indices[t + ((k + 1) % 3)]);
-            if (a != b) ++edges[{a, b}];
-        }
-    }
-    int bad = 0;
-    for (auto const& [edge, count] : edges) {
-        auto const reverse = edges.find({edge.second, edge.first});
-        if (count != 1 || reverse == edges.end() || reverse->second != 1) ++bad;
-    }
-    EXPECT_EQ(bad, 0);
-}
-
-void expectUnitNormals(EntityMeshData const& m) {
-    for (EntityVertex const& v : m.vertices) {
-        V3 const n{v.normal[0], v.normal[1], v.normal[2]};
-        EXPECT_NEAR(dot(n, n), 1.0, 1e-3);
-    }
-}
-
-void expectTone(EntityMeshData const& m, MeshTone tone) {
-    for (EntityVertex const& v : m.vertices) EXPECT_EQ(v.tone, static_cast<std::uint32_t>(tone));
-}
-
-void expectIdentical(EntityMeshData const& a, EntityMeshData const& b) {
-    ASSERT_EQ(a.vertices.size(), b.vertices.size());
-    EXPECT_EQ(a.indices, b.indices);
-    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
-        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
-        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
-        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
-    }
-}
-
-// Every vertex mirrored in `x` lies within `tolerance` of some vertex of `m`.
-void expectMirrored(EntityMeshData const& m, double tolerance) {
-    using Cell = std::tuple<long long, long long, long long>;
-    double const edge = std::max(tolerance, 1.0);
-    auto const cell = [&](V3 const& p) {
-        return Cell{std::llround(std::floor(p[0] / edge)), std::llround(std::floor(p[1] / edge)),
-                    std::llround(std::floor(p[2] / edge))};
-    };
-    auto const at = [](EntityVertex const& v) {
-        return V3{v.position[0], v.position[1], v.position[2]};
-    };
-    std::map<Cell, std::vector<V3>> grid;
-    for (EntityVertex const& v : m.vertices) grid[cell(at(v))].push_back(at(v));
-    double worst = 0.0;
-    for (EntityVertex const& v : m.vertices) {
-        V3 const q = mirrored(at(v));
-        auto const [cx, cy, cz] = cell(q);
-        double best = std::numeric_limits<double>::max();
-        for (long long x = cx - 1; x <= cx + 1; ++x) {
-            for (long long y = cy - 1; y <= cy + 1; ++y) {
-                for (long long z = cz - 1; z <= cz + 1; ++z) {
-                    auto const found = grid.find({x, y, z});
-                    if (found == grid.end()) continue;
-                    for (V3 const& p : found->second) best = std::min(best, dist(p, q));
-                }
-            }
-        }
-        worst = std::max(worst, best);
-    }
-    EXPECT_LE(worst, tolerance);
 }
 
 // What keeps `m` from being closed, empty when it is: every edge between positions (rounded to 1e-3
@@ -241,25 +150,6 @@ std::size_t components(EntityMeshData const& m) {
     for (std::size_t v = 0; v < parent.size(); ++v) roots += find(v) == v ? 1 : 0;
     return roots;
 }
-
-// A point a small step under the compound chin, on the centre line.
-V3 justBelowTheCompoundChin(suit::SuitType suit) {
-    EntityMeshData const shell = buildHelmetShellMesh(suit);
-    V3 low = bodyPoint(shell.vertices.front(), suit);
-    for (EntityVertex const& v : shell.vertices) {
-        V3 const p = bodyPoint(v, suit);
-        if (p[2] < low[2]) low = p;
-    }
-    V3 p{0.0, low[1], low[2]};
-    while (helmetShellOutsideMm(suit, p[0], p[1], p[2]) <= 0.0) p[2] -= 0.5;
-    p[2] -= 0.5;
-    return p;
-}
-
-class HelmetStyleTest : public ::testing::TestWithParam<suit::SuitType> {
-   protected:
-    suit::SuitType suit() const { return GetParam(); }
-};
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, HelmetStyleTest,
                          ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
