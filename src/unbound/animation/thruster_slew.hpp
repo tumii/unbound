@@ -25,6 +25,7 @@ inline constexpr double k_thruster_slew_rate_rad_s = 900.0 * std::numbers::pi / 
 ///   gap snaps to the target.
 inline constexpr std::int64_t k_thruster_slew_snap_ns = 1'000'000'000;
 
+/// \todo ISSUE 26-11-14-17 Thruster slew leftovers
 /// \brief `from` turned toward `to` by at most `max_angle_rad`.
 /// \pre `from` and `to` unit; `max_angle_rad >= 0`.
 /// \detail With `g` the angle between them: `g <= max_angle_rad` returns `to` itself (bit for
