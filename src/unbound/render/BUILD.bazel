@@ -3018,12 +3018,11 @@ cc_test(
     ],
 )
 
-# Pure spring-arm resolution for the third-person/chase cameras: shortens the
-# arm toward the ego when the desired (dolly) camera position is blocked by
-# solid volume, walking world/volume_sample.hpp's solidIntervals (the same
-# model the movement sim resolves contacts against) rather than heightfield_
-# pick's layer-0-only raycast -- see the header for why. Standard-library +
-# world only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
+# Pure camera placement against the map: resolveCameraBoom for the third-person
+# and chase cameras (clearance on every side from the map volume and its
+# structures) and resolveSpringArm for the first-person eye (vertical clearance
+# from world/volume_sample.hpp's solidIntervals). Standard-library + world
+# only -- no SDL, no GPU, no mp-units -- exercised entirely by gtest.
 cc_library(
     name = "camera_arm",
     srcs = ["camera_arm.cpp"],
@@ -3031,6 +3030,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_contains",
         "//src/unbound/world:volume_sample",
     ],
 )
@@ -3043,6 +3044,7 @@ cc_test(
         ":camera_arm",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -3180,6 +3182,25 @@ cc_library(
         "//unbound/common:units",
         "//unbound/kinematics:look_rig",
         "//unbound/kinematics:tuning",
+    ],
+)
+
+cc_test(
+    name = "camera_boom_maps_test",
+    srcs = ["camera_boom_maps_test.cc"],
+    data = ["//maps:all_fpsmaps"],
+    deps = [
+        ":camera3d",
+        ":camera_arm",
+        ":view_cameras",
+        ":view_tuning",
+        "//src/unbound/config",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
