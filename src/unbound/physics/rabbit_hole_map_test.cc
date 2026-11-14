@@ -99,12 +99,12 @@ double alongAxis(Walk const& w, PlayerState const& st) {
 double walkYawTurns(Walk const& w) { return std::atan2(w.dir_y, w.dir_x) / (2.0 * M_PI); }
 
 // The covered stretch of a tunnel, as a band of |coordinate along the walk axis| (the contract's
-// 12 < |x| < 32 m on the main tunnel, 5 < |y| < 13 m on the cross tunnels).
+// 12 < |x| < 64 m on the main tunnel, 5 < |y| < 19.5 m on the cross tunnels).
 struct Covered {
     double lo_mm, hi_mm;
 };
 
-// Walks `w` holding move_forward (and ski when `ski`): never buried, reaches the goal within 80 s.
+// Walks `w` holding move_forward (and ski when `ski`): never buried, reaches the goal within 160 s.
 // With `covered`, the body must pass below layer 1 (under the slab) somewhere on that stretch;
 // with `end_on_surface`, it must end on layer 2.
 void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered> covered,
@@ -115,7 +115,7 @@ void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered>
     in.controls.move_forward = true;
     in.controls.ski_held = ski;
     in.controls.view_yaw = yawOf(walkYawTurns(w));
-    int const limit = ticksFor(80.0);
+    int const limit = ticksFor(160.0);
     bool reached = false;
     bool under_slab = false;
     for (int tick = 0; tick < limit && !reached; ++tick) {
@@ -140,11 +140,11 @@ void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered>
     }
 }
 
-constexpr Covered k_main_covered{12000.0, 32000.0};
-constexpr Covered k_cross_covered{5000.0, 13000.0};
+constexpr Covered k_main_covered{12000.0, 64000.0};
+constexpr Covered k_cross_covered{5000.0, 19500.0};
 
-constexpr Walk k_main_west{"main tunnel east to west", 62000.0, 0.0, -1.0, 0.0, 57000.0};
-constexpr Walk k_main_east{"main tunnel west to east", -62000.0, 0.0, 1.0, 0.0, 57000.0};
+constexpr Walk k_main_west{"main tunnel east to west", 112000.0, 0.0, -1.0, 0.0, 107000.0};
+constexpr Walk k_main_east{"main tunnel west to east", -112000.0, 0.0, 1.0, 0.0, 107000.0};
 
 TEST(RabbitHoleWalkTest, EverySuitWalksTheMainTunnelEndToEndBothWays) {
     for (suit::SuitType const t : k_suits) {
@@ -154,21 +154,21 @@ TEST(RabbitHoleWalkTest, EverySuitWalksTheMainTunnelEndToEndBothWays) {
 }
 
 TEST(RabbitHoleWalkTest, EverySuitWalksBothCrossTunnelsEndToEndBothWays) {
-    for (double const x : {-25000.0, 25000.0}) {
+    for (double const x : {-50000.0, 50000.0}) {
         Walk const south{
             x < 0 ? "west cross tunnel north to south" : "east cross tunnel north to south",
             x,
-            35000.0,
+            47500.0,
             0.0,
             -1.0,
-            30000.0};
+            42500.0};
         Walk const north{
             x < 0 ? "west cross tunnel south to north" : "east cross tunnel south to north",
             x,
-            -35000.0,
+            -47500.0,
             0.0,
             1.0,
-            30000.0};
+            42500.0};
         for (suit::SuitType const t : k_suits) {
             expectWalkCompletes(south, t, k_cross_covered);
             expectWalkCompletes(north, t, k_cross_covered);
@@ -201,7 +201,7 @@ std::optional<Box> trenchAt(double x_mm, double y_mm) {
 // quantum: from 12 m outside the mouth edge to 1 m short of the portal edge, walking and skiing.
 TEST(RabbitHoleWalkTest, EverySuitEntersTheMainTrenchMouthNearItsCorners) {
     for (double const y : {-4500.0, 4500.0}) {
-        std::optional<Box> const trench = trenchAt(40000.0, y);  // the east trench
+        std::optional<Box> const trench = trenchAt(80000.0, y);  // the east trench
         ASSERT_TRUE(trench.has_value()) << "no trench on y = " << y;
         Walk const w{y < 0 ? "east trench mouth y = -4.5 m" : "east trench mouth y = +4.5 m",
                      trench->hi_x + 12000.0,
@@ -218,10 +218,10 @@ TEST(RabbitHoleWalkTest, EverySuitEntersTheMainTrenchMouthNearItsCorners) {
 }
 
 TEST(RabbitHoleWalkTest, EverySuitEntersACrossTrenchMouthNearItsCorner) {
-    std::optional<Box> const trench = trenchAt(22500.0, 19000.0);  // the north-east trench
+    std::optional<Box> const trench = trenchAt(47500.0, 25000.0);  // the north-east trench
     ASSERT_TRUE(trench.has_value());
-    Walk const w{"north-east trench mouth x = 22.5 m",
-                 22500.0,
+    Walk const w{"north-east trench mouth x = 47.5 m",
+                 47500.0,
                  trench->hi_y + 12000.0,
                  0.0,
                  -1.0,
@@ -253,15 +253,15 @@ TEST(RabbitHoleWalkTest, SmokeMediumSuitWalksTheMainTunnelThroughStepWorld) {
     constexpr suit::SuitType k_suit = suit::SuitType::k_medium;
     WorldState world;
     world.rules.constraint = freeHeading();
-    world.agents.push_back(
-        makeAgent(k_suit, k_main_west.x0_mm, 0.0, layerMm(k_surface_layer, 62000.0, 0.0)));
+    world.agents.push_back(makeAgent(k_suit, k_main_west.x0_mm, 0.0,
+                                     layerMm(k_surface_layer, k_main_west.x0_mm, 0.0)));
     PlayerInputState in;
     in.controls.move_forward = true;
     in.controls.view_yaw = yawOf(walkYawTurns(k_main_west));
     WorldInput input;
     input.agent_inputs = {in};
     bool reached = false;
-    for (int tick = 0; tick < ticksFor(80.0) && !reached; ++tick) {
+    for (int tick = 0; tick < ticksFor(160.0) && !reached; ++tick) {
         world = stepWorld(world, input, rabbitHole());
         ASSERT_EQ(world.agents.size(), 1u);
         ASSERT_FALSE(centreBuried(k_suit, world.agents[0])) << "buried at tick " << tick;

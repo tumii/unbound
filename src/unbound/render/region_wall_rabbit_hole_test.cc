@@ -1,8 +1,8 @@
 // Smoke on the baked maps/rabbit_hole.fpsmap: its trenches are void k_layer_gap polygons whose
 // two layers meet at the trench mouths, so their boundary loops carry zero-span vertices. Every
 // region still resolves a loop, every styled region a drawn wall, and the terrain over a void
-// region stays carved. Layers 1 and 2 are a bounded pair whose unstyled footprint has no wall and
-// bounds every triangle of the pair.
+// region stays carved. The skate pits are unstyled void k_z_span polygons. Layers 1 and 2 are a
+// bounded pair whose unstyled footprint has no wall and bounds every triangle of the pair.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -38,7 +38,7 @@ TEST(RabbitHoleRegionWallsSmoke, EveryRegionHasALoopAndPolygonsHaveZeroSpanVerti
         Region const& r = map.regions[i];
         std::vector<BoundaryLoopVertex> const loop = regionBoundaryLoop(map, r, 300.0);
         ASSERT_FALSE(loop.empty()) << "region " << i;
-        if (r.shape != RegionShape::k_polygon) continue;
+        if (r.shape != RegionShape::k_polygon || r.extent != RegionExtent::k_layer_gap) continue;
         ++polygons;
         bool has_zero = false;
         for (BoundaryLoopVertex const& v : loop) has_zero |= v.z_bottom_mm == v.z_top_mm;
@@ -74,9 +74,17 @@ TEST(RabbitHoleRegionWallsSmoke, TheFootprintsLoopHasZeroSpanEverywhereAndEmitsN
 TEST(RabbitHoleRegionWallsSmoke, EveryStyledRegionGetsABatchWithIndicesAndTheFootprintNone) {
     GameMap const& map = rabbitHole();
     std::size_t styled = 0;
-    for (Region const& r : map.regions) styled += r.style.has_value() ? 1 : 0;
+    std::size_t pits = 0;
+    for (Region const& r : map.regions) {
+        styled += r.style.has_value() ? 1 : 0;
+        if (r.extent == RegionExtent::k_z_span) {
+            ++pits;
+            EXPECT_FALSE(r.style.has_value());
+        }
+    }
     EXPECT_FALSE(footprint().style.has_value());
-    ASSERT_EQ(styled + 1, map.regions.size());  // every region but the footprint carries a style
+    ASSERT_GT(styled, 0u);
+    ASSERT_EQ(styled + pits + 1, map.regions.size());  // all but the footprint and the pits styled
     StructureMesh const mesh = buildStyledRegionWallMesh(map);
     ASSERT_EQ(mesh.batches.size(), styled);
     for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
