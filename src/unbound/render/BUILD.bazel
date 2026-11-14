@@ -2877,6 +2877,18 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The mesh quality tokens and scale rules against their Doxygen.
+cc_test(
+    name = "mesh_quality_test",
+    size = "small",
+    srcs = ["mesh_quality_test.cc"],
+    deps = [
+        ":mesh_quality",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
 cc_library(
     name = "helmet_style_mesh",
