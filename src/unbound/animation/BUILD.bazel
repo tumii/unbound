@@ -2356,3 +2356,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "thruster_slew_test",
+    srcs = ["thruster_slew_test.cc"],
+    deps = [
+        ":thruster_slew",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
