@@ -2098,6 +2098,7 @@ cc_library(
         ":mail_pattern",
         ":mannequin_mesh",
         ":merc_armour_mesh",
+        ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
         ":plate_mesh",
