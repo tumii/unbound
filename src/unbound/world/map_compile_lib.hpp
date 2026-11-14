@@ -600,8 +600,13 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// spec.cell_size_mm / N / 1000`, grid `refinedGridSize(W, N) x refinedGridSize(H, N)` and the
 /// unrefined `width_m` and `depth_m`. Every later step of this function (normals, regions and their
 /// index, validation, `ground_relative`, carve regions, orientation) runs on the refined grid. So
-/// every authored sample keeps its height at its place, and no baked height lies outside the corner
-/// range of the authored cell it is in. With `N == 1` the bake is what it was.
+/// every authored sample keeps its height at its place; a layer-0 height (the only layer of a
+/// single-layer map) lies inside the corner range of the authored cell it is in, and a height of a
+/// layer above 0 inside that range grown by `k_layer_contact_mm` on each side. These hold on the
+/// millimetre doubles; the cast to float metres moves each height by at most half a float ulp of
+/// its metre value. That cast is deterministic and monotone, so samples equal as doubles (touching
+/// cells) are equal baked floats, and samples ordered as doubles are not reversed by it. With `N ==
+/// 1` the bake is what it was.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
