@@ -1,4 +1,4 @@
-Next: D9, O9
+Next: D12, O10
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -14,6 +14,9 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D6 VF-00 dependency rules are per render target, not per package as the plan said (the check requires it); accepted.
 - D7 VF-10 critic briefed mid-run that the scene script's "Wrong" line (jet-up pose at 410 ms) is itself wrong; the verdict did not change.
 - D8 VF-20 (no intended visual change) got no art critic; the orchestrator checked katabatic_ta horizon and straight-down and rabbit_hole tunnel shots (`generated/sv/terrain-chunk-cull/`): no missing chunk.
+- D9 Terrain-refine single-layer and ground-lean ran as parallel lanes (disjoint files); multi-layer started after single-layer merged, with the landed Doxygen and generator-script drift as a binding addendum.
+- D10 Terrain-refine single-layer fix round 1 was Doxygen only (limitedCubic tolerance, bakeMap mm-before-cast sentence and refine precondition); the reviewer was not rerun, the tester was.
+- D11 The art critic's request for a valid before/after pair was met after its mergeable verdict with a batch from main's viewer (`generated/sv/terrain-refine-single-layer/before` vs `after2`), judged by the orchestrator: all nine pairs differ, the refined valley reads somewhat smoother, the sky slabs in `rh_back` are already on main. A first "before" batch was invalid (the worktree viewer loads maps from its own runfiles, not `maps/`).
 
 ## Open points for the developer (O)
 
@@ -25,6 +28,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O6 Pre-existing art defects the critics found (not caused by this series), filed in ISSUE 26-11-14-15 (c)-(e): CORE heavy polished glare on chest and knees; cyan thruster glows and MERC lattice on every faction against the three-colour rule; DEEP chevrons and heavy shell outlines pure white instead of orange. Also seen, not filed: placeholder weapon boxes (already nit-26-11-14-12); jet-up backfire dome hides legs at 3 m; MERC shoulder flames run close past the crest spikes on jet down; MERC medium/light base head sits low in a large helmet; a thin straight line from the heavy's right hand to the frame edge in side views (sight line or stray tube, unknown).
 - O7 Inspection-view gaps, ISSUE 26-11-14-16: CORE heavy shell inspectable in no view; wireframe has no hidden-line removal; MERC visor optics coplanar with the shell (z-fighting visible in clay); clay highlight burns a flat facet near white.
 - O8 Planner-facing plan inaccuracies: VF-01 plan's softCapScale sentence was false for white <= 1 and its key-light relation was untestable; VF-00 plan expected per-package render edges and no intra-render rules, its "Out: hands, arms" conflicts with its own row definition, its smoke items are unit tests; VF-10 plan's snap-limit test case is untestable (rate x limit > pi), its 250 ms smoke bound implicitly pins the rate to >= about 720 deg/s, its scene "Wrong" sentence fails a correct result; VF-20 plan asked for a `:camera3d` dep the code does not need and did not list the new dependency rules.
+- O9 Refined maps make replays and bench baselines on the nine maps stale; and `./play` needs `cp -f bazel-bin/maps/*.fpsmap maps/` after pulling. P-MAP-55.
 
 ## Per plan
 
@@ -55,3 +59,8 @@ MERGED 42f8439, 709 unit + 2 smoke.
 - A reviewer told "do not run bazel" during a shoot skips the suite and unused-deps gates; better to let it build and shoot with the already-built binary meanwhile.
 - `coder_low` reported the exit code of `tail` instead of the suite; the orchestrator should keep re-running the gate after low-pair coders.
 - Two sandboxed `cd` slips: a `cd docs/issues` left a stray `docs/issues/.claude/` that tripped `check_docs_refs`; keep the shell at the repo root.
+
+### VF-22 terrain refine, single layer (`PLAN-terrain-refine-single-layer`)
+A manifest key `refine` bakes single-layer terrain at `cell_size_mm / N` through a slope-limited cubic that keeps every authored sample and never overshoots; the nine single-layer maps bake at 1 m. Reviewer and critic: mergeable, no blockers; one Doxygen-only round. Leftovers in ISSUE 26-11-14-18.
+MERGED 04bfdcd, 713 unit + 2 smoke.
+- STATUS touched: maps bullet (`refine`). Issues touched: 26-11-14-18 filed with code links. PLAYTEST touched: P-MAP-55. KEYS unchanged: no bindings. MAP touched: world `terrain_refine`. Plan deleted. Worktree and branch removed. Journals: none.
