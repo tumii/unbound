@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <utility>
 #include <vector>
 
 // refinedGridSize, limitedCubic and refineHeights against terrain_refine.hpp's contract.
@@ -304,6 +305,310 @@ TEST(RefineHeights, SmallestGridTwoByTwo) {
 TEST(RefineHeights, IsDeterministic) {
     Grid const g = randomGrid(9, 6, 99, -800, 800);
     EXPECT_EQ(refineHeights(g.h, g.w, g.ht, 5), refineHeights(g.h, g.w, g.ht, 5));
+}
+
+// --- restoreLayerOrder -------------------------------------------------------
+
+constexpr double k_e = k_layer_contact_mm;
+
+// `rows` copies of `row`: heights that vary along x only.
+std::vector<double> rowsOf(std::vector<double> const& row, std::uint32_t rows) {
+    std::vector<double> out;
+    for (std::uint32_t y = 0; y < rows; ++y) out.insert(out.end(), row.begin(), row.end());
+    return out;
+}
+
+struct Pair {
+    std::vector<double> lower_a, upper_a;  // authored
+    std::uint32_t w, ht;
+    int f;
+    std::vector<double> lower_r, upper_before, upper_after;  // refined
+};
+
+Pair restored(std::vector<double> lower_a, std::vector<double> upper_a, std::uint32_t w,
+              std::uint32_t ht, int f) {
+    Pair p{std::move(lower_a), std::move(upper_a), w, ht, f, {}, {}, {}};
+    p.lower_r = refineHeights(p.lower_a, w, ht, f);
+    p.upper_before = refineHeights(p.upper_a, w, ht, f);
+    p.upper_after = p.upper_before;
+    restoreLayerOrder(p.lower_a, p.upper_a, w, ht, f, p.lower_r, &p.upper_after);
+    return p;
+}
+
+bool isAuthored(std::uint32_t ix, std::uint32_t iy, int f) {
+    auto const uf = static_cast<std::uint32_t>(f);
+    return ix % uf == 0 && iy % uf == 0;
+}
+
+// The refined indices refineHeights places in coarse cell (cx, cy), authored ones left out.
+std::vector<std::size_t> cellSamples(std::uint32_t w, std::uint32_t ht, int f, std::uint32_t cx,
+                                     std::uint32_t cy) {
+    auto const uf = static_cast<std::uint32_t>(f);
+    std::uint32_t const rw = refinedGridSize(w, f), rh = refinedGridSize(ht, f);
+    std::vector<std::size_t> out;
+    for (std::uint32_t iy = 0; iy < rh; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            if (isAuthored(ix, iy, f)) continue;
+            if (std::min(ix / uf, w - 2) == cx && std::min(iy / uf, ht - 2) == cy) {
+                out.push_back(static_cast<std::size_t>(iy) * rw + ix);
+            }
+        }
+    }
+    return out;
+}
+
+// Lower: a smoothstep from 0 to 10 across cell 1 (flat neighbours). Upper: 0.2 above at the
+// cell's corners, but with steep neighbours, so its curve leaves early and arrives late and dips
+// under the lower one inside the cell.
+std::vector<double> const k_smooth_row = {0.0, 0.0, 10.0, 10.0};
+std::vector<double> const k_steep_row = {-9.8, 0.2, 10.2, 30.2};
+
+TEST(RestoreLayerOrder, AllCornersTouchingMakesTheUpperTheLower) {
+    // Equal at cell 1's corners, different neighbours, so the two refinements differ there.
+    std::vector<double> const steep = {-9.8, 0.0, 10.0, 30.0};
+    Pair const p = restored(rowsOf(k_smooth_row, 3), rowsOf(steep, 3), 4, 3, 4);
+    bool differed = false;
+    for (std::uint32_t cy = 0; cy < 2; ++cy) {
+        for (std::size_t i : cellSamples(4, 3, 4, 1, cy)) {
+            differed = differed || p.upper_before[i] != p.lower_r[i];
+            EXPECT_EQ(p.upper_after[i], p.lower_r[i]) << i;
+        }
+    }
+    EXPECT_TRUE(differed) << "fixture does not exercise the class";
+}
+
+TEST(RestoreLayerOrder, UpperAboveAtEveryCornerIsRaisedWhereItDipsAndUntouchedElsewhere) {
+    Pair const p = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
+    bool dipped = false, kept = false;
+    for (std::uint32_t cy = 0; cy < 2; ++cy) {
+        for (std::size_t i : cellSamples(4, 3, 4, 1, cy)) {
+            if (p.upper_before[i] < p.lower_r[i]) {
+                dipped = true;
+                EXPECT_EQ(p.upper_after[i], p.lower_r[i]) << i;
+            } else {
+                kept = true;
+                EXPECT_EQ(p.upper_after[i], p.upper_before[i]) << i;
+            }
+        }
+    }
+    EXPECT_TRUE(dipped) << "fixture does not exercise the class";
+    EXPECT_TRUE(kept);
+}
+
+TEST(RestoreLayerOrder, UpperBelowAtEveryCornerIsLoweredWhereItRisesAndUntouchedElsewhere) {
+    // The mirror case: the steep curve below, the smoothstep under it at the corners.
+    std::vector<double> upper_row;
+    for (double v : k_smooth_row) upper_row.push_back(v - 0.4);
+    Pair const p = restored(rowsOf(k_steep_row, 3), rowsOf(upper_row, 3), 4, 3, 4);
+    bool rose = false, kept = false;
+    for (std::uint32_t cy = 0; cy < 2; ++cy) {
+        for (std::size_t i : cellSamples(4, 3, 4, 1, cy)) {
+            if (p.upper_before[i] > p.lower_r[i]) {
+                rose = true;
+                EXPECT_EQ(p.upper_after[i], p.lower_r[i]) << i;
+            } else {
+                kept = true;
+                EXPECT_EQ(p.upper_after[i], p.upper_before[i]) << i;
+            }
+        }
+    }
+    EXPECT_TRUE(rose) << "fixture does not exercise the class";
+    EXPECT_TRUE(kept);
+}
+
+TEST(RestoreLayerOrder, MixedCornersAreUnchanged) {
+    // Cell 0: the upper is 9.8 under the lower at x = 0 and 0.2 over it at x = 1.
+    Pair const p = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
+    for (std::uint32_t cy = 0; cy < 2; ++cy) {
+        for (std::size_t i : cellSamples(4, 3, 4, 0, cy)) {
+            EXPECT_EQ(p.upper_after[i], p.upper_before[i]) << i;
+        }
+    }
+}
+
+TEST(RestoreLayerOrder, TouchingAtSomeCornersAndApartAtOthersNeverCrosses) {
+    // Cell 1: touching at x = 1, 0.5 apart at x = 2; the upper's steep neighbours bend it under.
+    std::vector<double> const upper_row = {-30.0, 0.0, 10.5, 40.0};
+    Pair const p = restored(rowsOf(k_smooth_row, 3), rowsOf(upper_row, 3), 4, 3, 4);
+    bool bent_under = false;
+    for (std::uint32_t cy = 0; cy < 2; ++cy) {
+        for (std::size_t i : cellSamples(4, 3, 4, 1, cy)) {
+            bent_under = bent_under || p.upper_before[i] < p.lower_r[i];
+            EXPECT_GE(p.upper_after[i], p.lower_r[i]) << i;
+        }
+    }
+    EXPECT_TRUE(bent_under) << "fixture does not exercise the class";
+}
+
+// The upper is the lower shifted by `delta` everywhere, so every corner differs by `delta`.
+Pair shifted(double delta) {
+    Grid const lower = randomGrid(5, 4, 17, 0.0, 300.0);
+    std::vector<double> upper = lower.h;
+    for (double& v : upper) v += delta;
+    return restored(lower.h, upper, lower.w, lower.ht, 4);
+}
+
+TEST(RestoreLayerOrder, CornerDifferenceJustInsideTheContactToleranceTouches) {
+    Pair const p = shifted(0.09);
+    std::uint32_t const rw = refinedGridSize(p.w, p.f), rh = refinedGridSize(p.ht, p.f);
+    for (std::uint32_t iy = 0; iy < rh; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            if (isAuthored(ix, iy, p.f)) continue;
+            EXPECT_EQ(p.upper_after[iy * rw + ix], p.lower_r[iy * rw + ix]) << ix << "," << iy;
+        }
+    }
+}
+
+TEST(RestoreLayerOrder, CornerDifferenceJustOutsideTheContactToleranceStaysApart) {
+    Pair const p = shifted(0.11);
+    std::uint32_t const rw = refinedGridSize(p.w, p.f), rh = refinedGridSize(p.ht, p.f);
+    std::size_t apart = 0;
+    for (std::uint32_t iy = 0; iy < rh; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            if (isAuthored(ix, iy, p.f)) continue;
+            std::size_t const i = static_cast<std::size_t>(iy) * rw + ix;
+            // Ordered upward: max(upper, lower).
+            EXPECT_EQ(p.upper_after[i], std::max(p.upper_before[i], p.lower_r[i]))
+                << ix << "," << iy;
+            if (p.upper_after[i] != p.lower_r[i]) ++apart;
+        }
+    }
+    EXPECT_GT(apart, 0u);
+}
+
+TEST(RestoreLayerOrder, AuthoredSamplesAndTheLowerLayerAreUnchanged) {
+    Grid const lower = randomGrid(6, 5, 21, 0.0, 100.0);
+    Grid const gap = randomGrid(6, 5, 22, -50.0, 50.0);
+    std::vector<double> upper = lower.h;
+    for (std::size_t i = 0; i < upper.size(); ++i) upper[i] += gap.h[i];
+    for (int f : {2, 3, 4}) {
+        std::vector<double> const lower_r = refineHeights(lower.h, 6, 5, f);
+        std::vector<double> const lower_copy = lower_r;
+        std::vector<double> upper_r = refineHeights(upper, 6, 5, f);
+        std::vector<double> const before = upper_r;
+        restoreLayerOrder(lower.h, upper, 6, 5, f, lower_r, &upper_r);
+        EXPECT_EQ(lower_r, lower_copy);
+        std::uint32_t const rw = refinedGridSize(6, f);
+        for (std::uint32_t y = 0; y < 5; ++y) {
+            for (std::uint32_t x = 0; x < 6; ++x) {
+                std::size_t const i = static_cast<std::size_t>(y * f) * rw + x * f;
+                EXPECT_EQ(upper_r[i], before[i]) << x << "," << y << " f=" << f;
+            }
+        }
+    }
+}
+
+TEST(RestoreLayerOrder, FactorOneChangesNothing) {
+    Grid const lower = randomGrid(5, 5, 31, 0.0, 100.0);
+    Grid const upper = randomGrid(5, 5, 32, 0.0, 100.0);
+    std::vector<double> out = upper.h;
+    restoreLayerOrder(lower.h, upper.h, 5, 5, 1, lower.h, &out);
+    EXPECT_EQ(out, upper.h);
+}
+
+TEST(RestoreLayerOrder, IsDeterministic) {
+    Pair const a = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
+    Pair const b = restored(rowsOf(k_smooth_row, 3), rowsOf(k_steep_row, 3), 4, 3, 4);
+    EXPECT_EQ(a.upper_after, b.upper_after);
+}
+
+// A layer ordered above `below` at every authored sample: coincident patches, small and large
+// gaps and spikes.
+std::vector<double> orderedAbove(std::vector<double> const& below, std::mt19937_64& rng) {
+    std::uniform_int_distribution<int> kind(0, 5);
+    std::uniform_real_distribution<double> small(0.0, 5.0), big(100.0, 20000.0);
+    std::vector<double> out = below;
+    for (double& v : out) {
+        switch (kind(rng)) {
+            case 0:
+            case 1:
+                break;  // coincident
+            case 2:
+                v += small(rng);
+                break;
+            case 3:
+                v += big(rng);
+                break;
+            case 4:
+                v += 50000.0;
+                break;  // spike
+            default:
+                v += 1000.0;
+                break;
+        }
+    }
+    return out;
+}
+
+// Random heights with a cliff halfway along x.
+std::vector<double> randomBase(std::uint32_t w, std::uint32_t ht, std::mt19937_64& rng) {
+    std::uniform_real_distribution<double> d(0.0, 3000.0);
+    std::vector<double> out;
+    for (std::uint32_t y = 0; y < ht; ++y) {
+        for (std::uint32_t x = 0; x < w; ++x) out.push_back(d(rng) + (x >= w / 2 ? 30000.0 : 0.0));
+    }
+    return out;
+}
+
+// The documented "afterwards" properties for one pair whose authored layers are ordered.
+void expectOrderedPair(std::vector<double> const& lower_a, std::vector<double> const& upper_a,
+                       std::uint32_t w, std::uint32_t ht, int f, std::vector<double> const& lower_r,
+                       std::vector<double> const& upper_r) {
+    auto const uf = static_cast<std::uint32_t>(f);
+    std::uint32_t const rw = refinedGridSize(w, f), rh = refinedGridSize(ht, f);
+    for (std::uint32_t iy = 0; iy < rh; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            std::size_t const i = static_cast<std::size_t>(iy) * rw + ix;
+            std::uint32_t const cx = std::min(ix / uf, w - 2), cy = std::min(iy / uf, ht - 2);
+            std::size_t const c[4] = {cy * w + cx, cy * w + cx + 1, (cy + 1) * w + cx,
+                                      (cy + 1) * w + cx + 1};
+            bool all_touch = true;
+            double lo = upper_a[c[0]], hi = upper_a[c[0]];
+            for (std::size_t k : c) {
+                all_touch = all_touch && std::abs(upper_a[k] - lower_a[k]) <= k_e;
+                lo = std::min(lo, upper_a[k]);
+                hi = std::max(hi, upper_a[k]);
+            }
+            ASSERT_GE(upper_r[i], lower_r[i] - k_e) << "crossed at " << ix << "," << iy;
+            if (all_touch) ASSERT_EQ(upper_r[i], lower_r[i]) << "parted at " << ix << "," << iy;
+            ASSERT_GE(upper_r[i], lo - k_e) << ix << "," << iy;
+            ASSERT_LE(upper_r[i], hi + k_e) << ix << "," << iy;
+        }
+    }
+}
+
+TEST(RestoreLayerOrder, RandomOrderedPairsNeverCrossAndTouchingCellsCoincide) {
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        std::mt19937_64 rng(seed);
+        std::uint32_t const w = 4 + seed % 5, ht = 3 + seed % 4;
+        int const f = 2 + static_cast<int>(seed % 4);
+        std::vector<double> const lower = randomBase(w, ht, rng);
+        std::vector<double> const upper = orderedAbove(lower, rng);
+        Pair const p = restored(lower, upper, w, ht, f);
+        SCOPED_TRACE(::testing::Message() << "seed " << seed);
+        expectOrderedPair(lower, upper, w, ht, f, p.lower_r, p.upper_after);
+        if (HasFatalFailure()) return;
+    }
+}
+
+TEST(RestoreLayerOrder, ThreeLayersBottomUpKeepBothNeighbouringPairsOrdered) {
+    for (std::uint64_t seed = 100; seed < 130; ++seed) {
+        std::mt19937_64 rng(seed);
+        std::uint32_t const w = 5 + seed % 4, ht = 4 + seed % 3;
+        int const f = 2 + static_cast<int>(seed % 3) * 2;
+        std::vector<double> const l0 = randomBase(w, ht, rng);
+        std::vector<double> const l1 = orderedAbove(l0, rng);
+        std::vector<double> const l2 = orderedAbove(l1, rng);
+        std::vector<double> const r0 = refineHeights(l0, w, ht, f);
+        std::vector<double> r1 = refineHeights(l1, w, ht, f);
+        std::vector<double> r2 = refineHeights(l2, w, ht, f);
+        restoreLayerOrder(l0, l1, w, ht, f, r0, &r1);
+        restoreLayerOrder(l1, l2, w, ht, f, r1, &r2);
+        SCOPED_TRACE(::testing::Message() << "seed " << seed);
+        expectOrderedPair(l0, l1, w, ht, f, r0, r1);
+        expectOrderedPair(l1, l2, w, ht, f, r1, r2);
+        if (HasFatalFailure()) return;
+    }
 }
 
 }  // namespace
