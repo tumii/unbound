@@ -636,6 +636,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: the lens stays level on a ramp, floats a full cushion thick through a landing, or flickers between two tilts while skiing at a steady height.
   - Over-corrected: the lens jumps up or shrinks when skiing past a ledge or a shaft edge that the feet are not over.
   - Repeat on the tutorial's hill above the tunnel and inside the tunnel; then on katabatic_t2 as the unchanged reference.
+- P-REN-75 Terrain paints on the testbed (`./play --host`, map `testbed`, 3D, any suit, at 1920x1080 and 1280x720):
+  - Stand on the slab and look at the red circle north-east of the centre; drop through the shaft (west) into the cavern to the brown floor patch south of the centre, then crouch low and look across it at a grazing angle; look up at the blue ceiling circle north-east of the origin.
+  - Correct: each patch has a smooth, unstepped edge about one to three pixels soft at every distance and angle, the grazing view included, and no outline or dashes around it; its grid lines take the patch's darker colour exactly inside it; region walls keep their own colours.
+  - Wrong: a jagged or polygonal circle; dashes or a box outline around a patch; a dark ring at the rim; a patch also showing on the surface above or below it; tinted region walls; the patch flickering with distance.
+  - Over-corrected: a blurred rim several pixels wide.
 - P-REN-41 The same as DEEP: two-sleeve antennae with one ring in the effect colour.
 - P-REN-42 The same in a free-for-all (MERC): orbs, unchanged.
 - P-REN-43 One jet manoeuvre as MERC and as CORE side by side: the flames start and point identically.
