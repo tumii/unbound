@@ -1,7 +1,7 @@
 {
   "name": "raindance_t2",
-  "cell_size_mm": 4000,
-  "refine": 4,
+  "cell_size_mm": 8000,
+  "refine": 8,
   "mirror": "none",
   "layers": [
     {
@@ -327,8 +327,9 @@
       "position_mm": [
         -194825.0,
         352835.00000000006,
-        77125.0
-      ]
+        998.8
+      ],
+      "ground_relative": true
     },
     {
       "kind": "flag_stand",
@@ -336,8 +337,9 @@
       "position_mm": [
         147512.0,
         -426480.0,
-        73906.25
-      ]
+        1000.0
+      ],
+      "ground_relative": true
     }
   ],
   "skybox": {
