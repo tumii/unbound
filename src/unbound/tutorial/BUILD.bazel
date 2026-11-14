@@ -114,6 +114,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
         "//unbound/structure:structure_primitive",
