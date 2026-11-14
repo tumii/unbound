@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
@@ -38,6 +39,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -1291,6 +1293,114 @@ TEST(TutorialMapPhysicsTest, EverySuitWalksIntoTheEastWallOnTheFloorWhereverTheG
         EXPECT_TRUE(onTheFloor(flat)) << static_cast<int>(suit) << " z " << flat.z_mm;
         EXPECT_NEAR(risen.x_mm, flat.x_mm, 10) << static_cast<int>(suit);
         EXPECT_LT(risen.x_mm, toMm(k_sw_x1));
+    }
+}
+
+// -- The hall floor and belt along the north wall, where the outside ground's carve cuts the rise
+// --
+
+/// \brief The north wall's inner (hall-side) face, metres: the strip floors stand against it.
+constexpr double k_north_inner_y = k_sw_y1 - 1.0;
+
+double suitRadiusMm(suit::SuitType suit) {
+    return suitCapsule(suit).radiusMm().numerical_value_in(mm);
+}
+
+/// \brief Where a capsule of `suit` stopped by the inner north wall has its feet, mm.
+double northWallStopYMm(suit::SuitType suit) {
+    return static_cast<double>(toMm(k_north_inner_y)) - suitRadiusMm(suit);
+}
+
+TEST(TutorialMapNorthWallTest, TheHallFloorBearsEverySuitLevelUpToTheInnerNorthWall) {
+    constexpr double k_x_mm = -100'000.0;
+    double const floor_mm = static_cast<double>(toMm(k_lowland_z));
+    for (suit::SuitType suit : k_suits) {
+        double const radius = suitRadiusMm(suit);
+        for (double y = -23'000.0; y <= northWallStopYMm(suit) + 1e-6; y += 100.0) {
+            BearingFace const face = bearingFace(
+                tutorialMap(), FootprintDisc{k_x_mm * mm, y * mm, radius * mm}, floor_mm * mm);
+            ASSERT_TRUE(face.found) << y;
+            EXPECT_NEAR(face.height_mm.numerical_value_in(mm), floor_mm, 1.0)
+                << static_cast<int>(suit) << " y " << y;
+            EXPECT_GE(face.normal_z, 0.999) << static_cast<int>(suit) << " y " << y;
+        }
+    }
+}
+
+TEST(TutorialMapNorthWallTest, TheTopLayerOnTheBeltOutsideTheNorthWallLeansLittle) {
+    GameMap const& map = tutorialMap();
+    auto const top = static_cast<std::uint32_t>(map.layers.size() - 1);
+    for (double d = 0.1; d <= 2.0 + 1e-9; d += 0.1) {
+        double const y = k_sw_y1 + d;
+        LayerSurface const s = layerSurfaceAt(map, top, -100'000.0 * mm, toMm(y) * 1.0 * mm);
+        EXPECT_GE(s.normal_z, 0.9) << "y " << y;
+    }
+}
+
+TEST(TutorialMapNorthWallTest, EverySuitWalksOnTheFloorUpToTheInnerNorthWall) {
+    for (suit::SuitType suit : k_suits) {
+        course_dims::Sample const last = walkIntoAWall(suit, -100.0, -25.0, std::numbers::pi / 2);
+        EXPECT_TRUE(onTheFloor(last)) << static_cast<int>(suit) << " z " << last.z_mm;
+        EXPECT_NEAR(static_cast<double>(last.y_mm), northWallStopYMm(suit), 10.0)
+            << static_cast<int>(suit);
+    }
+}
+
+/// \brief Skis `suit` from feet (x, y) on the hall floor along `yaw_rad` for `run_ms`: forward
+///   held throughout, ski and the attach key held from 300 ms on. Sample i is the state at i ticks.
+std::vector<course_dims::Sample> skiAtTheNorthWall(suit::SuitType suit, double x_m, double y_m,
+                                                   double yaw_rad, std::int64_t run_ms) {
+    constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(x_m);
+    m.feet_y_mm = toMm(y_m);
+    m.feet_z_mm = toMm(k_lowland_z);
+    m.yaw = yawToQuantum(yaw_rad);
+    m.max_ticks = static_cast<std::int32_t>(run_ms / k_tick_ms);
+    return course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const&) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            bool const late = static_cast<std::int64_t>(t) * k_tick_ms >= 300;
+            in.controls.ski_held = late;
+            in.controls.attach_held = late;
+            return in;
+        });
+}
+
+/// \brief The sample at `ms` into the run (fails when the run is shorter).
+course_dims::Sample sampleAtMs(std::vector<course_dims::Sample> const& run, std::int64_t ms) {
+    auto const i = static_cast<std::size_t>(ms / (k_physics_tick_ns / 1'000'000));
+    EXPECT_LT(i, run.size());
+    return i < run.size() ? run[i] : course_dims::Sample{};
+}
+
+TEST(TutorialMapNorthWallTest, EverySuitSkiingStraightIntoTheInnerNorthWallStopsAtItsFace) {
+    for (suit::SuitType suit : k_suits) {
+        std::vector<course_dims::Sample> const run =
+            skiAtTheNorthWall(suit, -100.0, -30.0, std::numbers::pi / 2, 5000);
+        EXPECT_NEAR(static_cast<double>(sampleAtMs(run, 4000).y_mm), northWallStopYMm(suit), 10.0)
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(TutorialMapNorthWallTest, EverySuitSkiingDiagonallyIntoTheInnerNorthWallRunsAlongItsFace) {
+    for (suit::SuitType suit : k_suits) {
+        std::vector<course_dims::Sample> const run =
+            skiAtTheNorthWall(suit, -120.0, -26.0, std::numbers::pi / 6, 6000);
+        course_dims::Sample const at4 = sampleAtMs(run, 4000);
+        EXPECT_NEAR(static_cast<double>(at4.y_mm), northWallStopYMm(suit), 10.0)
+            << static_cast<int>(suit);
+        EXPECT_GE(at4.vx_mm_s, 7000) << static_cast<int>(suit);
+        // No lock onto a phantom face south of the wall.
+        for (std::size_t i = 0; i < run.size(); ++i) {
+            if (!run[i].ski_locked) continue;
+            EXPECT_GE(static_cast<double>(run[i].y_mm), northWallStopYMm(suit) - 100.0)
+                << static_cast<int>(suit) << " at " << i * (k_physics_tick_ns / 1'000'000)
+                << " ms, z " << run[i].z_mm;
+        }
     }
 }
 

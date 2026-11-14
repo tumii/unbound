@@ -17,6 +17,7 @@
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // bakeMap's normal rule ("Normals" in its Doxygen): the plain slope rule everywhere, and on a map
 // with a bounded pair no slope taken across a footprint's border.
@@ -181,8 +182,28 @@ bool hasBoundedPair(GameMap const& map) {
     return false;
 }
 
+bool isVoidZSpan(Region const& r) {
+    return r.sign == RegionSign::k_void && r.extent == RegionExtent::k_z_span;
+}
+
+// The span-cut rule: the half-cell point (x, y) at the mean height lies in or on a void k_z_span
+// region's plan shape, strictly above its bottom plus the slack and strictly below its top.
+bool spanCuts(GameMap const& map, double x, double y, double height) {
+    for (Region const& r : map.regions) {
+        if (!isVoidZSpan(r) || !pointInOrOnPlanShape(map, planShapeOf(r), x, y)) {
+            continue;
+        }
+        if (r.z_min_mm + k_span_cut_slack_mm < height && height < r.z_max_mm) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // bakeMap's Doxygen, rule by rule. `plain_only` forces the first paragraph alone.
 // `all_footprints` makes a pair layer test every bounded pair's footprints (the wrong reading).
+// The span-cut rule applies to every sample unless `plain_only`; a sample its pair does not use
+// takes it over all its on-grid neighbours.
 Vec3 expectedNormal(GameMap const& map, std::size_t layer, std::uint32_t ix, std::uint32_t iy,
                     bool plain_only = false, bool all_footprints = false) {
     MapLayer const& l = map.layers[layer];
@@ -241,6 +262,14 @@ Vec3 expectedNormal(GameMap const& map, std::size_t layer, std::uint32_t ix, std
             if (in_lo != in_hi) {
                 bool const drop_lo = ceiling >= 0 ? !in_lo : in_lo;
                 (drop_lo ? lo : hi) = std::nullopt;
+            }
+        }
+        if (!plain_only) {
+            if (lo && spanCuts(map, x - dx * cell / 2.0, y - dy * cell / 2.0, (h + *lo) / 2.0)) {
+                lo = std::nullopt;
+            }
+            if (hi && spanCuts(map, x + dx * cell / 2.0, y + dy * cell / 2.0, (h + *hi) / 2.0)) {
+                hi = std::nullopt;
             }
         }
         s[axis] = slope(lo, h, hi, cell);
@@ -730,6 +759,160 @@ TEST(MapCompileNormals, SampleGroundOnAndBesideTheBorderLeansLikeTheOutsidePlane
         Vec3 const half{(on.x + out.x) / 2, (on.y + out.y) / 2, (on.z + out.z) / 2};
         EXPECT_GT(angleDeg(half, plane), 3.0) << "half a cell out of " << border;
     }
+}
+
+// --- span cuts: void k_z_span regions -------------------------------------------------
+
+// A void k_z_span rectangle, corners in mm.
+void addSpanCut(ManifestSpec* spec, double x0, double y0, double x1, double y1, double z_min,
+                double z_max) {
+    Region r;
+    r.sign = RegionSign::k_void;
+    r.extent = RegionExtent::k_z_span;
+    r.shape = RegionShape::k_polygon;
+    r.z_min_mm = z_min;
+    r.z_max_mm = z_max;
+    r.first_point = static_cast<std::uint32_t>(spec->region_points.size());
+    r.point_count = 4;
+    spec->region_points.push_back({x0, y0});
+    spec->region_points.push_back({x1, y0});
+    spec->region_points.push_back({x1, y1});
+    spec->region_points.push_back({x0, y1});
+    addRegion(spec, r);
+}
+
+// One layer: flat at k_cut_floor_mm up to x = 0 (ix 10), rising k_cut_rise_mm per cell east of it.
+// The cut covers x >= 0 from the flat floor up, so it removes the rise.
+constexpr double k_cut_floor_mm = 1000.0;
+constexpr double k_cut_rise_mm = 500.0;
+double floorThenRise(std::uint32_t ix, std::uint32_t) {
+    return k_cut_floor_mm + (ix > idx(0.0) ? k_cut_rise_mm * (ix - idx(0.0)) : 0.0);
+}
+
+ManifestSpec risingCutSpec(double z_min, double z_max) {
+    ManifestSpec spec = specWithLayers(1);
+    addSpanCut(&spec, 0.0, -10'000.0, 10'000.0, 10'000.0, z_min, z_max);
+    return spec;
+}
+
+TEST(MapCompileNormalsSpanCut, EverySampleOfARisingFloorCutAwayFollowsTheRule) {
+    GameMap const map = bakeMap(risingCutSpec(k_cut_floor_mm, 100'000.0), {imageOf(floorThenRise)});
+    EXPECT_GT(expectEveryNormalFollowsTheRule(map), 0);
+}
+
+// The flat floor at the cut's west edge drops the cut-away rise and is level; the plain rule
+// would lean it away from the rise.
+TEST(MapCompileNormalsSpanCut, AFlatFloorBesideACutAwayRiseIsLevel) {
+    GameMap const map = bakeMap(risingCutSpec(k_cut_floor_mm, 100'000.0), {imageOf(floorThenRise)});
+    std::uint32_t const ix = idx(0.0);
+    for (std::uint32_t iy : {1u, idx(0.0), k_n - 2}) {
+        expectNormal(bakedNormal(map, 0, ix, iy), {0.0, 0.0, 1.0}, at(0, ix, iy));
+        EXPECT_TRUE(differs(bakedNormal(map, 0, ix, iy), expectedNormal(map, 0, ix, iy, true)))
+            << "fixture does not exercise the cut, " << at(0, ix, iy);
+    }
+}
+
+// A sample on the rise where the cut begins takes its slope from the side still there: the
+// neighbour below the cut's bottom is kept, the one inside the cut is absent.
+TEST(MapCompileNormalsSpanCut, ASampleBesideACutTakesItsSlopeFromTheSideStillThere) {
+    // A cut whose bottom is the rise's third sample: below it the rise stays, above it is cut.
+    std::uint32_t const x0 = idx(0.0);
+    double const z_min = floorThenRise(x0 + 3, 0);
+    GameMap const map = bakeMap(risingCutSpec(z_min, 100'000.0), {imageOf(floorThenRise)});
+    std::uint32_t const iy = idx(0.0);
+    // At x0 + 3 the west mean (rise below the cut's bottom) is kept, the east one is cut.
+    std::uint32_t const ix = x0 + 3;
+    ASSERT_GT((heightMm(map, 0, ix, iy) + heightMm(map, 0, ix + 1, iy)) / 2.0,
+              z_min + k_span_cut_slack_mm);
+    ASSERT_LE((heightMm(map, 0, ix, iy) + heightMm(map, 0, ix - 1, iy)) / 2.0,
+              z_min + k_span_cut_slack_mm);
+    double const west_slope = (heightMm(map, 0, ix, iy) - heightMm(map, 0, ix - 1, iy)) / k_cell_mm;
+    expectNormal(bakedNormal(map, 0, ix, iy), normalFromSlopes(west_slope, 0.0), at(0, ix, iy));
+    EXPECT_GT(expectEveryNormalFollowsTheRule(map), 0);
+}
+
+// The span is open at both ends: a mean height at the bottom plus the slack, or at the top, is not
+// cut; just inside either end it is.
+TEST(MapCompileNormalsSpanCut, TheSpanBoundsAreExclusiveWithTheSlackAtTheBottom) {
+    std::uint32_t const ix = idx(0.0);
+    std::uint32_t const iy = idx(0.0);
+    double const mean = k_cut_floor_mm + k_cut_rise_mm / 2.0;  // between ix and ix + 1
+    double const plain_sx = (k_cut_rise_mm) / (2.0 * k_cell_mm);
+    double const cut_sx = 0.0;
+    struct Case {
+        double z_min, z_max, sx;
+        char const* what;
+    };
+    for (Case const c : {Case{mean - k_span_cut_slack_mm, 100'000.0, plain_sx, "at bottom+slack"},
+                         Case{mean - k_span_cut_slack_mm - 1.0, 100'000.0, cut_sx, "above it"},
+                         Case{0.0, mean, plain_sx, "at the top"},
+                         Case{0.0, mean + 1.0, cut_sx, "below the top"}}) {
+        GameMap const map = bakeMap(risingCutSpec(c.z_min, c.z_max), {imageOf(floorThenRise)});
+        expectNormal(bakedNormal(map, 0, ix, iy), normalFromSlopes(c.sx, 0.0), c.what);
+    }
+}
+
+// Applies to every layer of a stack, and the half-cell point on the region's edge counts.
+TEST(MapCompileNormalsSpanCut, EveryLayerOfAStackFollowsTheRule) {
+    ManifestSpec spec = specWithLayers(3);
+    addSpanCut(&spec, -3000.0, -2000.0, 4000.0, 5000.0, 6000.0, 15'000.0);
+    EXPECT_GT(expectEveryNormalFollowsTheRule(bakeMap(spec, genericImages(3))), 0);
+}
+
+// A carve_terrain structure's baked span region cuts like an authored one.
+TEST(MapCompileNormalsSpanCut, ACarveTerrainStructuresRegionCutsLikeAnAuthoredOne) {
+    ManifestSpec spec = specWithLayers(1);
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 3000.0;
+    box.center_y_mm = 0.0;
+    box.center_z_mm = 1500.0;
+    box.half_x_mm = 3000.0;
+    box.half_y_mm = 4000.0;
+    box.half_z_mm = 500.0;
+    StructurePlacement place;
+    place.carve_terrain = true;
+    spec.structures.push_back(box);
+    spec.placements.push_back(place);
+    GameMap const map = bakeMap(spec, {imageOf(floorThenRise)});
+    ASSERT_TRUE(std::any_of(map.regions.begin(), map.regions.end(), isVoidZSpan));
+    EXPECT_GT(expectEveryNormalFollowsTheRule(map), 0);
+}
+
+// Without a void k_z_span region the span-cut rule changes nothing: the same rise bakes the plain
+// rule.
+TEST(MapCompileNormalsSpanCut, AMapWithoutASpanRegionBakesThePlainRule) {
+    ManifestSpec spec = specWithLayers(1);
+    GameMap const map = bakeMap(spec, {imageOf(floorThenRise)});
+    for (std::uint32_t iy = 0; iy < k_n; ++iy) {
+        for (std::uint32_t ix = 0; ix < k_n; ++ix) {
+            expectNormal(bakedNormal(map, 0, ix, iy), expectedNormal(map, 0, ix, iy, true),
+                         at(0, ix, iy));
+        }
+    }
+}
+
+// A sample a bounded pair does not use, beside a span cut, drops the cut neighbour too.
+TEST(MapCompileNormalsSpanCut, AnUnusedPairSampleBesideACutDropsTheCutNeighbour) {
+    ManifestSpec spec = tunnelSpec();
+    // East of the tunnel, where the pair is unused: the cut takes the ground and the ceiling layer
+    // (layer 1, about 12-14 m) but not the top (20 m and up).
+    constexpr double k_cut_x0 = 7500.0;
+    addSpanCut(&spec, k_cut_x0, -10'000.0, 10'000.0, 10'000.0, 0.0, 17'000.0);
+    GameMap const map = bakeMap(spec, tunnelImages());
+    std::uint32_t const ix = idx(k_cut_x0 - k_cell_mm / 2.0);  // the half point east is on the edge
+    auto const h = [&](std::uint32_t jx, std::uint32_t jy) { return heightMm(map, 1, jx, jy); };
+    int moved = 0;
+    for (std::uint32_t iy = 1; iy <= 4; ++iy) {  // well south of the tunnel
+        ASSERT_FALSE(pairSampleInUse(map, 1, ix, iy)) << iy;
+        ASSERT_FALSE(pairSampleInUse(map, 1, ix - 1, iy)) << iy;
+        Vec3 const want = normalFromSlopes((h(ix, iy) - h(ix - 1, iy)) / k_cell_mm,
+                                           (h(ix, iy + 1) - h(ix, iy - 1)) / (2.0 * k_cell_mm));
+        expectNormal(bakedNormal(map, 1, ix, iy), want, at(1, ix, iy));
+        moved += differs(want, expectedNormal(map, 1, ix, iy, true)) ? 1 : 0;
+    }
+    EXPECT_GT(moved, 0) << "fixture does not separate the cut from the plain rule";
+    EXPECT_GT(expectEveryNormalFollowsTheRule(map), 0);
 }
 
 // --- smoke: a tutorial-shaped tunnel through parseManifest and bakeMap -------------------
