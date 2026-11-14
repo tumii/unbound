@@ -309,12 +309,12 @@ struct LeanCase {
     std::array<Length, 3> lengths;
 };
 
-LeanCase leanCase(suit::SuitType suit, double pitch_deg) {
+LeanCase leanCase(suit::SuitType suit, double pitch_deg, bool moved = true) {
     PlayerState state;
     state.spawn.suit_type = suit;
     Vec3<double> const aim = aimDirFromYawPitch(0.0, deg(pitch_deg));
-    SkeletonPose const torso =
-        torsoSkeletonPose(state, aim, bodyMotionTarget(state, weaponAim(state, aim)));
+    SkeletonPose const torso = torsoSkeletonPose(
+        state, aim, moved ? bodyMotionTarget(state, weaponAim(state, aim)) : BodyMotion{});
     FrameOffsetMm const arm_root = suitGeometry(suit).arm.root;
     double const right = arm_root.right.numerical_value_in(mm);
     return LeanCase{suit,
@@ -572,18 +572,27 @@ TEST(FlagLeanTest, AMidlineRootNeverSwingsForward) {
     }
 }
 
+// The mirror sentence holds for the head of an unmoved, unrolled body: the zero motion.
 TEST(FlagLeanTest, AMidlineRootLeansMirroredForAMirroredGrip) {
-    for (LeanCase const& c : leanCases()) {
-        if (c.root_side != 0.0) continue;
-        for (int b = 15; b < 180; b += 15) {
-            for (double const up : {-1500.0, 0.0, 1500.0}) {
-                SCOPED_TRACE(::testing::Message()
-                             << static_cast<int>(c.suit) << " bearing " << b << " up " << up);
-                detail::FlagLean const right = leanAt(c, gripAt(c, b, 1500.0, up));
-                detail::FlagLean const left = leanAt(c, gripAt(c, -b, 1500.0, up));
-                EXPECT_NEAR(right.sigma, left.sigma, 1e-9);
-                EXPECT_NEAR(right.omega, left.omega, 1e-9);
-                EXPECT_EQ(right.side, -left.side);
+    for (suit::SuitType const suit : k_suits) {
+        for (double const pitch : {0.0, 45.0}) {
+            LeanCase const c = leanCase(suit, pitch, false);
+            if (c.root_side != 0.0) continue;
+            for (int b = 15; b < 180; b += 15) {
+                for (double const up : {-1500.0, 0.0, 1500.0}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << static_cast<int>(c.suit) << " bearing " << b << " up " << up);
+                    detail::FlagLean const right = leanAt(c, gripAt(c, b, 1500.0, up));
+                    detail::FlagLean const left = leanAt(c, gripAt(c, -b, 1500.0, up));
+                    EXPECT_NEAR(right.sigma, left.sigma, 1e-9);
+                    EXPECT_NEAR(right.omega, left.omega, 1e-9);
+                    EXPECT_EQ(right.side, -left.side);
+                }
+            }
+            for (double const b : {0.0, 180.0}) {
+                Vec3<Length> grip = gripAt(c, b, 1500.0);
+                grip = grip - c.chest.right * dot(grip - c.root, c.chest.right);
+                EXPECT_EQ(leanAt(c, grip).side, 1.0) << "on the mid-plane, bearing " << b;
             }
         }
     }
@@ -617,7 +626,11 @@ TEST(FlagLeanTest, AnOffsetRootDoesNotTiltTowardAGripAcrossTheHead) {
 TEST(FlagLeanTest, AnOffsetRootSwingsForwardForAGripStraightAhead) {
     for (LeanCase const& c : leanCases()) {
         if (c.root_side == 0.0) continue;
-        EXPECT_GT(leanAt(c, gripAt(c, 0.0, 1500.0)).omega, 0.0) << static_cast<int>(c.suit);
+        for (double const up : {-1500.0, 0.0, 1500.0}) {
+            detail::FlagLean const lean = leanAt(c, gripAt(c, 0.0, 1500.0, up));
+            EXPECT_EQ(lean.sigma, 0.0) << static_cast<int>(c.suit) << " up " << up;
+            EXPECT_GT(lean.omega, 0.0) << static_cast<int>(c.suit) << " up " << up;
+        }
     }
 }
 
