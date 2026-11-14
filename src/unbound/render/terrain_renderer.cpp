@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/terrain_frag.spv.h"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -232,10 +233,10 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     // do enable back-face culling.)
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    // Depth: near->0, far->1 (Vulkan RH zero-to-one, camera3d.hpp), so nearer
-    // fragments have smaller depth -> compare LESS, clear to 1.0 (in
-    // GpuContext).
-    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    // Depth: reversed Z, near->1, far->0 (camera3d.hpp), so nearer fragments
+    // have larger depth -> k_depth_compare_op (GREATER), cleared to
+    // k_depth_clear (0) by GpuContext.
+    pipe.depth_stencil_state.compare_op = k_depth_compare_op;
     pipe.depth_stencil_state.enable_depth_test = true;
     pipe.depth_stencil_state.enable_depth_write = true;
     pipe.target_info.color_target_descriptions = &color_target;

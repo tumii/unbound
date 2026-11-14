@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/star_frag.spv.h"
 #include "src/unbound/render/star_vert.spv.h"
 
@@ -161,9 +162,9 @@ StarRenderer::StarRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_for
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     // Depth test ON (terrain/entities occlude stars), write OFF (stars never
-    // need to occlude each other or anything drawn after) -- same LESS
-    // compare / clear-to-1.0 convention as the other pipelines.
-    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    // need to occlude each other or anything drawn after) -- same
+    // k_depth_compare_op / k_depth_clear convention as the other pipelines.
+    pipe.depth_stencil_state.compare_op = k_depth_compare_op;
     pipe.depth_stencil_state.enable_depth_test = true;
     pipe.depth_stencil_state.enable_depth_write = false;
     pipe.target_info.color_target_descriptions = &color_target;

@@ -114,13 +114,13 @@ Mat4 projectionMatrix(Camera3D const& camera, double aspect) {
         // Parallel projection: w stays 1 (row 3 is untouched identity), so
         // there is no perspective divide -- x/y scale by the fixed view-volume
         // half-extents instead of by depth. Depth still maps view z in
-        // [-f, -n] to clip z in [0, 1], matching the perspective path below.
+        // [-n, -f] to clip z in [1, 0] (reversed), matching the perspective path below.
         double const half_h = camera.ortho_half_height_mm;
         double const half_w = half_h * aspect;
         m.at(0, 0) = 1.0 / half_w;
         m.at(1, 1) = 1.0 / half_h;  // no y-flip; see header note
-        m.at(2, 2) = -1.0 / (f - n);
-        m.at(2, 3) = -n / (f - n);
+        m.at(2, 2) = 1.0 / (f - n);
+        m.at(2, 3) = f / (f - n);
         m.at(3, 3) = 1.0;
         return m;
     }
@@ -130,8 +130,8 @@ Mat4 projectionMatrix(Camera3D const& camera, double aspect) {
     // No y-flip: SDL_GPU NDC is y-up on every backend (it converts for Vulkan
     // internally -- see SDL_gpu.h "Coordinate System" and the header comment).
     m.at(1, 1) = 1.0 / tan_half;
-    m.at(2, 2) = f / (n - f);
-    m.at(2, 3) = -(f * n) / (f - n);
+    m.at(2, 2) = n / (f - n);
+    m.at(2, 3) = (f * n) / (f - n);
     m.at(3, 2) = -1.0;
     return m;
 }

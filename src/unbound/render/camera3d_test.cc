@@ -112,7 +112,7 @@ TEST(ViewMatrixTest, PointDirectlyAheadHasNegativeViewZ) {
 
 // --- Projection matrix -----------------------------------------------------
 
-TEST(ProjectionMatrixTest, NearCenterMapsToDepthZeroFarToOne) {
+TEST(ProjectionMatrixTest, NearCenterMapsToDepthOneFarToZero) {
     Camera3D cam;
     cam.vertical_fov = 1.2;
     cam.near_mm = 250.0;
@@ -122,11 +122,11 @@ TEST(ProjectionMatrixTest, NearCenterMapsToDepthZeroFarToOne) {
     // View-space centre points on the near and far planes (camera looks -z).
     Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
     ASSERT_GT(std::abs(near_clip.w), k_eps);
-    EXPECT_NEAR(near_clip.z / near_clip.w, 0.0, 1e-9);
+    EXPECT_NEAR(near_clip.z / near_clip.w, 1.0, 1e-9);
 
     Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
     ASSERT_GT(std::abs(far_clip.w), k_eps);
-    EXPECT_NEAR(far_clip.z / far_clip.w, 1.0, 1e-9);
+    EXPECT_NEAR(far_clip.z / far_clip.w, 0.0, 1e-9);
 }
 
 TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
@@ -141,7 +141,7 @@ TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
 
 // --- Orthographic projection matrix -----------------------------------------
 
-TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthZeroFarToOne) {
+TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthOneFarToZero) {
     Camera3D cam;
     cam.orthographic = true;
     cam.near_mm = 250.0;
@@ -152,11 +152,11 @@ TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthZeroFarToOne) {
     // Ortho has no perspective divide: w is always 1.
     Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
     EXPECT_NEAR(near_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(near_clip.z, 0.0, 1e-9);
+    EXPECT_NEAR(near_clip.z, 1.0, 1e-9);
 
     Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
     EXPECT_NEAR(far_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(far_clip.z, 1.0, 1e-9);
+    EXPECT_NEAR(far_clip.z, 0.0, 1e-9);
 }
 
 TEST(ProjectionMatrixTest, OrthoNdcIsYUpAndLinearInViewExtent) {

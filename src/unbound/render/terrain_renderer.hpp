@@ -62,16 +62,16 @@ namespace unbound::render3d {
 /// \brief Rasterizer depth-bias constant factor (`SDL_GPURasterizerState::
 ///   depth_bias_constant_factor`) of a ground layer above 0, and the magnitude of a ceiling
 ///   layer's.
-/// \detail Negative: camera3d.hpp's depth convention is near -> 0, far -> 1 with a LESS compare
-///   (see the pipeline's compare_op in terrain_renderer.cpp), so a SMALLER depth value is nearer
-///   and wins a tied compare -- pulling the biased layer's rasterized depth down is what makes it
+/// \detail Positive: camera3d.hpp's depth convention is reversed Z, near -> 1, far -> 0 with a
+///   GREATER compare (`k_depth_compare_op`, gpu_context.hpp), so a LARGER depth value is nearer
+///   and wins a tied compare -- pulling the biased layer's rasterized depth up is what makes it
 ///   draw in front of the near-coincident quad below it at the seam, instead of the two swapping
 ///   unpredictably frame to frame. Magnitude follows common depth-bias guidance for a
 ///   floating-point depth buffer (this renderer's `k_depth_format` is D32_FLOAT,
 ///   gpu_context.hpp): the factor multiplies the format's own per-fragment resolvable step, not
 ///   world millimetres, so a small constant (single digits) is already enough to dominate float
 ///   noise at the seam without visibly detaching anything -- there is no vertex to detach.
-inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
+inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
 
 /// \brief True for every layer above 0 (layer 0 is the map's own floor -- nothing sits below it to
 ///   tie with, so it never needs the biased pipeline).
@@ -91,10 +91,10 @@ inline constexpr float k_layer_depth_bias_constant_factor = -4.0f;
 /// \brief The depth-bias constant factor the terrain chunks of `layer` are drawn with.
 /// \detail Three classes:
 ///   - layer 0: exactly 0 (drawn unbiased, like region walls);
-///   - an even layer above 0 (ground): `k_layer_depth_bias_constant_factor`, negative, so it wins
+///   - an even layer above 0 (ground): `k_layer_depth_bias_constant_factor`, positive, so it wins
 ///     a depth tie against layer 0 and region walls;
 ///   - an odd layer (a ceiling, `cullsUpperSide`): `-k_layer_depth_bias_constant_factor`,
-///     positive, so it loses a depth tie against every other terrain surface. A ceiling is the
+///     negative, so it loses a depth tie against every other terrain surface. A ceiling is the
 ///     underside of a slab: where it shares an edge with ground that faces the camera, the ground
 ///     is the surface to show.
 ///   The result is non-zero exactly when `needsDepthBiasPipeline(layer)`. Pure; gtest-able
