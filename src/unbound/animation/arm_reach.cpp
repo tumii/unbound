@@ -4,11 +4,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
+#include <numbers>
 #include <optional>
 #include <span>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 
@@ -41,6 +46,171 @@ std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root, Vec3<Lengt
         double const floor = floor_rad * std::max(0.0, dot(h, chest.forward));
         if (rise < std::sin(floor)) hand = h * std::cos(floor) + chest.up * std::sin(floor);
     }
+    return {root, joint1, elbow, elbow + hand * lengths[2]};
+}
+
+namespace {
+
+/// \brief `value` as untyped mm.
+double flagLeanMm(MilliMeterI32 value) { return static_cast<double>(value.numerical_value_in(mm)); }
+
+/// \brief The dot product of `a` and `b`.
+double flagLeanDot(std::array<double, 3> const& a, std::array<double, 3> const& b) {
+    return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
+}
+
+/// \brief `point` in `e`'s unit-sphere coordinates: `dot(point - centre, axes_i) / semi_i` (mm).
+std::array<double, 3> flagLeanPoint(LeanEllipsoid const& e, Vec3<Length> const& point) {
+    Vec3<Length> const offset = point - e.centre;
+    return {dot(offset, e.axes[0]).numerical_value_in(mm) / e.semi_axes_mm[0],
+            dot(offset, e.axes[1]).numerical_value_in(mm) / e.semi_axes_mm[1],
+            dot(offset, e.axes[2]).numerical_value_in(mm) / e.semi_axes_mm[2]};
+}
+
+/// \brief `direction` in `e`'s unit-sphere coordinates: `dot(direction, axes_i) / semi_i`.
+std::array<double, 3> flagLeanDirection(LeanEllipsoid const& e, Vec3<double> const& direction) {
+    return {dot(direction, e.axes[0]) / e.semi_axes_mm[0],
+            dot(direction, e.axes[1]) / e.semi_axes_mm[1],
+            dot(direction, e.axes[2]) / e.semi_axes_mm[2]};
+}
+
+/// \brief `e` shrunk about its centre, as `flagLean` documents, so the line from `root` along
+///   `up` lies just outside it.
+LeanEllipsoid flagLeanFitted(LeanEllipsoid e, Vec3<Length> const& root, Vec3<double> const& up) {
+    std::array<double, 3> const p0 = flagLeanPoint(e, root);
+    std::array<double, 3> const q = flagLeanDirection(e, up);
+    double const pq = flagLeanDot(p0, q);
+    double const g = flagLeanDot(p0, p0) - (pq * pq / flagLeanDot(q, q));
+    if (g < 1.0) {
+        double const scale = std::sqrt(std::max(g, 0.0)) * (1.0 - 1e-9);
+        for (double& semi : e.semi_axes_mm) semi *= scale;
+    }
+    return e;
+}
+
+/// \brief The segment 1 and 2 direction of a side tilt `sigma` toward `side` `chest.right`
+///   followed by a forward swing `omega`.
+Vec3<double> flagLeanAxis(BoneFrame const& chest, double side, double sigma, double omega) {
+    Vec3<double> const tilted = chest.up * std::cos(sigma) + chest.right * (side * std::sin(sigma));
+    return tilted * std::cos(omega) + chest.forward * std::sin(omega);
+}
+
+}  // namespace
+
+LeanEllipsoid flagLeanHead(PlayerState const& state, SkeletonPose const& torso) {
+    SuitGeometry const& geometry = suitGeometry(state.spawn.suit_type);
+    BodyProportions const& p = geometry.body_proportions;
+    BoneFrame const& head = torso.bones[toUnderlying(Bone::k_head)];
+    double const grow = flagLeanMm(p.inflation) + flagLeanMm(geometry.arm.segment_radius) +
+                        toMillimetersF64(k_flag_reach_head_margin_mm);
+    return LeanEllipsoid{.centre = restPointOn(state.spawn.suit_type, torso, Bone::k_head,
+                                               bodyLandmarks(p).head_center),
+                         .axes = {head.right, head.forward, head.up},
+                         .semi_axes_mm = {flagLeanMm(p.helmet_half.right) + grow,
+                                          flagLeanMm(p.helmet_half.forward) + grow,
+                                          flagLeanMm(p.helmet_half.up) + grow}};
+}
+
+std::optional<LeanArc> flagLeanBlockedArc(LeanEllipsoid const& e, Vec3<Length> const& from,
+                                          Vec3<double> const& v, Vec3<double> const& w) {
+    double const half_pi = std::numbers::pi / 2.0;
+    std::array<double, 3> const p0 = flagLeanPoint(e, from);
+    std::array<double, 3> const qv = flagLeanDirection(e, v);
+    std::array<double, 3> const qw = flagLeanDirection(e, w);
+    double const a = flagLeanDot(p0, qv);
+    double const b = flagLeanDot(p0, qw);
+    double const gamma = flagLeanDot(p0, p0) - 1.0;
+    if (gamma <= 0.0) return LeanArc{.lo = -half_pi, .hi = half_pi};
+    double const c2 = (b * b) - (gamma * flagLeanDot(qw, qw));
+    double const c1 = 2.0 * ((a * b) - (gamma * flagLeanDot(qv, qw)));
+    double const c0 = (a * a) - (gamma * flagLeanDot(qv, qv));
+    auto const blocked = [&](double tau) {
+        return (((c2 * tau) + c1) * tau) + c0 > 0.0 && a + (b * tau) < 0.0;
+    };
+    double const inf = std::numeric_limits<double>::infinity();
+    std::array<double, 5> cuts{-inf, inf, inf, inf, inf};
+    std::size_t count = 1;
+    if (std::abs(c2) > 1e-15) {
+        double const disc = (c1 * c1) - (4.0 * c2 * c0);
+        if (disc >= 0.0) {
+            double const root = std::sqrt(disc);
+            cuts[count++] = (-c1 - root) / (2.0 * c2);
+            cuts[count++] = (-c1 + root) / (2.0 * c2);
+        }
+    } else if (std::abs(c1) > 1e-15) {
+        cuts[count++] = -c0 / c1;
+    }
+    if (std::abs(b) > 1e-15) cuts[count++] = -a / b;
+    cuts[count++] = inf;
+    std::sort(cuts.begin(), cuts.begin() + static_cast<std::ptrdiff_t>(count));
+    double lo = inf;
+    double hi = -inf;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        double const start = cuts[i];
+        double const end = cuts[i + 1];
+        if (!(end > start)) continue;
+        double const probe = std::isinf(start) ? end - 1.0 - (1e3 * std::abs(end))
+                             : std::isinf(end) ? start + 1.0 + (1e3 * std::abs(start))
+                                               : 0.5 * (start + end);
+        if (!blocked(probe)) continue;
+        lo = std::min(lo, start);
+        hi = std::max(hi, end);
+    }
+    if (lo > hi) return std::nullopt;
+    return LeanArc{.lo = std::atan(lo), .hi = std::atan(hi)};
+}
+
+double flagLeanLimit(double want, std::optional<LeanArc> const& arc) {
+    if (!arc.has_value() || arc->hi <= 0.0 || arc->lo >= want) return want;
+    return std::max(0.0, arc->lo);
+}
+
+FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip, BoneFrame const& chest,
+                  LeanEllipsoid const& head, double root_side) {
+    double const cap = detail::armRadians(k_flag_reach_lean_cap_deg);
+    LeanEllipsoid const fitted = flagLeanFitted(head, root, chest.up);
+    Vec3<Length> const toward = grip - root;
+    double const f = dot(toward, chest.forward).numerical_value_in(mm);
+    double const r = dot(toward, chest.right).numerical_value_in(mm);
+    double const level = std::hypot(f, r);
+    double side = 1.0;
+    double cos_psi = 0.0;
+    double sin_psi = 0.0;
+    if (level > 1e-9) {
+        cos_psi = f / level;
+        if (root_side == 0.0) {
+            side = r >= 0.0 ? 1.0 : -1.0;
+            sin_psi = std::abs(r) / level;
+        } else {
+            side = root_side;
+            sin_psi = std::max(0.0, side * r) / level;
+        }
+    }
+    double const sigma_want = std::atan2(std::sin(cap) * sin_psi, std::cos(cap));
+    double const omega_want = std::asin(std::clamp(std::sin(cap) * cos_psi, -1.0, 1.0));
+    Vec3<double> const outward = chest.right * side;
+    double const sigma =
+        flagLeanLimit(sigma_want, flagLeanBlockedArc(fitted, root, chest.up, outward));
+    Vec3<double> const tilted = chest.up * std::cos(sigma) + outward * std::sin(sigma);
+    double const omega =
+        omega_want < 0.0 ? omega_want
+        : root_side == 0.0
+            ? 0.0
+            : flagLeanLimit(omega_want, flagLeanBlockedArc(fitted, root, tilted, chest.forward));
+    return FlagLean{.side = side, .sigma = sigma, .omega = omega};
+}
+
+std::array<Vec3<Length>, 4> flagLeanJoints(Vec3<Length> const& root, Vec3<Length> const& grip,
+                                           std::array<Length, 3> const& lengths,
+                                           BoneFrame const& chest, FlagLean const& lean,
+                                           double share) {
+    std::array<Vec3<Length>, 4> const reach = flagReachJoints(root, grip, lengths, chest);
+    Vec3<double> const reach_hand = normalized(reach[3] - reach[2]);
+    Vec3<double> const axis =
+        flagLeanAxis(chest, lean.side, share * lean.sigma, share * lean.omega);
+    Vec3<Length> const joint1 = root + axis * lengths[0];
+    Vec3<Length> const elbow = joint1 + axis * lengths[1];
+    Vec3<double> const hand = slerpUnit(chest.forward * -1.0, reach_hand, share, chest.right);
     return {root, joint1, elbow, elbow + hand * lengths[2]};
 }
 
