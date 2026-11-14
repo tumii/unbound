@@ -597,6 +597,8 @@ tools/info_stats -> kinematics
 tools/mesh_stats -> render:entity_vertex
 tools/mesh_stats -> render:faction_style
 tools/mesh_stats -> render:helmet_style_mesh
+# --quality picks the mesh quality level the meshes are counted at.
+tools/mesh_stats -> render:mesh_quality
 tools/mesh_stats -> render:suit_mesh
 tools/mesh_stats -> modelling
 tools/mesh_stats -> common
