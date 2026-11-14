@@ -10,6 +10,7 @@
     }
   },
   "cell_size_mm": 1000,
+  "refine": 2,
   "layers": [
     {
       "fill_color": [
