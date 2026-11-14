@@ -13,6 +13,7 @@
 #include <thread>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
@@ -338,7 +339,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         for (PendingCommand const& pending : host.takePendingCommands()) {
+            ChangeMapCommand const* const change_map =
+                std::get_if<ChangeMapCommand>(&pending.command);
+            if (change_map != nullptr) {
+                session_view.setMapLoading(shell::SessionMapLoad{
+                    mapPathForStem(change_map->stem),
+                    std::string(modeName(change_map->mode.value_or(mode_rules.kind)))});
+                session_view.publish(session_view_buffer);
+            }
             HostCommandOutcome const outcome = executeHostCommand(command_target, pending);
+            if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
             if (outcome.ego_forced) {
                 session_view.setForcedTeamMoves(++forced_team_moves);
                 watching_by_choice = outcome.ego_spectated;

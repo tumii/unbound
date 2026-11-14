@@ -49,6 +49,7 @@
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -511,7 +512,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
 
         for (PendingCommand& pending : std::exchange(pending_commands, {})) {
+            ChangeMapCommand const* const change_map =
+                std::get_if<ChangeMapCommand>(&pending.command);
+            if (change_map != nullptr) {
+                session_view.setMapLoading(shell::SessionMapLoad{
+                    mapPathForStem(change_map->stem),
+                    std::string(modeName(change_map->mode.value_or(mode_rules.kind)))});
+                session_view.publish(session_view_buffer);
+            }
             execute_local_command(pending.command);
+            if (change_map != nullptr) session_view.setMapLoading(std::nullopt);
         }
 
         // Live identity edit (config menu): re-publish the roster tag so the
