@@ -13,6 +13,7 @@
 
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -63,7 +64,7 @@ double smoothMin(double x, double y, double k) {
     return std::min(x, y) - (reach * reach / (4.0 * k));
 }
 
-/// \brief The unsocketed `k_twin_domes` solid: the grown head, the grown lowered and narrowed chin
+/// \brief The `k_twin_domes` solid: the grown head, the grown lowered and narrowed chin
 ///   and their blend width.
 struct CoreHeadSolid {
     BodyPart head;
@@ -123,24 +124,6 @@ std::array<HelmetDome, 2> domesOn(suit::SuitType suit, CoreHeadSolid const& soli
             HelmetDome{.center = {-center[0], center[1], center[2]}, .radius = radius}};
 }
 
-/// \brief `S` of `helmetStyleOutsideMm` at `q` (body frame).
-double socketOutsideMm(std::array<HelmetDome, 2> const& domes, Point const& q) {
-    double socket = -std::numeric_limits<double>::infinity();
-    for (HelmetDome const& dome : domes) {
-        double const away =
-            std::hypot(q[0] - dome.center[0], q[1] - dome.center[1], q[2] - dome.center[2]);
-        socket = std::max(socket, k_core_socket_gap_mm + dome.radius - away);
-    }
-    return socket;
-}
-
-/// \brief The `k_twin_domes` shell's distance at `q` (body frame).
-double socketedOutsideMm(CoreHeadSolid const& solid, std::array<HelmetDome, 2> const& domes,
-                         Point const& q) {
-    return -smoothMin(-blendedOutsideMm(solid, q), -socketOutsideMm(domes, q),
-                      k_core_socket_rim_mm);
-}
-
 /// \brief The surface-nets grid over the bounds of `solid` in the frame whose origin is `joint`
 ///   (body frame) with local axes `(right, up, forward)`: grown by two cells of `cell`, rounded up
 ///   to whole cells, centred on the bounds.
@@ -192,25 +175,19 @@ EntityMeshData domeMesh(std::array<float, 3> const& center, double radius) {
     return mesh;
 }
 
-/// \brief The `k_twin_domes` helmet of `suit`.
-HelmetMeshes twinDomeMeshes(suit::SuitType suit) {
+/// \brief The `k_twin_domes` helmet of `suit` at `quality`.
+HelmetMeshes twinDomeMeshes(suit::SuitType suit, render::MeshQuality quality) {
     CoreHeadSolid const solid = coreHeadSolid(suit);
     std::array<HelmetDome, 2> const domes = domesOn(suit, solid);
     Point const joint = pointOf(suitSkeleton(suit).joint[toUnderlying(Bone::k_head)]);
     auto const outside = [&](std::array<double, 3> const& local) {
-        return socketedOutsideMm(solid, domes,
-                                 {local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]});
+        return blendedOutsideMm(solid,
+                                {local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]});
     };
     HelmetMeshes meshes;
-    meshes.shell = buildSurfaceNets(outside, gridAround(solid, joint, k_core_shell_cell_mm),
-                                    MeshTone::k_primary);
-    for (EntityVertex& vertex : meshes.shell.vertices) {
-        Point const q{vertex.position[0] + joint[0], vertex.position[2] + joint[1],
-                      vertex.position[1] + joint[2]};
-        if (socketOutsideMm(domes, q) > blendedOutsideMm(solid, q)) {
-            vertex.tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
-        }
-    }
+    meshes.shell = buildSurfaceNets(
+        outside, gridAround(solid, joint, k_core_shell_cell_mm * render::meshCellScale(quality)),
+        MeshTone::k_primary);
     for (HelmetDome const& dome : domes) {
         EntityMeshData const mesh = domeMesh({static_cast<float>(dome.center[0] - joint[0]),
                                               static_cast<float>(dome.center[2] - joint[2]),
@@ -641,11 +618,11 @@ double helmetStyleOutsideMm(suit::SuitType suit, render::HelmetStyle style, doub
                              planesOutsideMm(solid.blades[1].planes, q)});
         }
     }
-    CoreHeadSolid const solid = coreHeadSolid(suit);
-    return socketedOutsideMm(solid, domesOn(suit, solid), {right, forward, up});
+    return blendedOutsideMm(coreHeadSolid(suit), {right, forward, up});
 }
 
-HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle style) {
+HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle style,
+                                    render::MeshQuality quality) {
     switch (style) {
         case render::HelmetStyle::k_compound_optics:
             return {.shell = buildHelmetShellMesh(suit), .optics = {}};
@@ -654,7 +631,7 @@ HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle sty
         case render::HelmetStyle::k_slit_visor:
             return slitVisorMeshes(suit);
     }
-    return twinDomeMeshes(suit);
+    return twinDomeMeshes(suit, quality);
 }
 
 }  // namespace unbound::render3d
