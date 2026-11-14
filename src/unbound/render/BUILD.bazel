@@ -204,6 +204,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "crosshair_weapon_test",
+    srcs = ["crosshair_weapon_test.cc"],
+    deps = [
+        ":crosshair_weapon",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The HUD-as-data grammar: the element token language, its parser/serializer and the
 # anchor+pivot+offset -> screen-rect resolver. Pure (no ImGui, no SDL) -- lives here rather than in
 # `app` because view_state.hpp's HudState (in :api, right above) holds a parsed HudLayout, and
