@@ -11,6 +11,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/primitives.hpp"
@@ -390,11 +391,11 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         // pipeline passes NONE instead (see header comment).
         pipe.rasterizer_state.cull_mode = cull_mode;
         pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-        // Depth: near->0, far->1 (camera3d.hpp), compare LESS, cleared to
-        // 1.0 by GpuContext -- same convention as the terrain pipeline.
+        // Depth: reversed Z (camera3d.hpp), k_depth_compare_op and
+        // k_depth_clear (gpu_context.hpp) -- same convention as the terrain pipeline.
         // Translucents test against the opaque scene but do NOT write, so
         // overlapping effects blend instead of z-fighting each other out.
-        pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+        pipe.depth_stencil_state.compare_op = k_depth_compare_op;
         pipe.depth_stencil_state.enable_depth_test = true;
         pipe.depth_stencil_state.enable_depth_write = !translucent;
         pipe.target_info.color_target_descriptions = &color_target;

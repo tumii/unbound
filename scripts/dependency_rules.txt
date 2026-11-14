@@ -939,3 +939,11 @@ render:entity_effects -> render:thruster_root
 
 # screen_edge_beam projects the beam line with the 3D camera.
 render:screen_edge_beam -> render:camera3d
+
+# The depth-testing scene pipelines read the shared reversed-Z depth convention
+# (k_depth_compare_op, k_depth_clear) from render:gpu_context.
+render:bounds_grid_renderer -> render:gpu_context
+render:entity_renderer -> render:gpu_context
+render:star_renderer -> render:gpu_context
+render:structure_renderer -> render:gpu_context
+render:terrain_renderer -> render:gpu_context

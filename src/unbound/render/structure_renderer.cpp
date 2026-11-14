@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
 #include "src/unbound/render/styled_region_wall_mesh.hpp"
@@ -220,7 +221,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     // its back are equally visible while there is no solidity to imply.
     pipe.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     pipe.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    pipe.depth_stencil_state.compare_op = k_depth_compare_op;
     pipe.depth_stencil_state.enable_depth_test = true;
     pipe.depth_stencil_state.enable_depth_write = true;
     pipe.target_info.color_target_descriptions = &color_target;

@@ -2517,6 +2517,7 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":gpu_context",
         ":region_wall_mesh",
         ":rubber_patch_visual",
         ":terrain_frag",
@@ -2591,6 +2592,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":gpu_context",
         ":rubber_patch_visual",
         ":structure_frag",
         ":structure_mesh",
@@ -2630,6 +2632,7 @@ cc_library(
     hdrs = ["bounds_grid_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":gpu_context",
         ":bounds_grid_frag",
         ":bounds_grid_mesh",
         ":bounds_grid_tuning",
@@ -3016,6 +3019,7 @@ cc_library(
     hdrs = ["entity_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":gpu_context",
         ":camera3d",
         ":detail_level",
         ":entity_frag",
@@ -3434,6 +3438,7 @@ cc_library(
     hdrs = ["star_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":gpu_context",
         ":camera3d",
         ":star_frag",
         ":star_vert",

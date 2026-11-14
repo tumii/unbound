@@ -55,8 +55,8 @@ ViewFrustum viewFrustum(Mat4 const& view_proj) {
         makePlane(r3.x - r0.x, r3.y - r0.y, r3.z - r0.z, r3.w - r0.w),
         makePlane(r3.x + r1.x, r3.y + r1.y, r3.z + r1.z, r3.w + r1.w),
         makePlane(r3.x - r1.x, r3.y - r1.y, r3.z - r1.z, r3.w - r1.w),
-        makePlane(r2.x, r2.y, r2.z, r2.w),
         makePlane(r3.x - r2.x, r3.y - r2.y, r3.z - r2.z, r3.w - r2.w),
+        makePlane(r2.x, r2.y, r2.z, r2.w),
     };
     return frustum;
 }
