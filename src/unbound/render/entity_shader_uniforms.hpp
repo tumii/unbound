@@ -60,6 +60,7 @@ inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, 
 ///   `TeamColors::team` of CORE and DEEP) draws, on a vertical face (`normal.z == 0`) with
 ///   `lambert` 0.65 (the shader's key light `normalize(0.4, 0.5, 0.75)` gives 0.649 on a vertical
 ///   face turned to its heading) and without a highlight, at between 1.0 and 1.2 times itself.
+/// \todo ISSUE 26-11-14-15 Suit-lit colour leftovers after the exposure gain
 inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0},
                                                 2.0f,  2.0f};
 
