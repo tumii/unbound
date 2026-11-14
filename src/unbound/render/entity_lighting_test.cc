@@ -193,7 +193,7 @@ TEST(EntityLitColorTest, BoundaryNormalsGiveTheDocumentedAmbient) {
 }
 
 // softCapScale (render/entity_lighting.hpp): classes of `peak` against `white`, and the relations.
-constexpr float k_white = 2.0f;  // any white > 0; not a tuning value
+constexpr float k_white = 2.0f;  // any white > 1 (the regime with the floor); not a tuning value
 
 TEST(SoftCapScaleTest, ZeroPeakGivesOne) {
     for (float const w : {0.5f, 1.0f, k_white}) EXPECT_NEAR(softCapScale(0.0f, w), 1.0f, k_tol);
@@ -227,6 +227,28 @@ TEST(SoftCapScaleTest, ScaleFallsAndCappedPeakRisesWithPeak) {
         EXPECT_GT(p * s, prev_out) << p;
         prev_s = s;
         prev_out = p * s;
+    }
+}
+
+TEST(SoftCapScaleTest, WhiteOneGivesOneForEveryPeak) {
+    for (float const p : {0.0f, 0.3f, 1.0f, 5.0f}) EXPECT_NEAR(softCapScale(p, 1.0f), 1.0f, k_tol);
+}
+
+TEST(SoftCapScaleTest, WhiteBelowOneRisesAboveOne) {
+    for (float const w : {0.5f, 0.8f}) {
+        for (float const p : {0.3f, 1.0f, 5.0f})
+            EXPECT_GT(softCapScale(p, w), 1.0f) << w << " " << p;
+    }
+}
+
+TEST(SoftCapScaleTest, CappedPeakRisesWithPeakForEveryWhite) {
+    for (float const w : {0.5f, 1.0f, 3.0f}) {
+        float prev = 0.0f;
+        for (float p = 0.25f; p <= 6.0f; p += 0.25f) {
+            float const out = p * softCapScale(p, w);
+            EXPECT_GT(out, prev) << w << " " << p;
+            prev = out;
+        }
     }
 }
 
@@ -387,6 +409,21 @@ TEST(SuitLightingTest, CoreAndDeepPrimariesKeepAtLeastHalfOnAVerticalFaceTurnedA
             ASSERT_LE(peakOf(c), 1.0f / 3.0f) << int(team);
             Rgb const out = entityLitColor(k_suit_lighting, c, 2, away, light, k_zero);
             for (int i = 0; i < 3; ++i) EXPECT_GE(out[i], 0.5f * c[i]) << int(team) << " " << i;
+        }
+    }
+}
+
+TEST(SuitLightingTest, CoreAndDeepPrimariesDrawAtOneToOnePointTwoAtLambertPointSixFive) {
+    // A vertical face (normal.z == 0) and a unit light with dot(normal, light) == 0.65.
+    Dir const normal{1, 0, 0};
+    Dir const light{0.65f, 0.0f, std::sqrt(1.0f - 0.65f * 0.65f)};
+    ASSERT_NEAR(lambertOf(normal, light), 0.65f, k_tol);
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        Rgb const c = primaryOf(team);
+        Rgb const out = entityLitColor(k_suit_lighting, c, 2, normal, light, k_zero);
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_GE(out[i], 1.0f * c[i]) << int(team) << " " << i;
+            EXPECT_LE(out[i], 1.2f * c[i]) << int(team) << " " << i;
         }
     }
 }
