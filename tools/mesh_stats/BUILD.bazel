@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Triangle and vertex counts of the generated suit meshes per faction, suit and body part, and
 # their tab-separated table. CPU only; never linked into a shipped binary.
@@ -26,5 +26,20 @@ cc_binary(
         ":mesh_stats_lib",
         "//src/unbound/render:faction_style",
         "//unbound/common:suit",
+    ],
+)
+
+# countMesh, suitMeshStats of one suit, the names and the table. CPU only.
+cc_test(
+    name = "mesh_stats_test",
+    srcs = ["mesh_stats_test.cc"],
+    deps = [
+        ":mesh_stats_lib",
+        "//src/unbound/render:entity_vertex",
+        "//src/unbound/render:faction_style",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
