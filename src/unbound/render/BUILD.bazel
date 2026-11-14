@@ -3031,6 +3031,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":camera3d",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_contains",
         "//src/unbound/world:volume_sample",
     ],
 )

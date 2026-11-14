@@ -2,9 +2,11 @@
 
 #include "src/unbound/render/camera3d.hpp"
 
-// Spring-arm resolution for the third-person/chase cameras: shortens the arm
-// from a pivot near the ego toward the fully-extended (dolly-controlled)
-// camera position so terrain never cuts the line of sight.
+// Camera placement against the map's solid volume. resolveCameraBoom places
+// the third-person and chase cameras: a boom from inside the framed body over
+// a pivot out to the dolly-controlled position, keeping a clearance on every
+// side from terrain, region walls and structures. resolveSpringArm serves the
+// first-person eye only.
 //
 // VOLUME-AWARE, not layer-0-only (unlike heightfield_pick.hpp's
 // intersectRayWithHeightfield): it walks world/volume_sample.hpp's
@@ -36,10 +38,10 @@ struct SpringArmResult {
     bool clamped = false;  // true if the arm was shortened by an obstruction
 };
 
-/// \brief Walks the segment from `pivot` (the point near the ego the arm swings around, e.g. ego
-///   position + camera height) toward `desired_position` (the fully-extended placement the
-///   un-collided dolly distance would give) and returns the furthest point along it that keeps at
-///   least `clearance_mm` of daylight from any solid volume at `(map, x, y, z)`.
+/// \brief First-person eye only: walks the segment from `pivot` (the point near the ego the arm
+///   swings around, e.g. ego position + eye height) toward `desired_position` (the fully-extended
+///   placement the un-collided dolly distance would give) and returns the furthest point along it
+///   that keeps at least `clearance_mm` of daylight from any solid volume at `(map, x, y, z)`.
 /// \detail Both a hill between the two points and the desired position itself sitting inside/under
 ///   terrain are caught by the same walk, since both are just "this point is too close to solid
 ///   volume." `clearance_mm` pads a column's z-interval bounds (floor, ceiling, slab underside), so
@@ -51,9 +53,40 @@ struct SpringArmResult {
 ///   (bisection-refined once a blocked sample is found, see k_camera_arm_refine_iterations); pick
 ///   it well under the smallest solid feature the arm should never tunnel through.
 /// \todo ISSUE 26-07-31-02 Measure and bound collision and volume-query cost
-/// \todo ISSUE 26-09-13-00 Fix chase camera upslope collapse and weapon occlusion
 [[nodiscard]] SpringArmResult resolveSpringArm(GameMap const& map, Vec3 const& pivot,
                                                Vec3 const& desired_position, double min_distance_mm,
                                                double clearance_mm, double step_mm);
+
+/// \brief Whether a camera at `p` (world mm) keeps `clearance_mm` from the map's solid volume and
+///   its structures, tested at 15 points: `p`, `p ± clearance_mm` along x, y and z, and the eight
+///   points `p + (±1, ±1, ±1) * clearance_mm / sqrt(3)`.
+/// \pre clearance_mm >= 0; `map` passes `validateLayerOrder` (as pointInSolidColumn needs).
+/// \detail False iff any of the 15 points lies inside the map volume (`pointInSolidColumn`,
+///   bounds inclusive) or inside any of `map.structures` (`structureContainsPoint`, surface
+///   inclusive). With clearance_mm == 0 the 15 points coincide and this is "p is not solid".
+///   Deployables are not tested. Pure.
+[[nodiscard]] bool cameraPointClear(GameMap const& map, Vec3 const& p, double clearance_mm);
+
+/// \brief Where a third-person or chase camera stands: the boom from `base` (a point inside the
+///   framed body) up to `pivot`, then out along `desired - pivot`, stopped before the first point
+///   that is not `cameraPointClear(map, ·, clearance_mm)`.
+/// \pre clearance_mm >= 0; step_mm > 0 (values below 1 are treated as 1); `map` as
+///   cameraPointClear.
+/// \detail Leg 1 runs from `base` to `pivot` and gives `p1`. Leg 2 runs from `p1` to `desired`
+///   when `p1 == pivot`, else from `p1` to `p1 + (desired - pivot)`. A leg from `a` to `b`:
+///   if `a` is not clear the leg returns `a`; otherwise it tests the samples
+///   `a + dir * k * step_mm` (k = 1, 2, …, while shorter than |b - a|) and then `b`. At the first
+///   sample that is not clear it bisects `k_camera_arm_refine_iterations` times between the last
+///   clear distance and that sample and returns the last clear point found; if all are clear it
+///   returns `b` exactly. A leg of length below 1e-6 mm returns `a`. So:
+///   (1) when every tested point is clear, the result equals `desired` bit for bit;
+///   (2) the result is `cameraPointClear` unless `base` is not clear, in which case it is `base`;
+///   (3) the result lies on leg 1 or on leg 2;
+///   (4) there is no minimum distance: the result may be `base` itself.
+///   Pure.
+/// \todo ISSUE 26-07-31-02 Measure and bound collision and volume-query cost
+/// \todo ISSUE 26-09-13-00 Fix chase camera upslope collapse and weapon occlusion
+[[nodiscard]] Vec3 resolveCameraBoom(GameMap const& map, Vec3 const& base, Vec3 const& pivot,
+                                     Vec3 const& desired, double clearance_mm, double step_mm);
 
 }  // namespace unbound::render3d
