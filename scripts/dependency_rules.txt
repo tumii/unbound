@@ -841,6 +841,8 @@ render:helmet_style_mesh -> render:anatomy_mesh
 render:helmet_style_mesh -> render:entity_vertex
 render:helmet_style_mesh -> render:faction_style
 render:helmet_style_mesh -> render:loft_mesh
+# The CORE shell scales its surface-nets cell by the mesh quality level.
+render:helmet_style_mesh -> render:mesh_quality
 render:helmet_style_mesh -> render:plate_mesh
 render:helmet_style_mesh -> render:surface_hit
 render:helmet_style_mesh -> render:surface_nets

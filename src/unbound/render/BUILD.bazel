@@ -2887,6 +2887,7 @@ cc_library(
         ":entity_vertex",
         ":faction_style",
         ":loft_mesh",
+        ":mesh_quality",
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",

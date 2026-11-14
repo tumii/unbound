@@ -177,8 +177,7 @@ void expectMirrored(EntityMeshData const& m, double tolerance) {
 }
 
 // What keeps `m` from being closed, empty when it is: every edge between positions (rounded to 1e-3
-// mm) needs one triangle each way. Names the first bad edges by their distance off the sockets, for
-// a mesh whose closure is a property of the tuning and not of the mesher.
+// mm) needs one triangle each way. Names the first bad edges by their distance off the nearer dome.
 std::string twinDomesClosureFailure(EntityMeshData const& m, suit::SuitType suit) {
     using Key = std::tuple<long long, long long, long long>;
     auto const key = [&](std::uint32_t i) {
@@ -210,20 +209,15 @@ std::string twinDomesClosureFailure(EntityMeshData const& m, suit::SuitType suit
         V3 const p = bodyPoint(m.vertices[corner[edge]], suit);
         double const nearest = std::min(dist(p, domes[0].center), dist(p, domes[1].center));
         where << "\n  " << (is_open ? "open" : "crowded") << " edge at (right, forward, up) = ("
-              << p[0] << ", " << p[1] << ", " << p[2] << "), "
-              << nearest - (domes[0].radius + k_core_socket_gap_mm) << " mm off the socket wall";
+              << p[0] << ", " << p[1] << ", " << p[2] << "), " << nearest - domes[0].radius
+              << " mm off the nearer dome";
     }
     if (open + crowded == 0) return {};
     std::ostringstream report;
     report << "the k_twin_domes shell of suit " << static_cast<int>(suit)
            << " is not closed: " << open << " open edges, " << crowded
-           << " edges with more than two faces, of " << edges.size() << "; k_core_socket_rim_mm "
-           << k_core_socket_rim_mm << ", k_core_shell_cell_mm " << k_core_shell_cell_mm
-           << ", k_core_socket_gap_mm " << k_core_socket_gap_mm << ", dome radius "
-           << domes[0].radius
-           << ". Closure holds by test only: a retune of the domes, the rim or the cell can "
-              "reopen it (k_core_socket_rim_mm)."
-           << where.str();
+           << " edges with more than two faces, of " << edges.size() << "; k_core_shell_cell_mm "
+           << k_core_shell_cell_mm << ", dome radius " << domes[0].radius << "." << where.str();
     return report.str();
 }
 
@@ -329,7 +323,7 @@ TEST_P(HelmetStyleTest, TwoDomeCastsAreIdentical) {
 }
 
 TEST_P(HelmetStyleTest, EachDomeStandsOutOfTheShellAroundIt) {
-    double const ring = k_core_socket_gap_mm + k_core_socket_rim_mm;
+    double const ring = 11.25;
     double const axis =
         mmOf(bodyLandmarks(suitGeometry(suit()).body_proportions).head_center.forward);
     for (HelmetDome const& dome : coreHelmetDomes(suit())) {
@@ -379,35 +373,16 @@ TEST_P(HelmetStyleTest, TheTwinDomesShellHoldsTheHeadCentreAndNotTheFarOutside) 
     EXPECT_GT(outside(suit(), k_domes, {head[0], head[1], head[2] + far}), 0.0);
 }
 
-TEST_P(HelmetStyleTest, TheShellIsAbsentThroughoutEachSocket) {
-    for (HelmetDome const& dome : coreHelmetDomes(suit())) {
-        double const reach = (dome.radius + k_core_socket_gap_mm) * 0.99;
-        EXPECT_GT(outside(suit(), k_domes, dome.center), 0.0);
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            for (double const sign : {-1.0, 1.0}) {
-                V3 p = dome.center;
-                p[axis] += sign * reach;
-                EXPECT_GT(outside(suit(), k_domes, p), 0.0);
-            }
-        }
-    }
-}
-
-TEST_P(HelmetStyleTest, EveryCoreHeadPointOutsideTheSocketsIsInside) {
-    auto const domes = coreHelmetDomes(suit());
+TEST_P(HelmetStyleTest, EveryCoreHeadPointIsInside) {
     V3 const c = rfu(landmarks(suit()).head_center);
     double const reach = mmOf(landmarks(suit()).head_reach);
     double const step = reach / 8.0;
-    double const socket = domes[0].radius + k_core_socket_gap_mm;
     int checked = 0;
     for (double r = -reach; r <= reach; r += step) {
         for (double f = -reach; f <= reach; f += step) {
             for (double u = -reach; u <= reach; u += step) {
                 V3 const p{c[0] + r, c[1] + f, c[2] + u};
                 if (bodyPartOutsideMm(coreHead(suit()), p[0], p[1], p[2]) >= 0.0) continue;
-                if (dist(p, domes[0].center) < socket || dist(p, domes[1].center) < socket) {
-                    continue;
-                }
                 ++checked;
                 EXPECT_LT(outside(suit(), k_domes, p), 0.0);
             }
@@ -467,44 +442,28 @@ TEST_P(HelmetStyleTest, TheCompoundHelmetIsTheHelmetShellWithNoOptics) {
 
 // --- buildHelmetStyleMeshes: k_twin_domes shell ---
 
-TEST_P(HelmetStyleTest, TheShellIsClosedAtTheShippedRimAndCell) {
+TEST_P(HelmetStyleTest, TheShellIsClosed) {
     EntityMeshData const& shell = twinDomes(suit()).shell;
     ASSERT_FALSE(shell.vertices.empty());
     std::string const failure = twinDomesClosureFailure(shell, suit());
     EXPECT_TRUE(failure.empty()) << failure;
 }
 
-// A retune cannot be run from here, so the report is proved on a shell with a hole cut in it.
+// The report is proved on a shell with a hole cut in it.
 TEST_P(HelmetStyleTest, AHoleInTheShellIsReportedWithItsEdgesAndTheTuning) {
     EntityMeshData holed = twinDomes(suit()).shell;
     ASSERT_GE(holed.indices.size(), 3u);
     holed.indices.resize(holed.indices.size() - 3);
     std::string const failure = twinDomesClosureFailure(holed, suit());
     EXPECT_NE(failure.find("3 open edges"), std::string::npos) << failure;
-    EXPECT_NE(failure.find("k_core_socket_rim_mm"), std::string::npos) << failure;
-    EXPECT_NE(failure.find("mm off the socket wall"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("k_core_shell_cell_mm"), std::string::npos) << failure;
+    EXPECT_NE(failure.find("mm off the nearer dome"), std::string::npos) << failure;
 }
 
-TEST_P(HelmetStyleTest, TheShellIsOutwardPrimaryWithUndersuitSocketWalls) {
+TEST_P(HelmetStyleTest, TheShellIsOutwardAndPrimary) {
     EntityMeshData const& shell = twinDomes(suit()).shell;
     ASSERT_FALSE(shell.vertices.empty());
-    int primary = 0;
-    int wall = 0;
-    double const rim = k_core_socket_gap_mm + k_core_socket_rim_mm;
-    auto const domes = coreHelmetDomes(suit());
-    for (EntityVertex const& v : shell.vertices) {
-        if (v.tone == static_cast<std::uint32_t>(MeshTone::k_primary)) {
-            ++primary;
-            continue;
-        }
-        ASSERT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
-        ++wall;
-        V3 const p = bodyPoint(v, suit());
-        EXPECT_LE(std::min(dist(p, domes[0].center), dist(p, domes[1].center)),
-                  domes[0].radius + rim);
-    }
-    EXPECT_GT(wall, 0);
-    EXPECT_GT(primary, wall);
+    expectTone(shell, MeshTone::k_primary);
     expectUnitNormals(shell);
     EXPECT_GT(volume6(shell), 0.0);
 }
@@ -571,13 +530,6 @@ TEST_P(HelmetStyleTest, EachSphereReachesItsPolesAndItsFrontLiesAHalfRadiusBefor
 
 TEST_P(HelmetStyleTest, TheOpticsAreMirrorSymmetric) {
     expectMirrored(twinDomes(suit()).optics, 1e-3);
-}
-
-// The smooth maximum lies at or above the socket term: a dome's surface keeps the gap to the shell.
-TEST_P(HelmetStyleTest, EveryOpticsVertexClearsTheShellByTheSocketGap) {
-    for (EntityVertex const& v : twinDomes(suit()).optics.vertices) {
-        EXPECT_GE(outside(suit(), k_domes, bodyPoint(v, suit())), k_core_socket_gap_mm - 1e-3);
-    }
 }
 
 // --- clearance ---
