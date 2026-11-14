@@ -27,21 +27,27 @@ static_assert(sizeof(EntityVertUniforms) == 144);
 /// \brief How an entity draw is lit: the ambient for a face turned straight to the ground
 ///   (`ambient_ground`) and for one turned straight to the sky (`ambient_sky`), the weight of the
 ///   key light's Lambert term (`diffuse`), the highlight's exponent (`shininess`) and its strength
-///   per tone (`tone_specular`, indexed by `MeshTone`). `entityLitColor`
-///   (render/entity_lighting.hpp) is the written formula.
+///   per tone (`tone_specular`, indexed by `MeshTone`), the gain on the lit colour (`exposure`)
+///   and the lit value the soft cap maps to 1 (`white`; 0 or less: no soft cap). `entityLitColor`
+///   (render/entity_lighting.hpp) is the formula.
+/// \pre `exposure > 0`.
 struct EntityLighting {
     float ambient_ground;
     float ambient_sky;
     float diffuse;
     float shininess;
     float tone_specular[4];
+    float exposure = 1.0f;
+    float white = 0.0f;
 };
 
-/// \brief The flat lighting: equal ground and sky ambient, no highlight. With it the shader's
+/// \brief The flat lighting: equal ground and sky ambient, no highlight, no exposure gain, no soft
+///   cap. With it the shader's
 ///   output equals `colour * (0.65 + 0.35 * lambert) + emissive` for every colour within [0, 1].
 inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
 
-/// \brief The unlit lighting: full ambient from every side, no diffuse, no highlight. With it the
+/// \brief The unlit lighting: full ambient from every side, no diffuse, no highlight, no exposure
+///   gain, no soft cap. With it the
 ///   shader's output equals `colour + emissive` for every colour within [0, 1], whatever the face.
 inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, {0, 0, 0, 0}};
 
@@ -52,7 +58,7 @@ inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, 
 inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0}};
 
 /// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
-///   `vec4[4]` and five `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
+///   `vec4[4]` and seven `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
 ///   vertex tone's palette index, `paletteToneOf(EntityVertex::tone)`), `glow` (x: emissive peak
 ///   before alpha, the value `glowForAlpha` returns; yzw: the rim falloff, the unit
 ///   camera-to-object direction times the rim exponent, or zero for a uniform emissive),
@@ -61,7 +67,8 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w:
 ///   `skinPatternSwitch` of the draw's `SkinPattern`, the pattern on mail-toned vertices
 ///   (`mailTone`), or for `k_milk_shell` and `k_glass_orb` the shading of every fragment of the
-///   draw).
+///   draw), `clip`, and `exposure` (x: `EntityLighting::exposure`, y: `EntityLighting::white`, z
+///   and w zero).
 /// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
 ///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
 ///   (render/entity_lighting.hpp; `hue(c)` is `c.rgb / max(c.r, c.g, c.b)`, zero for a black
@@ -115,9 +122,10 @@ struct EntityFragUniforms {
     float light[4];
     float tone_specular[4];
     float view[4];
-    float clip[4];  ///< xyz: model-space half-space normal; w > 0.5: discard where dot < 0
+    float clip[4];      ///< xyz: model-space half-space normal; w > 0.5: discard where dot < 0
+    float exposure[4];  ///< x: exposure, y: white (0 or less: no soft cap); z, w: 0
 };
-static_assert(sizeof(EntityFragUniforms) == 160);
+static_assert(sizeof(EntityFragUniforms) == 176);
 
 /// \brief Whether entity.frag keeps a fragment at model-space `model_position_mm` under `clip`
 ///   (the written definition of the shader's half-space branch): true when `clip[3] <= 0.5`;
@@ -132,7 +140,8 @@ static_assert(sizeof(EntityFragUniforms) == 160);
 }
 
 /// \brief Writes `lighting` into `uniforms`' `light` (ambient_ground, ambient_sky, diffuse,
-///   shininess) and `tone_specular`; every other field is left as it is. Usable in constant
+///   shininess), `tone_specular` and `exposure` (x: exposure, y: white, z and w: 0); every other
+///   field is left as it is. Usable in constant
 ///   expressions.
 constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting const& lighting) {
     uniforms.light[0] = lighting.ambient_ground;
@@ -142,11 +151,16 @@ constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting cons
     for (int tone = 0; tone < 4; ++tone) {
         uniforms.tone_specular[tone] = lighting.tone_specular[tone];
     }
+    uniforms.exposure[0] = lighting.exposure;
+    uniforms.exposure[1] = lighting.white;
+    uniforms.exposure[2] = 0.0f;
+    uniforms.exposure[3] = 0.0f;
 }
 
 /// \brief The fragment uniforms of a one-colour, flat-lit draw: `palette` four copies of `color`
 ///   (rgba), `glow` a copy of `glow`, `tone_glow` all 1, `light` and `tone_specular` those of
-///   `k_flat_entity_lighting`, `view` and `clip` zero. Usable in constant expressions.
+///   `k_flat_entity_lighting`, `exposure` that of `k_flat_entity_lighting`, `view` and `clip` zero.
+///   Usable in constant expressions.
 [[nodiscard]] constexpr EntityFragUniforms uniformColorFragUniforms(float const color[4],
                                                                     float const glow[4]) {
     EntityFragUniforms uniforms{};
