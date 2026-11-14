@@ -235,6 +235,44 @@ TEST(ViewFrustumTest, EachPlaneAloneRejectsAPointBeyondIt) {
     }
 }
 
+TEST(ViewFrustumTest, JustInsideNearAndFarIsInsideAndOneMmBeyondIsOutside) {
+    for (CamCase const& c : cameras()) {
+        ViewFrustum const f = viewFrustum(projectionMatrix(c.cam, c.w / c.h) * viewMatrix(c.cam));
+        double const n = c.cam.near_mm;
+        double const fa = c.cam.far_mm;
+        auto centre = [&](double depth) {
+            return pointAt(c.cam, c.w, c.h, 0.5 * c.w, 0.5 * c.h, depth);
+        };
+        EXPECT_TRUE(pointInside(f, centre(n + 1.0))) << "ortho " << c.cam.orthographic;
+        EXPECT_TRUE(pointInside(f, centre(fa - 1.0))) << "ortho " << c.cam.orthographic;
+        EXPECT_FALSE(pointInside(f, centre(n - 1.0))) << "ortho " << c.cam.orthographic;
+        EXPECT_FALSE(pointInside(f, centre(fa + 1.0))) << "ortho " << c.cam.orthographic;
+    }
+}
+
+TEST(ViewFrustumTest, GameplayPlanesKeepNearAndFarInTheirNamedSlots) {
+    std::size_t const near_slot = 4;
+    std::size_t const far_slot = 5;
+    for (bool ortho : {false, true}) {
+        Camera3D cam;
+        cam.orthographic = ortho;
+        cam.near_mm = 100.0;
+        cam.far_mm = 3'000'000.0;
+        cam.yaw = -0.4;
+        double const w = 1920.0;
+        double const h = 1080.0;
+        ViewFrustum const f = viewFrustum(projectionMatrix(cam, w / h) * viewMatrix(cam));
+        Vec3 const too_near = pointAt(cam, w, h, 0.5 * w, 0.5 * h, cam.near_mm - 1.0);
+        Vec3 const too_far = pointAt(cam, w, h, 0.5 * w, 0.5 * h, cam.far_mm + 1.0);
+        Vec3 const inside = pointAt(cam, w, h, 0.5 * w, 0.5 * h, 40000.0);
+        EXPECT_FALSE(onInnerSide(f.planes[near_slot], too_near)) << "ortho " << ortho;
+        EXPECT_TRUE(onInnerSide(f.planes[far_slot], too_near)) << "ortho " << ortho;
+        EXPECT_FALSE(onInnerSide(f.planes[far_slot], too_far)) << "ortho " << ortho;
+        EXPECT_TRUE(onInnerSide(f.planes[near_slot], too_far)) << "ortho " << ortho;
+        EXPECT_TRUE(pointInside(f, inside)) << "ortho " << ortho;
+    }
+}
+
 TEST(ViewFrustumTest, IdentityGivesTheDocumentedCube) {
     ViewFrustum const f = viewFrustum(Mat4::identity());
     EXPECT_TRUE(pointInside(f, {0.0, 0.0, 0.5}));
