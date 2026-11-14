@@ -112,3 +112,8 @@ MERGED 58eb330, 717 unit + 2 smoke.
 The CORE and MERC helmets live in their own private sources behind the unchanged `helmet_style_mesh.hpp`; the helmet tests are split per style over a shared testonly header. Byte-identical meshes. Pair low; one round for the shared header (D24).
 MERGED e2de830, 719 unit + 2 smoke.
 - STATUS unchanged: no behaviour change. Issues unchanged. PLAYTEST unchanged. KEYS unchanged. MAP touched: render `helmet_style_mesh` sources and test header. Plan deleted. Worktree and branch removed. Journals: none.
+
+### mesh quality key (`PLAN-mesh-quality-key`)
+Graphics key `mesh_quality` (high default, ultra; on relaunch) reaches the suit mesh build; scene viewer `--mesh-quality`. Pair low, no fix round; the orchestrator confirmed in the viewer that ultra draws a denser CORE head (no critic: nothing changes at the default).
+MERGED 8518e1a, 719 unit + 2 smoke.
+- STATUS touched: mesh suit bullet. Issues unchanged. PLAYTEST touched: P-REN-83 (in-game part only). KEYS unchanged: config keys are not listed there. MAP unchanged: no module. Plan deleted. Worktree and branch removed. Journals: none.
