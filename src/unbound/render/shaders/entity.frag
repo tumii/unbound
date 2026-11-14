@@ -54,10 +54,15 @@
 // A vertex with tone bit 7 set is an ember: its colour and its emissive term are multiplied by
 // k_tone_ember_weight.
 //
+// A per-draw half-space clip. With clip.w > 0.5 a fragment whose model-space position has
+// dot(v_model_position, clip.xyz) < 0 is discarded; the plane itself is kept. With clip.w 0 (every
+// draw but EntityRenderer::addTranslucentHalfCapsule) nothing is discarded.
+// render/entity_shader_uniforms.hpp halfSpaceKeeps is the written definition of this branch.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
 // fragment uniform buffers live in set = 3. Pushed per-draw via
 // SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
-// and five vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
+// and six vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
 
 layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
 layout(location = 1) flat in uint v_tone;
@@ -76,6 +81,7 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 light;          // ambient_ground, ambient_sky, diffuse, shininess
     vec4 tone_specular;  // highlight strength per tone
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
+    vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
 } u;
 
 // Same key light direction as terrain.frag -- keep the two in sync so
@@ -297,6 +303,9 @@ vec3 halfVector(vec3 a, vec3 b) {
 }
 
 void main() {
+    if (u.clip.w > 0.5 && dot(v_model_position, u.clip.xyz) < 0.0) {
+        discard;
+    }
     uint tone = v_tone & 3u;
     vec4 color = u.palette[tone];
     float ember = (v_tone & 0x80u) != 0u ? k_tone_ember_weight : 1.0;

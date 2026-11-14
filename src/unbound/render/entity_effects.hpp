@@ -590,19 +590,20 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::WeaponAim const& aim, SDL_FColor effect_color,
                          unbound::BodyMotion const& motion);
 
-/// \brief `state`'s dome as others see it. With `D = bucklerDomeShell(state, now)`,
-///   `f = bucklerFlash(presentation, now)` and `b = bucklerBreakFlash(presentation, now)`
-///   (render/buckler_flash.hpp):
-///   - when `D` is set: `addTranslucentHemisphere(D.center, D.pole, D.radius (mm),
-///     bucklerDomePalette(effect_color, D.open, f), bucklerDomeGlow(D.open, f),
-///     k_glow_buckler_rim_exponent)`. That is the half the block covers, fading in over the
-///     setup, a thin unbloomed rim at its edge, flaring for `k_buckler_flash_duration_ns` after
-///     a block;
-///   - when `D` is `nullopt` and `b > 0`: with `F = bucklerFullDomeShell(state)`,
-///     `addTranslucentHemisphere(F.center, F.pole, F.radius (mm), bucklerBreakPalette(
-///     effect_color, b), bucklerBreakGlow(b), k_glow_buckler_rim_exponent)`. That is the broken
-///     dome's bright pop, fading to nothing over `k_buckler_break_flash_duration_ns`;
+/// \brief `state`'s buckler as others see it: the half of its capsule it guards. With
+///   `D = bucklerDomeShell(state, now)`, `f = bucklerFlash(presentation, now)` and
+///   `b = bucklerBreakFlash(presentation, now)` (render/buckler_flash.hpp):
+///   - when `D` is set: `addTranslucentHalfCapsule(suitMeshIndex(suit), feet,
+///     k_buckler_shell_inflate_scale, D.pole, bucklerDomePalette(effect_color, D.open, f)[0],
+///     bucklerDomeGlow(D.open, f), k_glow_buckler_rim_exponent)`. That is the half the block
+///     covers, fading in over the setup, a thin unbloomed rim at its edge, flaring for
+///     `k_buckler_flash_duration_ns` after a block;
+///   - when `D` is `nullopt` and `b > 0`: the same with `bucklerFullDomeShell(state).pole`,
+///     `bucklerBreakPalette(effect_color, b)[0]` and `bucklerBreakGlow(b)`. That is the broken
+///     shell's bright pop, fading to nothing over `k_buckler_break_flash_duration_ns`;
 ///   - otherwise nothing.
+/// \detail The drawn half is the block's: the capsule centre is `bucklerCentreMm` and the pole
+///   `aimDirFromViewAngles` (committed look; the ego is passed on the frame's look).
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::TickPoint now,

@@ -22,6 +22,7 @@
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/buckler_flash.hpp"
+#include "src/unbound/render/buckler_slice.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
@@ -1697,34 +1698,78 @@ void drawBucklerShell(SDL_Renderer* renderer, Camera const& camera, Slice const&
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief The buckler (2D). With the dome up (bucklerDomeShell `D`): its half disc in
-/// `effect_color`
-///   at `std::lerp(k_buckler_dome_2d_alpha * D.open, k_buckler_flash_dome_2d_alpha,
+/// \brief The buckler's guarded half of `state`'s capsule in the slice view: the
+///   bucklerSliceHalfStadium of the capsule's slice scaled by k_buckler_shell_inflate_scale about
+///   its centre, cut normal `(dot(pole_xy, slice.direction), pole.z)`, floor at the feet, filled
+///   as a fan from its vertex centroid in `color`. Nothing when that polygon is empty.
+void drawBucklerHalfStadium(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                            PlayerState const& state, Vec3<double> const& pole,
+                            SDL_FColor const& color) {
+    Capsule const capsule = suitCapsule(state.spawn.suit_type);
+    double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
+    double const half_height_mm = capsule.heightMm().numerical_value_in(mm) / 2.0;
+    double const feet_z_mm = state.live.body.position.z.numerical_value_in(mm);
+    double const centre_s_mm =
+        sliceCoordinate(slice, state.live.body.position.x.numerical_value_in(mm),
+                        state.live.body.position.y.numerical_value_in(mm));
+    std::vector<std::array<double, 2>> const polygon = render::bucklerSliceHalfStadium(
+        centre_s_mm, feet_z_mm + half_height_mm,
+        (half_height_mm - radius_mm) * render::k_buckler_shell_inflate_scale,
+        radius_mm * render::k_buckler_shell_inflate_scale,
+        (pole.x * slice.direction.x) + (pole.y * slice.direction.y), pole.z, feet_z_mm,
+        k_arc_segments);
+    if (polygon.empty()) return;
+    double centroid_s = 0.0;
+    double centroid_z = 0.0;
+    for (std::array<double, 2> const& p : polygon) {
+        centroid_s += p[0];
+        centroid_z += p[1];
+    }
+    centroid_s /= static_cast<double>(polygon.size());
+    centroid_z /= static_cast<double>(polygon.size());
+    std::vector<SDL_Vertex> vertices;
+    vertices.push_back({worldToScreen(camera, centroid_s, centroid_z), color, {0.0F, 0.0F}});
+    for (std::array<double, 2> const& p : polygon) {
+        vertices.push_back({worldToScreen(camera, p[0], p[1]), color, {0.0F, 0.0F}});
+    }
+    std::vector<int> indices;
+    int const count = static_cast<int>(polygon.size());
+    for (int i = 0; i < count; ++i) {
+        indices.push_back(0);
+        indices.push_back(1 + i);
+        indices.push_back(1 + ((i + 1) % count));
+    }
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
+/// \brief The buckler (2D). With the dome up (bucklerDomeShell `D`): its half stadium
+///   (drawBucklerHalfStadium with `D.pole`) in `effect_color` at
+///   `std::lerp(k_buckler_dome_2d_alpha * D.open, k_buckler_flash_dome_2d_alpha,
 ///   bucklerFlash(presentation, now))`, clipped at the capsule's lowest point (the feet, the
 ///   ground line while standing), then the projector's half disc (bucklerProjectorShell over
 ///   humanArmPoses' left arm with BodyMotion{}) at k_buckler_projector_2d_alpha. With the buckler
-///   down and `b = bucklerBreakFlash(presentation, now) > 0`: bucklerFullDomeShell's half disc at
-///   `k_buckler_break_dome_2d_alpha * b`, clipped the same way, without the projector. Otherwise
-///   nothing.
+///   down and `b = bucklerBreakFlash(presentation, now) > 0`: the half stadium with
+///   bucklerFullDomeShell's pole at `k_buckler_break_dome_2d_alpha * b`, clipped the same way,
+///   without the projector. Otherwise nothing.
 void drawBuckler(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                  PlayerState const& state, AgentPresentation const& presentation,
                  WeaponAim const& aim, TickPoint now, SDL_FColor const& effect_color) {
-    double const feet_z_mm = state.live.body.position.z.numerical_value_in(mm);
     std::optional<BucklerShell> const dome = bucklerDomeShell(state, now);
     SDL_FColor dome_color = effect_color;
     if (!dome.has_value()) {
         float const broken = render::bucklerBreakFlash(presentation, now);
         if (broken <= 0.0F) return;
         dome_color.a = render::k_buckler_break_dome_2d_alpha * broken;
-        drawBucklerShell(renderer, camera, slice, bucklerFullDomeShell(state), dome_color,
-                         feet_z_mm);
+        drawBucklerHalfStadium(renderer, camera, slice, state, bucklerFullDomeShell(state).pole,
+                               dome_color);
         return;
     }
     dome_color.a = static_cast<float>(
         std::lerp(static_cast<double>(render::k_buckler_dome_2d_alpha) * dome->open,
                   static_cast<double>(render::k_buckler_flash_dome_2d_alpha),
                   static_cast<double>(render::bucklerFlash(presentation, now))));
-    drawBucklerShell(renderer, camera, slice, *dome, dome_color, feet_z_mm);
+    drawBucklerHalfStadium(renderer, camera, slice, state, dome->pole, dome_color);
     std::optional<BucklerShell> const projector = bucklerProjectorShell(
         state, humanArmPoses(state, aim, now, BodyMotion{}, presentation).left, now);
     if (!projector.has_value()) return;
