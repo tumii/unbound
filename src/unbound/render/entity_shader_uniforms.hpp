@@ -54,8 +54,13 @@ inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, 
 /// \brief The lighting of suit-owned draws in the mesh suit model.
 /// \detail Relations: `ambient_ground < ambient_sky < k_flat_entity_lighting.ambient_sky`;
 ///   `ambient_sky + diffuse <= 1`; the primary and secondary highlights are positive and at most
-///   0.5; the undersuit and emissive highlights are zero.
-inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0}};
+///   0.5; the undersuit and emissive highlights are zero; `exposure > 1`; `white > 0` and
+///   `exposure * (ambient_sky + diffuse) <= white`, so without a highlight no channel of a colour
+///   within [0, 1] exceeds 1 on any face. A colour whose peak channel lies between 1/4 and 1/3 (the
+///   CORE and DEEP primaries) draws, on a vertical face turned to the key light's heading and
+///   without a highlight, at between 1.0 and 1.2 times itself.
+inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0},
+                                                2.0f,  2.0f};
 
 /// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
 ///   `vec4[4]` and seven `vec4`): `palette` (four rgba colours, straight alpha, indexed by the

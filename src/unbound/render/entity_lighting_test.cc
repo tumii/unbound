@@ -176,7 +176,9 @@ TEST(EntityLitColorTest, BoundaryNormalsGiveTheDocumentedAmbient) {
     // Light horizontal so up, down and a horizontal perpendicular normal all have lambert 0.
     Dir const light{1, 0, 0};
     Rgb const color{0.8f, 0.6f, 0.4f};
-    EntityLighting const& s = k_suit_lighting;
+    EntityLighting s = k_suit_lighting;
+    s.exposure = 1.0f;
+    s.white = 0.0f;
     auto scaled = [&](float k) { return Rgb{color[0] * k, color[1] * k, color[2] * k}; };
     expectRgbNear(entityLitColor(s, color, 2, k_up, light, k_zero), scaled(s.ambient_sky));
     expectRgbNear(entityLitColor(s, color, 2, k_down, light, k_zero), scaled(s.ambient_ground));
