@@ -32,8 +32,8 @@ The developer picks which one runs; ask with a short list if they have not said.
 1. **Coder.** Spawn `coder` in the background with the plan path and any context that is not already in the plan.
   Spawn every coder while the session stands on `main` at the repo root, never inside a worktree: a new worktree branches from the session's current `HEAD` (`worktree.baseRef: head` in `.claude/settings.json`), so a coder spawned from a worktree starts on that worktree's branch.
   Check in its first report that the branch starts at `main`'s head and that the plan reads `Status: ready` inside the worktree.
-  The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
-  "The coder" and "the reviewer" below mean the pair the plan picked; tester and art critic are the same for every pair.
+  The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it; `art-ultra` runs `art-coder-ultra` as the coder, the normal `reviewer`, and `art-critic-ultra` as the art critic.
+  "The coder" and "the reviewer" below mean the pair the plan picked (for `art-ultra`, "the art critic" means `art-critic-ultra`); the tester is the same for every pair.
   It works in its own worktree and branch and returns the worktree path, branch name, commits, a summary, and open questions.
   A coder that ends with "context budget: steps <n..m> remain" has committed and written `.handover/<plan-slug>.md`; spawn a fresh coder of the same variant in that worktree (no `isolation`) with the plan path and the handover path, and continue the steps from there.
   That is a continuation, not a fix round.
@@ -61,7 +61,7 @@ The developer picks which one runs; ask with a short list if they have not said.
 5. **Reviewer.** In the same worktree spawn `reviewer` with the plan path, the merge base (`main`) and the tester's two lists.
   It returns findings with severity and confidence and changes nothing.
   It does not judge pictures; that is the next step.
-6. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` in the same worktree with the plan path and a screenshot directory.
+6. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` (`art-critic-ultra` when the plan says `Pair: art-ultra`) in the same worktree with the plan path and a screenshot directory.
   The critic judges pictures, not the reviewer's findings, so it does not wait for the reviewer: build `//tools/scene_viewer` in the worktree first, then spawn the reviewer in the background, shoot with the built binary while it runs (running the binary starts no Bazel), and spawn the critic as soon as the pictures are ready.
   Do not start a Bazel build in the worktree while the reviewer or another agent builds there (see Lanes and worktrees).
   You produce the pictures: run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts (`generated/sv/<slug>/shots.sh`, `extra.sh`, reused across rounds) next to the PNGs the viewer writes.
@@ -80,7 +80,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Defects it marks pre-existing become issue files.
   Reference images it saved under `screenshots/reference/` stay for later runs.
 7. **Fix rounds.** Wait for the tester, the reviewer and the critic, then send all their must-fix findings (tester failures that point at the implementation, reviewer findings that are defects or guideline violations, art critic blockers) back to the same coder in one `SendMessage` so it keeps its context, then rerun the tester, reviewer or critic on what changed.
-  `coder` and `coder_high` keep their prompt cache for an hour, so a resume within the hour is cheap; every other agent's cache lasts five minutes, so a tester, reviewer or critic resumed after a longer wait pays to rebuild its context.
+  `coder`, `coder_high` and `art-coder-ultra` keep their prompt cache for an hour, so a resume within the hour is cheap; every other agent's cache lasts five minutes, so a tester, reviewer or critic resumed after a longer wait pays to rebuild its context.
   Contract gaps the reviewer confirmed are must-fix even on a green suite; they ride with round 1, and the tester's follow-up on the changed headers is part of that round.
   A round that consists only of closing contract gaps and pinning them (headers and tests, no functional change) does not count against the budget; say in the summary that it happened.
   Resume each agent from where its binding allows (Lanes and worktrees): `ExitWorktree` (keep) before resuming a coder, stand in the worktree before resuming its tester, reviewer or critic.

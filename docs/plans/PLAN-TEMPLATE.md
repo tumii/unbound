@@ -1,7 +1,7 @@
 # PLAN-<slug>: <title>
 
 Status: draft | ready | in-progress | done
-Pair: normal | low | high (optional, default normal; `low` runs coder_low and reviewer_low for a small, fully specified plan, `high` runs coder_high and reviewer_high, see docs/ORCHESTRATION.md)
+Pair: normal | low | high | art-ultra (optional, default normal; `low` runs coder_low and reviewer_low for a small, fully specified plan, `high` runs coder_high and reviewer_high, `art-ultra` runs art-coder-ultra and art-critic-ultra with the normal reviewer for a plan judged mainly by how it looks, see docs/ORCHESTRATION.md)
 Backlog source: docs/backlog/<file>.md
 Concept sources: guidance/<file>.csv rows "<quoted row>", ... (and any guidance/deviation-*.md touching them)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.

@@ -17,7 +17,9 @@ this page is the human-facing description and the place to change the setup deli
 | reviewer_low | Opus 5.5, low | as reviewer, but only when the plan says `Pair: low` | nothing | same guards as reviewer |
 | coder_high | Opus 5.5, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
 | reviewer_high | Opus 5.5, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
+| art-coder-ultra | Fable 5.2, medium | as coder, but only when the plan says `Pair: art-ultra` | as coder | same guards as coder |
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
+| art-critic-ultra | Fable 5.2, high | as art-critic, but only when the plan says `Pair: art-ultra` | as art-critic | same guards as art-critic |
 | debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 | prober | Sonnet 5.5, medium | subagent of the planner (or the orchestrator), own throwaway worktree, `acceptEdits`, never commits | the brief's probe files in its worktree; `generated/probe/<slug>-<n>/` in the main checkout | path guard as coder (and no `configs/`), Bash guard against staging, commits and branch changes |
 
@@ -63,17 +65,19 @@ Resuming follows the same binding the other way round: a coder resumes only afte
 Two Bazel commands in one worktree restart each other's server, so the orchestrator builds there only when no agent does, and a bench criterion gets a slot of its own.
 Agents' hand-backs sometimes never arrive; the orchestrator then reads the branch and runs the gate itself instead of waiting.
 
-## The three pairs
+## The pairs
 
 A pair is a coder and a reviewer; the plan's `Pair:` header line picks one, `normal` when the line is missing.
-Tester and art critic are the same for every pair.
-All six share the same tasks, tools, guards and outputs: the coder contract and the reviewer contract in `.claude/skills/` hold the common rules, and each agent file adds only its own lines.
+The `art-ultra` pair is the exception: it is a coder and an art critic, and the reviewer stays the normal `reviewer`.
+The tester is the same for every pair; the art critic is `art-critic` for every pair but `art-ultra`.
+All the coders and reviewers share the same tasks, tools, guards and outputs: the coder contract and the reviewer contract in `.claude/skills/` hold the common rules, and each agent file adds only its own lines.
 
 | Pair | Coder | Reviewer | Runs when |
 |---|---|---|---|
 | low | `coder_low`, Sonnet 5.5, medium | `reviewer_low`, Opus 5.5, low | the plan says `Pair: low`: small, fully specified, no sim, wire or threading change |
 | normal | `coder`, Opus 5.5, low | `reviewer`, Opus 5.5, medium | default |
 | high | `coder_high`, Opus 5.5, medium | `reviewer_high`, Opus 5.5, high | the plan says `Pair: high`, or as the tie-breaker below |
+| art-ultra | `art-coder-ultra`, Fable 5.2, medium | `reviewer` (normal), plus `art-critic-ultra`, Fable 5.2, high, in place of `art-critic` | the plan says `Pair: art-ultra`: the result is judged mainly by how it looks |
 
 The planner recommends the pair and the developer decides; say so in chat instead if the plan is already in flight.
 
@@ -83,6 +87,11 @@ The planner recommends the pair and the developer decides; say so in chat instea
 
 **The high pair** is the expensive pair, one effort level above the normal pair.
 `coder_high` may rewrite instead of patch when its brief says so; `reviewer_high` grounds every finding in this session's diff and command output rather than in earlier rounds' descriptions, and in the tie-breaker writes a fixed-shape brief so the coder can act on it without the review conversation.
+
+**The art-ultra pair** puts the strongest model on both ends of a picture.
+`art-coder-ultra` follows the coder contract and adds a reading list of the art documents, the two presentation modes and the 720p rule, and it reports which cameras show each visible change.
+`art-critic-ultra` has the art critic's inputs, criteria and output unchanged, at a higher effort.
+The code review is not part of what the pair changes, so a plan with this pair is reviewed by `reviewer`; a tie-breaker on such a plan runs the high pair like any other.
 
 **Tie-breaker.**
 When the two fix rounds of any pair end in an impasse (the branch is still not mergeable and coder and reviewer disagree on what is wrong:
@@ -99,7 +108,7 @@ The tie-breaker is one run, not a new budget of rounds, and the merge summary sa
 
 Both read only and report to you through the orchestrator.
 
-**Art critic** (`art-critic`, Opus 5.5).
+**Art critic** (`art-critic`, Opus 5.5; `art-critic-ultra`, Fable 5.2 at high effort, for a plan with `Pair: art-ultra`, same job).
 The code reviewer no longer judges: too much questionable rendering was greenlit on the strength of code.
 The art critic looks at screenshots only, after the reviewer, and four things: clarity (nothing clutters, text legible, every asset at a glance), rendering artifacts (gaps, clipping, z-fighting,, popping), fidelity to the Tribes lineage and the unbound vision(rolling hills, clean futuristic structures, faction color roles and, and whether a visual survives both the coming cinematic mode and competitive mode with player-chosen outlines and grid lines), and, for ported from Tribes 1/2/Ascend, scale, orientation and base placement the originals.
 Its knowledge base is `docs/background/` (setting, suits, factions), `guidance/` (hud, menus), the color-handling backlog draft and `TARGET.md`;

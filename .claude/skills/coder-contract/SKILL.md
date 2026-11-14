@@ -1,6 +1,6 @@
 ---
 name: coder-contract
-description: The rules every coder variant (coder, coder_low, coder_high) shares when implementing a docs/plans/PLAN-*.md. Preloaded into those agents through their `skills:` frontmatter; not for direct use.
+description: The rules every coder variant (coder, coder_low, coder_high, art-coder-ultra) shares when implementing a docs/plans/PLAN-*.md. Preloaded into those agents through their `skills:` frontmatter; not for direct use.
 user-invocable: false
 ---
 
