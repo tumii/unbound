@@ -595,7 +595,8 @@ int main(int argc, char** argv) {
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
         unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height,
                                                 backend_2d ? unbound::app::OffscreenBackend::k_2d
-                                                           : unbound::app::OffscreenBackend::k_3d);
+                                                           : unbound::app::OffscreenBackend::k_3d,
+                                                script.mesh_quality);
     if (!offscreen) return 3;
     unbound::Renderer& renderer = offscreen->renderer();
 

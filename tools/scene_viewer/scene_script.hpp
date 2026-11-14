@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -349,6 +350,11 @@ struct SceneScript {
     ///   `render::suitModelFromToken` words; any other value is a parse error (`"unknown
     ///   --suit-model '<v>'"`). Defaults to `k_mesh`, the game's default.
     render::SuitModel suit_model = render::SuitModel::k_mesh;
+    /// `--mesh-quality high|ultra`: the level the renderer builds its suit meshes at
+    ///   (`create3dRenderer`), the `render::meshQualityFromToken` words; any other value is a
+    ///   parse error (`"unknown --mesh-quality '<v>'"`). Repeatable, the last one wins. Defaults
+    ///   to `k_high`, the game's default.
+    render::MeshQuality mesh_quality = render::MeshQuality::k_high;
     /// `--self-view none|low|med|high`: `FrameScene::self_view`, the
     ///   `render::selfViewFromToken` words; any other value is the parse error `"unknown
     ///   --self-view '<v>'"`; repeated: the last wins. Accepted with every camera; only
@@ -639,7 +645,8 @@ struct SceneScript {
 ///   `--killcam-label` (see the `SceneScript` fields), the `aim_point` action (see
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
-///   the last one wins and a script can override a wrapper's default), `--mesh-armor on|off` (see
+///   the last one wins and a script can override a wrapper's default), `--mesh-quality
+///   high|ultra` (see `SceneScript::mesh_quality`), `--mesh-armor on|off` (see
 ///   `SceneScript::mesh_armor`), `--mesh-view shaded|wireframe|clay` (see
 ///   `SceneScript::mesh_view`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
