@@ -63,6 +63,8 @@ class SessionViewBuilder {
     void setChat(std::vector<ChatLineTag> lines);
     /// \brief Replaces `SessionView::session` and `SessionView::team_count`.
     void setSession(SessionInfo info, std::uint8_t team_count);
+    /// \brief Replaces `SessionView::map_loading`.
+    void setMapLoading(std::optional<shell::SessionMapLoad> loading);
     /// \brief Replaces `SessionView::ping`.
     void setPing(NetworkPing ping);
     /// \brief Replaces `SessionView::session_profile`.

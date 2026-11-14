@@ -118,6 +118,10 @@ void SessionViewBuilder::setSession(SessionInfo info, std::uint8_t team_count) {
     m_view.team_count = team_count;
 }
 
+void SessionViewBuilder::setMapLoading(std::optional<shell::SessionMapLoad> loading) {
+    m_view.map_loading = std::move(loading);
+}
+
 void SessionViewBuilder::setPing(NetworkPing ping) { m_view.ping = ping; }
 
 void SessionViewBuilder::setSessionProfile(

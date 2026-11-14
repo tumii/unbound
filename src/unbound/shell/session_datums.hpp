@@ -12,6 +12,7 @@
 #include "src/unbound/replay/status.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/shell/death_cause.hpp"
+#include "src/unbound/shell/map_load_notice.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -364,6 +365,10 @@ struct SessionView {
     std::shared_ptr<std::vector<ChatLineTag> const> chat =
         std::make_shared<std::vector<ChatLineTag> const>();
     SessionInfo session;
+    /// The map the publishing session thread is loading at this publish (host and local play,
+    /// set right before their blocking load of a map change and cleared after it); empty
+    /// otherwise and always on a joiner and in a replay.
+    std::optional<shell::SessionMapLoad> map_loading;
     std::uint8_t team_count = 0;
     NetworkPing ping;
     /// \brief The session thread's live profile, republished every k_live_publish_period_ns; null
