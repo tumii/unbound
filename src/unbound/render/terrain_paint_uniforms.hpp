@@ -7,8 +7,7 @@
 
 namespace unbound::render3d {
 
-/// \brief The terrain fragment uniform block at slot 2 (terrain.frag `PaintParams`),
-/// std140-trivial:
+/// \brief The terrain fragment uniform block at slot 2 (terrain.frag `PaintParams`), std140:
 ///   per paint its bounds, fill, grid and edge range; per edge its ends and arc; then the count.
 /// \detail `bounds[k]` = (min x, min y, max x, max y) mm from paintOutlineBounds; `fill[k]`,
 ///   `grid[k]` straight rgba; `range[k]` = (first edge index, edge count, 0, 0); `edge_ends[e]` =

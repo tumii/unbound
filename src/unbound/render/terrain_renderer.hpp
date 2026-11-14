@@ -9,6 +9,7 @@
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/terrain_paint.hpp"
 
 // Terrain draw pass for the 3D render path.
 //
@@ -154,7 +155,10 @@ class TerrainRenderer {
     ///   layers biased away from the camera with the upper side culled; the other layers above 0
     ///   biased towards the camera. `overview` selects the shadeless grayscale-by-height, fog-free
     ///   look for the map-select camera. `rubber` is pushed as fragment uniform slot 1 for every
-    ///   draw this frame (the shader's `RubberParams`).
+    ///   draw this frame (the shader's `RubberParams`). Pushes fragment slot 2 with
+    ///   makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot 0 is pushed
+    ///   for a layer; the region-wall draws get a slot-2 block with count 0, so walls are never
+    ///   painted.
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
@@ -199,6 +203,9 @@ class TerrainRenderer {
     // One LayerStyle per GameMap::layers entry, copied at construction; index
     // == ChunkDraw::layer.
     std::vector<LayerStyle> m_layer_styles;
+
+    // GameMap::terrain_paints, copied at construction; packed per layer at slot 2.
+    std::vector<TerrainPaint> m_paints;
 };
 
 }  // namespace unbound::render3d
