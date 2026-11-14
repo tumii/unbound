@@ -672,8 +672,22 @@ TEST(RabbitHoleMapTest, FourSkatePitsEachHoldOneSkateSquare) {
     }
 }
 
-// No point of a square's shell lies outside its pit's polygon: sampled on a 200 mm plan grid
-// over the square's reach and 100 mm in z over its height.
+// Whether any primitive of the pit's square holds a point of the column (x, y) in [z_lo, z_hi],
+// probed every dz from z_hi down (the shell's widest plan reach is at its lip, z_hi).
+bool squareReaches(Pit const& p, double x, double y, double z_lo, double z_hi, double dz) {
+    for (StructurePrimitive const* s : p.square) {
+        StructureBounds const b = structureBounds(*s);
+        if (x < b.min_mm.x || x > b.max_mm.x || y < b.min_mm.y || y > b.max_mm.y) continue;
+        for (double z = z_hi; z >= z_lo; z -= dz) {
+            if (structureContainsPoint(*s, Vec3<double>{x, y, z})) return true;
+        }
+    }
+    return false;
+}
+
+// No point of a square's shell lies outside its pit's polygon. Sampled on a 200 mm plan grid over
+// the square's reach, and densely in a band just outside every polygon edge (every 10 mm along
+// it, 1 to 10 mm out, 20 mm in z), so a shell crossing the outline by a few millimetres is caught.
 TEST(RabbitHoleMapTest, EveryPitPolygonContainsItsSquaresShell) {
     GameMap const& map = rabbitHole();
     for (Pit const& p : skatePits()) {
@@ -685,20 +699,34 @@ TEST(RabbitHoleMapTest, EveryPitPolygonContainsItsSquaresShell) {
             z_hi = std::max(z_hi, b.max_mm.z);
         }
         int outside_points = 0, faults = 0;
+        auto probe = [&](double x, double y, double dz) {
+            if (pointInRegionFootprint(map, *p.region, x, y)) return;
+            ++outside_points;
+            if (squareReaches(p, x, y, z_lo, z_hi, dz) && ++faults <= 5) {
+                ADD_FAILURE() << "shell outside the pit at " << x << "," << y;
+            }
+        };
         for (double y = p.cy_mm - 13000.0; y <= p.cy_mm + 13000.0; y += 200.0) {
-            for (double x = p.cx_mm - 13000.0; x <= p.cx_mm + 13000.0; x += 200.0) {
-                if (pointInRegionFootprint(map, *p.region, x, y)) continue;
-                ++outside_points;
-                for (StructurePrimitive const* s : p.square) {
-                    StructureBounds const b = structureBounds(*s);
-                    if (x < b.min_mm.x || x > b.max_mm.x || y < b.min_mm.y || y > b.max_mm.y)
-                        continue;
-                    for (double z = z_lo; z <= z_hi; z += 100.0) {
-                        if (structureContainsPoint(*s, Vec3<double>{x, y, z}) && ++faults <= 5) {
-                            ADD_FAILURE()
-                                << "shell outside the pit at " << x << "," << y << "," << z;
-                        }
-                    }
+            for (double x = p.cx_mm - 13000.0; x <= p.cx_mm + 13000.0; x += 200.0)
+                probe(x, y, 100.0);
+        }
+        Region const& r = *p.region;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& a = map.region_points[r.first_point + i];
+            RegionPoint const& b = map.region_points[r.first_point + (i + 1) % r.point_count];
+            double const len = std::hypot(b.x_mm - a.x_mm, b.y_mm - a.y_mm);
+            if (len == 0.0) continue;
+            double const ux = (b.x_mm - a.x_mm) / len, uy = (b.y_mm - a.y_mm) / len;
+            // The outward normal: the side of the edge's midpoint that is off the polygon.
+            double nx = uy, ny = -ux;
+            double const mx = (a.x_mm + b.x_mm) / 2.0, my = (a.y_mm + b.y_mm) / 2.0;
+            if (pointInRegionFootprint(map, r, mx + nx * 5.0, my + ny * 5.0)) {
+                nx = -nx;
+                ny = -ny;
+            }
+            for (double t = 0.0; t <= len; t += 10.0) {
+                for (double const d : {1.0, 3.0, 6.0, 10.0}) {
+                    probe(a.x_mm + ux * t + nx * d, a.y_mm + uy * t + ny * d, 20.0);
                 }
             }
         }
@@ -863,6 +891,47 @@ TEST(RabbitHoleMapTest, OneMetreOutsideACrossPaintsLongSideIsUnpainted) {
         }
     }
     EXPECT_EQ(crosses, 4);
+}
+
+// The docstring's rule: every 1 m terrain cell with a corner sample where layer 0 lies below
+// layer 1 lies inside the paints: every point of a 250 mm lattice over the cell, corners
+// included, is in some paint or within 1 mm of a paint's outline, where pointInPaintOutline
+// may answer either way. A cell on a seam (the cross tunnels meet the W-E paint at |y| = 5 m)
+// is covered by two paints together.
+TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideOnePaint) {
+    GameMap const& map = rabbitHole();
+    ASSERT_FALSE(map.terrain_paints.empty());
+    std::uint32_t const w = map.layers[0].grid_width, h = map.layers[0].grid_height;
+    double const half = (w - 1) / 2.0;
+    auto tunnel_corner = [&](std::uint32_t ix, std::uint32_t iy) {
+        return heightMm(map.layers[1], ix, iy) - heightMm(map.layers[0], ix, iy) > k_quant_mm;
+    };
+    int cells = 0, faults = 0;
+    for (std::uint32_t iy = 0; iy + 1 < h; ++iy) {
+        for (std::uint32_t ix = 0; ix + 1 < w; ++ix) {
+            if (!tunnel_corner(ix, iy) && !tunnel_corner(ix + 1, iy) && !tunnel_corner(ix, iy + 1) &&
+                !tunnel_corner(ix + 1, iy + 1)) {
+                continue;
+            }
+            ++cells;
+            double const x0 = (ix - half) * 1000.0, y0 = (iy - half) * 1000.0;
+            bool covered = true;
+            for (int j = 0; j <= 4 && covered; ++j) {
+                for (int i = 0; i <= 4 && covered; ++i) {
+                    double const x = x0 + 250.0 * i, y = y0 + 250.0 * j;
+                    covered = std::ranges::any_of(map.terrain_paints, [&](TerrainPaint const& p) {
+                        return pointInPaintOutline(p.outline, x, y) ||
+                               paintOutlineDistanceMm(p.outline, x, y) < 1.0;
+                    });
+                }
+            }
+            if (!covered && ++faults <= 10) {
+                ADD_FAILURE() << "unpainted tunnel cell at " << x0 << "," << y0;
+            }
+        }
+    }
+    EXPECT_GT(cells, 0);
+    EXPECT_EQ(faults, 0);
 }
 
 }  // namespace
