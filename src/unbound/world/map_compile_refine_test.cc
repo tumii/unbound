@@ -18,11 +18,13 @@
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_refine.hpp"
 #include "src/unbound/world/top_surface.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The manifest key refine: parseManifest / serializeManifest, bakeMap on the refined grid
-// (geometry, normals, mirror, placement against the refined surface, errors) and exportMap.
+// (geometry, normals, mirror, placement against the refined surface, errors, several layers kept
+// in contact and order) and exportMap.
 namespace unbound {
 namespace {
 
@@ -361,6 +363,223 @@ TEST(MapCompileRefineBake, CellMustBeAMultipleOfRefine) {
                   .find("bake: cell_size_mm must be a multiple of refine"),
               std::string::npos)
         << bakeError(spec, {flatImage(5, 5, 0)});
+}
+
+// --- bakeMap: several layers -------------------------------------------------
+
+// Float metres hold a baked height to well under this (mm); the contact tolerance plus it bounds
+// a crossing or a corner-range overshoot after the cast.
+constexpr double k_float_slack_mm = 0.01;
+
+// Three ordered 9 x 9 layers (mm): a bumpy floor with a cliff; a ceiling on the floor over the
+// west third and 3 m and more above it elsewhere; a top on the ceiling over the north third and
+// 2 m above it elsewhere. Each pair touches over whole authored cells and is apart over others.
+std::vector<LayerImage> threeOrderedLayers() {
+    std::uint32_t const n = 9;
+    std::vector<LayerImage> out(3, flatImage(n, n, 0));
+    for (std::uint32_t y = 0; y < n; ++y) {
+        for (std::uint32_t x = 0; x < n; ++x) {
+            std::size_t const i = y * n + x;
+            auto const floor = static_cast<std::uint16_t>(1000 + 300 * ((x * 5 + y * 3) % 7) +
+                                                          (x >= 6 ? 15000 : 0));
+            auto const ceiling =
+                static_cast<std::uint16_t>(x < 3 ? floor : floor + 3000 + 700 * ((x + 2 * y) % 4));
+            auto const top = static_cast<std::uint16_t>(y >= 6 ? ceiling : ceiling + 2000);
+            out[0].samples[i] = floor;
+            out[1].samples[i] = ceiling;
+            out[2].samples[i] = top;
+        }
+    }
+    return out;
+}
+
+// The bakeMap Refine promises for one pair of baked neighbouring layers over authored grids
+// `lower_mm` and `upper_mm` (ordered at every authored sample): never crossing beyond the contact
+// tolerance, equal over every authored cell whose corners all touch, and every upper value inside
+// its authored cell's corner range grown by the tolerance.
+void expectBakedPairOrdered(MapLayer const& lower, MapLayer const& upper,
+                            std::vector<double> const& lower_mm,
+                            std::vector<double> const& upper_mm, std::uint32_t w, std::uint32_t h,
+                            int n) {
+    auto const un = static_cast<std::uint32_t>(n);
+    double const tol_m = (k_layer_contact_mm + k_float_slack_mm) / 1000.0;
+    std::uint32_t const rw = upper.grid_width;
+    ASSERT_EQ(rw, refinedGridSize(w, n));
+    ASSERT_EQ(upper.grid_height, refinedGridSize(h, n));
+    for (std::uint32_t iy = 0; iy < upper.grid_height; ++iy) {
+        for (std::uint32_t ix = 0; ix < rw; ++ix) {
+            std::size_t const i = static_cast<std::size_t>(iy) * rw + ix;
+            std::uint32_t const cx = std::min(ix / un, w - 2), cy = std::min(iy / un, h - 2);
+            std::size_t const c[4] = {cy * w + cx, cy * w + cx + 1, (cy + 1) * w + cx,
+                                      (cy + 1) * w + cx + 1};
+            bool all_touch = true;
+            double lo = upper_mm[c[0]], hi = upper_mm[c[0]];
+            for (std::size_t k : c) {
+                all_touch = all_touch && std::abs(upper_mm[k] - lower_mm[k]) <= k_layer_contact_mm;
+                lo = std::min(lo, upper_mm[k]);
+                hi = std::max(hi, upper_mm[k]);
+            }
+            double const u = upper.heights_m[i], l = lower.heights_m[i];
+            ASSERT_GE(u, l - tol_m) << "crossed at " << ix << "," << iy;
+            if (all_touch) ASSERT_EQ(upper.heights_m[i], lower.heights_m[i]) << ix << "," << iy;
+            ASSERT_GE(u, lo / 1000.0 - tol_m) << ix << "," << iy;
+            ASSERT_LE(u, hi / 1000.0 + tol_m) << ix << "," << iy;
+        }
+    }
+}
+
+TEST(MapCompileRefineBake, ThreeLayersBakeAtRefineTwoAndFour) {
+    std::vector<LayerImage> const images = threeOrderedLayers();
+    for (int n : {2, 4}) {
+        GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, n), images);
+        EXPECT_DOUBLE_EQ(map.cell_size_m, 4000.0 / n / 1000.0);
+        ASSERT_EQ(map.layers.size(), 3u);
+        for (MapLayer const& l : map.layers) {
+            EXPECT_EQ(l.grid_width, refinedGridSize(9, n));
+            EXPECT_EQ(l.grid_height, refinedGridSize(9, n));
+        }
+    }
+}
+
+TEST(MapCompileRefineBake, ThreeBakedLayersStayOrderedAndTouchingCellsCoincide) {
+    std::vector<LayerImage> const images = threeOrderedLayers();
+    for (int n : {2, 4}) {
+        SCOPED_TRACE(::testing::Message() << "refine " << n);
+        GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, n), images);
+        ASSERT_EQ(map.layers.size(), 3u);
+        expectBakedPairOrdered(map.layers[0], map.layers[1], millimetres(images[0]),
+                               millimetres(images[1]), 9, 9, n);
+        expectBakedPairOrdered(map.layers[1], map.layers[2], millimetres(images[1]),
+                               millimetres(images[2]), 9, 9, n);
+        if (HasFatalFailure()) return;
+    }
+}
+
+TEST(MapCompileRefineBake, ThreeLayersKeepTheirAuthoredSamples) {
+    std::vector<LayerImage> const images = threeOrderedLayers();
+    GameMap const coarse = bakeQuiet(specWithLayers(3, 4000.0, 1), images);
+    GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, 4), images);
+    for (std::size_t li = 0; li < 3; ++li) {
+        std::uint32_t const rw = map.layers[li].grid_width;
+        for (std::uint32_t y = 0; y < 9; ++y) {
+            for (std::uint32_t x = 0; x < 9; ++x) {
+                EXPECT_EQ(map.layers[li].heights_m[(y * 4) * rw + x * 4],
+                          coarse.layers[li].heights_m[y * 9 + x])
+                    << li << ": " << x << "," << y;
+            }
+        }
+    }
+}
+
+// The bakeMap Normals rule (no bounded pair, no void region) over each layer's corrected heights.
+TEST(MapCompileRefineBake, ThreeLayersNormalsAreThoseOfTheCorrectedHeights) {
+    GameMap const map = bakeQuiet(specWithLayers(3, 4000.0, 4), threeOrderedLayers());
+    double const cell = map.cell_size_m;
+    for (std::size_t li = 0; li < map.layers.size(); ++li) {
+        MapLayer const& l = map.layers[li];
+        std::uint32_t const w = l.grid_width, h = l.grid_height;
+        auto at = [&](std::uint32_t x, std::uint32_t y) {
+            return static_cast<double>(l.heights_m[y * w + x]);
+        };
+        for (std::uint32_t y = 0; y < h; ++y) {
+            for (std::uint32_t x = 0; x < w; ++x) {
+                std::uint32_t const x0 = x > 0 ? x - 1 : x, x1 = x + 1 < w ? x + 1 : x;
+                std::uint32_t const y0 = y > 0 ? y - 1 : y, y1 = y + 1 < h ? y + 1 : y;
+                double const sx = (at(x1, y) - at(x0, y)) / ((x1 - x0) * cell);
+                double const sy = (at(x, y1) - at(x, y0)) / ((y1 - y0) * cell);
+                double const len = std::sqrt(sx * sx + sy * sy + 1.0);
+                std::size_t const i = 3 * (static_cast<std::size_t>(y) * w + x);
+                ASSERT_NEAR(l.normals_xyz_m[i + 0], -sx / len, 1e-5) << li << ": " << x << "," << y;
+                ASSERT_NEAR(l.normals_xyz_m[i + 1], -sy / len, 1e-5) << li << ": " << x << "," << y;
+                ASSERT_NEAR(l.normals_xyz_m[i + 2], 1.0 / len, 1e-5) << li << ": " << x << "," << y;
+            }
+        }
+    }
+}
+
+// A floor, and a bounded pair (layers 1 and 2): a 2 m slab over the centre, inside a solid
+// layer_gap footprint, the two layers touching everywhere else.
+constexpr double k_slab_bottom_mm = 6000.0;
+constexpr double k_slab_top_mm = 8000.0;
+
+ManifestSpec boundedSpec(int refine) {
+    ManifestSpec spec = specWithLayers(3, 4000.0, refine);
+    spec.layers[1].bounded = true;
+    Region foot;
+    foot.shape = RegionShape::k_circle;
+    foot.sign = RegionSign::k_solid;
+    foot.extent = RegionExtent::k_layer_gap;
+    foot.base_layer = 1;
+    foot.radius_mm = 6000.0;
+    spec.regions.push_back(foot);
+    spec.region_placements.push_back({});
+    return spec;
+}
+
+std::vector<LayerImage> boundedImages() {
+    std::uint32_t const n = 9;
+    std::vector<LayerImage> out(3, flatImage(n, n, 0));
+    for (std::uint32_t y = 0; y < n; ++y) {
+        for (std::uint32_t x = 0; x < n; ++x) {
+            std::size_t const i = y * n + x;
+            auto const bottom =
+                static_cast<std::uint16_t>(k_slab_bottom_mm + 200 * ((x * 3 + y) % 5));
+            bool const centre = x >= 3 && x <= 5 && y >= 3 && y <= 5;
+            out[0].samples[i] = static_cast<std::uint16_t>(500 + 100 * ((x + y) % 3));
+            out[1].samples[i] = bottom;
+            out[2].samples[i] =
+                centre ? static_cast<std::uint16_t>(bottom + k_slab_top_mm - k_slab_bottom_mm)
+                       : bottom;
+        }
+    }
+    return out;
+}
+
+TEST(MapCompileRefineBake, BoundedPairSlabIsSolidInsideItsFootprintAndAbsentOutside) {
+    GameMap const coarse = bakeQuiet(boundedSpec(1), boundedImages());
+    for (int n : {2, 4}) {
+        SCOPED_TRACE(::testing::Message() << "refine " << n);
+        GameMap const map = bakeQuiet(boundedSpec(n), boundedImages());
+        // Mid-slab at the centre: solid. The same height well outside the footprint: open air.
+        double const z = (k_slab_bottom_mm + k_slab_top_mm) / 2.0 + 400.0;
+        EXPECT_TRUE(pointInSolidColumn(map, 0.0 * mm, 0.0 * mm, z * mm));
+        EXPECT_TRUE(pointInSolidColumn(coarse, 0.0 * mm, 0.0 * mm, z * mm));
+        for (double const xy : {-13000.0, 13000.0}) {
+            EXPECT_FALSE(pointInSolidColumn(map, xy * mm, xy * mm, z * mm)) << xy;
+            EXPECT_FALSE(pointInSolidColumn(map, xy * mm, -xy * mm, z * mm)) << xy;
+            EXPECT_EQ(pointInSolidColumn(map, xy * mm, xy * mm, z * mm),
+                      pointInSolidColumn(coarse, xy * mm, xy * mm, z * mm))
+                << xy;
+        }
+    }
+}
+
+TEST(MapCompileRefineBake, BoundedPairLayersTouchingOutsideTheFootprintStillTouch) {
+    std::vector<LayerImage> const images = boundedImages();
+    std::vector<double> const ceiling = millimetres(images[1]), top = millimetres(images[2]);
+    for (int n : {2, 4}) {
+        GameMap const map = bakeQuiet(boundedSpec(n), images);
+        auto const un = static_cast<std::uint32_t>(n);
+        MapLayer const& l1 = map.layers[1];
+        MapLayer const& l2 = map.layers[2];
+        std::uint32_t const rw = l1.grid_width;
+        std::size_t touching_cells_checked = 0;
+        for (std::uint32_t iy = 0; iy < l1.grid_height; ++iy) {
+            for (std::uint32_t ix = 0; ix < rw; ++ix) {
+                std::uint32_t const cx = std::min(ix / un, 7u), cy = std::min(iy / un, 7u);
+                bool all_touch = true;
+                for (std::uint32_t k = 0; k < 4; ++k) {
+                    std::size_t const c = (cy + k / 2) * 9 + cx + k % 2;
+                    all_touch = all_touch && ceiling[c] == top[c];
+                }
+                if (!all_touch) continue;
+                ++touching_cells_checked;
+                ASSERT_EQ(l2.heights_m[iy * rw + ix], l1.heights_m[iy * rw + ix])
+                    << "refine " << n << " at " << ix << "," << iy;
+            }
+        }
+        EXPECT_GT(touching_cells_checked, 0u);
+    }
 }
 
 // --- exportMap ---------------------------------------------------------------
