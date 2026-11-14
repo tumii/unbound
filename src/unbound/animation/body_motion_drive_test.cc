@@ -207,6 +207,7 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
 
 // --- bodyMotionTarget: the flags ---
 
+// Each support flag alone puts the body on foot: no flight lean, the on-foot lean instead.
 TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const flying =
@@ -221,8 +222,13 @@ TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
             AgentPresentation presentation;
             presentation.structure_supported = flag == 1;
             BodyMotion const held = bodyMotionTarget(state, aimAt(0.0), presentation);
-            EXPECT_EQ(held.root_pitch, 0.0) << suit::name(suit) << " flag " << flag;
-            EXPECT_EQ(held.root_roll, 0.0) << suit::name(suit) << " flag " << flag;
+            detail::HeadingBasis const heading = detail::headingBasis(aimAt(0.0).frame);
+            Vec3<double> const v{
+                static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+                static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)), 0.0};
+            GroundLean const on_foot = groundLean(v, v, heading.horizontal, heading.right, 0.0);
+            EXPECT_EQ(held.root_pitch, on_foot.pitch) << suit::name(suit) << " flag " << flag;
+            EXPECT_EQ(held.root_roll, on_foot.roll) << suit::name(suit) << " flag " << flag;
         }
     }
 }
@@ -607,7 +613,8 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
 }
 
 // On a structure top, or skiing a face within the layer (grounded), any horizontal normal or
-// a level face: the body does not lean onto it, and the normal changes nothing in the target.
+// a level face: the body does not lean onto it (on a structure top it takes only the on-foot
+// lean of its velocity), and the normal changes nothing in the target.
 TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNothing) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     for (suit::SuitType const suit : k_suits) {
@@ -628,8 +635,21 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
                     BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg), presentation);
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " flag " << flag
                                                       << " normal " << k << " pitch " << pitch_deg);
-                    EXPECT_EQ(m.root_pitch, 0.0);
-                    EXPECT_EQ(m.root_roll, 0.0);
+                    GroundLean on_foot;
+                    if (flag == 0) {
+                        detail::HeadingBasis const heading =
+                            detail::headingBasis(aimAt(pitch_deg).frame);
+                        Vec3<double> const v{
+                            static_cast<double>(
+                                state.live.body.velocity.x.numerical_value_in(mm / s)),
+                            static_cast<double>(
+                                state.live.body.velocity.y.numerical_value_in(mm / s)),
+                            0.0};
+                        on_foot =
+                            groundLean(v, v, heading.horizontal, heading.right, pitch_deg * k_deg);
+                    }
+                    EXPECT_EQ(m.root_pitch, on_foot.pitch);
+                    EXPECT_EQ(m.root_roll, on_foot.roll);
                     expectSameMotion(reference, m);
                     expectNoStride(m);
                 }
@@ -868,7 +888,7 @@ TEST(BodyMotionTargetStrideTest, TheStrideAndTheWalkingDropFollowTheLookScale) {
 // --- walkDrop ---
 
 // Whether every stance position of `leg_foot` of the steady gait at the drop `drop` puts the foot
-// on its target.
+// on its target, the body upright (walkDrop is the knee bend of the unleaned stride).
 bool stanceInReach(PlayerState const& state, Length drop, Bone leg_foot) {
     WeaponAim const aim = aimAt(0.0);
     BoneFrame const t =
@@ -886,6 +906,8 @@ bool stanceInReach(PlayerState const& state, Length drop, Bone leg_foot) {
         double const phase = right ? u : (u >= 0.5 ? u - 0.5 : u + 0.5);
         BodyMotion m = bodyMotionTarget(state, aim, {}, phase);
         m.drop = drop;
+        m.root_pitch = 0.0;
+        m.root_roll = 0.0;
         FootStep const& step = right ? m.right_foot : m.left_foot;
         Vec3<Length> const target = torsoSkeletonPose(state, aim.frame, BodyMotion{.drop = drop})
                                         .bones[toUnderlying(leg_foot)]
@@ -909,7 +931,8 @@ TEST(WalkDropTest, IsAPositiveMultipleOfTenMm) {
 }
 
 // The longest stride bodyMotionTarget produces, in 16 travel directions: with walkDrop every
-// stance target of both feet is within reach; 10 mm less leaves one out of reach somewhere.
+// stance target of both feet is within reach; 10 mm less leaves one out of reach somewhere. The
+// target's drop is walkDrop unless the on-foot lean's level stance needs more.
 TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
     for (suit::SuitType const suit : k_suits) {
         double const speed = briskRunMmS() * 3.0;
@@ -917,8 +940,11 @@ TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
         for (int k = 0; k < 16; ++k) {
             double const a = k * std::numbers::pi / 8.0;
             PlayerState const state = walking(suit, speed * std::cos(a), speed * std::sin(a));
-            EXPECT_QUANTITY_NEAR(bodyMotionTarget(state, aimAt(0.0)).drop, walkDrop(suit),
-                                 1e-9 * mm);
+            BodyMotion const target = bodyMotionTarget(state, aimAt(0.0));
+            EXPECT_QUANTITY_NEAR(
+                target.drop,
+                std::max(walkDrop(suit), levelStanceDrop(state, aimAt(0.0).frame, target)),
+                1e-9 * mm);
             for (Bone const foot : {Bone::k_right_foot, Bone::k_left_foot}) {
                 EXPECT_TRUE(stanceInReach(state, walkDrop(suit), foot))
                     << suit::name(suit) << " direction " << k << " foot " << toUnderlying(foot);
