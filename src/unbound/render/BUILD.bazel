@@ -2929,7 +2929,6 @@ cc_library(
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
-        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:anatomy",
