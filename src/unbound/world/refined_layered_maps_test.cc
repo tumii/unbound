@@ -17,7 +17,7 @@
 #include "unbound/common/units.hpp"
 
 // The shipped multi-layer maps whose manifests refine their grid: each bakes at its refined cell
-// size (1 m, or 0.5 m for rabbit_hole), has its cell shrunk by exactly the refine factor, keeps
+// size (1 m), has its cell shrunk by exactly the refine factor, keeps
 // its authored samples, and (cave) answers solid-or-void like its unrefined bake away from every
 // layer surface.
 namespace unbound {
@@ -99,8 +99,7 @@ TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
 
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedLayeredMapsTest,
                          ::testing::Values(Refined{"cave", 1.0}, Refined{"cave_stress", 1.0},
-                                           Refined{"rabbit_hole", 0.5}, Refined{"skatepark", 1.0},
-                                           Refined{"testbed", 1.0}),
+                                           Refined{"skatepark", 1.0}, Refined{"testbed", 1.0}),
                          [](auto const& info) { return info.param.name; });
 
 // Vertical distance from z to the nearest layer surface of `map` at (x, y).

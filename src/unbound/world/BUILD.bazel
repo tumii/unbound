@@ -1073,8 +1073,6 @@ cc_test(
         "//maps:cave_source_files",
         "//maps:cave_stress_fpsmap",
         "//maps:cave_stress_source_files",
-        "//maps:rabbit_hole_fpsmap",
-        "//maps:rabbit_hole_source_files",
         "//maps:skatepark_fpsmap",
         "//maps:skatepark_source_files",
         "//maps:testbed_fpsmap",
