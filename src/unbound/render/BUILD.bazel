@@ -2924,6 +2924,7 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_layout_check",
