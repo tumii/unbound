@@ -79,6 +79,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/rules:spawn_state",
         "//src/unbound/shell:death_cause",
+        "//src/unbound/shell:map_load_notice",
         "//src/unbound/shell:session_datums",
         "//src/unbound/sync",
         "//src/unbound/ui:bodiless_kind",
