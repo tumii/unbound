@@ -114,7 +114,7 @@ TEST(ResolveSpeedLanceHitsTest, NoDeployedAgentChangesNothing) {
     ASSERT_TRUE(speedLanceTouches(speedLanceAxis(a), t)) << "test setup";
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_EQ(agents[1].live.vitals.armor, t.live.vitals.armor);
     EXPECT_EQ(agents[1].live.body.velocity.x, t.live.body.velocity.x);
     EXPECT_FALSE(agents[1].live.vitals.last_damage.has_value());
@@ -128,7 +128,7 @@ TEST(ResolveSpeedLanceHitsTest, ADeployedLanceReachingNothingStaysOutWithNoEvent
     ASSERT_FALSE(speedLanceTouches(speedLanceAxis(a), t)) << "test setup";
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_TRUE(agents[0].live.melee.deployed);
     EXPECT_EQ(agents[1].live.vitals.armor, t.live.vitals.armor);
     EXPECT_TRUE(events.empty());
@@ -137,7 +137,7 @@ TEST(ResolveSpeedLanceHitsTest, ADeployedLanceReachingNothingStaysOutWithNoEvent
 TEST(ResolveSpeedLanceHitsTest, ALoneLancerNeverStrikesItself) {
     std::vector<PlayerState> agents = {lancer(1)};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, true);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, true);
     EXPECT_TRUE(agents[0].live.melee.deployed);
     EXPECT_EQ(agents[0].live.vitals.armor, lancer(1).live.vitals.armor);
     EXPECT_TRUE(events.empty());
@@ -161,7 +161,7 @@ TEST(ResolveSpeedLanceHitsTest, OneTargetReachedTakesTheSpeedDamageAPushAndOneEv
 
         std::vector<PlayerState> agents = {a, t};
         std::vector<DamageEvent> events;
-        resolveSpeedLanceHits(&agents, k_now, &events, false);
+        resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
         PlayerState const& hit = agents[1];
 
         EXPECT_FALSE(agents[0].live.melee.deployed) << row.name;
@@ -197,7 +197,7 @@ TEST(ResolveSpeedLanceHitsTest, AHitAtRelativeRestDealsTheReducedBase) {
     PlayerState const t = targetCentredAt(2, suit::SuitType::k_medium, alongLance(a, 0.9));
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_EQ(t.live.vitals.armor - agents[1].live.vitals.armor,
               reducedArmorDamage(k_speed_lance_base_hitpoints, reductionOf(t.spawn.suit_type)));
 }
@@ -210,7 +210,7 @@ TEST(ResolveSpeedLanceHitsTest, ATargetRunningAwayFasterThanTheWielderTakesOnlyT
     t.live.body.velocity = velocityMmS(dir * 40'000.0);
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_EQ(t.live.vitals.armor - agents[1].live.vitals.armor,
               reducedArmorDamage(k_speed_lance_base_hitpoints, reductionOf(t.spawn.suit_type)));
 }
@@ -224,7 +224,7 @@ TEST(ResolveSpeedLanceHitsTest, OfTwoTargetsReachedOnlyTheNearerAlongTheLanceIsH
     ASSERT_TRUE(speedLanceTouches(speedLanceAxis(a), near));
     std::vector<PlayerState> agents = {a, far, near};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_EQ(agents[1].live.vitals.armor, far.live.vitals.armor);
     EXPECT_LT(agents[2].live.vitals.armor, near.live.vitals.armor);
     ASSERT_EQ(events.size(), 1U);
@@ -238,7 +238,7 @@ TEST(ResolveSpeedLanceHitsTest, ATeammateInFrontIsPassedOverWithoutFriendlyFireA
     {
         std::vector<PlayerState> agents = {a, mate, enemy};
         std::vector<DamageEvent> events;
-        resolveSpeedLanceHits(&agents, k_now, &events, false);
+        resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
         EXPECT_EQ(agents[1].live.vitals.armor, mate.live.vitals.armor);
         EXPECT_LT(agents[2].live.vitals.armor, enemy.live.vitals.armor);
         ASSERT_EQ(events.size(), 1U);
@@ -247,7 +247,7 @@ TEST(ResolveSpeedLanceHitsTest, ATeammateInFrontIsPassedOverWithoutFriendlyFireA
     {
         std::vector<PlayerState> agents = {a, mate, enemy};
         std::vector<DamageEvent> events;
-        resolveSpeedLanceHits(&agents, k_now, &events, true);
+        resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, true);
         EXPECT_LT(agents[1].live.vitals.armor, mate.live.vitals.armor);
         EXPECT_EQ(agents[2].live.vitals.armor, enemy.live.vitals.armor);
         ASSERT_EQ(events.size(), 1U);
@@ -267,7 +267,7 @@ TEST(ResolveSpeedLanceHitsTest, MutualLancesBothLand) {
     for (bool const swapped : {false, true}) {
         std::vector<PlayerState> agents = swapped ? std::vector{b, a} : std::vector{a, b};
         std::vector<DamageEvent> events;
-        resolveSpeedLanceHits(&agents, k_now, &events, false);
+        resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
         EXPECT_EQ(events.size(), 2U) << swapped;
         for (PlayerState const& p : agents) {
             EXPECT_FALSE(p.live.melee.deployed) << swapped;
@@ -291,7 +291,7 @@ TEST(ResolveSpeedLanceHitsTest, ATargetKilledByTheFirstLanceGivesTheSecondARetra
 
     std::vector<PlayerState> agents = {a1, a2, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_FALSE(agents[0].live.melee.deployed);
     EXPECT_FALSE(agents[1].live.melee.deployed);
     EXPECT_EQ(agents[2].live.vitals.armor, 0);
@@ -308,7 +308,7 @@ TEST(ResolveSpeedLanceHitsTest, ATargetWithNoArmourIsNoCandidate) {
     t.live.vitals.armor = 0;
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_TRUE(agents[0].live.melee.deployed);
     EXPECT_TRUE(events.empty());
 }
@@ -319,7 +319,7 @@ TEST(ResolveSpeedLanceHitsTest, ASpawnHeldTargetTakesNoDamageButTheLanceRetracts
     t.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, false);
     EXPECT_FALSE(agents[0].live.melee.deployed);
     EXPECT_EQ(agents[1].live.vitals.armor, t.live.vitals.armor);
     EXPECT_FALSE(agents[1].live.vitals.last_damage.has_value());
@@ -333,8 +333,8 @@ TEST(ResolveSpeedLanceHitsTest, NullDamageOutGivesTheSameStateChanges) {
     std::vector<PlayerState> with = {a, t};
     std::vector<PlayerState> without = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&with, k_now, &events, false);
-    resolveSpeedLanceHits(&without, k_now, nullptr, false);
+    resolveSpeedLanceHits(flatFloor(), &with, k_now, &events, false);
+    resolveSpeedLanceHits(flatFloor(), &without, k_now, nullptr, false);
     ASSERT_EQ(events.size(), 1U);
     for (std::size_t i = 0; i < with.size(); ++i) {
         EXPECT_EQ(with[i].live.melee.deployed, without[i].live.melee.deployed) << i;
@@ -709,7 +709,7 @@ TEST(ResolveSpeedLanceHitsTest, ADeployedBucklerTouchingATargetStrikesNothing) {
     ASSERT_TRUE(a.live.melee.deployed);
     std::vector<PlayerState> agents = {a, t};
     std::vector<DamageEvent> events;
-    resolveSpeedLanceHits(&agents, k_now, &events, true);
+    resolveSpeedLanceHits(flatFloor(), &agents, k_now, &events, true);
     EXPECT_TRUE(agents[0].live.melee.deployed);
     EXPECT_EQ(agents[1].live.vitals.armor, t.live.vitals.armor);
     EXPECT_EQ(agents[1].live.vitals.shield, t.live.vitals.shield);

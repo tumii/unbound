@@ -445,9 +445,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      capsule's "half height" is `suitCapsule(suit_type).heightMm() / 2` -- the
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
 ///      changes relative to an always-horizontal fan's vertical band.
-///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`
+///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds, and
+///   5. Line: `meleeLineClear(map, a, t)` (physics/melee_line.hpp); a target that fails it takes
+///      nothing, as a target outside the arc. At `pitch == 0`, `f`
 ///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a
-///   horizontal fan. Every `t` that passes all four AND still has `armor > 0` at the moment
+///   horizontal fan. Every `t` that passes all five AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, reducedArmorDamage(damage, r), now)`, with `r` the
 ///   `armor_damage_reduction` of `t`'s suit (a demand the reduction leaves at 0 removes nothing,
@@ -482,8 +484,9 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   deals none).
 /// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
-void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
-                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire);
+void resolveMeleeHits(GameMap const& map, std::vector<PlayerState>* agents,
+                      std::span<AgentStepOutput const> outputs, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 /// \brief The arm's next (charge, cooldown, launch) triple, returned by stepArm.
 struct ArmTick {

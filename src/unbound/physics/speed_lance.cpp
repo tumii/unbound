@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/melee_line.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -42,8 +43,8 @@ Vec3<Length> capsuleCentre(PlayerState const& agent) {
            Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
 }
 
-std::optional<LanceStrike> findStrike(std::vector<PlayerState> const& agents, std::size_t a,
-                                      bool friendly_fire) {
+std::optional<LanceStrike> findStrike(GameMap const& map, std::vector<PlayerState> const& agents,
+                                      std::size_t a, bool friendly_fire) {
     PlayerState const& attacker = agents[a];
     SpeedLanceAxis const axis = speedLanceAxis(attacker);
     std::optional<std::size_t> best;
@@ -56,6 +57,7 @@ std::optional<LanceStrike> findStrike(std::vector<PlayerState> const& agents, st
             continue;
         }
         if (!speedLanceTouches(axis, target)) continue;
+        if (!meleeLineClear(map, attacker, target)) continue;
         Length const along = dot(capsuleCentre(target) - axis.butt, axis.direction);
         if (!best || along < best_along) {
             best = t;
@@ -71,12 +73,12 @@ std::optional<LanceStrike> findStrike(std::vector<PlayerState> const& agents, st
 
 }  // namespace
 
-void resolveSpeedLanceHits(std::vector<PlayerState>* agents, TickPoint now,
+void resolveSpeedLanceHits(GameMap const& map, std::vector<PlayerState>* agents, TickPoint now,
                            std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::vector<LanceStrike> strikes;
     for (std::size_t a = 0; a < agents->size(); ++a) {
         if (!speedLanceOut((*agents)[a])) continue;
-        if (std::optional<LanceStrike> const strike = findStrike(*agents, a, friendly_fire)) {
+        if (std::optional<LanceStrike> const strike = findStrike(map, *agents, a, friendly_fire)) {
             strikes.push_back(*strike);
         }
     }
