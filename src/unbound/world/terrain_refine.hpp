@@ -44,4 +44,27 @@ inline constexpr int k_max_refine = 16;
                                                 std::uint32_t width, std::uint32_t height,
                                                 int factor);
 
+/// \brief Two layers closer than this (mm) at a sample touch there.
+inline constexpr double k_layer_contact_mm = 0.1;
+
+/// \brief Restores contact and order of a refined layer against the refined layer below it.
+/// \pre `width >= 2`, `height >= 2`; `lower_authored` and `upper_authored` hold `width * height`
+///   finite heights (mm, row-major, y outer); `lower_refined` and `*upper_refined` hold
+///   `refinedGridSize(width, factor) * refinedGridSize(height, factor)`, each within its own
+///   layer's coarse-cell corner range (as `refineHeights` returns); `1 <= factor <=
+///   k_max_refine`; `upper_refined` non-null.
+/// \detail For every refined sample `(ix, iy)` that is not an authored one (not both indices
+///   multiples of `factor`), in its coarse cell as `refineHeights` defines it, with `d_c` the
+///   authored `upper - lower` at the cell's four corners and `e = k_layer_contact_mm`: all `|d_c|
+///   <= e`: the upper becomes the lower's refined height; else all `d_c >= -e`: `max(upper,
+///   lower)`; else all `d_c <= e`: `min(upper, lower)`; else unchanged. Authored samples and
+///   `lower_refined` are never changed. Afterwards: in a cell whose corners all touch the two
+///   refined layers are equal; in a cell whose corners are ordered one way the refined layers
+///   are ordered that way (never crossing); every upper value lies within its coarse cell's
+///   corner range grown by `e`. With `factor == 1` nothing changes. Deterministic.
+void restoreLayerOrder(std::vector<double> const& lower_authored,
+                       std::vector<double> const& upper_authored, std::uint32_t width,
+                       std::uint32_t height, int factor, std::vector<double> const& lower_refined,
+                       std::vector<double>* upper_refined);
+
 }  // namespace unbound

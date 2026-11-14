@@ -1346,11 +1346,16 @@ cc_test(
 cc_test(
     name = "refined_terrain_smoke_test",
     srcs = ["refined_terrain_smoke_test.cc"],
-    data = ["//maps:rolling_hills_fpsmap"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:rolling_hills_fpsmap",
+    ],
     deps = [
         ":sim",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/state:agent",
         "//unbound/state:controls",

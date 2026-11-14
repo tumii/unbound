@@ -589,16 +589,24 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// covers them. A cut box emits one carve for the host, none per piece. A ground_relative
 /// structure is placed before any carve exists, so it stands on the uncut surface. Like every
 /// region, carves go through transformMapOrientation. exportMap writes a carve as a plain region.
-/// Refine. With `N = spec.refine > 1`: `spec.layers.size()` must be 1, else `bake: refine needs a
-/// single-layer map`; `spec.cell_size_mm` must be a multiple of `N`, else `bake: cell_size_mm must
-/// be a multiple of refine`. After mirror expansion the layer's `W x H` heights are replaced by
-/// `refineHeights(heights, W, H, N)`, run on the millimetre heights as doubles before they are
-/// cast to float metres; the baked map has `cell_size_m = spec.cell_size_mm / N /
-/// 1000`, grid `refinedGridSize(W, N) x refinedGridSize(H, N)` and the unrefined `width_m` and
-/// `depth_m`. Every later step of this function (normals, regions and their index, validation,
-/// `ground_relative`, carve regions, orientation) runs on the refined grid. So every authored
-/// sample keeps its height at its place, and no baked height lies outside the corner range of the
-/// authored cell it is in. With `N == 1` the bake is what it was.
+/// Refine. With `N = spec.refine > 1`: `spec.cell_size_mm` must be a multiple of `N`, else
+/// `bake: cell_size_mm must be a multiple of refine`. After mirror expansion each layer's `W x H`
+/// heights are replaced by `refineHeights(heights, W, H, N)`, run on the millimetre heights as
+/// doubles before they are cast to float metres. With more than one layer every layer is refined,
+/// then `restoreLayerOrder` runs for each pair of neighbouring layers bottom up (layer `i + 1`
+/// against the corrected layer `i`), all before any normal is baked. So layers that touch over a
+/// whole authored cell touch over that whole cell after refinement, and layers ordered at an
+/// authored cell's four corners do not cross inside it. The baked map has `cell_size_m =
+/// spec.cell_size_mm / N / 1000`, grid `refinedGridSize(W, N) x refinedGridSize(H, N)` and the
+/// unrefined `width_m` and `depth_m`. Every later step of this function (normals, regions and their
+/// index, validation, `ground_relative`, carve regions, orientation) runs on the refined grid. So
+/// every authored sample keeps its height at its place; a layer-0 height (the only layer of a
+/// single-layer map) lies inside the corner range of the authored cell it is in, and a height of a
+/// layer above 0 inside that range grown by `k_layer_contact_mm` on each side. These hold on the
+/// millimetre doubles; the cast to float metres moves each height by at most half a float ulp of
+/// its metre value. That cast is deterministic and monotone, so samples equal as doubles (touching
+/// cells) are equal baked floats, and samples ordered as doubles are not reversed by it. With `N ==
+/// 1` the bake is what it was.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated

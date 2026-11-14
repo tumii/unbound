@@ -3087,7 +3087,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
 
     int const refine = spec.refine;
     if (refine > 1) {
-        if (spec.layers.size() != 1) fail("bake: refine needs a single-layer map");
         if (std::fmod(spec.cell_size_mm, static_cast<double>(refine)) != 0.0) {
             fail("bake: cell_size_mm must be a multiple of refine");
         }
@@ -3104,7 +3103,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
 
-    std::vector<std::vector<double>> all_heights_mm;
+    std::vector<std::vector<double>> mirrored_mm;
     for (std::size_t li = 0; li < images.size(); ++li) {
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
@@ -3127,7 +3126,21 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 heights_mm[f] = authored[a];
             }
         }
-        heights_mm = refineHeights(heights_mm, mw, mh, refine);
+        mirrored_mm.push_back(std::move(heights_mm));
+    }
+
+    std::vector<std::vector<double>> all_heights_mm;
+    for (std::vector<double> const& m : mirrored_mm) {
+        all_heights_mm.push_back(refineHeights(m, mw, mh, refine));
+    }
+    for (std::size_t li = 1; li < all_heights_mm.size(); ++li) {
+        restoreLayerOrder(mirrored_mm[li - 1], mirrored_mm[li], mw, mh, refine,
+                          all_heights_mm[li - 1], &all_heights_mm[li]);
+    }
+
+    for (std::size_t li = 0; li < images.size(); ++li) {
+        LayerSource const& src = spec.layers[li];
+        std::vector<double> const& heights_mm = all_heights_mm[li];
 
         auto surface_at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
@@ -3167,7 +3180,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / len);
             }
         }
-        all_heights_mm.push_back(heights_mm);
         map.layers.push_back(std::move(layer));
     }
 
