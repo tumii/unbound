@@ -828,5 +828,208 @@ class MainCliTest(unittest.TestCase):
             self.assertEqual(rc, 2)
 
 
+
+def _grid(rows, cols):
+    return [[(row * 131 + col * 17) % 65536 for col in range(cols)] for row in range(rows)]
+
+
+class UnsampleGridTest(unittest.TestCase):
+
+    def test_inverts_upsample_grid_at_offset_zero(self):
+        source = [[float((row * 7 + col * 3) % 11) for col in range(5)] for row in range(5)]
+        up = [[round(v * 32) for v in row] for row in m.upsample_grid(source, 2)]
+        expected = [[round(v * 32) for v in row] for row in source]
+        self.assertEqual(m.unsample_grid(up, 2, 0), expected)
+
+    def test_offset_recovers_interior_originals_of_a_cropped_grid(self):
+        source = [[float((row * 5 + col * 9) % 13) for col in range(6)] for row in range(6)]
+        up = [[round(v * 32) for v in row] for row in m.upsample_grid(source, 2)]
+        cropped = [row[1:-1] for row in up[1:-1]]
+        expected = [[round(v * 32) for v in row[1:-1]] for row in source[1:-1]]
+        self.assertEqual(m.unsample_grid(cropped, 2, 1), expected)
+
+    def test_samples_at_factor_three_and_four(self):
+        for factor in (3, 4):
+            levels = _grid(2 * factor + 1, 3 * factor + 1)
+            result = m.unsample_grid(levels, factor, 0)
+            self.assertEqual(len(result), 3)
+            self.assertEqual(len(result[0]), 4)
+            for r, row in enumerate(result):
+                for c, value in enumerate(row):
+                    self.assertEqual(value, levels[r * factor][c * factor])
+
+    def test_non_square_grid_with_offset(self):
+        levels = _grid(7, 11)  # (7-1-2)/2 = 2, (11-1-2)/2 = 4
+        result = m.unsample_grid(levels, 2, 1)
+        self.assertEqual(result, [[levels[1 + 2 * r][1 + 2 * c] for c in range(5)]
+                                  for r in range(3)])
+
+    def test_smallest_valid_grid(self):
+        self.assertEqual(m.unsample_grid([[42]], 2, 0), [[42]])
+        levels = _grid(3, 3)
+        self.assertEqual(m.unsample_grid(levels, 2, 1), [[levels[1][1]]])
+
+    def test_values_are_copied_unchanged(self):
+        levels = [[0, 65535, 1], [7, 9, 8], [65535, 3, 0]]
+        self.assertEqual(m.unsample_grid(levels, 2, 0), [[0, 1], [65535, 0]])
+
+    def test_input_is_not_modified(self):
+        levels = _grid(5, 5)
+        before = [list(row) for row in levels]
+        m.unsample_grid(levels, 2, 0)
+        self.assertEqual(levels, before)
+
+    def test_violations_raise_value_error(self):
+        cases = {
+            "factor 1": (_grid(5, 5), 1, 0),
+            "factor 0": (_grid(5, 5), 0, 0),
+            "offset == factor": (_grid(5, 5), 2, 2),
+            "negative offset": (_grid(5, 5), 2, -1),
+            "width does not fit": (_grid(5, 6), 2, 0),
+            "height does not fit": (_grid(6, 5), 2, 0),
+            "too small for offset": (_grid(1, 1), 2, 1),
+            "empty grid": ([], 2, 0),
+            "empty rows": ([[], []], 2, 0),
+            "ragged rows": ([[1, 2, 3], [1, 2], [1, 2, 3]], 2, 0),
+        }
+        for name, (levels, factor, offset) in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    m.unsample_grid(levels, factor, offset)
+
+    def test_width_and_height_errors_name_the_failing_axis(self):
+        with self.assertRaisesRegex(ValueError, "width"):
+            m.unsample_grid(_grid(5, 6), 2, 0)
+        with self.assertRaisesRegex(ValueError, "height"):
+            m.unsample_grid(_grid(6, 5), 2, 0)
+
+
+class UnsampleManifestTest(unittest.TestCase):
+
+    def _manifest(self, **extra):
+        manifest = {"name": "x", "cell_size_mm": 4000}
+        manifest.update(extra)
+        manifest["layers"] = [{"heightmap": "x_layer0.png", "style": {"a": [1, 2]}}]
+        manifest["objectives"] = [{"kind": "flag_stand", "team": 1}]
+        return manifest
+
+    def test_multiplies_cell_size_and_refine(self):
+        result = m.unsample_manifest(self._manifest(refine=4), 2)
+        self.assertEqual(result["cell_size_mm"], 8000)
+        self.assertEqual(result["refine"], 8)
+
+    def test_absent_refine_becomes_the_factor_after_cell_size(self):
+        source = self._manifest()
+        result = m.unsample_manifest(source, 3)
+        self.assertEqual(result["refine"], 3)
+        keys = list(result)
+        self.assertEqual(keys.index("refine"), keys.index("cell_size_mm") + 1)
+        self.assertEqual([k for k in keys if k != "refine"], list(source))
+
+    def test_other_keys_equal_and_in_order(self):
+        source = self._manifest(refine=2)
+        result = m.unsample_manifest(source, 2)
+        self.assertEqual(list(result), list(source))
+        for key in source:
+            if key not in ("cell_size_mm", "refine"):
+                self.assertEqual(result[key], source[key])
+
+    def test_input_not_modified_and_result_is_a_deep_copy(self):
+        source = self._manifest(refine=2)
+        snapshot = json.loads(json.dumps(source))
+        result = m.unsample_manifest(source, 2)
+        self.assertEqual(source, snapshot)
+        result["layers"][0]["style"]["a"].append(3)
+        self.assertEqual(source, snapshot)
+
+    def test_violations_raise_value_error(self):
+        two_layers = self._manifest()
+        two_layers["layers"] = two_layers["layers"] * 2
+        no_layers = self._manifest()
+        del no_layers["layers"]
+        missing_cell = self._manifest()
+        del missing_cell["cell_size_mm"]
+        cases = {
+            "two layers": two_layers,
+            "no layers": no_layers,
+            "missing cell_size_mm": missing_cell,
+            "float cell_size_mm": self._manifest(cell_size_mm=4000.5),
+            "zero cell_size_mm": self._manifest(cell_size_mm=0),
+            "bool cell_size_mm": self._manifest(cell_size_mm=True),
+            "non-int refine": self._manifest(refine=1.5),
+            "zero refine": self._manifest(refine=0),
+        }
+        for name, manifest in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    m.unsample_manifest(manifest, 2)
+
+
+class UnsampleModeTest(unittest.TestCase):
+
+    def _source(self, tmp, rows=9, cols=5, **extra):
+        manifest = {"name": "fx", "cell_size_mm": 4000}
+        manifest.update(extra)
+        manifest["layers"] = [{"heightmap": "fx_layer0.png"}]
+        manifest["skybox"] = "skybox/x.png"
+        manifest_path = Path(tmp) / "fx.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        png_path = Path(tmp) / "fx_layer0.png"
+        m.write_png16(str(png_path), _grid(rows, cols))
+        return manifest, manifest_path, png_path
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_rewrites_heightmap_and_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest, manifest_path, png_path = self._source(tmp, refine=2)
+            before = m.read_heightmap_png16(str(png_path))
+            rc = m.main(["--unsample", str(manifest_path), "--factor", "2", "--offset", "0"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(_png_dims(png_path), (3, 5))
+            self.assertEqual(m.read_heightmap_png16(str(png_path)),
+                             m.unsample_grid(before, 2, 0))
+            text = manifest_path.read_text()
+            self.assertTrue(text.endswith("\n"))
+            written = json.loads(text)
+            self.assertEqual(list(written), list(manifest))
+            expected = dict(manifest, cell_size_mm=8000, refine=4)
+            self.assertEqual(written, expected)
+
+    @unittest.skipUnless(_HAVE_PIL, "Pillow not installed")
+    def test_offset_crops_the_outer_ring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, manifest_path, png_path = self._source(tmp, rows=7, cols=11)
+            before = m.read_heightmap_png16(str(png_path))
+            rc = m.main(["--unsample", str(manifest_path), "--factor", "2", "--offset", "1"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(_png_dims(png_path), (5, 3))
+            self.assertEqual(m.read_heightmap_png16(str(png_path)),
+                             m.unsample_grid(before, 2, 1))
+            self.assertEqual(json.loads(manifest_path.read_text())["refine"], 2)
+
+    def test_rejections_exit_2_and_leave_both_files_untouched(self):
+        cases = {
+            "with --rezone": ["--rezone", "{m}"],
+            "with an input route": ["--r16", "x.r16", "--r16-size", "2", "2"],
+            "with --name": ["--name", "x"],
+            "with --out": ["--out", "{tmp}/out"],
+            "factor 1": ["--factor", "1"],
+            "offset equal to factor": ["--factor", "2", "--offset", "2"],
+            "grid does not fit": ["--factor", "3"],
+        }
+        for name, extra in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                _, manifest_path, png_path = self._source(tmp)
+                manifest_bytes = manifest_path.read_bytes()
+                png_bytes = png_path.read_bytes()
+                args = ["--unsample", str(manifest_path)] + [
+                    a.format(m=manifest_path, tmp=tmp) for a in extra]
+                with mock.patch("sys.stderr"):
+                    rc = m.main(args)
+                self.assertEqual(rc, 2)
+                self.assertEqual(manifest_path.read_bytes(), manifest_bytes)
+                self.assertEqual(png_path.read_bytes(), png_bytes)
+
+
 if __name__ == "__main__":
     unittest.main()

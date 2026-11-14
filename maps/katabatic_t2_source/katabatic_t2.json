@@ -1,7 +1,7 @@
 {
   "name": "katabatic_t2",
-  "cell_size_mm": 4000,
-  "refine": 4,
+  "cell_size_mm": 8000,
+  "refine": 8,
   "mirror": "none",
   "layers": [
     {
@@ -260,8 +260,9 @@
       "position_mm": [
         467373.0,
         -173553.0,
-        83375.0
-      ]
+        1002.0
+      ],
+      "ground_relative": true
     },
     {
       "kind": "flag_stand",
@@ -269,8 +270,9 @@
       "position_mm": [
         -434317.0,
         384576.0,
-        80937.5
-      ]
+        1781.9
+      ],
+      "ground_relative": true
     }
   ],
   "skybox": {

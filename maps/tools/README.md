@@ -67,11 +67,22 @@ exclusive input routes:
 Other flags: `--name`, `--out` (`<name>_source`), `--skybox` (a manifest
 reference only, written verbatim as `skybox.equirect`; nothing is fetched),
 `--upsample N` (Catmull-Rom resample of the source grid to N times finer
-before cropping; every shipped map uses 2), `--cell-m` (source pitch, default
+before cropping; the shipped Tribes: Ascend maps, `dangerous_crossing_t2` and `riverdance_t2` use 2, the other T1 and T2 maps 1), `--cell-m` (source pitch, default
 8), `--flip-rows` (source row 0 is north), `--ter-header-bytes` (default 1),
 `--flag-tolerance-m` (default 2), `--rezone MANIFEST_JSON` (recompute only the
 two spawn boxes of an existing manifest from its `objectives` and heightmap
-size, in place, touching nothing else).
+size, in place, touching nothing else), `--unsample MANIFEST_JSON --factor F
+--offset O` (keep every `F`-th row and column of an existing map's single
+layer heightmap, starting at index `O` and ending `O` before the last; in
+place, multiplying the manifest's `cell_size_mm` and `refine` (1 when absent)
+by `F` and touching nothing else; `--factor` defaults to 2, `--offset` to 0).
+
+The shipped T1 and T2 maps `katabatic_t2`, `raindance_t2`, `raindance_t1` and
+`dangerous_crossing_t1` are stored at their 8 m source samples (`cell_size_mm`
+8000) with `"refine": 8`, so the bake refines them to 1 m with the
+no-overshoot curve. `dangerous_crossing_t2` and `riverdance_t2` are
+stored 2x Catmull-Rom upsampled at 4 m with `"refine": 4`: their spawn zones
+reach the outermost 4 m ring that `--unsample --factor 2 --offset 1` drops.
 
 Behaviour worth knowing:
 
@@ -115,10 +126,15 @@ Sanity check: the T1 PNGs are 257x257 (row 256 equals row 0, column 256 equals c
 `I=maps/classic_import`; after each group run `gen_sky.py` for the new names,
 then `bazel build //maps:all`.
 
+The T1 and T2 commands except `riverdance_t2` and `dangerous_crossing_t2` pass
+`--upsample 1`: the bake refines instead. After each, set `"refine": 8` in the
+new manifest (next to `cell_size_mm` 8000). `riverdance_t2` and
+`dangerous_crossing_t2` pass `--upsample 2` and get `"refine": 4`.
+
 ```sh
 # T2 (route A). Flag tolerance is per map.
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/Katabatic.mis --ter $I/t2mis/Katabatic.ter \
-    --name katabatic_t2 --upsample 2 --flag-tolerance-m 20 \
+    --name katabatic_t2 --upsample 1 --flag-tolerance-m 20 \
     --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/RiverDance.mis --ter $I/t2mis/RiverDance.ter \
     --name riverdance_t2 --upsample 2 --flag-tolerance-m 35 \
@@ -128,18 +144,18 @@ python3 maps/tools/ter_to_source.py --mis $I/t2mis/DangerousCrossing_nef.mis \
     --flag-tolerance-m 30 --skybox skybox/kloofendal_overcast_puresky.jpg \
     --out maps/dangerous_crossing_t2_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/Raindance_nef.mis --ter $I/t2mis/Raindance_nef.ter \
-    --name raindance_t2 --upsample 2 --flag-tolerance-m 25 \
+    --name raindance_t2 --upsample 1 --flag-tolerance-m 25 \
     --skybox skybox/raindance_sky.png --out maps/raindance_t2_source
 
 # T1 (route C): heightmap from the T1 pack, flags and interiors from the T2 port's .mis.
 # --flip-rows is required: the T1 pack's row 0 is north.
 python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/Raindance.png \
     --height-range-m 48.4 144.5 --mis $I/t2mis/Raindance_nef.mis --flag-tolerance-m 15 \
-    --flip-rows --name raindance_t1 --upsample 2 \
+    --flip-rows --name raindance_t1 --upsample 1 \
     --skybox skybox/raindance_t1_sky.png --out maps/raindance_t1_source
 python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/DangerousCrossing.png \
     --height-range-m 2.8 247.2 --mis $I/t2mis/DangerousCrossing_nef.mis --flag-tolerance-m 25 \
-    --flip-rows --name dangerous_crossing_t1 --upsample 2 \
+    --flip-rows --name dangerous_crossing_t1 --upsample 1 \
     --skybox skybox/dangerous_crossing_t1_sky.png --out maps/dangerous_crossing_t1_source
 
 # Tribes: Ascend (route D, stub missions; cell pitch 4 m, upsampled to 2 m).
