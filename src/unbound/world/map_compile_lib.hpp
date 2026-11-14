@@ -592,12 +592,14 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// Refine. With `N = spec.refine > 1`: `spec.layers.size()` must be 1, else `bake: refine needs a
 /// single-layer map`; `spec.cell_size_mm` must be a multiple of `N`, else `bake: cell_size_mm must
 /// be a multiple of refine`. After mirror expansion the layer's `W x H` heights are replaced by
-/// `refineHeights(heights, W, H, N)`; the baked map has `cell_size_m = spec.cell_size_mm / N /
+/// `refineHeights(heights, W, H, N)`, run on the millimetre heights as doubles before they are
+/// cast to float metres; the baked map has `cell_size_m = spec.cell_size_mm / N /
 /// 1000`, grid `refinedGridSize(W, N) x refinedGridSize(H, N)` and the unrefined `width_m` and
 /// `depth_m`. Every later step of this function (normals, regions and their index, validation,
 /// `ground_relative`, carve regions, orientation) runs on the refined grid. So every authored
 /// sample keeps its height at its place, and no baked height lies outside the corner range of the
 /// authored cell it is in. With `N == 1` the bake is what it was.
+/// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,

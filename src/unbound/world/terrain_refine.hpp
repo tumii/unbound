@@ -22,8 +22,8 @@ inline constexpr int k_max_refine = 16;
 ///   = 3 * min(|a|, |b|)`; `m1 = tangent(p1 - p0, p2 - p1)`, `m2 = tangent(p2 - p1, p3 - p2)`:
 ///   `(2t^3 - 3t^2 + 1) p1 + (t^3 - 2t^2 + t) m1 + (-2t^3 + 3t^2) p2 + (t^3 - t^2) m2`. `p1` at
 ///   `t == 0`, `p2` at `t == 1` (1e-9 relative); monotone in `t`, so always between `p1` and `p2`
-///   (1e-9 relative); `p1` for every `t` when `p1 == p2`; the straight line for four samples in
-///   arithmetic progression. Pure.
+///   (1e-9 relative); `p1` for every `t` when `p1 == p2` (1e-9 relative); the straight line for
+///   four samples in arithmetic progression. Pure.
 [[nodiscard]] double limitedCubic(double p0, double p1, double p2, double p3, double t);
 
 /// \brief A `width` x `height` height grid (row-major, y outer) refined by `factor`.
