@@ -1422,6 +1422,7 @@ class Renderer3d final : public Renderer {
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
+        m_entity->setMeshView(s.mesh_view);
         m_entity->setDetailScale(render3d::DetailScale{
             .px_per_radian =
                 cam.orthographic ? 0.0 : static_cast<double>(m_height) / cam.vertical_fov,

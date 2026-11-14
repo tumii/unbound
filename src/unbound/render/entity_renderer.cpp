@@ -14,6 +14,7 @@
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/mesh_view_uniforms.hpp"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -355,7 +356,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     attrs[5].offset = offsetof(EntityVertex, skin_t_mm);
 
     auto const make_pipeline = [&](SDL_GPUShader* vertex_shader, bool translucent,
-                                   SDL_GPUCullMode cull_mode) {
+                                   SDL_GPUCullMode cull_mode,
+                                   SDL_GPUFillMode fill_mode = SDL_GPU_FILLMODE_FILL) {
         SDL_GPUColorTargetDescription color_target = {};
         color_target.format = color_format;
         if (translucent) {
@@ -382,7 +384,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.vertex_input_state.vertex_attributes = attrs;
         pipe.vertex_input_state.num_vertex_attributes = 6;
         pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-        pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pipe.rasterizer_state.fill_mode = fill_mode;
         // Back-face culling ON for the opaque/translucent pipelines (unlike
         // the terrain milestone): the primitive meshes are closed solids
         // with guaranteed outward-CCW winding (primitives.hpp), and
@@ -413,13 +415,18 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     // silhouette ring instead of tinting the whole face.
     m_outline_pipeline = make_pipeline(vert, /*translucent=*/true, SDL_GPU_CULLMODE_FRONT);
     m_tube_pipeline = make_pipeline(tube_vert, /*translucent=*/false, SDL_GPU_CULLMODE_BACK);
+    m_opaque_wire_pipeline =
+        make_pipeline(vert, /*translucent=*/false, SDL_GPU_CULLMODE_BACK, SDL_GPU_FILLMODE_LINE);
+    m_tube_wire_pipeline = make_pipeline(tube_vert, /*translucent=*/false, SDL_GPU_CULLMODE_BACK,
+                                         SDL_GPU_FILLMODE_LINE);
     // Shaders are baked into the pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, tube_vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_opaque_pipeline == nullptr || m_translucent_pipeline == nullptr ||
         m_ghost_shell_pipeline == nullptr || m_outline_pipeline == nullptr ||
-        m_tube_pipeline == nullptr) {
+        m_tube_pipeline == nullptr || m_opaque_wire_pipeline == nullptr ||
+        m_tube_wire_pipeline == nullptr) {
         fail("SDL_CreateGPUGraphicsPipeline failed");
     }
 }
@@ -437,6 +444,12 @@ EntityRenderer::~EntityRenderer() {
         SDL_ReleaseGPUGraphicsPipeline(m_device, m_outline_pipeline);
     }
     if (m_tube_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_tube_pipeline);
+    if (m_opaque_wire_pipeline != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_opaque_wire_pipeline);
+    }
+    if (m_tube_wire_pipeline != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_tube_wire_pipeline);
+    }
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -450,6 +463,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_camera_forward = normalized(camera_forward);
     m_lighting = k_flat_entity_lighting;
     m_detail_scale = DetailScale{};
+    m_mesh_view = render::MeshView::k_shaded;
     m_opaque.clear();
     m_translucent.clear();
     m_ghost_shell.clear();
@@ -458,6 +472,8 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
 }
 
 void EntityRenderer::setDetailScale(DetailScale const& scale) { m_detail_scale = scale; }
+
+void EntityRenderer::setMeshView(render::MeshView view) { m_mesh_view = view; }
 
 double EntityRenderer::projectedSizePx(Vec3 const& at_mm, double size_mm) const {
     return render3d::projectedSizePx(m_detail_scale, m_camera_pos_mm, at_mm, size_mm);
@@ -940,6 +956,7 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             frag_uniforms.view[2] = draw.view[2];
             frag_uniforms.view[3] = skinPatternSwitch(draw.skin);
             std::memcpy(frag_uniforms.clip, draw.clip, sizeof(frag_uniforms.clip));
+            applyMeshView(frag_uniforms, m_mesh_view);
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,
@@ -947,12 +964,13 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
         }
     };
 
+    bool const wire = m_mesh_view == render::MeshView::k_wireframe;
     if (!m_opaque.empty()) {
-        SDL_BindGPUGraphicsPipeline(pass, m_opaque_pipeline);
+        SDL_BindGPUGraphicsPipeline(pass, wire ? m_opaque_wire_pipeline : m_opaque_pipeline);
         record(m_opaque);
     }
     if (!m_tubes.empty()) {
-        SDL_BindGPUGraphicsPipeline(pass, m_tube_pipeline);
+        SDL_BindGPUGraphicsPipeline(pass, wire ? m_tube_wire_pipeline : m_tube_pipeline);
         for (TubeDraw const& draw : m_tubes) {
             EntityFragUniforms frag_uniforms{};
             std::memcpy(frag_uniforms.palette, draw.palette, sizeof(frag_uniforms.palette));
@@ -963,11 +981,20 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             frag_uniforms.view[1] = draw.view[1];
             frag_uniforms.view[2] = draw.view[2];
             frag_uniforms.view[3] = skinPatternSwitch(SkinPattern::k_none);
+            applyMeshView(frag_uniforms, m_mesh_view);
             SDL_PushGPUVertexUniformData(cmd, 0, &draw.uniforms, sizeof(draw.uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, m_tube_mesh.first_index,
                                          m_tube_mesh.vertex_offset, 0);
         }
+    }
+    if (m_mesh_view == render::MeshView::k_clay) return;
+    if (wire) {
+        if (!m_translucent.empty()) {
+            SDL_BindGPUGraphicsPipeline(pass, m_opaque_wire_pipeline);
+            record(m_translucent);
+        }
+        return;
     }
     if (!m_translucent.empty()) {
         // Back-to-front by view depth so alpha blending composes correctly

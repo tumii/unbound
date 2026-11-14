@@ -13,6 +13,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
 
@@ -135,8 +136,8 @@ class EntityRenderer {
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
     ///   sort, the rim falloff's view direction and each draw's highlight direction, takes the
     ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
-    ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting` and resets the
-    ///   detail scale to unset.
+    ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting`, resets the
+    ///   detail scale to unset and resets the mesh view to `MeshView::k_shaded`.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
@@ -146,6 +147,17 @@ class EntityRenderer {
     /// \brief Sets the pixel scale `projectedSizePx` answers with until the next `begin()`, which
     ///   resets it to the unset scale.
     void setDetailScale(DetailScale const& scale);
+
+    /// \brief Sets how `render()` draws what is recorded this frame, until the next `begin()`,
+    ///   which resets it to `MeshView::k_shaded`.
+    /// \detail `k_shaded`: every list, as recorded. `k_wireframe`: the opaque and translucent
+    ///   draws (translucent in submission order) through a line-fill copy of the opaque pipeline
+    ///   and the tube draws through a line-fill copy of the tube pipeline, each with
+    ///   `applyMeshView(uniforms, k_wireframe)`; outline and ghost-shell draws are skipped. On a
+    ///   device without line fill SDL fills the triangles instead. `k_clay`: the opaque and tube
+    ///   draws through their usual pipelines with `applyMeshView(uniforms, k_clay)`; translucent,
+    ///   outline and ghost-shell draws are skipped. The recorded lists are not changed.
+    void setMeshView(render::MeshView view);
 
     /// \brief `render3d::projectedSizePx(scale, camera, at_mm, size_mm)` with the scale of
     ///   `setDetailScale` and the camera position of `begin()`: positive infinity while no scale
@@ -586,6 +598,11 @@ class EntityRenderer {
     /// \brief The tube skin pipeline: shaders/tube.vert and the entity fragment shader, opaque,
     ///   cull back.
     SDL_GPUGraphicsPipeline* m_tube_pipeline = nullptr;
+    /// \brief The opaque pipeline with line fill: the wireframe view's opaque and translucent
+    /// draws.
+    SDL_GPUGraphicsPipeline* m_opaque_wire_pipeline = nullptr;
+    /// \brief The tube pipeline with line fill: the wireframe view's tube draws.
+    SDL_GPUGraphicsPipeline* m_tube_wire_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 
@@ -621,6 +638,7 @@ class EntityRenderer {
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
     DetailScale m_detail_scale{};
+    render::MeshView m_mesh_view = render::MeshView::k_shaded;
     bool m_emissive = true;
     EntityLighting m_lighting = k_flat_entity_lighting;
     std::vector<PendingDraw> m_opaque;

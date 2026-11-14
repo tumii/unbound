@@ -3047,6 +3047,8 @@ cc_library(
         ":entity_vertex",
         ":hemisphere_mesh",
         ":mail_pattern",
+        ":mesh_view",
+        ":mesh_view_uniforms",
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
