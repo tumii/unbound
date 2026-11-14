@@ -1066,11 +1066,21 @@ PlayerState reacher(suit::SuitType suit) {
     return state;
 }
 
+// The flag lean toward the grip of a flag standing at `flag_base` at share `share`, on the
+// unmoved body.
 std::array<Vec3<Length>, 4> reachPose(PlayerState const& state, Vec3<double> const& aim,
-                                      Vec3Point<ExactLength> const& flag_base) {
-    return detail::flagReachJoints(
-        expectedRoot(state.spawn.suit_type, aim), detail::standingFlagGrip(flag_base),
-        detail::armSegmentLengths(state.spawn.suit_type), restChest(state, aim));
+                                      Vec3Point<ExactLength> const& flag_base, double share = 1.0) {
+    Vec3<Length> const root = expectedRoot(state.spawn.suit_type, aim);
+    Vec3<Length> const grip = detail::standingFlagGrip(flag_base);
+    BoneFrame const chest = restChest(state, aim);
+    double const root_mm = static_cast<double>(
+        suitGeometry(state.spawn.suit_type).arm.root.right.numerical_value_in(mm));
+    double const root_side = root_mm > 0.0 ? 1.0 : root_mm < 0.0 ? -1.0 : 0.0;
+    detail::FlagLean const lean = detail::flagLean(
+        root, grip, chest, detail::flagLeanHead(state, torsoSkeletonPose(state, aim, BodyMotion{})),
+        root_side);
+    return detail::flagLeanJoints(root, grip, detail::armSegmentLengths(state.spawn.suit_type),
+                                  chest, lean, share);
 }
 
 double leadEdgeMm() {
@@ -1115,9 +1125,7 @@ TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmBlendsFromTheIdleThroughTheCarryTo
                 w < 0.5 ? blendArmJoints(keyframe(state, aim, ArmKeyframe::k_idle), carry,
                                          detail::armSegmentLengths(suit), 3, 2.0 * w,
                                          restChest(state, aim))
-                        : blendArmJoints(carry, reachPose(state, aim, flags[0].live.position),
-                                         detail::armSegmentLengths(suit), 3, 2.0 * w - 1.0,
-                                         restChest(state, aim));
+                        : reachPose(state, aim, flags[0].live.position, 2.0 * w - 1.0);
             expectJointsNear(expected, armPose(state, along(state, aim), k_now, flags), 1e-6 * mm);
         }
     }
@@ -1177,9 +1185,9 @@ TEST(ArmPoseFlagReachTest, IneligibleFlagsItemsAndPhasesGiveThePlainPhasePose) {
 
 // --- pull-in ---
 
-// The pull-in: the reach toward where the flag stood (grabbed_from) blended into the flag carry
-// keyframe by the pull-in share; at its start that is the reach toward grabbed_from, from its end
-// on the flag carry keyframe. A render time before grabbed_at counts as the start.
+// The pull-in: the flag lean toward where the flag stood (grabbed_from) at share one minus the
+// pull-in share; at its start that is the full lean toward grabbed_from, from its end on the flag
+// carry keyframe. A render time before grabbed_at counts as the start.
 TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCarry) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
@@ -1212,8 +1220,7 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
                 std::array<Vec3<Length>, 4> const expected =
                     t >= 1.0   ? carry
                     : t <= 0.0 ? start
-                               : blendArmJoints(start, carry, detail::armSegmentLengths(suit), 3, t,
-                                                restChest(state, aim));
+                               : reachPose(state, aim, flag_presentation.grabbed_from, 1.0 - t);
                 SCOPED_TRACE(dt);
                 expectJointsNear(expected, pose, 1e-6 * mm);
             }
@@ -1222,8 +1229,8 @@ TEST(ArmPoseFlagPullInTest, StartsAtTheReachTowardGrabbedFromAndEndsInTheFlagCar
 }
 
 // The pull-in's documented points: 1 ns before its end within 0.01 mm of the carry, from its end
-// on the carry exactly; segments 1 and 2 are the carry's throughout.
-TEST(ArmPoseFlagPullInTest, SegmentsOneAndTwoAreTheCarrysAndTheEndMeetsTheCarry) {
+// on the carry exactly.
+TEST(ArmPoseFlagPullInTest, TheEndMeetsTheCarry) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state = reacher(suit);
@@ -1243,7 +1250,6 @@ TEST(ArmPoseFlagPullInTest, SegmentsOneAndTwoAreTheCarrysAndTheEndMeetsTheCarry)
                 ArmPose const pose =
                     armPose(state, along(state, aim), k_now, flags, {}, {}, presentations);
                 SCOPED_TRACE(dt);
-                expectJointsNear(carry, pose, 1e-6 * mm, 3);
                 if (dt >= end) expectJointsNear(carry, pose, 1e-9 * mm);
             }
             FlagPresentation last;
@@ -1261,8 +1267,9 @@ TEST(ArmPoseFlagPullInTest, SegmentsOneAndTwoAreTheCarrysAndTheEndMeetsTheCarry)
 }
 
 // The approach's documented weight classes: w = 1/4 (3750 mm) is halfway from the idle to the
-// carry, w = 1/2 (3000 mm) the carry exactly, w = 3/4 (2250 mm) halfway from the carry to the
-// reach; from w = 1/2 on segments 1 and 2 are the carry's.
+// carry, w = 1/2 (3000 mm) the carry exactly, w = 3/4 (2250 mm) the flag lean at share 1/2; a
+// light or medium arm reaching for a flag straight ahead does not lean, so from w = 1/2 on its
+// segments 1 and 2 are the carry's.
 TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
@@ -1288,9 +1295,9 @@ TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
                              pose_at(flag_at(3750.0)), 1e-6 * mm);
             expectJointsNear(carry, pose_at(flag_at(3000.0)), 1e-9 * mm);
             FlagState const near = flag_at(2250.0);
-            std::array<Vec3<Length>, 4> const reach = reachPose(state, aim, near.live.position);
-            expectJointsNear(blendArmJoints(carry, reach, lengths, 3, 0.5, chest), pose_at(near),
+            expectJointsNear(reachPose(state, aim, near.live.position, 0.5), pose_at(near),
                              1e-6 * mm);
+            if (suitGeometry(suit).arm.root.right.numerical_value_in(mm) != 0) continue;
             for (double const d : {3000.0, 2250.0, 1800.0, 1500.0}) {
                 expectJointsNear(carry, pose_at(flag_at(d)), 1e-6 * mm, 3);
             }

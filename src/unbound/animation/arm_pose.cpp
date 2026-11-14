@@ -152,6 +152,15 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         return follow;
     };
 
+    auto const lean_pose = [&](Vec3<Length> const& grip, double share) {
+        double const root_mm = static_cast<double>(geometry.arm.root.right.numerical_value_in(mm));
+        double const root_side = root_mm > 0.0 ? 1.0 : root_mm < 0.0 ? -1.0 : 0.0;
+        return detail::flagLeanJoints(
+            root, grip, lengths, chest,
+            detail::flagLean(root, grip, chest, detail::flagLeanHead(state, torso), root_side),
+            share);
+    };
+
     ArmMotion const arm_motion = armMotion(state);
     bool const placing = armPlaces(state.live.arm.item, state.spawn.arm_weapon);
     std::array<Vec3<Length>, 4> joints{};
@@ -168,11 +177,9 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::optional<Vec3<Length>> const grip =
                     flagPullInGrip(state, aim, now, *carried, carried_presentation, motion);
                 if (grip.has_value()) {
-                    joints = blend(
-                        detail::flagReachJoints(
-                            root, detail::standingFlagGrip(carried_presentation.grabbed_from),
-                            lengths, chest),
-                        joints, detail::flagPullInShare(now, *carried_presentation.grabbed_at));
+                    joints = lean_pose(
+                        detail::standingFlagGrip(carried_presentation.grabbed_from),
+                        1.0 - detail::flagPullInShare(now, *carried_presentation.grabbed_at));
                 }
                 break;
             }
@@ -184,14 +191,10 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             if (!reach.has_value() || !(reach->weight > 0.0)) break;
             std::array<Vec3<Length>, 4> const carry = forward_pose(ArmKeyframe::k_flag_carry);
             double const w = reach->weight;
-            joints =
-                w < 0.5
-                    ? blend(joints, carry, 2.0 * w)
-                    : blend(carry,
-                            detail::flagReachJoints(
-                                root, detail::standingFlagGrip(flags[reach->index].live.position),
-                                lengths, chest),
-                            2.0 * w - 1.0);
+            joints = w < 0.5
+                         ? blend(joints, carry, 2.0 * w)
+                         : lean_pose(detail::standingFlagGrip(flags[reach->index].live.position),
+                                     (2.0 * w) - 1.0);
             break;
         }
         case ArmPhase::k_windup: {
