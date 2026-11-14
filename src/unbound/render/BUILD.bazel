@@ -2910,7 +2910,14 @@ cc_test(
 # The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
 cc_library(
     name = "helmet_style_mesh",
-    srcs = ["helmet_style_mesh.cpp"],
+    srcs = [
+        "helmet_slit_visor.cpp",
+        "helmet_slit_visor.hpp",
+        "helmet_style_detail.hpp",
+        "helmet_style_mesh.cpp",
+        "helmet_twin_domes.cpp",
+        "helmet_twin_domes.hpp",
+    ],
     hdrs = ["helmet_style_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
@@ -2922,13 +2929,32 @@ cc_library(
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
-        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:anatomy",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+# Shared geometry helpers and the per-suit fixture of the helmet style tests.
+cc_library(
+    name = "helmet_style_test_util",
+    testonly = True,
+    hdrs = ["helmet_style_test_util.hpp"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
     ],
 )
 
@@ -2940,8 +2966,59 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":helmet_style_mesh",
+        ":helmet_style_test_util",
+        ":mesh_quality",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The MERC slit visor helmet against the helmet_style_mesh Doxygen, relations only.
+cc_test(
+    name = "helmet_slit_visor_test",
+    size = "medium",
+    srcs = ["helmet_slit_visor_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":helmet_style_test_util",
+        ":mesh_quality",
+        ":surface_hit",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The CORE twin domes helmet against the helmet_style_mesh Doxygen, relations only.
+cc_test(
+    name = "helmet_twin_domes_test",
+    size = "medium",
+    srcs = ["helmet_twin_domes_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":helmet_style_test_util",
         ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
