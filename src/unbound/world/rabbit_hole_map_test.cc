@@ -582,7 +582,7 @@ TEST(RabbitHoleMapTest, EverySampleFollowsTheLayerRuleOfItsClass) {
     EXPECT_GT(tunnel, 0);
 }
 
-// ---- The drawn hill surface (acceptance criterion 3) ----
+// ---- The drawn hill surface ----
 
 constexpr double k_normal_bound_deg = 10.0;
 constexpr double k_normal_bound_near_trench_deg = 15.0;
@@ -636,7 +636,7 @@ TEST(RabbitHoleMapTest, TheDrawnHillSurfaceFollowsTheSlopeOfLayerTwo) {
     EXPECT_GT(drawn2, 0);
 }
 
-// ---- Skate pits (acceptance criterion 4) ----
+// ---- Skate pits ----
 
 struct Pit {
     Region const* region;
@@ -742,7 +742,7 @@ TEST(RabbitHoleMapTest, EveryPitRimIsFlushWithItsSquaresLip) {
     }
 }
 
-// ---- Spheres and walls (acceptance criterion 5) ----
+// ---- Spheres and walls ----
 
 TEST(RabbitHoleMapTest, EverySphereLiesInsideThePlayBoundsWithItsRadius) {
     GameMap const& map = rabbitHole();

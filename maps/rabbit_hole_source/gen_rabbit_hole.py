@@ -18,6 +18,8 @@ Map contract:
 - Hill + apron ellipse (x/112)^2 + (y/48.5)^2 = 1, with the outer terrain ramping in over
   0.4 of the ellipse parameter outside it; the hill a cos^2 dome of semi-axes 100 m (x) and
   37.5 m (y), 30 m high.
+- Along y = 0 for 12 < |x| < 64 m and along x = +-50 m for 5 < |y| < 19.5 m the column holds a
+  void under a slab at least 1 m thick; at the origin the column above the cavern floor is open.
 - Main tunnel |x| 8..100 m, half-width 5 m, rise 5 m; axis floor -6 m at |x| = 24 m rising to 0 at
   100 m; depth 3.5 m to |x| = 64 m, 0 at 92 m. Cross tunnels at x = +-50 m to |y| = 37.5 m,
   half-width 3 m, rise 3 m, depth 2 m to |y| = 19.5 m, 0 at 33 m. Cavern radius 12 m, shaft
@@ -31,9 +33,9 @@ Map contract:
 - Exactly 12 regions: the six trenches (styled void layer_gap rectangles on base_layer 1), the
   shaft (a styled void layer_gap circle of radius 3000 mm at the origin), the four skate pits (void
   z_span on base_layer 0, z from LIFT_M - 3.3 m to LIFT_M + 10 m), then ROOF last (unstyled solid
-  layer_gap polygon on base_layer 1). A pit's outline is the four corner arcs of radius 7.9 m about
-  (c +- 3, c +- 3) m, circumscribed with 6 edges per corner (24 vertices), 0.1 m outside the
-  square's shell; no pit vertex lies in ROOF or nearer than 2 m to its border.
+  layer_gap polygon on base_layer 1). A pit's outline is the four corner arcs of radius 7.81 m
+  about (c +- 3, c +- 3) m, circumscribed with 24 edges per corner (96 vertices), 10 to 14 mm
+  outside the square's shell; no pit vertex lies in ROOF or nearer than 2 m to its border.
 - Pads: two wall pads at y = +-88 m (segment |x| <= 25 m, flat within 16 m, blended out by 28 m),
   each under a floating wall box of half extents 25 x 0.25 x 2.5 m whose centre is 27.5 m over
   the pad; four skate pads at (+-95, +-41) m, flattened to the apron within 14 m, blended out by
@@ -43,7 +45,8 @@ Map contract:
   apron height LIFT_M. The spheres are at (+-255, +-255) m, 35 m over the surface, radius 8 m, in
   the quadrant hues; each lies inside the play bounds with its radius.
 - 6 terrain paints, all on layers 0 and 1 (see paints()): the four cross tunnels in their
-  trench hues, the W-E tunnel with its trenches and the cavern in brown.
+  trench hues, the W-E tunnel with its trenches and the cavern in brown. Every 1 m terrain cell
+  with a corner sample where layer 0 lies below layer 1 lies inside a paint.
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
   y <= -180000 mm, team 2 in y >= 180000 mm.
 - One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
@@ -354,18 +357,23 @@ def roof():
             "sign": "solid", "extent": "layer_gap", "base_layer": 1}
 
 
-PIT_CORNER_R_M = 7.9
+PIT_CORNER_R_M = 7.81
+PIT_EDGES_PER_CORNER = 24
 PIT_ROOF_CLEAR_M = 2.0
 
 
 def pit_points_mm(c):
     """The skate pit around c (metres): a rounded square whose corner arcs of radius PIT_CORNER_R_M
-    about (c +- 3, c +- 3) are circumscribed with six edges per corner, counter-clockwise."""
+    about (c +- 3, c +- 3) are circumscribed with PIT_EDGES_PER_CORNER edges per corner,
+    counter-clockwise. The square's shell reaches 7.8 m from those centres, so the outline lies
+    between 10 mm and 14 mm outside it: the cut terrain meets the lip with no visible gap down
+    into the pit."""
     out = []
-    rv = PIT_CORNER_R_M / math.cos(math.radians(7.5))
+    step = 90.0 / PIT_EDGES_PER_CORNER
+    rv = PIT_CORNER_R_M / math.cos(math.radians(step / 2.0))
     for k, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-        for j in range(6):
-            a = math.radians(90.0 * k + 7.5 + 15.0 * j)
+        for j in range(PIT_EDGES_PER_CORNER):
+            a = math.radians(90.0 * k + step / 2.0 + step * j)
             out.append([mm(c[0] + 3.0 * sx + rv * math.cos(a)), mm(c[1] + 3.0 * sy + rv * math.sin(a))])
     return out
 
@@ -407,18 +415,26 @@ def sphere_faults():
 
 def paints():
     """The six terrain paints, in this order: the NE, NW, SE and SW cross tunnels, the W-E tunnel
-    with both trenches, the cavern. Each is the plan-view footprint of its tunnel: a cross tunnel's
-    rectangle |x -+ 50| <= 3 m from the main tunnel's edge |y| = 5 m to its trench's end |y| = 37.5
-    m, in its trench's hue; the rectangle |x| <= 100, |y| <= 5 m in BROWN; the circle of radius 12 m
-    about the origin in BROWN. Every paint is on layers 0 and 1, fill the hue, grid darker(hue)."""
-    rects = [((47.0, 5.0), (53.0, 5.0), (53.0, 37.5), (47.0, 37.5), HUES["NE"]),
-             ((-53.0, 5.0), (-47.0, 5.0), (-47.0, 37.5), (-53.0, 37.5), HUES["NW"]),
-             ((47.0, -37.5), (53.0, -37.5), (53.0, -5.0), (47.0, -5.0), HUES["SE"]),
-             ((-53.0, -37.5), (-47.0, -37.5), (-47.0, -5.0), (-53.0, -5.0), HUES["SW"]),
+    with both trenches, the cavern. Each covers the plan-view footprint of its tunnel and every
+    1 m terrain cell that has a corner sample with a void between layers 0 and 1 there:
+    - a cross tunnel's rectangle |x -+ 50| <= 4 m (its cut of half-width 3 m plus one cell, which
+      covers the cells where the cross tunnel's edge meets the main tunnel's and the two voids
+      join into one with a gap), from the main tunnel's edge |y| = 5 m to one cell past its
+      trench's end, |y| = 38.5 m, in its trench's hue;
+    - the rectangle |x| <= 100, |y| <= 5 m in BROWN (the main tunnel's edge samples at |y| = 5 m
+      have no gap);
+    - the circle of radius 13.5 m about the origin in BROWN: the cavern's 12 m plus a cell's
+      diagonal, so every cell touching a cavern sample lies inside it, also where the cavern's
+      ceiling meets the main tunnel.
+    Every paint is on layers 0 and 1, fill the hue, grid darker(hue)."""
+    rects = [((46.0, 5.0), (54.0, 5.0), (54.0, 38.5), (46.0, 38.5), HUES["NE"]),
+             ((-54.0, 5.0), (-46.0, 5.0), (-46.0, 38.5), (-54.0, 38.5), HUES["NW"]),
+             ((46.0, -38.5), (54.0, -38.5), (54.0, -5.0), (46.0, -5.0), HUES["SE"]),
+             ((-54.0, -38.5), (-46.0, -38.5), (-46.0, -5.0), (-54.0, -5.0), HUES["SW"]),
              ((-100.0, -5.0), (100.0, -5.0), (100.0, 5.0), (-100.0, 5.0), BROWN)]
     out = [{"layers": [0, 1], "points_mm": [[mm(x), mm(y)] for x, y in r[:4]],
             "fill_color": r[4], "grid_color": darker(r[4])} for r in rects]
-    out.append({"layers": [0, 1], "points_mm": [[12000, 0], [-12000, 0]], "arc_deg": [180, 180],
+    out.append({"layers": [0, 1], "points_mm": [[13500, 0], [-13500, 0]], "arc_deg": [180, 180],
                 "fill_color": BROWN, "grid_color": darker(BROWN)})
     return out
 
