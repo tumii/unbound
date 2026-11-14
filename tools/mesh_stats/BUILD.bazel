@@ -39,6 +39,7 @@ cc_test(
         ":mesh_stats_lib",
         "//src/unbound/render:entity_vertex",
         "//src/unbound/render:faction_style",
+        "//src/unbound/render:mesh_quality",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
