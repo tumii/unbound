@@ -288,7 +288,8 @@ std::string crosshairSelectorsJson() {
         } else {
             out << "null";
         }
-        out << ",\"name\":" << jsonString(std::string(spec.display_name)) << "}";
+        out << ",\"name\":" << jsonString(std::string(spec.display_name))
+            << ",\"melee\":" << (weapon::isMeleeWeapon(type) ? "true" : "false") << "}";
     }
     out << "]}";
     return out.str();

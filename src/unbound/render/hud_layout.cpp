@@ -979,6 +979,7 @@ std::vector<std::string> crosshairCandidates(std::optional<weapon::WeaponType> w
     std::vector<std::string> out;
     out.push_back("weapon:" + std::string(weapon::name(w)));
     out.push_back("family:" + std::string(weapon::describe(w).family));
+    if (weapon::isMeleeWeapon(w)) return out;
     weapon::WeaponDescription const& spec = weapon::describe(w);
     if (spec.firing.pellets > 0) {
         weapon::ProjectileType const kind = weapon::projectile(spec.type);

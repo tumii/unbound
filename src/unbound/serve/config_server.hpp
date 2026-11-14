@@ -214,10 +214,12 @@ struct ModelRenderResult {
 //                                 written); else "saved <path>" plus one
 //                                 "line N: <message>" per parseCrosshairFile error (the file
 //                                 is saved regardless, like an invalid hud_element line)
-//   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}
-//                                 for every weapon::WeaponType but none, in enum order -- the
-//                                 browser's copy of the crosshair cascade
-//                                 (unbound/common/weapon/weapon_table.hpp)
+//   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name",
+//                                 "melee"},…]} for every weapon::WeaponType but none, in enum
+//                                 order -- the browser's copy of the crosshair cascade
+//                                 (unbound/common/weapon/weapon_table.hpp); "melee" is true
+//                                 exactly for weapon::isMeleeWeapon(type), and a melee row's
+//                                 cascade has no `default`
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"},
