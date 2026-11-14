@@ -1065,6 +1065,7 @@ cc_test(
         ":map_compile_lib",
         ":map_data",
         "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
