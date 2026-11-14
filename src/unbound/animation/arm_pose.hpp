@@ -203,20 +203,22 @@ namespace detail {
 ///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
 ///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag,
 ///     its presentation)`
-///     is set: `blend(detail::flagReachJoints(R, G0, lengths, Q), FK(k_flag_carry), s)` with `G0 =
-///     detail::standingFlagGrip(grabbed_from)` and `s = detail::flagPullInShare(now, grabbed_at)`
-///     of that flag's presentation (the reach at the grab turns into the carry while the flag
-///     travels to the hand on `flagPullInGrip`'s path; at `s = 0` the reach toward where the flag
-///     stood); otherwise exactly `FK(k_flag_carry)`.
+///     is set: `Lean(G0, 1 - s)` with `G0 = detail::standingFlagGrip(grabbed_from)` and `s =
+///     detail::flagPullInShare(now, grabbed_at)` of that flag's presentation (the reach at the
+///     grab turns into the carry while the flag travels to the hand on `flagPullInGrip`'s path; at
+///     `s = 0` the full lean toward where the flag stood); otherwise exactly `FK(k_flag_carry)`.
+///     Here `ρ` is the sign of `suitGeometry(suit).arm.root.right`, `Hd =
+///     detail::flagLeanHead(state, torsoSkeletonPose(state, aim.frame, motion))` and `Lean(G, k) =
+///     detail::flagLeanJoints(R, G, lengths, Q, detail::flagLean(R, G, Q, Hd, ρ), k)`: segments 1
+///     and 2 lean from the root toward the grip's bearing, stopped short of the helmet.
 ///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
 ///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
 ///     tube-stowed gun is on its switch path, then up over the first 3 % of the switch and down
 ///     over the last 3 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
-///     `armCanHandleFlag(item)` with reach weight `w > 0` (below), through the carry: with `T =
-///     detail::flagReachJoints(R, G, lengths, Q)` and `G =
+///     `armCanHandleFlag(item)` with reach weight `w > 0` (below), through the carry: with `G =
 ///     flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f`, `blend(I,
-///     FK(k_flag_carry), 2w)` for `w < 1/2` and `blend(FK(k_flag_carry), T, 2w - 1)` from `w = 1/2`
-///     on (exactly `FK(k_flag_carry)` at `w == 1/2` and the reach pose `T` at `w == 1`). Every
+///     FK(k_flag_carry), 2w)` for `w < 1/2` and `Lean(G, 2w - 1)` from `w = 1/2` on (exactly
+///     `FK(k_flag_carry)` at `w == 1/2` and the full lean at `w == 1`). Every
 ///     other idle case: exactly `I`. A windup, throw or return in progress never lifts (those
 ///     phases ignore `L`), nor does a carried flag or the arm-slot gun's or the grapple's ready
 ///     pose.
@@ -276,10 +278,13 @@ namespace detail {
 ///   no point of any segment axis lies deeper inside the drawn `k_head` and `k_jaw`
 ///   (`bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_drawn)`)
 ///   grown by `segment_radius` than the deepest point of `FK(k_flag_carry)` at the same aim and
-///   motion, and none lies inside them where `FK(k_flag_carry)` lies outside. Segments 1 and 2
-///   are the carry's from the reach weight 1/2 on. The carry itself is inside the light's helmet
-///   from a level aim up and the medium's from about 20 degrees up (measured, not promised).
-///   Motion. `motion`: the body's motion; body-attached points and directions follow
+///   motion, and none lies inside them where `FK(k_flag_carry)` lies outside.
+///   On the same grid, for each group of the other drawn parts except the human arm (upper arm,
+///   elbow joint, forearm, hand): the neck; the yoke and chest; the backpack; every remaining part
+///   -- the smallest clearance of any segment-axis point, segment radius subtracted, is at least
+///   min(10 mm, the same for FK(k_flag_carry) at that aim and motion). The carry itself is inside
+///   the light's helmet from a level aim up and the medium's from about 20 degrees up (measured,
+///   not promised). Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
