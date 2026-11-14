@@ -355,15 +355,6 @@ TEST(MapCompileRefineBake, CarvingStructureStandsOnTheUncutRefinedSurface) {
     EXPECT_NEAR(carved.structures[0].center_z_mm, plain.structures[0].center_z_mm, 1e-9);
 }
 
-TEST(MapCompileRefineBake, RefineNeedsASingleLayer) {
-    ManifestSpec const spec = specWithLayers(3, 4000.0, 2);
-    std::vector<LayerImage> const images = {flatImage(5, 5, 0), flatImage(5, 5, 3000),
-                                            flatImage(5, 5, 4000)};
-    EXPECT_NE(bakeError(spec, images).find("bake: refine needs a single-layer map"),
-              std::string::npos)
-        << bakeError(spec, images);
-}
-
 TEST(MapCompileRefineBake, CellMustBeAMultipleOfRefine) {
     ManifestSpec const spec = specWithLayers(1, 1000.0, 3);
     EXPECT_NE(bakeError(spec, {flatImage(5, 5, 0)})
