@@ -445,11 +445,12 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      capsule's "half height" is `suitCapsule(suit_type).heightMm() / 2` -- the
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
 ///      changes relative to an always-horizontal fan's vertical band.
+///   At `pitch == 0`, `f` and `n` reduce to the horizontal-fan heading and world up, so every
+///   pitch-0 case is a horizontal fan.
 ///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds, and
 ///   5. Line: `meleeLineClear(map, a, t)` (physics/melee_line.hpp); a target that fails it takes
-///      nothing, as a target outside the arc. At `pitch == 0`, `f`
-///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a
-///   horizontal fan. Every `t` that passes all five AND still has `armor > 0` at the moment
+///      nothing, as a target outside the arc.
+///   Every `t` that passes all five AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, reducedArmorDamage(damage, r), now)`, with `r` the
 ///   `armor_damage_reduction` of `t`'s suit (a demand the reduction leaves at 0 removes nothing,
