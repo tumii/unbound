@@ -15,6 +15,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/angle.hpp"
@@ -99,12 +100,12 @@ double alongAxis(Walk const& w, PlayerState const& st) {
 double walkYawTurns(Walk const& w) { return std::atan2(w.dir_y, w.dir_x) / (2.0 * M_PI); }
 
 // The covered stretch of a tunnel, as a band of |coordinate along the walk axis| (the contract's
-// 12 < |x| < 32 m on the main tunnel, 5 < |y| < 13 m on the cross tunnels).
+// 12 < |x| < 64 m on the main tunnel, 5 < |y| < 19.5 m on the cross tunnels).
 struct Covered {
     double lo_mm, hi_mm;
 };
 
-// Walks `w` holding move_forward (and ski when `ski`): never buried, reaches the goal within 80 s.
+// Walks `w` holding move_forward (and ski when `ski`): never buried, reaches the goal within 160 s.
 // With `covered`, the body must pass below layer 1 (under the slab) somewhere on that stretch;
 // with `end_on_surface`, it must end on layer 2.
 void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered> covered,
@@ -115,7 +116,7 @@ void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered>
     in.controls.move_forward = true;
     in.controls.ski_held = ski;
     in.controls.view_yaw = yawOf(walkYawTurns(w));
-    int const limit = ticksFor(80.0);
+    int const limit = ticksFor(160.0);
     bool reached = false;
     bool under_slab = false;
     for (int tick = 0; tick < limit && !reached; ++tick) {
@@ -140,11 +141,11 @@ void expectWalkCompletes(Walk const& w, suit::SuitType t, std::optional<Covered>
     }
 }
 
-constexpr Covered k_main_covered{12000.0, 32000.0};
-constexpr Covered k_cross_covered{5000.0, 13000.0};
+constexpr Covered k_main_covered{12000.0, 64000.0};
+constexpr Covered k_cross_covered{5000.0, 19500.0};
 
-constexpr Walk k_main_west{"main tunnel east to west", 62000.0, 0.0, -1.0, 0.0, 57000.0};
-constexpr Walk k_main_east{"main tunnel west to east", -62000.0, 0.0, 1.0, 0.0, 57000.0};
+constexpr Walk k_main_west{"main tunnel east to west", 112000.0, 0.0, -1.0, 0.0, 107000.0};
+constexpr Walk k_main_east{"main tunnel west to east", -112000.0, 0.0, 1.0, 0.0, 107000.0};
 
 TEST(RabbitHoleWalkTest, EverySuitWalksTheMainTunnelEndToEndBothWays) {
     for (suit::SuitType const t : k_suits) {
@@ -154,21 +155,21 @@ TEST(RabbitHoleWalkTest, EverySuitWalksTheMainTunnelEndToEndBothWays) {
 }
 
 TEST(RabbitHoleWalkTest, EverySuitWalksBothCrossTunnelsEndToEndBothWays) {
-    for (double const x : {-25000.0, 25000.0}) {
+    for (double const x : {-50000.0, 50000.0}) {
         Walk const south{
             x < 0 ? "west cross tunnel north to south" : "east cross tunnel north to south",
             x,
-            35000.0,
+            47500.0,
             0.0,
             -1.0,
-            30000.0};
+            42500.0};
         Walk const north{
             x < 0 ? "west cross tunnel south to north" : "east cross tunnel south to north",
             x,
-            -35000.0,
+            -47500.0,
             0.0,
             1.0,
-            30000.0};
+            42500.0};
         for (suit::SuitType const t : k_suits) {
             expectWalkCompletes(south, t, k_cross_covered);
             expectWalkCompletes(north, t, k_cross_covered);
@@ -201,7 +202,7 @@ std::optional<Box> trenchAt(double x_mm, double y_mm) {
 // quantum: from 12 m outside the mouth edge to 1 m short of the portal edge, walking and skiing.
 TEST(RabbitHoleWalkTest, EverySuitEntersTheMainTrenchMouthNearItsCorners) {
     for (double const y : {-4500.0, 4500.0}) {
-        std::optional<Box> const trench = trenchAt(40000.0, y);  // the east trench
+        std::optional<Box> const trench = trenchAt(80000.0, y);  // the east trench
         ASSERT_TRUE(trench.has_value()) << "no trench on y = " << y;
         Walk const w{y < 0 ? "east trench mouth y = -4.5 m" : "east trench mouth y = +4.5 m",
                      trench->hi_x + 12000.0,
@@ -218,10 +219,10 @@ TEST(RabbitHoleWalkTest, EverySuitEntersTheMainTrenchMouthNearItsCorners) {
 }
 
 TEST(RabbitHoleWalkTest, EverySuitEntersACrossTrenchMouthNearItsCorner) {
-    std::optional<Box> const trench = trenchAt(22500.0, 19000.0);  // the north-east trench
+    std::optional<Box> const trench = trenchAt(47500.0, 25000.0);  // the north-east trench
     ASSERT_TRUE(trench.has_value());
-    Walk const w{"north-east trench mouth x = 22.5 m",
-                 22500.0,
+    Walk const w{"north-east trench mouth x = 47.5 m",
+                 47500.0,
                  trench->hi_y + 12000.0,
                  0.0,
                  -1.0,
@@ -248,20 +249,105 @@ TEST(RabbitHoleWalkTest, EverySuitDroppedDownTheShaftComesToRestAtTheFlagStand) 
     }
 }
 
+// The skate pit in the +x, +y quadrant (the pits are mirror images), and its plan centre: the
+// middle of its vertices' bounding box.
+struct PitAim {
+    Region const* region;
+    double cx_mm, cy_mm;
+};
+std::optional<PitAim> northEastPit() {
+    GameMap const& map = rabbitHole();
+    for (Region const& r : map.regions) {
+        if (r.extent != RegionExtent::k_z_span || r.point_count == 0) continue;
+        double lo_x = 1e300, hi_x = -1e300, lo_y = 1e300, hi_y = -1e300;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& v = rabbitHole().region_points[r.first_point + i];
+            lo_x = std::min(lo_x, v.x_mm);
+            hi_x = std::max(hi_x, v.x_mm);
+            lo_y = std::min(lo_y, v.y_mm);
+            hi_y = std::max(hi_y, v.y_mm);
+        }
+        PitAim const p{&r, (lo_x + hi_x) / 2.0, (lo_y + hi_y) / 2.0};
+        if (p.cx_mm > 0.0 && p.cy_mm > 0.0) return p;
+    }
+    return std::nullopt;
+}
+
+constexpr double k_pit_run_up_mm = 20000.0;  // start this far outside the pit centre
+constexpr double k_pit_inside_mm = 1000.0;   // the feet count as in once this deep past the rim
+constexpr double k_pit_entry_s = 3.0;
+
+// Feet at least k_pit_inside_mm past the rim along the run: inside the polygon, and so is the
+// point that far back towards the start.
+bool pastTheRim(PitAim const& pit, double x_mm, double y_mm) {
+    GameMap const& map = rabbitHole();
+    return pointInRegionFootprint(map, *pit.region, x_mm, y_mm) &&
+           pointInRegionFootprint(map, *pit.region, x_mm, y_mm + k_pit_inside_mm);
+}
+
+// From the pad 20 m north of the pit centre, skiing south at x = c_x, every suit's
+// feet pass 1 m inside the pit within 3 s; the rim does not hold it.
+TEST(RabbitHoleWalkTest, EverySuitSkiingFromItsPadCrossesTheSkatePitRim) {
+    std::optional<PitAim> const pit = northEastPit();
+    ASSERT_TRUE(pit.has_value());
+    double const x0 = pit->cx_mm, y0 = pit->cy_mm + k_pit_run_up_mm;
+    ASSERT_FALSE(pointInRegionFootprint(rabbitHole(), *pit->region, x0, y0));
+    for (suit::SuitType const t : k_suits) {
+        PlayerState st = makeAgent(t, x0, y0, layerMm(k_surface_layer, x0, y0));
+        PlayerInputState in;
+        in.controls.move_forward = true;
+        in.controls.ski_held = true;
+        in.controls.view_yaw = yawOf(-0.25);  // facing -y
+        bool in_pit = false;
+        for (int tick = 0; tick < ticksFor(k_pit_entry_s) && !in_pit; ++tick) {
+            st = step(st, in, k_step_now, rabbitHole(), freeHeading()).state;
+            ASSERT_FALSE(centreBuried(t, st)) << "suit " << static_cast<int>(t) << " buried";
+            in_pit = pastTheRim(*pit, xMm(st), yMm(st));
+        }
+        EXPECT_TRUE(in_pit) << "suit " << static_cast<int>(t) << " held at (" << xMm(st) << ", "
+                            << yMm(st) << ", " << zMm(st) << ")";
+    }
+}
+
+// Smoke: a medium suit skis from its pad into the north-east skate pit through stepWorld.
+TEST(RabbitHoleWalkTest, SmokeMediumSuitSkisIntoASkatePitThroughStepWorld) {
+    std::optional<PitAim> const pit = northEastPit();
+    ASSERT_TRUE(pit.has_value());
+    double const x0 = pit->cx_mm, y0 = pit->cy_mm + k_pit_run_up_mm;
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    world.agents.push_back(
+        makeAgent(suit::SuitType::k_medium, x0, y0, layerMm(k_surface_layer, x0, y0)));
+    PlayerInputState in;
+    in.controls.move_forward = true;
+    in.controls.ski_held = true;
+    in.controls.view_yaw = yawOf(-0.25);
+    WorldInput input;
+    input.agent_inputs = {in};
+    bool in_pit = false;
+    for (int tick = 0; tick < ticksFor(k_pit_entry_s) && !in_pit; ++tick) {
+        world = stepWorld(world, input, rabbitHole());
+        ASSERT_EQ(world.agents.size(), 1u);
+        in_pit = pastTheRim(*pit, xMm(world.agents[0]), yMm(world.agents[0]));
+    }
+    PlayerState const& st = world.agents[0];
+    EXPECT_TRUE(in_pit) << "held at (" << xMm(st) << ", " << yMm(st) << ", " << zMm(st) << ")";
+}
+
 // Smoke: the main tunnel end to end through stepWorld, the entry point the game steps.
 TEST(RabbitHoleWalkTest, SmokeMediumSuitWalksTheMainTunnelThroughStepWorld) {
     constexpr suit::SuitType k_suit = suit::SuitType::k_medium;
     WorldState world;
     world.rules.constraint = freeHeading();
-    world.agents.push_back(
-        makeAgent(k_suit, k_main_west.x0_mm, 0.0, layerMm(k_surface_layer, 62000.0, 0.0)));
+    world.agents.push_back(makeAgent(k_suit, k_main_west.x0_mm, 0.0,
+                                     layerMm(k_surface_layer, k_main_west.x0_mm, 0.0)));
     PlayerInputState in;
     in.controls.move_forward = true;
     in.controls.view_yaw = yawOf(walkYawTurns(k_main_west));
     WorldInput input;
     input.agent_inputs = {in};
     bool reached = false;
-    for (int tick = 0; tick < ticksFor(80.0) && !reached; ++tick) {
+    for (int tick = 0; tick < ticksFor(160.0) && !reached; ++tick) {
         world = stepWorld(world, input, rabbitHole());
         ASSERT_EQ(world.agents.size(), 1u);
         ASSERT_FALSE(centreBuried(k_suit, world.agents[0])) << "buried at tick " << tick;

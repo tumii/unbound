@@ -22,11 +22,12 @@ struct EyePose {
     double pitch_deg;
 };
 
-// Feet at rest, measured by a sweep of every suit over the map's standable floors.
+// Feet on the floor at the cavern's rim (the top of the column's lowest solid interval), found by
+// a sweep of every suit over the cavern for poses whose eye lies in the volume.
 constexpr std::array<EyePose, 3> k_poses = {{
-    {suit::SuitType::k_light, {-22489.0, 7452.0, -499.0}, 45.0, -45.0},
-    {suit::SuitType::k_medium, {-22544.0, 7024.0, -648.0}, 45.0, -45.0},
-    {suit::SuitType::k_medium, {7926.0, 8186.0, -2303.0}, 45.0, 0.0},
+    {suit::SuitType::k_light, {-11000.0, -4750.0, -3193.0}, 180.0, -45.0},
+    {suit::SuitType::k_medium, {-10750.0, -5000.0, -3276.0}, 180.0, -45.0},
+    {suit::SuitType::k_heavy, {-10750.0, -5250.0, -3199.0}, 135.0, -45.0},
 }};
 
 bool solidAt(GameMap const& map, render3d::Vec3 const& p) {
@@ -42,6 +43,11 @@ TEST(FirstPersonEyeRabbitHoleTest, TheCameraLeavesTheVolumeWhereTheEyeIsInIt) {
         double const pitch = pose.pitch_deg * deg;
         render3d::Vec3 const o = firstPersonEyeOffsetMm(pose.suit, yaw, pitch);
         render3d::Vec3 const eye{pose.feet.x + o.x, pose.feet.y + o.y, pose.feet.z + o.z};
+        render3d::Vec3 const below{pose.feet.x, pose.feet.y, pose.feet.z - 10.0};
+        render3d::Vec3 const above{pose.feet.x, pose.feet.y, pose.feet.z + 10.0};
+        ASSERT_TRUE(solidAt(map, below) && !solidAt(map, above))
+            << "premise: the feet stand on a floor at (" << pose.feet.x << ", " << pose.feet.y
+            << ", " << pose.feet.z << ")";
         ASSERT_TRUE(solidAt(map, eye))
             << "premise: the eye is in the volume at feet (" << pose.feet.x << ", " << pose.feet.y
             << ", " << pose.feet.z << "); a changed map invalidates this pose";

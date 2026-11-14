@@ -1,49 +1,79 @@
 #!/usr/bin/env python3
-"""Generates the Rabbit Hole map: a 300 m square play bowl of rolling hills around a central hill,
-under which a W-E tunnel runs through a round cavern holding a MERC flag stand, with a 3 m shaft
-from the hilltop down into the cavern and two N-S cross tunnels at x = +-25 m. Every tunnel opens
-onto the hillside through a sloped trench (a void region on layer 1).
+"""Generates the Rabbit Hole map: a 600 m square play bowl of rolling hills around a long, flat
+central hill, under which a W-E tunnel runs through a round cavern holding a MERC flag stand, with a
+3 m shaft from the hilltop down into the cavern and two N-S cross tunnels at x = +-50 m. Every
+tunnel opens onto the hillside through a sloped trench (a void region on layer 1). Four skate
+squares sit sunk in pits at the hill's corners, a floating wall stands over each of two pads north
+and south, and four grapple spheres float inside the bounds.
 
 Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre.
 
 Map contract:
-- 3 layers, 401 x 401 samples (400 x 400 m, 1 m cells); play bounds the rectangle x, y in
-  [-150, 150] m.
+- 3 layers, 801 x 801 samples (800 x 800 m, 1 m cells), 3 mm quantisation steps; play bounds the
+  rectangle x, y in [-300, 300] m.
 - Every sample satisfies L0 <= L1 <= L2; every layer is symmetric under x -> -x and y -> -y
-  (within one quantisation step, 2 mm).
-- Layers 1 and 2 are a bounded pair that exists only inside ROOF, a footprint polygon around the
-  central hill; layer 0 is the ground everywhere and every tunnel's floor. Every tunnel sample
-  lies inside ROOF at least 1 m from its border; along the border all three layers are equal and
-  flat at the apron's height, so the border has no wall.
-- Exactly 8 regions, all layer_gap on base_layer 1: seven styled voids (six axis-aligned
-  rectangles, the trenches, then a circle of radius 3000 mm at the origin, the shaft) and last the
-  unstyled solid footprint polygon ROOF.
+  (within one quantisation step, 3 mm).
+- Rolling terrain: wavelengths 180/140, 94/106 and 62/74 m; median height 52.5 m at the bowl's
+  rim, rising 90 m per unit of bowl radius beyond it; amplitude 4.5 + 33 m.
+- Hill + apron ellipse (x/112)^2 + (y/48.5)^2 = 1, with the outer terrain ramping in over
+  0.4 of the ellipse parameter outside it; the hill a cos^2 dome of semi-axes 100 m (x) and
+  37.5 m (y), 30 m high.
+- Along y = 0 for 12 < |x| < 64 m and along x = +-50 m for 5 < |y| < 19.5 m the column holds a
+  void under a slab at least 1 m thick; at the origin the column above the cavern floor is open.
+- Main tunnel |x| 8..100 m, half-width 5 m, rise 5 m; axis floor -6 m at |x| = 24 m rising to 0 at
+  100 m; depth 3.5 m to |x| = 64 m, 0 at 92 m. Cross tunnels at x = +-50 m to |y| = 37.5 m,
+  half-width 3 m, rise 3 m, depth 2 m to |y| = 19.5 m, 0 at 33 m. Cavern radius 12 m, shaft
+  radius 3 m.
+- Trenches: main x 64..100 m (portal x = 64), |y| <= 5 m, brown; cross x 47..53 m, y 19.5..37.5 m
+  (portal y = 19.5), each in its quadrant's hue; all mirrored.
+- Layers 1 and 2 are a bounded pair that exists only inside ROOF, the octagon (102, +-15),
+  (60, +-39) and mirrors around the central hill. Every tunnel sample lies inside ROOF at least 1 m
+  from its border; along the border all three layers are equal and flat at the apron's height, so
+  the border has no wall.
+- Exactly 12 regions: the six trenches (styled void layer_gap rectangles on base_layer 1), the
+  shaft (a styled void layer_gap circle of radius 3000 mm at the origin), the four skate pits (void
+  z_span on base_layer 0, z from LIFT_M - 3.3 m to LIFT_M + 10 m), then ROOF last (unstyled solid
+  layer_gap polygon on base_layer 1). A pit's outline is the four corner arcs of radius 7.81 m
+  about (c +- 3, c +- 3) m, circumscribed with 24 edges per corner (96 vertices), 10 to 14 mm
+  outside the square's shell; no pit vertex lies in ROOF or nearer than 2 m to its border.
+- Pads: two wall pads at y = +-88 m (segment |x| <= 25 m, flat within 16 m, blended out by 28 m),
+  each under a floating wall box of half extents 25 x 0.25 x 2.5 m whose centre is 27.5 m over
+  the pad; four skate pads at (+-95, +-41) m, flattened to the apron within 14 m, blended out by
+  24 m.
+- 62 structures (4 x 14 of the skate squares, 2 walls, 4 spheres); only the spheres carry colour
+  keys. Each skate square is halfpipe_square(c, LIFT_M - 3): its lips and table top lie at the
+  apron height LIFT_M. The spheres are at (+-255, +-255) m, 35 m over the surface, radius 8 m, in
+  the quadrant hues; each lies inside the play bounds with its radius.
+- 6 terrain paints, all on layers 0 and 1 (see paints()): the four cross tunnels in their
+  trench hues, the W-E tunnel with its trenches and the cavern in brown. Every 1 m terrain cell
+  with a corner sample where layer 0 lies below layer 1 lies inside a paint.
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
-  y <= -90000 mm, team 2 in y >= 90000 mm.
+  y <= -180000 mm, team 2 in y >= 180000 mm.
 - One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
   more than 30 m below layer 2 there.
-- Along y = 0 for 12 < |x| < 32 m and along x = +-25 m for 5 < |y| < 13 m the column holds a void
-  under a slab at least 1 m thick; at the origin the column above the cavern floor is open.
-- Outside the central ellipse (x/62)^2 + (y/36)^2 > 1, layers 0, 1 and 2 coincide; the flat
-  apron around the hill lies at z = +1000 mm, halfway between two 2 m height lines.
-- 19 structures (2 podium boxes, 4 frustums, 4 arcs, 4 bends, 1 floating wall box, 4 spheres);
-  only the 4 spheres carry colour keys.
+- Outside the central ellipse, layers 0, 1 and 2 coincide; the flat apron around the hill lies at
+  z = +1000 mm.
 
 Layer rule per sample (grid), with s the surface and (f, c) the floor and ceiling that
 tunnel_void gives:
 | Sample | L0 | L1 | L2 |
 |---|---|---|---|
 | tunnel_void gives (f, c) | f | min(c, s) | s |
-| tunnel_void gives None | s | s | s |
+| no tunnel, inside ROOF | 0 | 0 | s |
+| no tunnel, outside ROOF | s | s | s |
 Inside a trench the ceiling formula can rise above the surface, hence the min; the trench's void
-region removes the slab there in any case.
+region removes the slab there in any case. Inside ROOF s >= 0, since ROOF lies inside the ellipse
+where the outer terrain is 0; layers 0 and 1 meet there with zero gap and layer 2 is the visible
+surface, its normals taken from its own heights.
 
 Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand).
 
 The generator exits 1 without writing when a sample breaks the layer order, a height does not fit
 the 16-bit quantisation, the thinnest covered slab is under 1 m, a sample within 1.5 m of ROOF's
-border does not have all three layers at the apron's height (roof_border_faults), or a tunnel
-sample is not inside ROOF at least 1 m from its border (roof_cover_faults).
+border does not have all three layers at the apron's height (roof_border_faults), a tunnel
+sample is not inside ROOF at least 1 m from its border (roof_cover_faults), a skate pit vertex
+lies in ROOF or nearer than 2 m to its border (pit guard), or a sphere leaves the play bounds
+(sphere guard). It prints one PIT line per skate pit.
 
 Outputs (next to this script): rabbit_hole.json and rabbit_hole_layer0..2.png. Run from anywhere:
 python3 maps/rabbit_hole_source/gen_rabbit_hole.py [--check]
@@ -58,12 +88,12 @@ import sys
 import zlib
 
 NAME = "rabbit_hole"
-N = 401
+N = 801
 CELL_M = 1.0
-HALF_M = 200.0
+HALF_M = 400.0
 Z_ZERO_MM = -20000
-Z_STEP_MM = 2
-PLAY_HALF_M = 150.0
+Z_STEP_MM = 3
+PLAY_HALF_M = 300.0
 TAU = 2.0 * math.pi
 # ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
 LIFT_M = 1.0
@@ -83,23 +113,23 @@ def bowl_rho(x, y):
 
 
 def median_m(r):
-    return 35.0 * ss((r - 0.4) / 0.6) if r <= 1.0 else 35.0 + 60.0 * (r - 1.0)
+    return 52.5 * ss((r - 0.4) / 0.6) if r <= 1.0 else 52.5 + 90.0 * (r - 1.0)
 
 
 def amplitude_m(r):
-    return 3.0 + 22.0 * ss((r - 0.3) / 0.7)
+    return 4.5 + 33.0 * ss((r - 0.3) / 0.7)
 
 
 def rolling(x, y):
     c = math.cos
-    return (0.5 * c(TAU * x / 90.0) * c(TAU * y / 70.0)
-            + 0.3 * c(TAU * x / 47.0) * c(TAU * y / 53.0)
-            + 0.2 * c(TAU * x / 31.0) * c(TAU * y / 37.0))
+    return (0.5 * c(TAU * x / 180.0) * c(TAU * y / 140.0)
+            + 0.3 * c(TAU * x / 94.0) * c(TAU * y / 106.0)
+            + 0.2 * c(TAU * x / 62.0) * c(TAU * y / 74.0))
 
 
 def raw_base_m(x, y):
     r = bowl_rho(x, y)
-    e = math.hypot(x / 62.0, y / 36.0)
+    e = math.hypot(x / 112.0, y / 48.5)
     return ss((e - 1.0) / 0.4) * (median_m(r) + amplitude_m(r) * rolling(x, y))
 
 
@@ -109,13 +139,12 @@ def seg_dist(x, y, ax, ay, bx, by):
     return math.hypot(x - (ax + t * dx), y - (ay + t * dy))
 
 
-HALFPIPE_C = (0.0, -65.0)
-WALL_C = (0.0, 65.0)
-PADS = [
-    (lambda x, y: seg_dist(x, y, -25.0, -65.0, 25.0, -65.0), 16.0, 28.0, HALFPIPE_C),
-    (lambda x, y: seg_dist(x, y, -25.0, 65.0, 25.0, 65.0), 16.0, 28.0, WALL_C),
-]
+WALL_CS = [(0.0, -88.0), (0.0, 88.0)]
+SKATE_CS = [(95.0, 41.0), (-95.0, 41.0), (-95.0, -41.0), (95.0, -41.0)]
+PADS = [(lambda x, y, c=c: seg_dist(x, y, -25.0, c[1], 25.0, c[1]), 16.0, 28.0, c) for c in WALL_CS]
 PAD_H = [raw_base_m(c[0], c[1]) for (_, _, _, c) in PADS]
+PADS += [(lambda x, y, c=c: math.hypot(x - c[0], y - c[1]), 14.0, 24.0, c) for c in SKATE_CS]
+PAD_H += [0.0] * len(SKATE_CS)
 
 
 def base_m(x, y):
@@ -126,7 +155,7 @@ def base_m(x, y):
 
 
 def hill_m(x, y):
-    r = math.hypot(x / 50.0, y / 25.0)
+    r = math.hypot(x / 100.0, y / 37.5)
     return 30.0 * math.cos(0.5 * math.pi * r) ** 2 if r < 1.0 else 0.0
 
 
@@ -140,15 +169,15 @@ def rag_m(x, y):
 
 
 def main_axis_floor_m(ax):
-    return min(0.0, -6.0 + 6.0 * (ax - 12.0) / 38.0)
+    return min(0.0, -6.0 + 6.0 * (ax - 24.0) / 76.0)
 
 
 def main_depth_m(ax):
-    if ax <= 32.0:
+    if ax <= 64.0:
         return 3.5
-    if ax >= 46.0:
+    if ax >= 92.0:
         return 0.0
-    return 3.5 * (46.0 - ax) / 14.0
+    return 3.5 * (92.0 - ax) / 28.0
 
 
 def section(axis_floor, depth, rise, u, x, y):
@@ -161,27 +190,27 @@ def section(axis_floor, depth, rise, u, x, y):
 
 def main_void(x, y):
     ax, ay = abs(x), abs(y)
-    if ay > 5.0 or ax < 8.0 or ax > 50.0:
+    if ay > 5.0 or ax < 8.0 or ax > 100.0:
         return None
     return section(main_axis_floor_m(ax), main_depth_m(ax), 5.0, ay / 5.0, x, y)
 
 
-F25 = main_axis_floor_m(25.0)
+F25 = main_axis_floor_m(50.0)
 
 
 def cross_depth_m(ay):
-    if ay <= 13.0:
+    if ay <= 19.5:
         return 2.0
-    if ay >= 22.0:
+    if ay >= 33.0:
         return 0.0
-    return 2.0 * (22.0 - ay) / 9.0
+    return 2.0 * (33.0 - ay) / 13.5
 
 
 def cross_void(x, y):
-    dx, ay = abs(abs(x) - 25.0), abs(y)
-    if dx > 3.0 or ay > 25.0:
+    dx, ay = abs(abs(x) - 50.0), abs(y)
+    if dx > 3.0 or ay > 37.5:
         return None
-    return section(F25 * (1.0 - ay / 25.0), cross_depth_m(ay), 3.0, dx / 3.0, x, y)
+    return section(F25 * (1.0 - ay / 37.5), cross_depth_m(ay), 3.0, dx / 3.0, x, y)
 
 
 def cavern_void(x, y):
@@ -207,12 +236,12 @@ HUES = {"NW": [0.86, 0.16, 0.16, 1.0], "NE": [0.18, 0.38, 0.96, 1.0],
         "SE": [0.86, 0.22, 0.84, 1.0], "SW": [0.10, 0.82, 0.92, 1.0]}
 YELLOW = [0.95, 0.85, 0.10, 1.0]
 RECTS = [
-    (32.0, 50.0, -5.0, 5.0, "x", 32.0, BROWN),
-    (-50.0, -32.0, -5.0, 5.0, "x", -32.0, BROWN),
-    (22.0, 28.0, 13.0, 25.0, "y", 13.0, HUES["NE"]),
-    (-28.0, -22.0, 13.0, 25.0, "y", 13.0, HUES["NW"]),
-    (22.0, 28.0, -25.0, -13.0, "y", -13.0, HUES["SE"]),
-    (-28.0, -22.0, -25.0, -13.0, "y", -13.0, HUES["SW"]),
+    (64.0, 100.0, -5.0, 5.0, "x", 64.0, BROWN),
+    (-100.0, -64.0, -5.0, 5.0, "x", -64.0, BROWN),
+    (47.0, 53.0, 19.5, 37.5, "y", 19.5, HUES["NE"]),
+    (-53.0, -47.0, 19.5, 37.5, "y", 19.5, HUES["NW"]),
+    (47.0, 53.0, -37.5, -19.5, "y", -19.5, HUES["SE"]),
+    (-53.0, -47.0, -37.5, -19.5, "y", -19.5, HUES["SW"]),
 ]
 
 
@@ -231,8 +260,8 @@ def coord(i):
     return -HALF_M + i * CELL_M
 
 
-ROOF = [(51.0, -10.0), (51.0, 10.0), (32.0, 26.0), (-32.0, 26.0),
-        (-51.0, 10.0), (-51.0, -10.0), (-32.0, -26.0), (32.0, -26.0)]
+ROOF = [(102.0, -15.0), (102.0, 15.0), (60.0, 39.0), (-60.0, 39.0),
+        (-102.0, 15.0), (-102.0, -15.0), (-60.0, -39.0), (60.0, -39.0)]
 """The footprint of the bounded pair of layers 1 and 2, metres, counter-clockwise: an octagon
 symmetric under x -> -x and y -> -y. Every tunnel sample lies inside it at least 1 m from its
 border, and every sample within 1.5 m of its border has all three layers at the apron's height."""
@@ -252,7 +281,7 @@ def in_roof(x, y):
 def grid():
     """The three layers as [layer][iy][ix] heights in metres, lifted by LIFT_M, and the stats.
     With s = surface_m(x, y): a tunnel sample (tunnel_void gives (f, c)) is f, min(c, s), s;
-    every other sample is s, s, s.
+    any other sample inside ROOF is 0, 0, s; every other sample is s, s, s.
     Stats: min_slab_m and slab_samples over the tunnel samples outside every trench rectangle or
     on a trench's portal line with c > f (s - c each); order_violations (a sample not
     l0 <= l1 <= l2); roof_border_faults (samples within 1.5 m of ROOF's border whose three
@@ -269,7 +298,8 @@ def grid():
             v = tunnel_void(x, y)
             r = rect_of(x, y)
             if v is None:
-                l0 = l1 = l2 = s
+                l2 = s
+                l0 = l1 = 0.0 if in_roof(x, y) else s
             else:
                 f, c = v
                 l0, l1, l2 = f, min(c, s), s
@@ -327,9 +357,92 @@ def roof():
             "sign": "solid", "extent": "layer_gap", "base_layer": 1}
 
 
+PIT_CORNER_R_M = 7.81
+PIT_EDGES_PER_CORNER = 24
+PIT_ROOF_CLEAR_M = 2.0
+
+
+def pit_points_mm(c):
+    """The skate pit around c (metres): a rounded square whose corner arcs of radius PIT_CORNER_R_M
+    about (c +- 3, c +- 3) are circumscribed with PIT_EDGES_PER_CORNER edges per corner,
+    counter-clockwise. The square's shell reaches 7.8 m from those centres, so the outline lies
+    between 10 mm and 14 mm outside it: the cut terrain meets the lip with no visible gap down
+    into the pit."""
+    out = []
+    step = 90.0 / PIT_EDGES_PER_CORNER
+    rv = PIT_CORNER_R_M / math.cos(math.radians(step / 2.0))
+    for k, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for j in range(PIT_EDGES_PER_CORNER):
+            a = math.radians(90.0 * k + step / 2.0 + step * j)
+            out.append([mm(c[0] + 3.0 * sx + rv * math.cos(a)), mm(c[1] + 3.0 * sy + rv * math.sin(a))])
+    return out
+
+
+def pit_report():
+    """One PIT line per skate pit: whether any vertex lies in ROOF, and the least distance in metres
+    from its vertices to ROOF's border."""
+    for c in SKATE_CS:
+        pts = [(p[0] / 1000.0, p[1] / 1000.0) for p in pit_points_mm(c)]
+        inside = sum(1 for p in pts if in_roof(p[0], p[1]))
+        dist = min(roof_border_dist(p[0], p[1]) for p in pts)
+        print("PIT c=({},{}) in_roof={} min_roof_dist_m={:.3f}".format(c[0], c[1], inside, dist))
+
+
+def pit_faults():
+    """The number of skate pit vertices that lie in ROOF or nearer than PIT_ROOF_CLEAR_M to its
+    border, over all four pits."""
+    n = 0
+    for c in SKATE_CS:
+        for p in pit_points_mm(c):
+            x, y = p[0] / 1000.0, p[1] / 1000.0
+            if in_roof(x, y) or roof_border_dist(x, y) < PIT_ROOF_CLEAR_M:
+                n += 1
+    return n
+
+
+def sphere_faults():
+    """The number of sphere structures whose centre plus or minus its radius leaves the play
+    bounds in x or y."""
+    n = 0
+    for s in structures():
+        if s["kind"] != "sphere":
+            continue
+        r = s["radius_mm"]
+        if any(abs(v) + r > mm(PLAY_HALF_M) for v in s["center_mm"][:2]):
+            n += 1
+    return n
+
+
+def paints():
+    """The six terrain paints, in this order: the NE, NW, SE and SW cross tunnels, the W-E tunnel
+    with both trenches, the cavern. Each covers the plan-view footprint of its tunnel and every
+    1 m terrain cell that has a corner sample with a void between layers 0 and 1 there:
+    - a cross tunnel's rectangle |x -+ 50| <= 4 m (its cut of half-width 3 m plus one cell, which
+      covers the cells where the cross tunnel's edge meets the main tunnel's and the two voids
+      join into one with a gap), from the main tunnel's edge |y| = 5 m to one cell past its
+      trench's end, |y| = 38.5 m, in its trench's hue;
+    - the rectangle |x| <= 100, |y| <= 5 m in BROWN (the main tunnel's edge samples at |y| = 5 m
+      have no gap);
+    - the circle of radius 13.5 m about the origin in BROWN: the cavern's 12 m plus a cell's
+      diagonal, so every cell touching a cavern sample lies inside it, also where the cavern's
+      ceiling meets the main tunnel.
+    Every paint is on layers 0 and 1, fill the hue, grid darker(hue)."""
+    rects = [((46.0, 5.0), (54.0, 5.0), (54.0, 38.5), (46.0, 38.5), HUES["NE"]),
+             ((-54.0, 5.0), (-46.0, 5.0), (-46.0, 38.5), (-54.0, 38.5), HUES["NW"]),
+             ((46.0, -38.5), (54.0, -38.5), (54.0, -5.0), (46.0, -5.0), HUES["SE"]),
+             ((-54.0, -38.5), (-46.0, -38.5), (-46.0, -5.0), (-54.0, -5.0), HUES["SW"]),
+             ((-100.0, -5.0), (100.0, -5.0), (100.0, 5.0), (-100.0, 5.0), BROWN)]
+    out = [{"layers": [0, 1], "points_mm": [[mm(x), mm(y)] for x, y in r[:4]],
+            "fill_color": r[4], "grid_color": darker(r[4])} for r in rects]
+    out.append({"layers": [0, 1], "points_mm": [[13500, 0], [-13500, 0]], "arc_deg": [180, 180],
+                "fill_color": BROWN, "grid_color": darker(BROWN)})
+    return out
+
+
 def regions():
     """The six trenches (void layer_gap polygons on base_layer 1, each with its colours), the
-    shaft circle, then roof(): eight regions."""
+    shaft circle, the four skate pits (void z_span polygons on base_layer 0 from LIFT_M - 3.3 m to
+    LIFT_M + 10 m), then roof(): twelve regions."""
     out = []
     for r in RECTS:
         out.append({"shape": "polygon", "points_mm": trench_points_mm(r),
@@ -337,6 +450,9 @@ def regions():
                     "fill_color": r[6], "grid_color": darker(r[6])})
     out.append({"shape": "circle", "center_mm": [0, 0], "radius_mm": 3000, "sign": "void",
                 "extent": "layer_gap", "base_layer": 1, "fill_color": YELLOW, "grid_color": darker(YELLOW)})
+    for c in SKATE_CS:
+        out.append({"shape": "polygon", "points_mm": pit_points_mm(c), "sign": "void", "extent": "z_span", "base_layer": 0,
+                    "z_min_mm": mm(LIFT_M - 3.3), "z_max_mm": mm(LIFT_M + 10.0)})
     out.append(roof())
     return out
 
@@ -362,12 +478,14 @@ def halfpipe_square(cx, cy, z0):
 
 
 def structures():
-    out = halfpipe_square(HALFPIPE_C[0], HALFPIPE_C[1], PAD_H[0] + LIFT_M)
-    out.append({"kind": "box", "center_mm": [0, mm(WALL_C[1]), mm(PAD_H[1] + LIFT_M + 27.5)],
-                "half_mm": [25000, 250, 2500]})
-    d = 220.0 / math.sqrt(2.0)
+    out = []
+    for c in SKATE_CS:
+        out += halfpipe_square(c[0], c[1], LIFT_M - 3.0)
+    for c, h in zip(WALL_CS, PAD_H):
+        out.append({"kind": "box", "center_mm": [0, mm(c[1]), mm(h + LIFT_M + 27.5)],
+                    "half_mm": [25000, 250, 2500]})
     for name, sx, sy in (("NE", 1, 1), ("NW", -1, 1), ("SW", -1, -1), ("SE", 1, -1)):
-        x, y = sx * d, sy * d
+        x, y = sx * 255.0, sy * 255.0
         out.append({"kind": "sphere", "center_mm": [mm(x), mm(y), mm(surface_m(x, y) + LIFT_M + 35.0)],
                     "radius_mm": 8000, "fill_color": HUES[name], "grid_color": darker(HUES[name])})
     return out
@@ -391,9 +509,10 @@ def manifest():
         "layers": layers,
         "regions": regions(),
         "structures": structures(),
+        "terrain_paints": paints(),
         "spawn_zones": [
-            {"shape": "polygon", "points_mm": [[-p, -p], [p, -p], [p, -90000], [-p, -90000]], "team": 1},
-            {"shape": "polygon", "points_mm": [[-p, 90000], [p, 90000], [p, p], [-p, p]], "team": 2},
+            {"shape": "polygon", "points_mm": [[-p, -p], [p, -p], [p, -180000], [-p, -180000]], "team": 1},
+            {"shape": "polygon", "points_mm": [[-p, 180000], [p, 180000], [p, p], [-p, p]], "team": 2},
         ],
         "objectives": [{"kind": "flag_stand", "team": 0, "position_mm": [0, 0, mm(-10.0 + LIFT_M)]}],
         "play_bounds": {"shape": "rectangle", "x_mm": [-p, p], "y_mm": [-p, p],
@@ -421,12 +540,21 @@ def build():
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
+    pit_report()
     print("rabbit_hole: min_slab_m={:.3f} slab_samples={} order_violations={} quantise_clamps={} roof_border_faults={} roof_cover_faults={}".format(
         stats["min_slab_m"], stats["slab_samples"], stats["order_violations"], stats["quantise_clamps"],
         stats["roof_border_faults"], stats["roof_cover_faults"]))
     if (stats["order_violations"] > 0 or stats["quantise_clamps"] > 0 or stats["roof_border_faults"] > 0
             or stats["roof_cover_faults"] > 0 or stats["min_slab_m"] < MIN_SLAB_M):
         print("rabbit_hole: refusing to write: layer order, quantisation, slab or footprint guard failed")
+        return 1
+    pits, spheres = pit_faults(), sphere_faults()
+    print("rabbit_hole: pit_faults={} sphere_faults={}".format(pits, spheres))
+    if pits > 0:
+        print("rabbit_hole: refusing to write: pit guard failed (a skate pit vertex in ROOF or nearer than 2 m to its border)")
+        return 1
+    if spheres > 0:
+        print("rabbit_hole: refusing to write: sphere guard failed (a sphere leaves the play bounds)")
         return 1
     if "--check" in sys.argv[1:]:
         for name, data in outputs.items():
