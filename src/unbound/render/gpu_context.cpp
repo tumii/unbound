@@ -229,7 +229,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
 
     SDL_GPUDepthStencilTargetInfo depth_info = {};
     depth_info.texture = m_depth_texture;
-    depth_info.clear_depth = 1.0f;
+    depth_info.clear_depth = k_depth_clear;
     depth_info.load_op = SDL_GPU_LOADOP_CLEAR;
     depth_info.store_op = SDL_GPU_STOREOP_DONT_CARE;
     depth_info.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;

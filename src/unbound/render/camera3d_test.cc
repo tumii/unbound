@@ -1,7 +1,9 @@
 #include "src/unbound/render/camera3d.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <numbers>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -112,7 +114,7 @@ TEST(ViewMatrixTest, PointDirectlyAheadHasNegativeViewZ) {
 
 // --- Projection matrix -----------------------------------------------------
 
-TEST(ProjectionMatrixTest, NearCenterMapsToDepthZeroFarToOne) {
+TEST(ProjectionMatrixTest, NearCenterMapsToDepthOneFarToZero) {
     Camera3D cam;
     cam.vertical_fov = 1.2;
     cam.near_mm = 250.0;
@@ -122,11 +124,11 @@ TEST(ProjectionMatrixTest, NearCenterMapsToDepthZeroFarToOne) {
     // View-space centre points on the near and far planes (camera looks -z).
     Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
     ASSERT_GT(std::abs(near_clip.w), k_eps);
-    EXPECT_NEAR(near_clip.z / near_clip.w, 0.0, 1e-9);
+    EXPECT_NEAR(near_clip.z / near_clip.w, 1.0, 1e-9);
 
     Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
     ASSERT_GT(std::abs(far_clip.w), k_eps);
-    EXPECT_NEAR(far_clip.z / far_clip.w, 1.0, 1e-9);
+    EXPECT_NEAR(far_clip.z / far_clip.w, 0.0, 1e-9);
 }
 
 TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
@@ -141,7 +143,7 @@ TEST(ProjectionMatrixTest, NdcIsYUpPerSdlGpuConvention) {
 
 // --- Orthographic projection matrix -----------------------------------------
 
-TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthZeroFarToOne) {
+TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthOneFarToZero) {
     Camera3D cam;
     cam.orthographic = true;
     cam.near_mm = 250.0;
@@ -152,11 +154,11 @@ TEST(ProjectionMatrixTest, OrthoNearCenterMapsToDepthZeroFarToOne) {
     // Ortho has no perspective divide: w is always 1.
     Vec4 const near_clip = proj * Vec4{0.0, 0.0, -cam.near_mm, 1.0};
     EXPECT_NEAR(near_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(near_clip.z, 0.0, 1e-9);
+    EXPECT_NEAR(near_clip.z, 1.0, 1e-9);
 
     Vec4 const far_clip = proj * Vec4{0.0, 0.0, -cam.far_mm, 1.0};
     EXPECT_NEAR(far_clip.w, 1.0, k_eps);
-    EXPECT_NEAR(far_clip.z, 1.0, 1e-9);
+    EXPECT_NEAR(far_clip.z, 0.0, 1e-9);
 }
 
 TEST(ProjectionMatrixTest, OrthoNdcIsYUpAndLinearInViewExtent) {
@@ -497,6 +499,140 @@ TEST(CameraRollTest, AQuarterTurnPutsTheRollFreeRightAboveTheCentre) {
     ASSERT_FALSE(p.behind);
     EXPECT_LT(p.y, h / 2.0 - 1.0);
     EXPECT_NEAR(p.x, w / 2.0, 1e-6);
+}
+
+// --- Reversed depth across (near, far) pairs ---------------------------------
+
+struct DepthCase {
+    bool orthographic;
+    double near_mm;
+    double far_mm;
+};
+
+std::vector<DepthCase> depthCases() {
+    std::vector<DepthCase> out;
+    for (bool ortho : {false, true}) {
+        out.push_back({ortho, 100.0, 3'000'000.0});  // the gameplay planes
+        out.push_back({ortho, 250.0, 9000.0});
+        out.push_back({ortho, 10.0, 50.0});
+        out.push_back({ortho, 500.0, 150'000.0});
+    }
+    return out;
+}
+
+Camera3D depthCamera(DepthCase const& c) {
+    Camera3D cam;
+    cam.orthographic = c.orthographic;
+    cam.near_mm = c.near_mm;
+    cam.far_mm = c.far_mm;
+    cam.vertical_fov = 1.1;
+    cam.ortho_half_height_mm = 4000.0;
+    return cam;
+}
+
+/// Depth after the divide of the view point `(x, y, z_view)`.
+double depthAt(Camera3D const& cam, double z_view, double x = 0.0, double y = 0.0) {
+    Vec4 const clip = projectionMatrix(cam, 16.0 / 9.0) * Vec4{x, y, z_view, 1.0};
+    return clip.z / clip.w;
+}
+
+TEST(ReversedDepthTest, NearIsOneAndFarIsZeroForEveryPlanePair) {
+    for (DepthCase const& c : depthCases()) {
+        Camera3D const cam = depthCamera(c);
+        EXPECT_NEAR(depthAt(cam, -c.near_mm), 1.0, 1e-9)
+            << "ortho " << c.orthographic << " near " << c.near_mm << " far " << c.far_mm;
+        EXPECT_NEAR(depthAt(cam, -c.far_mm), 0.0, 1e-9)
+            << "ortho " << c.orthographic << " near " << c.near_mm << " far " << c.far_mm;
+    }
+}
+
+TEST(ReversedDepthTest, OffAxisPointsOnTheNearAndFarPlanesKeepTheSameDepth) {
+    for (DepthCase const& c : depthCases()) {
+        Camera3D const cam = depthCamera(c);
+        EXPECT_NEAR(depthAt(cam, -c.near_mm, 0.3 * c.near_mm, -0.2 * c.near_mm), 1.0, 1e-9);
+        EXPECT_NEAR(depthAt(cam, -c.far_mm, -0.4 * c.far_mm, 0.1 * c.far_mm), 0.0, 1e-9);
+    }
+}
+
+TEST(ReversedDepthTest, DepthStrictlyDecreasesFromNearToFar) {
+    for (DepthCase const& c : depthCases()) {
+        Camera3D const cam = depthCamera(c);
+        double const mid = 0.5 * (c.near_mm + c.far_mm);
+        std::vector<double> distances = {c.near_mm, c.near_mm + 1.0, mid, c.far_mm - 1.0, c.far_mm};
+        for (std::size_t i = 1; i < distances.size(); ++i) {
+            double const nearer = depthAt(cam, -distances[i - 1]);
+            double const farther = depthAt(cam, -distances[i]);
+            EXPECT_LT(farther, nearer) << "ortho " << c.orthographic << " distance " << distances[i]
+                                       << " near " << c.near_mm << " far " << c.far_mm;
+        }
+        double const mid_depth = depthAt(cam, -mid);
+        EXPECT_GT(mid_depth, 0.0);
+        EXPECT_LT(mid_depth, 1.0);
+    }
+}
+
+TEST(ReversedDepthTest, NearerThanNearIsAboveOneAndBeyondFarIsBelowZero) {
+    for (DepthCase const& c : depthCases()) {
+        Camera3D const cam = depthCamera(c);
+        EXPECT_GT(depthAt(cam, -(c.near_mm - 1.0)), 1.0)
+            << "ortho " << c.orthographic << " near " << c.near_mm;
+        EXPECT_LT(depthAt(cam, -(c.near_mm + 1.0)), 1.0)
+            << "ortho " << c.orthographic << " near " << c.near_mm;
+        EXPECT_LT(depthAt(cam, -(c.far_mm + 1.0)), 0.0)
+            << "ortho " << c.orthographic << " far " << c.far_mm;
+        EXPECT_GT(depthAt(cam, -(c.far_mm - 1.0)), 0.0)
+            << "ortho " << c.orthographic << " far " << c.far_mm;
+    }
+}
+
+TEST(ReversedDepthTest, PerspectiveDepthFollowsTheDocumentedFormula) {
+    for (DepthCase const& c : depthCases()) {
+        if (c.orthographic) continue;
+        Camera3D const cam = depthCamera(c);
+        double const n = c.near_mm;
+        double const f = c.far_mm;
+        for (double z_v : {-n, -1.5 * n, -0.5 * (n + f), -f, -(f + 1.0), -(n - 1.0)}) {
+            double const expected = n * (f + z_v) / ((f - n) * (-z_v));
+            EXPECT_NEAR(depthAt(cam, z_v), expected, 1e-9) << "z_v " << z_v;
+        }
+    }
+}
+
+TEST(ReversedDepthTest, OrthographicDepthIsLinearInViewDistance) {
+    for (DepthCase const& c : depthCases()) {
+        if (!c.orthographic) continue;
+        Camera3D const cam = depthCamera(c);
+        double const n = c.near_mm;
+        double const f = c.far_mm;
+        for (double t : {0.0, 0.25, 0.5, 0.9, 1.0}) {
+            double const dist = n + t * (f - n);
+            EXPECT_NEAR(depthAt(cam, -dist), 1.0 - t, 1e-9) << "t " << t;
+        }
+    }
+}
+
+// The x/y rows place the pixel: y-up NDC mapped to top-left pixels must agree with
+// worldToScreen, so the reversed depth row leaves x/y as they were.
+TEST(ReversedDepthTest, ClipXYOfAnOffAxisPointAgreesWithWorldToScreen) {
+    double const w = 1280.0;
+    double const h = 720.0;
+    for (DepthCase const& c : depthCases()) {
+        Camera3D cam = depthCamera(c);
+        cam.position = {1500.0, -800.0, 400.0};
+        cam.yaw = 0.6;
+        cam.pitch = -0.2;
+        CameraBasis const b = cameraBasis(cam);
+        double const dist = 0.5 * (c.near_mm + c.far_mm);
+        Vec3 const p =
+            cam.position + b.forward * dist + b.right * (0.1 * dist) + b.up * (0.05 * dist);
+        Vec4 const clip = projectionMatrix(cam, w / h) * viewMatrix(cam) * toHomogeneous(p);
+        double const px = (clip.x / clip.w + 1.0) * 0.5 * w;
+        double const py = (1.0 - clip.y / clip.w) * 0.5 * h;
+        ScreenPoint const s = worldToScreen(cam, w, h, p);
+        ASSERT_FALSE(s.behind);
+        EXPECT_NEAR(px, s.x, 1e-6) << "ortho " << c.orthographic;
+        EXPECT_NEAR(py, s.y, 1e-6) << "ortho " << c.orthographic;
+    }
 }
 
 }  // namespace

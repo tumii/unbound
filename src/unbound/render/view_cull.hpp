@@ -46,8 +46,9 @@ struct ViewFrustum {
 ///   the viewport and its view depth is within `near_mm..far_mm`: the same points for which
 ///   `worldToScreen` gives a pixel within `[0, w] x [0, h]`, not `behind`, at a `depth` in that
 ///   range. With `r0..r3` the rows of `view_proj`, the planes are `r3 + r0`, `r3 - r0`, `r3 + r1`,
-///   `r3 - r1`, `r2`, `r3 - r2` in the order of `ViewFrustum`, each scaled to a unit normal (clip
-///   depth runs from 0, so the near plane is `r2` alone). A plane whose normal has no length (a
+///   `r3 - r1`, `r3 - r2` (near: depth <= 1), `r2` (far: depth >= 0) in the order of
+///   `ViewFrustum`, each scaled to a unit normal (the projection's depth is reversed, so the far
+///   plane is `r2` alone). A plane whose normal has no length (a
 ///   degenerate matrix, e.g. all zero) becomes normal zero with offset 1 and rejects nothing.
 ///   `Mat4::identity()` gives the cube `-1 <= x, y <= 1`, `0 <= z <= 1`.
 [[nodiscard]] ViewFrustum viewFrustum(Mat4 const& view_proj);

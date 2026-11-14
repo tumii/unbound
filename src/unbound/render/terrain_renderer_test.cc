@@ -36,11 +36,11 @@ TEST(TerrainRendererTest, EveryCeilingLayerAlsoNeedsTheBiasedPipeline) {
     }
 }
 
-// Sign must pull the biased layer's rasterized depth DOWN: camera3d.hpp's
-// convention is near -> 0, far -> 1 with a LESS compare (terrain_renderer.cpp
-// pipeline), so a smaller depth wins a tied compare -- see header comment.
-TEST(TerrainRendererTest, BiasConstantIsNegative) {
-    EXPECT_LT(k_layer_depth_bias_constant_factor, 0.0f);
+// Sign must pull the biased layer's rasterized depth UP: camera3d.hpp's
+// convention is reversed Z, near -> 1, far -> 0 with a GREATER compare
+// (gpu_context.hpp), so a larger depth wins a tied compare -- see header comment.
+TEST(TerrainRendererTest, BiasConstantIsPositive) {
+    EXPECT_GT(k_layer_depth_bias_constant_factor, 0.0f);
 }
 
 // A zero bias would leave the depth-test tie exactly as ambiguous as without a bias -- the whole
@@ -73,21 +73,21 @@ TEST(LayerDepthBiasConstantFactorTest, Layer0IsExactlyZero) {
     EXPECT_EQ(layerDepthBiasConstantFactor(0), 0.0f);
 }
 
-TEST(LayerDepthBiasConstantFactorTest, EvenLayersAboveZeroUseTheNegativeConstant) {
+TEST(LayerDepthBiasConstantFactorTest, EvenLayersAboveZeroUseThePositiveConstant) {
     for (std::size_t layer : k_bias_layers) {
         if (layer == 0 || layer % 2 != 0) continue;
         EXPECT_EQ(layerDepthBiasConstantFactor(layer), k_layer_depth_bias_constant_factor)
             << "layer " << layer;
-        EXPECT_LT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
+        EXPECT_GT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
     }
 }
 
-TEST(LayerDepthBiasConstantFactorTest, OddLayersUseThePositiveNegationOfTheConstant) {
+TEST(LayerDepthBiasConstantFactorTest, OddLayersUseTheNegativeNegationOfTheConstant) {
     for (std::size_t layer : k_bias_layers) {
         if (layer % 2 != 1) continue;
         EXPECT_EQ(layerDepthBiasConstantFactor(layer), -k_layer_depth_bias_constant_factor)
             << "layer " << layer;
-        EXPECT_GT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
+        EXPECT_LT(layerDepthBiasConstantFactor(layer), 0.0f) << "layer " << layer;
     }
 }
 
@@ -97,25 +97,25 @@ TEST(LayerDepthBiasConstantFactorTest, NonZeroExactlyWhenTheBiasedPipelineIsNeed
             << "layer " << layer;
 }
 
-TEST(LayerDepthBiasConstantFactorTest, PositiveExactlyForCeilingLayers) {
+TEST(LayerDepthBiasConstantFactorTest, NegativeExactlyForCeilingLayers) {
     for (std::size_t layer : k_bias_layers)
-        EXPECT_EQ(layerDepthBiasConstantFactor(layer) > 0.0f, cullsUpperSide(layer))
+        EXPECT_EQ(layerDepthBiasConstantFactor(layer) < 0.0f, cullsUpperSide(layer))
             << "layer " << layer;
 }
 
 // A ceiling loses a depth tie against layer 0, which loses against ground above 0.
-TEST(LayerDepthBiasConstantFactorTest, CeilingAboveFloorAboveGroundOrdering) {
+TEST(LayerDepthBiasConstantFactorTest, CeilingBelowFloorBelowGroundOrdering) {
     for (std::size_t ceiling : {std::size_t{1}, std::size_t{3}, std::size_t{9}})
         for (std::size_t ground : {std::size_t{2}, std::size_t{4}, std::size_t{10}}) {
-            EXPECT_GT(layerDepthBiasConstantFactor(ceiling), layerDepthBiasConstantFactor(0));
-            EXPECT_GT(layerDepthBiasConstantFactor(0), layerDepthBiasConstantFactor(ground));
+            EXPECT_LT(layerDepthBiasConstantFactor(ceiling), layerDepthBiasConstantFactor(0));
+            EXPECT_LT(layerDepthBiasConstantFactor(0), layerDepthBiasConstantFactor(ground));
         }
 }
 
 TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
     static_assert(layerDepthBiasConstantFactor(0) == 0.0f);
-    static_assert(layerDepthBiasConstantFactor(1) > 0.0f);
-    static_assert(layerDepthBiasConstantFactor(2) < 0.0f);
+    static_assert(layerDepthBiasConstantFactor(1) < 0.0f);
+    static_assert(layerDepthBiasConstantFactor(2) > 0.0f);
 }
 
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
