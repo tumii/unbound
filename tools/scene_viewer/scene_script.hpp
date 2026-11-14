@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -356,6 +357,10 @@ struct SceneScript {
     /// `--mesh-armor on|off`: `FrameScene::mesh_armor`; any other value is the parse error
     ///   `"unknown --mesh-armor '<v>'"`; repeated: the last wins. Default on.
     bool mesh_armor = true;
+    /// `--mesh-view shaded|wireframe|clay`: `FrameScene::mesh_view` (`meshViewFromToken`); any
+    ///   other value is the parse error `"unknown --mesh-view '<v>'"`. Repeated: the last wins.
+    ///   Default `k_shaded`. 3D only.
+    render::MeshView mesh_view = render::MeshView::k_shaded;
     /// `--body-motion on|off`: `FrameScene::body_motion`; any other value is the parse error
     ///   `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
     bool body_motion = true;
@@ -635,7 +640,8 @@ struct SceneScript {
 ///   `aimPointForTick`), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-armor on|off` (see
-///   `SceneScript::mesh_armor`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
+///   `SceneScript::mesh_armor`), `--mesh-view shaded|wireframe|clay` (see
+///   `SceneScript::mesh_view`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see

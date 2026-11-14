@@ -740,6 +740,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return "unknown --mesh-armor '" + std::string(value) + "'";
             }
             script.mesh_armor = value == "on";
+        } else if (flag == "--mesh-view") {
+            std::optional<render::MeshView> const view = render::meshViewFromToken(value);
+            if (!view) return "unknown --mesh-view '" + std::string(value) + "'";
+            script.mesh_view = *view;
         } else if (flag == "--body-motion") {
             if (value != "on" && value != "off") {
                 return "unknown --body-motion '" + std::string(value) + "'";
