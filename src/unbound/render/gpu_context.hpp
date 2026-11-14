@@ -29,6 +29,7 @@ inline constexpr SDL_GPUTextureFormat k_depth_format = SDL_GPU_TEXTUREFORMAT_D32
 /// \brief The scene pass's depth compare (reversed Z, render/camera3d.hpp projectionMatrix): a
 ///   fragment passes when its depth is GREATER than the stored one, since a larger depth is
 ///   nearer. Every depth-testing scene pipeline uses it.
+// ISSUE 26-11-14-13 Depth convention constants pull gpu_context into five renderers
 inline constexpr SDL_GPUCompareOp k_depth_compare_op = SDL_GPU_COMPAREOP_GREATER;
 
 /// \brief The value the scene pass clears depth to: 0, the far plane under reversed Z.
