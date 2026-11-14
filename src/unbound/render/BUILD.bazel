@@ -2869,6 +2869,13 @@ cc_library(
     ],
 )
 
+# The mesh quality level (high, ultra) and the scale rules builders size meshes with. Pure.
+cc_library(
+    name = "mesh_quality",
+    hdrs = ["mesh_quality.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
 cc_library(
     name = "helmet_style_mesh",
