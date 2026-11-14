@@ -69,6 +69,23 @@ bool bodyOverSlab(GameMap const& map, std::size_t floor_layer, MilliMeterF64 x_m
     return false;
 }
 
+// Whether layer `floor_layer`'s raw height at this column lies in no solid interval: a void region
+// removed the floor surface there, so the pair bounds nothing the body could be wedged in.
+bool floorInOpenAir(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, double floor_mm) {
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        double const bottom = interval.lower.has_value()
+                                  ? interval.lower->height_mm.numerical_value_in(mm)
+                                  : -std::numeric_limits<double>::infinity();
+        double const top = interval.upper.has_value()
+                               ? interval.upper->height_mm.numerical_value_in(mm)
+                               : std::numeric_limits<double>::infinity();
+        if (floor_mm >= bottom - k_ground_epsilon_mm && floor_mm <= top + k_ground_epsilon_mm) {
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
@@ -118,6 +135,7 @@ MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeter
     if (pairOpenOver(map, floor_layer, x_mm, y_mm, floor_mm, reach_mm)) return 0.0 * mm;
     if (bodyOverSlab(map, floor_layer, x_mm, y_mm, bottom_z_mm.numerical_value_in(mm)))
         return 0.0 * mm;
+    if (floorInOpenAir(map, x_mm, y_mm, floor_mm)) return 0.0 * mm;
     return depth;
 }
 

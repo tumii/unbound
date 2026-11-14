@@ -910,8 +910,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         if (bounded && !pairSampleInUse(map, *pair_ceiling, ix, iy)) continue;
 
                         TerrainVertex v;
-                        // ISSUE 26-11-10-19 beside a span cut this normal still leans to removed
-                        // samples
                         v.normal = {layer.normals_xyz_m[idx * 3 + 0],
                                     layer.normals_xyz_m[idx * 3 + 1],
                                     layer.normals_xyz_m[idx * 3 + 2]};
