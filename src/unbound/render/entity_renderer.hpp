@@ -148,6 +148,7 @@ class EntityRenderer {
     ///   resets it to the unset scale.
     void setDetailScale(DetailScale const& scale);
 
+    /// \todo ISSUE 26-11-14-16 Mesh inspection view leftovers
     /// \brief Sets how `render()` draws what is recorded this frame, until the next `begin()`,
     ///   which resets it to `MeshView::k_shaded`.
     /// \detail `k_shaded`: every list, as recorded. `k_wireframe`: the opaque and translucent

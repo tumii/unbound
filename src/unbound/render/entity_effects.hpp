@@ -16,6 +16,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -409,16 +410,33 @@ struct ThrusterPodPoses {
 ///   `k_shin` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-/// \todo ISSUE 26-11-02-10 Thruster trunks flip in one step
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                                 unbound::AgentPresentation const& presentation,
                                                 unbound::WeaponAim const& aim,
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
+/// \brief `poses` with every pod's axis slewed through `hold`, and `firing` kept only on pods
+///   that have reached their axis.
+/// \pre `poses` is `thrusterPodPoses(state, ...)` of this frame.
+/// \detail For pod `i < poses.count`, with `F = poses.torso.bones[thrusterBone(suitThrusters(
+///   state.spawn.suit_type)[i])]` and `t_i = (dot(F.right, A), dot(F.forward, A), dot(F.up, A))`,
+///   `A = poses.pods[i].axis`: `aims = resolveThrusterAims(hold, state.spawn.agent_id, {t_i},
+///   pose_ns)`. The result's pod `i` has `axis = poses.pods[i].axis` when `aims[i].on_target`,
+///   else `F.right * a.x + F.forward * a.y + F.up * a.z` with `a = aims[i].axis_in_bone`, and
+///   `firing = poses.pods[i].firing && aims[i].on_target`. `torso`, `count` and every other pod
+///   field are those of `poses`. So a firing pod's axis is exactly the one `thrusterPodPoses`
+///   gave it.
+[[nodiscard]] ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
+                                                      unbound::PlayerState const& state,
+                                                      ThrusterPodPoses const& poses,
+                                                      std::int64_t pose_ns);
+
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
-///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, presentation, aim,
-///   motion, meshes.clearance[suit])`, one pod body plus, when firing, its flame and backfire.
+///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
+///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit]), pose_ns)`, one
+///   pod body plus, when firing, its flame and backfire. A pod still turning toward its axis is
+///   drawn dark: no flame, no backfire, the idle dish.
 ///   The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark
 ///   and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its dish glow
 ///   is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
@@ -473,7 +491,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
                   SDL_FColor armor_color, SDL_FColor effect_color,
-                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes);
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                  unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
