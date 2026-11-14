@@ -1464,6 +1464,7 @@ cc_test(
     srcs = ["body_motion_test.cc"],
     deps = [
         ":body_motion",
+        ":gait",
         ":skeleton_frame",
         "//unbound/common:angle",
         "//unbound/common:enum",
