@@ -444,8 +444,16 @@ render:terrain_mesh -> world
 # The terrain paint packer reads the paints and their outline geometry from world.
 render:terrain_paint_uniforms -> world
 
+# The chunk sphere reads a terrain chunk's vertices and is a view_cull BoundingSphere.
+render:terrain_chunk_cull -> render:camera3d
+render:terrain_chunk_cull -> render:terrain_mesh
+render:terrain_chunk_cull -> render:view_cull
+
 render:terrain_renderer -> render:region_wall_mesh
 render:terrain_renderer -> render:rubber_patch_visual
+# The terrain renderer skips chunks whose bounding sphere is outside the frame's view frustum.
+render:terrain_renderer -> render:terrain_chunk_cull
+render:terrain_renderer -> render:view_cull
 render:terrain_renderer -> render:terrain_frag
 render:terrain_renderer -> render:terrain_mesh
 # The terrain renderer pushes each layer's packed terrain paints at fragment slot 2.

@@ -1890,7 +1890,8 @@ class Renderer3d final : public Renderer {
                 if (render::drawsStars(*m_map)) {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 }
-                m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
+                m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
+                                  rubber);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.

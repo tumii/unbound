@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/region_wall_mesh.hpp"
+#include "src/unbound/render/terrain_chunk_cull.hpp"
 #include "src/unbound/render/terrain_frag.spv.h"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_paint_uniforms.hpp"
@@ -104,6 +105,7 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         draw.biased = needsDepthBiasPipeline(chunk.layer);
         draw.ceiling = cullsUpperSide(chunk.layer);
         draw.layer = chunk.layer;
+        draw.sphere = terrainChunkSphere(chunk);
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), chunk.vertices.begin(), chunk.vertices.end());
         indices.insert(indices.end(), chunk.indices.begin(), chunk.indices.end());
@@ -295,8 +297,8 @@ TerrainRenderer::~TerrainRenderer() {
 }
 
 void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
-                             float const mvp[16], float camera_x_mm, float camera_y_mm,
-                             float camera_z_mm, bool overview,
+                             float const mvp[16], ViewFrustum const& frustum, float camera_x_mm,
+                             float camera_y_mm, float camera_z_mm, bool overview,
                              render::RubberPatchFragUniforms const& rubber) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
@@ -337,8 +339,9 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-    // No culling yet -- draws every chunk (TerrainChunk's per-chunk bounds
-    // are the hook for future frustum/distance culling). Four passes, one
+    // A terrain chunk whose bounding sphere is outside `frustum` is skipped in the
+    // unbiased, ceiling and biased passes; the region walls are always drawn.
+    // Four passes, one
     // pipeline bind each, rather than binding per draw: layer 0, the region
     // walls with their back side culled, ceiling layers through the ceiling
     // pipeline, then the other layers above 0 through the depth-biased
@@ -350,6 +353,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (chunk.biased || chunk.wall) continue;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
         push_for_layer(&last_unbiased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
@@ -370,6 +374,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_ceiling_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.ceiling) continue;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
         push_for_layer(&last_ceiling_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
@@ -380,6 +385,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     std::optional<std::size_t> last_biased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.biased || chunk.ceiling) continue;
+        if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
         push_for_layer(&last_biased_layer, chunk.layer, true);
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);

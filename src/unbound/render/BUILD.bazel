@@ -1373,6 +1373,33 @@ cc_test(
 )
 
 cc_library(
+    name = "terrain_chunk_cull",
+    srcs = ["terrain_chunk_cull.cpp"],
+    hdrs = ["terrain_chunk_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":terrain_mesh",
+        ":view_cull",
+    ],
+)
+
+cc_test(
+    name = "terrain_chunk_cull_test",
+    srcs = ["terrain_chunk_cull_test.cc"],
+    deps = [
+        ":camera3d",
+        ":terrain_chunk_cull",
+        ":terrain_mesh",
+        ":view_cull",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "terrain_mesh",
     srcs = ["terrain_mesh.cpp"],
     hdrs = ["terrain_mesh.hpp"],
@@ -2522,10 +2549,12 @@ cc_library(
         ":gpu_context",
         ":region_wall_mesh",
         ":rubber_patch_visual",
+        ":terrain_chunk_cull",
         ":terrain_frag",
         ":terrain_mesh",
         ":terrain_paint_uniforms",
         ":terrain_vert",
+        ":view_cull",
         "//src/unbound/world:map_data",
         "//src/unbound/world:terrain_paint",
         "//third_party/sdl3",
