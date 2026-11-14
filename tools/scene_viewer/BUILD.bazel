@@ -62,6 +62,8 @@ cc_test(
     deps = [
         ":scene_script",
         "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/render:mesh_view",
         "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
         "//src/unbound/ui:voice_menu",

@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/mesh_view.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -316,6 +318,53 @@ TEST(ParseSceneArgsTest, UnknownMeshArmorIsTheDocumentedError) {
         EXPECT_EQ(std::get<std::string>(result),
                   "unknown --mesh-armor '" + std::string(value) + "'");
     }
+}
+
+// --mesh-view shaded|wireframe|clay; the default is the game's shaded picture.
+TEST(ParseSceneArgsTest, MeshViewDefaultsToShaded) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).mesh_view, unbound::render::MeshView::k_shaded);
+}
+
+TEST(ParseSceneArgsTest, MeshViewParsesEveryToken) {
+    for (unbound::render::MeshView const view :
+         {unbound::render::MeshView::k_shaded, unbound::render::MeshView::k_wireframe,
+          unbound::render::MeshView::k_clay}) {
+        std::string_view const token = unbound::render::meshViewToken(view);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--mesh-view", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).mesh_view, view) << token;
+    }
+}
+
+TEST(ParseSceneArgsTest, TheLastMeshViewWins) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-view", "wireframe", "--mesh-view", "clay"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).mesh_view, unbound::render::MeshView::k_clay);
+}
+
+TEST(ParseSceneArgsTest, UnknownMeshViewIsTheDocumentedError) {
+    for (std::string_view const value : {"foo", "Clay", "wireframe ", ""}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--mesh-view", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << "'" << value << "'";
+        EXPECT_EQ(std::get<std::string>(result),
+                  "unknown --mesh-view '" + std::string(value) + "'");
+    }
+}
+
+// Smoke: the flag reaches the frame the viewer hands the renderer, which defaults to shaded.
+TEST(ParseSceneArgsTest, MeshViewFlagReachesTheFrameScene) {
+    EXPECT_EQ(unbound::FrameScene{}.mesh_view, unbound::render::MeshView::k_shaded);
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-view", "wireframe"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    unbound::FrameScene scene{};
+    scene.mesh_view = std::get<SceneScript>(result).mesh_view;
+    EXPECT_EQ(scene.mesh_view, unbound::render::MeshView::k_wireframe);
 }
 
 // --death-debris on|off; the game's default is on.
