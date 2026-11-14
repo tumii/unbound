@@ -112,21 +112,25 @@ float lineMask(float coord, float spacing, float width_px) {
 
 const float k_two_pi = 6.28318530718;
 
-// Distance from p to the segment a-b (mm).
-float segmentDistance(vec2 p, vec2 a, vec2 b) {
+// The point of segment a-b nearest to p (mm).
+vec2 segmentNearest(vec2 p, vec2 a, vec2 b) {
     vec2 ab = b - a;
     float len2 = dot(ab, ab);
     float t = len2 > 0.0 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-    return length(p - (a + ab * t));
+    return a + ab * t;
 }
 
 // Coverage of paint k at p in [0, 1]: 1 well inside its outline, 0 well outside, a linear ramp
-// `k_paint_edge_px` screen pixels wide across the boundary.
-float paintCoverage(int k, vec2 p) {
+// `k_paint_edge_px` screen pixels wide across the boundary. `dpx` and `dpy` are p's screen
+// derivatives, taken by the caller in uniform flow; no derivative is taken here, so the result is
+// defined in divergent flow. The ramp width is the screen-space change of the outline distance,
+// |n . dpx| + |n . dpy| with n the unit direction from the nearest boundary point to p.
+float paintCoverage(int k, vec2 p, vec2 dpx, vec2 dpy) {
     int first = int(paint.range[k].x);
     int count = int(paint.range[k].y);
     bool inside = false;
     float dist = 1e30;
+    vec2 nearest = p;
     for (int e = first; e < first + count; ++e) {
         vec2 a = paint.edge_ends[e].xy;
         vec2 b = paint.edge_ends[e].zw;
@@ -134,24 +138,35 @@ float paintCoverage(int k, vec2 p) {
             inside = !inside;
         }
         float s = paint.edge_arc[e].w;
+        vec2 q;
         if (s == 0.0) {
-            dist = min(dist, segmentDistance(p, a, b));
-            continue;
+            q = segmentNearest(p, a, b);
+        } else {
+            vec2 c = paint.edge_arc[e].xy;
+            float r = paint.edge_arc[e].z;
+            vec2 cp = p - c;
+            float pc = length(cp);
+            if (pc <= r) {
+                float side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+                if (side == 0.0) side = b.y != a.y ? -(b.y - a.y) : b.x - a.x;
+                if (s > 0.0 ? side < 0.0 : side > 0.0) inside = !inside;
+            }
+            vec2 ca = a - c;
+            float turn = mod((atan(cp.y, cp.x) - atan(ca.y, ca.x)) * sign(s), k_two_pi);
+            if (turn <= abs(s) && pc > 0.0) {
+                q = c + cp * (r / pc);
+            } else {
+                q = length(p - a) <= length(p - b) ? a : b;
+            }
         }
-        vec2 c = paint.edge_arc[e].xy;
-        float r = paint.edge_arc[e].z;
-        float pc = length(p - c);
-        if (pc <= r) {
-            float side = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-            if (side == 0.0) side = b.y != a.y ? -(b.y - a.y) : b.x - a.x;
-            if (s > 0.0 ? side < 0.0 : side > 0.0) inside = !inside;
+        float d = length(p - q);
+        if (d < dist) {
+            dist = d;
+            nearest = q;
         }
-        vec2 cp = p - c;
-        vec2 ca = a - c;
-        float turn = mod((atan(cp.y, cp.x) - atan(ca.y, ca.x)) * sign(s), k_two_pi);
-        dist = min(dist, turn <= abs(s) ? abs(pc - r) : min(length(p - a), length(p - b)));
     }
-    float w = max(fwidth(dist), k_min_line_width_mm) * k_paint_edge_px;
+    vec2 n = dist > 0.0 ? (p - nearest) / dist : vec2(0.0);
+    float w = max(abs(dot(n, dpx)) + abs(dot(n, dpy)), k_min_line_width_mm) * k_paint_edge_px;
     return clamp(0.5 + 0.5 * (inside ? dist : -dist) / w, 0.0, 1.0);
 }
 
@@ -162,12 +177,18 @@ void main() {
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
     vec3 palette = vec3(shade, shade, shade * k_blue_attenuation);
-    vec4 fill_color = u.fill_color;
-    vec4 grid_color = u.grid_color;
+    // Fill and grid are blended premultiplied (rgb * a, a), so a rim pixel at coverage c is exactly
+    // the mix by c of the colours shown outside and inside the paint, with no dark fringe against a
+    // transparent layer colour.
+    vec4 fill_pm = vec4(u.fill_color.rgb * u.fill_color.a, u.fill_color.a);
+    vec4 grid_pm = vec4(u.grid_color.rgb * u.grid_color.a, u.grid_color.a);
     vec2 p = v_world_pos.xy;
-    // The box test is grown by one pixel's world footprint, so every pixel of a 2x2 quad within a
-    // pixel of an outline takes the same branch and paintCoverage's fwidth stays defined there.
-    float margin = max(fwidth(p.x) + fwidth(p.y), k_min_line_width_mm) * k_paint_edge_px;
+    vec2 dpx = dFdx(p);
+    vec2 dpy = dFdy(p);
+    // The box skip only drops paints with coverage 0: the ramp width paintCoverage uses is at most
+    // |dpx| + |dpy| <= margin, and every point outside the grown box is farther than margin from
+    // the outline, so its coverage is 0 either way.
+    float margin = max(length(dpx) + length(dpy), k_min_line_width_mm) * k_paint_edge_px;
     int paint_count = int(paint.params.x);
     for (int k = 0; k < paint_count; ++k) {
         vec4 box = paint.bounds[k];
@@ -175,11 +196,13 @@ void main() {
             p.y > box.w + margin) {
             continue;
         }
-        float cov = paintCoverage(k, p);
-        fill_color = mix(fill_color, paint.fill[k], cov);
-        grid_color = mix(grid_color, paint.grid[k], cov);
+        float cov = paintCoverage(k, p, dpx, dpy);
+        vec4 f = paint.fill[k];
+        vec4 g = paint.grid[k];
+        fill_pm = mix(fill_pm, vec4(f.rgb * f.a, f.a), cov);
+        grid_pm = mix(grid_pm, vec4(g.rgb * g.a, g.a), cov);
     }
-    vec3 base = mix(palette, fill_color.rgb, fill_color.a);
+    vec3 base = palette * (1.0 - fill_pm.a) + fill_pm.rgb;
 
     // Overview is shadeless (full ambient) so nothing reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D relief.
@@ -198,7 +221,7 @@ void main() {
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_mask = max(grid_x, grid_y);
-    lit = mix(lit, grid_color.rgb, grid_mask * grid_color.a);
+    lit = lit * (1.0 - grid_mask * grid_pm.a) + grid_pm.rgb * grid_mask;
 
     // ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
     float contour_mask =
