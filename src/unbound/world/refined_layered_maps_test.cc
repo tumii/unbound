@@ -7,7 +7,6 @@
 #include <fstream>
 #include <limits>
 #include <optional>
-#include <ostream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -55,8 +54,6 @@ struct Refined {
     std::string name;
     double cell_m;
 };
-
-void printTo(Refined const& r, std::ostream* os) { *os << r.name; }
 
 class RefinedLayeredMapsTest : public ::testing::TestWithParam<Refined> {};
 
