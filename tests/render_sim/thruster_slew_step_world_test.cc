@@ -1,0 +1,280 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_slew.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/entity_effects.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+
+// slewedThrusterPodPoses on agents stepped by stepWorld: equal to thrusterPodPoses on the first
+// frame and once settled, never firing a pod before its axis is thrusterPodPoses', turning toward
+// the new axis after a demand change; and the smoke of an agent that starts jetting up. Lives
+// outside //src so no render target depends on the simulation kernel.
+namespace unbound {
+namespace {
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+constexpr std::int64_t k_frame_ns = 10'000'000;  // one 10 ms frame per stepWorld tick
+constexpr int k_stand_frames = 10;
+
+MilliMeterF64 const k_flame = render::k_thruster_flame_length_mm * mm;
+
+ThrusterClearance const& clearanceOf(suit::SuitType suit) {
+    static std::array<ThrusterClearance, 3> const k_tables = {
+        buildThrusterClearance(suit::SuitType::k_light, k_flame),
+        buildThrusterClearance(suit::SuitType::k_medium, k_flame),
+        buildThrusterClearance(suit::SuitType::k_heavy, k_flame)};
+    return k_tables[static_cast<std::size_t>(suit)];
+}
+
+WeaponAim aimOf(PlayerState const& state, Vec3<double> const& dir) {
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
+    return WeaponAim{.frame = dir,
+                     .target = feet + Vec3<Length>{dir.x * 10'000.0 * mm, dir.y * 10'000.0 * mm,
+                                                   dir.z * 10'000.0 * mm}};
+}
+
+bool same(Vec3<double> const& a, Vec3<double> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::atan2(magnitude(cross(a, b)), dot(a, b));
+}
+
+/// \brief `world` in the frame of pod `i`'s bone.
+Vec3<double> inBone(render::ThrusterPodPoses const& p, suit::SuitType suit, std::size_t i,
+                    Vec3<double> const& world) {
+    auto const& f = p.torso.bones[static_cast<std::size_t>(thrusterBone(suitThrusters(suit)[i]))];
+    return {dot(f.right, world), dot(f.forward, world), dot(f.up, world)};
+}
+
+/// \brief Every field of every pod, the count and the torso bones equal.
+void expectSamePoses(render::ThrusterPodPoses const& a, render::ThrusterPodPoses const& b) {
+    ASSERT_EQ(a.count, b.count);
+    for (std::size_t i = 0; i < a.count; ++i) {
+        EXPECT_TRUE(same(a.pods[i].center_mm, b.pods[i].center_mm)) << i;
+        EXPECT_TRUE(same(a.pods[i].axis, b.pods[i].axis)) << i;
+        EXPECT_EQ(a.pods[i].firing, b.pods[i].firing) << i;
+        EXPECT_TRUE(same(a.pods[i].idle_axis, b.pods[i].idle_axis)) << i;
+        EXPECT_TRUE(same(a.pods[i].root_mm, b.pods[i].root_mm)) << i;
+        EXPECT_TRUE(same(a.pods[i].root_tangent, b.pods[i].root_tangent)) << i;
+    }
+    for (std::size_t k = 0; k < a.torso.bones.size(); ++k) {
+        EXPECT_TRUE(same(a.torso.bones[k].right, b.torso.bones[k].right)) << k;
+        EXPECT_TRUE(same(a.torso.bones[k].forward, b.torso.bones[k].forward)) << k;
+        EXPECT_TRUE(same(a.torso.bones[k].up, b.torso.bones[k].up)) << k;
+    }
+}
+
+/// \brief Every non-axis, non-firing field of the result is the input's.
+void expectOtherFieldsKept(render::ThrusterPodPoses const& in,
+                           render::ThrusterPodPoses const& out) {
+    ASSERT_EQ(in.count, out.count);
+    for (std::size_t i = 0; i < in.count; ++i) {
+        EXPECT_TRUE(same(in.pods[i].center_mm, out.pods[i].center_mm)) << i;
+        EXPECT_TRUE(same(in.pods[i].idle_axis, out.pods[i].idle_axis)) << i;
+        EXPECT_TRUE(same(in.pods[i].root_mm, out.pods[i].root_mm)) << i;
+        EXPECT_TRUE(same(in.pods[i].root_tangent, out.pods[i].root_tangent)) << i;
+    }
+    for (std::size_t k = 0; k < in.torso.bones.size(); ++k) {
+        EXPECT_TRUE(same(in.torso.bones[k].up, out.torso.bones[k].up)) << k;
+    }
+}
+
+/// \brief One agent of `suit` standing for `k_stand_frames` and then jetting straight up, one
+///   stepWorld tick per frame.
+class JetUpRun {
+   public:
+    explicit JetUpRun(suit::SuitType suit) : m_suit(suit) {
+        m_world.rules.constraint = freeHeading();
+        PlayerState agent;
+        agent.spawn.agent_id = 1;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
+        m_world.agents.push_back(agent);
+    }
+
+    /// \brief Steps one frame and returns `thrusterPodPoses` of it.
+    render::ThrusterPodPoses step() {
+        WorldInput input;
+        PlayerInputState in;
+        in.controls.jet_held = m_frame >= k_stand_frames;
+        input.agent_inputs.push_back(in);
+        WorldState const before = m_world;
+        WorldStepEvents events;
+        m_world = stepWorld(m_world, input, m_map, nullptr, &events, nullptr);
+        m_folded = foldWorldPresentation(m_folded, before, m_world, events);
+        ++m_frame;
+        return posesFor(aimDirFromViewAngles(state()));
+    }
+
+    render::ThrusterPodPoses posesFor(Vec3<double> const& aim_dir) const {
+        PlayerState const& s = state();
+        WeaponAim const aim = aimOf(s, aim_dir);
+        BodyMotion const motion = bodyMotionTarget(s, aim);
+        return render::thrusterPodPoses(s, presentationOf(m_folded, s.spawn.agent_id), aim, motion,
+                                        clearanceOf(m_suit));
+    }
+
+    PlayerState const& state() const { return m_world.agents.front(); }
+    std::int64_t poseNs() const { return m_frame * k_frame_ns; }
+    int frame() const { return m_frame; }
+
+   private:
+    suit::SuitType m_suit;
+    GameMap m_map = flatFloor();
+    WorldState m_world;
+    WorldPresentation m_folded;
+    int m_frame = 0;
+};
+
+TEST(SlewedThrusterPodPosesTest, FirstFrameEqualsTheInputPoses) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JetUpRun run(suit);
+        ThrusterAimHold hold;
+        render::ThrusterPodPoses const in = run.step();
+        expectSamePoses(render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs()), in);
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, ADemandChangeTurnsThePodsDarkTowardTheNewAxis) {
+    double const reach = k_thruster_slew_rate_rad_s * static_cast<double>(k_frame_ns) * 1e-9;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JetUpRun run(suit);
+        ThrusterAimHold hold;
+        render::ThrusterPodPoses prev_in;
+        render::ThrusterPodPoses prev_out;
+        int turning_checked = 0;
+        while (run.frame() < k_stand_frames + 1) {
+            prev_in = run.step();
+            prev_out = render::slewedThrusterPodPoses(hold, run.state(), prev_in, run.poseNs());
+        }
+        // Frames after the jet starts: wherever the input axis moved (in its bone) by more than a
+        // frame's reach, the drawn pod is dark and between where it was and where it goes.
+        for (int n = 0; n < 3; ++n) {
+            render::ThrusterPodPoses const in = run.step();
+            render::ThrusterPodPoses const out =
+                render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs());
+            expectOtherFieldsKept(in, out);
+            for (std::size_t i = 0; i < in.count; ++i) {
+                Vec3<double> const was = inBone(prev_in, suit, i, prev_out.pods[i].axis);
+                Vec3<double> const goes = inBone(in, suit, i, in.pods[i].axis);
+                Vec3<double> const now = inBone(in, suit, i, out.pods[i].axis);
+                if (angleBetween(was, goes) <= reach + 1e-9) continue;
+                ++turning_checked;
+                EXPECT_FALSE(out.pods[i].firing) << "frame " << n << " pod " << i;
+                EXPECT_NEAR(magnitude(out.pods[i].axis), 1.0, 1e-9) << i;
+                EXPECT_NEAR(angleBetween(was, now) + angleBetween(now, goes),
+                            angleBetween(was, goes), 1e-6)
+                    << "frame " << n << " pod " << i;
+                EXPECT_NEAR(angleBetween(was, now), reach, 1e-6) << "frame " << n << " pod " << i;
+            }
+            prev_in = in;
+            prev_out = out;
+        }
+        EXPECT_GT(turning_checked, 0) << "no pod had to turn more than a frame's reach";
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, AFiringPodsAxisIsTheInputsAndSteadyFlightSettlesOnTheInput) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JetUpRun run(suit);
+        ThrusterAimHold hold;
+        render::ThrusterPodPoses in;
+        render::ThrusterPodPoses out;
+        while (run.frame() < k_stand_frames + 100) {
+            in = run.step();
+            out = render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs());
+            for (std::size_t i = 0; i < in.count; ++i) {
+                if (!out.pods[i].firing) continue;
+                EXPECT_TRUE(in.pods[i].firing) << "frame " << run.frame() << " pod " << i;
+                EXPECT_TRUE(same(out.pods[i].axis, in.pods[i].axis))
+                    << "frame " << run.frame() << " pod " << i;
+            }
+        }
+        expectSamePoses(out, in);
+    }
+}
+
+TEST(SlewedThrusterPodPosesTest, JettingUpANewHeadingLeavesEveryPodOnItsBone) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JetUpRun run(suit);
+        ThrusterAimHold hold;
+        while (run.frame() < k_stand_frames + 100) {
+            render::ThrusterPodPoses const in = run.step();
+            (void)render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs());
+        }
+        ASSERT_TRUE(run.state().live.body.jetting);
+        Vec3<double> const d = aimDirFromViewAngles(run.state());
+        Vec3<double> const turned = normalized(Vec3<double>{-d.y, d.x, d.z});
+        render::ThrusterPodPoses const in = run.posesFor(turned);
+        expectSamePoses(
+            render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs() + k_frame_ns), in);
+    }
+}
+
+/// \brief Smoke: an agent that starts jetting up, frame by frame at 10 ms: no pod fires before its
+///   drawn axis is thrusterPodPoses', and within 250 ms of the change every pod thrusterPodPoses
+///   fires is firing.
+TEST(ThrusterSlewStepWorldTest, StartingToJetUpNoPodFiresEarlyAndAllFireWithin250Ms) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JetUpRun run(suit);
+        ThrusterAimHold hold;
+        int const settle_frame = k_stand_frames + 25;
+        while (run.frame() < k_stand_frames + 60) {
+            render::ThrusterPodPoses const in = run.step();
+            render::ThrusterPodPoses const out =
+                render::slewedThrusterPodPoses(hold, run.state(), in, run.poseNs());
+            pruneThrusterAimHold(hold);
+            for (std::size_t i = 0; i < in.count; ++i) {
+                if (out.pods[i].firing) {
+                    EXPECT_TRUE(same(out.pods[i].axis, in.pods[i].axis))
+                        << "frame " << run.frame() << " pod " << i;
+                }
+                if (run.frame() >= settle_frame && in.pods[i].firing) {
+                    EXPECT_TRUE(out.pods[i].firing) << "frame " << run.frame() << " pod " << i;
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound

@@ -36,6 +36,40 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# slewedThrusterPodPoses on agents stepped by stepWorld, and the start-jetting-up slew smoke.
+cc_test(
+    name = "thruster_slew_step_world_test",
+    size = "medium",
+    srcs = ["thruster_slew_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_slew",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "beam_segment_step_world_test",
     srcs = ["beam_segment_step_world_test.cc"],
