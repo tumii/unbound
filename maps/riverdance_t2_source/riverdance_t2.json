@@ -1,7 +1,7 @@
 {
   "name": "riverdance_t2",
-  "cell_size_mm": 8000,
-  "refine": 8,
+  "cell_size_mm": 4000,
+  "refine": 4,
   "mirror": "none",
   "layers": [
     {
