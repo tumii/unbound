@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -45,13 +46,13 @@ namespace {
 
 /// \brief Whether drawHudLayout draws a crosshair this frame for `hud`: `crosshair_hud`, a
 ///   crosshair set and a layout are present, the layout has an enabled `crosshair` element, and
-///   the set resolves a non-empty group for the current weapon (`currentWeapon(hud.snapshot)`
-///   when `has_player_state`, else none).
+///   the set resolves a non-empty group for `render::crosshairWeapon(hud.snapshot)` (none when
+///   not `has_player_state`).
 bool drawsCrosshair(HudState const& hud) {
     if (!hud.crosshair_hud || hud.crosshair == nullptr || hud.layout == nullptr) return false;
     if (!render::hasEnabledCrosshair(*hud.layout)) return false;
     std::optional<weapon::WeaponType> const weapon =
-        hud.has_player_state ? std::optional{currentWeapon(hud.snapshot)} : std::nullopt;
+        hud.has_player_state ? std::optional{render::crosshairWeapon(hud.snapshot)} : std::nullopt;
     return !render::resolveCrosshairGroup(*hud.crosshair, weapon).empty();
 }
 
