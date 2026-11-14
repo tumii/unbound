@@ -107,6 +107,8 @@ render:backend_2d -> state
 render:backend_2d -> render:api
 render:backend_2d -> render:bounds_grid_tuning
 render:backend_2d -> render:map_view
+# The 2D buckler fills the guarded half of the capsule's slice from the pure polygon leaf.
+render:backend_2d -> render:buckler_slice
 # The 2D arm reuses the 3D addArm's own darken constant (k_arm_darken_scale) instead of duplicating
 # the literal.
 render:backend_2d -> render:entity_visual_tuning
