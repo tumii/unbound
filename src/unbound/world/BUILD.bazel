@@ -649,6 +649,7 @@ cc_test(
     data = ["//maps:testbed_fpsmap"],
     deps = [
         ":map_data",
+        ":terrain_refine",
         ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -664,6 +665,7 @@ cc_test(
     data = ["//maps:cave_fpsmap"],
     deps = [
         ":map_data",
+        ":terrain_refine",
         ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
