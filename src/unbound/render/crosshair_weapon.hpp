@@ -25,6 +25,7 @@ namespace unbound::render {
 ///   `currentWeapon(s)`. So a raised buckler always shows a gun's or the default crosshair, a swing
 ///   or a deployed lance always shows the melee weapon's, and the melee slot selected with nothing
 ///   out shows its weapon's (the buckler held down included). Pure.
+// ISSUE 26-11-14-09 Melee slot selected: nothing in hand in first person
 [[nodiscard]] inline weapon::WeaponType crosshairWeapon(PlayerState const& s) {
     weapon::WeaponType const current = currentWeapon(s);
     if (bucklerUp(s)) {

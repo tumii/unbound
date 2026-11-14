@@ -784,6 +784,12 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Wrong: no box in ffa; one number only with four players; the flag column missing or on the right; a long name running over the numbers.
   - Over-corrected: `/force mode ctf` on `skatepark` or `/force mode tdm` shows anything but the two team scores and the per-team flag columns as before; `/force mode roam` shows a score box.
   - Also judge: whether the box's light team-0 fill lets you read the numbers (ISSUE 26-10-30-00).
+- P-HUD-45 Melee crosshair, 3D first person, 1280x720 and 1920x1080, `./play` local, loadout with a sword, then with the speed lance, then with the buckler.
+  - Correct: the gun's crosshair while a gun is out; select the melee slot: no crosshair (sword, lance, buckler alike); press the melee key with a gun selected: the crosshair goes for the swing and comes back after it; hold the lance out: none; raise the buckler (gun selected or melee slot selected): a crosshair (the gun's, or the plain cross on the melee slot). The hurt ring still shows when hit during a swing.
+  - Wrong: a crosshair during a swing or with the lance out; no crosshair while the buckler is up; the hurt ring missing while the crosshair is empty.
+  - Same in a first-person spectator follow of a bot with melee. In 2D (C): the OS cursor shows in place of the crosshair while melee is active (decided).
+  - `./play --configure`, crosshair tab, preview weapon "Sword": the preview shows no crosshair until a `weapon:sword` line is added.
+  - Scene-viewed: the slot, swing, lance and buckler states (pistol and disc launcher); not photographed: the hurt ring during a swing, the 2D cursor, the config page preview.
 
 - P-HUD-41 Vote and ready from the V menu (`./play --host` plus two `./play --connect 127.0.0.1`, tdm with `warmup_s` 30, a team picked on each; 3D; 1280x720 and 1920x1080):
   - In warmup. Correct: a READY panel above the status box on all three with one bar per team; V lists "R Ready"; V R fills a cell on every screen within a moment and the entry reads "Unready" with the hint "V R unready"; V R again empties it. Wrong: no panel, R missing in warmup, R present once live.
