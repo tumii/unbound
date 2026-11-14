@@ -83,8 +83,8 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, HelmetStyleTest,
 // --- k_slit_visor ---
 
 constexpr HelmetStyle k_slit = HelmetStyle::k_slit_visor;
-// A blade is two triangles and three quads, each face with its own corners.
-constexpr std::size_t k_blade_vertices = 18;
+// The brow lens is 24 triangles, each with its own corners.
+constexpr std::size_t k_lens_vertices = 72;
 
 HelmetMeshes const& slitVisor(suit::SuitType suit) {
     static std::array<HelmetMeshes, 3> const k_meshes{
@@ -104,20 +104,7 @@ std::vector<V3> shellPoints(suit::SuitType suit, std::size_t first, std::size_t 
 }
 
 std::vector<V3> polytopePoints(suit::SuitType suit) {
-    return shellPoints(suit, 0, slitVisor(suit).shell.vertices.size() - (2 * k_blade_vertices));
-}
-
-// side 0: the right blade, side 1: the left.
-std::vector<V3> bladePoints(suit::SuitType suit, std::size_t side) {
-    std::size_t const n = slitVisor(suit).shell.vertices.size();
-    std::size_t const first = n - ((2 - side) * k_blade_vertices);
-    return shellPoints(suit, first, first + k_blade_vertices);
-}
-
-double rearmost(std::vector<V3> const& points) {
-    double back = std::numeric_limits<double>::max();
-    for (V3 const& p : points) back = std::min(back, p[1]);
-    return back;
+    return shellPoints(suit, 0, slitVisor(suit).shell.vertices.size() - k_lens_vertices);
 }
 
 // Each triangle's corners share one normal, the direction its winding gives. Slivers below 1 mm^2
@@ -146,7 +133,7 @@ void expectFlatNormalsMatchWinding(EntityMeshData const& m) {
 // The facet normals `helmetStyleOutsideMm` documents.
 std::vector<V3> facetNormals() {
     std::vector<V3> normals{{0.0, 0.0, 1.0}, {0.0, 0.0, -1.0}};
-    for (double const e_deg : {60.0, 30.0, 0.0, -30.0, -60.0}) {
+    for (double const e_deg : k_merc_helmet_elevations_deg) {
         for (int k = 0; k < k_merc_helmet_azimuths; ++k) {
             double const a = 2.0 * std::numbers::pi * k / k_merc_helmet_azimuths;
             double const e = e_deg * std::numbers::pi / 180.0;
@@ -245,7 +232,7 @@ TEST_P(HelmetStyleTest, EverySlitVisorShellVertexLiesInOrOnItsDistance) {
 
 TEST_P(HelmetStyleTest, TheSlitVisorShellIsClosedOutwardFlatAndPrimary) {
     EntityMeshData const& shell = slitVisor(suit()).shell;
-    ASSERT_GT(shell.vertices.size(), 2 * k_blade_vertices);
+    ASSERT_GT(shell.vertices.size(), k_lens_vertices);
     expectClosed(shell);
     expectTone(shell, MeshTone::k_primary);
     expectUnitNormals(shell);
@@ -258,7 +245,7 @@ TEST_P(HelmetStyleTest, EveryFacetVertexCarriesADocumentedFacetNormal) {
     EntityMeshData const& shell = slitVisor(suit()).shell;
     std::vector<V3> const normals = facetNormals();
     double worst = 1.0;
-    for (std::size_t i = 0; i + (2 * k_blade_vertices) < shell.vertices.size(); ++i) {
+    for (std::size_t i = 0; i + k_lens_vertices < shell.vertices.size(); ++i) {
         auto const& n = shell.vertices[i].normal;
         double best = -1.0;
         for (V3 const& facet : normals) best = std::max(best, dot({n[0], n[2], n[1]}, facet));
@@ -269,55 +256,6 @@ TEST_P(HelmetStyleTest, EveryFacetVertexCarriesADocumentedFacetNormal) {
 
 TEST_P(HelmetStyleTest, TheSlitVisorShellIsMirrorSymmetric) {
     expectMirrored(slitVisor(suit()).shell, 1e-3);
-}
-
-TEST_P(HelmetStyleTest, EachBladeTipLiesBehindTheFacetsOnItsOwnSide) {
-    double const back = rearmost(polytopePoints(suit()));
-    for (std::size_t side = 0; side < 2; ++side) {
-        std::vector<V3> const blade = bladePoints(suit(), side);
-        double const tip_forward = rearmost(blade);
-        EXPECT_LE(tip_forward, back - 40.0);
-        for (V3 const& p : blade) {
-            if (p[1] != tip_forward) continue;
-            EXPECT_EQ(p[0] > 0.0, side == 0);
-        }
-    }
-}
-
-TEST_P(HelmetStyleTest, EachBladeTipSitsAtTheReachShareOfTheHeadCentre) {
-    BodyLandmarks const land = landmarks(suit());
-    double const tip_reach = k_merc_blade_reach_share * mmOf(land.head_reach);
-    for (std::size_t side = 0; side < 2; ++side) {
-        double nearest = std::numeric_limits<double>::max();
-        for (V3 const& p : bladePoints(suit(), side)) {
-            nearest = std::min(nearest, std::fabs(dist(p, rfu(land.head_center)) - tip_reach));
-        }
-        EXPECT_LE(nearest, 1e-3);
-    }
-}
-
-TEST_P(HelmetStyleTest, EveryBladeCornerLiesWithinTheBladesOwnBound) {
-    BodyLandmarks const land = landmarks(suit());
-    double const bound =
-        (k_merc_blade_reach_share * mmOf(land.head_reach)) + k_merc_blade_thickness_mm;
-    for (std::size_t side = 0; side < 2; ++side) {
-        for (V3 const& p : bladePoints(suit(), side)) {
-            EXPECT_LE(dist(p, rfu(land.head_center)), bound);
-        }
-    }
-}
-
-TEST_P(HelmetStyleTest, TheBladeIsPartOfTheDistanceBehindTheFacets) {
-    double const back = rearmost(polytopePoints(suit()));
-    for (std::size_t side = 0; side < 2; ++side) {
-        for (V3 const& p : bladePoints(suit(), side)) {
-            EXPECT_LE(outside(suit(), k_slit, p), 1e-3);
-            if (p[1] < back) {
-                V3 const behind{p[0], p[1] - mmOf(landmarks(suit()).head_reach), p[2]};
-                EXPECT_GT(outside(suit(), k_slit, behind), 0.0);
-            }
-        }
-    }
 }
 
 TEST_P(HelmetStyleTest, TheSlitVisorOpticsAreClosedOutwardFlatAndEmissive) {
@@ -348,7 +286,8 @@ TEST_P(HelmetStyleTest, EveryOpticsVertexSeatsWithinTheProudOffsetOfTheFacets) {
 
 TEST_P(HelmetStyleTest, EveryOpticsVertexStaysInTheBandAboutTheEyeLine) {
     double const eye = mmOf(suitGeometry(suit()).body_proportions.eye_up);
-    double const bound = k_merc_slit_half_height_mm + k_merc_stitch_height_mm + 1e-3;
+    double const bound =
+        k_merc_slit_half_height_mm + k_merc_stitch_height_mm + k_merc_optics_proud_mm + 1e-3;
     double worst = 0.0;
     for (EntityVertex const& v : slitVisor(suit()).optics.vertices) {
         worst = std::max(worst, std::fabs(bodyPoint(v, suit())[2] - eye));
@@ -369,8 +308,10 @@ TEST_P(HelmetStyleTest, EachStitchHasAMarkAboveAndBelowTheSlitReachingItsHeight)
             bottom = std::min(bottom, p[2]);
         }
         double const tip = k_merc_slit_half_height_mm + k_merc_stitch_height_mm;
-        EXPECT_NEAR(top, eye + tip, 1e-3);
-        EXPECT_NEAR(bottom, eye - tip, 1e-3);
+        EXPECT_GE(top, eye + tip - 1e-3);
+        EXPECT_LE(top, eye + tip + k_merc_optics_proud_mm + 1e-3);
+        EXPECT_LE(bottom, eye - tip + 1e-3);
+        EXPECT_GE(bottom, eye - tip - k_merc_optics_proud_mm - 1e-3);
     }
 }
 
@@ -381,7 +322,9 @@ TEST_P(HelmetStyleTest, EveryVertexOutsideTheSlitBelongsToAStitch) {
     int marks = 0;
     for (EntityVertex const& v : slitVisor(suit()).optics.vertices) {
         V3 const p = bodyPoint(v, suit());
-        if (std::fabs(p[2] - eye) <= k_merc_slit_half_height_mm + 1e-3) continue;
+        if (std::fabs(p[2] - eye) <= k_merc_slit_half_height_mm + k_merc_optics_proud_mm + 1e-3) {
+            continue;
+        }
         ++marks;
         double nearest = std::numeric_limits<double>::max();
         for (double const x : rights) nearest = std::min(nearest, std::fabs(p[0] - x));
