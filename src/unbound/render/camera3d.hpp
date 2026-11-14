@@ -37,8 +37,9 @@
 // * View space (gluLookAt): +x right, +y up, camera looks down -z. A point in
 //   front of the camera has negative view-space z.
 //
-// * Projection: right-handed perspective with clip-space depth in [0, 1],
-//   near plane -> z=0, far plane -> z=1.
+// * Projection: right-handed perspective with reversed clip-space depth in
+//   [0, 1]: near plane -> z=1, far plane -> z=0 (gpu_context.hpp compares
+//   GREATER and clears to 0).
 //
 // * NDC handedness / y-flip: there is NO y-flip anywhere in these matrices.
 //   SDL_GPU normalizes NDC across backends to the D3D/Metal convention --
@@ -170,8 +171,12 @@ struct CameraBasis {
 ///   camera looks down -z).
 [[nodiscard]] Mat4 viewMatrix(Camera3D const& camera);
 
-/// \brief View -> clip matrix. Right-handed perspective, depth [0,1], y-up NDC (no flip -- SDL_GPU
-///   converts per backend; see the header note).
+/// \brief View -> clip matrix. Right-handed, y-up NDC (no flip -- SDL_GPU converts per backend;
+///   see the header note), REVERSED depth: a view point on the near plane (`z_v = -near_mm`) maps
+///   to depth 1, one on the far plane (`z_v = -far_mm`) to depth 0, monotonically decreasing in
+///   between (perspective: `n·(f + z_v)/((f - n)·(-z_v))` after the divide; orthographic:
+///   linear). Points nearer than near get depth above 1, points beyond far below 0.
+/// \pre `0 < near_mm < far_mm`; `aspect > 0`; perspective: `0 < vertical_fov < pi`.
 /// \detail `aspect` is viewport width / height. When `camera.orthographic` is set, emits a
 ///   parallel (non-perspective, w stays 1) projection instead -- same depth range and NDC
 ///   handedness, sized by `ortho_half_height_mm` rather than the FOV.

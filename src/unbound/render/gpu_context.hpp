@@ -26,6 +26,14 @@ namespace unbound::render3d {
 ///   the GpuContext clears each frame.
 inline constexpr SDL_GPUTextureFormat k_depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
+/// \brief The scene pass's depth compare (reversed Z, render/camera3d.hpp projectionMatrix): a
+///   fragment passes when its depth is GREATER than the stored one, since a larger depth is
+///   nearer. Every depth-testing scene pipeline uses it.
+inline constexpr SDL_GPUCompareOp k_depth_compare_op = SDL_GPU_COMPAREOP_GREATER;
+
+/// \brief The value the scene pass clears depth to: 0, the far plane under reversed Z.
+inline constexpr float k_depth_clear = 0.0f;
+
 /// \todo ISSUE 26-09-29-17 Debris, disc glow and bloom test/doc gaps
 class GpuContext {
    public:

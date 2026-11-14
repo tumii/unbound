@@ -12,6 +12,7 @@
 #include "src/unbound/render/bounds_grid_frag.spv.h"
 #include "src/unbound/render/bounds_grid_mesh.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
+#include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/terrain_vert.spv.h"
 
@@ -212,7 +213,7 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
     // Depth test on (occluded correctly by the opaque world), write off (overlapping faces blend
     // instead of z-fighting each other out) -- same convention as entity_renderer.cpp's
     // translucent pipeline.
-    pipe.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    pipe.depth_stencil_state.compare_op = k_depth_compare_op;
     pipe.depth_stencil_state.enable_depth_test = true;
     pipe.depth_stencil_state.enable_depth_write = false;
     pipe.target_info.color_target_descriptions = &color_target;
