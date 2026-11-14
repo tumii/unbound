@@ -1295,9 +1295,11 @@ cc_test(
 cc_test(
     # ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
     name = "weapon_clearance_test",
-    # About 84 s alone on 16 cores and about 405 s in the full uncached parallel run, past the
-    # medium timeout (sharding into 4 was tried: a shard still took up to 242 s).
+    # About 250 s alone under fastbuild (promise I's lean sweep about 163 s of it) and several
+    # times that in the full uncached parallel run, past the medium timeout and near the large
+    # one (sharding into 4 was tried: a shard still took up to 242 s).
     size = "large",
+    timeout = "eternal",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
