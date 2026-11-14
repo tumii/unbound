@@ -90,6 +90,7 @@ namespace detail {
 ///   `grip = FK(k_flag_carry)[3]` (the hand of `armForward(root, chest,
 ///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) the result is that pose within
 ///   1e-6 mm. `u` is continuous in `grip` except across the elbow's vertical line.
+/// \todo ISSUE 26-11-14-06 Heavy's flag reach on its left: no lean, claw on the large arm's load
 [[nodiscard]] std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root,
                                                           Vec3<Length> const& grip,
                                                           std::array<Length, 3> const& lengths,
