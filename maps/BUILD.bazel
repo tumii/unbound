@@ -167,6 +167,18 @@ filegroup(
 )
 
 filegroup(
+    name = "cave_stress_source_files",
+    srcs = glob(["cave_stress_source/**"]),
+    visibility = ["//src/unbound/world:__pkg__"],
+)
+
+filegroup(
+    name = "rabbit_hole_source_files",
+    srcs = glob(["rabbit_hole_source/**"]),
+    visibility = ["//src/unbound/world:__pkg__"],
+)
+
+filegroup(
     name = "skatepark_source_files",
     srcs = glob(["skatepark_source/**"]),
     visibility = ["//src/unbound/world:__pkg__"],
