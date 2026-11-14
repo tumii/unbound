@@ -39,7 +39,7 @@ void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual, dou
 
 // --- thrusterFlameRadiusMm ---
 
-// ISSUE 26-10-01-16 Thruster aim slew, raised mains, test gaps
+// ISSUE 26-10-01-16 Raised mains, test gaps
 TEST(ThrusterFlameRadiusTest, IsTheOutletShareOfThePodRadiusAtTheOutletAndNarrowerThanTheBall) {
     for (int const r : {20, 35, 45}) {
         double const outlet = k_pod_outlet_radius_share * r;
