@@ -16,7 +16,8 @@ namespace unbound::app {
 /// \brief Boots the hidden window, ImGui and the backend; see the header.
 std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& tag,
                                                              GameMap const& map, int width,
-                                                             int height, OffscreenBackend backend) {
+                                                             int height, OffscreenBackend backend,
+                                                             render::MeshQuality mesh_quality) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "%s: SDL_Init failed: %s\n", tag.c_str(), SDL_GetError());
         return nullptr;
@@ -45,8 +46,8 @@ std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& 
 #endif
         } else {
 #ifdef UNBOUND_HAVE_3D
-            offscreen->m_renderer =
-                create3dRenderer(window, map, width, height, render::k_ui_scale_percent_neutral);
+            offscreen->m_renderer = create3dRenderer(
+                window, map, width, height, render::k_ui_scale_percent_neutral, mesh_quality);
 #else
             throw std::runtime_error("no 3D backend in this build");
 #endif

@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -25,14 +26,16 @@ enum class OffscreenBackend { k_3d, k_2d };
 class OffscreenRenderer {
    public:
     /// \brief Boots SDL video, a hidden `width` x `height` window titled `tag`, the ImGui context
-    ///   (dark style) and `backend` for `map`.
+    ///   (dark style) and `backend` for `map`; the 3D backend builds its suit meshes at
+    ///   `mesh_quality` (`create3dRenderer`), the 2D backend ignores it.
     /// \detail Returns null when any step fails (no display, no GPU, or the backend constructor
     ///   throwing), after printing "<tag>: <step> failed: <reason>" to stderr and undoing the steps
     ///   that succeeded. `create` returns null, after the same stderr line, when `backend` is not
     ///   in this build, as for any other failed step.
     [[nodiscard]] static std::unique_ptr<OffscreenRenderer> create(
         std::string const& tag, GameMap const& map, int width, int height,
-        OffscreenBackend backend = OffscreenBackend::k_3d);
+        OffscreenBackend backend = OffscreenBackend::k_3d,
+        render::MeshQuality mesh_quality = render::MeshQuality::k_high);
 
     /// \brief Destroys the backend, the ImGui context and the window, then quits SDL.
     ~OffscreenRenderer();
