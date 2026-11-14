@@ -27,3 +27,7 @@ THIS IS NOT A BACKLOG ITEM BUT RATHER THE HUMAN SCRATCHPAD TO PERSIST FINDINGS/I
   - The open question of how far a concussion drops the flag.
   * go through all in-game menus and reorder/hide etc.
     - QUIT must stay on top, SAVE can go (every tab has its save, nag on quit with unsaved changes)
+  * Buckler decision (issue 26-11-14-10): with the light suit, the fist, projector and pistol sit outside the new shell. At +60° look-up the projector shows as a second floating dome. Options:
+    - accept it as is;
+    - make the projector read as the shell's source;
+    - soften the cut seam.
