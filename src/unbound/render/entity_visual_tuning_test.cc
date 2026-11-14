@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
@@ -22,6 +23,10 @@
 
 namespace unbound::render {
 namespace {
+
+// Scale mail draws between the plates and the undersuit (render/mail_pattern.hpp).
+static_assert(k_undersuit_tone_scale < render3d::k_mail_primary_shade);
+static_assert(render3d::k_mail_primary_shade < 1.0f);
 
 // The drawn flame cone is as long as the exhaust every layout check sweeps.
 TEST(ThrusterFlameLengthTest, IsTheModellingFlameLength) {

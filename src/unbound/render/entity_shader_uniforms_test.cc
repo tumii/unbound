@@ -11,7 +11,7 @@
 namespace unbound::render3d {
 namespace {
 
-static_assert(sizeof(EntityFragUniforms) == 160);
+static_assert(sizeof(EntityFragUniforms) == 176);
 static_assert(offsetof(EntityFragUniforms, palette) == 0);
 static_assert(offsetof(EntityFragUniforms, glow) == 64);
 static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
@@ -135,6 +135,38 @@ TEST(SetFragLightingTest, WritesLightAndToneSpecularAndLeavesTheRest) {
     for (int i = 0; i < 16; ++i) EXPECT_EQ(u.palette[i], before.palette[i]) << i;
     EXPECT_EQ(u.view[0], 0.6f);
     EXPECT_EQ(u.view[2], -0.8f);
+}
+
+TEST(SetFragLightingTest, WritesExposureAndWhiteAndZeroesTheRestOfExposure) {
+    EntityFragUniforms const before = uniformColorFragUniforms(k_color, k_glow);
+    EntityFragUniforms u = before;
+    u.exposure[2] = 7.0f;
+    u.exposure[3] = 7.0f;
+    u.clip[0] = 0.6f;
+    u.clip[3] = 1.0f;
+    setFragLighting(u, k_suit_lighting);
+    EXPECT_EQ(u.exposure[0], k_suit_lighting.exposure);
+    EXPECT_EQ(u.exposure[1], k_suit_lighting.white);
+    EXPECT_EQ(u.exposure[2], 0.0f);
+    EXPECT_EQ(u.exposure[3], 0.0f);
+    EXPECT_EQ(u.clip[0], 0.6f);
+    EXPECT_EQ(u.clip[3], 1.0f);
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(u.view[i], before.view[i]) << i;
+}
+
+TEST(SetFragLightingTest, FlatSetRestoresExposureOneAndNoCap) {
+    EntityFragUniforms u = suitLitConstant();
+    setFragLighting(u, k_flat_entity_lighting);
+    EXPECT_EQ(u.exposure[0], k_flat_entity_lighting.exposure);
+    EXPECT_EQ(u.exposure[1], k_flat_entity_lighting.white);
+}
+
+TEST(UniformColorFragUniformsTest, ExposureIsThatOfTheFlatSet) {
+    EntityFragUniforms const u = uniformColorFragUniforms(k_color, k_glow);
+    EXPECT_EQ(u.exposure[0], 1.0f);
+    EXPECT_EQ(u.exposure[1], 0.0f);
+    EXPECT_EQ(u.exposure[2], 0.0f);
+    EXPECT_EQ(u.exposure[3], 0.0f);
 }
 
 }  // namespace
