@@ -1306,6 +1306,7 @@ cc_test(
         ":body_motion_drive",
         ":human_arm",
         ":pose",
+        ":skeleton_frame",
         ":weapon",
         "//unbound/common:suit",
         "//unbound/common:units",

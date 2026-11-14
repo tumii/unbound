@@ -20,6 +20,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
@@ -28,6 +29,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -941,6 +943,107 @@ TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHan
         }
     }
     report("A/D walking every pitch", tally, k_every_suit, k_no_suit);
+}
+
+// --- promise I: leaning on foot ---
+
+// How far (mm) the worse foot of `motion` (feet_level 1, leaning) stands from its level target:
+// the foot's rest place under the root lean at its rest height, plus the step along the rest
+// pelvis axes (torsoSkeletonPose's leg rule).
+double worstLevelFootMissMm(PlayerState const& state, WeaponAim const& aim,
+                            BodyMotion const& motion) {
+    SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, BodyMotion{});
+    SkeletonPose const leaned = torsoSkeletonPose(
+        state, aim.frame,
+        BodyMotion{.root_pitch = motion.root_pitch, .root_roll = motion.root_roll});
+    SkeletonPose const posed = torsoSkeletonPose(state, aim.frame, motion);
+    BoneFrame const& f = rest.bones[toUnderlying(Bone::k_pelvis)];
+    double worst = 0.0;
+    for (auto const [foot, step] : {std::pair{Bone::k_left_foot, motion.left_foot},
+                                    std::pair{Bone::k_right_foot, motion.right_foot}}) {
+        Vec3<Length> const a = leaned.bones[toUnderlying(foot)].origin;
+        Vec3<Length> const target =
+            Vec3<Length>{a.x, a.y, rest.bones[toUnderlying(foot)].origin.z} +
+            f.forward * step.forward + f.right * step.right + f.up * (step.lift + motion.foot_lift);
+        worst = std::max(
+            worst,
+            magnitude(target - posed.bones[toUnderlying(foot)].origin).numerical_value_in(mm));
+    }
+    return worst;
+}
+
+// Promise I: walking at the two speeds of promise E, five travel directions, eight phases, view
+// pitches -45 to +45 in 15-degree steps, the target's root lean replaced by the largest on-foot
+// lean forward, left and right and the largest backward one (the drop raised to levelStanceDrop):
+// both feet on their targets, every gun clear and the right hand within reach on every suit.
+// The four diagonal leans groundLean gives are measured, not promised.
+TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnTheirTargets) {
+    std::array<std::pair<double, double>, 4> const leans = {
+        std::pair{k_ground_lean_max, 0.0}, std::pair{0.0, -k_ground_lean_max},
+        std::pair{0.0, k_ground_lean_max}, std::pair{-k_ground_lean_back_max, 0.0}};
+    double const r = 1.0 / std::sqrt(2.0);
+    std::array<std::pair<double, double>, 5> const directions = {
+        std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0}, std::pair{0.0, -1.0},
+        std::pair{r, r}};
+    std::array<std::pair<double, double>, 4> const diagonals = {
+        std::pair{r, r}, std::pair{r, -r}, std::pair{-r, r}, std::pair{-r, -r}};
+    Tally tally{};
+    Tally diagonal_tally{};
+    double worst_foot_mm = 0.0;
+    for (suit::SuitType const suit : k_suits) {
+        double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+        std::array<double, 2> const speeds = {
+            (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
+            k_run_top_speed.numerical_value_in(mm / s) / full};
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const speed : speeds) {
+                for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                    for (auto const [ahead, right] : directions) {
+                        PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
+                                                        ahead * speed, right * speed);
+                        WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                        for (int k = 0; k < 8; ++k) {
+                            BodyMotion const target = bodyMotionTarget(state, aim, {}, k / 8.0);
+                            for (auto const [lean_pitch, lean_roll] : leans) {
+                                BodyMotion motion = target;
+                                motion.root_pitch = lean_pitch;
+                                motion.root_roll = lean_roll;
+                                motion.drop = std::max(motion.drop,
+                                                       levelStanceDrop(state, aim.frame, motion));
+                                double const miss = worstLevelFootMissMm(state, aim, motion);
+                                worst_foot_mm = std::max(worst_foot_mm, miss);
+                                std::ostringstream where;
+                                where << weapon::name(h.weapon) << " carrier "
+                                      << static_cast<int>(h.carrier) << " speed " << speed * full
+                                      << " dir " << ahead << "," << right << " pitch " << pitch_deg
+                                      << " phase " << k << " lean " << lean_pitch << ","
+                                      << lean_roll;
+                                EXPECT_LE(miss, 1.0) << suit::name(suit) << " " << where.str();
+                                measure(tally, state, aim, h, motion, where.str());
+                            }
+                        }
+                    }
+                    for (auto const [ahead, right] : diagonals) {
+                        PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
+                                                        ahead * speed, right * speed);
+                        WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                        for (int k = 0; k < 8; ++k) {
+                            std::ostringstream where;
+                            where << weapon::name(h.weapon) << " carrier "
+                                  << static_cast<int>(h.carrier) << " speed " << speed * full
+                                  << " diagonal " << ahead << "," << right << " pitch " << pitch_deg
+                                  << " phase " << k;
+                            measure(diagonal_tally, state, aim, h,
+                                    bodyMotionTarget(state, aim, {}, k / 8.0), where.str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    std::printf("[measured] I leaning: worst foot miss %.6f mm\n", worst_foot_mm);
+    report("I leaning on foot", tally, k_every_suit, k_every_suit);
+    report("I diagonal leans (logged)", diagonal_tally, k_no_suit, k_no_suit);
 }
 
 }  // namespace
