@@ -123,6 +123,20 @@ TEST(SuitMeshStatsTest, RowsFollowTheBodyInIndexOrderWithTheirKindAndSide) {
     }
 }
 
+TEST(SuitMeshStatsTest, EveryMercSuitHasANonEmptyHeadRow) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        SuitMeshStats const stats =
+            suit == SuitType::k_light ? lightMerc() : suitMeshStats(suit, Faction::k_merc);
+        bool found = false;
+        for (PartRow const& row : stats.parts) {
+            if (row.kind != BodyPartKind::k_head) continue;
+            found = true;
+            EXPECT_GT(row.base.triangles + row.armor.triangles + row.shell.triangles, 0u);
+        }
+        EXPECT_TRUE(found) << static_cast<int>(suit);
+    }
+}
+
 TEST(SuitMeshStatsTest, NoRowIsEmpty) {
     for (PartRow const& row : lightMerc().parts) {
         EXPECT_GT(row.base.triangles + row.armor.triangles + row.shell.triangles, 0u)
