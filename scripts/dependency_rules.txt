@@ -597,6 +597,8 @@ tools/info_stats -> kinematics
 tools/mesh_stats -> render:entity_vertex
 tools/mesh_stats -> render:faction_style
 tools/mesh_stats -> render:helmet_style_mesh
+# --quality picks the mesh quality level the meshes are counted at.
+tools/mesh_stats -> render:mesh_quality
 tools/mesh_stats -> render:suit_mesh
 tools/mesh_stats -> modelling
 tools/mesh_stats -> common
@@ -841,6 +843,8 @@ render:helmet_style_mesh -> render:anatomy_mesh
 render:helmet_style_mesh -> render:entity_vertex
 render:helmet_style_mesh -> render:faction_style
 render:helmet_style_mesh -> render:loft_mesh
+# The CORE shell scales its surface-nets cell by the mesh quality level.
+render:helmet_style_mesh -> render:mesh_quality
 render:helmet_style_mesh -> render:plate_mesh
 render:helmet_style_mesh -> render:surface_hit
 render:helmet_style_mesh -> render:surface_nets
@@ -869,6 +873,8 @@ render:mount_mesh -> render:loft_mesh
 # The pack shell is meshed by surface nets (render/mount_mesh.hpp buildPackShellMesh).
 render:mount_mesh -> render:surface_nets
 render:suit_mesh -> render:mount_mesh
+# buildSuitMeshes passes the mesh quality level on to the head.
+render:suit_mesh -> render:mesh_quality
 render:suit_mesh -> render:pack_ridge
 render:pack_ridge -> animation
 render:pack_ridge -> modelling

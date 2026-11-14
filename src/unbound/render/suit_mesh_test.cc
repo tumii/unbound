@@ -5952,10 +5952,7 @@ TEST_P(GrownMuscleTest, EveryPartIsAnOutwardMeshWithUnitNormalsWithinTheBudget) 
         SCOPED_TRACE(i);
         EntityMeshData const& base = layers()[i].base;
         EXPECT_FALSE(base.vertices.empty());
-        // ISSUE 26-11-01-08 The CORE head is 50 to 100 times heavier than the other helmets
-        if (body()[i].kind != BodyPartKind::k_head) {
-            EXPECT_LE(base.vertices.size(), k_suit_mesh_vertex_max);
-        }
+        EXPECT_LE(base.vertices.size(), k_suit_mesh_vertex_max);
         expectIndicesValid(base);
         expectUnitNormals(base);
         EXPECT_GT(signedVolume6(base), 0.0);

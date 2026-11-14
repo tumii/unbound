@@ -16,7 +16,8 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 
-// The shipped multi-layer maps whose manifests refine their grid: each bakes at 1 m cells, keeps
+// The shipped multi-layer maps whose manifests refine their grid: each bakes at its refined cell
+// size (1 m), has its cell shrunk by exactly the refine factor, keeps
 // its authored samples, and (cave) answers solid-or-void like its unrefined bake away from every
 // layer surface.
 namespace unbound {
@@ -49,19 +50,35 @@ GameMap bakeWithRefine(Source const& src, int refine) {
     return bakeMap(spec, src.images, src.skybox, warnings);
 }
 
-class RefinedLayeredMapsTest : public ::testing::TestWithParam<std::string> {};
+struct Refined {
+    std::string name;
+    double cell_m;
+};
 
-TEST_P(RefinedLayeredMapsTest, BakesAtOneMetreCells) {
-    GameMap const map = loadMap("maps/" + GetParam() + ".fpsmap");
-    EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
+class RefinedLayeredMapsTest : public ::testing::TestWithParam<Refined> {};
+
+TEST_P(RefinedLayeredMapsTest, BakesAtItsRefinedCellSize) {
+    GameMap const map = loadMap("maps/" + GetParam().name + ".fpsmap");
+    EXPECT_DOUBLE_EQ(map.cell_size_m, GetParam().cell_m);
     EXPECT_GT(map.layers.size(), 1u);
 }
 
+TEST_P(RefinedLayeredMapsTest, CellShrinksByTheRefineFactor) {
+    Source const src = loadSource(GetParam().name);
+    ASSERT_GT(src.spec.refine, 1) << "the manifest does not refine";
+    GameMap const shipped = loadMap("maps/" + GetParam().name + ".fpsmap");
+    GameMap const coarse = bakeWithRefine(src, 1);
+    EXPECT_DOUBLE_EQ(shipped.cell_size_m * src.spec.refine, coarse.cell_size_m);
+    EXPECT_DOUBLE_EQ(shipped.width_m, coarse.width_m);
+    EXPECT_DOUBLE_EQ(shipped.depth_m, coarse.depth_m);
+}
+
 TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
-    Source const src = loadSource(GetParam());
+    std::string const& name = GetParam().name;
+    Source const src = loadSource(name);
     int const n = src.spec.refine;
     ASSERT_GT(n, 1) << "the manifest does not refine";
-    GameMap const shipped = loadMap("maps/" + GetParam() + ".fpsmap");
+    GameMap const shipped = loadMap("maps/" + name + ".fpsmap");
     GameMap const coarse = bakeWithRefine(src, 1);
     ASSERT_EQ(shipped.layers.size(), coarse.layers.size());
     auto const un = static_cast<std::uint32_t>(n);
@@ -74,14 +91,16 @@ TEST_P(RefinedLayeredMapsTest, AuthoredGridPointsKeepTheirDecodedHeights) {
             for (std::uint32_t x = 0; x < c.grid_width; ++x) {
                 ASSERT_EQ(r.heights_m[static_cast<std::size_t>(y * un) * r.grid_width + x * un],
                           c.heights_m[static_cast<std::size_t>(y) * c.grid_width + x])
-                    << GetParam() << " layer " << li << " at " << x << "," << y;
+                    << name << " layer " << li << " at " << x << "," << y;
             }
         }
     }
 }
 
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedLayeredMapsTest,
-                         ::testing::Values("cave", "skatepark", "testbed"));
+                         ::testing::Values(Refined{"cave", 1.0}, Refined{"cave_stress", 1.0},
+                                           Refined{"skatepark", 1.0}, Refined{"testbed", 1.0}),
+                         [](auto const& info) { return info.param.name; });
 
 // Vertical distance from z to the nearest layer surface of `map` at (x, y).
 double distanceToLayersMm(GameMap const& map, double x_mm, double y_mm, double z_mm) {

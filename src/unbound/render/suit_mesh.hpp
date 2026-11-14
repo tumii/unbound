@@ -9,6 +9,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/plate_mesh.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -36,9 +37,7 @@ inline constexpr int k_pod_rings = 12;
 inline constexpr int k_pod_dish_rings = 4;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
-/// \brief The most vertices one body part's mesh may have, but for the `k_head` base with
-///   `k_twin_domes`.
-/// \todo ISSUE 26-11-01-08 The CORE head is heavier than this maximum
+/// \brief The most vertices one body part's mesh may have.
 inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
@@ -262,8 +261,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `g_s = k_plate_seat_gap`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh" is
 ///   the base followed by the armour):
-///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices (with that constant's
-///     `k_head` exception), unit normals, every tone's
+///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone's
 ///     palette index (`paletteToneOf`) a `MeshTone` value, mail bits only as stated above,
 ///     counter-clockwise seen from outside (positive enclosed volume);
 ///   - anatomy base (`hasAnatomy` kinds): every vertex lies within
@@ -343,9 +341,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
 ///     core joint part; this envelope is stated at rest only;
-///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet).shell`
+///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet, quality).shell`
 ///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
-///     shell; `k_undersuit` on a socket wall); the armour-reach envelope above does not apply.
+///     shell); the armour-reach envelope above does not apply. No other part reads `quality` yet.
 ///     Armour empty for every suit and style. With any helmet style but `k_compound_optics` the
 ///     base obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
 ///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
@@ -762,13 +760,15 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     bevelled); the shin shell's peak stands its plain stack plus
 ///     `t` off the surface it is placed on; the chest shell's peak stands
 ///     `t + k_shell_gap + 2 k_chest_shell_layer` above the chest plate's.
-/// \pre `suit` valid; every field of `style` a declared enumerator.
+/// \pre `suit` valid; every field of `style` a declared enumerator; `quality` a declared
+///   enumerator.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
 /// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
-    suit::SuitType suit, render::SuitMeshStyle const& style);
+    suit::SuitType suit, render::SuitMeshStyle const& style,
+    render::MeshQuality quality = render::MeshQuality::k_high);
 
 }  // namespace unbound::render3d
