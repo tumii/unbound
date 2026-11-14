@@ -1,8 +1,8 @@
-# Surface nets: ambiguous faces open the CORE head
+# Surface nets: ambiguous faces can open a mesh
 
 Area: render-3d
-Where: `src/unbound/render/surface_nets.hpp` `buildSurfaceNets`, `src/unbound/render/helmet_style_mesh.hpp` `k_core_socket_rim_mm`
+Where: `src/unbound/render/surface_nets.hpp` `buildSurfaceNets`
 
-A cell face with a diagonal inside/outside sign pattern has four sign-changing grid edges, so four quads share one edge between two cell vertices. Closure of CORE's head is therefore a grid coincidence: with the eyes as shipped, a sweep of the socket rim gave 4 bad edges per failing suit at 4, 5, 5.25, 6, 6.5, 7 and 7.5, none at 4.5, 5.5, 5.75 or 7.75 to 8.5. The rim is 8.25, the only clear stretch; any change to the eyes can reopen it, and `TheShellIsClosedAtTheShippedRimAndCell` reports where.
+A cell face with a diagonal inside/outside sign pattern has four sign-changing grid edges, so four quads share one edge between two cell vertices. Closure of a surface-nets mesh is therefore a grid coincidence wherever a thin or concave feature meets the grid that way. The CORE head no longer has the socketed eyes that hit it (it is tested closed at both mesh qualities, `helmet_style_mesh_test` `TheShellIsClosed`), but any new SDF feature can reopen it.
 
 Done when the mesher resolves the ambiguous faces and closure holds by construction.

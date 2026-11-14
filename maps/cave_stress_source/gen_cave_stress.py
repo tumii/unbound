@@ -146,6 +146,7 @@ def main():
     manifest = {
         "name": "cave_stress",
         "cell_size_mm": CELL_MM,
+        "refine": 4,
         "layers": [
             {"heightmap": "cave_stress_layer0.png", "z_zero_mm": 0, "z_step_mm": 1},
             {"heightmap": "cave_stress_layer1.png", "z_zero_mm": 0, "z_step_mm": 1},

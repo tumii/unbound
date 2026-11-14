@@ -239,7 +239,8 @@ TEST(RabbitHoleMapTest, EverySampleWithAVoidBetweenLayersZeroAndOneLiesInsideThe
             if (heightMm(map.layers[1], ix, iy) - heightMm(map.layers[0], ix, iy) <= k_quant_mm)
                 continue;
             ++tunnel;
-            double const x = (ix - half) * 1000.0, y = (iy - half) * 1000.0;
+            double const x = (ix - half) * map.cell_size_m * 1000.0,
+                         y = (iy - half) * map.cell_size_m * 1000.0;
             if (!inRoofWithMetreMargin(x, y) && ++faults <= 5)
                 ADD_FAILURE() << "tunnel sample " << x << "," << y << " not 1 m inside";
         }
@@ -474,7 +475,7 @@ TEST(RabbitHoleMapTest, OutsideTheCentralEllipseAllThreeLayersCoincide) {
     int checked = 0;
     for (std::uint32_t iy = 0; iy < h; ++iy) {
         for (std::uint32_t ix = 0; ix < w; ++ix) {
-            double const x_m = ix - half, y_m = iy - half;
+            double const x_m = (ix - half) * map.cell_size_m, y_m = (iy - half) * map.cell_size_m;
             if ((x_m / 112.0) * (x_m / 112.0) + (y_m / 48.5) * (y_m / 48.5) <= 1.0) continue;
             ++checked;
             double const l0 = heightMm(map.layers[0], ix, iy);
@@ -552,7 +553,8 @@ TEST(RabbitHoleMapTest, EverySampleFollowsTheLayerRuleOfItsClass) {
     int outside = 0, buried = 0, tunnel = 0;
     for (std::uint32_t iy = 0; iy < h; ++iy) {
         for (std::uint32_t ix = 0; ix < w; ++ix) {
-            double const x = (ix - half) * 1000.0, y = (iy - half) * 1000.0;
+            double const x = (ix - half) * map.cell_size_m * 1000.0,
+                         y = (iy - half) * map.cell_size_m * 1000.0;
             double const l0 = heightMm(map.layers[0], ix, iy);
             double const l1 = heightMm(map.layers[1], ix, iy);
             double const l2 = heightMm(map.layers[2], ix, iy);
@@ -600,8 +602,10 @@ TEST(RabbitHoleMapTest, TheDrawnHillSurfaceFollowsTheSlopeOfLayerTwo) {
     int const half = static_cast<int>((w - 1) / 2);
     double const cell_mm = map.cell_size_m * 1000.0;
     int drawn0 = 0, drawn2 = 0, faults = 0;
-    for (int ym = -60; ym <= 60; ++ym) {
-        for (int xm = -120; xm <= 120; ++xm) {
+    int const reach_y = static_cast<int>(std::lround(60000.0 / cell_mm));
+    int const reach_x = 2 * reach_y;
+    for (int ym = -reach_y; ym <= reach_y; ++ym) {
+        for (int xm = -reach_x; xm <= reach_x; ++xm) {
             auto const ix = static_cast<std::uint32_t>(xm + half);
             auto const iy = static_cast<std::uint32_t>(ym + half);
             double const h0 = heightMm(map.layers[0], ix, iy);
@@ -626,8 +630,8 @@ TEST(RabbitHoleMapTest, TheDrawnHillSurfaceFollowsTheSlopeOfLayerTwo) {
             double const bound =
                 nearTrench(x, y) ? k_normal_bound_near_trench_deg : k_normal_bound_deg;
             if (deg > bound && ++faults <= 10) {
-                ADD_FAILURE() << "normal off by " << deg << " deg (bound " << bound << ") at " << xm
-                              << "," << ym << " m, drawn layer " << (coincide ? 0 : 2);
+                ADD_FAILURE() << "normal off by " << deg << " deg (bound " << bound << ") at " << x
+                              << "," << y << " mm, drawn layer " << (coincide ? 0 : 2);
             }
         }
     }
@@ -909,16 +913,18 @@ TEST(RabbitHoleMapTest, EveryCellWithATunnelCornerLiesInsideOnePaint) {
     int cells = 0, faults = 0;
     for (std::uint32_t iy = 0; iy + 1 < h; ++iy) {
         for (std::uint32_t ix = 0; ix + 1 < w; ++ix) {
-            if (!tunnel_corner(ix, iy) && !tunnel_corner(ix + 1, iy) && !tunnel_corner(ix, iy + 1) &&
-                !tunnel_corner(ix + 1, iy + 1)) {
+            if (!tunnel_corner(ix, iy) && !tunnel_corner(ix + 1, iy) &&
+                !tunnel_corner(ix, iy + 1) && !tunnel_corner(ix + 1, iy + 1)) {
                 continue;
             }
             ++cells;
-            double const x0 = (ix - half) * 1000.0, y0 = (iy - half) * 1000.0;
+            double const x0 = (ix - half) * map.cell_size_m * 1000.0,
+                         y0 = (iy - half) * map.cell_size_m * 1000.0;
             bool covered = true;
             for (int j = 0; j <= 4 && covered; ++j) {
                 for (int i = 0; i <= 4 && covered; ++i) {
-                    double const x = x0 + 250.0 * i, y = y0 + 250.0 * j;
+                    double const x = x0 + map.cell_size_m * 250.0 * i,
+                                 y = y0 + map.cell_size_m * 250.0 * j;
                     covered = std::ranges::any_of(map.terrain_paints, [&](TerrainPaint const& p) {
                         return pointInPaintOutline(p.outline, x, y) ||
                                paintOutlineDistanceMm(p.outline, x, y) < 1.0;
