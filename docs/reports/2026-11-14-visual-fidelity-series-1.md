@@ -1,0 +1,57 @@
+Next: D9, O9
+
+# Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
+
+Run by the orchestrator on 2026-11-14 with the developer present. All four plans merged; every agent's last verdict was mergeable; no tie-breaker.
+
+## Decisions taken without the developer (D)
+
+- D1 VF-00 and VF-01 ran in parallel although both touch `entity_renderer.cpp` and `renderer3d_impl.cpp`; each brief named the other lane. No conflict arose.
+- D2 VF-01's fix round 1 was documentation only (softCapScale regimes, `k_suit_lighting` relation restated at lambert 0.65 instead of declaring the key light in a header); the orchestrator read the diff instead of re-running the reviewer.
+- D3 VF-00 critic blocker (3 m body wireframes read as solid silhouettes) fixed by adding 1.2 m front and side wireframe shots to the fidelity sheet, after an extra batch showed limbs separate at 1.2 m; the 3 m shots stay as silhouettes, stated in P-REN-79.
+- D4 VF-00 wireframe now also skips the contact-shadow disc (`addContactShadow` early return via a new `EntityRenderer::meshView()` getter), beyond the plan's view table; the coder edited the plan's P-REN-79 text on the orchestrator's brief.
+- D5 VF-00 fix-round pictures judged by the orchestrator instead of a second critic run.
+- D6 VF-00 dependency rules are per render target, not per package as the plan said (the check requires it); accepted.
+- D7 VF-10 critic briefed mid-run that the scene script's "Wrong" line (jet-up pose at 410 ms) is itself wrong; the verdict did not change.
+- D8 VF-20 (no intended visual change) got no art critic; the orchestrator checked katabatic_ta horizon and straight-down and rabbit_hole tunnel shots (`generated/sv/terrain-chunk-cull/`): no missing chunk.
+
+## Open points for the developer (O)
+
+- O1 Decide: on a thrust reversal every flame and the backfire dome vanish in one frame and the suit thrusts about 200 ms with no flame (flames only on aimed pods). Reads as a stall and hides an opponent's direction change, worst in competitive mode. ISSUE 26-11-14-17 (a), P-REN-80.
+- O2 Decide: suit-owned held items (gun, pack, head box) take the suit exposure gain, about 1.2-1.4x brighter. ISSUE 26-11-14-15 (b).
+- O3 DEEP's undersuit still draws about half the plate brightness (near-black), against deep.md's "a shade darker". ISSUE 26-11-14-15 (a); a candidate follow-up plan (undersuit tone scale).
+- O4 DEEP barely separates from dark flat ground after exposure; the runway's lighting pieces (VF-30 to VF-32) are the place. P-REN-78.
+- O5 The thruster slew barely reads: pods are spheres behind hip and pack, trunks unreadable from the side at 3 m. The slew may pay off only once pods have a directional shape. ISSUE 26-11-14-17 (b).
+- O6 Pre-existing art defects the critics found (not caused by this series), filed in ISSUE 26-11-14-15 (c)-(e): CORE heavy polished glare on chest and knees; cyan thruster glows and MERC lattice on every faction against the three-colour rule; DEEP chevrons and heavy shell outlines pure white instead of orange. Also seen, not filed: placeholder weapon boxes (already nit-26-11-14-12); jet-up backfire dome hides legs at 3 m; MERC shoulder flames run close past the crest spikes on jet down; MERC medium/light base head sits low in a large helmet; a thin straight line from the heavy's right hand to the frame edge in side views (sight line or stray tube, unknown).
+- O7 Inspection-view gaps, ISSUE 26-11-14-16: CORE heavy shell inspectable in no view; wireframe has no hidden-line removal; MERC visor optics coplanar with the shell (z-fighting visible in clay); clay highlight burns a flat facet near white.
+- O8 Planner-facing plan inaccuracies: VF-01 plan's softCapScale sentence was false for white <= 1 and its key-light relation was untestable; VF-00 plan expected per-package render edges and no intra-render rules, its "Out: hands, arms" conflicts with its own row definition, its smoke items are unit tests; VF-10 plan's snap-limit test case is untestable (rate x limit > pi), its 250 ms smoke bound implicitly pins the rate to >= about 720 deg/s, its scene "Wrong" sentence fails a correct result; VF-20 plan asked for a `:camera3d` dep the code does not need and did not list the new dependency rules.
+
+## Per plan
+
+### VF-01 suit exposure (`PLAN-suit-exposure`)
+Suit-lit draws get an exposure gain of 2 with a soft cap at 2; CORE and DEEP plates draw at about 0.92-0.97 of their palette colour on lit faces, MERC brightens without clipping, scale-mail shade is 0.85. One documentation-only fix round. Leftovers in ISSUE 26-11-14-15.
+MERGED 98792b2, 704 unit + 2 smoke.
+- STATUS touched: mesh suit bullet (`k_suit_lighting`, `softCapScale`). Issues touched: 26-11-14-15 filed with code link. PLAYTEST touched: P-REN-78. KEYS unchanged: no bindings. MAP unchanged: no new module. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-00 mesh inspection (`PLAN-mesh-inspection`)
+`--mesh-view shaded|wireframe|clay` in the scene viewer, `tools/mesh_stats` triangle and vertex counts per part, and `fidelity_sheet.sh` (114 shots: every faction and suit, three views, 1.2 m wireframe close-ups). One fix round (critic blocker, shadow disc, contract and test gaps). Leftovers in ISSUE 26-11-14-16.
+MERGED 6626639, 706 unit + 2 smoke.
+- STATUS touched: scene viewer bullet. Issues touched: 26-11-14-16 filed with code link. PLAYTEST touched: P-REN-79. KEYS unchanged: viewer flags only. MAP touched: render `mesh_view`, `mesh_view_uniforms`; `tools/mesh_stats`. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-10 thruster slew (`PLAN-thruster-slew`)
+Pods and trunks turn to their firing axis at a bounded rate in their bone frame (`animation/thruster_slew.hpp`) and a flame lights only on an aimed pod; ISSUE 26-11-02-10 closed. No fix round; all findings were nits. Leftovers in ISSUE 26-11-14-17.
+MERGED c8b8aa3, 708 unit + 2 smoke.
+- STATUS touched: pose rules bullet. Issues touched: 26-11-14-17 filed with code link; 26-11-02-10 deleted by the coder, its mention removed from P-REN-53. PLAYTEST touched: P-REN-80, P-REN-53. KEYS unchanged. MAP touched: animation thrusters (`thruster_slew`). Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-20 terrain chunk cull (`PLAN-terrain-chunk-cull`, pair low)
+Terrain chunks whose bounding sphere lies outside the frame's view frustum are skipped in the three terrain passes; walls always draw. No fix round; nits added to ISSUE 26-07-19-01 (e). Not measured for frame time; not shown on a GPU beyond four orchestrator shots.
+MERGED 42f8439, 709 unit + 2 smoke.
+- STATUS touched: render conventions bullet (culling). Issues touched: 26-07-19-01 item (a) reworded by the coder, (e) added. PLAYTEST touched: P-REN-81. KEYS unchanged. MAP touched: `terrain_renderer` / `terrain_chunk_cull`. Plan deleted. Worktree and branch removed. Journals: none.
+
+## Points of attention
+
+- Scene scripts written by coders default their output to `/tmp/unbound_sv/...`; the repo rule is `generated/`. Worth a line in the coder contract.
+- Coders cannot shoot (no display), so every scene script lands unrun; scripts' Correct/Wrong text was wrong twice (VF-00 3 m wireframes, VF-10 410 ms). The planner could give the expected look per shot time from the rate, not by intuition.
+- A reviewer told "do not run bazel" during a shoot skips the suite and unused-deps gates; better to let it build and shoot with the already-built binary meanwhile.
+- `coder_low` reported the exit code of `tail` instead of the suite; the orchestrator should keep re-running the gate after low-pair coders.
+- Two sandboxed `cd` slips: a `cd docs/issues` left a stray `docs/issues/.claude/` that tripped `check_docs_refs`; keep the shell at the repo root.
