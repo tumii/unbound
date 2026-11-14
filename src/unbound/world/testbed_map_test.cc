@@ -3,12 +3,16 @@
 // compiled maps/testbed.fpsmap -- compiler output and runtime queries
 // agreeing with an independent build of the same geometry is itself the
 // property under test.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/terrain_refine.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
@@ -127,6 +131,47 @@ GameMap buildTestbedFixture() {
     return map;
 }
 
+// The in-test fixture interpolates the authored grid bilinearly; the shipped map is baked
+// refined, and bakeMap keeps every baked height inside the corner range of the authored cell it is
+// in (an upper layer within k_layer_contact_mm of it, restoreLayerOrder). So a baked value off
+// the authored lattice lies within the fixture's values at the corners of the authored cell
+// around the point; on the lattice it is the fixture's own value. `k_fixture_mm` is the
+// fixture-versus-bake slack the authored samples always had (float metres, bilinear rounding).
+constexpr double k_fixture_mm = 1.0;
+
+// The fixture's authored-cell corners around (x, y); one point when (x, y) is a lattice point.
+std::vector<std::pair<double, double>> fixtureCellCorners(GameMap const& in_test, double x_mm,
+                                                          double y_mm) {
+    double const cell = in_test.cell_size_m * 1000.0;
+    double const x0 = -in_test.width_m * 500.0, y0 = -in_test.depth_m * 500.0;
+    double const fx = (x_mm - x0) / cell, fy = (y_mm - y0) / cell;
+    std::vector<double> xs = {x0 + std::floor(fx) * cell};
+    std::vector<double> ys = {y0 + std::floor(fy) * cell};
+    if (fx != std::floor(fx)) xs.push_back(xs[0] + cell);
+    if (fy != std::floor(fy)) ys.push_back(ys[0] + cell);
+    std::vector<std::pair<double, double>> out;
+    for (double cx : xs) {
+        for (double cy : ys) out.emplace_back(cx, cy);
+    }
+    return out;
+}
+
+// `baked` within the range of `fixture_at` over the fixture cell's corners around (x, y), grown
+// by the contact tolerance and the fixture slack.
+template <typename F>
+void expectInFixtureCellRange(GameMap const& in_test, double x_mm, double y_mm, double baked,
+                              F fixture_at) {
+    double lo = 1e300, hi = -1e300;
+    for (auto const& [cx, cy] : fixtureCellCorners(in_test, x_mm, y_mm)) {
+        double const v = fixture_at(cx, cy);
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    double const slack = k_fixture_mm + k_layer_contact_mm;
+    EXPECT_GE(baked, lo - slack) << "at (" << x_mm << ", " << y_mm << ")";
+    EXPECT_LE(baked, hi + slack) << "at (" << x_mm << ", " << y_mm << ")";
+}
+
 constexpr char const* k_testbed_path = "maps/testbed.fpsmap";
 
 GameMap const& bakedTestbed() {
@@ -147,10 +192,13 @@ TEST(TestbedIntegrationFixture, LayerSurfaceAgreesAtSamplePoints) {
         {-15000.0, 0.0}, {-15000.0, 3000.0}, {15000.0, 0.0}, {-9000.0, -14000.0}, {0.0, 0.0}};
     for (std::size_t li = 0; li < in_test.layers.size(); ++li) {
         for (Pt const& p : pts) {
-            LayerSurface const a = layerSurfaceAt(in_test, li, p.x_mm * mm, p.y_mm * mm);
             LayerSurface const b = layerSurfaceAt(baked, li, p.x_mm * mm, p.y_mm * mm);
-            EXPECT_NEAR(a.height_mm.numerical_value_in(mm), b.height_mm.numerical_value_in(mm), 1.0)
-                << "layer " << li << " at (" << p.x_mm << ", " << p.y_mm << ")";
+            SCOPED_TRACE(::testing::Message() << "layer " << li);
+            expectInFixtureCellRange(in_test, p.x_mm, p.y_mm, b.height_mm.numerical_value_in(mm),
+                                     [&](double x, double y) {
+                                         return layerSurfaceAt(in_test, li, x * mm, y * mm)
+                                             .height_mm.numerical_value_in(mm);
+                                     });
         }
     }
 }
@@ -164,18 +212,28 @@ TEST(TestbedIntegrationFixture, SolidIntervalsAgreeAtTheShaftColumn) {
     std::vector<SolidInterval> const a = solidIntervals(in_test, -15000.0 * mm, 0.0 * mm);
     std::vector<SolidInterval> const b = solidIntervals(baked, -15000.0 * mm, 0.0 * mm);
     ASSERT_EQ(a.size(), b.size());
+    // Each bound against the same bound of the fixture's column at the authored cell's corners.
+    auto bound = [&](double x, double y, std::size_t i, bool lower) {
+        std::vector<SolidInterval> const c = solidIntervals(in_test, x * mm, y * mm);
+        EXPECT_EQ(c.size(), a.size()) << "corner (" << x << ", " << y << ")";
+        if (i >= c.size()) return 0.0;
+        auto const& s = lower ? c[i].lower : c[i].upper;
+        EXPECT_TRUE(s.has_value()) << "corner (" << x << ", " << y << ")";
+        return s.has_value() ? s->height_mm.numerical_value_in(mm) : 0.0;
+    };
     for (std::size_t i = 0; i < a.size(); ++i) {
         EXPECT_EQ(a[i].lower.has_value(), b[i].lower.has_value()) << i;
         EXPECT_EQ(a[i].upper.has_value(), b[i].upper.has_value()) << i;
+        SCOPED_TRACE(::testing::Message() << "interval " << i);
         if (a[i].lower.has_value() && b[i].lower.has_value()) {
-            EXPECT_NEAR(a[i].lower->height_mm.numerical_value_in(mm),
-                        b[i].lower->height_mm.numerical_value_in(mm), 1.0)
-                << i;
+            expectInFixtureCellRange(in_test, -15000.0, 0.0,
+                                     b[i].lower->height_mm.numerical_value_in(mm),
+                                     [&](double x, double y) { return bound(x, y, i, true); });
         }
         if (a[i].upper.has_value() && b[i].upper.has_value()) {
-            EXPECT_NEAR(a[i].upper->height_mm.numerical_value_in(mm),
-                        b[i].upper->height_mm.numerical_value_in(mm), 1.0)
-                << i;
+            expectInFixtureCellRange(in_test, -15000.0, 0.0,
+                                     b[i].upper->height_mm.numerical_value_in(mm),
+                                     [&](double x, double y) { return bound(x, y, i, false); });
         }
     }
 }

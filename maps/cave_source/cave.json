@@ -1,6 +1,7 @@
 {
   "name": "cave",
   "cell_size_mm": 4000,
+  "refine": 4,
   "layers": [
     {
       "heightmap": "cave_layer0.png",

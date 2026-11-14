@@ -146,6 +146,7 @@ def main():
     manifest = {
         "name": "testbed",
         "cell_size_mm": CELL_MM,
+        "refine": 2,
         "layers": [
             {"heightmap": "testbed_layer0.png", "z_zero_mm": 0, "z_step_mm": 1},
             {"heightmap": "testbed_layer1.png", "z_zero_mm": CEILING_Z_ZERO_MM, "z_step_mm": 1},

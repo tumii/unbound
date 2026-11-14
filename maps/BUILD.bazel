@@ -153,7 +153,23 @@ genrule(
 filegroup(
     name = "testbed_source_files",
     srcs = glob(["testbed_source/**"]),
-    visibility = ["//maps/tools:__pkg__"],
+    visibility = [
+        "//maps/tools:__pkg__",
+        "//src/unbound/world:__pkg__",
+    ],
+)
+
+# The refined multi-layer maps' sources, baked in-test with and without refine.
+filegroup(
+    name = "cave_source_files",
+    srcs = glob(["cave_source/**"]),
+    visibility = ["//src/unbound/world:__pkg__"],
+)
+
+filegroup(
+    name = "skatepark_source_files",
+    srcs = glob(["skatepark_source/**"]),
+    visibility = ["//src/unbound/world:__pkg__"],
 )
 
 # The tutorial map: terrain, volcano, the valley that is the bowl, the East building and pillars A-D, all

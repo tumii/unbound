@@ -762,6 +762,7 @@ def main():
     manifest = {
         "name": "skatepark",
         "cell_size_mm": mm(CELL_M),
+        "refine": 4,
         "mirror": "none",
         "layers": manifest_layers,
         "play_bounds": {"x_mm": [mm(-HALF_X), mm(HALF_X)], "y_mm": [mm(-HALF_Y), mm(HALF_Y)],

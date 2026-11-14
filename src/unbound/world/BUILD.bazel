@@ -649,6 +649,7 @@ cc_test(
     data = ["//maps:testbed_fpsmap"],
     deps = [
         ":map_data",
+        ":terrain_refine",
         ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -664,6 +665,7 @@ cc_test(
     data = ["//maps:cave_fpsmap"],
     deps = [
         ":map_data",
+        ":terrain_refine",
         ":volume_sample",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1053,8 +1055,32 @@ cc_test(
         ":map_data",
         ":terrain_refine",
         ":top_surface",
+        ":volume_sample",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The refined multi-layer shipped maps: 1 m cells, authored samples kept, cave solidity unchanged
+# away from the layers, each against an in-test bake of its source.
+cc_test(
+    name = "refined_layered_maps_test",
+    srcs = ["refined_layered_maps_test.cc"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:cave_source_files",
+        "//maps:skatepark_fpsmap",
+        "//maps:skatepark_source_files",
+        "//maps:testbed_fpsmap",
+        "//maps:testbed_source_files",
+    ],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":volume_sample",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
