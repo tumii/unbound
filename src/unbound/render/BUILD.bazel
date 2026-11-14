@@ -2910,7 +2910,12 @@ cc_test(
 # The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
 cc_library(
     name = "helmet_style_mesh",
-    srcs = ["helmet_style_mesh.cpp"],
+    srcs = [
+        "helmet_slit_visor.cpp",
+        "helmet_slit_visor.hpp",
+        "helmet_style_detail.hpp",
+        "helmet_style_mesh.cpp",
+    ],
     hdrs = ["helmet_style_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
