@@ -808,6 +808,70 @@ def read_png_size(path):
     return width, height
 
 
+def unsample_grid(levels, factor, offset):
+    """The samples of `levels` (rows of u16 levels, `levels[row][col]`) at rows and columns
+    `offset, offset + factor, ...` up to the last index minus `offset`.
+
+    \\pre `factor >= 2`; `0 <= offset < factor`; `levels` rectangular with `W` columns and `H`
+    rows; `(W - 1 - 2 * offset) % factor == 0` and `(H - 1 - 2 * offset) % factor == 0`. Raises
+    ValueError naming the first failed condition otherwise.
+    \\detail Returns `(H - 1 - 2 * offset) // factor + 1` rows of `(W - 1 - 2 * offset) // factor
+    + 1` values, `result[r][c] == levels[offset + r * factor][offset + c * factor]`, values
+    unchanged. So with `offset == 0` it inverts `upsample_grid`'s sample placement (originals at
+    multiples of `factor`), and a grid cropped so that originals sit at `offset` is recovered
+    without its outermost `offset` rings.
+    """
+    if factor < 2:
+        raise ValueError("unsample: factor {} must be >= 2".format(factor))
+    if offset < 0 or offset >= factor:
+        raise ValueError("unsample: offset {} must satisfy 0 <= offset < factor {}".format(
+            offset, factor))
+    height = len(levels)
+    width = len(levels[0]) if height else 0
+    if height == 0 or width == 0 or any(len(row) != width for row in levels):
+        raise ValueError("unsample: grid must be rectangular and non-empty")
+    if width - 1 - 2 * offset < 0 or (width - 1 - 2 * offset) % factor != 0:
+        raise ValueError("unsample: width {}: (W - 1 - 2 * offset) must be a non-negative "
+                         "multiple of factor {}".format(width, factor))
+    if height - 1 - 2 * offset < 0 or (height - 1 - 2 * offset) % factor != 0:
+        raise ValueError("unsample: height {}: (H - 1 - 2 * offset) must be a non-negative "
+                         "multiple of factor {}".format(height, factor))
+    return [[levels[row][col] for col in range(offset, width - offset, factor)]
+            for row in range(offset, height - offset, factor)]
+
+
+def unsample_manifest(manifest, factor):
+    """`manifest` with `cell_size_mm` multiplied by `factor` and `refine` (1 when absent)
+    multiplied by `factor`; every other key and the key order unchanged. Returns a new dict.
+
+    \\pre `manifest["cell_size_mm"]` a positive int; `refine`, when present, a positive int;
+    exactly one entry in `manifest["layers"]`. Raises ValueError otherwise.
+    \\detail An absent `refine` is inserted right after `cell_size_mm`.
+    """
+    def positive_int(value):
+        return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+    if not positive_int(manifest.get("cell_size_mm")):
+        raise ValueError("unsample: manifest cell_size_mm must be a positive int")
+    if "refine" in manifest and not positive_int(manifest["refine"]):
+        raise ValueError("unsample: manifest refine must be a positive int")
+    layers = manifest.get("layers")
+    if not isinstance(layers, list) or len(layers) != 1:
+        raise ValueError("unsample: manifest must have exactly one layer")
+    refine = manifest.get("refine", 1) * factor
+    result = {}
+    for key, value in manifest.items():
+        if key == "cell_size_mm":
+            result[key] = value * factor
+            if "refine" not in manifest:
+                result["refine"] = refine
+        elif key == "refine":
+            result[key] = refine
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
 def rezone_manifest(manifest, cols, rows):
     """The manifest dict with its team-1 and team-2 spawn zones replaced by spawn_boxes over the
     map's own extent, other zones kept.
@@ -1060,6 +1124,14 @@ def main(argv=None):
     writes the manifest back in place (indent 2, trailing newline), printing both boxes. Exit 2
     with a message on any ValueError (including a malformed manifest) or when combined with a
     route flag or --name/--skybox/--out.
+
+    --unsample <manifest.json> [--factor F] [--offset O] is a separate mode, exclusive with every
+    route flag, --rezone and --name/--skybox/--out: reads the manifest and its single layer's
+    16-bit heightmap (read_heightmap_png16, path relative to the manifest), writes the heightmap
+    in place reduced by unsample_grid(F, O) and the manifest via unsample_manifest(F) (indent 2,
+    trailing newline), and prints the old and new grid and cell. Exit 2 with one line on stderr
+    for a bad argument, a failed precondition or a heightmap that is not 16-bit grayscale, leaving
+    both files untouched.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mis", help="path to the .mis mission file (route A, with --ter; or "
@@ -1097,6 +1169,15 @@ def main(argv=None):
                         help="rewrite an existing manifest's team-1/2 spawn zones from its own "
                              "objectives + heightmap size, in place; exclusive with every route "
                              "flag and with --name/--skybox/--out")
+    parser.add_argument("--unsample", metavar="MANIFEST_JSON",
+                        help="keep every --factor-th sample from --offset of an existing map's "
+                             "single layer heightmap and multiply its manifest's cell_size_mm and "
+                             "refine by --factor, in place; exclusive with every route flag, "
+                             "--rezone and --name/--skybox/--out")
+    parser.add_argument("--factor", type=int, default=2,
+                        help="--unsample's sample stride (default 2)")
+    parser.add_argument("--offset", type=int, default=0,
+                        help="--unsample's index of the first kept row and column (default 0)")
     parser.add_argument("--upsample", type=int, default=1,
                         help="bake-time smooth heightfield refinement factor (default 1, today's "
                              "behaviour): the source 256x256 grid at 8 m is resampled by Catmull-Rom "
@@ -1119,6 +1200,32 @@ def main(argv=None):
     has_png16 = args.heightmap_png16 is not None
     has_r16 = args.r16 is not None
     has_other = args.name is not None or args.skybox is not None or args.out is not None
+
+    if args.unsample is not None:
+        if (has_ter or has_mis or has_png or has_png16 or has_r16 or has_other
+                or args.rezone is not None):
+            print("ter_to_source: --unsample is exclusive with every route flag, --rezone and "
+                  "--name/--skybox/--out", file=sys.stderr)
+            return 2
+        try:
+            with open(args.unsample, "r") as f:
+                manifest = json.load(f)
+            unsampled = unsample_manifest(manifest, args.factor)
+            manifest_dir = os.path.dirname(os.path.abspath(args.unsample))
+            heightmap_path = os.path.join(manifest_dir, manifest["layers"][0]["heightmap"])
+            levels = read_heightmap_png16(heightmap_path)
+            grid = unsample_grid(levels[::-1], args.factor, args.offset)
+        except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as e:
+            print("ter_to_source: --unsample: {}".format(e), file=sys.stderr)
+            return 2
+        write_png16(heightmap_path, grid)
+        with open(args.unsample, "w") as f:
+            json.dump(unsampled, f, indent=2)
+            f.write("\n")
+        print("grid {} x {} -> {} x {}, cell_size_mm {} -> {}, refine {} -> {}".format(
+            len(levels[0]), len(levels), len(grid[0]), len(grid), manifest["cell_size_mm"],
+            unsampled["cell_size_mm"], manifest.get("refine", 1), unsampled["refine"]))
+        return 0
 
     if args.rezone is not None:
         if has_ter or has_mis or has_png or has_png16 or has_r16 or has_other:
