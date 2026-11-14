@@ -45,8 +45,8 @@ team; (3) team 1's stand lies inside `zones[0]` and team 2's inside
 `slice_valley_source/gen_slice_valley.py` generates the reference map.
 
 Generated maps: `cave`, `cave_stress`, `testbed`, `drop`, `slice_valley`,
-`rabbit_hole` have `gen_*.py` scripts beside their source (`rabbit_hole`'s three
-terrain layers coincide everywhere outside its tunnels); `tutorial_source/gen_tutorial.py`
+`rabbit_hole` have `gen_*.py` scripts beside their source (`rabbit_hole`'s layers 0 and 1
+lie at the apron height under its hill outside the tunnels; outside the roof all three coincide); `tutorial_source/gen_tutorial.py`
 writes `tutorial_source/tutorial.json` and its heightmaps.
 
 ## ter_to_source.py
