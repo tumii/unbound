@@ -19,12 +19,10 @@ This plan refines every layer and then restores contact and order between neighb
 - In:
   - `restoreLayerOrder` in `world/terrain_refine.hpp`.
   - `bakeMap` refines every layer of a multi-layer map and applies it bottom up; the "single-layer" bake error is removed.
-  - `refine` 4 on `cave` and `skatepark`, `refine` 2 on `testbed`.
+  - `refine` 4 on `cave`, `cave_stress` and `skatepark` (to 1 m); `refine` 2 on `testbed` and `tutorial` (to 1 m) and on `rabbit_hole` (authored at 1 m, to 0.5 m: the developer wants its interior finer).
+  - `maps/tutorial_source/gen_tutorial.py` writes the tutorial's `refine`.
 - Out:
-  - `tutorial`: its map is generated from physics-derived distances and pinned by `tutorial_map_test`; refining it moves steps and walls inside their cells (probe: up to 0.94 m at layer contacts before the fix). Follow-up once the refined maps have been played.
-  - `cave_stress`: the stress harness's map stays as it is, so stress reports stay comparable.
-  - `rabbit_hole`: authored at 1 m, so it stays ("1 m, or finer where authored").
-  - Finer cells in parts of a map.
+  - Finer cells in parts of a map only (rabbit_hole's interior finer than its outside): the grid is uniform, so the whole map goes to 0.5 m here.
 
 ## Current state
 
@@ -61,10 +59,17 @@ One module, `world`, plus three manifests.
 | cave (x4) | 2966 / 4397 (16.2 mm) | 4053 / 1457 | 0 / 0 | 16.2 mm | 0 of 200,000 points |
 | skatepark (x4) | 0 / 0 | 0 / 0 | 0 / 0 | 0 | 0 |
 | testbed (x2) | 160 / 235 (19.0 mm) | 171 / 75 | 0 / 0 | 19.0 mm | 0 |
-| tutorial (x2, not shipped here) | 442 / 442 (937.1 mm) | 448 / 0 | 0 / 0 | 937.1 mm | 0 |
+| tutorial (x2) | 442 / 442 (937.1 mm) | 448 / 0 | 0 / 0 | 937.1 mm | 0 |
+| rabbit_hole (x2, to 0.5 m) | 1404 / 1492 (414.5 mm) | 1412 / 88 | 0 / 0 | 414.5 mm | 0 |
 
+- `cave_stress` gives cave's numbers.
 - Overshoot after the rule: 0.000 mm on every map; no sample with the upper layer under the lower anywhere.
 - The probe ran on baked maps (after regions were placed), with plain central-difference normals; the bounded-pair normal rules and `pairSampleInUse` on the finer grid are unprobed (see test contract).
+- Size: rabbit_hole at 0.5 m is 2,563,201 samples in each of 3 layers, 123 MB of samples (its probe file is 140 MB).
+
+**The tutorial's own test on the refined map** (`generated/probe/terrain-refine-3/`, BASE `616e648`; `//src/unbound/tutorial:tutorial_map_test` with its map path pointed at the round-2 refined file; sanity: the shipped map passes all 115 tests): 111 of 115 pass. The four failures:
+- `TutorialMapTest.TheVolcanoFallsSteeplyFromItsRimThenEasesOut`: one step of -6.21 against a bound of -6.0. Geometric: the curve is steeper mid-cell than the authored ramp.
+- `TutorialMapNorthWallTest.TheHallFloorBearsEverySuitLevelUpToTheInnerNorthWall`, `TheTopLayerOnTheBeltOutsideTheNorthWallLeansLittle`, `EverySuitSkiingDiagonallyIntoTheInnerNorthWallRunsAlongItsFace`: all read surface normals beside the north wall, "where the outside ground's carve cuts the rise". The probe's file carries plain central-difference normals, not the bake's span-cut rule (a sample beside a cut takes its normal from the side still there). Inside the bake that rule runs on the refined grid, so these three are expected to hold; that is not proven.
 
 ### Public API sketch
 
@@ -99,22 +104,25 @@ void restoreLayerOrder(std::vector<double> const& lower_authored,
 
 ### Blast radius
 
-`map_compile_lib.hpp` (142 dependents, Doxygen only) and `terrain_refine.hpp` (new in the previous plan, used by the bake only). Expected size: 3 changed source files, 3 manifests, one module, about 40 coder turns.
+`map_compile_lib.hpp` (142 dependents, Doxygen only) and `terrain_refine.hpp` (new in the previous plan, used by the bake only). Expected size: 3 changed source files, 5 manifests, the tutorial generator and its manifest, one module plus map data, about 50 coder turns.
 
 ### Derived data
 
-- `cave.fpsmap`, `skatepark.fpsmap`, `testbed.fpsmap` rebake; `./play`'s copies need refreshing.
-- Tests pinning these maps' grid or geometry (`src/unbound/world/cave_map_test.cc`, the skatepark and testbed users among the map and render tests) change with step 3; adjusting them is the tester's.
-- Bench baselines on skatepark (`tools/bench/scenarios/`) are stale after the merge.
-- Kernel hash, snapshot: untouched. Replays on the three maps stop matching.
+- The six `.fpsmap` files rebake; `./play`'s copies need refreshing.
+- Tests pinning these maps' grid or geometry (`src/unbound/world/cave_map_test.cc`, `rabbit_hole_map_test.cc`, `src/unbound/tutorial/map_test.cc`, the skatepark and testbed users among the map and render tests) change with steps 3 and 4; adjusting them is the tester's.
+- `maps/tutorial_source/tutorial.json` is generated: it changes only through `gen_tutorial.py` (its `--check` test compares the two).
+- Bench baselines on skatepark (`tools/bench/scenarios/`) and stress reports on `cave_stress` (`tests/stress`) are not comparable across this change.
+- Package size: rabbit_hole grows by about 92 MB of samples, cave and cave_stress to about 7.7 MB each, skatepark to about 28.6 MB, tutorial to about 12.5 MB.
+- Kernel hash, snapshot: untouched. Replays on the six maps stop matching.
 
 ## Acceptance criteria
 
 1. `restoreLayerOrder` and `k_layer_contact_mm` exist as sketched.
 2. `bakeMap` refines every layer, applies `restoreLayerOrder` bottom up before baking normals, and no longer has the single-layer error; its Doxygen says so.
 3. A map without `refine`, and every single-layer map with it, bakes to the same `GameMap` as before this plan.
-4. `cave` and `skatepark` carry `refine` 4 and `testbed` `refine` 2; each bakes (the bake's own layer-order validation passes) to `cell_size_m` 1.0 with unchanged extent. `tutorial`, `cave_stress` and `rabbit_hole` have no `refine`.
-5. `tools/run_tests.sh` passes.
+4. `cave`, `cave_stress` and `skatepark` carry `refine` 4, `testbed` and `rabbit_hole` `refine` 2; each bakes (the bake's own layer-order validation passes) with unchanged extent, to `cell_size_m` 1.0, and rabbit_hole to 0.5.
+5. Either `gen_tutorial.py` writes `"refine": 2`, `tutorial.json` carries it, `gen_tutorial.py --check` passes and `tutorial` bakes to `cell_size_m` 1.0; or the tutorial is left as it was and the commit message of step 4 names every `tutorial_map_test` test that failed other than `TheVolcanoFallsSteeplyFromItsRimThenEasesOut` (see step 4's rule).
+6. `tools/run_tests.sh` passes.
 
 ## Test contract
 
@@ -127,7 +135,7 @@ void restoreLayerOrder(std::vector<double> const& lower_authored,
 
 `bakeMap` on small in-test specs with three layers: `refine` 2 and 4 bake; the baked layers satisfy the properties above; normals are those of the corrected heights; a bounded pair with a footprint bakes, its slab's solid inside the footprint and absent outside as before (`pointInSolidColumn` at points well inside and outside), and layers touching outside the footprint still touch.
 
-Shipped maps: `cave`, `skatepark`, `testbed` have `cell_size_m` 1.0; authored grid points keep their decoded heights; on `cave`, sampled solid-or-void answers (`pointInSolidColumn`) at points more than 2 m vertically from every layer surface equal those of the same map baked without `refine` (bake both in the test from the source).
+Shipped maps: `cave`, `cave_stress`, `skatepark`, `testbed` (and `tutorial` when step 4 was kept) have `cell_size_m` 1.0 and `rabbit_hole` 0.5; authored grid points keep their decoded heights; on `cave`, sampled solid-or-void answers (`pointInSolidColumn`) at points more than 2 m vertically from every layer surface equal those of the same map baked without `refine` (bake both in the test from the source).
 
 Smoke: `stepWorld` with an agent walking through a tunnel mouth of the refined `cave` (a place where layers part): it neither falls through nor is pushed out for a few hundred ticks.
 
@@ -135,7 +143,7 @@ Must not be tested: the probe's counts and millimetres; the tolerance's value be
 
 ## Playtest steps
 
-- P-MAP-56 Refined multi-layer terrain. After `bazel build //...` and `cp -f bazel-bin/maps/*.fpsmap maps/`: play `cave`, `skatepark` and `testbed` in 3D; walk and ski through every tunnel mouth and along the rims where ground and ceiling meet; ride the skatepark pipes.
+- P-MAP-56 Refined multi-layer terrain. After `bazel build //...` and `cp -f bazel-bin/maps/*.fpsmap maps/`: play `cave`, `skatepark`, `testbed` and `rabbit_hole` in 3D and run the tutorial once from start to finish; walk and ski through every tunnel mouth and along the rims where ground and ceiling meet; ride the skatepark pipes; go through rabbit_hole's interior.
   - Correct: tunnel floors, ceilings and mouths are smooth and closed; pipes feel like continuous curves; no slit of sky or void where two layers meet.
   - Wrong: a thin gap or a sliver of rock along a layer contact; a tunnel mouth that is lower or narrower than before so a suit no longer fits; a bump where a pipe meets the flat; getting stuck or pushed at a rim.
 
@@ -145,7 +153,10 @@ Each step builds on its own.
 
 1. `terrain_refine.hpp` / `.cpp`: `k_layer_contact_mm`, `restoreLayerOrder`.
 2. `map_compile_lib.cpp` / `.hpp`: split `bakeMap`'s per-layer loop into decode-and-reflect for all layers, refine all, restore bottom up, then the existing height-and-normal bake per layer; drop the single-layer check and its error; update the Doxygen. No manifest changes yet: every map bakes as before.
-3. `maps/cave_source/cave.json` and `maps/skatepark_source/skatepark.json` gain `"refine": 4`, `maps/testbed_source/testbed.json` `"refine": 2`, each after `cell_size_mm`. Existing tests pinning these maps are adjusted only as far as the tree needs to stay green.
+3. `cave.json`, `cave_stress.json` and `skatepark.json` gain `"refine": 4`, `testbed.json` and `rabbit_hole.json` `"refine": 2` (each in its `maps/<name>_source/`, after `cell_size_mm`). Existing tests pinning these maps are adjusted only as far as the tree needs to stay green.
+4. The tutorial, last and on its own. In `maps/tutorial_source/gen_tutorial.py` add `"refine": 2` to the manifest it builds (beside `"cell_size_mm"`), regenerate `tutorial.json` with it, and run `bazel test //src/unbound/tutorial:tutorial_map_test`.
+   - Expected to fail: at most `TutorialMapTest.TheVolcanoFallsSteeplyFromItsRimThenEasesOut` (the refined slope is steeper mid-cell; restating its bound is the tester's). Keep the change.
+   - If any other test of that suite fails: revert this step (generator and manifest), keep steps 1 to 3, and name the failing tests in the commit message that records the revert. The tutorial then stays at 2 m until its geometry rules are revisited with the developer.
 
 ## Open questions
 
@@ -156,7 +167,7 @@ None.
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [x] Every "Current state" claim is cited from code read for this plan or from `PLAN-terrain-refine-single-layer`, which must have landed first; the coder checks its names against the merged code.
-- [x] Geometric premises carry a probe result (`generated/probe/terrain-refine-2/`, sanity passed, no fixes). Unprobed: the rule inside the bake (before regions and with the bounded-pair normal rules), and tunnel fit for a suit after refinement (smoke and P-MAP-56).
+- [x] Geometric premises carry a probe result (`generated/probe/terrain-refine-2/`, sanity passed, no fixes). Unprobed: the rule inside the bake (before regions and with the bounded-pair and span-cut normal rules), which is why the tutorial is its own last step with a keep-or-revert rule (`generated/probe/terrain-refine-3/`), and tunnel fit for a suit after refinement (smoke and P-MAP-56).
 - [x] Playtest and issue IDs are free or exist; no scene script; no "with tests" in coder steps.
 - [x] No new dependency edge violates MAP.md; no include cycle.
 - [x] Blast radius filled in; the plan fits the size limit.
