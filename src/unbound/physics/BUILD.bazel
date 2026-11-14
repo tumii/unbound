@@ -143,6 +143,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",
         "//src/unbound/world:jet_clearance",
@@ -245,6 +246,7 @@ cc_test(
     deps = [
         ":sim",
         ":types",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world:structure_contains",
         "//unbound/common:angle",
         "//unbound/common:suit",

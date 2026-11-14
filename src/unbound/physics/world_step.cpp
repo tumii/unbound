@@ -548,8 +548,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const collisions_start_ns = steadyNs();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
-    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
-    resolveSpeedLanceHits(&next.agents, next.tick, damage_out, next.rules.friendly_fire);
+    resolveMeleeHits(map, &next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
+    resolveSpeedLanceHits(map, &next.agents, next.tick, damage_out, next.rules.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(

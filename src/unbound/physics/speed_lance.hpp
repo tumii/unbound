@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
@@ -35,9 +36,11 @@ namespace unbound {
 ///     `DamageEvent{a's id, t's id, removed, t's position, that velocity change,
 ///     DamageSource::k_melee, k_speed_lance}` with `source_yaw = damageYawToward(` the horizontal
 ///     vector from `t` toward `a``)` is appended.
-///   No line-of-sight test (as the blade); deployables, flags and rounds are never hit; no flag is
-///   ever forced out. An agent never strikes itself. Pure over its arguments; deterministic.
-void resolveSpeedLanceHits(std::vector<PlayerState>* agents, TickPoint now,
+///   A candidate also needs `meleeLineClear(map, a, t)` (physics/melee_line.hpp); a refused one
+///   is not a candidate, so the lance stays out unless another candidate is struck. Deployables,
+///   flags and rounds are never hit; no flag is ever forced out. An agent never strikes itself.
+///   Pure over its arguments; deterministic.
+void resolveSpeedLanceHits(GameMap const& map, std::vector<PlayerState>* agents, TickPoint now,
                            std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 }  // namespace unbound
