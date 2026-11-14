@@ -427,6 +427,37 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
     return poses;
 }
 
+ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
+                                        unbound::PlayerState const& state,
+                                        ThrusterPodPoses const& poses, std::int64_t pose_ns) {
+    std::span<unbound::ThrusterGeometry const> const thrusters =
+        unbound::suitThrusters(state.spawn.suit_type);
+    std::array<unbound::Vec3<double>, unbound::k_max_thrusters> targets{};
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        auto const& frame =
+            poses.torso.bones[static_cast<std::size_t>(unbound::thrusterBone(thrusters[i]))];
+        unbound::Vec3<double> const& axis = poses.pods[i].axis;
+        targets[i] = {unbound::dot(frame.right, axis), unbound::dot(frame.forward, axis),
+                      unbound::dot(frame.up, axis)};
+    }
+    std::array<unbound::ThrusterAim, unbound::k_max_thrusters> const aims =
+        unbound::resolveThrusterAims(
+            hold, state.spawn.agent_id,
+            std::span<unbound::Vec3<double> const>(targets.data(), poses.count), pose_ns);
+    ThrusterPodPoses result = poses;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        auto const& frame =
+            poses.torso.bones[static_cast<std::size_t>(unbound::thrusterBone(thrusters[i]))];
+        unbound::ThrusterAim const& pod_aim = aims[i];
+        if (!pod_aim.on_target) {
+            unbound::Vec3<double> const& a = pod_aim.axis_in_bone;
+            result.pods[i].axis = frame.right * a.x + frame.forward * a.y + frame.up * a.z;
+        }
+        result.pods[i].firing = poses.pods[i].firing && pod_aim.on_target;
+    }
+    return result;
+}
+
 namespace {
 
 /// \brief The sampled path of `stalk`, `k_thruster_stalk_samples` pieces, tapering from
@@ -465,10 +496,12 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
                   SDL_FColor armor_color, SDL_FColor effect_color,
-                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes) {
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                  unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
-    ThrusterPodPoses const poses =
-        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index]);
+    ThrusterPodPoses const poses = slewedThrusterPodPoses(
+        aim_hold, state,
+        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index]), pose_ns);
 
     std::array<SDL_FColor, 4> const base_palette =
         model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)
