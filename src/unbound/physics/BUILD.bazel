@@ -61,6 +61,23 @@ cc_library(
     ],
 )
 
+# The melee cover test: a clear line from the attacker's left shoulder to the target's body.
+cc_library(
+    name = "melee_line",
+    srcs = ["melee_line.cpp"],
+    hdrs = ["melee_line.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:speed_lance",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+    ],
+)
+
 # Simulation kernel: the algorithm object code (collision sweep, movement
 # integration, projectile/explosion updates, the per-tick stepWorld). Only
 # code that advances the world (server, client-side prediction, the physics
