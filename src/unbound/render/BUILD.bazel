@@ -2915,6 +2915,8 @@ cc_library(
         "helmet_slit_visor.hpp",
         "helmet_style_detail.hpp",
         "helmet_style_mesh.cpp",
+        "helmet_twin_domes.cpp",
+        "helmet_twin_domes.hpp",
     ],
     hdrs = ["helmet_style_mesh.hpp"],
     visibility = ["//visibility:public"],
