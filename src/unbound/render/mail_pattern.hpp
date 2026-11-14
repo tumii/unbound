@@ -94,8 +94,10 @@ inline constexpr float k_mail_seam_shade = 0.35f;
 inline constexpr float k_mail_side_seam_shade = 0.7f;
 /// \brief How far the normal leans along the mail axis at `|tilt| == 1`.
 inline constexpr float k_mail_tilt = 0.35f;
-/// \brief The mail colour's factor on the primary palette colour.
-inline constexpr float k_mail_primary_shade = 0.6f;
+/// \brief The mail colour's factor on the primary palette colour: below 1, above
+///   `k_undersuit_tone_scale` (render/entity_visual_tuning.hpp), so scale mail draws between the
+///   plates and the undersuit.
+inline constexpr float k_mail_primary_shade = 0.85f;
 /// \brief The footprint (cells per pixel) up to which the full pattern draws.
 inline constexpr float k_mail_fade_start = 0.125f;
 /// \brief The footprint (cells per pixel) from which the pattern draws flat (`{1, 0}`).
