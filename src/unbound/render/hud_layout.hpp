@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // The HUD-as-data grammar: one line of `key=value` tokens per HUD element
 // (anchor, pivot, offset, size, colours, per-type options), a pure parser/
@@ -390,11 +391,12 @@ struct HudFit {
 
 /// \brief The selector groups that may draw for `weapon`, most specific first:
 ///   `weapon:<weapon::name>`, `family:<weapon::describe(t).family>`, `kind:<weapon::name of
-///   weapon::projectile(w)>` (this one only when `weapon::describe(w).firing.pellets > 0` --
-///   melee fires nothing; a `k_launcher_grenade` weapon -- thumper, grenade launcher s/m/l -- adds
-///   `kind:grenade` right after it, so the grenade group draws for the launchers too), then
-///   `default`. For `std::nullopt` (no body) or
-///   `weapon::WeaponType::k_none` the list is just
+///   weapon::projectile(w)>` (this one only when `weapon::describe(w).firing.pellets > 0`; a
+///   `k_launcher_grenade` weapon -- thumper, grenade launcher s/m/l -- adds `kind:grenade` right
+///   after it, so the grenade group draws for the launchers too), then `default`, except for a
+///   melee-category weapon (`weapon::isMeleeWeapon`): its list is exactly {`weapon:<name>`,
+///   `family:<family>`}, without `default`, so it draws nothing unless the set carries one of
+///   those groups. For `std::nullopt` (no body) or `weapon::WeaponType::k_none` the list is just
 ///   {"default"}. Pure.
 [[nodiscard]] std::vector<std::string> crosshairCandidates(
     std::optional<weapon::WeaponType> weapon);
