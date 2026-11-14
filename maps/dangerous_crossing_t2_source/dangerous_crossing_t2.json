@@ -1,6 +1,7 @@
 {
   "name": "dangerous_crossing_t2",
   "cell_size_mm": 4000,
+  "refine": 4,
   "mirror": "none",
   "layers": [
     {

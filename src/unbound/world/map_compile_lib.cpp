@@ -23,6 +23,7 @@
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/structure_reflect.hpp"
+#include "src/unbound/world/terrain_refine.hpp"
 #include "src/unbound/world/top_surface.hpp"
 #include "stb_image.h"
 #include "unbound/common/suit/suits.hpp"
@@ -2535,6 +2536,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
     spec.skybox = parseSkybox(doc);
     spec.flip_x = optBool(doc, "flip_x", false, "manifest.flip_x");
     spec.rotate_quarter_turns = parseRotateQuarterTurns(doc);
+    if (doc.contains("refine")) {
+        json const& value = doc.at("refine");
+        if (!value.is_number_integer()) fail("manifest.refine must be an integer in [1, 16]");
+        std::int64_t const refine = value.get<std::int64_t>();
+        if (refine < 1 || refine > k_max_refine)
+            fail("manifest.refine must be an integer in [1, 16]");
+        spec.refine = static_cast<int>(refine);
+    }
     parsePlayBounds(doc, &spec);
     if (doc.contains("structure_fill_color")) {
         spec.structure_style.fill_color =
@@ -3076,17 +3085,25 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         fail("bake: layers past 0 must come in ceiling/ground pairs (odd total layer count)");
     }
 
-    double const cell_mm = spec.cell_size_mm;
+    int const refine = spec.refine;
+    if (refine > 1) {
+        if (std::fmod(spec.cell_size_mm, static_cast<double>(refine)) != 0.0) {
+            fail("bake: cell_size_mm must be a multiple of refine");
+        }
+    }
+    double const cell_mm = spec.cell_size_mm / static_cast<double>(refine);
     MirrorAxes const axes = mirrorAxes(spec.mirror);
-    std::uint32_t const fw = axes.x ? 2 * width - 1 : width;
-    std::uint32_t const fh = axes.y ? 2 * height - 1 : height;
+    std::uint32_t const mw = axes.x ? 2 * width - 1 : width;
+    std::uint32_t const mh = axes.y ? 2 * height - 1 : height;
+    std::uint32_t const fw = refinedGridSize(mw, refine);
+    std::uint32_t const fh = refinedGridSize(mh, refine);
 
     GameMap map;
     map.cell_size_m = cell_mm / 1000.0;
     map.width_m = static_cast<double>(fw - 1) * cell_mm / 1000.0;
     map.depth_m = static_cast<double>(fh - 1) * cell_mm / 1000.0;
 
-    std::vector<std::vector<double>> all_heights_mm;
+    std::vector<std::vector<double>> mirrored_mm;
     for (std::size_t li = 0; li < images.size(); ++li) {
         LayerImage const& image = images[li];
         LayerSource const& src = spec.layers[li];
@@ -3099,16 +3116,31 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
 
         // Reflect heights into the final grid (shared seam, so a
         // W-wide image mirrors to 2W-1 samples) before baking normals.
-        std::vector<double> heights_mm(static_cast<std::size_t>(fw) * fh);
-        for (std::uint32_t fy = 0; fy < fh; ++fy) {
+        std::vector<double> heights_mm(static_cast<std::size_t>(mw) * mh);
+        for (std::uint32_t fy = 0; fy < mh; ++fy) {
             std::uint32_t const ay = authoredIndex(fy, height, axes.y, axes.y_seam_high);
-            for (std::uint32_t fx = 0; fx < fw; ++fx) {
+            for (std::uint32_t fx = 0; fx < mw; ++fx) {
                 std::uint32_t const ax = authoredIndex(fx, width, axes.x, axes.x_seam_high);
                 std::size_t const a = static_cast<std::size_t>(ay) * width + ax;
-                std::size_t const f = static_cast<std::size_t>(fy) * fw + fx;
+                std::size_t const f = static_cast<std::size_t>(fy) * mw + fx;
                 heights_mm[f] = authored[a];
             }
         }
+        mirrored_mm.push_back(std::move(heights_mm));
+    }
+
+    std::vector<std::vector<double>> all_heights_mm;
+    for (std::vector<double> const& m : mirrored_mm) {
+        all_heights_mm.push_back(refineHeights(m, mw, mh, refine));
+    }
+    for (std::size_t li = 1; li < all_heights_mm.size(); ++li) {
+        restoreLayerOrder(mirrored_mm[li - 1], mirrored_mm[li], mw, mh, refine,
+                          all_heights_mm[li - 1], &all_heights_mm[li]);
+    }
+
+    for (std::size_t li = 0; li < images.size(); ++li) {
+        LayerSource const& src = spec.layers[li];
+        std::vector<double> const& heights_mm = all_heights_mm[li];
 
         auto surface_at = [&](std::int64_t ix, std::int64_t iy) -> std::optional<double> {
             if (ix < 0 || iy < 0 || ix >= fw || iy >= fh) return std::nullopt;
@@ -3148,7 +3180,6 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / len);
             }
         }
-        all_heights_mm.push_back(heights_mm);
         map.layers.push_back(std::move(layer));
     }
 
@@ -3322,6 +3353,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
     json doc;
     if (!spec.name.empty()) doc["name"] = spec.name;
     doc["cell_size_mm"] = static_cast<std::int64_t>(std::llround(spec.cell_size_mm));
+    if (spec.refine != 1) doc["refine"] = spec.refine;
     if (spec.mirror != MirrorMode::k_none) doc["mirror"] = mirrorName(spec.mirror);
 
     json layers = json::array();

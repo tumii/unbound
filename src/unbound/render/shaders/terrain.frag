@@ -85,6 +85,7 @@ const float k_fog_density_per_mm = 1.2e-6;
 const float k_grid_spacing_mm = 5000.0;      // grid line every 5 m in world x/y
 const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
 
+// ISSUE 26-11-14-18 Terrain refinement leftovers: contours pack into shimmering stripes on distant steep mountains.
 const float k_contour_spacing_mm = 2000.0;   // contour every 2 m of world z
 const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
 
