@@ -135,6 +135,7 @@ inline constexpr double k_ground_lean_max = 8.0 * k_body_motion_degree;
 ///   `k_run_top_speed`, where the steady lean is held at this bound: at 2 degrees the medium's
 ///   impaler M enters the right shin by 1.30 mm, at 3 degrees the right thigh by 12.40 mm (view
 ///   pitch -45, phase 7 of 16). Promise I holds at it as well.
+/// \todo ISSUE 26-11-14-19 Backward ground lean is capped by a gun clash
 inline constexpr double k_ground_lean_back_max = 1.0 * k_body_motion_degree;
 
 /// \brief Below this `feet_level` (and above 1 minus it) `resolveBodyMotion` snaps the smoothed

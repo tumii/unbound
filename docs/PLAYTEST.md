@@ -487,6 +487,12 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (C), si
 - P-ARM-38 Heavy, DEEP: fire the mortar. The large arm telescopes from the pack to the gun, rings tighter than on the utility arm, no gap at the gun.
 - P-ARM-39 The same as CORE and MERC: their arms and tubes as before this telescope look.
 
+- P-ARM-52 Ground lean. 3D, `suit_model = mesh`, third-person view, each suit; also `tools/scene_viewer/scenes/ground_lean_a_run_and_strafe.sh generated/sv/ground-lean`.
+  - Do: run forward and stop; strafe left and right and reverse quickly; run backward; run while looking up and down; jump and land while running; watch a remote player change direction.
+  - Correct: the body tilts into the run and tilts harder for a moment at every start and reversal, hips and legs out behind the push, head and shoulders in place, feet flat on the ground; the first-person view does not sway; a backward run barely leans (capped at 1 degree, ISSUE 26-11-14-19).
+  - Wrong: feet floating or sunk, a foot sliding during a lean, the body snapping between leans (also on remote players), the knees collapsing into a squat at every reversal, the own view moving.
+  - Over-corrected: a run that looks like falling forward, or a body that keeps rocking after a stop. Judge too: the steady lean at top speed (about 3.4 degrees) may read as upright from afar.
+
 ## REN Rendering 3D (suits, effects, visuals)
 Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model` in graphics (`capsule`, `body`, `mesh`; default `mesh`).
 
