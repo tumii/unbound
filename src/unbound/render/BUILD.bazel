@@ -3776,3 +3776,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# bucklerSliceHalfStadium's documented properties. Pure.
+cc_test(
+    name = "buckler_slice_test",
+    srcs = ["buckler_slice_test.cc"],
+    deps = [
+        ":buckler_slice",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
