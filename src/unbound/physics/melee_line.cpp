@@ -48,6 +48,7 @@ Vec3<double> scaled(Vec3<double> const& v, double factor) {
 
 }  // namespace
 
+// ISSUE 26-11-14-07 Melee line: test gaps and the authored swing look
 bool meleeLineClear(GameMap const& map, PlayerState const& attacker, PlayerState const& target) {
     Vec3<Length> const butt = speedLanceAxis(attacker).butt;
     Vec3<double> origin{butt.x.numerical_value_in(mm), butt.y.numerical_value_in(mm),
