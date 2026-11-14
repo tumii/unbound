@@ -1255,6 +1255,35 @@ cc_test(
     ],
 )
 
+# Running and reversing through stepWorld and resolveBodyMotion: the on-foot lean and level feet.
+cc_test(
+    name = "ground_lean_smoke_test",
+    srcs = ["ground_lean_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The motion relations of the changed pose functions, and the stepWorld smoke of
 # a switch and a throw under the zero and a non-zero motion.
 cc_test(
