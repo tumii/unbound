@@ -18,6 +18,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
@@ -6029,8 +6030,8 @@ SwingResult swingAt(weapon::WeaponType w, suit::SuitType s, std::int32_t energy,
     target.live.vitals.last_damage = std::nullopt;
     std::vector<PlayerState> agents = {attacker, target};
     SwingResult out;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(5), &out.events,
-                     false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(5),
+                     &out.events, false);
     out.target = agents[1];
     return out;
 }
@@ -6131,8 +6132,8 @@ TEST(ResolveMeleeHitsTest, LandedHitReportsSourceYawTowardTheAttacker) {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(500'000'000), &dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()),
+                     tickFromNanos(500'000'000), &dmg, false);
 
     ASSERT_LT(agents[1].live.vitals.armor, 500);
     ASSERT_EQ(dmg.size(), 1u);
@@ -6148,7 +6149,8 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
         meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     std::int32_t const demand =
         meleePushDamage(spec) - suit::describe(agents[1].spawn.suit_type).armor_damage_reduction;
@@ -6172,7 +6174,8 @@ TEST(ResolveMeleeHitsTest,
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     ASSERT_EQ(dmg.size(), 1u);
     EXPECT_GT(dmg[0].position.x, attacker.live.body.position.x)
@@ -6194,8 +6197,8 @@ TEST(ResolveMeleeHitsTest,
         target.live.vitals.armor = suit::describe(suit).armor;
         target.live.vitals.shield = k_shield_max_hitpoints;
         std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0), target};
-        resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr,
-                         false);
+        resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0),
+                         nullptr, false);
         return std::pair{target.live.vitals.armor - agents[1].live.vitals.armor, agents[1]};
     };
     auto const [light_loss, light] = swing_at(suit::SuitType::k_light);
@@ -6221,7 +6224,8 @@ TEST(ResolveMeleeHitsTest, BatonArmorLossExceedsItsShockTermAlone) {
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
     std::int32_t const energy = target.live.vitals.energy;
     std::vector<PlayerState> agents = {attacker, target};
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0),
+                     nullptr, false);
     ASSERT_GT(agents[1].live.vitals.overcharge_remaining_ns, 0 * ns)
         << "setup: the baton must land";
     EXPECT_GT(500 - agents[1].live.vitals.armor, shockHitpoints(energy, 1.0));
@@ -6234,7 +6238,8 @@ TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {
     agents[1].live.vitals.shield = 300;
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.shield, 300);
     EXPECT_LT(agents[1].live.vitals.armor, 500);
@@ -6246,7 +6251,8 @@ TEST(ResolveMeleeHitsTest, TargetBehindTheAttackerIsNotHit) {
         meleeTargetAt(2, Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
     EXPECT_TRUE(dmg.empty());
@@ -6271,7 +6277,8 @@ TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
         meleeTargetAt(3, point_at_angle(half_angle_rad + offset_rad))};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500) << "just inside the half-angle must be hit";
     EXPECT_EQ(agents[2].live.vitals.armor, 500) << "just outside the half-angle must not be hit";
@@ -6289,7 +6296,8 @@ TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
             2, Vec3Point<ExactLength>{static_cast<Millimeters>(boundary_mm) * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
     EXPECT_TRUE(dmg.empty());
@@ -6303,7 +6311,8 @@ TEST(ResolveMeleeHitsTest, TargetFarAboveIsNotHit) {
             2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, static_cast<Millimeters>(z_mm) * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
     EXPECT_TRUE(dmg.empty());
@@ -6317,15 +6326,15 @@ TEST(ResolveMeleeHitsTest, SameTeamHitIsSuppressedUnlessFriendlyFireIsOn) {
 
     std::vector<PlayerState> off_agents = {attacker, target};
     std::vector<DamageEvent> off_dmg;
-    resolveMeleeHits(&off_agents, firstAgentSwings(off_agents.size()), tickFromNanos(0), &off_dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &off_agents, firstAgentSwings(off_agents.size()),
+                     tickFromNanos(0), &off_dmg, false);
     EXPECT_EQ(off_agents[1].live.vitals.armor, 500);
     EXPECT_TRUE(off_dmg.empty());
 
     std::vector<PlayerState> on_agents = {attacker, target};
     std::vector<DamageEvent> on_dmg;
-    resolveMeleeHits(&on_agents, firstAgentSwings(on_agents.size()), tickFromNanos(0), &on_dmg,
-                     true);
+    resolveMeleeHits(flatFloor(), &on_agents, firstAgentSwings(on_agents.size()), tickFromNanos(0),
+                     &on_dmg, true);
     EXPECT_LT(on_agents[1].live.vitals.armor, 500);
     EXPECT_EQ(on_dmg.size(), 1u);
 }
@@ -6337,7 +6346,8 @@ TEST(ResolveMeleeHitsTest, TeamZeroAlwaysLandsEvenWithFriendlyFireOff) {
     // team_id 0 (FFA) on both sides -- already the default.
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500);
     EXPECT_EQ(dmg.size(), 1u);
@@ -6350,7 +6360,8 @@ TEST(ResolveMeleeHitsTest, TwoTargetsInTheArcBothTakeDamageInVectorOrder) {
         meleeTargetAt(3, Vec3Point<ExactLength>{2200 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500);
     EXPECT_LT(agents[2].live.vitals.armor, 500);
@@ -6365,8 +6376,8 @@ TEST(ResolveMeleeHitsTest, AttackerWithoutMeleeRequestedThisTickHitsNothing) {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, std::vector<AgentStepOutput>(agents.size()), tickFromNanos(0), &dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &agents, std::vector<AgentStepOutput>(agents.size()),
+                     tickFromNanos(0), &dmg, false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
     EXPECT_TRUE(dmg.empty());
@@ -6376,7 +6387,8 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
     std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0)};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_TRUE(dmg.empty());
 }
@@ -6403,7 +6415,8 @@ TEST(ResolveMeleeHitsTest,
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
@@ -6431,7 +6444,8 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndSt
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_baton));
     EXPECT_EQ(
@@ -6455,7 +6469,8 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.overcharge_remaining_ns, longer);
 }
@@ -6469,7 +6484,8 @@ TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.shield, 300);
     EXPECT_LT(agents[1].live.vitals.armor, 500);
@@ -6488,8 +6504,8 @@ TEST(ResolveMeleeHitsTest, ShockHitNeverReportsShieldBlockedEvenWithShieldPresen
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(500'000'000), &dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()),
+                     tickFromNanos(500'000'000), &dmg, false);
 
     ASSERT_LT(agents[1].live.vitals.armor, 500) << "test setup: the shock hit must actually land";
     ASSERT_EQ(dmg.size(), 1u);
@@ -6506,8 +6522,8 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
 
     std::vector<PlayerState> off_agents = {attacker, target};
     std::vector<DamageEvent> off_dmg;
-    resolveMeleeHits(&off_agents, firstAgentSwings(off_agents.size()), tickFromNanos(0), &off_dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &off_agents, firstAgentSwings(off_agents.size()),
+                     tickFromNanos(0), &off_dmg, false);
     EXPECT_EQ(off_agents[1].live.vitals.armor, 500);
     EXPECT_EQ(off_agents[1].live.vitals.overcharge_remaining_ns, 0 * ns)
         << "a friendly-fire-suppressed hit must not overcharge the target either";
@@ -6515,8 +6531,8 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
 
     std::vector<PlayerState> on_agents = {attacker, target};
     std::vector<DamageEvent> on_dmg;
-    resolveMeleeHits(&on_agents, firstAgentSwings(on_agents.size()), tickFromNanos(0), &on_dmg,
-                     true);
+    resolveMeleeHits(flatFloor(), &on_agents, firstAgentSwings(on_agents.size()), tickFromNanos(0),
+                     &on_dmg, true);
     EXPECT_LT(on_agents[1].live.vitals.armor, 500);
 }
 
@@ -6532,7 +6548,8 @@ TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
 
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     ASSERT_FALSE(dmg.empty()) << "test setup: the swing must actually land";
     EXPECT_QUANTITY_NEAR(meleeKnockbackOn(baton, agents[1]), agents[1].live.body.velocity.x,
@@ -6585,7 +6602,8 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection)
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500);
 }
@@ -6604,7 +6622,8 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHe
         meleeTargetAt(
             2, Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm})};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
 }
@@ -6621,7 +6640,8 @@ TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
     PlayerState const level_attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, 0.0);
     std::vector<PlayerState> agents = {level_attacker, meleeTargetAt(2, hovering_target)};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_EQ(agents[1].live.vitals.armor, 500);
 }
@@ -6637,7 +6657,8 @@ TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirectio
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500);
 }
@@ -6657,16 +6678,16 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSw
         meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, std::numbers::pi / 2.0);
     std::vector<PlayerState> up_agents = {attacker_up, meleeTargetAt(2, overhead)};
     std::vector<DamageEvent> up_dmg;
-    resolveMeleeHits(&up_agents, firstAgentSwings(up_agents.size()), tickFromNanos(0), &up_dmg,
-                     false);
+    resolveMeleeHits(flatFloor(), &up_agents, firstAgentSwings(up_agents.size()), tickFromNanos(0),
+                     &up_dmg, false);
     EXPECT_LT(up_agents[1].live.vitals.armor, 500)
         << "straight-up pitch must hit a target directly overhead";
 
     PlayerState const attacker_level = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, 0.0);
     std::vector<PlayerState> level_agents = {attacker_level, meleeTargetAt(2, overhead)};
     std::vector<DamageEvent> level_dmg;
-    resolveMeleeHits(&level_agents, firstAgentSwings(level_agents.size()), tickFromNanos(0),
-                     &level_dmg, false);
+    resolveMeleeHits(flatFloor(), &level_agents, firstAgentSwings(level_agents.size()),
+                     tickFromNanos(0), &level_dmg, false);
     EXPECT_EQ(level_agents[1].live.vitals.armor, 500)
         << "a level swing must not hit a target directly overhead";
 }
@@ -6689,7 +6710,8 @@ TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
                                        meleeTargetAt(2, pointFromOrigin(f, boundary_mm - 1.0)),
                                        meleeTargetAt(3, pointFromOrigin(f, boundary_mm + 1.0))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500) << "just inside range + radius (3D) must be hit";
     EXPECT_EQ(agents[2].live.vitals.armor, 500)
@@ -6719,7 +6741,8 @@ TEST(ResolveMeleeHitsTest, ArcBoundaryHoldsInTheTiltedSwingPlane) {
                       pointFromOrigin(meleeSwingDirection(yaw, pitch, half_angle_rad + offset_rad),
                                       distance_mm))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500)
         << "just inside the half-angle, in the tilted plane, must be hit";
@@ -6744,7 +6767,8 @@ TEST(ResolveMeleeHitsTest, ThicknessBoundaryHoldsAlongTheSwingNormalAndCountsAsI
                                        meleeTargetAt(2, pointFromOrigin(n, threshold_mm - 5.0)),
                                        meleeTargetAt(3, pointFromOrigin(n, threshold_mm + 5.0))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_LT(agents[1].live.vitals.armor, 500) << "just inside the thickness band must be hit";
     EXPECT_EQ(agents[2].live.vitals.armor, 500)
@@ -6765,7 +6789,8 @@ TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     ASSERT_LT(agents[1].live.vitals.armor, 500) << "test setup: the swing must actually land";
     EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.x, agents[1].live.body.velocity.x,
@@ -7183,7 +7208,8 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
         next, meleeTargetAt(2, Vec3Point<ExactLength>{static_cast<Millimeters>(far_mm) * mm, 0 * mm,
                                                       0 * mm})};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     EXPECT_TRUE(dmg.empty()) << "test setup: the swing must actually miss";
     EXPECT_EQ(agents[0].live.vitals.energy,
@@ -7214,7 +7240,8 @@ TEST(StepMeleeTest, ShockBatonEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     std::int32_t const starting_energy = target.live.vitals.energy;
     std::vector<PlayerState> agents = {attacker, target};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
 
     std::int32_t const expected_damage =
         shockHitpoints(starting_energy, 1.0) +
@@ -7559,7 +7586,8 @@ bool levelSwingHits(suit::SuitType attacker_suit, suit::SuitType target_suit, st
     target.spawn.suit_type = target_suit;
     std::vector<PlayerState> agents = {attacker, target};
     std::vector<DamageEvent> dmg;
-    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    resolveMeleeHits(flatFloor(), &agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg,
+                     false);
     return agents[1].live.vitals.armor < 500;
 }
 
