@@ -1342,6 +1342,24 @@ cc_test(
     ],
 )
 
+# Smoke: an agent stands and walks on the refined rolling_hills map through stepWorld.
+cc_test(
+    name = "refined_terrain_smoke_test",
+    srcs = ["refined_terrain_smoke_test.cc"],
+    data = ["//maps:rolling_hills_fpsmap"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Every suit through the rabbit_hole tunnels and down its shaft on the real compiled map, plus
 # the stepWorld smoke walk.
 cc_test(
