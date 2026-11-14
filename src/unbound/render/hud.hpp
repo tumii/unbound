@@ -106,15 +106,16 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `crosshair_hud`) reads `hud_state.crosshair`; with a null set it draws nothing; otherwise it
 ///   draws, in file order, every enabled element of the set whose `group` equals
 ///   `resolveCrosshairGroup(*hud_state.crosshair, weapon)` where `weapon` is
-///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
-///   each element positioned as if the viewport centre were
-///   `crosshairCentre(rect, hud_state.crosshair_anchor_override)` (its `offset` is relative to
-///   that point), through the same text/line/circle
-///   drawers an ordinary element uses. `score` requires `(hud_state.gameplay_hud ||
-///   (hud_state.world_hud && hud_state.spectator_layout)) && hud_state.match != nullptr &&
-///   hud_state.match->show` (a free-flying spectator sees it in the spectator layout) and draws the
-///   team scores (each in its team colour, `:`-separated), the phase clock (`scorePhaseText`), and,
-///   per `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
+///   `render::crosshairWeapon(hud_state.snapshot)` (render/crosshair_weapon.hpp) when
+///   `has_player_state` and `std::nullopt` otherwise; the hurt ring draws whenever
+///   `has_player_state`, also when no group resolves -- each element positioned as if the viewport
+///   centre were `crosshairCentre(rect, hud_state.crosshair_anchor_override)` (its `offset` is
+///   relative to that point), through the same text/line/circle drawers an ordinary element uses.
+///   `score` requires `(hud_state.gameplay_hud || (hud_state.world_hud &&
+///   hud_state.spectator_layout)) && hud_state.match != nullptr && hud_state.match->show` (a
+///   free-flying spectator sees it in the spectator layout) and draws the team scores (each in its
+///   team colour, `:`-separated), the phase clock (`scorePhaseText`), and, per
+///   `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
 ///   carrier name + "has the flag" (the word "flag" tinted) while carried, "dropped" + "back in N
 ///   s" while free, nothing while home. `compass` requires `hud_state.world_hud &&
 ///   hud_state.has_player_state && hud_state.compass_yaw_rad && hud_state.flags != nullptr &&

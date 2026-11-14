@@ -597,14 +597,14 @@ let crosshairSelectors = { weapons: [] };
 let crosshairRowCount = 0;
 
 // The cascade for `weaponToken` ('' = no body): weapon: -> family: -> kind: (only when the
-// selector entry's kind isn't null) -> default. Mirrors crosshairCandidates (hud_layout.hpp).
+// selector entry's kind isn't null) -> default (not for a melee row). Mirrors crosshairCandidates (hud_layout.hpp).
 function crosshairCandidatesFor(weaponToken) {
   if (!weaponToken) return ['default'];
   const w = crosshairSelectors.weapons.find(x => x.token === weaponToken);
   if (!w) return ['default'];
   const candidates = ['weapon:' + w.token, 'family:' + w.family];
   if (w.kind !== null && w.kind !== undefined) candidates.push('kind:' + w.kind);
-  candidates.push('default');
+  if (!w.melee) candidates.push('default');
   return candidates;
 }
 

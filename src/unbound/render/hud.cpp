@@ -21,6 +21,7 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/compass_layout.hpp"
+#include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/feed_glyph.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -1119,9 +1120,11 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   render::crosshairCentre(rect, hud_state.crosshair_anchor_override)` (the mouse in the 2D
 ///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawHurtRing`) centred on
 ///   that same point.
-/// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
-///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
-///   enabled element of the matching group, in file order, through the same text/line/circle
+/// \detail A no-op with a null set. Resolves the weapon (`render::crosshairWeapon(
+///   hud_state.snapshot)` when `has_player_state`, else `std::nullopt`) against
+///   `resolveCrosshairGroup`, draws the hurt ring whenever `has_player_state` (also when no group
+///   resolves), then, unless the group is empty, draws every enabled element of the matching
+///   group, in file order, through the same text/line/circle
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
 ///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
 ///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
@@ -1134,10 +1137,9 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                           float viewport_h) {
     if (hud_state.crosshair == nullptr) return;
     std::optional<weapon::WeaponType> const weapon =
-        hud_state.has_player_state ? std::optional{currentWeapon(hud_state.snapshot)}
+        hud_state.has_player_state ? std::optional{render::crosshairWeapon(hud_state.snapshot)}
                                    : std::nullopt;
     std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
-    if (group.empty()) return;
     render::HudPoint const centre =
         render::crosshairCentre(rect, hud_state.crosshair_anchor_override);
     if (hud_state.has_player_state) {
@@ -1147,6 +1149,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
         drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
                      ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
     }
+    if (group.empty()) return;
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
