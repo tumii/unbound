@@ -3766,5 +3766,70 @@ TEST(GameConfigTest, DefaultServerDomainListsEveryServerKeyOnceInRowOrderAndRoun
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_server, parsed.config), body);
 }
 
+// mesh_quality: a graphics-domain enum, "high" (the default) or "ultra"; anything else warns and
+// keeps the default.
+TEST(GameConfigMeshQualityTest, BothTokensParseWithoutWarning) {
+    for (std::string_view const token : {"high", "ultra"}) {
+        std::vector<std::string> warnings;
+        GameConfig const config =
+            parseGameConfig("mesh_quality = " + std::string(token) + "\n", &warnings);
+        EXPECT_TRUE(warnings.empty()) << token;
+        EXPECT_EQ(config.mesh_quality, token);
+    }
+}
+
+TEST(GameConfigMeshQualityTest, AnUnknownWordACaseVariantOrEmptyKeepsTheDefaultWithOneWarning) {
+    for (std::string_view const value : {"low", "Ultra", ""}) {
+        std::vector<std::string> warnings;
+        GameConfig const config =
+            parseGameConfig("mesh_quality = " + std::string(value) + "\n", &warnings);
+        EXPECT_EQ(warnings.size(), 1U) << "'" << value << "'";
+        EXPECT_EQ(config.mesh_quality, GameConfig{}.mesh_quality) << "'" << value << "'";
+    }
+}
+
+TEST(GameConfigMeshQualityTest, DefaultsSerializeAMeshQualityLineWithTheDefault) {
+    std::string const text = serializeGameConfig(GameConfig{});
+    EXPECT_NE(text.find("mesh_quality"), std::string::npos) << text;
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig(text, &warnings).mesh_quality, GameConfig{}.mesh_quality);
+}
+
+TEST(GameConfigMeshQualityTest, SerializeThenParseIsAFixedPointForBothValues) {
+    for (std::string_view const token : {"high", "ultra"}) {
+        GameConfig config;
+        config.mesh_quality = std::string(token);
+        std::vector<std::string> warnings;
+        GameConfig const round = parseGameConfig(serializeGameConfig(config), &warnings);
+        EXPECT_TRUE(warnings.empty()) << token;
+        EXPECT_EQ(round.mesh_quality, token);
+        EXPECT_EQ(serializeGameConfig(round), serializeGameConfig(config)) << token;
+    }
+}
+
+TEST(GameConfigMeshQualityTest, IsAGraphicsEnumOfHighThenUltra) {
+    auto const& descriptors = fieldDescriptors();
+    auto const it = std::find_if(descriptors.begin(), descriptors.end(),
+                                 [](FieldDescriptor const& f) { return f.key == "mesh_quality"; });
+    ASSERT_NE(it, descriptors.end());
+    EXPECT_EQ(it->section, ConfigSection::k_graphics);
+    EnumField const* field = std::get_if<EnumField>(&it->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::mesh_quality);
+    std::vector<std::string_view> const expected = {"high", "ultra"};
+    EXPECT_EQ(field->choices, expected);
+}
+
+TEST(GameConfigMeshQualityTest, SchemaHasAnEntryWithBothChoices) {
+    std::string const schema = configSchemaJson();
+    std::size_t const pos = schema.find("\"key\":\"mesh_quality\"");
+    ASSERT_NE(pos, std::string::npos) << schema;
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    std::string const entry =
+        schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+    EXPECT_NE(entry.find("\"high\""), std::string::npos) << entry;
+    EXPECT_NE(entry.find("\"ultra\""), std::string::npos) << entry;
+}
+
 }  // namespace
 }  // namespace unbound

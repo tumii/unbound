@@ -94,6 +94,9 @@ render:api -> render:speed_unit
 # HudTextSegment carries a feed glyph (render:feed_glyph, a dependency-free leaf).
 render:api -> render:feed_glyph
 render:api -> render:suit_model
+# create3dRenderer takes the suit mesh quality level.
+render:api -> render:mesh_quality
+render:backend_3d -> render:mesh_quality
 # The scene viewer's mesh inspection view rides in FrameScene.
 render:api -> render:mesh_view
 render:api -> render:self_view
@@ -621,6 +624,8 @@ tools/scene_viewer -> render:hud_layout
 # direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
+# --mesh-quality parses its token with the render leaf.
+tools/scene_viewer -> render:mesh_quality
 # --mesh-view parses its token with the render leaf.
 tools/scene_viewer -> render:mesh_view
 tools/scene_viewer -> render:self_view

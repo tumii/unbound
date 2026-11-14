@@ -81,6 +81,11 @@ struct GameConfig {
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     // Defaults to "mesh".
     std::string suit_model = "mesh";
+    // How finely the generated suit meshes are built (3D only): "high" (the default) or "ultra"
+    // (about twice the triangles on curved surfaces). The tokens are render/mesh_quality.hpp's
+    // meshQualityFromToken words. Any other value is rejected at parse time (the EnumField path).
+    // Read once when the renderer is created: an edit takes effect at the next launch.
+    std::string mesh_quality = "high";
     // Whether suit bodies move (3D only): true (the head follows the look, the
     // body leans in flight and crouches on skis) or false (the rigid body, only the arms move; for
     // weaker PCs). Applies live: a config-menu edit changes the next frame.

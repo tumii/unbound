@@ -50,6 +50,7 @@
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -183,11 +184,11 @@ struct SuitMeshUpload {
 
 /// \brief Per suit (light, medium, heavy, in that order) and per faction (`Faction` order), unless
 ///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
-///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh)` in part order, then its non-empty
-///   armour layers in part order, then its non-empty shell layers in part order, then the non-empty
-///   `buildHelmetStyleMeshes(suit, style.helmet). optics` (`optics_mesh[s]`); then, once per suit,
-///   its seven `buildHandPartMesh` boxes in `HandPart` order (`hand_mesh[s][p]`), its `armMeshSet`
-///   segments, balls and blocks in order
+///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh, quality)` in part order, then its
+///   non-empty armour layers in part order, then its non-empty shell layers in part order, then the
+///   non-empty `buildHelmetStyleMeshes(suit, style.helmet, quality). optics` (`optics_mesh[s]`);
+///   then, once per suit, its seven `buildHandPartMesh` boxes in `HandPart` order
+///   (`hand_mesh[s][p]`), its `armMeshSet` segments, balls and blocks in order
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
 ///   `buildThrusterOrb` (the radius of its first pod). `base_mesh[s][i]`, `armor_mesh[s][i]` and
 ///   `shell_mesh[s][i]` (each empty for a part without that layer), `mannequin_mesh[s][i]` and
@@ -195,7 +196,7 @@ struct SuitMeshUpload {
 ///   k_thruster_flame_length_mm)`. Every member but `base_mesh`, `armor_mesh`, `shell_mesh`,
 ///   `optics_mesh` and `faction` is equal across `tables`; `tables[i].faction` is `Faction(i)`.
 ///   Last, `buildFlagMesh(Faction(f))` per faction in `Faction` order, `flag_mesh[f]` its index.
-[[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
+[[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
     SuitMeshUpload upload;
     render::SuitMeshTable& first = upload.tables[0];
     for (suit::SuitType const suit :
@@ -215,7 +216,7 @@ struct SuitMeshUpload {
                 continue;
             }
             std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
-                render3d::buildSuitMeshes(suit, style);
+                render3d::buildSuitMeshes(suit, style, quality);
             for (std::size_t i = 0; i < parts.size(); ++i) {
                 table.base_mesh[s][i] = upload.meshes.size();
                 upload.meshes.push_back(std::move(parts[i].base));
@@ -231,7 +232,7 @@ struct SuitMeshUpload {
                 upload.meshes.push_back(std::move(parts[i].shell));
             }
             render3d::EntityMeshData optics =
-                render3d::buildHelmetStyleMeshes(suit, style.helmet).optics;
+                render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics;
             if (!optics.vertices.empty()) {
                 table.optics_mesh[s] = upload.meshes.size();
                 upload.meshes.push_back(std::move(optics));
@@ -293,7 +294,8 @@ PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
 
 class Renderer3d final : public Renderer {
    public:
-    Renderer3d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent)
+    Renderer3d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent,
+               render::MeshQuality mesh_quality)
         : m_map(&map),
           m_width(width),
           m_height(height),
@@ -305,7 +307,7 @@ class Renderer3d final : public Renderer {
                           map);
         m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
                             render3d::k_depth_format, map);
-        SuitMeshUpload suit_meshes = buildSuitMeshUpload();
+        SuitMeshUpload suit_meshes = buildSuitMeshUpload(mesh_quality);
         m_suit_meshes = suit_meshes.tables;
         m_flag_meshes = suit_meshes.flag_mesh;
         m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
@@ -2330,9 +2332,9 @@ class Renderer3d final : public Renderer {
 }  // namespace
 
 std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
-                                           int ui_scale_percent) {
+                                           int ui_scale_percent, render::MeshQuality mesh_quality) {
     return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), map, width, height,
-                                        ui_scale_percent);
+                                        ui_scale_percent, mesh_quality);
 }
 
 }  // namespace unbound
