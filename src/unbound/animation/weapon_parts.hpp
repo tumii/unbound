@@ -16,6 +16,7 @@
 // algorithm. Every weapon's envelope, parts, part-count bound, crossbow limb count, the grapple
 // launcher's box and the drawn round sizes live in //unbound/modelling:weapon; carrier rests in
 // //unbound/modelling:suit.
+// ISSUE 26-11-14-12 Placeholder weapon looks in first person and on the suit
 namespace unbound {
 
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first

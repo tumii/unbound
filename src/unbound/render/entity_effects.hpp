@@ -604,6 +604,7 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 ///   - otherwise nothing.
 /// \detail The drawn half is the block's: the capsule centre is `bucklerCentreMm` and the pole
 ///   `aimDirFromViewAngles` (committed look; the ego is passed on the frame's look).
+// ISSUE 26-11-14-10 Decide: buckler projector and weapon outside the capsule shell
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::TickPoint now,
