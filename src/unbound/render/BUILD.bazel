@@ -1373,6 +1373,18 @@ cc_test(
 )
 
 cc_library(
+    name = "terrain_chunk_cull",
+    srcs = ["terrain_chunk_cull.cpp"],
+    hdrs = ["terrain_chunk_cull.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":camera3d",
+        ":terrain_mesh",
+        ":view_cull",
+    ],
+)
+
+cc_library(
     name = "terrain_mesh",
     srcs = ["terrain_mesh.cpp"],
     hdrs = ["terrain_mesh.hpp"],
