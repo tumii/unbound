@@ -8,6 +8,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/shell/death_cause.hpp"
+#include "src/unbound/shell/map_load_notice.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -475,6 +476,27 @@ TEST(SessionViewBuilderSetPollTest, DefaultsEmptyPersistsAcrossPublishesAndIsRep
     builder.setPoll({}, 789);
     builder.publish(&buffer);
     EXPECT_EQ(buffer.read().poll.state, PollState{});
+}
+
+TEST(SessionViewBuilderSetMapLoadingTest, DefaultIsEmpty) {
+    SessionViewBuilder builder;
+    EXPECT_FALSE(builder.current().map_loading.has_value());
+    SnapshotBuffer<SessionView> buffer;
+    builder.publish(&buffer);
+    EXPECT_FALSE(buffer.read().map_loading.has_value());
+}
+
+TEST(SessionViewBuilderSetMapLoadingTest, PublishedViewCarriesTheValueAndItsClear) {
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.setMapLoading(shell::SessionMapLoad{"maps/skatepark.fpsmap", "ctf"});
+    builder.publish(&buffer);
+    ASSERT_TRUE(buffer.read().map_loading.has_value());
+    EXPECT_EQ(buffer.read().map_loading->map_name, "maps/skatepark.fpsmap");
+    EXPECT_EQ(buffer.read().map_loading->mode_name, "ctf");
+    builder.setMapLoading(std::nullopt);
+    builder.publish(&buffer);
+    EXPECT_FALSE(buffer.read().map_loading.has_value());
 }
 
 }  // namespace

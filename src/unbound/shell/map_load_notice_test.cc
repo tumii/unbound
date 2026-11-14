@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace unbound::shell {
@@ -252,6 +254,147 @@ TEST(MapLoadSmoke, MapChangeDuringPlay) {
     auto const log = runFrames(s, current, "maps/skatepark.fpsmap", frames, now);
     expectLoadOnceThenHoldThenGone(log);
     EXPECT_EQ(current, "maps/skatepark.fpsmap");
+}
+
+// stepSessionMapLoad: the session thread's own load drives the box.
+
+constexpr char k_x[] = "maps/skatepark.fpsmap";
+constexpr char k_y[] = "maps/rabbit_hole.fpsmap";
+constexpr char k_cur[] = "maps/drop.fpsmap";
+
+void expectMatchesStepMapLoad(MapLoadState const& start, std::string_view loading,
+                              std::string_view announced, std::string_view current,
+                              std::int64_t now) {
+    MapLoadState a = start;
+    MapLoadState b = start;
+    MapLoadFrame const fa = stepSessionMapLoad(a, loading, announced, current, now);
+    MapLoadFrame const fb = stepMapLoad(b, announced, current, now);
+    EXPECT_EQ(fa.load_now, fb.load_now);
+    EXPECT_EQ(fa.draw_box, fb.draw_box);
+    EXPECT_EQ(a.pending, b.pending);
+    EXPECT_EQ(a.box_presented, b.box_presented);
+    EXPECT_EQ(a.loaded_at_ns, b.loaded_at_ns);
+    EXPECT_EQ(a.shown, b.shown);
+}
+
+// Idle, pending unpresented, pending presented, holding: the states stepMapLoad branches on.
+std::vector<MapLoadState> branchStates() {
+    MapLoadState idle;
+    MapLoadState pending_unpresented;
+    pending_unpresented.pending = k_x;
+    pending_unpresented.shown = k_x;
+    MapLoadState pending_presented = pending_unpresented;
+    pending_presented.box_presented = true;
+    MapLoadState holding;
+    holding.shown = k_x;
+    holding.loaded_at_ns = k_t0;
+    return {idle, pending_unpresented, pending_presented, holding};
+}
+
+TEST(StepSessionMapLoad, EmptyLoadingMatchesStepMapLoadInEveryBranch) {
+    for (MapLoadState const& st : branchStates()) {
+        expectMatchesStepMapLoad(st, "", k_cur, k_cur, k_t0 + k_frame);
+        expectMatchesStepMapLoad(st, "", "", k_cur, k_t0 + k_frame);
+        expectMatchesStepMapLoad(st, "", k_cur, k_cur, k_t0 + k_map_load_box_hold_ns);
+        expectMatchesStepMapLoad(st, "", k_x, k_cur, k_t0 + k_frame);
+        expectMatchesStepMapLoad(st, "", k_y, k_cur, k_t0 + k_frame);
+    }
+}
+
+TEST(StepSessionMapLoad, LoadingEqualToCurrentMatchesStepMapLoad) {
+    for (MapLoadState const& st : branchStates()) {
+        expectMatchesStepMapLoad(st, k_cur, k_cur, k_cur, k_t0 + k_frame);
+        expectMatchesStepMapLoad(st, k_cur, k_x, k_cur, k_t0 + k_frame);
+        expectMatchesStepMapLoad(st, k_cur, k_y, k_cur, k_t0 + k_frame);
+    }
+}
+
+TEST(StepSessionMapLoad, LoadingDrawsTheBoxAndNeverLoadsOverManyFrames) {
+    MapLoadState s;
+    std::int64_t now = k_t0;
+    for (int i = 0; i < 100; ++i, now += k_frame) {
+        MapLoadFrame const f = stepSessionMapLoad(s, k_x, k_cur, k_cur, now);
+        EXPECT_TRUE(f.draw_box) << i;
+        EXPECT_FALSE(f.load_now) << i;
+        EXPECT_EQ(s.shown, k_x);
+        markMapLoadBoxPresented(s);
+        EXPECT_TRUE(s.box_presented) << i;
+    }
+}
+
+TEST(StepSessionMapLoad, AnnouncedEqualToLoadingStillDoesNotLoad) {
+    MapLoadState s;
+    std::int64_t now = k_t0;
+    for (int i = 0; i < 5; ++i, now += k_frame) {
+        MapLoadFrame const f = stepSessionMapLoad(s, k_x, k_x, k_cur, now);
+        EXPECT_TRUE(f.draw_box) << i;
+        EXPECT_FALSE(f.load_now) << i;
+        markMapLoadBoxPresented(s);
+    }
+}
+
+TEST(StepSessionMapLoad, HandOverLoadsInTheFirstFrameAfterLoadingClearsThenHolds) {
+    MapLoadState s;
+    std::int64_t now = k_t0;
+    for (int i = 0; i < 3; ++i, now += k_frame) {
+        (void)stepSessionMapLoad(s, k_x, k_cur, k_cur, now);
+        markMapLoadBoxPresented(s);
+    }
+    MapLoadFrame const f = stepSessionMapLoad(s, "", k_x, k_cur, now);
+    EXPECT_TRUE(f.load_now);
+    EXPECT_TRUE(f.draw_box);
+    markMapLoadBoxPresented(s);
+    std::int64_t const loaded_at = now;
+    noteMapLoaded(s, loaded_at);
+
+    MapLoadFrame const during = stepSessionMapLoad(s, "", k_x, k_x, loaded_at + k_frame);
+    EXPECT_TRUE(during.draw_box);
+    EXPECT_FALSE(during.load_now);
+    EXPECT_EQ(s.shown, k_x);
+    EXPECT_TRUE(
+        stepSessionMapLoad(s, "", k_x, k_x, loaded_at + k_map_load_box_hold_ns - 1).draw_box);
+    MapLoadFrame const gone =
+        stepSessionMapLoad(s, "", k_x, k_x, loaded_at + k_map_load_box_hold_ns);
+    EXPECT_FALSE(gone.draw_box);
+    EXPECT_FALSE(gone.load_now);
+}
+
+TEST(StepSessionMapLoad, FailedSessionLoadDropsTheBoxWithoutAHold) {
+    MapLoadState s;
+    std::int64_t now = k_t0;
+    for (int i = 0; i < 3; ++i, now += k_frame) {
+        (void)stepSessionMapLoad(s, k_x, k_cur, k_cur, now);
+        markMapLoadBoxPresented(s);
+    }
+    MapLoadFrame const f = stepSessionMapLoad(s, "", k_cur, k_cur, now);
+    EXPECT_FALSE(f.draw_box);
+    EXPECT_FALSE(f.load_now);
+    EXPECT_TRUE(s.pending.empty());
+    EXPECT_FALSE(stepSessionMapLoad(s, "", k_cur, k_cur, now + k_frame).draw_box);
+}
+
+TEST(StepSessionMapLoad, NewLoadingReplacesTheOldOne) {
+    MapLoadState s;
+    (void)stepSessionMapLoad(s, k_x, k_cur, k_cur, k_t0);
+    markMapLoadBoxPresented(s);
+    ASSERT_TRUE(s.box_presented);
+    MapLoadFrame const f = stepSessionMapLoad(s, k_y, k_cur, k_cur, k_t0 + k_frame);
+    EXPECT_TRUE(f.draw_box);
+    EXPECT_FALSE(f.load_now);
+    EXPECT_EQ(s.pending, k_y);
+    EXPECT_EQ(s.shown, k_y);
+    EXPECT_FALSE(s.box_presented);
+}
+
+TEST(StepSessionMapLoad, LoadingDuringAHoldClearsTheHold) {
+    MapLoadState s;
+    s.shown = k_x;
+    s.loaded_at_ns = k_t0;
+    MapLoadFrame const f = stepSessionMapLoad(s, k_y, k_x, k_x, k_t0 + k_frame);
+    EXPECT_TRUE(f.draw_box);
+    EXPECT_FALSE(f.load_now);
+    EXPECT_FALSE(s.loaded_at_ns.has_value());
+    EXPECT_EQ(s.shown, k_y);
 }
 
 }  // namespace

@@ -1214,8 +1214,11 @@ int main(int argc, char** argv) {
         unbound::shell::MapLoadFrame map_load_frame;
         {
             unbound::SessionInfo const& announced = view->session;
-            map_load_frame = unbound::shell::stepMapLoad(
-                map_load_state, replay_mode ? std::string_view{} : announced.map_name,
+            std::string_view const loading = replay_mode || !view->map_loading
+                                                 ? std::string_view{}
+                                                 : std::string_view{view->map_loading->map_name};
+            map_load_frame = unbound::shell::stepSessionMapLoad(
+                map_load_state, loading, replay_mode ? std::string_view{} : announced.map_name,
                 current_map_name, now_ns);
             if (map_load_frame.load_now) {
                 try {
@@ -1454,10 +1457,11 @@ int main(int argc, char** argv) {
 
         if (map_load_frame.draw_box) {
             unbound::app::drawMapLoadBox(
-                unbound::shell::mapLoadText(map_load_state.shown,
-                                            view->match.mode_announced
-                                                ? unbound::modeName(view->match.mode)
-                                                : std::string_view{}),
+                unbound::shell::mapLoadText(
+                    map_load_state.shown,
+                    view->map_loading            ? std::string_view{view->map_loading->mode_name}
+                    : view->match.mode_announced ? unbound::modeName(view->match.mode)
+                                                 : std::string_view{}),
                 ui_w, ui_h);
             unbound::shell::markMapLoadBoxPresented(map_load_state);
         }
