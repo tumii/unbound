@@ -48,7 +48,7 @@
 //      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
 //      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
 //      with at least 171 mm to spare (standing, A, also attached and for walkers at every pitch,
-//      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 239 mm walking (E).
+//      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 230 mm walking (E).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every phase of the steady gait (`bodyMotionTarget`'s `stride_phase`), view pitches -45 to
 //      +45 degrees: every gun is clear and the right hand reaches the grip of every gun. A walker
@@ -90,15 +90,16 @@
 //      arms never.
 //   I. Leaning on foot (`leansOnFoot`), view pitches -45 to +45: with the lean of `groundLean` at
 //      its largest forward, left and right (8 degrees) and backward (1 degree) every gun is clear
-//      on every suit and both feet stand on their targets. The right hand's reach is measured: at
-//      least 176 mm to spare (the light leaning right 8 degrees).
+//      on every suit, both feet stand on their targets and the right hand reaches the grip of
+//      every gun with at least 20 mm to spare (measured: at least 176 mm, the light leaning right
+//      8 degrees).
 // E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
 // `k_walk_min_speed` and `k_run_top_speed`, gait phases in 1/16 steps; E forward,
 // backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
 // forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
 // -88 left out): on the
 // shipped hold rows no gun enters the body, and the right hand reaches the grip with at least
-// 239 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
+// 230 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `presentation.structure_supported` (a ski lock is exempt from B and D and leans,
 // above): a whole-degree lean of the body toward the face (root pitch and roll along the face's
@@ -129,16 +130,23 @@ inline constexpr Speed k_air_lean_full_speed = 20.0 * m / s;
 inline constexpr double k_ground_lean_max = 8.0 * k_body_motion_degree;
 
 /// \brief The largest backward on-foot lean, radians (1 degree): the largest whole degree that
-///   keeps promise I (file comment). Measured in promise I's sweep at 16 stride phases: 2 degrees
-///   put the medium's impaler M 1.30 mm into the right shin and 3 degrees 12.40 mm into the right
-///   thigh (travel backward at `k_run_top_speed`, view pitch -45).
+///   keeps promise E (file comment). Its walking sweep (16 stride phases) runs backward at
+///   `k_run_top_speed`, where the steady lean is held at this bound: at 2 degrees the medium's
+///   impaler M enters the right shin by 1.30 mm, at 3 degrees the right thigh by 12.40 mm (view
+///   pitch -45, phase 7 of 16). Promise I holds at it as well.
 inline constexpr double k_ground_lean_back_max = 1.0 * k_body_motion_degree;
 
 /// \brief The steady lean at `k_run_top_speed`, radians (4 degrees). Engineering.
 inline constexpr double k_ground_lean_run = 4.0 * k_body_motion_degree;
 
-/// \brief How strongly a change of velocity adds to the lean. Engineering.
-inline constexpr double k_ground_lean_push_gain = 1.0;
+/// \brief How strongly a change of velocity adds to the lean (3). Engineering: the simulation
+///   brings a standing start to its running speed with a time constant of about 110 ms, shorter
+///   than `k_ground_lean_lag_ns`, so `v - w` peaks at about half the running speed while `v` is
+///   still rising; with 3 the start's lean peaks at about twice the steady lean (measured through
+///   `stepWorld`, medium, after `resolveBodyMotion`'s smoothing: 6.9 degrees at 350 ms, 3.8 at
+///   1 s, 3.4 steady at 8.33 m/s) where a gain of 1 gave 4.3 against 3.4 (a ramp with no
+///   visible peak).
+inline constexpr double k_ground_lean_push_gain = 3.0;
 
 /// \brief The time constant of the lagged velocity the push is taken against, ns (250 ms).
 ///   Engineering.
@@ -639,9 +647,14 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///     target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the same share as
 ///     `approachBodyMotion`; then each foot of the motion is `scaledFootStep(gaitFootStep(gait,
 ///     foot, suit, S), gait_share)`.
-///   - Last, in both cases, after the feet are set: when `leansOnFoot(state, presentation)`,
-///     `motion.drop = max(motion.drop, levelStanceDrop(state, aim.frame, motion))`, so the drawn
-///     feet reach their targets on every frame.
+///   - Last, in both cases, after the feet are set: when `motion.feet_level > 0`, `motion.drop =
+///     max(motion.drop, levelStanceDrop(state, aim.frame, motion) * motion.feet_level)`. On foot,
+///     once `feet_level` has settled at 1, the drawn feet reach their targets on every frame.
+///     The raise follows the smoothed `feet_level` rather than `leansOnFoot`, so at take-off and
+///     landing (where `feet_level` moves continuously between 1 and 0) `drop` does not jump:
+///     between two frames it changes by no more than the approach and the change of
+///     `levelStanceDrop` with the smoothed fields allow. While `feet_level` is between 0 and 1 the
+///     feet may stand off their targets (the raise is partial).
 ///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
 ///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
 ///   only through `drop`, whose walking value follows the lagged speed's gate and which the
@@ -694,9 +707,10 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
         entry.motion.right_foot = scaledFootStep(
             gaitFootStep(entry.gait, GaitFoot::k_right, suit, sample), entry.gait_share);
     }
-    if (leansOnFoot(state, presentation)) {
+    if (entry.motion.feet_level > 0.0) {
         entry.motion.drop =
-            std::max(entry.motion.drop, levelStanceDrop(state, aim.frame, entry.motion));
+            std::max(entry.motion.drop,
+                     levelStanceDrop(state, aim.frame, entry.motion) * entry.motion.feet_level);
     }
     entry.last_ns = pose_ns;
     entry.seen = true;

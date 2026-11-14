@@ -434,7 +434,9 @@ namespace detail {
 ///   rest origin under `T`, `u = T.up`, `c = target - h0`, `r = a + b -
 ///   k_level_stance_reach_margin`: the hip at drop `d` is `h0 - u d`, and the leg's drop is
 ///   `max(0, -(c . u) - sqrt((c . u)^2 - |c|^2 + r^2))` (the smallest `d >= 0` with `|c + u d| <=
-///   r` when one exists), or the cap when the term under the root is negative (no drop reaches).
+///   r` when one exists; 0 when both roots are negative, a target above the hip that no lowering
+///   brings within reach, where the foot then stops at full reach toward it), or the cap when the
+///   term under the root is negative (no drop reaches).
 ///   The result is the larger of the two legs', at most `restLegLength(suit) *
 ///   k_level_stance_drop_cap_share` (the cap). So with `drop` set to a result below the cap,
 ///   `torsoSkeletonPose` puts each foot on its target (1e-6 mm); with 2 mm less (when the result
