@@ -127,6 +127,11 @@ GameMap buildTestbedFixture() {
     return map;
 }
 
+// The in-test fixture interpolates the authored grid bilinearly; the shipped map is baked
+// refined (refineHeights), which stays inside each authored cell's corner range but bends
+// between its corners by a few millimetres.
+constexpr double k_refined_surface_tolerance_mm = 10.0;
+
 constexpr char const* k_testbed_path = "maps/testbed.fpsmap";
 
 GameMap const& bakedTestbed() {
@@ -149,7 +154,8 @@ TEST(TestbedIntegrationFixture, LayerSurfaceAgreesAtSamplePoints) {
         for (Pt const& p : pts) {
             LayerSurface const a = layerSurfaceAt(in_test, li, p.x_mm * mm, p.y_mm * mm);
             LayerSurface const b = layerSurfaceAt(baked, li, p.x_mm * mm, p.y_mm * mm);
-            EXPECT_NEAR(a.height_mm.numerical_value_in(mm), b.height_mm.numerical_value_in(mm), 1.0)
+            EXPECT_NEAR(a.height_mm.numerical_value_in(mm), b.height_mm.numerical_value_in(mm),
+                        k_refined_surface_tolerance_mm)
                 << "layer " << li << " at (" << p.x_mm << ", " << p.y_mm << ")";
         }
     }
@@ -169,12 +175,14 @@ TEST(TestbedIntegrationFixture, SolidIntervalsAgreeAtTheShaftColumn) {
         EXPECT_EQ(a[i].upper.has_value(), b[i].upper.has_value()) << i;
         if (a[i].lower.has_value() && b[i].lower.has_value()) {
             EXPECT_NEAR(a[i].lower->height_mm.numerical_value_in(mm),
-                        b[i].lower->height_mm.numerical_value_in(mm), 1.0)
+                        b[i].lower->height_mm.numerical_value_in(mm),
+                        k_refined_surface_tolerance_mm)
                 << i;
         }
         if (a[i].upper.has_value() && b[i].upper.has_value()) {
             EXPECT_NEAR(a[i].upper->height_mm.numerical_value_in(mm),
-                        b[i].upper->height_mm.numerical_value_in(mm), 1.0)
+                        b[i].upper->height_mm.numerical_value_in(mm),
+                        k_refined_surface_tolerance_mm)
                 << i;
         }
     }

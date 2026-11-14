@@ -1,6 +1,7 @@
 {
   "name": "testbed",
   "cell_size_mm": 2000,
+  "refine": 2,
   "layers": [
     {
       "heightmap": "testbed_layer0.png",
