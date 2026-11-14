@@ -168,6 +168,7 @@ def rag_m(x, y):
     return 0.25 * c(TAU * x / 3.7) * c(TAU * y / 2.9) + 0.15 * c(TAU * x / 2.3) * c(TAU * y / 4.1)
 
 
+# ISSUE 26-11-14-05 the floor drops about 0.95 m below the cavern floor at the join
 def main_axis_floor_m(ax):
     return min(0.0, -6.0 + 6.0 * (ax - 24.0) / 76.0)
 
@@ -457,6 +458,7 @@ def regions():
     return out
 
 
+# ISSUE 26-11-14-03 the contract does not say where a square sits or what it is made of
 def halfpipe_square(cx, cy, z0):
     lip = z0 + 3.0
     sec = {"radius_mm": 3000, "sweep_deg": 180, "sweep_start_deg": -90, "concave": True,
@@ -477,6 +479,7 @@ def halfpipe_square(cx, cy, z0):
     return out
 
 
+# ISSUE 26-11-14-04 the floating walls are plain grey, weak as landmarks
 def structures():
     out = []
     for c in SKATE_CS:
