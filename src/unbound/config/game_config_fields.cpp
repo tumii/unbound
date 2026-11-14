@@ -450,6 +450,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::view_mode, {"side", "third", "first"}}},
         {"suit_model", ConfigSection::k_graphics,
          EnumField{&GameConfig::suit_model, {"body", "capsule", "mesh"}}},
+        {"mesh_quality", ConfigSection::k_graphics,
+         EnumField{&GameConfig::mesh_quality, {"high", "ultra"}}},
         {"body_motion", ConfigSection::k_graphics, BoolField{&GameConfig::body_motion}},
         {"death_debris", ConfigSection::k_graphics, BoolField{&GameConfig::death_debris}},
         {"glow_percent", ConfigSection::k_graphics, IntField{&GameConfig::glow_percent, 0, 200}},
