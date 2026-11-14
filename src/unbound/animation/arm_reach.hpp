@@ -16,7 +16,7 @@
 
 // The utility arm reaching for a point, and the flag it reaches for: the reach lead and pull-in
 // constants, which flag the arm reaches for or carries, and the pull-in path of a grabbed flag.
-// armPose (arm_pose.hpp) poses both flag reaches through flagReachJoints. Presentation only;
+// armPose (arm_pose.hpp) poses both flag reaches through flagLeanJoints. Presentation only;
 // pure.
 namespace unbound {
 
@@ -47,6 +47,16 @@ inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 ///   wherever the flag-carry pose is.
 inline constexpr double k_flag_reach_hand_floor_deg = 15.0;
 
+/// \brief How far the utility arm's segments 1 and 2 lean from the chest's up toward a flag's
+///   bearing at full reach, in degrees, before the head limits the lean (`detail::flagLean`).
+///   Engineering, picked by a throwaway probe: the largest tried cap (45, 60) that keeps every
+///   approach and pull-in pose of every suit within `armPose`'s flag clearance clause.
+inline constexpr double k_flag_reach_lean_cap_deg = 45.0;
+
+/// \brief The gap the flag lean keeps between the utility arm's surface and the drawn helmet
+///   (`detail::flagLeanHead`). Developer decision.
+inline constexpr MilliMeterF64 k_flag_reach_head_margin_mm = 10.0 * mm;
+
 // unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
 // names, which headers outside the animation package already use.
 namespace detail {
@@ -64,8 +74,8 @@ namespace detail {
 /// \brief The utility arm from `root` reaching over the head for the flag grip `grip`: segments
 ///   1 and 2 straight up the chest, `joint[1] = root + chest.up * l1`, `joint[2] = joint[1] +
 ///   chest.up * l2` (the `k_flag_carry` keyframe's), and the hand segment from the elbow
-///   `joint[2]` toward `grip`, raised over the helmet while the grip is ahead and low. `armPose`
-///   poses both flag reaches through it. Pure.
+///   `joint[2]` toward `grip`, raised over the helmet while the grip is ahead and low.
+///   `flagLeanJoints` takes its hand direction from it. Pure.
 /// \pre `chest` orthonormal; `lengths` positive.
 /// \detail With `E = joint[2]`, `(l1, l2, l3) = lengths`, `t = unit(grip - E)`, `ρ = dot(t,
 ///   chest.up)` and `ℓ = t - chest.up * ρ`, the hand direction `u` is:
@@ -84,6 +94,99 @@ namespace detail {
                                                           Vec3<Length> const& grip,
                                                           std::array<Length, 3> const& lengths,
                                                           BoneFrame const& chest);
+
+/// \brief An ellipsoid in world space: `centre`, orthonormal `axes`, semi-axes in mm along them.
+struct LeanEllipsoid {
+    Vec3<Length> centre;
+    std::array<Vec3<double>, 3> axes;
+    std::array<double, 3> semi_axes_mm;
+};
+
+/// \brief The drawn helmet of `state`'s suit on the head bone of `torso`, grown by the utility
+///   arm's segment radius plus `k_flag_reach_head_margin_mm`: centre `restPointOn(suit, torso,
+///   Bone::k_head, bodyLandmarks(p).head_center)`, axes the posed head bone's `(right, forward,
+///   up)`, semi-axes `helmet_half.{right, forward, up} + p.inflation + segment_radius + margin`
+///   (mm), `p = suitGeometry(suit).body_proportions`. Grown by 0 instead, it is exactly the drawn
+///   `k_head` part of `bodyPartPosesOn(state, torso, BodyLayer::k_drawn)`. Pure.
+/// \pre `torso` a pose of `state`'s suit.
+[[nodiscard]] LeanEllipsoid flagLeanHead(PlayerState const& state, SkeletonPose const& torso);
+
+/// \brief A closed arc of sweep angles, radians, `lo <= hi`, both in [-pi/2, pi/2].
+struct LeanArc {
+    double lo;
+    double hi;
+};
+
+/// \brief The sweep angles `x` in (-pi/2, pi/2) for which the ray from `from` along
+///   `cos x * v + sin x * w` meets `e` (closed form). `nullopt` when no such `x` exists. Pure.
+/// \pre `v`, `w` unit and orthogonal; `e`'s axes orthonormal, semi-axes positive.
+/// \detail With `p0_i = dot(from - e.centre, axes_i) / s_i`, `qv_i = dot(v, axes_i) / s_i`, `qw_i =
+///   dot(w, axes_i) / s_i` (`s = semi_axes_mm`, lengths in mm), `A = p0·qv`, `B = p0·qw`, `P =
+///   |qv|²`, `Q = qv·qw`, `S = |qw|²`, `γ = |p0|² - 1`:
+///   - `γ <= 0` (`from` inside or on `e`): `{-pi/2, pi/2}`;
+///   - else `x` is blocked iff `τ = tan x` has `(B² - γS) τ² + 2 (AB - γQ) τ + (A² - γP) > 0`
+///     (the line meets `e`) and `A + Bτ < 0` (ahead of `from`). The blocked `τ` form one interval;
+///     the result is `{atan(lower end), atan(upper end)}`, an unbounded end giving `∓pi/2`.
+///   So for every `x` strictly inside the result the ray meets `e`, and for every `x` outside it
+///   the ray misses `e`, up to rounding at the ends.
+[[nodiscard]] std::optional<LeanArc> flagLeanBlockedArc(LeanEllipsoid const& e,
+                                                        Vec3<Length> const& from,
+                                                        Vec3<double> const& v,
+                                                        Vec3<double> const& w);
+
+/// \brief How far a lean from 0 toward `want` gets before the blocked `arc` stops it: `want` when
+///   `arc` is `nullopt`, `arc->hi <= 0` or `arc->lo >= want`; otherwise `max(0, arc->lo)`. Pure.
+/// \pre `want >= 0`.
+[[nodiscard]] double flagLeanLimit(double want, std::optional<LeanArc> const& arc);
+
+/// \brief The full flag lean of segments 1 and 2: the side `side` (+1 toward `chest.right`, -1
+///   away), the side tilt `sigma` and the forward swing `omega` (radians, `sigma >= 0`).
+struct FlagLean {
+    double side;
+    double sigma;
+    double omega;
+};
+
+/// \brief The full lean of the utility arm rooted at `root` toward the flag grip `grip`, limited
+///   by `head` (`flagLeanHead`). `root_side` is the sign of the arm root's `right` offset (0 for a
+///   root on the body's midline). Pure.
+/// \pre `chest` orthonormal; `root_side` in {-1, 0, +1}; `head` as `flagLeanHead` returns it.
+/// \detail `U, F, Rt` = `chest.up, forward, right`; `α = k_flag_reach_lean_cap_deg` (radians);
+///   `v = grip - root`, `f = dot(v, F)`, `r = dot(v, Rt)` (mm), `ℓ = hypot(f, r)`.
+///   - Fit: with `p0`, `q` as in `flagLeanBlockedArc` for `from = root`, `v = U`, `g = |p0|² -
+///     (p0·q)² / |q|²`; when `g < 1` every semi-axis of `head` is scaled by `sqrt(max(g, 0)) (1 -
+///     1e-9)`, so the upright line from `root` is outside the fitted `H`.
+///   - Want: `ℓ <= 1e-9`: `σ* = ω* = 0`, `side = +1`. Otherwise `cψ = f / ℓ`; `root_side == 0`:
+///     `side = r >= 0 ? +1 : -1`, `sψ = |r| / ℓ`; `root_side == ±1`: `side = root_side`, `sψ =
+///     max(0, side · r) / ℓ` (a grip across the head gives no side tilt). `σ* = atan2(sin α sψ,
+///     cos α)`, `ω* = asin(sin α cψ)`.
+///   - `sigma = flagLeanLimit(σ*, flagLeanBlockedArc(H, root, U, side Rt))`; with `V = U cos sigma
+///     + side Rt sin sigma`: `omega = ω*` when `ω* < 0`; `0` when `root_side == 0` (a root on the
+///     yoke does not swing forward); otherwise `flagLeanLimit(ω*, flagLeanBlockedArc(H, root, V,
+///     F))`.
+///   So `sigma <= α`, `|omega| <= α`; `omega > 0` only for `root_side != 0`; the lean is
+///   continuous in `grip` (bearing) across the chest's mid-plane, where `σ* = 0`.
+[[nodiscard]] FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip,
+                                BoneFrame const& chest, LeanEllipsoid const& head,
+                                double root_side);
+
+/// \brief The utility arm at share `share` of the flag lean `lean` toward `grip`: segments 1 and 2
+///   along `d = (U cos(share σ) + side Rt sin(share σ)) cos(share ω) + F sin(share ω)` from
+///   `root` (`joint[1] = root + d l1`, `joint[2] = joint[1] + d l2`), the hand `joint[3] =
+///   joint[2] + slerpUnit(-F, u, share, Rt) l3` with `u = unit(j[3] - j[2])` of
+///   `flagReachJoints(root, grip, lengths, chest)` (the hand direction from the upright elbow).
+///   `armPose` poses both flag reaches through it. Pure.
+/// \pre `chest` orthonormal; `lengths` positive; `share` in [0, 1].
+/// \detail `share == 0` is `FK(k_flag_carry)` (`armForward(root, chest,
+///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) within 1e-9 mm; `share == 1`
+///   with `lean.sigma == lean.omega == 0` is `flagReachJoints(root, grip, lengths, chest)` within
+///   1e-9 mm. Segment lengths are exact (relative 1e-9) at every share; the joints are continuous
+///   in `share`.
+[[nodiscard]] std::array<Vec3<Length>, 4> flagLeanJoints(Vec3<Length> const& root,
+                                                         Vec3<Length> const& grip,
+                                                         std::array<Length, 3> const& lengths,
+                                                         BoneFrame const& chest,
+                                                         FlagLean const& lean, double share);
 
 /// \brief The pull-in share of a flag grabbed at `grabbed_at`: `clamp((now - grabbed_at) /
 ///   k_flag_pull_in_ns, 0, 1)`, so 0 at and before the grab and 1 from `k_flag_pull_in_ns` after
