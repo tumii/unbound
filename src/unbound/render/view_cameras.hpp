@@ -16,12 +16,34 @@
 // the view-mode state, these only position them.
 namespace unbound::render {
 
+/// \brief Height above the feet of the boom's base for the third-person and chase cameras, mm
+///   (engineering: inside every suit's capsule together with a k_camera_arm_clearance_mm stencil,
+///   so the base is clear wherever the body is).
+inline constexpr double k_camera_boom_base_height_mm = 900.0;
+
+/// \brief How far outside a suit's capsule the camera still counts as inside it, mm
+///   (engineering: covers the shield shell and the armour plates).
+inline constexpr double k_camera_suit_hide_margin_mm = 150.0;
+
+/// \brief Whether `camera_mm` lies inside the capsule of a suit standing with its feet at
+///   `feet_mm`, inflated by k_camera_suit_hide_margin_mm.
+/// \pre radius_mm > 0; height_mm >= 2 * radius_mm.
+/// \detail True iff the distance from `camera_mm` to the segment from `feet_mm + (0, 0,
+///   radius_mm)` to `feet_mm + (0, 0, height_mm - radius_mm)` is strictly less than
+///   `radius_mm + k_camera_suit_hide_margin_mm`. The 3D renderer skips that suit's body mesh and
+///   shield and overcharge shells while this holds for the active camera. Pure.
+[[nodiscard]] bool cameraInsideSuit(unbound::render3d::Vec3 const& camera_mm,
+                                    unbound::render3d::Vec3 const& feet_mm, double radius_mm,
+                                    double height_mm);
+
 /// \brief Positions the gameplay chase camera from the ego's position and the active slice.
 /// \detail Called directly each frame (no smoothing), so it always tracks the ego exactly and
 ///   needs no respawn snap. `dolly_distance_mm` is the wheel-controlled perpendicular offset.
-///   `map` resolves a spring arm (render/camera_arm.hpp) that shortens the offset toward the ego
-///   when solid volume (terrain, a slab, a cave wall) blocks the line of sight -- see
-///   view_tuning.hpp's `k_camera_arm_*` constants. Leaves `camera->vertical_fov` untouched --
+///   `map` resolves render3d::resolveCameraBoom (render/camera_arm.hpp) from the base `ego_pos +
+///   (0, 0, k_camera_boom_base_height_mm)` over the pivot `ego_pos + (0, 0, k_chase_height_mm)` to
+///   `pivot + side * dolly_distance_mm`, with k_camera_arm_clearance_mm and k_camera_arm_step_mm,
+///   so the camera stops before terrain, region walls and structures. The look target is
+///   unchanged. Leaves `camera->vertical_fov` untouched --
 ///   projection (including FOV) is
 ///   the renderer's own responsibility (render/renderer3d_impl.cpp), placement is this function's.
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
@@ -31,14 +53,16 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
 /// \brief Positions the third-person mouselook camera. The pivot is `ego_pos` lifted `height_mm`.
 ///   The desired eye is the pivot moved back `dolly_distance_mm` along the negative
 ///   horizontal heading_yaw direction and `side_mm` along the heading's right
-///   (sin heading_yaw, -cos heading_yaw, 0), resolved by the spring arm from the pivot. Oriented
+///   (sin heading_yaw, -cos heading_yaw, 0), resolved by the camera boom. Oriented
 ///   (heading_yaw, view_pitch).
-/// \detail `map` resolves the same spring arm as updateChaseCamera. The arm stays horizontal:
+/// \detail The position is render3d::resolveCameraBoom from the base `ego_pos + (0, 0,
+///   k_camera_boom_base_height_mm)` over the pivot to the desired eye, with
+///   k_camera_arm_clearance_mm and k_camera_arm_step_mm; on an open map (every boom point clear)
+///   the eye is exactly the desired point. The arm stays horizontal:
 ///   looking up or down tilts the camera in place rather than flying it up.
 ///   `side_mm` > 0 puts the camera to the body's right, so the body appears left of the screen
-///   centre. On an open map (no solid within the arm) the eye is exactly the desired point. Legacy
-///   callers pass `k_third_height_mm` and 0. Leaves `camera->vertical_fov` untouched, same as
-///   updateChaseCamera; sets near/far to k_chase_near_mm / k_chase_far_mm.
+///   centre. Legacy callers pass `k_third_height_mm` and 0. Leaves `camera->vertical_fov`
+///   untouched, same as updateChaseCamera; sets near/far to k_chase_near_mm / k_chase_far_mm.
 void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double heading_yaw,
                              double view_pitch, double dolly_distance_mm, double height_mm,

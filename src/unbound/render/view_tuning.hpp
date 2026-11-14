@@ -136,23 +136,20 @@ constexpr float k_hud_corner_margin_px = 12.0f;
 // rect (offset 8 + height 56 + an 8px gap).
 constexpr float k_match_hud_top_px = 72.0f;
 
-// Chase/third-person spring arm (render/camera_arm.hpp's resolveSpringArm):
-// shortens
-// the dolly-controlled arm toward the ego when solid volume blocks the line
-// of sight, so a hill or cave ceiling never cuts the view.
-//   * Clearance keeps the eye from grazing a surface once stopped -- bigger
-//     than k_chase_near_mm so the near plane never clips it, small enough not
-//     to read as an exaggerated pull-back.
-//   * Minimum distance is the hard floor the arm can shrink to even wedged
-//     into a tight corner -- clears the heaviest suit's capsule radius
-//     (the heavy suit's row of the suit table, 700 mm) with margin, so the eye never sits
-//     inside the ego's own body.
+// Chase/third-person camera boom (render/camera_arm.hpp's resolveCameraBoom):
+// stops the dolly-controlled camera before terrain, region walls and
+// structures, so the view never enters rock or a structure.
+//   * Clearance is kept on every side of the stopped camera (a 15-point
+//     stencil) -- above the near rectangle's corner reach
+//     100 * sqrt(1 + tan^2(60 deg) + (tan(60 deg) / aspect)^2) at a horizontal
+//     FOV up to 120 deg for aspects of 4:3 and wider (238 mm at 4:3, 222 mm at
+//     16:9, 213 mm at 3440x1440), so the near plane never reaches a surface.
+//   * There is no minimum distance: pressed into a corner the camera may come
+//     in to the boom's base inside the own body, which the renderer then hides.
 //   * Step is the coarse marching increment (bisection-refined on a hit, see
 //     k_camera_arm_refine_iterations) -- well under the smallest feature the
-//     arm should never tunnel through, matching the third-person aim probe's
-//     own step at this world scale.
+//     boom should never tunnel through.
 constexpr double k_camera_arm_clearance_mm = 250.0;
-constexpr double k_camera_arm_min_distance_mm = 1'000.0;
 constexpr double k_camera_arm_step_mm = 250.0;
 
 }  // namespace unbound::render

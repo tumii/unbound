@@ -21,16 +21,13 @@ void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::V
     // note on k_chase_distance_default_mm.
     unbound::render3d::Vec3 const cam_side =
         unbound::render3d::normalized({slice.direction.y, -slice.direction.x, 0.0});
-    // Spring-arm pivot: the ego at the camera's own height, so the arm the
-    // resolver walks is purely the horizontal dolly offset -- exactly the
-    // segment a hill can sit across.
+    unbound::render3d::Vec3 const base =
+        ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_camera_boom_base_height_mm};
     unbound::render3d::Vec3 const pivot =
         ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_chase_height_mm};
     unbound::render3d::Vec3 const desired = pivot + cam_side * dolly_distance_mm;
-    unbound::render3d::SpringArmResult const arm =
-        unbound::render3d::resolveSpringArm(map, pivot, desired, k_camera_arm_min_distance_mm,
-                                            k_camera_arm_clearance_mm, k_camera_arm_step_mm);
-    unbound::render3d::Vec3 const position = arm.position;
+    unbound::render3d::Vec3 const position = unbound::render3d::resolveCameraBoom(
+        map, base, pivot, desired, k_camera_arm_clearance_mm, k_camera_arm_step_mm);
     unbound::render3d::Vec3 const target =
         ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_chase_look_height_mm};
     unbound::render3d::Vec3 const forward = unbound::render3d::normalized(target - position);
@@ -50,14 +47,24 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
     unbound::render3d::Vec3 const right{std::sin(heading_yaw), -std::cos(heading_yaw), 0.0};
     unbound::render3d::Vec3 const pivot = ego_pos + unbound::render3d::Vec3{0.0, 0.0, height_mm};
     unbound::render3d::Vec3 const desired = pivot - heading * dolly_distance_mm + right * side_mm;
-    unbound::render3d::SpringArmResult const arm =
-        unbound::render3d::resolveSpringArm(map, pivot, desired, k_camera_arm_min_distance_mm,
-                                            k_camera_arm_clearance_mm, k_camera_arm_step_mm);
-    camera->position = arm.position;
+    unbound::render3d::Vec3 const base =
+        ego_pos + unbound::render3d::Vec3{0.0, 0.0, k_camera_boom_base_height_mm};
+    camera->position = unbound::render3d::resolveCameraBoom(
+        map, base, pivot, desired, k_camera_arm_clearance_mm, k_camera_arm_step_mm);
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
     camera->near_mm = k_chase_near_mm;
     camera->far_mm = k_chase_far_mm;
+}
+
+bool cameraInsideSuit(unbound::render3d::Vec3 const& camera_mm,
+                      unbound::render3d::Vec3 const& feet_mm, double radius_mm, double height_mm) {
+    double const z_lo = feet_mm.z + radius_mm;
+    double const z_hi = feet_mm.z + height_mm - radius_mm;
+    unbound::render3d::Vec3 const nearest{feet_mm.x, feet_mm.y,
+                                          std::clamp(camera_mm.z, z_lo, z_hi)};
+    return unbound::render3d::length(camera_mm - nearest) <
+           radius_mm + k_camera_suit_hide_margin_mm;
 }
 
 unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type,
