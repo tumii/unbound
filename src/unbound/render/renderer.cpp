@@ -1682,6 +1682,7 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 /// \brief One buckler half-orb's cut in the slice view (bucklerSliceArc): a filled half disc of the
 ///   shell's radius about its centre, in `color`, clipped to `z >= min_z_mm`. Nothing when the
 ///   pole runs across the slice.
+// ISSUE 26-11-14-11 Buckler shell: stale wording and a dead parameter
 void drawBucklerShell(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       BucklerShell const& shell, SDL_FColor const& color,
                       double min_z_mm = -std::numeric_limits<double>::infinity()) {
