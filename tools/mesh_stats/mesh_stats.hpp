@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
@@ -43,16 +44,18 @@ struct SuitMeshStats {
     MeshCount total;
 };
 
-/// \brief Builds `suit`'s meshes in `faction`'s style and counts them.
-/// \pre `suit` valid; `faction` one of the three enumerators.
+/// \brief Builds both mesh sets of `suit` in `faction`'s style at `quality` and counts them.
+/// \pre `suit` valid; `faction` one of the three enumerators; `quality` a declared enumerator.
 /// \detail With `style = render::factionStyle(faction).mesh`, `meshes =
-///   render3d::buildSuitMeshes(suit, style)` and `body = suitBody(suit)`: `parts` holds, in index
-///   order, one row for every `i < body.size()` whose `meshes[i]` has at least one triangle in
-///   `base`, `armor` or `shell`, with `kind` and `side` of `body[i]`. `optics` counts
-///   `render3d::buildHelmetStyleMeshes(suit, style.helmet).optics`. `total` is the sum of every
-///   row's three counts plus `optics`. A left part's row has the same counts as its right twin's
-///   (the left meshes are mirrored copies). Deterministic.
-[[nodiscard]] SuitMeshStats suitMeshStats(suit::SuitType suit, render::Faction faction);
+///   render3d::buildSuitMeshes(suit, style, quality)` and `body = suitBody(suit)`: `parts` holds,
+///   in index order, one row for every `i < body.size()` whose `meshes[i]` has at least one
+///   triangle in `base`, `armor` or `shell`, with `kind` and `side` of `body[i]`. `optics` counts
+///   `render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics`. `total` is the sum of
+///   every row's three counts plus `optics`. A left part's row has the same counts as its right
+///   twin's (the left meshes are mirrored copies). Deterministic.
+[[nodiscard]] SuitMeshStats suitMeshStats(
+    suit::SuitType suit, render::Faction faction,
+    render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief "merc", "core", "deep" for `k_merc`, `k_core`, `k_deep`.
 [[nodiscard]] std::string_view factionName(render::Faction faction);

@@ -5,6 +5,7 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // The helmet per `HelmetStyle`: the team-colour shell, the glowing optics mesh and the shell's
@@ -23,24 +24,14 @@ inline constexpr double k_core_chin_taper_share = 0.6;
 ///   width (`helmet_half.right + inflation - plate_thickness`), on the head's side, as in the
 ///   concept art. Engineering (tuned in playtest).
 inline constexpr double k_core_dome_right_share = 0.85;
-/// \brief A `k_twin_domes` dome's radius as a share of `helmet_half.right`.
-///   Engineering (tuned in playtest).
-inline constexpr double k_core_dome_radius_share = 0.48;
-/// \brief How far a dome stands out of the unsocketed shell, as a share of its radius. Engineering
-///   (tuned in playtest).
-inline constexpr double k_core_dome_proud_share = 0.5;
-/// \brief The gap (mm) between a dome and its socket. Engineering (tuned in playtest).
-inline constexpr double k_core_socket_gap_mm = 3.0;
-/// \brief The width (mm) of the smooth maximum that rounds a socket's rim: a narrow bevel.
-///   The mesher promises a closed shell only below the thinnest feature, so closure is verified per
-///   suit by test and any retune of the domes, this width or the cell can reopen it. Engineering
-///   (tuned in playtest).
-/// \todo ISSUE 26-11-02-16 Surface nets: ambiguous faces open the CORE head
-inline constexpr double k_core_socket_rim_mm = 8.25;
-/// \brief The surface-nets cell (mm) of the `k_twin_domes` shell: fine enough to resolve the
-///   socket gap and rim. Engineering (tuned in playtest).
-// ISSUE 26-11-01-08 A uniform 3 mm cell costs 58k to 110k triangles per head.
-inline constexpr double k_core_shell_cell_mm = 3.0;
+/// \brief A `k_twin_domes` dome's radius as a share of `helmet_half.right`: sized so the cap
+///   standing out of the shell is as wide as a ball of 0.48 of it. Engineering.
+inline constexpr double k_core_dome_radius_share = 0.537;
+/// \brief How far a dome stands out of the shell, as a share of its radius: its centre lies
+///   0.24 `helmet_half.right` inside the shell. Engineering.
+inline constexpr double k_core_dome_proud_share = 0.553;
+/// \brief The surface-nets cell (mm) of the `k_twin_domes` shell at `MeshQuality::k_high`.
+inline constexpr double k_core_shell_cell_mm = 16.0;
 /// \brief Rings pole to pole of a dome's sphere loft (the suit meshes' joint sphere resolution).
 inline constexpr int k_dome_rings = 12;
 /// \brief Points per ring of a dome's sphere loft (the suit meshes' joint sphere resolution).
@@ -118,7 +109,13 @@ struct HelmetDome {
 ///   right one mirrored in `right`, so both share `forward` and `up` exactly. The two balls are
 ///   disjoint (centre distance > `2 R` on every shipped suit), and each dome stands out of the
 ///   shell around it, measured along its outward direction across the head (level, from the head's
-///   centre axis through the dome's centre). Pure, deterministic.
+///   centre axis through the dome's centre). Each ball meets the shell: its centre lies inside `B`
+///   and its outward pole (centre plus `R` along `B`'s gradient at the centre) outside. The cap
+///   outside the shell is as wide as a ball of 0.48 `helmet_half.right` would be: half the
+///   distance between two opposite points of its rim (where the sphere meets `B`'s zero set,
+///   opposite about `B`'s gradient at the centre) is at least 0.47 `helmet_half.right` on every
+///   shipped suit. The rim is not a circle about that axis: on the light its lowest point, over
+///   the chin's blend, lies 0.43 `helmet_half.right` from the axis. Pure, deterministic.
 [[nodiscard]] std::array<HelmetDome, 2> coreHelmetDomes(suit::SuitType suit);
 
 /// \brief The `right` coordinates (mm, ascending) of the stitch marks on `suit`'s `k_slit_visor`
@@ -132,22 +129,17 @@ struct HelmetDome {
 ///   by `surfaceHit`).
 /// \pre `suit` valid; `style` a declared enumerator.
 /// \detail `k_compound_optics`: `helmetShellOutsideMm(suit, ·)` (modelling/anatomy.hpp).
-///   `k_twin_domes`: `-smin(-B, -S, k_core_socket_rim_mm)` (the smooth maximum of `B` and `S`,
-///   at or above `max(B, S)`) with `S = k_core_socket_gap_mm + R - min over the two domes of
-///   |q - c|` and
-///   `B = smin(E, J', 2 jaw_rounding)`: `E` the core head ellipsoid and `J'` the core jaw box with
-///   its bottom face lowered by `k_core_chin_drop_share jaw_half.up` (top face kept; the lowering
-///   is rounded to a whole even number of mm) and its bottom half width `k_core_chin_taper_share
-///   jaw_bottom_half_right`, both grown by `inflation - plate_thickness`; `smin` the smooth
-///   minimum of `helmetShellOutsideMm`. Consequences for `k_twin_domes`: where `|B - S| >=
-///   k_core_socket_rim_mm` the value is exactly `max(B, S)`, so such a point of the core head lies
-///   inside unless it lies within a socket (`|q - c| < R + k_core_socket_gap_mm`); within the rim
-///   band the value is up to `k_core_socket_rim_mm / 4` higher (the bevel). The chin reaches below
-///   the `k_compound_optics` shell's lowest point; 5 mm above its own lowest point it is
-///   narrower than the compound chin 5 mm above that shell's lowest point, both widths measured on
-///   the line `forward = jaw_forward` (at equal height it is wider, the taper being spread over a
-///   longer chin). Each call casts the domes anew.
-///   `k_slit_visor`: `min(P, blade_+, blade_-)` with `P(q) = max over the facet normals n of (n · q
+///   `k_twin_domes`: `B = smin(E, J', 2 jaw_rounding)`: `E` the core head ellipsoid and `J'` the
+///   core jaw box with its bottom face lowered by `k_core_chin_drop_share jaw_half.up` (top face
+///   kept; the lowering is rounded to a whole even number of mm) and its bottom half width
+///   `k_core_chin_taper_share jaw_bottom_half_right`, both grown by `inflation - plate_thickness`;
+///   `smin` the smooth minimum of `helmetShellOutsideMm`. The domes are not part of it: a dome
+///   stands partly inside `B` and partly outside. Consequences for `k_twin_domes`: every point of
+///   the core head lies inside. The chin reaches below the `k_compound_optics` shell's lowest
+///   point; 5 mm above its own lowest point it is narrower than the compound chin 5 mm above that
+///   shell's lowest point, both widths measured on the line `forward = jaw_forward` (at equal
+///   height it is wider, the taper being spread over a longer chin). `k_slit_visor`: `min(P,
+///   blade_+, blade_-)` with `P(q) = max over the facet normals n of (n · q
 ///   - h(n))` and each blade the max of its five face planes' signed distances. The facet normals
 ///   are `d(a, e) = (sin a cos e, cos a cos e, sin e)` for `e` in 60, 30, 0, -30, -60 degrees and
 ///   `a = 360 k / k_merc_helmet_azimuths` degrees, plus straight up and straight down; `h(n)` is
@@ -162,29 +154,31 @@ struct HelmetDome {
 [[nodiscard]] double helmetStyleOutsideMm(suit::SuitType suit, render::HelmetStyle style,
                                           double right, double forward, double up);
 
-/// \brief The helmet of `suit` in `style`.
-/// \pre `suit` valid; `style` a declared enumerator.
+/// \brief The helmet of `suit` in `style` at `quality`.
+/// \pre `suit` valid; `style` and `quality` declared enumerators.
 /// \detail `k_compound_optics`: `shell = buildHelmetShellMesh(suit)` (identical vertices and
-///   indices), `optics` empty. `k_twin_domes`: `shell` the surface nets of
-///   `helmetStyleOutsideMm(suit, k_twin_domes, ·)` over the bounds of the grown head ellipsoid
-///   and the grown lowered jaw box, grown by two cells, cell `k_core_shell_cell_mm`; normals the
-///   distance function's gradient; a vertex where the socket governs (`S > B`, the socket wall
-///   behind the rim, which reads as the dark line round each eye) is `k_undersuit`, every other
-///   vertex `k_primary`; closed on every shipped suit as verified by test, not by construction (a
-///   retune can reopen it, see `k_core_socket_rim_mm`); every vertex within one cell of the shell's
-///   zero set. `optics`: for each dome of `coreHelmetDomes(suit)` (right first) a smooth
-///   `buildLoft` sphere of `k_dome_rings` rings of `k_dome_segments` points (end rings 5 degrees
-///   from the poles, axis along `y`, the two fan centres moved out to the poles) of the dome's
-///   radius about its centre; every vertex `k_emissive`; every vertex on its sphere (1e-3 mm). Both
-///   meshes: counter-clockwise seen from outside, unit normals, mirror-symmetric in `x` (right)
-///   within one cell for the shell, exactly for the optics (up to float rounding). Clearance (body
-///   frame, at rest): every vertex of `optics` within `head_reach` of `head_center`
+///   indices), `optics` empty; the same mesh at every `quality`. `k_twin_domes`: `shell` the
+///   surface nets of `helmetStyleOutsideMm(suit, k_twin_domes, ·)` over the bounds of the grown
+///   head ellipsoid and the grown lowered jaw box, grown by two cells, cell `k_core_shell_cell_mm *
+///   meshCellScale(quality)`; every vertex `k_primary`; normals the distance function's gradient;
+///   every vertex within one cell of the zero set; closed (every edge shared by exactly two
+///   triangles) on every suit at both qualities. `optics`: for each dome of `coreHelmetDomes(suit)`
+///   (right first) a smooth `buildLoft` sphere of `k_dome_rings` rings of `k_dome_segments` points
+///   (end rings 5 degrees from the poles, axis along `y`, the two fan centres moved out to the
+///   poles) of the dome's radius about its centre; every vertex `k_emissive`; every vertex on its
+///   sphere (1e-3 mm); the same mesh at every `quality`. Each dome's sphere meets the shell: its
+///   centre is inside the solid and its outward pole (centre plus radius along the solid's gradient
+///   at the centre) outside. Both meshes: counter-clockwise seen from outside, unit normals,
+///   mirror-symmetric in `x` (right) within one cell for the shell, exactly for the optics (up to
+///   float rounding). Clearance (body frame, at rest): every vertex of `optics` within `head_reach`
+///   of `head_center`
 ///   (`bodyLandmarks`); every vertex of both meshes at least `k_stow_gap - 1 mm` from every stow
 ///   solid of `armLayoutStows(suit)` (`weaponBoxOutsideMm`); every shell vertex above the jaw's top
 ///   face (`up >= chin_up + 2 jaw_half.up`) within `head_reach` of `head_center`. Below that the
 ///   chin is not held to `head_reach`. It enters the drawn `k_chest` or `k_yoke` part on every
 ///   suit; the `k_compound_optics` shell clears them on the light, stays within about 1 mm of them
-///   on the medium and enters them on the heavy. `k_slit_visor`: `shell` the faces of `P`
+///   on the medium and enters them on the heavy. `k_slit_visor` (the same meshes at every
+///   `quality`): `shell` the faces of `P`
 ///   (`helmetStyleOutsideMm`; each plane's polygon clipped by the others, faces with fewer than 3
 ///   corners dropped, equal corners welded so neighbouring faces share them exactly) followed by
 ///   the right blade's five faces and the left blade's, all through `buildFacetedSolid`, every
@@ -215,6 +209,8 @@ struct HelmetDome {
 ///   not held to `head_reach`; its chin enters the core `k_chest` or `k_yoke` part grown by
 ///   `inflation` on every suit, less than 5 mm deeper than the `k_compound_optics` shell.
 ///   Deterministic.
-[[nodiscard]] HelmetMeshes buildHelmetStyleMeshes(suit::SuitType suit, render::HelmetStyle style);
+[[nodiscard]] HelmetMeshes buildHelmetStyleMeshes(
+    suit::SuitType suit, render::HelmetStyle style,
+    render::MeshQuality quality = render::MeshQuality::k_high);
 
 }  // namespace unbound::render3d

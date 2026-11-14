@@ -2098,6 +2098,7 @@ cc_library(
         ":mail_pattern",
         ":mannequin_mesh",
         ":merc_armour_mesh",
+        ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
         ":plate_mesh",
@@ -2143,6 +2144,24 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:forearm_hull",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# buildSuitMeshes at both mesh qualities, relations only.
+cc_test(
+    name = "suit_mesh_quality_test",
+    size = "medium",
+    srcs = ["suit_mesh_quality_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":helmet_style_mesh",
+        ":mesh_quality",
+        ":suit_mesh",
+        "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2869,6 +2888,25 @@ cc_library(
     ],
 )
 
+# The mesh quality level (high, ultra) and the scale rules builders size meshes with. Pure.
+cc_library(
+    name = "mesh_quality",
+    hdrs = ["mesh_quality.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The mesh quality tokens and scale rules against their Doxygen.
+cc_test(
+    name = "mesh_quality_test",
+    size = "small",
+    srcs = ["mesh_quality_test.cc"],
+    deps = [
+        ":mesh_quality",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The helmet per style: shell, glowing optics and the shell's signed distance. Pure, no SDL.
 cc_library(
     name = "helmet_style_mesh",
@@ -2880,6 +2918,7 @@ cc_library(
         ":entity_vertex",
         ":faction_style",
         ":loft_mesh",
+        ":mesh_quality",
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
@@ -2903,6 +2942,7 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":mesh_quality",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_layout_check",

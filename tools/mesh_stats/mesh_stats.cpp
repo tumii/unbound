@@ -54,10 +54,11 @@ MeshCount countMesh(render3d::EntityMeshData const& mesh) {
     return {mesh.indices.size() / 3, mesh.vertices.size()};
 }
 
-SuitMeshStats suitMeshStats(suit::SuitType suit, render::Faction faction) {
+SuitMeshStats suitMeshStats(suit::SuitType suit, render::Faction faction,
+                            render::MeshQuality quality) {
     render::SuitMeshStyle const& style = render::factionStyle(faction).mesh;
     std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
-        render3d::buildSuitMeshes(suit, style);
+        render3d::buildSuitMeshes(suit, style, quality);
     std::span<BodyPart const> const body = suitBody(suit);
     SuitMeshStats stats{.faction = faction, .suit = suit, .parts = {}, .optics = {}, .total = {}};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
@@ -70,7 +71,7 @@ SuitMeshStats suitMeshStats(suit::SuitType suit, render::Faction faction) {
         stats.parts.push_back(row);
         stats.total = add(add(add(stats.total, row.base), row.armor), row.shell);
     }
-    stats.optics = countMesh(render3d::buildHelmetStyleMeshes(suit, style.helmet).optics);
+    stats.optics = countMesh(render3d::buildHelmetStyleMeshes(suit, style.helmet, quality).optics);
     stats.total = add(stats.total, stats.optics);
     return stats;
 }

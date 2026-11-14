@@ -207,7 +207,8 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
 
 // --- bodyMotionTarget: the flags ---
 
-TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
+// Each support flag alone puts the body on foot: no flight lean, the on-foot lean instead.
+TEST(BodyMotionTargetTest, EachSupportFlagAloneReplacesTheFlightLeanByTheOnFootLean) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const flying =
             airborne(suit, k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0,
@@ -221,8 +222,14 @@ TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
             AgentPresentation presentation;
             presentation.structure_supported = flag == 1;
             BodyMotion const held = bodyMotionTarget(state, aimAt(0.0), presentation);
-            EXPECT_EQ(held.root_pitch, 0.0) << suit::name(suit) << " flag " << flag;
-            EXPECT_EQ(held.root_roll, 0.0) << suit::name(suit) << " flag " << flag;
+            detail::HeadingBasis const heading = detail::headingBasis(aimAt(0.0).frame);
+            Vec3<double> const v{
+                static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+                static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)), 0.0};
+            GroundLean const on_foot = groundLean(v, v, heading.horizontal, heading.right, 0.0);
+            EXPECT_EQ(held.root_pitch, on_foot.pitch) << suit::name(suit) << " flag " << flag;
+            EXPECT_EQ(held.root_roll, on_foot.roll) << suit::name(suit) << " flag " << flag;
+            EXPECT_EQ(held.feet_level, 1.0) << suit::name(suit) << " flag " << flag;
         }
     }
 }
@@ -607,7 +614,8 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
 }
 
 // On a structure top, or skiing a face within the layer (grounded), any horizontal normal or
-// a level face: the body does not lean onto it, and the normal changes nothing in the target.
+// a level face: the body does not lean onto it (on a structure top it takes only the on-foot
+// lean of its velocity), and the normal changes nothing in the target.
 TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNothing) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     for (suit::SuitType const suit : k_suits) {
@@ -628,8 +636,22 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
                     BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg), presentation);
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " flag " << flag
                                                       << " normal " << k << " pitch " << pitch_deg);
-                    EXPECT_EQ(m.root_pitch, 0.0);
-                    EXPECT_EQ(m.root_roll, 0.0);
+                    GroundLean on_foot;
+                    if (flag == 0) {
+                        detail::HeadingBasis const heading =
+                            detail::headingBasis(aimAt(pitch_deg).frame);
+                        Vec3<double> const v{
+                            static_cast<double>(
+                                state.live.body.velocity.x.numerical_value_in(mm / s)),
+                            static_cast<double>(
+                                state.live.body.velocity.y.numerical_value_in(mm / s)),
+                            0.0};
+                        on_foot = groundLean(v, v, heading.horizontal, heading.right,
+                                             std::asin(aimAt(pitch_deg).frame.z));
+                    }
+                    EXPECT_EQ(m.feet_level, flag == 0 ? 1.0 : 0.0);
+                    EXPECT_EQ(m.root_pitch, on_foot.pitch);
+                    EXPECT_EQ(m.root_roll, on_foot.roll);
                     expectSameMotion(reference, m);
                     expectNoStride(m);
                 }
@@ -868,7 +890,7 @@ TEST(BodyMotionTargetStrideTest, TheStrideAndTheWalkingDropFollowTheLookScale) {
 // --- walkDrop ---
 
 // Whether every stance position of `leg_foot` of the steady gait at the drop `drop` puts the foot
-// on its target.
+// on its target, the body upright (walkDrop is the knee bend of the unleaned stride).
 bool stanceInReach(PlayerState const& state, Length drop, Bone leg_foot) {
     WeaponAim const aim = aimAt(0.0);
     BoneFrame const t =
@@ -886,6 +908,8 @@ bool stanceInReach(PlayerState const& state, Length drop, Bone leg_foot) {
         double const phase = right ? u : (u >= 0.5 ? u - 0.5 : u + 0.5);
         BodyMotion m = bodyMotionTarget(state, aim, {}, phase);
         m.drop = drop;
+        m.root_pitch = 0.0;
+        m.root_roll = 0.0;
         FootStep const& step = right ? m.right_foot : m.left_foot;
         Vec3<Length> const target = torsoSkeletonPose(state, aim.frame, BodyMotion{.drop = drop})
                                         .bones[toUnderlying(leg_foot)]
@@ -909,7 +933,8 @@ TEST(WalkDropTest, IsAPositiveMultipleOfTenMm) {
 }
 
 // The longest stride bodyMotionTarget produces, in 16 travel directions: with walkDrop every
-// stance target of both feet is within reach; 10 mm less leaves one out of reach somewhere.
+// stance target of both feet is within reach; 10 mm less leaves one out of reach somewhere. The
+// target's drop is walkDrop unless the on-foot lean's level stance needs more.
 TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
     for (suit::SuitType const suit : k_suits) {
         double const speed = briskRunMmS() * 3.0;
@@ -917,8 +942,11 @@ TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
         for (int k = 0; k < 16; ++k) {
             double const a = k * std::numbers::pi / 8.0;
             PlayerState const state = walking(suit, speed * std::cos(a), speed * std::sin(a));
-            EXPECT_QUANTITY_NEAR(bodyMotionTarget(state, aimAt(0.0)).drop, walkDrop(suit),
-                                 1e-9 * mm);
+            BodyMotion const target = bodyMotionTarget(state, aimAt(0.0));
+            EXPECT_QUANTITY_NEAR(
+                target.drop,
+                std::max(walkDrop(suit), levelStanceDrop(state, aimAt(0.0).frame, target)),
+                1e-9 * mm);
             for (Bone const foot : {Bone::k_right_foot, Bone::k_left_foot}) {
                 EXPECT_TRUE(stanceInReach(state, walkDrop(suit), foot))
                     << suit::name(suit) << " direction " << k << " foot " << toUnderlying(foot);
@@ -1372,6 +1400,580 @@ TEST(LookPointOffsetTieTest, MatchesTorsoSkeletonPoseOnTheChestAndTheHead) {
                 }
             }
         }
+    }
+}
+
+// --- the on-foot lean: groundLeanLookScale, leansOnFoot, groundLean ---
+
+constexpr double k_unit = 1e-6;
+
+TEST(GroundLeanLookScaleTest, IsOneInsideZeroBeyondAndLinearBetween) {
+    double const full = k_ground_lean_full_look;
+    double const zero = k_ground_lean_zero_look;
+    for (double const sign : {1.0, -1.0}) {
+        EXPECT_EQ(groundLeanLookScale(sign * 0.0), 1.0);
+        EXPECT_EQ(groundLeanLookScale(sign * (full - k_unit)), 1.0);
+        EXPECT_EQ(groundLeanLookScale(sign * full), 1.0);
+        EXPECT_LT(groundLeanLookScale(sign * (full + k_unit)), 1.0);
+        EXPECT_GT(groundLeanLookScale(sign * (zero - k_unit)), 0.0);
+        EXPECT_EQ(groundLeanLookScale(sign * (zero + k_unit)), 0.0);
+        EXPECT_EQ(groundLeanLookScale(sign * std::numbers::pi / 2.0), 0.0);
+        for (double const t : {0.1, 0.25, 0.5, 0.9}) {
+            EXPECT_NEAR(groundLeanLookScale(sign * (full + (zero - full) * t)), 1.0 - t, 1e-12);
+        }
+    }
+    for (double theta = 0.0; theta <= 1.6; theta += 0.01) {
+        EXPECT_EQ(groundLeanLookScale(theta), groundLeanLookScale(-theta));
+        EXPECT_GE(groundLeanLookScale(theta), 0.0);
+        EXPECT_LE(groundLeanLookScale(theta), 1.0);
+    }
+}
+
+TEST(LeansOnFootTest, IsTheDocumentedTruthTableOfItsFiveInputs) {
+    for (int bits = 0; bits < 32; ++bits) {
+        PlayerState state = grounded(suit::SuitType::k_medium);
+        AgentPresentation presentation;
+        state.live.body.grounded = (bits & 1) != 0;
+        presentation.structure_supported = (bits & 2) != 0;
+        state.live.body.skiing = (bits & 4) != 0;
+        state.live.body.ski_locked = (bits & 8) != 0;
+        presentation.ski_preparing = (bits & 16) != 0;
+        bool const expected = (bits & 3) != 0 && (bits & 28) == 0;
+        EXPECT_EQ(leansOnFoot(state, presentation), expected) << "bits " << bits;
+    }
+}
+
+TEST(LeansOnFootTest, SpeedPlaysNoPart) {
+    for (double const speed : {0.0, 1.0, 5'000.0, 30'000.0}) {
+        EXPECT_TRUE(leansOnFoot(walking(suit::SuitType::k_light, speed, -speed), {}));
+        EXPECT_FALSE(leansOnFoot(airborne(suit::SuitType::k_light, speed, -speed), {}));
+    }
+}
+
+// The heading basis of yaw 0 (detail::headingBasis): forward +x, right -y.
+Vec3<double> const k_forward{1.0, 0.0, 0.0};
+Vec3<double> const k_right{0.0, -1.0, 0.0};
+
+double topMmS() { return k_run_top_speed.numerical_value_in(mm / s); }
+
+double leanLength(GroundLean const& g) { return std::hypot(g.pitch, g.roll); }
+
+TEST(GroundLeanTest, ZeroVelocitiesGiveNoLean) {
+    for (double const theta : {-0.5, 0.0, 0.7}) {
+        EXPECT_EQ(groundLean({}, {}, k_forward, k_right, theta), GroundLean{});
+    }
+}
+
+// With w == v the lean points along v and grows linearly with speed to k_ground_lean_run at
+// k_run_top_speed, the same forward, left and right while under the limits.
+TEST(GroundLeanTest, ASteadyRunLeansAlongTheVelocityLinearlyInSpeed) {
+    double const top = topMmS();
+    GroundLean const at_top = groundLean(k_forward * top, k_forward * top, k_forward, k_right, 0.0);
+    EXPECT_NEAR(at_top.pitch, std::min(k_ground_lean_run, k_ground_lean_max), 1e-12);
+    EXPECT_NEAR(at_top.roll, 0.0, 1e-12);
+    for (double const share : {0.1, 0.3, 0.5}) {
+        Vec3<double> const v = k_forward * (top * share);
+        GroundLean const g = groundLean(v, v, k_forward, k_right, 0.0);
+        EXPECT_NEAR(g.pitch, at_top.pitch * share, 1e-12);
+        for (Vec3<double> const& side : {k_right, k_right * -1.0}) {
+            Vec3<double> const vs = side * (top * share);
+            GroundLean const gs = groundLean(vs, vs, k_forward, k_right, 0.0);
+            EXPECT_NEAR(gs.pitch, 0.0, 1e-12);
+            EXPECT_NEAR(gs.roll, dot(side, k_right) * g.pitch, 1e-12);
+            EXPECT_NEAR(leanLength(gs), leanLength(g), 1e-12);
+        }
+        Vec3<double> const diagonal = (k_forward + k_right) * (top * share / std::sqrt(2.0));
+        GroundLean const gd = groundLean(diagonal, diagonal, k_forward, k_right, 0.0);
+        EXPECT_NEAR(gd.pitch, gd.roll, 1e-12);
+        EXPECT_NEAR(leanLength(gd), leanLength(g), 1e-12);
+    }
+}
+
+TEST(GroundLeanTest, VerticalVelocityIsIgnored) {
+    Vec3<double> const v{3'000.0, 1'000.0, 0.0};
+    Vec3<double> const up{0.0, 0.0, 4'000.0};
+    EXPECT_EQ(groundLean(v + up, v - up, k_forward, k_right, 0.2),
+              groundLean(v, v, k_forward, k_right, 0.2));
+}
+
+// Over velocities and lagged velocities in every direction up to four times the top speed: the
+// length never exceeds k_ground_lean_max and the pitch never goes below -k_ground_lean_back_max.
+TEST(GroundLeanTest, NeverLongerThanTheMaximumNorFurtherBackThanTheBackMaximum) {
+    double const top = topMmS();
+    for (int i = 0; i < 16; ++i) {
+        for (int j = 0; j < 16; ++j) {
+            for (double const sv : {0.0, 0.5, 1.0, 4.0}) {
+                for (double const sw : {0.0, 1.0, 4.0}) {
+                    double const a = i * std::numbers::pi / 8.0;
+                    double const b = j * std::numbers::pi / 8.0;
+                    Vec3<double> const v{top * sv * std::cos(a), top * sv * std::sin(a), 0.0};
+                    Vec3<double> const w{top * sw * std::cos(b), top * sw * std::sin(b), 0.0};
+                    GroundLean const g = groundLean(v, w, k_forward, k_right, 0.0);
+                    EXPECT_LE(leanLength(g), k_ground_lean_max + 1e-12);
+                    EXPECT_GE(g.pitch, -k_ground_lean_back_max - 1e-12);
+                }
+            }
+        }
+    }
+}
+
+// A backward run and a hard stop lean back by at most k_ground_lean_back_max; the sideways part
+// of the lean is kept.
+// A backward and rightward run keeps the roll of the unclamped lean.
+TEST(GroundLeanTest, ABackwardRunAndAHardStopAreClampedAndKeepTheirRoll) {
+    double const top = topMmS();
+    Vec3<double> const back = k_forward * -top;
+    GroundLean const run_back = groundLean(back, back, k_forward, k_right, 0.0);
+    EXPECT_NEAR(run_back.pitch, -std::min(k_ground_lean_back_max, k_ground_lean_run), 1e-12);
+    Vec3<double> const fast = k_forward * (2.0 * top);
+    GroundLean const stop = groundLean({}, fast, k_forward, k_right, 0.0);
+    EXPECT_NEAR(stop.pitch, -k_ground_lean_back_max, 1e-12);
+    EXPECT_NEAR(stop.roll, 0.0, 1e-12);
+    Vec3<double> const back_right = (k_forward * -1.0 + k_right * 0.5) * (top * 0.5);
+    GroundLean const g = groundLean(back_right, back_right, k_forward, k_right, 0.0);
+    GroundLean const roll_only =
+        groundLean(k_right * (top * 0.25), k_right * (top * 0.25), k_forward, k_right, 0.0);
+    double const unclamped_length = std::hypot(k_ground_lean_run * 0.5, roll_only.roll);
+    ASSERT_LE(unclamped_length, k_ground_lean_max);
+    EXPECT_NEAR(g.roll, roll_only.roll, 1e-12);
+    EXPECT_GE(g.pitch, -k_ground_lean_back_max - 1e-12);
+    EXPECT_LT(g.pitch, 0.0);
+}
+
+TEST(GroundLeanTest, AVelocityAgainstTheLaggedOneLeansFurtherIntoTheVelocity) {
+    double const top = topMmS();
+    for (Vec3<double> const& dir : {k_forward, k_right, k_right * -1.0}) {
+        Vec3<double> const v = dir * (top * 0.25);
+        GroundLean const steady = groundLean(v, v, k_forward, k_right, 0.0);
+        GroundLean const against = groundLean(v, v * -1.0, k_forward, k_right, 0.0);
+        GroundLean const from_rest = groundLean(v, {}, k_forward, k_right, 0.0);
+        double const along_steady =
+            steady.pitch * dot(dir, k_forward) + steady.roll * dot(dir, k_right);
+        double const along_rest =
+            from_rest.pitch * dot(dir, k_forward) + from_rest.roll * dot(dir, k_right);
+        double const along_against =
+            against.pitch * dot(dir, k_forward) + against.roll * dot(dir, k_right);
+        EXPECT_GT(along_rest, along_steady);
+        EXPECT_GE(along_against, along_rest);
+    }
+}
+
+TEST(GroundLeanTest, IsScaledByTheLookScaleAndZeroFromTheZeroLook) {
+    Vec3<double> const v{4'000.0, -2'500.0, 0.0};
+    Vec3<double> const w{1'000.0, 1'000.0, 0.0};
+    GroundLean const level = groundLean(v, w, k_forward, k_right, 0.0);
+    for (double theta = -1.5; theta <= 1.5; theta += 0.05) {
+        GroundLean const g = groundLean(v, w, k_forward, k_right, theta);
+        EXPECT_NEAR(g.pitch, level.pitch * groundLeanLookScale(theta), 1e-12);
+        EXPECT_NEAR(g.roll, level.roll * groundLeanLookScale(theta), 1e-12);
+    }
+    for (double const sign : {1.0, -1.0}) {
+        EXPECT_EQ(groundLean(v, w, k_forward, k_right, sign * k_ground_lean_zero_look),
+                  (GroundLean{}));
+    }
+}
+
+// --- bodyMotionTarget: on foot ---
+
+Vec3<double> velocityOf(PlayerState const& state) {
+    return {static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+            static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)), 0.0};
+}
+
+// On foot (grounded, and on a structure top): the root lean is groundLean's, feet_level 1, the
+// drop at least levelStanceDrop of the result and at least the walking drop.
+TEST(BodyMotionTargetGroundLeanTest, OnFootTheRootLeanIsGroundLeansAndTheFeetAreLevel) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        for (bool const on_structure : {false, true}) {
+            for (int k = 0; k < 8; ++k) {
+                double const a = k * std::numbers::pi / 4.0;
+                for (double const speed : {0.0, minWalkMmS() + 2.0, top * 0.5, top}) {
+                    PlayerState state = walking(suit, speed * std::cos(a), speed * std::sin(a));
+                    AgentPresentation presentation;
+                    if (on_structure) {
+                        state.live.body.grounded = false;
+                        presentation.structure_supported = true;
+                    }
+                    for (double const pitch_deg : {-50.0, 0.0, 30.0}) {
+                        WeaponAim const aim = aimAt(pitch_deg);
+                        double const theta = std::asin(aim.frame.z);
+                        detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+                        Vec3<double> const v = velocityOf(state);
+                        for (double const phase : {0.0, 0.3, 0.7}) {
+                            BodyMotion const m = bodyMotionTarget(state, aim, presentation, phase);
+                            GroundLean const g = groundLean(v, v, h.horizontal, h.right, theta);
+                            SCOPED_TRACE(::testing::Message()
+                                         << suit::name(suit) << " structure " << on_structure
+                                         << " dir " << k << " speed " << speed << " pitch "
+                                         << pitch_deg << " phase " << phase);
+                            EXPECT_EQ(m.root_pitch, g.pitch);
+                            EXPECT_EQ(m.root_roll, g.roll);
+                            EXPECT_EQ(m.feet_level, 1.0);
+                            EXPECT_GE(m.drop, levelStanceDrop(state, aim.frame, m) - 1e-9 * mm);
+                            if (walksOnFoot(state)) {
+                                EXPECT_GE(m.drop,
+                                          walkDrop(suit) * walkLookScale(theta) - 1e-9 * mm);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(BodyMotionTargetGroundLeanTest, OnFootTheLaggedVelocityIsThePushReference) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = walking(suit, top * 0.4, -top * 0.2);
+        Vec3<double> const v = velocityOf(state);
+        WeaponAim const aim = aimAt(10.0);
+        detail::HeadingBasis const h = detail::headingBasis(aim.frame);
+        for (Vec3<double> const& w :
+             {Vec3<double>{}, Vec3<double>{-top, 0.0, 0.0}, Vec3<double>{0.0, top * 0.3, 0.0}}) {
+            BodyMotion const m = bodyMotionTarget(state, aim, {}, 0.25, w);
+            GroundLean const g = groundLean(v, w, h.horizontal, h.right, std::asin(aim.frame.z));
+            EXPECT_EQ(m.root_pitch, g.pitch) << suit::name(suit);
+            EXPECT_EQ(m.root_roll, g.roll) << suit::name(suit);
+            EXPECT_GE(m.drop, levelStanceDrop(state, aim.frame, m) - 1e-9 * mm);
+        }
+    }
+}
+
+TEST(BodyMotionTargetGroundLeanTest, AnEmptyLaggedVelocityIsTheCurrentVelocity) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        for (PlayerState const& state :
+             {walking(suit, top * 0.7, top * 0.1), walking(suit, 0.0, 0.0),
+              airborne(suit, top, -top), walking(suit, -top * 0.5, 0.0)}) {
+            WeaponAim const aim = aimAt(-20.0);
+            EXPECT_TRUE(bodyMotionTarget(state, aim, {}, 0.4) ==
+                        bodyMotionTarget(state, aim, {}, 0.4, velocityOf(state)))
+                << suit::name(suit);
+        }
+    }
+}
+
+// Airborne, skiing, locked and preparing: feet_level 0, and the lagged velocity has no effect.
+TEST(BodyMotionTargetGroundLeanTest, OffFootTheFeetAreNotLevelAndTheLaggedVelocityIsIgnored) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const flying = airborne(suit, top, -top * 0.5);
+        PlayerState skiing = walking(suit, top, top * 0.3);
+        skiing.live.body.skiing = true;
+        PlayerState locked = skiing;
+        locked.live.body.ski_locked = true;
+        double const n = std::sqrt(0.3 * 0.3 + 0.95 * 0.95);
+        locked.live.body.ski_normal = Vec3<double>{0.3 / n, 0.0, 0.95 / n};
+        PlayerState const preparing = walking(suit, top * 0.5, 0.0);
+        AgentPresentation preparing_presentation;
+        preparing_presentation.ski_preparing = true;
+        for (auto const& [state, presentation] :
+             {std::pair{flying, AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
+              std::pair{locked, AgentPresentation{}}, std::pair{preparing, preparing_presentation},
+              std::pair{airborne(suit, 0.0, 0.0), preparing_presentation}}) {
+            WeaponAim const aim = aimAt(5.0);
+            BodyMotion const m = bodyMotionTarget(state, aim, presentation, 0.2);
+            SCOPED_TRACE(suit::name(suit));
+            EXPECT_EQ(m.feet_level, 0.0);
+            for (Vec3<double> const& w : {Vec3<double>{}, Vec3<double>{-top, top, 0.0},
+                                          Vec3<double>{3.0 * top, 0.0, 0.0}}) {
+                EXPECT_TRUE(m == bodyMotionTarget(state, aim, presentation, 0.2, w));
+            }
+        }
+    }
+}
+
+// A walking target with its root lean taken out needs at most the walking drop (plus 1 mm) to
+// put its feet on their targets.
+TEST(LevelStanceDropTest, AnUnleanedWalkingTargetNeedsAtMostTheWalkingDrop) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        for (int k = 0; k < 16; ++k) {
+            double const a = k * std::numbers::pi / 8.0;
+            for (double const speed : {minWalkMmS() + 2.0, top * 0.5, top}) {
+                PlayerState const state = walking(suit, speed * std::cos(a), speed * std::sin(a));
+                for (int p = 0; p < 16; ++p) {
+                    BodyMotion m = bodyMotionTarget(state, aimAt(0.0), {}, p / 16.0);
+                    m.root_pitch = 0.0;
+                    m.root_roll = 0.0;
+                    EXPECT_LE(levelStanceDrop(state, aimAt(0.0).frame, m),
+                              walkDrop(suit) + 1.0 * mm)
+                        << suit::name(suit) << " dir " << k << " speed " << speed << " phase " << p;
+                }
+            }
+        }
+    }
+}
+
+TEST(ApproachBodyMotionTest, FeetLevelApproachesLikeTheOtherFields) {
+    BodyMotion const current{.root_pitch = 0.0, .feet_level = 0.0};
+    BodyMotion const target{.root_pitch = 0.1, .feet_level = 1.0};
+    for (std::int64_t const elapsed : {std::int64_t{0}, k_frame, k_body_motion_time_constant_ns}) {
+        BodyMotion const m = approachBodyMotion(current, target, elapsed);
+        double const share = 1.0 - std::exp(-static_cast<double>(elapsed) /
+                                            static_cast<double>(k_body_motion_time_constant_ns));
+        EXPECT_NEAR(m.feet_level, share, 1e-12);
+        EXPECT_NEAR(m.feet_level, m.root_pitch / 0.1, 1e-9);
+    }
+}
+
+// --- resolveBodyMotion: the lagged velocity and the on-foot lean ---
+
+constexpr std::int64_t k_10ms = 10'000'000;
+
+PlayerState runner(std::uint64_t id, suit::SuitType suit, double vx_mm_s, double vy_mm_s) {
+    PlayerState state = walking(suit, vx_mm_s, vy_mm_s);
+    state.spawn.agent_id = id;
+    return state;
+}
+
+TEST(BodyMotionHoldGroundLeanTest, ASnapSetsTheLaggedVelocityToTheVelocity) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        auto const expect_lagged = [&](PlayerState const& state) {
+            Vec3<double> const lagged = hold.at(4).lagged_velocity_mm_s;
+            Vec3<double> const v = velocityOf(state);
+            EXPECT_EQ(lagged.x, v.x) << suit::name(suit);
+            EXPECT_EQ(lagged.y, v.y) << suit::name(suit);
+            EXPECT_EQ(lagged.z, 0.0) << suit::name(suit);
+        };
+        PlayerState first = runner(4, suit, 3'000.0, -1'000.0);
+        first.live.body.velocity.z = ExactSpeed{700 * mm / s};
+        static_cast<void>(resolveBodyMotion(hold, first, aimAt(0.0), k_t0));
+        expect_lagged(first);
+        PlayerState const later = runner(4, suit, -2'000.0, 500.0);
+        static_cast<void>(
+            resolveBodyMotion(hold, later, aimAt(0.0), k_t0 + k_body_motion_snap_ns + 1));
+        expect_lagged(later);
+        PlayerState const earlier = runner(4, suit, 1'000.0, 1'000.0);
+        static_cast<void>(resolveBodyMotion(hold, earlier, aimAt(0.0), k_t0));
+        expect_lagged(earlier);
+    }
+}
+
+TEST(BodyMotionHoldGroundLeanTest, ASnapOnFootTakesTheSteadyLean) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        PlayerState const state = runner(4, suit, 3'000.0, -1'000.0);
+        BodyMotion const m = resolveBodyMotion(hold, state, aimAt(0.0), k_t0);
+        BodyMotion const target = bodyMotionTarget(state, aimAt(0.0));
+        EXPECT_EQ(m.root_pitch, target.root_pitch);
+        EXPECT_EQ(m.root_roll, target.root_roll);
+        EXPECT_EQ(m.feet_level, 1.0);
+    }
+}
+
+// The lagged velocity moves toward the velocity by 1 - exp(-elapsed / k_ground_lean_lag_ns).
+TEST(BodyMotionHoldGroundLeanTest, TheLaggedVelocityFollowsTheVelocityWithItsTimeConstant) {
+    BodyMotionHold hold;
+    static_cast<void>(
+        resolveBodyMotion(hold, runner(4, suit::SuitType::k_medium, 0.0, 0.0), aimAt(0.0), k_t0));
+    PlayerState const moving = runner(4, suit::SuitType::k_medium, 4'000.0, -2'000.0);
+    std::int64_t now = k_t0;
+    Vec3<double> expected{};
+    for (int i = 0; i < 30; ++i) {
+        now += k_10ms;
+        static_cast<void>(resolveBodyMotion(hold, moving, aimAt(0.0), now));
+        double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
+                                            static_cast<double>(k_ground_lean_lag_ns));
+        expected = expected + (velocityOf(moving) - expected) * share;
+        Vec3<double> const lagged = hold.at(4).lagged_velocity_mm_s;
+        EXPECT_NEAR(lagged.x, expected.x, 1e-6);
+        EXPECT_NEAR(lagged.y, expected.y, 1e-6);
+        EXPECT_EQ(lagged.z, 0.0);
+    }
+}
+
+// A standing start: the lean rises above the steady value for the speed and settles back to it
+// within about a second.
+TEST(BodyMotionHoldGroundLeanTest, AStandingStartOvershootsTheSteadyLeanAndSettles) {
+    double const speed = topMmS() * 0.5;
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        static_cast<void>(resolveBodyMotion(hold, runner(4, suit, 0.0, 0.0), aimAt(0.0), k_t0));
+        PlayerState const moving = runner(4, suit, speed, 0.0);
+        double const steady = bodyMotionTarget(moving, aimAt(0.0)).root_pitch;
+        ASSERT_GT(steady, 0.0);
+        double peak = 0.0;
+        double at_settle = 0.0;
+        for (int i = 1; i <= 200; ++i) {
+            BodyMotion const m = resolveBodyMotion(hold, moving, aimAt(0.0), k_t0 + i * k_10ms);
+            peak = std::max(peak, m.root_pitch);
+            if (i == 130) at_settle = m.root_pitch;
+        }
+        SCOPED_TRACE(suit::name(suit));
+        EXPECT_GT(peak, steady * 1.3);
+        EXPECT_NEAR(at_settle, steady, steady * 0.05);
+    }
+}
+
+// A sideways reversal: the roll crosses zero and overshoots the steady roll of the new direction.
+// At yaw 0 the heading's right is -y.
+TEST(BodyMotionHoldGroundLeanTest, AReversalCrossesZeroAndOvershootsIntoTheNewDirection) {
+    double const speed = topMmS() * 0.5;
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        PlayerState const to_right = runner(4, suit, 0.0, -speed);
+        PlayerState const to_left = runner(4, suit, 0.0, speed);
+        static_cast<void>(resolveBodyMotion(hold, to_right, aimAt(0.0), k_t0));
+        std::int64_t now = k_t0;
+        for (int i = 0; i < 200; ++i) {
+            now += k_10ms;
+            static_cast<void>(resolveBodyMotion(hold, to_right, aimAt(0.0), now));
+        }
+        double const before = heldBodyMotion(hold, 4).root_roll;
+        double const steady_left = bodyMotionTarget(to_left, aimAt(0.0)).root_roll;
+        ASSERT_GT(before, 0.0);
+        ASSERT_LT(steady_left, 0.0);
+        double lowest = before;
+        for (int i = 0; i < 200; ++i) {
+            now += k_10ms;
+            lowest = std::min(lowest, resolveBodyMotion(hold, to_left, aimAt(0.0), now).root_roll);
+        }
+        SCOPED_TRACE(suit::name(suit));
+        EXPECT_LT(lowest, steady_left * 1.05);
+        EXPECT_NEAR(heldBodyMotion(hold, 4).root_roll, steady_left, -steady_left * 0.05);
+    }
+}
+
+// Steady running: the lean equals the steady target, and both drawn feet stand at their rest
+// height on every frame while in stance (no lift).
+TEST(BodyMotionHoldGroundLeanTest, InASteadyRunTheLeanIsSteadyAndStanceFeetStayOnTheGround) {
+    double const top = topMmS();
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const [vx, vy] :
+             {std::pair{top, 0.0}, std::pair{0.0, -top * 0.6}, std::pair{-top * 0.5, top * 0.5}}) {
+            BodyMotionHold hold;
+            PlayerState const state = runner(4, suit, vx, vy);
+            WeaponAim const aim = aimAt(0.0);
+            SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+            static_cast<void>(resolveBodyMotion(hold, state, aim, k_t0));
+            int stance_frames = 0;
+            for (int i = 1; i <= 600; ++i) {
+                BodyMotion const m = resolveBodyMotion(hold, state, aim, k_t0 + i * k_10ms);
+                if (i < 300) continue;
+                BodyMotion const target = bodyMotionTarget(state, aim);
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " v " << vx << "," << vy << " frame " << i);
+                EXPECT_NEAR(m.root_pitch, target.root_pitch, 1e-6);
+                EXPECT_NEAR(m.root_roll, target.root_roll, 1e-6);
+                SkeletonPose const posed = torsoSkeletonPose(state, aim.frame, m);
+                for (auto const [foot, step] : {std::pair{Bone::k_left_foot, m.left_foot},
+                                                std::pair{Bone::k_right_foot, m.right_foot}}) {
+                    if (step.lift != Length{}) continue;
+                    ++stance_frames;
+                    EXPECT_QUANTITY_NEAR(rest.bones[toUnderlying(foot)].origin.z,
+                                         posed.bones[toUnderlying(foot)].origin.z, 1e-6 * mm);
+                }
+            }
+            EXPECT_GT(stance_frames, 0);
+        }
+    }
+}
+
+// The documented snap of the approached feet_level: 0 below k_feet_level_snap, 1 above
+// 1 - k_feet_level_snap, else unchanged.
+double snappedFeetLevel(double approached) {
+    if (approached < k_feet_level_snap) return 0.0;
+    if (approached > 1.0 - k_feet_level_snap) return 1.0;
+    return approached;
+}
+
+// Take-off and landing: feet_level follows the approach's share and then the snap, so it moves
+// continuously between 1 and 0, reaches exactly 0 in flight and exactly 1 after landing, and a
+// snap moves it by less than k_feet_level_snap.
+TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingBlendTheLevelFeetAndSnapAtTheEnds) {
+    double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
+                                        static_cast<double>(k_body_motion_time_constant_ns));
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        PlayerState const run = runner(4, suit, topMmS() * 0.5, 0.0);
+        PlayerState flight = run;
+        flight.live.body.grounded = false;
+        std::int64_t now = k_t0;
+        static_cast<void>(resolveBodyMotion(hold, run, aimAt(0.0), now));
+        double previous = heldBodyMotion(hold, 4).feet_level;
+        ASSERT_EQ(previous, 1.0);
+        int snaps = 0;
+        for (int i = 0; i < 400; ++i) {
+            bool const flying = i < 200;
+            now += k_10ms;
+            double const level =
+                resolveBodyMotion(hold, flying ? flight : run, aimAt(0.0), now).feet_level;
+            double const approached = previous + ((flying ? 0.0 : 1.0) - previous) * share;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " frame " << i);
+            EXPECT_NEAR(level, snappedFeetLevel(approached), 1e-12);
+            EXPECT_LT(std::abs(level - approached), k_feet_level_snap);
+            if (level != approached && (level == 0.0 || level == 1.0)) ++snaps;
+            if (i == 199) EXPECT_EQ(level, 0.0);
+            previous = level;
+        }
+        EXPECT_EQ(previous, 1.0) << suit::name(suit);
+        EXPECT_GE(snaps, 2) << suit::name(suit);
+    }
+}
+
+// Where the documented leg rule puts `foot`'s ankle target under `m` (detail::legAnkleTarget with
+// the root lean's axes, the rest pelvis axes and the share feet_level).
+Vec3<Length> ankleTargetOf(PlayerState const& state, WeaponAim const& aim, BodyMotion const& m,
+                           Bone foot) {
+    SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+    SkeletonPose const leaned = torsoSkeletonPose(
+        state, aim.frame, BodyMotion{.root_pitch = m.root_pitch, .root_roll = m.root_roll});
+    bool const level = (m.root_pitch != 0.0 || m.root_roll != 0.0) && m.feet_level != 0.0;
+    return detail::legAnkleTarget(
+        leaned.bones[toUnderlying(foot)].origin, rest.bones[toUnderlying(foot)].origin.z,
+        leaned.bones[toUnderlying(Bone::k_pelvis)], rest.bones[toUnderlying(Bone::k_pelvis)],
+        foot == Bone::k_right_foot ? m.right_foot : m.left_foot, m.foot_lift,
+        level ? m.feet_level : 0.0);
+}
+
+// Take-off and landing from a run: on every frame with feet_level > 0 the drop is at least
+// levelStanceDrop and each drawn foot is on its ankle target (the drop being below the cap);
+// the drop does not jump: between two 10 ms frames it changes by no more than the approach's
+// share of the larger settled drop (with half that again for the change of levelStanceDrop with
+// the smoothed fields).
+TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingKeepTheDropContinuous) {
+    double const share = 1.0 - std::exp(-static_cast<double>(k_10ms) /
+                                        static_cast<double>(k_body_motion_time_constant_ns));
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotionHold hold;
+        PlayerState const run = runner(4, suit, topMmS(), 0.0);
+        PlayerState flight = run;
+        flight.live.body.grounded = false;
+        WeaponAim const aim = aimAt(0.0);
+        std::int64_t now = k_t0;
+        static_cast<void>(resolveBodyMotion(hold, run, aim, now));
+        for (int i = 0; i < 300; ++i) {
+            now += k_10ms;
+            static_cast<void>(resolveBodyMotion(hold, run, aim, now));
+        }
+        BodyMotion previous = heldBodyMotion(hold, 4);
+        Length const settled = std::max(previous.drop, bodyMotionTarget(flight, aim).drop);
+        ASSERT_GT(settled, 0.0 * mm);
+        int level_frames = 0;
+        for (int i = 0; i < 400; ++i) {
+            PlayerState const& state = i < 200 ? flight : run;
+            now += k_10ms;
+            BodyMotion const m = resolveBodyMotion(hold, state, aim, now);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " frame " << i);
+            EXPECT_LE(abs(m.drop - previous.drop), settled * share * 1.5 + 1e-6 * mm);
+            previous = m;
+            if (m.feet_level == 0.0) continue;
+            ++level_frames;
+            Length const stance = levelStanceDrop(state, aim.frame, m);
+            EXPECT_GE(m.drop, stance - 1e-9 * mm);
+            if (stance >= restLegLength(suit) * k_level_stance_drop_cap_share) continue;
+            SkeletonPose const posed = torsoSkeletonPose(state, aim.frame, m);
+            for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+                Vec3<Length> const miss =
+                    ankleTargetOf(state, aim, m, foot) - posed.bones[toUnderlying(foot)].origin;
+                EXPECT_LE(magnitude(miss), 1e-6 * mm) << "foot " << toUnderlying(foot);
+            }
+        }
+        EXPECT_GT(level_frames, 100) << suit::name(suit);
     }
 }
 
