@@ -1,4 +1,4 @@
-Next: D22, O14
+Next: D24, O15
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -27,6 +27,8 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D19 From here the run is unattended with one subagent at a time (the developer's instruction, to leave room for the planner's probes).
 - D20 Ground-lean round 2 (landing blend, diagonal promise) was not shown to the art critic again: its round-1 verdict was mergeable and the round changed no pose a shot shows except the landing blend.
 - D21 Core-head: ISSUE 26-11-02-16 rewritten as a mesher-only issue linked at `buildSurfaceNets` instead of closed (the plan closed it; its locus outlives the sockets). The critic's optional close-ups were not shot (they settle taste only).
+- D22 Classic-maps: the four T2 flags were made `ground_relative` (offset kept from the old grid) although the plan forbade touching objects, because refinement otherwise buried katabatic_t2 team 1's stand (critic blocker); raindance_t2 team 2, already 74 mm inside on main, now sits on its pedestal.
+- D23 Classic-maps fix round judged by the orchestrator from the flag table and a new flag shot, without a second critic run; no tester rerun (manifest data only, suite green).
 
 ## Open points for the developer (O)
 
@@ -43,6 +45,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O11 Tutorial and rabbit_hole stay unrefined; refining them needs a crease-preserving refinement (ISSUE 26-11-14-18 (e), (f)): a backlog item if wanted.
 - O12 `dangerous_crossing_t2` and `riverdance_t2` stay at 4 m: their spawn zones (written by `--rezone`) reach the old grid's edge, 4 m outside the 8 m extent. Re-run `--rezone` after unsampling, or keep them.
 - O13 Core-head taste for P-REN-82: egg-shaped eye outline, the light's domes visible from directly behind, no dark contact line in clay; the domes are grey, not glowing (ISSUE 26-11-04-03).
+- O14 T1 flag stands are buried 9-25 m inside their pedestals on main as well (ISSUE 26-11-15-01): decide whether they become `ground_relative` at 1000 mm.
 
 ## Per plan
 
@@ -98,3 +101,8 @@ MERGED 2a191e4, 716 unit + 2 smoke.
 On foot the body leans into the run (about 3.4 degrees steady at top speed), harder into starts, stops and reversals (up to 8, push gain 3), backward at most 1 degree; feet stay level, the first-person eye does not move. coder_high and reviewer_high; two fix rounds (start peak, landing feet, diagonals), no tie-breaker.
 MERGED 0383829, 717 unit + 2 smoke.
 - STATUS touched: pose rules bullet. Issues touched: 26-11-14-19 filed with code link, 26-09-19-08 (d). PLAYTEST touched: P-ARM-52. KEYS unchanged. MAP unchanged: no new module. Plan deleted. Worktree and branch removed. Journals: none.
+
+### VF-22b classic maps unsample (`PLAN-classic-maps-unsample`)
+katabatic_t2, raindance_t2, raindance_t1 and dangerous_crossing_t1 store their 8 m source samples and refine by 8 (`ter_to_source.py --unsample`); dangerous_crossing_t2 and riverdance_t2 stay at 4 m (O12). No 8 m zigzag on diagonal ridges; one fix round for buried flag stands (D22).
+MERGED 58eb330, 717 unit + 2 smoke.
+- STATUS touched: maps bullet. Issues touched: 26-11-15-01 filed with code link. PLAYTEST touched: P-MAP-57. KEYS unchanged. MAP unchanged: tool mode only. Plan deleted. Worktree and branch removed. Journals: none.
