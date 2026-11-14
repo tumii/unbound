@@ -975,7 +975,8 @@ double worstLevelFootMissMm(PlayerState const& state, WeaponAim const& aim,
 // Promise I: walking at the two speeds of promise E, five travel directions, eight phases, view
 // pitches -45 to +45 in 15-degree steps, the target's root lean replaced by the largest on-foot
 // lean forward, left and right and the largest backward one (the drop raised to levelStanceDrop):
-// both feet on their targets, every gun clear and the right hand within reach on every suit.
+// both feet on their targets, every gun clear and the right hand within reach with at least 20 mm
+// to spare on every suit.
 // The four diagonal leans groundLean gives are measured, not promised.
 TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnTheirTargets) {
     std::array<std::pair<double, double>, 4> const leans = {
@@ -1043,6 +1044,9 @@ TEST(BodyMotionPromisesTest, LeaningOnFootNoGunEntersTheBodyAndTheFeetStandOnThe
     }
     std::printf("[measured] I leaning: worst foot miss %.6f mm\n", worst_foot_mm);
     report("I leaning on foot", tally, k_every_suit, k_every_suit);
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(tally[suitIndex(suit)].shortfall_mm, -20.0) << suit::name(suit);
+    }
     report("I diagonal leans (logged)", diagonal_tally, k_no_suit, k_no_suit);
 }
 

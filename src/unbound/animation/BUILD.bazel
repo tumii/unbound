@@ -1295,11 +1295,11 @@ cc_test(
 cc_test(
     # ISSUE 26-09-19-08 Make slow and flaky tests cheap and load-independent
     name = "weapon_clearance_test",
-    # About 250 s alone under fastbuild (promise I's lean sweep about 163 s of it) and several
-    # times that in the full uncached parallel run, past the medium timeout and near the large
-    # one (sharding into 4 was tried: a shard still took up to 242 s).
+    # Measured alone under fastbuild: 157 s (promise I's lean sweep 60 s of it); it took 259 s in
+    # a full uncached parallel run before promise I was added, so it stays past the medium
+    # timeout and well inside the large one (sharding into 4 was tried: a shard still took up to
+    # 242 s).
     size = "large",
-    timeout = "eternal",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
