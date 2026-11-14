@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/ended_round.hpp"
+#include "src/unbound/render/mesh_view.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -329,6 +330,9 @@ struct FrameScene {
     /// Scene viewer only (`--mesh-armor off`): mesh-mode suits skip their armour layer. The game
     /// never changes it.
     bool mesh_armor = true;
+    /// Scene viewer only (`--mesh-view`): how the 3D backend draws entity meshes
+    /// (render/mesh_view.hpp). The game never changes it; the 2D backend ignores it.
+    render::MeshView mesh_view = render::MeshView::k_shaded;
     /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
     /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
     /// rest pose and only the arms move. 3D only: the 2D backend poses every suit with the zero
