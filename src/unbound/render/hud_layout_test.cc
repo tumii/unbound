@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <initializer_list>
 #include <optional>
@@ -961,6 +962,27 @@ TEST(CrosshairCandidatesTest, MostSpecificFirstIncludingKindOnlyWhenTheWeaponFir
     EXPECT_EQ(crosshairCandidates(std::nullopt), (std::vector<std::string>{"default"}));
 }
 
+TEST(CrosshairCandidatesTest, EachMeleeWeaponGivesExactlyItsWeaponAndFamilyGroupsNoDefault) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler}) {
+        ASSERT_TRUE(weapon::isMeleeWeapon(w)) << weapon::name(w);
+        EXPECT_EQ(crosshairCandidates(w),
+                  (std::vector<std::string>{"weapon:" + std::string(weapon::name(w)),
+                                            "family:" + std::string(weapon::describe(w).family)}));
+    }
+}
+
+TEST(CrosshairCandidatesTest, EveryNonMeleeWeaponStillEndsInDefault) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weapon::isMeleeWeapon(w)) continue;
+        std::vector<std::string> const list = crosshairCandidates(w);
+        ASSERT_FALSE(list.empty()) << weapon::name(w);
+        EXPECT_EQ(list.back(), "default") << weapon::name(w);
+    }
+}
+
 // -- parseCrosshairFile -------------------------------------------------------------
 
 TEST(ParseCrosshairFileTest, EmptyTextYieldsAnEmptySetWithNoErrors) {
@@ -1092,6 +1114,31 @@ TEST(ResolveCrosshairGroupTest, KindOnlySetMatchesEveryWeaponOfThatKindAndNothin
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_shotgun), "kind:bullet_light");
     EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_mortar), "");
     EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
+}
+
+TEST(ResolveCrosshairGroupTest, TheShippedSetDrawsNothingForAMeleeWeapon) {
+    std::string text;
+    for (std::string const& line : defaultCrosshairLines()) text += line + "\n";
+    CrosshairSet const set = parseCrosshairFile(text);
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_sword, weapon::WeaponType::k_shock_baton,
+          weapon::WeaponType::k_speed_lance, weapon::WeaponType::k_buckler}) {
+        EXPECT_EQ(resolveCrosshairGroup(set, w), "") << weapon::name(w);
+    }
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_none), "default");
+}
+
+TEST(ResolveCrosshairGroupTest, AnEnabledMeleeWeaponGroupDrawsForThatWeapon) {
+    CrosshairSet set;
+    set.elements = {crosshairSetElement("default"), crosshairSetElement("weapon:sword")};
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_sword), "weapon:sword");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_shock_baton), "");
+}
+
+TEST(ResolveCrosshairGroupTest, OnlyADisabledMeleeFamilyGroupDrawsNothing) {
+    CrosshairSet set;
+    set.elements = {crosshairSetElement("family:sword", /*enabled=*/false)};
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_sword), "");
 }
 
 TEST(ResolveCrosshairGroupTest, ADisabledElementNeverSatisfiesACandidate) {
