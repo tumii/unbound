@@ -2,6 +2,7 @@
 
 #include <cstddef>
 
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
