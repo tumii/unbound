@@ -519,8 +519,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// On a map with at least one bounded pair two more rules apply, in the map's final frame before
 /// flip and rotation:
 /// - A layer of a bounded pair: a neighbour the pair does not use (`pairSampleInUse`) is absent.
-///   A sample the pair does not use keeps the normal the rules above give it without this
-///   paragraph.
+///   A sample the pair does not use takes neither rule of this paragraph (the span-cut rule
+///   below still applies to it).
 /// - Along each axis, take the two plan points half a cell from the sample towards its two
 ///   neighbours. A point counts as inside when it lies in or on the plan shape of a footprint
 ///   region (`pointInOrOnPlanShape`): for a layer of a bounded pair the footprints of that pair,
