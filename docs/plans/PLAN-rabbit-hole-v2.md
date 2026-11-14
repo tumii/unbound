@@ -1,7 +1,7 @@
 # PLAN-rabbit-hole-v2: Rabbit Hole doubled, sunk skate bowls, painted tunnels, clean hill
 
 Status: ready
-Requires: `PLAN-terrain-paint-data` and `PLAN-terrain-paint-render` merged (the manifest key `terrain_paints` and its drawing).
+Requires: `PLAN-terrain-paint-data` and `PLAN-terrain-paint-render` merged (the manifest key `terrain_paints` and its drawing), and `PLAN-carve-normals` merged. Without that plan's `pinchDepth` case (5), a suit bearing on the pad would be held at each skate pit's rim: the pad's raw height (the lip) lies in the pit's void (`generated/probe/carve-pinch-1/`).
 Pair: normal
 Backlog source: docs/backlog/improve-rabbit-hole.md, quoted whole:
 > * dark patches on central hill shall be gone
@@ -183,6 +183,7 @@ No C++ header changes. `//maps:rabbit_hole_fpsmap` is a data dep of about 10 tes
 3. A new world test (tester) holds on the shipped map. In |x| ≤ 120, |y| ≤ 60, the drawn top surface's normal (layer 0's where layers 0, 1 and 2 coincide within 1 mm, else layer 2's) is within 10° of the central-difference normal of layer 2's heights. The exception is samples within 1 m of a trench rectangle, which stay within 15°. This follows from probe 3's 16 samples at most 13.33°.
 4. On the shipped map, every skate pit region's polygon contains its square's shell. The pit floor lies at or below each square's lowest structure z. The terrain at each pit's rim is within one quantisation step of the lip height (`LIFT_M` m).
 5. Every sphere lies inside the play bounds with its radius; one wall box stands over each pad, at y = +88 m and y = −88 m.
+6a. Every suit skiing from its pad straight at a skate square's side, at x = c_x and from 20 m outside the pit centre, crosses the pit's rim: its feet pass 1 m inside the pit polygon within 3 s. It is not held at the rim.
 6. Every suit walks the main tunnel end to end and both cross tunnels end to end in both directions. Every suit dropped down the shaft comes to rest at the flag stand. These are today's physics tests at v2 coordinates.
 7. `bazel build //...` and `tools/run_tests.sh` pass. `tools/scene_viewer/scenes/map_c_rabbit_hole.sh` exists with the shots below.
 8. ISSUE 26-11-10-08: if the art critic sees no shapes on the hill in `overview/500.png`, the coder deletes the issue file (it has no code links). Otherwise it stays, with a one-line note in the hand-off for the orchestrator.
@@ -216,14 +217,14 @@ The camera heights are about 10-20 m over the terrain they look at. The hill-nor
 - Paint relations:
   - each paint's centre point lies over a column with a void between layer 0 and layer 1 (a tunnel), except where a trench removes the slab;
   - a point 1 m outside a cross rectangle's long side is outside every paint.
-- Skate pits: criterion 4 per pit.
+- Skate pits: criterion 4 per pit; criterion 6a per suit for one pit (the pits are mirror images), through `course_dims::runScripted` or the physics walk helper the Rabbit Hole physics test already uses.
 - Physics walks: criterion 6 at the v2 tunnel ends (main tunnel ±100 m, cross tunnels at x = ±50 m to |y| = 37.5 m).
 - First-person pose test: choose a pose on the v2 map that satisfies the test's premise (eye inside the volume), and keep its assertion.
 - Do not test: exact heights of the rolling terrain, the hues' values, the `.fpsmap` byte size, `Z_STEP_MM`.
 
 ## Playtest steps
 
-`P-MAP-53` Rabbit Hole v2.
+`P-MAP-54` Rabbit Hole v2.
 - **Settings:** `./play --host`, server preset `rabbit`, 1920×1080 and 1280×720, 3D, medium suit (repeat the bowl part with light and heavy).
 - **Steps:**
   1. Stand on the north apron and look south over the hill.
@@ -245,7 +246,7 @@ The camera heights are about 10-20 m over the terrain they look at. The hill-nor
 2. Update the three Rabbit Hole test files to the new contract; list them as rewritten.
 3. Scene script and README line.
 
-This plan cannot start before both paint plans merge, because the bake rejects the `terrain_paints` key without part 1. It is disjoint from `PLAN-carve-normals` (being replanned) except for normals near carves: the pits are void z_span regions on flat pads, so those normals are flat either way.
+This plan cannot start before both paint plans and `PLAN-carve-normals` merge. The bake rejects the `terrain_paints` key without part 1, and criterion 6a needs the pinch fix. It is disjoint from `PLAN-carve-normals` (being replanned) except for normals near carves: the pits are void z_span regions on flat pads, so those normals are flat either way.
 
 ## Open questions
 
@@ -257,7 +258,7 @@ None.
 - [x] Every number has a source (draft rule, or probe 3) and was recomputed against it (spheres 263 < 300; pads e = 1.806; apron 1000 mm exact in 3 mm steps; paint caps 6/8, 22/96).
 - [x] Current-state claims cited from code read at `005009f`.
 - [x] Geometric premises carry probe results (rabbit-dark-1/2/3, BASE `005009f`, sanity line passed); derived data listed.
-- [x] Playtest ID free (P-MAP-53); issue IDs exist (26-11-10-08, 26-11-09-05, 26-11-10-13, high-26-10-28-00); scene shot time 500 ms is a 10 ms multiple; no "with tests" in coder steps.
+- [x] Playtest ID free (P-MAP-54; P-MAP-53 belongs to PLAN-carve-normals); issue IDs exist (26-11-10-08, 26-11-09-05, 26-11-10-13, high-26-10-28-00); scene shot time 500 ms is a 10 ms multiple; no "with tests" in coder steps.
 - [x] No new dependency edge.
 - [x] Blast radius filled in; fits the size limit.
 - [x] Simulation invariants hold (map data only).
