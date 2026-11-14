@@ -8,10 +8,10 @@
 # sides, glowing stitch marks across it (light 1, medium 2, heavy 4) and two distinct wedges sweeping
 # back and out behind the head; DEEP shows the compound-optics helmet (a row of small glowing optics half sunk in
 # the front, a chin guard flowing out of the dome); CORE shows a smooth head tapering into a longer,
-# narrower chin with two large glowing orb eyes in the optics colour, each ringed all round by one
-# even thin dark line, on all three suits. Wrong: a CORE head with small optics as well; domes
-# floating off the head or buried in it; a jagged crease round a dome; a dark line only along part
-# of a dome; a pointed beak of a chin; a gun passing through a dome; a MERC helmet with optic spheres,
+# narrower chin with two large glowing orb eyes in the optics colour, each emerging straight from
+# the smooth head with no ring, rim or recess, on all three suits. Wrong: a CORE head with small
+# optics as well; domes floating off the head or buried in it; a crease, gap or dark line round a
+# dome; facets on the crown or chin; a pointed beak of a chin; a gun passing through a dome; a MERC helmet with optic spheres,
 # a slit dark or broken at a facet edge, stitches merged into one blob, a blade inside a stowed gun.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
