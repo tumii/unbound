@@ -1053,6 +1053,7 @@ cc_test(
         ":map_data",
         ":terrain_refine",
         ":top_surface",
+        ":volume_sample",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
