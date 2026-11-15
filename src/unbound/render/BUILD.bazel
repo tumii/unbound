@@ -3106,6 +3106,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":mesh_quality",
         ":plate_mesh",
         ":suit_mesh",
         "//src/unbound/animation:weapon_parts",

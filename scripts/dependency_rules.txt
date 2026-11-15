@@ -874,6 +874,8 @@ render:loft_mesh -> render:entity_vertex
 render:loft_mesh -> render:mesh_quality
 render:suit_mesh -> render:loft_mesh
 render:arm_mesh -> render:loft_mesh
+# The arm segments and balls are sized by the mesh quality level.
+render:arm_mesh -> render:mesh_quality
 # The plate builders live in their own leaf; the suit and arm meshes build plates with it.
 render:plate_mesh -> render:entity_vertex
 render:suit_mesh -> render:plate_mesh
