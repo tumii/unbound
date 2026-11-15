@@ -715,6 +715,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: a smooth head with two domes seated in it, the eyes as wide as before; no faceting at arm's length; head debris looks the same.
   - Wrong: eyes clearly smaller than before; a dome that looks stuck on or bulging far out; a dome touching the other or a stowed gun; visible facets on the crown or chin.
   - Judge too (art critic, taste): each eye's outline is an egg rather than a disc; on the light the domes show as two small bumps from directly behind; in clay the eye has no dark contact line any more.
+- P-REN-84 Round suit parts. `suit_model = mesh`; one agent of each faction and suit, third person and a close spectator view (`tools/scene_viewer/scenes/fidelity_sheet.sh` shows the stills, `generated/sv/round-suit-parts/`).
+  - Correct: shoulder, elbow, hip and knee balls, robot-arm joints and segments, thruster orbs, CORE eyes and CORE / DEEP flag poles have a smooth outline at arm's length; MERC plates and boots are as angular as before.
+  - Wrong: a ball or orb with visible corners; a part that changed shape or size; a seam or dark line where a ball meets a limb that was not there before; a frame-rate drop with 16 heavies in view (suits are now 82k to 119k triangles at high).
+  - Over-corrected: MERC parts or DEEP boots turned round.
+  - With `mesh_quality = ultra` and a relaunch: the same picture, no visible difference expected at normal distances.
+  - Not photographed close: joint balls, sockets and CORE feet in shaded view, and the flag poles (the art critic's evidence gaps).
 - P-REN-83 Mesh quality key. Set `mesh_quality = ultra` in the settings menu (the scene viewer already shows a denser CORE head at `--mesh-quality ultra`, `generated/sv/mesh-quality-key/`).
   - Correct: the row carries no live tag, the running picture does not change, and after a relaunch the game starts and CORE heads look at least as smooth as before.
   - Wrong: a crash or a long freeze at start; the value lost after the relaunch.

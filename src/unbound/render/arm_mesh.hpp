@@ -116,6 +116,7 @@ struct ArmMeshSet {
 ///   .right, saddle_half.up, saddle_half.forward)` and its jaw `(jaw_half.right, jaw_half.up,
 ///   jaw_half.forward)`. Distinct means more than `k_arm_mesh_match_mm` from every earlier kept
 ///   key (for blocks, on some axis); the first of equal keys is kept.
+/// \todo ISSUE 26-11-15-03 Mesh seam leftovers seen on the fidelity sheets
 [[nodiscard]] ArmMeshSet armMeshSet(suit::SuitType suit,
                                     render::MeshQuality quality = render::MeshQuality::k_high);
 
