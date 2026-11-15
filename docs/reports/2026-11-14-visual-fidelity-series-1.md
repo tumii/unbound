@@ -138,3 +138,11 @@ MERGED 2b2fc4e, 720 unit + 2 smoke.
 Round parts of every faction take their segment counts from a turn-and-facet rule at the mesh quality (48 around at high on most parts); hard-edged parts unchanged; suits 82k-119k triangles at high, 106k-152k at ultra. Reviewer and art-critic-ultra: mergeable; one header round (D28).
 MERGED a590fc2, 721 unit + 2 smoke.
 - STATUS touched: mesh suit bullet. Issues touched: 26-11-15-03 filed with code link. PLAYTEST touched: P-REN-84. KEYS unchanged. MAP touched: render `mesh_quality`. Plan deleted. Worktree and branch removed. Journals: none.
+
+## Points of attention
+
+- Plans: several plans' "do not touch" rules collided with their own outcomes (classic maps forbade moving objects yet refinement buried a flag; the tutorial keep rule looked only at its own suite; MERC brow tuning needed a formula change, not a constant). A keep/fallback rule should name the whole tree and the formula a tuning round may change.
+- Plans: picture plans should name the decisive close shots (crest raking light, tunnel mouths, flag stands, heavy from the right) up front; most critic second batches asked for exactly those.
+- Tools: the scene viewer loads maps from its own runfiles, not `maps/`, so a valid before set needs main's viewer (the first terrain before set was invalid). Left-side free cameras on the heavy are blocked by its overhead weapon. The fidelity sheet's 1.2 m wireframes do not contain the head.
+- Tools: a reviewer's debug build re-points the worktree's `bazel-bin`; use the configuration's own output path for later shots.
+- Agents: the coder and tester reports were reliable; reviewers resumed for a short recheck after a picture round worked well and cheaply. One subagent at a time (from D19) made each plan take serial tester, reviewer, critic, which was the main cost of the unattended part.
