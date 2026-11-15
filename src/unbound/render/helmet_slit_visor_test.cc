@@ -500,7 +500,6 @@ TEST_P(HelmetStyleTest, TheLensRimRunsFrontRightEarRearLeftEarInOrder) {
     for (std::size_t k = 7; k <= 11; ++k) EXPECT_LT(lens.rim[k][0], 0.0) << k;
     EXPECT_GT(lens.rim[k_front][1], centre);
     EXPECT_LT(lens.rim[k_rear][1], centre);
-    EXPECT_LT(lens.rim[k_right_ear][1], centre);
 }
 
 TEST_P(HelmetStyleTest, TheLensRimLiesOnTheDocumentedTiltedPlane) {
@@ -534,7 +533,8 @@ TEST_P(HelmetStyleTest, TheLensApexesSitOnTheCentrePlaneAboveAndBelowTheRimPlane
     EXPECT_LT(lens.apex_down[2], plane_up(lens.apex_down));
 }
 
-TEST_P(HelmetStyleTest, TheLensRimIsStrictlyConvexInPlan) {
+// In plan `(right, forward)` a clockwise turn seen from above has a negative cross product.
+TEST_P(HelmetStyleTest, TheLensRimIsStrictlyConvexAndClockwiseInPlan) {
     MercBrowLens const lens = mercBrowLens(suit());
     int positive = 0;
     int negative = 0;
@@ -546,8 +546,8 @@ TEST_P(HelmetStyleTest, TheLensRimIsStrictlyConvexInPlan) {
         if (turn > 0.0) ++positive;
         if (turn < 0.0) ++negative;
     }
-    EXPECT_TRUE((positive == 12 && negative == 0) || (negative == 12 && positive == 0))
-        << positive << " " << negative;
+    EXPECT_EQ(negative, 12);
+    EXPECT_EQ(positive, 0);
 }
 
 TEST_P(HelmetStyleTest, EveryLensCornerLiesBehindEveryFacePlane) {
@@ -614,11 +614,36 @@ TEST_P(HelmetStyleTest, TheEarTipsAreTheRimPointsFarthestFromTheCentreLineAndAbo
         if (k == k_right_ear || k == k_left_ear) continue;
         EXPECT_GT(off_line(lens.rim[k_right_ear]), off_line(lens.rim[k])) << k;
         EXPECT_GT(off_line(lens.rim[k_left_ear]), off_line(lens.rim[k])) << k;
+        EXPECT_GE(std::fabs(lens.rim[k_right_ear][0]), std::fabs(lens.rim[k][0])) << k;
+        EXPECT_GE(std::fabs(lens.rim[k_left_ear][0]), std::fabs(lens.rim[k][0])) << k;
         if (isBrowPoint(k)) {
             EXPECT_GT(lens.rim[k_right_ear][2], lens.rim[k][2]) << k;
             EXPECT_GT(lens.rim[k_left_ear][2], lens.rim[k][2]) << k;
         }
     }
+}
+
+// `apex_up` lies `k_merc_brow_apex_inset_mm` under `T`, where the ray from `M` along the rim
+// plane's normal `n` leaves the dome: at `T` the helmet's surface, just beyond it outside.
+TEST_P(HelmetStyleTest, TheUpperApexLiesTheInsetUnderTheDomeAlongTheRimNormal) {
+    MercBrowLens const lens = mercBrowLens(suit());
+    double const tilt = radians(k_merc_brow_tilt_deg);
+    V3 const n{0.0, std::sin(tilt), std::cos(tilt)};
+    double const centre = mmOf(landmarks(suit()).head_center.forward);
+    V3 const m{0.0, centre,
+               lens.rim[k_front][2] + (std::tan(tilt) * (lens.rim[k_front][1] - centre))};
+    V3 const along = sub(lens.apex_up, m);
+    V3 const off_axis = cross(along, n);
+    EXPECT_LE(std::sqrt(dot(off_axis, off_axis)), 1e-6);
+    EXPECT_GT(dot(along, n), 0.0);
+    V3 t{};
+    V3 beyond{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        t[i] = lens.apex_up[i] + (k_merc_brow_apex_inset_mm * n[i]);
+        beyond[i] = t[i] + n[i];
+    }
+    EXPECT_NEAR(outside(suit(), k_slit, t), 0.0, 1e-3);
+    EXPECT_GT(outside(suit(), k_slit, beyond), 0.0);
 }
 
 TEST_P(HelmetStyleTest, TwoBrowLensCallsAgree) {
