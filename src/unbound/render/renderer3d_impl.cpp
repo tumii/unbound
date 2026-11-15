@@ -29,6 +29,7 @@
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
+#include "src/unbound/render/core_beard.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/debris_worker.hpp"
 #include "src/unbound/render/disc_pose.hpp"
@@ -186,7 +187,9 @@ struct SuitMeshUpload {
 ///   an earlier faction has an equal `factionStyle(f).mesh` and its indices are copied: the base
 ///   layers of `buildSuitMeshes(suit, factionStyle(f).mesh, quality)` in part order, then its
 ///   non-empty armour layers in part order, then its non-empty shell layers in part order, then the
-///   non-empty `buildHelmetStyleMeshes(suit, style.helmet, quality). optics` (`optics_mesh[s]`);
+///   non-empty `buildHelmetStyleMeshes(suit, style.helmet, quality). optics` (`optics_mesh[s]`),
+///   then, for a `k_twin_domes` helmet, one call of `coreBeardStrands(suit, 0)` (its result
+///   unused), so the suit's beard table is built here and not on the first drawn frame;
 ///   then, once per suit, its seven `buildHandPartMesh` boxes in `HandPart` order
 ///   (`hand_mesh[s][p]`), its `armMeshSet` segments, balls and blocks in order
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
@@ -236,6 +239,9 @@ struct SuitMeshUpload {
             if (!optics.vertices.empty()) {
                 table.optics_mesh[s] = upload.meshes.size();
                 upload.meshes.push_back(std::move(optics));
+            }
+            if (style.helmet == render::HelmetStyle::k_twin_domes) {
+                static_cast<void>(render::coreBeardStrands(suit, 0.0));
             }
         }
         for (std::size_t p = 0; p < k_hand_part_count; ++p) {

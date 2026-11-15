@@ -29,6 +29,7 @@
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/buckler_flash.hpp"
+#include "src/unbound/render/core_beard.hpp"
 #include "src/unbound/render/course_prop.hpp"
 #include "src/unbound/render/detail_level.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -2092,6 +2093,19 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
         addEyeOrbs(
             entity_renderer, state, skeleton, body_color,
             model == SuitModel::k_mesh ? unbound::EyeSeat::k_mesh : unbound::EyeSeat::k_drawn);
+    }
+    if (model == SuitModel::k_mesh &&
+        factionStyle(meshes.faction).mesh.helmet == HelmetStyle::k_twin_domes) {
+        std::vector<std::vector<TubeSample>> const beard =
+            coreBeardTubes(skeleton, state.spawn.suit_type);
+        TubeSample const& root = beard.front().front();
+        if (coreBeardDrawn(
+                entity_renderer.projectedSizePx(toRenderVec3(root.center_mm), root.radius_mm))) {
+            for (std::vector<TubeSample> const& path : beard) {
+                addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(effect_color),
+                               k_core_beard_stripe_glow);
+            }
+        }
     }
     addWristLaserBox(entity_renderer, state, presentation, aim, now, body_color, motion);
 }

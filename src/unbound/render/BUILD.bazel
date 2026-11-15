@@ -1589,6 +1589,55 @@ cc_test(
     ],
 )
 
+# The CORE chin beard at rest: strands per suit and head pitch, draped over the drawn torso.
+cc_library(
+    name = "core_beard",
+    srcs = ["core_beard.cpp"],
+    hdrs = ["core_beard.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":core_muscle",
+        ":faction_style",
+        ":glow_tuning",
+        ":helmet_style_mesh",
+        ":surface_hit",
+        ":tube_path",
+        "//src/unbound/animation:skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:look_rig",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "core_beard_test",
+    srcs = ["core_beard_test.cc"],
+    deps = [
+        ":core_beard",
+        ":core_muscle",
+        ":helmet_style_mesh",
+        ":tube_path",
+        "//src/unbound/animation:skeleton",
+        "//src/unbound/animation:skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Where a thruster grows from the drawn body: cast once per suit, pure.
 cc_library(
     name = "thruster_root",
@@ -2466,6 +2515,7 @@ cc_library(
         ":bounds_grid_renderer",
         ":camera3d",
         ":contact_shadow",
+        ":core_beard",
         ":debris",
         ":debris_worker",
         ":disc_pose",
@@ -3491,6 +3541,7 @@ cc_library(
     deps = [
         ":api",
         ":arm_mesh",
+        ":core_beard",
         ":buckler_flash",
         ":camera3d",
         ":debris",
