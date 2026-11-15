@@ -64,8 +64,10 @@ inline constexpr double k_merc_ear_length_mm = 30.0;
 inline constexpr double k_merc_brow_tilt_deg = 10.0;
 /// \brief How far (mm) the rear rim point lies inside the dome. Engineering (tuned in playtest).
 inline constexpr double k_merc_brow_back_inset_mm = 25.0;
-/// \brief The upper apex's height (mm) over the rim plane. Engineering (tuned in playtest).
-inline constexpr double k_merc_brow_apex_up_mm = 64.0;
+/// \brief How far (mm) the upper apex lies under the dome, along the rim plane's normal: the same
+///   on every suit, so a larger head has a taller lens and its top faces keep their pitch.
+///   Engineering (tuned in playtest).
+inline constexpr double k_merc_brow_apex_inset_mm = 11.5;
 /// \brief The lower apex's depth (mm) under the rim plane. Engineering (tuned in playtest).
 inline constexpr double k_merc_brow_apex_down_mm = 60.0;
 /// \brief How far (degrees of azimuth) the slit runs each way round the face. Engineering (tuned in
@@ -153,8 +155,9 @@ struct MercBrowLens {
 ///   k_merc_brow_rise_mm + tan(k_merc_brow_tilt_deg) (F.forward - forward)`, `F` the point at `a =
 ///   0`, so the rim lies in one plane that contains the `right` axis direction and rises toward
 ///   the back. `M` is the point of that plane at `(0, head_center.forward)`, `n = (0, sin tilt, cos
-///   tilt)` its unit normal: `apex_up = M + k_merc_brow_apex_up_mm n`, `apex_down = M -
-///   k_merc_brow_apex_down_mm n`. The lens `L` is the convex hull of the rim and the two apexes:
+///   tilt)` its unit normal: `apex_up = T - k_merc_brow_apex_inset_mm n`, `T` the point
+///   where the ray from `M` along `n` leaves `P`, and `apex_down = M - k_merc_brow_apex_down_mm
+///   n`. The lens `L` is the convex hull of the rim and the two apexes:
 ///   24 triangles, each a rim edge with one apex.
 ///   Held on every shipped suit: the rim is mirror-symmetric in `right` (1e-9) and strictly convex
 ///   in plan (every corner turns the same way); every rim point and both apexes lie behind or on

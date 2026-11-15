@@ -162,7 +162,8 @@ MercBrowLens browLens(suit::SuitType suit, std::vector<MercPlane> const& facets)
     for (std::size_t k = 1; k <= 5; ++k) lens.rim[12 - k] = mirrorOf(lens.rim[k]);
     Point const middle{0.0, center[1], rim_up + (std::tan(tilt) * (front - center[1]))};
     Point const normal{0.0, std::sin(tilt), std::cos(tilt)};
-    lens.apex_up = moved(middle, normal, k_merc_brow_apex_up_mm);
+    lens.apex_up =
+        moved(polytopeExit(facets, middle, normal).point, normal, -k_merc_brow_apex_inset_mm);
     lens.apex_down = moved(middle, normal, -k_merc_brow_apex_down_mm);
     return lens;
 }
