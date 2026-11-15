@@ -1589,6 +1589,32 @@ cc_test(
     ],
 )
 
+# The CORE chin beard at rest: strands per suit and head pitch, draped over the drawn torso.
+cc_library(
+    name = "core_beard",
+    srcs = ["core_beard.cpp"],
+    hdrs = ["core_beard.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":core_muscle",
+        ":faction_style",
+        ":glow_tuning",
+        ":helmet_style_mesh",
+        ":surface_hit",
+        ":tube_path",
+        "//src/unbound/animation:skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:look_rig",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # Where a thruster grows from the drawn body: cast once per suit, pure.
 cc_library(
     name = "thruster_root",
