@@ -2091,6 +2091,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":mesh_quality",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:pack_wings",
