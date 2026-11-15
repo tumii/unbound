@@ -99,6 +99,23 @@ TEST_P(SuitMeshQualityTest, RoundBasesAreFinerAtUltraAndEveryOtherPartIsTheSame)
     }
 }
 
+// The MERC and DEEP feet are hard-edged boots, which do not read the quality.
+TEST_P(SuitMeshQualityTest, MercAndDeepFootBasesAreTheSameAtBothQualities) {
+    for (render::Faction const f : {render::Faction::k_merc, render::Faction::k_deep}) {
+        SCOPED_TRACE(static_cast<int>(f));
+        render::SuitMeshStyle const style = render::factionStyle(f).mesh;
+        Meshes const high = buildSuitMeshes(suit(), style, MeshQuality::k_high);
+        Meshes const ultra = buildSuitMeshes(suit(), style, MeshQuality::k_ultra);
+        int feet = 0;
+        for (std::size_t i = 0; i < body().size(); ++i) {
+            if (body()[i].kind != BodyPartKind::k_foot) continue;
+            ++feet;
+            expectSameMesh(ultra[i].base, high[i].base);
+        }
+        EXPECT_EQ(feet, 2);
+    }
+}
+
 TEST(SuitMeshQualityDefaultTest, TheDefaultQualityIsHigh) {
     Meshes const plain = buildSuitMeshes(suit::SuitType::k_light, coreStyle());
     Meshes const& high = coreMeshes(suit::SuitType::k_light, MeshQuality::k_high);
