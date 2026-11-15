@@ -1615,6 +1615,29 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "core_beard_test",
+    srcs = ["core_beard_test.cc"],
+    deps = [
+        ":core_beard",
+        ":core_muscle",
+        ":helmet_style_mesh",
+        ":tube_path",
+        "//src/unbound/animation:skeleton",
+        "//src/unbound/animation:skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Where a thruster grows from the drawn body: cast once per suit, pure.
 cc_library(
     name = "thruster_root",
