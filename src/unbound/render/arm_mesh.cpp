@@ -46,12 +46,14 @@ LoftRing zRing(double z, double radius) {
                     .axis_b = {0.0f, rf, 0.0f}};
 }
 
-/// \brief A smooth loft through the circles `(z, radius)` of `profile`, every vertex `tone`.
-EntityMeshData zLoft(std::vector<std::array<double, 2>> const& profile, MeshTone tone) {
+/// \brief A smooth loft through the circles `(z, radius)` of `profile`, every vertex `tone`,
+///   `loftSegments` points per ring at `quality`.
+EntityMeshData zLoft(std::vector<std::array<double, 2>> const& profile, MeshTone tone,
+                     render::MeshQuality quality) {
     std::vector<LoftRing> rings;
     rings.reserve(profile.size());
     for (std::array<double, 2> const& p : profile) rings.push_back(zRing(p[0], p[1]));
-    return buildLoft(rings, k_loft_segments, tone);
+    return buildLoft(rings, loftSegments(rings, quality), tone);
 }
 
 /// \brief Whether `a` and `b` are within `k_arm_mesh_match_mm` on every axis.
@@ -112,40 +114,42 @@ std::array<double, 3> onAxes(std::array<std::size_t, 3> const& axis,
 
 }  // namespace
 
-EntityMeshData buildArmSegmentMesh(double length_mm, double radius_mm) {
+EntityMeshData buildArmSegmentMesh(double length_mm, double radius_mm,
+                                   render::MeshQuality quality) {
     double const r = radius_mm;
     double const j = r * k_arm_elbow_joint_radius_scale;
     double const z_a = j;
     double const z_b = length_mm - j;
-    EntityMeshData mesh =
-        zLoft({{0.0, r * k_core_share}, {length_mm, r * k_core_share}}, MeshTone::k_undersuit);
+    EntityMeshData mesh = zLoft({{0.0, r * k_core_share}, {length_mm, r * k_core_share}},
+                                MeshTone::k_undersuit, quality);
     if (z_b - z_a < r) return mesh;
     double const c = std::min(r / 4.0, (z_b - z_a) / 4.0);
     appendMesh(mesh, zLoft({{z_a, r * k_sleeve_end_share},
                             {z_a + c, r * k_sleeve_start_share},
                             {z_b - c, r * k_sleeve_tip_share},
                             {z_b, r * k_sleeve_end_share}},
-                           MeshTone::k_primary));
+                           MeshTone::k_primary, quality));
     appendMesh(mesh, zLoft({{z_a - k_arm_lip_mm, r * k_lip_share}, {z_a, r * k_lip_share}},
-                           MeshTone::k_emissive));
+                           MeshTone::k_emissive, quality));
     appendMesh(mesh, zLoft({{z_b, r * k_lip_share}, {z_b + k_arm_lip_mm, r * k_lip_share}},
-                           MeshTone::k_emissive));
+                           MeshTone::k_emissive, quality));
     return mesh;
 }
 
-EntityMeshData buildArmBallMesh(double radius_mm) {
+EntityMeshData buildArmBallMesh(double radius_mm, render::MeshQuality quality) {
+    int const bands = render::bandsOverArc(radius_mm, std::numbers::pi, quality);
     std::vector<LoftRing> rings;
-    rings.reserve(k_suit_sphere_rings);
-    for (int i = 0; i < k_suit_sphere_rings; ++i) {
+    rings.reserve(static_cast<std::size_t>(bands) + 1);
+    for (int i = 0; i <= bands; ++i) {
         double const polar = k_ball_pole_rad + ((std::numbers::pi - (2.0 * k_ball_pole_rad)) * i /
-                                                static_cast<double>(k_suit_sphere_rings - 1));
+                                                static_cast<double>(bands));
         auto const ring = static_cast<float>(radius_mm * std::sin(polar));
         rings.push_back(
             LoftRing{.center = {0.0f, 0.0f, static_cast<float>(-radius_mm * std::cos(polar))},
                      .axis_a = {ring, 0.0f, 0.0f},
                      .axis_b = {0.0f, ring, 0.0f}});
     }
-    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    return buildLoft(rings, render::segmentsAround(radius_mm, quality), MeshTone::k_undersuit);
 }
 
 EntityMeshData buildChamferedBoxMesh(std::array<double, 3> const& half_mm, double chamfer_mm,
@@ -218,14 +222,15 @@ std::vector<double> armSegmentDrawnLengthsMm(suit::SuitType suit) {
     return drawn;
 }
 
-ArmMeshSet armMeshSet(suit::SuitType suit) {
+ArmMeshSet armMeshSet(suit::SuitType suit, render::MeshQuality quality) {
     double const r = mmOf(suitGeometry(suit).arm.segment_radius);
     bool const large = hasLargeArm(suit);
     RailClawGeometry const claw =
         railClaw(suitGeometry(suit).arm.segment_radius, k_weapon_rail_half_section);
     ArmMeshSet set;
     for (double const length : armSegmentDrawnLengthsMm(suit)) {
-        set.segments.push_back({.length_mm = length, .mesh = buildArmSegmentMesh(length, r)});
+        set.segments.push_back(
+            {.length_mm = length, .mesh = buildArmSegmentMesh(length, r, quality)});
     }
     std::vector<double> radii{r * k_arm_elbow_joint_radius_scale,
                               mmOf(utilityGripper(suit).hub_radius), mmOf(claw.hub_radius)};
@@ -236,7 +241,8 @@ ArmMeshSet armMeshSet(suit::SuitType suit) {
         bool const seen = std::ranges::any_of(set.balls, [&](ArmBallMesh const& b) {
             return std::fabs(b.radius_mm - radius) <= k_arm_mesh_match_mm;
         });
-        if (!seen) set.balls.push_back({.radius_mm = radius, .mesh = buildArmBallMesh(radius)});
+        if (!seen)
+            set.balls.push_back({.radius_mm = radius, .mesh = buildArmBallMesh(radius, quality)});
     }
     std::vector<std::array<double, 3>> halves{fingerBlock(utilityGripper(suit))};
     if (large) {
