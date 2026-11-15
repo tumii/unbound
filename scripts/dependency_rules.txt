@@ -886,6 +886,8 @@ render:mount_mesh -> animation
 render:mount_mesh -> modelling
 render:mount_mesh -> render:entity_vertex
 render:mount_mesh -> render:loft_mesh
+# The stalk tubes and arm sockets are sized by the mesh quality level.
+render:mount_mesh -> render:mesh_quality
 # The pack shell is meshed by surface nets (render/mount_mesh.hpp buildPackShellMesh).
 render:mount_mesh -> render:surface_nets
 render:suit_mesh -> render:mount_mesh
