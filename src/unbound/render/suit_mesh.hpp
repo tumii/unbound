@@ -143,12 +143,17 @@ struct NozzleOutlet {
 
 /// \brief A thruster orb of ball radius `radius` (mm) in its own frame, `+z` the exhaust: the
 ///   ball minus the cut sphere (centre `(0, 0, k_pod_cut_center_share r)`, radius
-///   `k_pod_cut_radius_share r`, `r = radius`). Ball surface: `S x B` vertices with `S =
-///   segmentsAround(radius, quality)` points per ring and `B = bandsOverArc(radius, pi - acos(h),
-///   quality)` rings, ring `i` at polar angle `acos(h) + (pi - acos(h)) i / B` from `+z` (`h =
-///   k_pod_rim_height_share`), then the lower pole; smooth (each normal its unit position, 1e-3);
-///   tone `k_undersuit`. Dish: `S x D` vertices, `D = bandsOverArc(k_pod_cut_radius_share *
-///   radius, rim_angle, quality)` rings (`rim_angle = atan2(k_pod_outlet_radius_share,
+///   `k_pod_cut_radius_share r`, `r = radius`). `vertices = S B + 1 + S D + 1`, in this order: the
+///   ball's `B` rings of `S` points, its lower pole, the dish's `D` rings of `S` points, its
+///   floor point; the pole and the floor point are the centres of the two closing fans and belong
+///   to no ring. Ball surface: `S = segmentsAround(radius, quality)` points per ring and `B =
+///   bandsOverArc(radius, pi - acos(h), quality)` rings, ring `i` (`0 <= i < B`, ring 0 the rim)
+///   at polar angle `acos(h) + (pi - acos(h)) i / B` from `+z` (`h = k_pod_rim_height_share`),
+///   then the lower pole `(0, 0, -r)`; smooth (each normal its unit position, 1e-3);
+///   tone `k_undersuit`. Dish: `D = bandsOverArc(k_pod_cut_radius_share * radius, rim_angle,
+///   quality)` rings of `S` points, dish ring 0 being the ball's ring 0 again (the rim's
+///   positions with the dish's normals and tone, counted in `D`), then the floor point
+///   (`rim_angle = atan2(k_pod_outlet_radius_share,
 ///   k_pod_cut_center_share - h)`, the rim's angle from the cut sphere's `-z` axis), on the cut
 ///   sphere from the rim (radius `k_pod_outlet_radius_share r` at `z = h r`), evenly in that
 ///   angle, to the floor point `(0, 0, k_pod_outlet_depth_share r)`, each normal the unit vector
@@ -618,8 +623,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     of the spine ridge, which the chest's skin carries;
 ///   - `k_backpack`: base the arm sockets alone (`buildArmSocketMesh` of every `armSockets(suit)`
 ///     entry), armour empty: the ridge is the chest skin's;
-///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S = loftSegments(rings,
-///     quality)` points per ring through the rings of the `k_foot` clause, every vertex
+///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
+///     `loftSegments(rings, quality)` rounded up to a multiple of 8 (the faceted boot shell's
+///     points per ring), through the rings of the `k_foot` clause, so every ring point of the
+///     faceted boot shell of the `k_foot` clause is a vertex of this base; every vertex
 ///     `mailTone(k_undersuit, k_pos_z)` with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid
 ///     per loft ring: ring point `j` has `phi = 2 pi j / S` about its own ring, on the right foot,
 ///     sin phi negated on the left by the mirror rule, the fan centres keeping the bake's ring, and
