@@ -1,4 +1,4 @@
-Next: D27, O17
+Next: D29, O17
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -32,6 +32,8 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D24 Helmet-style-split: the plan's shared test header became a testonly library with five new dependency-rule lines, and an unused dep was dropped, both against the plan's "no new target, deps unchanged"; reviewer accepted. No art critic: mesh_stats output byte-identical.
 - D25 MERC head: in its tuning round the brow lens's upper apex changed from a constant height (`k_merc_brow_apex_up_mm`) to a fixed inset under the dome (`k_merc_brow_apex_inset_mm` 11.5) so the heavy reached the light's proportions; this changes the plan's API sketch beyond tuning; critic and reviewer accepted it.
 - D26 CORE beard: the heavy's beard is shortened below the developer's "about 200 mm" so its tips end above the heavy's translucent chest dome (critic blocker: tips under the shell turned milky); draping over the dome was outside the plan.
+- D27 Round-suit-parts: the art critic's optional close-ups (shaded joint balls, sockets, feet, flag poles, an ultra pass) were not shot; its verdict was mergeable on 157 pairs and the gaps go to P-REN-84.
+- D28 Round-suit-parts fix round (headers plus the CORE foot's ring count rounded up to a multiple of 8, unchanged meshes today) judged without a reviewer rerun; the tester pinned every new clause.
 
 ## Open points for the developer (O)
 
@@ -131,3 +133,8 @@ MERGED 3bef363, 719 unit + 2 smoke.
 A beard of 4 / 8 / 14 striped tentacles round the CORE jaw, draped at rest over the head's pitch range, mesh model only. art-coder-ultra with art-critic-ultra; one picture round (heavy shortened to clear the chest dome, D26; thicker strands, roots ringing the jaw); critic's final: mergeable. Strands do not hang looking up (O16).
 MERGED 2b2fc4e, 720 unit + 2 smoke.
 - STATUS touched: mesh suit bullet. Issues touched: 26-11-15-02 filed with code link. PLAYTEST touched: P-REN-85. KEYS unchanged. MAP touched: render `core_beard`. Plan deleted. Worktree and branch removed. Journals: none.
+
+### round suit parts (`PLAN-round-suit-parts`)
+Round parts of every faction take their segment counts from a turn-and-facet rule at the mesh quality (48 around at high on most parts); hard-edged parts unchanged; suits 82k-119k triangles at high, 106k-152k at ultra. Reviewer and art-critic-ultra: mergeable; one header round (D28).
+MERGED a590fc2, 721 unit + 2 smoke.
+- STATUS touched: mesh suit bullet. Issues touched: 26-11-15-03 filed with code link. PLAYTEST touched: P-REN-84. KEYS unchanged. MAP touched: render `mesh_quality`. Plan deleted. Worktree and branch removed. Journals: none.
