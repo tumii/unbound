@@ -993,6 +993,7 @@ render:core_beard -> render:glow_tuning
 render:core_beard -> render:helmet_style_mesh
 render:core_beard -> render:surface_hit
 render:core_beard -> render:tube_path
+render:entity_effects -> render:core_beard
 
 # screen_edge_beam projects the beam line with the 3D camera.
 render:screen_edge_beam -> render:camera3d
