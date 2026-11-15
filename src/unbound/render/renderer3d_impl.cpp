@@ -191,14 +191,15 @@ struct SuitMeshUpload {
 ///   then, for a `k_twin_domes` helmet, one call of `coreBeardStrands(suit, 0)` (its result
 ///   unused), so the suit's beard table is built here and not on the first drawn frame;
 ///   then, once per suit, its seven `buildHandPartMesh` boxes in `HandPart` order
-///   (`hand_mesh[s][p]`), its `armMeshSet` segments, balls and blocks in order
+///   (`hand_mesh[s][p]`), its `armMeshSet(suit, quality)` segments, balls and blocks in order
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
-///   `buildThrusterOrb` (the radius of its first pod). `base_mesh[s][i]`, `armor_mesh[s][i]` and
-///   `shell_mesh[s][i]` (each empty for a part without that layer), `mannequin_mesh[s][i]` and
-///   `pod_mesh[s]` are their indices in `meshes`; `clearance[s]` is `buildThrusterClearance(suit,
-///   k_thruster_flame_length_mm)`. Every member but `base_mesh`, `armor_mesh`, `shell_mesh`,
-///   `optics_mesh` and `faction` is equal across `tables`; `tables[i].faction` is `Faction(i)`.
-///   Last, `buildFlagMesh(Faction(f))` per faction in `Faction` order, `flag_mesh[f]` its index.
+///   `buildThrusterOrb` (the radius of its first pod, at `quality`). `base_mesh[s][i]`,
+///   `armor_mesh[s][i]` and `shell_mesh[s][i]` (each empty for a part without that layer),
+///   `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in `meshes`; `clearance[s]` is
+///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`. Every member but `base_mesh`,
+///   `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal across `tables`;
+///   `tables[i].faction` is `Faction(i)`. Last, `buildFlagMesh(Faction(f), quality)` per faction in
+///   `Faction` order, `flag_mesh[f]` its index.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
     SuitMeshUpload upload;
     render::SuitMeshTable& first = upload.tables[0];
@@ -248,7 +249,7 @@ struct SuitMeshUpload {
             first.hand_mesh[s][p] = upload.meshes.size();
             upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
         }
-        render3d::ArmMeshSet arm = render3d::armMeshSet(suit);
+        render3d::ArmMeshSet arm = render3d::armMeshSet(suit, quality);
         for (render3d::ArmSegmentMesh& segment : arm.segments) {
             first.arm[s].segments.emplace_back(segment.length_mm, upload.meshes.size());
             upload.meshes.push_back(std::move(segment.mesh));
@@ -270,7 +271,8 @@ struct SuitMeshUpload {
         first.clearance[s] = buildThrusterClearance(suit, render::k_thruster_flame_length_mm * mm);
         first.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterOrb(
-            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
+            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)),
+            quality));
     }
     for (std::size_t f = 0; f < render::k_faction_count; ++f) {
         render::SuitMeshTable& table = upload.tables[f];
@@ -283,7 +285,7 @@ struct SuitMeshUpload {
     }
     for (std::size_t f = 0; f < render::k_faction_count; ++f) {
         upload.flag_mesh[f] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f)));
+        upload.meshes.push_back(render3d::buildFlagMesh(static_cast<render::Faction>(f), quality));
     }
     return upload;
 }
