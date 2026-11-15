@@ -21,7 +21,7 @@ inline constexpr std::size_t k_core_beard_knots = 9;
 /// \brief A strand's tip radius as a share of its root radius (engineering).
 inline constexpr double k_core_beard_tip_share = 0.4;
 /// \brief The emissive peak of a beard strand's stripes: dimmer than a tentacle arm's.
-inline constexpr float k_core_beard_stripe_glow = 0.45f;
+inline constexpr float k_core_beard_stripe_glow = 0.38f;
 static_assert(k_core_beard_stripe_glow < k_glow_peak_tentacle_stripe);
 /// \brief The beard is drawn when a root's radius covers at least this many pixels (engineering).
 inline constexpr double k_core_beard_min_radius_px = 0.5;
@@ -33,9 +33,9 @@ inline constexpr int k_core_beard_entries = 57;
 /// \brief Tube samples per knot span of a strand (engineering).
 inline constexpr std::size_t k_core_beard_samples_per_span = 3;
 
-/// \brief One strand's root on the right half of the chin: `right_share` of `helmet_half.right`,
-///   `forward_share` of `helmet_half.forward` before `head_center.forward`, and its length as a
-///   share of `coreBeardLengthMm`.
+/// \brief One strand's root on the right half of the lower face, on the chin or along the jaw:
+///   `right_share` of `helmet_half.right`, `forward_share` of `helmet_half.forward` before
+///   `head_center.forward`, and its length as a share of `coreBeardLengthMm`.
 struct CoreBeardRoot {
     double right_share = 0.0;
     double forward_share = 0.0;
@@ -89,6 +89,8 @@ struct CoreBeardStrand {
 ///   - Root: `knots_mm[0]` is the strand's chin point (`surfaceHit` of
 ///     `render3d::helmetStyleOutsideMm(suit, k_twin_domes, ·)` from below at the root's shares)
 ///     turned about the head joint's right axis by the pitch; so it moves rigidly with the head.
+///     Turned back by the pitch it lies on the helmet's surface to the cast's precision:
+///     `helmetStyleOutsideMm` there is within 0.02 mm of 0.
 ///   - Radii: `root_radius_mm == coreBeardRootRadiusMm(suit)`, `tip_radius_mm ==
 ///     k_core_beard_tip_share * root_radius_mm`.
 ///   - Length: the sum of the knot chords lies in `[0.9 L - 1, L + 1e-6]`, `L = length_share *
@@ -101,6 +103,11 @@ struct CoreBeardStrand {
 ///     by its radius (`coreBeardTorsoOutsideMm(center) >= radius_mm`). This holds at `head_pitch
 ///     >= 0` (level and looking up) on every suit. At deeper down pitches the root is inside the
 ///     chest and nothing is promised about clearance.
+///   - Hanging: at `head_pitch >= 0` every sample of `coreBeardTube` from the third on lies below
+///     the strand's root (its `up` smaller than `knots_mm[0]`'s). Not promised looking down.
+///   The first table entry (63 degrees up) has no entry before it and is never frozen: its bend
+///   and its chord sum keep the bounds above by the shipped roots, lengths and radii, not by the
+///   rule.
 [[nodiscard]] std::vector<CoreBeardStrand> coreBeardStrands(suit::SuitType suit,
                                                             double head_pitch_rad);
 
