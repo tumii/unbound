@@ -1,4 +1,4 @@
-Next: D26, O16
+Next: D27, O17
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -31,6 +31,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D23 Classic-maps fix round judged by the orchestrator from the flag table and a new flag shot, without a second critic run; no tester rerun (manifest data only, suite green).
 - D24 Helmet-style-split: the plan's shared test header became a testonly library with five new dependency-rule lines, and an unused dep was dropped, both against the plan's "no new target, deps unchanged"; reviewer accepted. No art critic: mesh_stats output byte-identical.
 - D25 MERC head: in its tuning round the brow lens's upper apex changed from a constant height (`k_merc_brow_apex_up_mm`) to a fixed inset under the dome (`k_merc_brow_apex_inset_mm` 11.5) so the heavy reached the light's proportions; this changes the plan's API sketch beyond tuning; critic and reviewer accepted it.
+- D26 CORE beard: the heavy's beard is shortened below the developer's "about 200 mm" so its tips end above the heavy's translucent chest dome (critic blocker: tips under the shell turned milky); draping over the dome was outside the plan.
 
 ## Open points for the developer (O)
 
@@ -49,6 +50,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O13 Core-head taste for P-REN-82: egg-shaped eye outline, the light's domes visible from directly behind, no dark contact line in clay; the domes are grey, not glowing (ISSUE 26-11-04-03).
 - O14 T1 flag stands are buried 9-25 m inside their pedestals on main as well (ISSUE 26-11-15-01): decide whether they become `ground_relative` at 1000 mm.
 - O15 MERC ears: P-REN-86's "at 15 m the ears still break the silhouette" cannot be met inside `head_reach + 10 mm` (they stand 2-4 px beyond the dome at 3 m, under 1 px at 15 m); drop that line, widen the bound, or move the ears to the side (`k_merc_ear_azimuth_deg`).
+- O16 CORE beard looking up: the strands stand out as a straight bundle leaning forward (about 25 degrees from plumb at 30 up, 45 at full up), because the rest direction is fixed to the chest; hanging toward world-down needs a drape-rule change now or the swing plan. Also P-REN-85 says stripes in the player colour; the design uses the effect colour.
 
 ## Per plan
 
