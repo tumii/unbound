@@ -53,6 +53,8 @@ inline constexpr double k_merc_brow_overhang_mm = 8.0;
 inline constexpr double k_merc_brow_half_angle_deg = 60.0;
 /// \brief The azimuth (degrees) between two brow points. Engineering (tuned in playtest).
 inline constexpr double k_merc_brow_step_deg = 15.0;
+static_assert(k_merc_brow_half_angle_deg == 4.0 * k_merc_brow_step_deg,
+              "MercBrowLens::rim holds five brow points a side: indices 0 to 4");
 /// \brief The ear tip's azimuth (degrees). Engineering (tuned in playtest).
 inline constexpr double k_merc_ear_azimuth_deg = 120.0;
 /// \brief How far (mm) the ear tip stands out of the dome along its azimuth. Engineering (tuned in
@@ -63,7 +65,7 @@ inline constexpr double k_merc_brow_tilt_deg = 10.0;
 /// \brief How far (mm) the rear rim point lies inside the dome. Engineering (tuned in playtest).
 inline constexpr double k_merc_brow_back_inset_mm = 25.0;
 /// \brief The upper apex's height (mm) over the rim plane. Engineering (tuned in playtest).
-inline constexpr double k_merc_brow_apex_up_mm = 40.0;
+inline constexpr double k_merc_brow_apex_up_mm = 64.0;
 /// \brief The lower apex's depth (mm) under the rim plane. Engineering (tuned in playtest).
 inline constexpr double k_merc_brow_apex_down_mm = 60.0;
 /// \brief How far (degrees of azimuth) the slit runs each way round the face. Engineering (tuned in
@@ -128,11 +130,15 @@ struct HelmetDome {
 /// \brief The brow lens of `suit`'s `k_slit_visor` helmet: its rim and its two apexes, body frame
 ///   `(right, forward, up)`, mm.
 struct MercBrowLens {
-    /// Rim points: azimuths 0, 15, 30, 45, 60 (the brow), `k_merc_ear_azimuth_deg` (the right ear
-    /// tip), 180 (the rear point), then the mirror images in `right` of the ear tip and of the
-    /// brow points at 60, 45, 30, 15: 12 points, clockwise seen from above.
+    /// Rim points, clockwise seen from above. Indices 0 to 4: the brow points at azimuths `k
+    /// k_merc_brow_step_deg`, `k = 0 .. 4`, the last at `k_merc_brow_half_angle_deg` (the two
+    /// constants are held to that ratio). Index 5: the right ear tip at `k_merc_ear_azimuth_deg`.
+    /// Index 6: the rear point at 180 degrees. Index `12 - k`, `k = 1 .. 5`: the mirror image in
+    /// `right` of index `k`.
     std::array<std::array<double, 3>, 12> rim{};
+    /// The apex above the rim plane, on the centre plane `right = 0`.
     std::array<double, 3> apex_up{};
+    /// The apex below the rim plane, on the centre plane `right = 0`.
     std::array<double, 3> apex_down{};
 };
 
@@ -155,8 +161,10 @@ struct MercBrowLens {
 ///   all 24 face planes (1e-6); the brow points and both ear tips lie outside `P` and on the
 ///   helmet's surface (`helmetStyleOutsideMm` within 1e-6 of 0 there); the rear point and both
 ///   apexes lie inside the helmet (`helmetStyleOutsideMm < 0`); every rim point lies within
-///   `head_reach + 10 mm` of `head_center` (`bodyLandmarks`); each ear tip is the rim point
-///   farthest from the centre line and lies above every brow point.
+///   `head_reach + 10 mm` of `head_center` (`bodyLandmarks`); each ear tip lies farther
+///   from the vertical line through `O` (horizontal distance to `(0, head_center.forward)`) than
+///   every rim point that is not an ear tip, has the largest `|right|` of the rim, and lies above
+///   every brow point.
 [[nodiscard]] MercBrowLens mercBrowLens(suit::SuitType suit);
 
 /// \brief The `right` coordinates (mm, ascending) of the stitch marks on `suit`'s `k_slit_visor`
