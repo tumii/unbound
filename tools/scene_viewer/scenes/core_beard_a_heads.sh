@@ -5,15 +5,16 @@
 # camera at beard height); plus per suit a level quarter shot from 2.6 m that shows the beard next
 # to the back's tentacle arms, and a level front shot from 10 m. 1280x720.
 # Output: <out>/<suit>_<look>_<view>_1280x720/.
-# Correct: 4 (light), 8 (medium), 14 (heavy) tapering tentacles growing from the chin's front edge,
-# symmetric left and right, the outer ones shorter and splayed a little outward; the light's hang
-# free, the heavy's lie on the upper chest without entering it while it looks level or up; dim
+# Correct: 4 (light), 8 (medium), 14 (heavy) tapering tentacles growing in a ring round the chin
+# and back along the jaw, symmetric left and right, of alternating length, the outer ones splayed
+# outward; the light's hang free, the heavy's reach the upper chest without entering it and end
+# above the translucent chest dome while it looks level or up; dim
 # stripes in the player colour along each, clearly dimmer than the stripes of the tentacle arms in
 # the 2.6 m shot; looking up the beard lifts off the chest and hangs from the chin; looking down it
 # stays on the chest and sinks with the chin; at 10 m it is gone or a dark smudge.
 # Wrong: a tentacle passing through the chest while the chin is clear of it; a gap between a
-# tentacle's root and the chin; a kinked or folded tentacle; tentacles merged into one slab on the
-# heavy; a beard brighter than the eyes; a beard that hides the medium's chest muscles.
+# tentacle's root and the chin; a kinked or folded tentacle; tentacles merged into one slab or one
+# flat blade in profile; a heavy tentacle's tip turning milky under the chest dome; a beard brighter than the eyes; a beard that hides the medium's chest muscles.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

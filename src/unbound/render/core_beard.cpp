@@ -33,21 +33,21 @@ static_assert(k_core_beard_first_down_deg + (k_core_beard_step_deg * (k_core_bea
               static_cast<int>(k_look_neck_down_limit_deg));
 
 /// \brief The right-side roots of the light, the medium and the heavy (engineering).
-constexpr std::array<CoreBeardRoot, 2> k_roots_light{{{0.15, 0.85, 1.0}, {0.42, 0.80, 0.85}}};
+constexpr std::array<CoreBeardRoot, 2> k_roots_light{{{0.16, 0.92, 1.0}, {0.5, 0.7, 0.8}}};
 constexpr std::array<CoreBeardRoot, 4> k_roots_medium{
-    {{0.10, 0.85, 1.0}, {0.28, 0.85, 0.95}, {0.44, 0.85, 0.85}, {0.56, 0.76, 0.75}}};
-constexpr std::array<CoreBeardRoot, 7> k_roots_heavy{{{0.08, 0.85, 1.0},
-                                                      {0.20, 0.85, 0.97},
-                                                      {0.32, 0.85, 0.94},
-                                                      {0.44, 0.85, 0.9},
-                                                      {0.54, 0.80, 0.85},
-                                                      {0.60, 0.72, 0.78},
-                                                      {0.64, 0.62, 0.7}}};
+    {{0.14, 0.97, 1.0}, {0.4, 0.9, 0.8}, {0.6, 0.75, 0.92}, {0.76, 0.55, 0.7}}};
+constexpr std::array<CoreBeardRoot, 7> k_roots_heavy{{{0.12, 1, 1},
+                                                      {0.36, 0.88, 0.84},
+                                                      {0.52, 1, 0.96},
+                                                      {0.66, 0.84, 0.8},
+                                                      {0.8, 0.9, 0.92},
+                                                      {0.84, 0.64, 0.76},
+                                                      {0.93, 0.44, 0.88}}};
 
 /// \brief The longest strand's length per suit (mm, engineering).
-constexpr std::array<double, 3> k_length_mm{60.0, 120.0, 200.0};
+constexpr std::array<double, 3> k_length_mm{70.0, 105.0, 116.0};
 /// \brief A strand's root radius per suit (mm, engineering).
-constexpr std::array<double, 3> k_root_radius_mm{5.0, 5.5, 5.5};
+constexpr std::array<double, 3> k_root_radius_mm{9.0, 10.0, 10.0};
 
 /// \brief How far below the eyes a root's cast onto the chin starts, and its reach (mm).
 constexpr double k_root_cast_reach_mm = 600.0;
@@ -223,7 +223,8 @@ V chinPoint(suit::SuitType suit, CoreBeardRoot const& root) {
 /// \brief `suit`'s table by the drape rule (`coreBeardStrands`).
 /// \detail Per root, walking the pitches from looking up to looking down: the draped knots, until
 ///   an entry would move, bend or fold past the freeze limits against the entry before it; that
-///   entry and every later one are the last draped entry turned with the head.
+///   entry and every later one are the last draped entry turned with the head. The first entry
+///   has no entry before it and is always the draped one, whatever its bend and chord sum.
 BeardTable buildBeardTable(suit::SuitType suit) {
     std::span<CoreBeardRoot const> const roots = coreBeardRoots(suit);
     V const joint = headJointMm(suit);
