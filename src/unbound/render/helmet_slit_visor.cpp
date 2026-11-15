@@ -147,10 +147,8 @@ MercBrowLens browLens(suit::SuitType suit, std::vector<MercPlane> const& facets)
         Point const direction = directionAt(azimuth_deg, 0.0);
         return moved(polytopeExit(facets, origin, direction).point, direction, beyond_mm);
     };
-    auto const brow_steps =
-        static_cast<std::size_t>(std::lround(k_merc_brow_half_angle_deg / k_merc_brow_step_deg));
     MercBrowLens lens;
-    for (std::size_t k = 0; k <= brow_steps; ++k) {
+    for (std::size_t k = 0; k <= 4; ++k) {
         lens.rim[k] =
             rim_point(static_cast<double>(k) * k_merc_brow_step_deg, k_merc_brow_overhang_mm);
     }
