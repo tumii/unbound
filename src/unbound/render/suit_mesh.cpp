@@ -170,11 +170,14 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
     return buildFacetedLoft(footRings(center, half), k_boot_segments, MeshTone::k_primary);
 }
 
-/// \brief The foot in its box as `footMesh`, smooth: `loftSegments(footRings, quality)` points
-///   per ring through `footRings`, every vertex `k_undersuit`.
+/// \brief The foot in its box as `footMesh`, smooth: `loftSegments(footRings, quality)` rounded up
+///   to a multiple of `k_boot_segments` points per ring through `footRings`, every vertex
+///   `k_undersuit`. Every ring point of `footMesh` is then a ring point of this mesh.
 EntityMeshData footSkinMesh(P3 const& center, P3 const& half, render::MeshQuality quality) {
     auto const rings = footRings(center, half);
-    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_undersuit);
+    int const fine = loftSegments(rings, quality);
+    int const segments = ((fine + k_boot_segments - 1) / k_boot_segments) * k_boot_segments;
+    return buildLoft(rings, segments, MeshTone::k_undersuit);
 }
 
 /// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes

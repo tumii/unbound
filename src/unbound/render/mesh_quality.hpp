@@ -80,7 +80,9 @@ inline constexpr int k_mesh_min_segments = 12;
 ///   is a multiple of 4, at least `k_mesh_min_segments`, never falls when `radius_mm` grows, is
 ///   never lower at `k_ultra` than at `k_high`, equals `n_turn` (48 at `k_high`, 72 at
 ///   `k_ultra`) for radii from 28 mm to 230 mm, and above that grows so the chord error stays
-///   within `meshChordErrorMm(quality)`. Pure.
+///   within `meshChordErrorMm(quality)`. `n_chord` is capped at 1,000,000, which no radius below
+///   5 x 10^10 mm reaches; beyond the cap the result stays 1,000,000 and the chord bound no longer
+///   holds. Pure.
 [[nodiscard]] inline int segmentsAround(double radius_mm, MeshQuality quality) {
     if (!std::isfinite(radius_mm) || radius_mm <= 0.0) return k_mesh_min_segments;
     int const n_turn = static_cast<int>(std::ceil(360.0 / meshSegmentTurnDeg(quality)));

@@ -70,7 +70,12 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///   (`MeshTone::k_emissive`) vertices. The smooth lofts of the CORE and DEEP flags (the CORE
 ///   pole, arms and stripe rods, the DEEP rod, sleeves and rings) have `loftSegments(rings,
 ///   quality)` points per ring, `rings` the loft's own, so a circular tube of radius `r` has
-///   `segmentsAround(r, quality)`; the MERC flag is the same mesh at every `quality`.
+///   `segmentsAround(r, quality)`; the MERC flag is the same mesh at every `quality`. Closure, for
+///   every faction and `quality`: the mesh is a concatenation (`appendMesh`) of pieces (lofts,
+///   faceted lofts and faceted prisms), each closed on its own and wound counter-clockwise seen
+///   from outside, which interpenetrate and touch; it is not one manifold surface and not closed
+///   by index across pieces. With vertices welded by position, every directed edge occurs as
+///   often as its reverse, and the enclosed signed volume is positive.
 /// \detail By faction (H = k_flag_pole_height_mm, W = k_flag_tbar_width_mm):
 ///   - `k_merc`: hard-edged throughout (every triangle's three vertices carry that triangle's flat
 ///     normal). Tones `k_primary` and `k_emissive` only, no mail bit. The pole and bar are
