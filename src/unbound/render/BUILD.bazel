@@ -3517,6 +3517,7 @@ cc_library(
     deps = [
         ":api",
         ":arm_mesh",
+        ":core_beard",
         ":buckler_flash",
         ":camera3d",
         ":debris",

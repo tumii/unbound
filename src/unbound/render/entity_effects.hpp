@@ -1194,7 +1194,11 @@ void addLaserHitDot(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `seat` `k_mesh` for `k_mesh`, `k_drawn` for `k_body`; `2 * armorLayout(suit).eyes_per_side`
 ///   optics), each `addSphere(center, radius, eyeOrbColor(body_color),
 ///   glowForAlpha(k_glow_suit_optics, 1))` (the player colour in a dark shade, so the glow keeps
-///   its hue, entity_visual_tuning.hpp). Then the
+///   its hue, entity_visual_tuning.hpp). `k_mesh` on a faction whose helmet is `k_twin_domes` then
+///   draws the beard: when `coreBeardDrawn(projectedSizePx(c, r))` for the first sample (`c`, `r`)
+///   of the first path of `coreBeardTubes(posedSkeleton(...), suit)` (render/core_beard.hpp), one
+///   `addStripedTube(path, armor_color, eyeOrbColor(effect_color), k_core_beard_stripe_glow)` per
+///   path. No other model and no other helmet style draws a beard. Then the
 ///   wrist laser box `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
 ///   `addOrientedBox` in `body_color` (the player colour). `armor_color` and `meshes` are not read
 ///   for `k_capsule`; `effect_color` is read for `k_mesh` only. `k_capsule` draws no orb and no box
