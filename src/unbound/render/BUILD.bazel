@@ -1884,6 +1884,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":mesh_quality",
     ],
 )
 
