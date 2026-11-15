@@ -1,4 +1,4 @@
-Next: D25, O15
+Next: D25, O16
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -47,6 +47,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - O12 `dangerous_crossing_t2` and `riverdance_t2` stay at 4 m: their spawn zones (written by `--rezone`) reach the old grid's edge, 4 m outside the 8 m extent. Re-run `--rezone` after unsampling, or keep them.
 - O13 Core-head taste for P-REN-82: egg-shaped eye outline, the light's domes visible from directly behind, no dark contact line in clay; the domes are grey, not glowing (ISSUE 26-11-04-03).
 - O14 T1 flag stands are buried 9-25 m inside their pedestals on main as well (ISSUE 26-11-15-01): decide whether they become `ground_relative` at 1000 mm.
+- O15 MERC ears: P-REN-86's "at 15 m the ears still break the silhouette" cannot be met inside `head_reach + 10 mm` (they stand 2-4 px beyond the dome at 3 m, under 1 px at 15 m); drop that line, widen the bound, or move the ears to the side (`k_merc_ear_azimuth_deg`).
 
 ## Per plan
 
