@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // The mesh-mode utility arm and the heavy's large arm: armoured round sleeves over a dark core with
@@ -24,27 +25,32 @@ inline constexpr double k_arm_mesh_match_mm = 0.5;
 
 /// \brief One arm segment of drawn length `length_mm` and arm radius `radius_mm` (`r`), in its
 ///   own frame: origin on the start joint, `+z` along the segment to `z = length_mm`.
-/// \pre `length_mm > 0`, `radius_mm > 0`.
+/// \pre `length_mm > 0`, `radius_mm > 0`; `quality` a declared enumerator.
 /// \detail With `j = r * k_arm_elbow_joint_radius_scale` (animation/weapon_parts.hpp), `z_a = j`,
 ///   `z_b = length_mm - j`: a `k_undersuit` core loft of radius `3r/5` over `[0, length_mm]`;
 ///   when `z_b - z_a >= r`, a `k_primary` sleeve loft through the circles `(z_a, 3r/4)`, `(z_a +
 ///   c, r)`, `(z_b - c, 17r/20)`, `(z_b, 3r/4)` with `c = min(r/4, (z_b - z_a)/4)`, and two
 ///   `k_emissive` lip bands of radius `39r/50` over `[z_a - k_arm_lip_mm, z_a]` and `[z_b, z_b +
 ///   k_arm_lip_mm]`; otherwise the core alone. Every piece is a smooth `buildLoft` of
-///   `k_loft_segments` points per ring, circles centred on the `z` axis, concatenated in the
-///   order core, sleeve, lip at `z_a`, lip at `z_b` (`appendMesh`). Every vertex has `x^2 + y^2
-///   <= r^2` (within 1e-3) and `0 <= z <= length_mm`. Each piece is closed; the whole is
-///   invariant (as a vertex set, within 1e-3) under a rotation about `z` by `2 pi /
-///   k_loft_segments`. Deterministic.
-[[nodiscard]] EntityMeshData buildArmSegmentMesh(double length_mm, double radius_mm);
+///   `loftSegments(rings, quality)` points per ring (`rings` the piece's own circles, so the
+///   count follows the piece's largest radius and differs between core, sleeve and lips),
+///   circles centred on the `z` axis, concatenated in the order core, sleeve, lip at `z_a`, lip
+///   at `z_b` (`appendMesh`). Every vertex has `x^2 + y^2 <= r^2` (within 1e-3) and `0 <= z <=
+///   length_mm`. Each piece is closed and invariant (as a vertex set, within 1e-3) under a
+///   rotation about `z` by `2 pi` over its own count; every count is a multiple of 4, so the
+///   whole is invariant under a quarter turn about `z`. Deterministic.
+[[nodiscard]] EntityMeshData buildArmSegmentMesh(
+    double length_mm, double radius_mm, render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief A smooth `k_undersuit` ball of `radius_mm` about the origin: a `buildLoft` of
-///   `k_suit_sphere_rings` rings of `k_loft_segments` points, every vertex (cap centres included)
-///   within 1e-3 mm of the sphere. Closed, deterministic.
-/// \pre `radius_mm > 0`.
+///   `bandsOverArc(radius_mm, pi, quality) + 1` rings of `segmentsAround(radius_mm, quality)`
+///   points, every vertex (cap centres included) within 1e-3 mm of the sphere. Closed,
+///   deterministic.
+/// \pre `radius_mm > 0`; `quality` a declared enumerator.
 /// \detail The end rings sit 1e-3 rad of polar angle from the poles, the others evenly between,
 ///   so the two fan caps' centres lie within `radius_mm * (1 - cos 1e-3)` of the sphere.
-[[nodiscard]] EntityMeshData buildArmBallMesh(double radius_mm);
+[[nodiscard]] EntityMeshData buildArmBallMesh(
+    double radius_mm, render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief The box of half extents `half_mm` (x, y, z) centred on the origin with every edge and
 ///   corner cut by `chamfer_mm`: 26 planar faces (6 face rectangles, 12 edge rectangles, 8 corner
@@ -95,10 +101,11 @@ struct ArmMeshSet {
     std::vector<ArmBlockMesh> blocks;
 };
 
-/// \brief The arm meshes of `suit`, each with its key. Deterministic.
-/// \pre `suit` valid.
+/// \brief The arm meshes of `suit`, each with its key, every segment and ball built at `quality`;
+///   blocks do not read it. Deterministic.
+/// \pre `suit` valid; `quality` a declared enumerator.
 /// \detail `r` is `suitGeometry(suit).arm.segment_radius`; the rail claw is `railClaw(r,
-///   k_weapon_rail_half_section)`. `segments`: one `buildArmSegmentMesh(L, r)` per
+///   k_weapon_rail_half_section)`. `segments`: one `buildArmSegmentMesh(L, r, quality)` per
 ///   `armSegmentDrawnLengthsMm(suit)` entry, in that order. `balls`: one `buildArmBallMesh` per
 ///   distinct radius among, in this order, the joint radius `r * k_arm_elbow_joint_radius_scale`,
 ///   `utilityGripper(suit).hub_radius`, the rail claw's `hub_radius` and (large arm present)
@@ -109,6 +116,7 @@ struct ArmMeshSet {
 ///   .right, saddle_half.up, saddle_half.forward)` and its jaw `(jaw_half.right, jaw_half.up,
 ///   jaw_half.forward)`. Distinct means more than `k_arm_mesh_match_mm` from every earlier kept
 ///   key (for blocks, on some axis); the first of equal keys is kept.
-[[nodiscard]] ArmMeshSet armMeshSet(suit::SuitType suit);
+[[nodiscard]] ArmMeshSet armMeshSet(suit::SuitType suit,
+                                    render::MeshQuality quality = render::MeshQuality::k_high);
 
 }  // namespace unbound::render3d

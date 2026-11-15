@@ -172,8 +172,8 @@ TEST(ArmSegmentMeshTest, TheMeshIsClosedWithPositiveVolume) {
     }
 }
 
-TEST(ArmSegmentMeshTest, TheVertexSetIsInvariantUnderOneLoftStepAboutTheAxis) {
-    double const a = 2.0 * std::numbers::pi / k_loft_segments;
+TEST(ArmSegmentMeshTest, TheVertexSetIsInvariantUnderAQuarterTurnAboutTheAxis) {
+    double const a = std::numbers::pi / 2.0;
     for (double const length : {10.0 * k_r, sleeveThreshold(k_r) - 0.05}) {
         SCOPED_TRACE(length);
         EntityMeshData const mesh = buildArmSegmentMesh(length, k_r);

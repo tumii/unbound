@@ -24,17 +24,8 @@
 // true size, counter-clockwise winding seen from outside in that coordinate space.
 namespace unbound::render3d {
 
-/// \brief Points per loft ring of every suit mesh loft (the `body` model's 24 segments).
-inline constexpr int k_loft_segments = 24;
 /// \brief Rings per suit mesh loft.
 inline constexpr int k_loft_rings = 6;
-/// \brief Rings pole to pole of every suit joint and gluteal sphere loft.
-inline constexpr int k_suit_sphere_rings = 12;
-/// \brief Segments around and rings of a thruster orb's ball surface, and rings of its dish
-///   (`buildThrusterOrb`).
-inline constexpr int k_pod_segments = 24;
-inline constexpr int k_pod_rings = 12;
-inline constexpr int k_pod_dish_rings = 4;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
@@ -152,18 +143,28 @@ struct NozzleOutlet {
 
 /// \brief A thruster orb of ball radius `radius` (mm) in its own frame, `+z` the exhaust: the
 ///   ball minus the cut sphere (centre `(0, 0, k_pod_cut_center_share r)`, radius
-///   `k_pod_cut_radius_share r`, `r = radius`). Ball surface: `k_pod_segments` x `k_pod_rings`,
-///   ring `i` at polar angle `acos(h) + (pi - acos(h)) i / k_pod_rings` from `+z` (`h =
-///   k_pod_rim_height_share`), then the lower pole; smooth (each normal its unit position, 1e-3);
-///   tone `k_undersuit`. Dish: `k_pod_segments` x `k_pod_dish_rings` on the cut sphere from the
-///   rim (radius `k_pod_outlet_radius_share r` at `z = h r`) to the floor point `(0, 0,
-///   k_pod_outlet_depth_share r)`, each normal the unit vector from the vertex to the cut sphere's
-///   centre, tone `k_emissive`; the rim is duplicated per tone (hard edge). Every vertex within
-///   `r` of the origin (1e-3); every dish vertex on the cut sphere (1e-3) with `p r <= z <= h r`
+///   `k_pod_cut_radius_share r`, `r = radius`). `vertices = S B + 1 + S D + 1`, in this order: the
+///   ball's `B` rings of `S` points, its lower pole, the dish's `D` rings of `S` points, its
+///   floor point; the pole and the floor point are the centres of the two closing fans and belong
+///   to no ring. Ball surface: `S = segmentsAround(radius, quality)` points per ring and `B =
+///   bandsOverArc(radius, pi - acos(h), quality)` rings, ring `i` (`0 <= i < B`, ring 0 the rim)
+///   at polar angle `acos(h) + (pi - acos(h)) i / B` from `+z` (`h = k_pod_rim_height_share`),
+///   then the lower pole `(0, 0, -r)`; smooth (each normal its unit position, 1e-3);
+///   tone `k_undersuit`. Dish: `D = bandsOverArc(k_pod_cut_radius_share * radius, rim_angle,
+///   quality)` rings of `S` points, dish ring 0 being the ball's ring 0 again (the rim's
+///   positions with the dish's normals and tone, counted in `D`), then the floor point
+///   (`rim_angle = atan2(k_pod_outlet_radius_share,
+///   k_pod_cut_center_share - h)`, the rim's angle from the cut sphere's `-z` axis), on the cut
+///   sphere from the rim (radius `k_pod_outlet_radius_share r` at `z = h r`), evenly in that
+///   angle, to the floor point `(0, 0, k_pod_outlet_depth_share r)`, each normal the unit vector
+///   from the vertex to the cut sphere's centre, tone `k_emissive`; the rim is duplicated per tone
+///   (hard edge). Every vertex within `r` of the origin (1e-3); every dish vertex on the cut sphere
+///   (1e-3) with `p r <= z <= h r`
 ///   (`p = k_pod_outlet_depth_share`); no other tones. Closed (every geometric edge has two
 ///   faces), counter-clockwise seen from outside, deterministic.
-/// \pre `radius > 0`; otherwise the mesh is empty.
-[[nodiscard]] EntityMeshData buildThrusterOrb(float radius);
+/// \pre `radius > 0`; otherwise the mesh is empty. `quality` a declared enumerator.
+[[nodiscard]] EntityMeshData buildThrusterOrb(
+    float radius, render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief The glowing outlet of `buildThrusterOrb(radius)` (the dish floor): centre `(0, 0,
 ///   k_pod_outlet_depth_share * radius)`, radius `k_pod_outlet_radius_share * radius`.
@@ -295,9 +296,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
 ///   - joint spheres (`k_elbow_joint`, `k_knee_joint`): base only, a smooth
-///     `k_undersuit` sphere loft of `k_suit_sphere_rings` rings of `k_loft_segments` points (its
-///     ring points on the sphere of radius `k_joint_draw_share * r` about the part's centre, the
-///     end rings 5 degrees from the poles); `k_hip_joint`: the same with radius `min(r, r_thigh)`
+///     `k_undersuit` sphere loft of `bandsOverArc(R, pi, quality) + 1` rings of
+///     `segmentsAround(R, quality)` points (its ring points on the sphere of radius `R =
+///     k_joint_draw_share * r` about the part's centre, the end rings 5 degrees from the poles,
+///     the others evenly between); `k_hip_joint`: the same with radius `min(r, r_thigh)`
 ///     (`r_thigh` the thigh part's radius: the hip as thick as the thigh); `k_shoulder_joint`: base
 ///     the sphere loft of `k_joint_draw_share * r`;
 ///   - seated chevrons: a seated chevron plate of height `h` is a `buildShellPlate` grid of 3 rows
@@ -343,9 +345,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     core joint part; this envelope is stated at rest only;
 ///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet, quality).shell`
 ///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
-///     shell); the armour-reach envelope above does not apply. No other part reads `quality` yet.
-///     Armour empty for every suit and style. With any helmet style but `k_compound_optics` the
-///     base obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
+///     shell); the armour-reach envelope above does not apply. The joint balls, the smooth foot
+///     (base and skin) and `buildArmSocketMesh` are built at `quality` by `segmentsAround` /
+///     `loftSegments` / `bandsOverArc`; hard-edged parts and plates do not read it. Armour empty
+///     for every suit and style. With any helmet style but `k_compound_optics` the base obeys
+///     `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
 ///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
 ///     guard blended in); no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
@@ -619,14 +623,16 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     of the spine ridge, which the chest's skin carries;
 ///   - `k_backpack`: base the arm sockets alone (`buildArmSocketMesh` of every `armSockets(suit)`
 ///     entry), armour empty: the ridge is the chest skin's;
-///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `k_loft_segments` points per
-///     ring through the rings of the `k_foot` clause, every vertex `mailTone(k_undersuit, k_pos_z)`
-///     with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid per loft ring: ring point `j`
-///     has `phi = 2 pi j / k_loft_segments` about its own ring, on the right foot, sin phi negated
-///     on the left by the mirror rule, the fan centres keeping the bake's ring, and every vertex's
-///     `skin_girth_mm` the largest ring's perimeter, so the scales shrink evenly to toe and heel.
-///     Its lowest vertices lie on its bottom face. Every base vertex lies inside the drawn foot
-///     part as the `k_foot` clause states;
+///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
+///     `loftSegments(rings, quality)` rounded up to a multiple of 8 (the faceted boot shell's
+///     points per ring), through the rings of the `k_foot` clause, so every ring point of the
+///     faceted boot shell of the `k_foot` clause is a vertex of this base; every vertex
+///     `mailTone(k_undersuit, k_pos_z)` with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid
+///     per loft ring: ring point `j` has `phi = 2 pi j / S` about its own ring, on the right foot,
+///     sin phi negated on the left by the mirror rule, the fan centres keeping the bake's ring, and
+///     every vertex's `skin_girth_mm` the largest ring's perimeter, so the scales shrink evenly to
+///     toe and heel. Its lowest vertices lie on its bottom face. Every base vertex lies inside the
+///     drawn foot part as the `k_foot` clause states;
 ///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit, and the
 ///     foot wears them too, as its clause above states; the thigh
 ///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a

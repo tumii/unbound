@@ -700,6 +700,8 @@ render:flag_mesh -> render:faction_style
 render:flag_mesh -> render:glow_tuning
 render:flag_mesh -> render:loft_mesh
 render:flag_mesh -> render:mail_pattern
+# The CORE and DEEP flags' round tubes are sized by the mesh quality level.
+render:flag_mesh -> render:mesh_quality
 render:flag_mesh -> render:plate_mesh
 render:flag_mesh -> render:suit_mesh
 render:backend_3d -> render:flag_mesh
@@ -870,8 +872,12 @@ render:arm_mesh -> render:entity_vertex
 render:arm_mesh -> render:suit_mesh
 # The loft builders live in their own leaf; suit and arm meshes loft with it.
 render:loft_mesh -> render:entity_vertex
+# loftSegments sizes a smooth loft by the turn and chord rule of mesh_quality.
+render:loft_mesh -> render:mesh_quality
 render:suit_mesh -> render:loft_mesh
 render:arm_mesh -> render:loft_mesh
+# The arm segments and balls are sized by the mesh quality level.
+render:arm_mesh -> render:mesh_quality
 # The plate builders live in their own leaf; the suit and arm meshes build plates with it.
 render:plate_mesh -> render:entity_vertex
 render:suit_mesh -> render:plate_mesh
@@ -882,6 +888,8 @@ render:mount_mesh -> animation
 render:mount_mesh -> modelling
 render:mount_mesh -> render:entity_vertex
 render:mount_mesh -> render:loft_mesh
+# The stalk tubes and arm sockets are sized by the mesh quality level.
+render:mount_mesh -> render:mesh_quality
 # The pack shell is meshed by surface nets (render/mount_mesh.hpp buildPackShellMesh).
 render:mount_mesh -> render:surface_nets
 render:suit_mesh -> render:mount_mesh

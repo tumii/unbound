@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <span>
 
@@ -14,7 +16,8 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // buildSuitMeshes' quality parameter against its Doxygen: the head base follows the helmet at the
-// same quality, every other part is the same at both.
+// same quality, the round parts (joint balls, smooth foot, arm sockets) are finer at k_ultra,
+// every other part is the same at both.
 namespace unbound::render3d {
 namespace {
 
@@ -34,6 +37,13 @@ void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
 }
 
 std::size_t triangles(EntityMeshData const& m) { return m.indices.size() / 3; }
+
+// Whether the base of a part of `kind` is a round part built at the quality (CORE style).
+bool roundBase(BodyPartKind kind) {
+    return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_knee_joint || kind == BodyPartKind::k_hip_joint ||
+           kind == BodyPartKind::k_foot || kind == BodyPartKind::k_backpack;
+}
 
 class SuitMeshQualityTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
@@ -71,7 +81,7 @@ TEST_P(SuitMeshQualityTest, TheHeadBaseIsTheHelmetShellAtTheSameQuality) {
     }
 }
 
-TEST_P(SuitMeshQualityTest, EveryOtherPartIsTheSameAtBothQualities) {
+TEST_P(SuitMeshQualityTest, RoundBasesAreFinerAtUltraAndEveryOtherPartIsTheSame) {
     Meshes const& high = coreMeshes(suit(), MeshQuality::k_high);
     Meshes const& ultra = coreMeshes(suit(), MeshQuality::k_ultra);
     for (std::size_t i = 0; i < high.size(); ++i) {
@@ -81,9 +91,62 @@ TEST_P(SuitMeshQualityTest, EveryOtherPartIsTheSameAtBothQualities) {
             expectSameMesh(ultra[i].shell, high[i].shell);
             continue;
         }
-        expectSameMesh(ultra[i].base, high[i].base);
+        if (i < body().size() && roundBase(body()[i].kind)) {
+            EXPECT_GT(triangles(ultra[i].base), triangles(high[i].base));
+        } else {
+            expectSameMesh(ultra[i].base, high[i].base);
+        }
         expectSameMesh(ultra[i].armor, high[i].armor);
         expectSameMesh(ultra[i].shell, high[i].shell);
+    }
+}
+
+// The MERC and DEEP feet are hard-edged boots, which do not read the quality.
+TEST_P(SuitMeshQualityTest, MercAndDeepFootBasesAreTheSameAtBothQualities) {
+    for (render::Faction const f : {render::Faction::k_merc, render::Faction::k_deep}) {
+        SCOPED_TRACE(static_cast<int>(f));
+        render::SuitMeshStyle const style = render::factionStyle(f).mesh;
+        Meshes const high = buildSuitMeshes(suit(), style, MeshQuality::k_high);
+        Meshes const ultra = buildSuitMeshes(suit(), style, MeshQuality::k_ultra);
+        int feet = 0;
+        for (std::size_t i = 0; i < body().size(); ++i) {
+            if (body()[i].kind != BodyPartKind::k_foot) continue;
+            ++feet;
+            expectSameMesh(ultra[i].base, high[i].base);
+        }
+        EXPECT_EQ(feet, 2);
+    }
+}
+
+// The CORE smooth foot: S per ring, a multiple of 8, is loftSegments of its rings rounded up to
+// a multiple of 8. A ring's largest half axis is read from its points at t = 0 and t = pi / 2
+// (S a multiple of 4 puts points on both axes), about the ring's mean, its centre.
+TEST_P(SuitMeshQualityTest, TheCoreFootsRingCountIsTheLoftCountRoundedUpToTheBoots) {
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        Meshes const& meshes = coreMeshes(suit(), q);
+        for (std::size_t i = 0; i < body().size(); ++i) {
+            if (body()[i].kind != BodyPartKind::k_foot) continue;
+            EntityMeshData const& m = meshes[i].base;
+            ASSERT_GT(m.vertices.size(), 2u);
+            std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
+            std::size_t const s = (m.vertices.size() - 2) / rings;
+            ASSERT_EQ((s * rings) + 2, m.vertices.size());
+            EXPECT_EQ(s % 8, 0u);
+            double largest = 0.0;
+            for (std::size_t r = 0; r < rings; ++r) {
+                std::array<double, 3> c{0, 0, 0};
+                for (std::size_t j = 0; j < s; ++j) {
+                    for (std::size_t k = 0; k < 3; ++k) c[k] += m.vertices[(r * s) + j].position[k];
+                }
+                for (double& x : c) x /= static_cast<double>(s);
+                for (std::size_t const j : {std::size_t{0}, s / 4}) {
+                    auto const& p = m.vertices[(r * s) + j].position;
+                    largest = std::max(largest, std::hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+                }
+            }
+            int const loft = render::segmentsAround(largest, q);
+            EXPECT_EQ(static_cast<int>(s), ((loft + 7) / 8) * 8) << largest;
+        }
     }
 }
 

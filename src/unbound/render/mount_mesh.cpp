@@ -28,10 +28,6 @@ using V = Vec3<double>;
 /// \brief The cube edge (mm) of a housing's ray grid (engineering).
 constexpr double k_ray_voxel_mm = 16.0;
 
-/// \brief Points per ring of a tube or socket loft.
-constexpr int k_tube_segments = 16;
-constexpr int k_socket_segments = 24;
-
 /// \brief `v` in millimetres.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
@@ -93,7 +89,8 @@ std::size_t foldedTriangles(EntityMeshData const& mesh) {
 }  // namespace
 
 EntityMeshData buildTubeMesh(std::array<double, 3> const& from, std::array<double, 3> const& to,
-                             double radius_mm, FrameOffsetMm bone_joint) {
+                             double radius_mm, FrameOffsetMm bone_joint,
+                             render::MeshQuality quality) {
     V const a{from[0], from[1], from[2]};
     V const b{to[0], to[1], to[2]};
     V const axis = normalized(b - a);
@@ -106,10 +103,11 @@ EntityMeshData buildTubeMesh(std::array<double, 3> const& from, std::array<doubl
                                       LoftRing{.center = meshPoint(b, bone_joint),
                                                .axis_a = meshDirection(first),
                                                .axis_b = meshDirection(second)}};
-    return buildLoft(rings, k_tube_segments, MeshTone::k_primary);
+    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
 }
 
-EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_joint) {
+EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_joint,
+                                  render::MeshQuality quality) {
     double const j = socket.joint_radius_mm;
     std::vector<LoftRing> rings;
     for (std::size_t k = 0; k < k_socket_depth_share.size(); ++k) {
@@ -120,7 +118,7 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
                                  .axis_a = meshDirection(V{radius, 0.0, 0.0}),
                                  .axis_b = meshDirection(V{0.0, radius, 0.0})});
     }
-    return buildLoft(rings, k_socket_segments, MeshTone::k_primary);
+    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
 }
 
 EntityMeshData buildPackSurfaceMesh(PackBounds const& bounds,

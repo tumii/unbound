@@ -115,24 +115,26 @@ double radiusMm(BodyPart const& part) {
     return static_cast<double>(part.radius.numerical_value_in(mm));
 }
 
-/// \brief The polar angle of ring `i` of a sphere loft of `k_suit_sphere_rings` rings, from the
-///   lower pole: the end rings `k_pole_angle_rad` from the poles, the others evenly between.
-double polarAngle(int i) {
-    return k_pole_angle_rad + (std::numbers::pi - 2.0 * k_pole_angle_rad) * i /
-                                  static_cast<double>(k_suit_sphere_rings - 1);
+/// \brief The polar angle of ring `i` of a sphere loft of `bands + 1` rings, from the lower
+///   pole: the end rings `k_pole_angle_rad` from the poles, the others evenly between.
+double polarAngle(int i, int bands) {
+    return k_pole_angle_rad +
+           (std::numbers::pi - 2.0 * k_pole_angle_rad) * i / static_cast<double>(bands);
 }
 
-/// \brief A smooth `k_undersuit` sphere loft about `center` of `radius`: `k_suit_sphere_rings`
-///   rings of `k_loft_segments` points on the sphere.
-EntityMeshData sphereMesh(P3 const& center, double radius) {
+/// \brief A smooth `k_undersuit` sphere loft about `center` of `radius`:
+///   `bandsOverArc(radius, pi, quality) + 1` rings of `segmentsAround(radius, quality)` points on
+///   the sphere.
+EntityMeshData sphereMesh(P3 const& center, double radius, render::MeshQuality quality) {
+    int const bands = render::bandsOverArc(radius, std::numbers::pi, quality);
     std::vector<LoftRing> rings;
-    for (int i = 0; i < k_suit_sphere_rings; ++i) {
-        double const polar = polarAngle(i);
+    for (int i = 0; i <= bands; ++i) {
+        double const polar = polarAngle(i, bands);
         double const ring_radius = radius * std::sin(polar);
         rings.push_back(makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0},
                                  P3{ring_radius, 0.0, 0.0}, P3{0.0, 0.0, ring_radius}));
     }
-    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    return buildLoft(rings, render::segmentsAround(radius, quality), MeshTone::k_undersuit);
 }
 
 /// \brief `raw` made orthogonal to the unit `axis` and unit.
@@ -168,19 +170,24 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
     return buildFacetedLoft(footRings(center, half), k_boot_segments, MeshTone::k_primary);
 }
 
-/// \brief The foot in its box as `footMesh`, smooth: `k_loft_segments` points per ring through
-///   `footRings`, every vertex `k_undersuit`.
-EntityMeshData footSkinMesh(P3 const& center, P3 const& half) {
-    return buildLoft(footRings(center, half), k_loft_segments, MeshTone::k_undersuit);
+/// \brief The foot in its box as `footMesh`, smooth: `loftSegments(footRings, quality)` rounded up
+///   to a multiple of `k_boot_segments` points per ring through `footRings`, every vertex
+///   `k_undersuit`. Every ring point of `footMesh` is then a ring point of this mesh.
+EntityMeshData footSkinMesh(P3 const& center, P3 const& half, render::MeshQuality quality) {
+    auto const rings = footRings(center, half);
+    int const fine = loftSegments(rings, quality);
+    int const segments = ((fine + k_boot_segments - 1) / k_boot_segments) * k_boot_segments;
+    return buildLoft(rings, segments, MeshTone::k_undersuit);
 }
 
 /// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes
-///   `phi = 2 pi j / k_loft_segments` about its own ring, not the mean of the whole foot, and every
-///   vertex the girth of the largest ring, so the scales shrink evenly to toe and heel. The two fan
-///   centres keep their ring.
+///   `phi = 2 pi j / segments` about its own ring (`segments` the loft's points per ring: its
+///   vertices less the two fan centres, over `k_loft_rings`), not the mean of the whole foot, and
+///   every vertex the girth of the largest ring, so the scales shrink evenly to toe and heel. The
+///   two fan centres keep their ring.
 void ringFootSkin(EntityMeshData& mesh) {
-    auto const segments = static_cast<std::size_t>(k_loft_segments);
     std::size_t const points = mesh.vertices.size() - 2;
+    std::size_t const segments = points / static_cast<std::size_t>(k_loft_rings);
     float girth = 0.0f;
     for (std::size_t first = 0; first < points; first += segments) {
         float length = 0.0f;
@@ -987,6 +994,7 @@ struct PartContext {
     double shin_overshoot;
     double foot_growth;
     bool skin_boot;
+    render::MeshQuality quality;
     std::array<BodyPart, 2> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
@@ -1437,15 +1445,17 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             BodyPart ball = part;
             ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
             std::array<BodyPart, 2> const parts{ball, context.upper_arm};
-            return {.base = sphereMesh(a, radius * k_joint_draw_share),
+            return {.base = sphereMesh(a, radius * k_joint_draw_share, context.quality),
                     .armor = shoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius,
                                             layout)};
         }
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_knee_joint:
-            return {.base = sphereMesh(a, radius * k_joint_draw_share), .armor = {}};
+            return {.base = sphereMesh(a, radius * k_joint_draw_share, context.quality),
+                    .armor = {}};
         case BodyPartKind::k_hip_joint:
-            return {.base = sphereMesh(a, std::min(radius, context.thigh_radius)), .armor = {}};
+            return {.base = sphereMesh(a, std::min(radius, context.thigh_radius), context.quality),
+                    .armor = {}};
         case BodyPartKind::k_forearm:
             return {.base = {}, .armor = forearmHullMesh(a, context.forearm_hull)};
         case BodyPartKind::k_shin:
@@ -1455,7 +1465,8 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
-            return {.base = context.skin_boot ? footSkinMesh(a, boot) : footMesh(a, boot),
+            return {.base = context.skin_boot ? footSkinMesh(a, boot, context.quality)
+                                              : footMesh(a, boot),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
     }
@@ -1636,14 +1647,19 @@ P3 spherePoint(P3 const& center, double radius, P3 const& axis, P3 const& first,
 
 }  // namespace
 
-EntityMeshData buildThrusterOrb(float radius) {
+EntityMeshData buildThrusterOrb(float radius, render::MeshQuality quality) {
     if (!(radius > 0.0f)) return {};
     double const r = radius;
     double const rim_polar = std::acos(k_pod_rim_height_share);
+    double const rim_angle =
+        std::atan2(k_pod_outlet_radius_share, k_pod_cut_center_share - k_pod_rim_height_share);
+    int const segments = render::segmentsAround(r, quality);
+    int const ball_rings = render::bandsOverArc(r, std::numbers::pi - rim_polar, quality);
+    int const dish_rings = render::bandsOverArc(k_pod_cut_radius_share * r, rim_angle, quality);
     P3 const up{0.0, 0.0, 1.0};
     P3 const first{1.0, 0.0, 0.0};
     P3 const second{0.0, 1.0, 0.0};
-    auto const azimuth = [](int j) { return 2.0 * std::numbers::pi * j / k_pod_segments; };
+    auto const azimuth = [segments](int j) { return 2.0 * std::numbers::pi * j / segments; };
     EntityMeshData mesh;
     auto const add_vertex = [&](P3 const& p, P3 const& normal, MeshTone tone) {
         mesh.vertices.push_back(EntityVertex{.position = toFloat3(p),
@@ -1651,61 +1667,56 @@ EntityMeshData buildThrusterOrb(float radius) {
                                              .tone = static_cast<std::uint32_t>(tone)});
     };
     std::vector<P3> rim;
-    for (int ring = 0; ring < k_pod_rings; ++ring) {
-        for (int j = 0; j < k_pod_segments; ++j) {
+    for (int ring = 0; ring < ball_rings; ++ring) {
+        for (int j = 0; j < segments; ++j) {
             P3 const p = spherePoint(
                 P3{}, r, up, first, second,
-                rim_polar + ((std::numbers::pi - rim_polar) * ring / k_pod_rings), azimuth(j));
+                rim_polar + ((std::numbers::pi - rim_polar) * ring / ball_rings), azimuth(j));
             if (ring == 0) rim.push_back(p);
             add_vertex(p, p, MeshTone::k_undersuit);
         }
     }
     add_vertex(P3{0.0, 0.0, -r}, P3{0.0, 0.0, -1.0}, MeshTone::k_undersuit);
-    auto const ball = [](int ring, int j) {
-        return static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
+    auto const ball = [segments](int ring, int j) {
+        return static_cast<std::uint32_t>((ring * segments) + (j % segments));
     };
-    auto const ball_pole = static_cast<std::uint32_t>(k_pod_rings * k_pod_segments);
+    auto const ball_pole = static_cast<std::uint32_t>(ball_rings * segments);
     std::vector<std::array<std::uint32_t, 3>> triangles;
-    for (int ring = 0; ring + 1 < k_pod_rings; ++ring) {
-        for (int j = 0; j < k_pod_segments; ++j) {
+    for (int ring = 0; ring + 1 < ball_rings; ++ring) {
+        for (int j = 0; j < segments; ++j) {
             triangles.push_back({ball(ring, j), ball(ring + 1, j), ball(ring + 1, j + 1)});
             triangles.push_back({ball(ring, j), ball(ring + 1, j + 1), ball(ring, j + 1)});
         }
     }
-    for (int j = 0; j < k_pod_segments; ++j) {
-        triangles.push_back({ball(k_pod_rings - 1, j), ball_pole, ball(k_pod_rings - 1, j + 1)});
+    for (int j = 0; j < segments; ++j) {
+        triangles.push_back({ball(ball_rings - 1, j), ball_pole, ball(ball_rings - 1, j + 1)});
     }
     P3 const cut_center{0.0, 0.0, k_pod_cut_center_share * r};
     double const cut_radius = k_pod_cut_radius_share * r;
-    double const rim_angle =
-        std::atan2(k_pod_outlet_radius_share, k_pod_cut_center_share - k_pod_rim_height_share);
     auto const dish_base = static_cast<std::uint32_t>(mesh.vertices.size());
-    for (int ring = 0; ring < k_pod_dish_rings; ++ring) {
-        for (int j = 0; j < k_pod_segments; ++j) {
+    for (int ring = 0; ring < dish_rings; ++ring) {
+        for (int j = 0; j < segments; ++j) {
             P3 const p =
                 ring == 0 ? rim[static_cast<std::size_t>(j)]
                           : spherePoint(cut_center, cut_radius, P3{0.0, 0.0, -1.0}, first, second,
-                                        rim_angle * (k_pod_dish_rings - ring) / k_pod_dish_rings,
-                                        azimuth(j));
+                                        rim_angle * (dish_rings - ring) / dish_rings, azimuth(j));
             add_vertex(p, cut_center - p, MeshTone::k_emissive);
         }
     }
     P3 const floor{0.0, 0.0, k_pod_outlet_depth_share * r};
     add_vertex(floor, cut_center - floor, MeshTone::k_emissive);
-    auto const dish = [dish_base](int ring, int j) {
-        return dish_base +
-               static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
+    auto const dish = [dish_base, segments](int ring, int j) {
+        return dish_base + static_cast<std::uint32_t>((ring * segments) + (j % segments));
     };
     auto const dish_floor = static_cast<std::uint32_t>(mesh.vertices.size() - 1);
-    for (int ring = 0; ring + 1 < k_pod_dish_rings; ++ring) {
-        for (int j = 0; j < k_pod_segments; ++j) {
+    for (int ring = 0; ring + 1 < dish_rings; ++ring) {
+        for (int j = 0; j < segments; ++j) {
             triangles.push_back({dish(ring, j), dish(ring + 1, j), dish(ring + 1, j + 1)});
             triangles.push_back({dish(ring, j), dish(ring + 1, j + 1), dish(ring, j + 1)});
         }
     }
-    for (int j = 0; j < k_pod_segments; ++j) {
-        triangles.push_back(
-            {dish(k_pod_dish_rings - 1, j), dish_floor, dish(k_pod_dish_rings - 1, j + 1)});
+    for (int j = 0; j < segments; ++j) {
+        triangles.push_back({dish(dish_rings - 1, j), dish_floor, dish(dish_rings - 1, j + 1)});
     }
     for (std::array<std::uint32_t, 3> triangle : triangles) {
         P3 const a = toP3(mesh.vertices[triangle[0]].position);
@@ -2746,6 +2757,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
         .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
+        .quality = quality,
         .strap_parts = strap_parts,
         .upper_arm = upper_arm,
         .core_upper_arm = core_upper_arm,
@@ -2830,7 +2842,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             }
         }
         for (ArmSocket const& socket : armSockets(suit)) {
-            appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
+            appendMesh(slot, buildArmSocketMesh(socket, chest_joint, quality));
         }
         meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = std::move(plates)};
     }
