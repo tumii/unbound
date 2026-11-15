@@ -88,7 +88,7 @@ void expectHeld(suit::SuitType suit, double pitch) {
         Vec3<double> const rest = pitchAboutHead(suit, s.knots_mm[0], -clamped);
         EXPECT_NEAR(
             render3d::helmetStyleOutsideMm(suit, HelmetStyle::k_twin_domes, rest.x, rest.y, rest.z),
-            0.0, 0.06)
+            0.0, 0.02)
             << "strand " << k;
         // Radii.
         EXPECT_EQ(s.root_radius_mm, coreBeardRootRadiusMm(suit));
@@ -167,10 +167,10 @@ TEST(CoreBeardSize, LengthGrowsRadiusPositiveAndNotShrinking) {
               coreBeardRootRadiusMm(suit::SuitType::k_heavy));
 }
 
-Vec3<double> mid(FrameOffsetMm const& a, FrameOffsetMm const& b) {
-    return {static_cast<double>((a.right + b.right).numerical_value_in(mm)) / 2.0,
-            static_cast<double>((a.forward + b.forward).numerical_value_in(mm)) / 2.0,
-            static_cast<double>((a.up + b.up).numerical_value_in(mm)) / 2.0};
+Vec3<double> point(FrameOffsetMm const& a) {
+    return {static_cast<double>(a.right.numerical_value_in(mm)),
+            static_cast<double>(a.forward.numerical_value_in(mm)),
+            static_cast<double>(a.up.numerical_value_in(mm))};
 }
 
 TEST(CoreBeardTorso, InsideAtChestCentreOutsideFarInFront) {
@@ -178,7 +178,7 @@ TEST(CoreBeardTorso, InsideAtChestCentreOutsideFarInFront) {
         for (BodyPart const& part : suitCoreBody(suit)) {
             if (part.kind != BodyPartKind::k_chest) continue;
             // The torso block is centred on the mirror plane at mid height (`torsoBox`).
-            Vec3<double> const c = mid(part.a, part.a);
+            Vec3<double> const c = point(part.a);
             EXPECT_LT(torsoOutside(suit, c), 0.0);
             EXPECT_GT(torsoOutside(suit, {c.x, c.y + 500.0, c.z}), 0.0);
         }
@@ -196,7 +196,7 @@ TEST(CoreBeardTorso, IsTheSmallestOfNeckYokeAndChestSkinsNearTheYoke) {
                 kind == BodyPartKind::k_chest) {
                 parts.push_back(i);
             }
-            if (kind == BodyPartKind::k_yoke) yoke = mid(body[i].a, body[i].a);
+            if (kind == BodyPartKind::k_yoke) yoke = point(body[i].a);
         }
         ASSERT_EQ(parts.size(), 3u);
         for (double dr : {-80.0, 0.0, 50.0}) {
@@ -290,6 +290,23 @@ TEST(CoreBeardStrands, ClearOfTheTorsoWhereverTheRootIsOutside) {
                          << "suit " << static_cast<int>(suit) << " pitch " << deg);
             for (CoreBeardStrand const& s : coreBeardStrands(suit, rad(deg))) {
                 if (rootOutside(suit, s)) expectClear(suit, s);
+            }
+        }
+    }
+}
+
+TEST(CoreBeardStrands, HangsBelowTheRootAtLevelAndUp) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<double> pitches;
+        for (int deg = 0; deg <= 63; ++deg) pitches.push_back(deg);
+        for (double extra : {0.5, 12.3, 62.5}) pitches.push_back(extra);
+        for (double deg : pitches) {
+            for (CoreBeardStrand const& s : coreBeardStrands(suit, rad(deg))) {
+                std::vector<TubeSample> const tube = coreBeardTube(s);
+                for (std::size_t i = 2; i < tube.size(); ++i) {
+                    EXPECT_LT(tube[i].center_mm.z, s.knots_mm[0].z)
+                        << "pitch " << deg << " sample " << i;
+                }
             }
         }
     }
