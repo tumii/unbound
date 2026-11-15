@@ -6,16 +6,13 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/flag.hpp"
 
 // Each faction's flag model: the pole, the T-bar and the faction marks as one rigid mesh in the
 // flag's frame, and the skin and glow it is drawn with. The cloth is drawn apart. Pure.
 namespace unbound::render3d {
-
-/// \brief Points around every round tube of a flag mesh (the CORE pole and arms, the DEEP rod,
-///   sleeves and rings).
-inline constexpr int k_flag_mesh_segments = 16;
 
 /// \brief Side (mm) of the square section of a MERC flag's glowing edge strips.
 inline constexpr float k_merc_flag_edge_mm = 6.0f;
@@ -70,7 +67,10 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///   reaches its base (some vertex with y <= 1 within k_flag_pole_radius_mm + 10 of the y axis) and
 ///   the bar both tips (some vertex with x >= W/2 - 1 and some with x <= -(W/2 - 1), each within
 ///   2 k_flag_pole_radius_mm of the bar's centre line). Every faction has emissive
-///   (`MeshTone::k_emissive`) vertices.
+///   (`MeshTone::k_emissive`) vertices. The smooth lofts of the CORE and DEEP flags (the CORE
+///   pole, arms and stripe rods, the DEEP rod, sleeves and rings) have `loftSegments(rings,
+///   quality)` points per ring, `rings` the loft's own, so a circular tube of radius `r` has
+///   `segmentsAround(r, quality)`; the MERC flag is the same mesh at every `quality`.
 /// \detail By faction (H = k_flag_pole_height_mm, W = k_flag_tbar_width_mm):
 ///   - `k_merc`: hard-edged throughout (every triangle's three vertices carry that triangle's flat
 ///     normal). Tones `k_primary` and `k_emissive` only, no mail bit. The pole and bar are
@@ -104,8 +104,9 @@ inline constexpr float k_deep_flag_chevron_thickness_mm = 12.0f;
 ///     k_deep_flag_chevron_standoff_mm / 2 has a normal whose z points toward the pole
 ///     (sign(normal.z) == -sign(z)): the plates glow inward.
 ///   Deterministic: the same faction gives the same mesh. Pure.
-/// \pre `faction` is one of the three enumerators.
-[[nodiscard]] EntityMeshData buildFlagMesh(render::Faction faction);
+/// \pre `faction` is one of the three enumerators; `quality` a declared enumerator.
+[[nodiscard]] EntityMeshData buildFlagMesh(
+    render::Faction faction, render::MeshQuality quality = render::MeshQuality::k_high);
 
 /// \brief The skin pattern a flag of `faction` is drawn with: `SkinPattern::k_rough_skin` for
 ///   `k_core`, `SkinPattern::k_none` for `k_merc` and `k_deep`. Pure.

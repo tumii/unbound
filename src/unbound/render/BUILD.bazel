@@ -1868,6 +1868,7 @@ cc_library(
         ":glow_tuning",
         ":loft_mesh",
         ":mail_pattern",
+        ":mesh_quality",
         ":plate_mesh",
         ":suit_mesh",
         "//unbound/common:units",
