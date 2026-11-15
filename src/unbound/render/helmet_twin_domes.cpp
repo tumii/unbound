@@ -127,14 +127,17 @@ SurfaceNetsGrid gridAround(CoreHeadSolid const& solid, Point const& joint, doubl
     return grid;
 }
 
-/// \brief A smooth `k_emissive` sphere about `center` (local axes) of `radius`, with `buildLoft`'s
-///   two fan centres moved out from the end rings' planes to the poles.
-EntityMeshData domeMesh(std::array<float, 3> const& center, double radius) {
+/// \brief A smooth `k_emissive` sphere about `center` (local axes) of `radius`, sized by
+///   `segmentsAround` and `bandsOverArc` at `quality`, with `buildLoft`'s two fan centres moved
+///   out from the end rings' planes to the poles.
+EntityMeshData domeMesh(std::array<float, 3> const& center, double radius,
+                        render::MeshQuality quality) {
+    double const arc = std::numbers::pi - 2.0 * k_dome_pole_angle_rad;
+    int const bands = render::bandsOverArc(radius, arc, quality);
+    int const segments = render::segmentsAround(radius, quality);
     std::vector<LoftRing> rings;
-    for (int i = 0; i < k_dome_rings; ++i) {
-        double const polar =
-            k_dome_pole_angle_rad + ((std::numbers::pi - 2.0 * k_dome_pole_angle_rad) * i /
-                                     static_cast<double>(k_dome_rings - 1));
+    for (int i = 0; i <= bands; ++i) {
+        double const polar = k_dome_pole_angle_rad + (arc * i / static_cast<double>(bands));
         auto const ring_radius = static_cast<float>(radius * std::sin(polar));
         rings.push_back(
             LoftRing{.center = {center[0], center[1] - static_cast<float>(radius * std::cos(polar)),
@@ -142,9 +145,8 @@ EntityMeshData domeMesh(std::array<float, 3> const& center, double radius) {
                      .axis_a = {ring_radius, 0.0f, 0.0f},
                      .axis_b = {0.0f, 0.0f, ring_radius}});
     }
-    EntityMeshData mesh = buildLoft(rings, k_dome_segments, MeshTone::k_emissive);
-    std::size_t const first_fan_center =
-        static_cast<std::size_t>(k_dome_rings) * static_cast<std::size_t>(k_dome_segments);
+    EntityMeshData mesh = buildLoft(rings, segments, MeshTone::k_emissive);
+    std::size_t const first_fan_center = rings.size() * static_cast<std::size_t>(segments);
     mesh.vertices[first_fan_center].position = {center[0], center[1] - static_cast<float>(radius),
                                                 center[2]};
     mesh.vertices[first_fan_center + 1].position = {
@@ -171,7 +173,7 @@ HelmetMeshes twinDomeMeshes(suit::SuitType suit, render::MeshQuality quality) {
         EntityMeshData const mesh = domeMesh({static_cast<float>(dome.center[0] - joint[0]),
                                               static_cast<float>(dome.center[2] - joint[2]),
                                               static_cast<float>(dome.center[1] - joint[1])},
-                                             dome.radius);
+                                             dome.radius, quality);
         auto const offset = static_cast<std::uint32_t>(meshes.optics.vertices.size());
         meshes.optics.vertices.insert(meshes.optics.vertices.end(), mesh.vertices.begin(),
                                       mesh.vertices.end());

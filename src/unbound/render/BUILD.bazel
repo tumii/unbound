@@ -1868,6 +1868,7 @@ cc_library(
         ":glow_tuning",
         ":loft_mesh",
         ":mail_pattern",
+        ":mesh_quality",
         ":plate_mesh",
         ":suit_mesh",
         "//unbound/common:units",
@@ -1884,6 +1885,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":mesh_quality",
     ],
 )
 
@@ -2090,6 +2092,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":mesh_quality",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:pack_wings",
@@ -2179,6 +2182,7 @@ cc_test(
         ":helmet_style_mesh",
         ":mail_pattern",
         ":merc_armour_mesh",
+        ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
         ":suit_mesh",
@@ -2193,6 +2197,29 @@ cc_test(
         "//unbound/modelling:anatomy",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:forearm_hull",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The round parts' segment counts at both mesh qualities, and a smoke over every suit and faction.
+cc_test(
+    name = "round_parts_quality_test",
+    srcs = ["round_parts_quality_test.cc"],
+    deps = [
+        ":arm_mesh",
+        ":entity_vertex",
+        ":faction_style",
+        ":flag_mesh",
+        ":loft_mesh",
+        ":mesh_quality",
+        ":mount_mesh",
+        ":suit_mesh",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
@@ -3105,6 +3132,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":mesh_quality",
         ":plate_mesh",
         ":suit_mesh",
         "//src/unbound/animation:weapon_parts",
