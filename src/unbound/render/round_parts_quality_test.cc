@@ -293,6 +293,29 @@ TEST(ThrusterOrbQualityTest, TheDefaultIsHighAndANonPositiveRadiusIsEmptyAtUltra
     EXPECT_TRUE(buildThrusterOrb(0.0f, MeshQuality::k_ultra).indices.empty());
 }
 
+TEST(ThrusterOrbQualityTest, HasTheDocumentedVertexCountAtBothLevels) {
+    double const h = k_pod_rim_height_share;
+    double const rim_angle = std::atan2(k_pod_outlet_radius_share, k_pod_cut_center_share - h);
+    for (MeshQuality const q : k_qualities) {
+        for (float const r : {12.5f, 35.0f, 45.0f}) {
+            SCOPED_TRACE(r);
+            double const rd = r;
+            auto const s = static_cast<std::size_t>(render::segmentsAround(rd, q));
+            auto const b = static_cast<std::size_t>(
+                render::bandsOverArc(rd, std::numbers::pi - std::acos(h), q));
+            auto const d = static_cast<std::size_t>(
+                render::bandsOverArc(k_pod_cut_radius_share * rd, rim_angle, q));
+            EXPECT_EQ(buildThrusterOrb(r, q).vertices.size(), (s * b) + 1 + (s * d) + 1);
+        }
+    }
+}
+
+TEST(ThrusterOrbQualityTest, IsWoundOutwardAtUltra) {
+    for (float const r : {12.5f, 35.0f, 45.0f}) {
+        EXPECT_GT(signedVolume(buildThrusterOrb(r, MeshQuality::k_ultra)), 0.0) << r;
+    }
+}
+
 // --- buildFlagMesh ---
 
 TEST(FlagMeshQualityTest, TheMercFlagIsTheSameAtBothLevels) {
@@ -306,6 +329,17 @@ TEST(FlagMeshQualityTest, CoreAndDeepFlagsHaveMoreTrianglesAtUltra) {
         EntityMeshData const ultra = buildFlagMesh(f, MeshQuality::k_ultra);
         expectValidIndices(ultra);
         EXPECT_GT(triangles(ultra), triangles(buildFlagMesh(f, MeshQuality::k_high)));
+    }
+}
+
+TEST(FlagMeshQualityTest, EveryFlagIsClosedByPositionAndOutwardAtBothLevels) {
+    for (MeshQuality const q : k_qualities) {
+        for (Faction const f : k_factions) {
+            SCOPED_TRACE(static_cast<int>(f));
+            EntityMeshData const m = buildFlagMesh(f, q);
+            expectValidIndices(m);
+            expectClosedOutward(m);
+        }
     }
 }
 
@@ -339,7 +373,9 @@ TEST(RoundPartsSmokeTest, EverySuitsArmsAndOrbAndEveryFlagBuildNonEmptyAndClosed
     }
     for (Faction const f : k_factions) {
         SCOPED_TRACE(static_cast<int>(f));
-        expectValidIndices(buildFlagMesh(f, MeshQuality::k_high));
+        EntityMeshData const flag = buildFlagMesh(f, MeshQuality::k_high);
+        expectValidIndices(flag);
+        EXPECT_TRUE(closedByPosition(flag));
     }
 }
 

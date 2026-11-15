@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <span>
 
@@ -113,6 +115,38 @@ TEST_P(SuitMeshQualityTest, MercAndDeepFootBasesAreTheSameAtBothQualities) {
             expectSameMesh(ultra[i].base, high[i].base);
         }
         EXPECT_EQ(feet, 2);
+    }
+}
+
+// The CORE smooth foot: S per ring, a multiple of 8, is loftSegments of its rings rounded up to
+// a multiple of 8. A ring's largest half axis is read from its points at t = 0 and t = pi / 2
+// (S a multiple of 4 puts points on both axes), about the ring's mean, its centre.
+TEST_P(SuitMeshQualityTest, TheCoreFootsRingCountIsTheLoftCountRoundedUpToTheBoots) {
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        Meshes const& meshes = coreMeshes(suit(), q);
+        for (std::size_t i = 0; i < body().size(); ++i) {
+            if (body()[i].kind != BodyPartKind::k_foot) continue;
+            EntityMeshData const& m = meshes[i].base;
+            ASSERT_GT(m.vertices.size(), 2u);
+            std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
+            std::size_t const s = (m.vertices.size() - 2) / rings;
+            ASSERT_EQ((s * rings) + 2, m.vertices.size());
+            EXPECT_EQ(s % 8, 0u);
+            double largest = 0.0;
+            for (std::size_t r = 0; r < rings; ++r) {
+                std::array<double, 3> c{0, 0, 0};
+                for (std::size_t j = 0; j < s; ++j) {
+                    for (std::size_t k = 0; k < 3; ++k) c[k] += m.vertices[(r * s) + j].position[k];
+                }
+                for (double& x : c) x /= static_cast<double>(s);
+                for (std::size_t const j : {std::size_t{0}, s / 4}) {
+                    auto const& p = m.vertices[(r * s) + j].position;
+                    largest = std::max(largest, std::hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+                }
+            }
+            int const loft = render::segmentsAround(largest, q);
+            EXPECT_EQ(static_cast<int>(s), ((loft + 7) / 8) * 8) << largest;
+        }
     }
 }
 

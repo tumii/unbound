@@ -484,6 +484,27 @@ TEST_P(HelmetStyleTest, TheUltraOpticsHaveMoreTrianglesThanTheHighOptics) {
               twinDomes(suit()).optics.indices.size());
 }
 
+TEST_P(HelmetStyleTest, TheOpticsHaveTheDocumentedCountsPerDomeAtBothQualities) {
+    double const arc = std::numbers::pi - (2.0 * 5.0 * std::numbers::pi / 180.0);
+    using render::bandsOverArc;
+    using render::MeshQuality;
+    using render::segmentsAround;
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        std::size_t vertices = 0;
+        std::size_t tris = 0;
+        for (HelmetDome const& dome : coreHelmetDomes(suit())) {
+            auto const s = static_cast<std::size_t>(segmentsAround(dome.radius, q));
+            auto const rings = static_cast<std::size_t>(bandsOverArc(dome.radius, arc, q) + 1);
+            vertices += (rings * s) + 2;
+            tris += 2 * s * rings;
+        }
+        EntityMeshData const& optics =
+            (q == MeshQuality::k_ultra ? twinDomesUltra(suit()) : twinDomes(suit())).optics;
+        EXPECT_EQ(optics.vertices.size(), vertices);
+        EXPECT_EQ(optics.indices.size(), 3 * tris);
+    }
+}
+
 // --- buildHelmetStyleMeshes: k_twin_domes optics ---
 
 TEST_P(HelmetStyleTest, TheOpticsAreTwoClosedOutwardEmissiveSpheres) {
