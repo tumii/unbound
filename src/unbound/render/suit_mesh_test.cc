@@ -32,6 +32,7 @@
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/merc_armour_mesh.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -429,9 +430,18 @@ bool startsWithLoft(BodyPartKind k) {
            k != BodyPartKind::k_foot;
 }
 
-constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
-constexpr auto k_sphere_ring_points =
-    static_cast<std::size_t>(k_suit_sphere_rings * k_loft_segments);
+// The ring points of a joint ball of drawn radius `radius` at the default quality, as documented.
+std::size_t sphereRingPoints(double radius) {
+    auto const q = render::MeshQuality::k_high;
+    return static_cast<std::size_t>(render::bandsOverArc(radius, std::numbers::pi, q) + 1) *
+           static_cast<std::size_t>(render::segmentsAround(radius, q));
+}
+// The triangles of a joint ball of drawn radius `radius` at the default quality (`buildLoft`).
+std::size_t sphereTriangles(double radius) {
+    auto const q = render::MeshQuality::k_high;
+    return 2 * static_cast<std::size_t>(render::segmentsAround(radius, q)) *
+           static_cast<std::size_t>(render::bandsOverArc(radius, std::numbers::pi, q) + 1);
+}
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
@@ -446,28 +456,6 @@ std::size_t torsoCascadeVertices(std::size_t n) {
     return n == 0 ? 0u : k_torso_first_chevron_vertices + ((n - 1) * k_torso_chevron_vertices);
 }
 constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hundred mm
-constexpr std::size_t k_loft_triangles =
-    2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(k_loft_rings - 1) +
-    2 * static_cast<std::size_t>(k_loft_segments);
-
-// The leading loft of a mesh that starts with one (its vertices and triangles).
-EntityMeshData loftPrefix(EntityMeshData const& m) {
-    EntityMeshData out;
-    out.vertices.assign(m.vertices.begin(),
-                        m.vertices.begin() + static_cast<std::ptrdiff_t>(k_ring_points + 2));
-    out.indices.assign(m.indices.begin(),
-                       m.indices.begin() + static_cast<std::ptrdiff_t>(3 * k_loft_triangles));
-    return out;
-}
-
-// The body-frame points of loft ring `r` of `m`, and its two cap centres.
-std::vector<V3> ringPoints(EntityMeshData const& m, FrameOffsetMm const& joint, std::size_t r) {
-    std::vector<V3> out;
-    for (std::size_t j = 0; j < static_cast<std::size_t>(k_loft_segments); ++j) {
-        out.push_back(bodyFramePoint(m.vertices[r * k_loft_segments + j], joint));
-    }
-    return out;
-}
 
 V3 mean(std::vector<V3> const& ps) {
     V3 c{0, 0, 0};
@@ -749,14 +737,15 @@ TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheDrawnSphere) {
         if (!isJointSphere(part.kind)) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        ASSERT_EQ(m_layers[i].base.vertices.size(), k_sphere_ring_points + 2);
-        FrameOffsetMm const joint = jointOf(part);
         double const drawn = drawnJointRadius(GetParam(), part);
-        for (std::size_t j = 0; j < k_sphere_ring_points; ++j) {
+        std::size_t const ring_points = sphereRingPoints(drawn);
+        ASSERT_EQ(m_layers[i].base.vertices.size(), ring_points + 2);
+        FrameOffsetMm const joint = jointOf(part);
+        for (std::size_t j = 0; j < ring_points; ++j) {
             double const d = dist(bodyFramePoint(m.vertices[j], joint), rfu(part.a));
             EXPECT_NEAR(d, drawn, k_tol) << j;
         }
-        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_undersuit), k_sphere_ring_points + 2);
+        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_undersuit), ring_points + 2);
     }
 }
 
@@ -1860,13 +1849,15 @@ TEST_P(BuildSuitMeshesTest, AJointSpheresRingsLieOnItsDrawnRadius) {
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(part);
         double const drawn = drawnJointRadius(GetParam(), part);
-        for (std::size_t j = 0; j < k_sphere_ring_points; ++j) {
+        std::size_t const ring_points = sphereRingPoints(drawn);
+        ASSERT_GE(m_meshes[i].vertices.size(), ring_points + 2);
+        for (std::size_t j = 0; j < ring_points; ++j) {
             EXPECT_NEAR(dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a)), drawn,
                         k_tol)
                 << j;
         }
         if (part.kind == BodyPartKind::k_shoulder_joint) continue;
-        EXPECT_EQ(m_meshes[i].vertices.size(), k_sphere_ring_points + 2);
+        EXPECT_EQ(m_meshes[i].vertices.size(), ring_points + 2);
     }
 }
 
@@ -2379,7 +2370,9 @@ TEST_P(BuildSuitMeshesTest, TheHipIsAsThickAsTheThighOrItsOwnRadius) {
         if (part.kind != BodyPartKind::k_hip_joint) continue;
         double const expected = std::min(mmOf(part.radius), thigh);
         FrameOffsetMm const joint = jointOf(part);
-        for (std::size_t j = 0; j < k_sphere_ring_points; ++j) {
+        std::size_t const ring_points = sphereRingPoints(expected);
+        ASSERT_GE(m_meshes[i].vertices.size(), ring_points + 2);
+        for (std::size_t j = 0; j < ring_points; ++j) {
             EXPECT_NEAR(dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a)), expected,
                         k_tol)
                 << j;
@@ -2495,22 +2488,16 @@ void expectSmooth(EntityMeshData const& m, std::size_t v0, std::size_t vn, std::
     for (std::size_t v = 0; v < vn; ++v) EXPECT_GE(uses[v], min_use) << v0 + v;
 }
 
-constexpr std::size_t loftVertices(int rings) {
-    return (static_cast<std::size_t>(rings) * static_cast<std::size_t>(k_loft_segments)) + 2;
-}
-constexpr std::size_t loftTriangles(int rings) {
-    return (2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(rings - 1)) +
-           (2 * static_cast<std::size_t>(k_loft_segments));
-}
-
 TEST_P(BuildSuitMeshesTest, JointSpheresAreSmooth) {
-    std::size_t const sv = loftVertices(k_suit_sphere_rings);
-    std::size_t const st = loftTriangles(k_suit_sphere_rings);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPartKind const kind = body()[i].kind;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
         if (isJointSphere(kind)) {
+            double const drawn = drawnJointRadius(GetParam(), body()[i]);
+            std::size_t const sv = sphereRingPoints(drawn) + 2;
+            std::size_t const st = sphereTriangles(drawn);
+            ASSERT_GE(m.vertices.size(), sv);
             expectSmooth(m, 0, sv, 0, st, 3);
             if (kind != BodyPartKind::k_shoulder_joint) {
                 EXPECT_EQ(m.vertices.size(), sv);
@@ -6176,8 +6163,9 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
         EntityMeshData const& m = layers()[i].base;
         ASSERT_GT(m.vertices.size(), 2u);
         std::size_t const points = m.vertices.size() - 2;
-        auto const segments = static_cast<std::size_t>(k_loft_segments);
-        EXPECT_EQ(points % segments, 0u);
+        auto const rings = static_cast<std::size_t>(k_loft_rings);
+        EXPECT_EQ(points % rings, 0u);
+        EXPECT_EQ((points / rings) % 4, 0u);
         EXPECT_EQ(triangleCount(m), 2 * points);
         expectIndicesValid(m);
         expectUnitNormals(m);
@@ -6187,7 +6175,7 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
     EXPECT_EQ(feet, 2);
 }
 
-// The faceted boot's 8 ring points are among the smooth boot's 24, so the shape stays the boot's.
+// The faceted boot's ring points are among the smooth boot's, so the shape stays the boot's.
 TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     std::size_t const i = rightIndex(BodyPartKind::k_foot);
@@ -6236,8 +6224,10 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
             EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
             continue;
         }
-        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % k_loft_segments) /
-                           static_cast<double>(k_loft_segments);
+        std::size_t const segments =
+            (base.vertices.size() - 2) / static_cast<std::size_t>(k_loft_rings);
+        double const phi = 2.0 * std::numbers::pi * static_cast<double>(v % segments) /
+                           static_cast<double>(segments);
         EXPECT_NEAR(got.skin_ring[0], std::cos(phi), 1e-5) << v;
         EXPECT_NEAR(got.skin_ring[1], std::sin(phi), 1e-5) << v;
     }
@@ -6246,8 +6236,9 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
 // The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error.
 TEST_P(GrownMuscleTest, EveryFootVertexCarriesTheLargestRingsPerimeterAsItsGirth) {
     EntityMeshData const& base = layers()[rightIndex(BodyPartKind::k_foot)].base;
-    auto const segments = static_cast<std::size_t>(k_loft_segments);
     ASSERT_GT(base.vertices.size(), 2u);
+    std::size_t const segments =
+        (base.vertices.size() - 2) / static_cast<std::size_t>(k_loft_rings);
     double largest = 0.0;
     for (std::size_t r = 0; r < (base.vertices.size() - 2) / segments; ++r) {
         double perimeter = 0.0;

@@ -14,7 +14,8 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // buildSuitMeshes' quality parameter against its Doxygen: the head base follows the helmet at the
-// same quality, every other part is the same at both.
+// same quality, the round parts (joint balls, smooth foot, arm sockets) are finer at k_ultra,
+// every other part is the same at both.
 namespace unbound::render3d {
 namespace {
 
@@ -34,6 +35,13 @@ void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
 }
 
 std::size_t triangles(EntityMeshData const& m) { return m.indices.size() / 3; }
+
+// Whether the base of a part of `kind` is a round part built at the quality (CORE style).
+bool roundBase(BodyPartKind kind) {
+    return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_knee_joint || kind == BodyPartKind::k_hip_joint ||
+           kind == BodyPartKind::k_foot || kind == BodyPartKind::k_backpack;
+}
 
 class SuitMeshQualityTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
@@ -71,7 +79,7 @@ TEST_P(SuitMeshQualityTest, TheHeadBaseIsTheHelmetShellAtTheSameQuality) {
     }
 }
 
-TEST_P(SuitMeshQualityTest, EveryOtherPartIsTheSameAtBothQualities) {
+TEST_P(SuitMeshQualityTest, RoundBasesAreFinerAtUltraAndEveryOtherPartIsTheSame) {
     Meshes const& high = coreMeshes(suit(), MeshQuality::k_high);
     Meshes const& ultra = coreMeshes(suit(), MeshQuality::k_ultra);
     for (std::size_t i = 0; i < high.size(); ++i) {
@@ -81,7 +89,11 @@ TEST_P(SuitMeshQualityTest, EveryOtherPartIsTheSameAtBothQualities) {
             expectSameMesh(ultra[i].shell, high[i].shell);
             continue;
         }
-        expectSameMesh(ultra[i].base, high[i].base);
+        if (i < body().size() && roundBase(body()[i].kind)) {
+            EXPECT_GT(triangles(ultra[i].base), triangles(high[i].base));
+        } else {
+            expectSameMesh(ultra[i].base, high[i].base);
+        }
         expectSameMesh(ultra[i].armor, high[i].armor);
         expectSameMesh(ultra[i].shell, high[i].shell);
     }
