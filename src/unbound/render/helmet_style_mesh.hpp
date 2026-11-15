@@ -32,10 +32,6 @@ inline constexpr double k_core_dome_radius_share = 0.537;
 inline constexpr double k_core_dome_proud_share = 0.553;
 /// \brief The surface-nets cell (mm) of the `k_twin_domes` shell at `MeshQuality::k_high`.
 inline constexpr double k_core_shell_cell_mm = 16.0;
-/// \brief Rings pole to pole of a dome's sphere loft (the suit meshes' joint sphere resolution).
-inline constexpr int k_dome_rings = 12;
-/// \brief Points per ring of a dome's sphere loft (the suit meshes' joint sphere resolution).
-inline constexpr int k_dome_segments = 24;
 
 /// \brief Azimuths per elevation ring of the `k_slit_visor` facets. Engineering (tuned in
 /// playtest).
@@ -211,10 +207,11 @@ struct MercBrowLens {
 ///   meshCellScale(quality)`; every vertex `k_primary`; normals the distance function's gradient;
 ///   every vertex within one cell of the zero set; closed (every edge shared by exactly two
 ///   triangles) on every suit at both qualities. `optics`: for each dome of `coreHelmetDomes(suit)`
-///   (right first) a smooth `buildLoft` sphere of `k_dome_rings` rings of `k_dome_segments` points
-///   (end rings 5 degrees from the poles, axis along `y`, the two fan centres moved out to the
-///   poles) of the dome's radius about its centre; every vertex `k_emissive`; every vertex on its
-///   sphere (1e-3 mm); the same mesh at every `quality`. Each dome's sphere meets the shell: its
+///   (right first) a smooth `buildLoft` sphere of `bandsOverArc(R, pi - 2 * 5 degrees, quality) +
+///   1` rings of `segmentsAround(R, quality)` points (`R` the dome's radius; end rings 5 degrees
+///   from the poles, the others evenly between, axis along `y`, the two fan centres moved out to
+///   the poles) of the dome's radius about its centre; every vertex `k_emissive`; every vertex on
+///   its sphere (1e-3 mm). Each dome's sphere meets the shell: its
 ///   centre is inside the solid and its outward pole (centre plus radius along the solid's gradient
 ///   at the centre) outside. Both meshes: counter-clockwise seen from outside, unit normals,
 ///   mirror-symmetric in `x` (right) within one cell for the shell, exactly for the optics (up to

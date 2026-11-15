@@ -479,8 +479,9 @@ TEST_P(HelmetStyleTest, TheUltraShellHasMoreTrianglesThanTheHighShell) {
     EXPECT_GT(twinDomesUltra(suit()).shell.indices.size(), twinDomes(suit()).shell.indices.size());
 }
 
-TEST_P(HelmetStyleTest, TheOpticsAreTheSameAtBothQualities) {
-    expectIdentical(twinDomesUltra(suit()).optics, twinDomes(suit()).optics);
+TEST_P(HelmetStyleTest, TheUltraOpticsHaveMoreTrianglesThanTheHighOptics) {
+    EXPECT_GT(twinDomesUltra(suit()).optics.indices.size(),
+              twinDomes(suit()).optics.indices.size());
 }
 
 // --- buildHelmetStyleMeshes: k_twin_domes optics ---
