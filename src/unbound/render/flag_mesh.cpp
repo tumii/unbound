@@ -55,22 +55,32 @@ constexpr float k_width = static_cast<float>(toMillimetersF64(k_flag_tbar_width_
     return {center, a, b};
 }
 
-/// \brief A straight closed tube of `radius` from `from` to `to`, its cross-section in the plane
-///   of the orthonormal pair `(u, v)` (both across the tube), `segments` points per ring starting
-///   at `phase_deg` from `u` toward `v`; hard-edged when `faceted`.
-[[nodiscard]] EntityMeshData straightTube(V3 const& from, V3 const& to, V3 const& u, V3 const& v,
-                                          float radius, int segments, float phase_deg, bool faceted,
-                                          MeshTone tone) {
+/// \brief A straight closed hard-edged tube of `radius` from `from` to `to`, its cross-section in
+///   the plane of the orthonormal pair `(u, v)` (both across the tube), `segments` points per ring
+///   starting at `phase_deg` from `u` toward `v`.
+[[nodiscard]] EntityMeshData facetedTube(V3 const& from, V3 const& to, V3 const& u, V3 const& v,
+                                         float radius, int segments, float phase_deg,
+                                         MeshTone tone) {
     std::array<LoftRing, 2> const rings{ring(from, u, v, radius, phase_deg),
                                         ring(to, u, v, radius, phase_deg)};
-    return faceted ? buildFacetedLoft(rings, segments, tone) : buildLoft(rings, segments, tone);
+    return buildFacetedLoft(rings, segments, tone);
+}
+
+/// \brief A straight closed smooth tube of `radius` from `from` to `to`, its cross-section in the
+///   plane of the orthonormal pair `(u, v)` (both across the tube), `loftSegments` points per ring
+///   at `quality`, the first on `u`.
+[[nodiscard]] EntityMeshData roundTube(V3 const& from, V3 const& to, V3 const& u, V3 const& v,
+                                       float radius, MeshTone tone, render::MeshQuality quality) {
+    std::array<LoftRing, 2> const rings{ring(from, u, v, radius, 0.0f),
+                                        ring(to, u, v, radius, 0.0f)};
+    return buildLoft(rings, loftSegments(rings, quality), tone);
 }
 
 /// \brief A hard-edged square strip of side `k_merc_flag_edge_mm` centred on the segment `from` to
 ///   `to`, its sides along `u` and `v` (orthonormal, across the segment), tone `k_emissive`.
 [[nodiscard]] EntityMeshData edgeStrip(V3 const& from, V3 const& to, V3 const& u, V3 const& v) {
-    return straightTube(from, to, u, v, k_merc_flag_edge_mm / std::numbers::sqrt2_v<float>, 4,
-                        45.0f, true, MeshTone::k_emissive);
+    return facetedTube(from, to, u, v, k_merc_flag_edge_mm / std::numbers::sqrt2_v<float>, 4, 45.0f,
+                       MeshTone::k_emissive);
 }
 
 /// \brief The `k`-th corner of a hexagonal section of circumradius `k_radius` about `center` in
@@ -86,7 +96,7 @@ constexpr float k_width = static_cast<float>(toMillimetersF64(k_flag_tbar_width_
 ///   sections listed in `outlined_ends` (0 the `from` end, 1 the `to` end).
 void appendMercPrism(EntityMeshData& into, V3 const& from, V3 const& to, V3 const& axis,
                      V3 const& u, V3 const& v, std::vector<int> const& outlined_ends) {
-    appendMesh(into, straightTube(from, to, u, v, k_radius, 6, 30.0f, true, MeshTone::k_primary));
+    appendMesh(into, facetedTube(from, to, u, v, k_radius, 6, 30.0f, MeshTone::k_primary));
     for (int k = 0; k < 6; ++k) {
         float const angle = radians(30.0f + 60.0f * static_cast<float>(k));
         V3 const radial = addScaled(addScaled(V3{}, u, std::cos(angle)), v, std::sin(angle));
@@ -132,8 +142,9 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
     bakeSkinRing(mesh, skin_axis);
 }
 
-/// \brief CORE's flag: a grown pole that splits into two bent arms, with glowing stripes.
-[[nodiscard]] EntityMeshData buildCoreFlag() {
+/// \brief CORE's flag: a grown pole that splits into two bent arms, with glowing stripes; its
+///   lofts sized at `quality`.
+[[nodiscard]] EntityMeshData buildCoreFlag(render::MeshQuality quality) {
     EntityMeshData mesh;
     V3 const x{1, 0, 0};
     V3 const y{0, 1, 0};
@@ -144,17 +155,16 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
     float const offset = half_width + k_core_flag_split_gap_mm / 2.0f;
     float const pole_top = k_height - bend;
 
-    EntityMeshData pole = straightTube(V3{0, 0, 0}, V3{0, pole_top, 0}, x, z, k_radius,
-                                       k_flag_mesh_segments, 0.0f, false, MeshTone::k_primary);
+    EntityMeshData pole =
+        roundTube(V3{0, 0, 0}, V3{0, pole_top, 0}, x, z, k_radius, MeshTone::k_primary, quality);
     makeCoreSkin(pole, MeshAxis::k_pos_y);
     appendMesh(mesh, pole);
 
     for (int k = 0; k < k_core_flag_pole_stripes; ++k) {
         float const angle = radians(30.0f + 60.0f * static_cast<float>(k));
         V3 const line{k_radius * std::cos(angle), 0, k_radius * std::sin(angle)};
-        appendMesh(
-            mesh, straightTube(addScaled(line, y, 50.0f), addScaled(line, y, pole_top), x, z,
-                               k_core_flag_stripe_radius_mm, 6, 0.0f, false, MeshTone::k_emissive));
+        appendMesh(mesh, roundTube(addScaled(line, y, 50.0f), addScaled(line, y, pole_top), x, z,
+                                   k_core_flag_stripe_radius_mm, MeshTone::k_emissive, quality));
     }
 
     for (float const side : {-1.0f, 1.0f}) {
@@ -174,7 +184,8 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
                      V3{side * std::sin(theta), std::cos(theta), 0});
         }
         add_ring(V3{side * k_width / 2.0f, k_height, 0}, V3{side, 0, 0});
-        EntityMeshData arm_mesh = buildLoft(rings, k_flag_mesh_segments, MeshTone::k_primary);
+        EntityMeshData arm_mesh =
+            buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
         makeCoreSkin(arm_mesh, MeshAxis::k_pos_x);
         appendMesh(mesh, arm_mesh);
 
@@ -184,10 +195,10 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
             float const s = std::sin(angle) / half_width;
             float const surface = 1.0f / std::sqrt(c * c + s * s);
             V3 const line{0, k_height + surface * std::sin(angle), surface * std::cos(angle)};
-            appendMesh(mesh, straightTube(addScaled(line, x, side * (offset + bend)),
-                                          addScaled(line, x, side * (k_width / 2.0f - 20.0f)), y, z,
-                                          k_core_flag_stripe_radius_mm, 6, 0.0f, false,
-                                          MeshTone::k_emissive));
+            appendMesh(mesh,
+                       roundTube(addScaled(line, x, side * (offset + bend)),
+                                 addScaled(line, x, side * (k_width / 2.0f - 20.0f)), y, z,
+                                 k_core_flag_stripe_radius_mm, MeshTone::k_emissive, quality));
         }
     }
     return mesh;
@@ -215,22 +226,22 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
     return buildFacetedSolid(faces);
 }
 
-/// \brief DEEP's flag: a round rod, telescoping ringed bar arms, chevron plates on the joint.
-[[nodiscard]] EntityMeshData buildDeepFlag() {
+/// \brief DEEP's flag: a round rod, telescoping ringed bar arms, chevron plates on the joint; its
+///   round tubes sized at `quality`.
+[[nodiscard]] EntityMeshData buildDeepFlag(render::MeshQuality quality) {
     EntityMeshData mesh;
     V3 const x{1, 0, 0};
     V3 const y{0, 1, 0};
     V3 const z{0, 0, 1};
-    int const n = k_flag_mesh_segments;
-    appendMesh(mesh, straightTube(V3{0, 0, 0}, V3{0, k_height, 0}, x, z, k_radius, n, 0.0f, false,
-                                  MeshTone::k_primary));
+    appendMesh(mesh, roundTube(V3{0, 0, 0}, V3{0, k_height, 0}, x, z, k_radius, MeshTone::k_primary,
+                               quality));
     float const quarter = k_width / 4.0f;
     float const half = k_width / 2.0f;
     float const ring_half = k_deep_flag_ring_length_mm / 2.0f;
     for (float const side : {-1.0f, 1.0f}) {
         auto bar = [&](float from, float to, float radius, MeshTone tone) {
-            appendMesh(mesh, straightTube(V3{side * from, k_height, 0}, V3{side * to, k_height, 0},
-                                          y, z, radius, n, 0.0f, false, tone));
+            appendMesh(mesh, roundTube(V3{side * from, k_height, 0}, V3{side * to, k_height, 0}, y,
+                                       z, radius, tone, quality));
         };
         bar(0.0f, quarter, k_deep_flag_sleeve_radius_mm[0], MeshTone::k_primary);
         bar(quarter, half, k_deep_flag_sleeve_radius_mm[1], MeshTone::k_primary);
@@ -268,14 +279,14 @@ void makeCoreSkin(EntityMeshData& mesh, MeshAxis skin_axis) {
 
 }  // namespace
 
-EntityMeshData buildFlagMesh(render::Faction faction) {
+EntityMeshData buildFlagMesh(render::Faction faction, render::MeshQuality quality) {
     switch (faction) {
         case render::Faction::k_merc:
             return buildMercFlag();
         case render::Faction::k_core:
-            return buildCoreFlag();
+            return buildCoreFlag(quality);
         case render::Faction::k_deep:
-            return buildDeepFlag();
+            return buildDeepFlag(quality);
     }
     return {};
 }

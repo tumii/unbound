@@ -700,6 +700,8 @@ render:flag_mesh -> render:faction_style
 render:flag_mesh -> render:glow_tuning
 render:flag_mesh -> render:loft_mesh
 render:flag_mesh -> render:mail_pattern
+# The CORE and DEEP flags' round tubes are sized by the mesh quality level.
+render:flag_mesh -> render:mesh_quality
 render:flag_mesh -> render:plate_mesh
 render:flag_mesh -> render:suit_mesh
 render:backend_3d -> render:flag_mesh
