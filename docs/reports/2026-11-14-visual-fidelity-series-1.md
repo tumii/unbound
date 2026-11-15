@@ -1,4 +1,4 @@
-Next: D25, O16
+Next: D26, O16
 
 # Visual fidelity series, part 1 (VF-00, VF-01, VF-10, VF-20)
 
@@ -30,6 +30,7 @@ Run by the orchestrator on 2026-11-14 with the developer present. All four plans
 - D22 Classic-maps: the four T2 flags were made `ground_relative` (offset kept from the old grid) although the plan forbade touching objects, because refinement otherwise buried katabatic_t2 team 1's stand (critic blocker); raindance_t2 team 2, already 74 mm inside on main, now sits on its pedestal.
 - D23 Classic-maps fix round judged by the orchestrator from the flag table and a new flag shot, without a second critic run; no tester rerun (manifest data only, suite green).
 - D24 Helmet-style-split: the plan's shared test header became a testonly library with five new dependency-rule lines, and an unused dep was dropped, both against the plan's "no new target, deps unchanged"; reviewer accepted. No art critic: mesh_stats output byte-identical.
+- D25 MERC head: in its tuning round the brow lens's upper apex changed from a constant height (`k_merc_brow_apex_up_mm`) to a fixed inset under the dome (`k_merc_brow_apex_inset_mm` 11.5) so the heavy reached the light's proportions; this changes the plan's API sketch beyond tuning; critic and reviewer accepted it.
 
 ## Open points for the developer (O)
 
@@ -118,3 +119,8 @@ MERGED e2de830, 719 unit + 2 smoke.
 Graphics key `mesh_quality` (high default, ultra; on relaunch) reaches the suit mesh build; scene viewer `--mesh-quality`. Pair low, no fix round; the orchestrator confirmed in the viewer that ultra draws a denser CORE head (no critic: nothing changes at the default).
 MERGED 8518e1a, 719 unit + 2 smoke.
 - STATUS touched: mesh suit bullet. Issues unchanged. PLAYTEST touched: P-REN-83 (in-game part only). KEYS unchanged: config keys are not listed there. MAP unchanged: no module. Plan deleted. Worktree and branch removed. Journals: none.
+
+### MERC head brow (`PLAN-merc-head-brow`)
+The MERC blades are gone; the helmet is a finer faceted dome with a brow lens whose rim runs back into ear stumps, stitches 18 mm. art-coder-ultra with art-critic-ultra; two picture rounds (apex 40 -> 64, then a per-suit inset, D25); the critic's final: mergeable on all suits. Ears do not break the silhouette at 15 m (O15).
+MERGED 3bef363, 719 unit + 2 smoke.
+- STATUS touched: mesh suit bullet. Issues touched: 26-11-02-00 closed by the coder (links checked in PLAYTEST). PLAYTEST touched: P-REN-38/39 and the blade line rewritten, P-REN-86 added. KEYS unchanged. MAP unchanged: no module. Plan deleted. Worktree and branch removed. Journals: none.
