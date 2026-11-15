@@ -982,6 +982,19 @@ render:thruster_root -> animation
 render:thruster_root -> modelling
 render:thruster_root -> render:surface_hit
 render:entity_effects -> render:thruster_root
+# The CORE chin beard: strands cast on the helmet's chin and draped over the drawn torso skin,
+# over the head's pitch range, placed on the posed skeleton.
+render:core_beard -> animation
+render:core_beard -> kinematics
+render:core_beard -> modelling
+render:core_beard -> render:core_muscle
+render:core_beard -> render:faction_style
+render:core_beard -> render:glow_tuning
+render:core_beard -> render:helmet_style_mesh
+render:core_beard -> render:surface_hit
+render:core_beard -> render:tube_path
+render:entity_effects -> render:core_beard
+render:backend_3d -> render:core_beard
 
 # screen_edge_beam projects the beam line with the 3D camera.
 render:screen_edge_beam -> render:camera3d
