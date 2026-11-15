@@ -155,4 +155,17 @@ EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments, M
     return mesh;
 }
 
+int loftSegments(std::span<LoftRing const> rings, render::MeshQuality quality) {
+    double largest = 0.0;
+    for (LoftRing const& ring : rings) {
+        for (std::array<float, 3> const& axis : {ring.axis_a, ring.axis_b}) {
+            double const length = std::sqrt(static_cast<double>(axis[0]) * axis[0] +
+                                            static_cast<double>(axis[1]) * axis[1] +
+                                            static_cast<double>(axis[2]) * axis[2]);
+            if (length > largest) largest = length;
+        }
+    }
+    return render::segmentsAround(largest, quality);
+}
+
 }  // namespace unbound::render3d

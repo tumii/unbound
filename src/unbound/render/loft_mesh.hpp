@@ -4,10 +4,12 @@
 #include <span>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 
 // The loft builders every generated mesh is made of (kept out of render/suit_mesh.hpp
 // so the thruster mounts can use them without a cycle): a smooth tube through elliptical rings and
-// its hard-edged variant. Pure; mesh convention as render/suit_mesh.hpp.
+// its hard-edged variant, and the segment count a smooth loft gets at a mesh quality. Pure; mesh
+// convention as render/suit_mesh.hpp.
 namespace unbound::render3d {
 
 /// \brief One elliptical cross-section of a loft: its centre and its two half axes as vectors
@@ -49,5 +51,11 @@ struct LoftRing {
 /// \pre as `buildLoft`. Returns an empty mesh exactly when `buildLoft` does.
 [[nodiscard]] EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments,
                                               MeshTone tone);
+
+/// \brief The segment count a smooth loft through `rings` gets at `quality`:
+///   `render::segmentsAround(r, quality)` with `r` the largest length of any ring's `axis_a` or
+///   `axis_b`. Pure.
+/// \pre `rings` not empty; otherwise the result is `render::k_mesh_min_segments`.
+[[nodiscard]] int loftSegments(std::span<LoftRing const> rings, render::MeshQuality quality);
 
 }  // namespace unbound::render3d
