@@ -2492,6 +2492,7 @@ cc_library(
         ":bounds_grid_renderer",
         ":camera3d",
         ":contact_shadow",
+        ":core_beard",
         ":debris",
         ":debris_worker",
         ":disc_pose",
