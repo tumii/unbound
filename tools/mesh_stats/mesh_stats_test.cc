@@ -206,17 +206,13 @@ TEST(SuitMeshStatsQualityTest, TheDefaultIsHigh) {
                                                 unbound::render::MeshQuality::k_high));
 }
 
-TEST(SuitMeshStatsQualityTest, UltraAddsTrianglesToCoreOnly) {
+TEST(SuitMeshStatsQualityTest, UltraAddsTrianglesToEveryFaction) {
     using unbound::render::MeshQuality;
     for (Faction const f : {Faction::k_merc, Faction::k_core, Faction::k_deep}) {
         SCOPED_TRACE(factionName(f));
         SuitMeshStats const high = suitMeshStats(SuitType::k_light, f, MeshQuality::k_high);
         SuitMeshStats const ultra = suitMeshStats(SuitType::k_light, f, MeshQuality::k_ultra);
-        if (f == Faction::k_core) {
-            EXPECT_GT(ultra.total.triangles, high.total.triangles);
-        } else {
-            expectSameCounts(ultra, high);
-        }
+        EXPECT_GT(ultra.total.triangles, high.total.triangles);
     }
 }
 
