@@ -14,6 +14,7 @@
 // The beard of mouth tentacles under the chin of a `k_twin_domes` helmet, at rest: its roots per
 // suit, the torso it drapes over, its strands as a function of suit and head pitch, and their tube
 // paths on a posed skeleton. Presentation only; render thread.
+/// \todo ISSUE 26-11-15-02 CORE beard leftovers
 namespace unbound::render {
 
 /// \brief Knots per beard strand.

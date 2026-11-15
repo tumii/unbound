@@ -126,3 +126,8 @@ MERGED 8518e1a, 719 unit + 2 smoke.
 The MERC blades are gone; the helmet is a finer faceted dome with a brow lens whose rim runs back into ear stumps, stitches 18 mm. art-coder-ultra with art-critic-ultra; two picture rounds (apex 40 -> 64, then a per-suit inset, D25); the critic's final: mergeable on all suits. Ears do not break the silhouette at 15 m (O15).
 MERGED 3bef363, 719 unit + 2 smoke.
 - STATUS touched: mesh suit bullet. Issues touched: 26-11-02-00 closed by the coder (links checked in PLAYTEST). PLAYTEST touched: P-REN-38/39 and the blade line rewritten, P-REN-86 added. KEYS unchanged. MAP unchanged: no module. Plan deleted. Worktree and branch removed. Journals: none.
+
+### CORE mouth tentacles (`PLAN-core-mouth-tentacles`)
+A beard of 4 / 8 / 14 striped tentacles round the CORE jaw, draped at rest over the head's pitch range, mesh model only. art-coder-ultra with art-critic-ultra; one picture round (heavy shortened to clear the chest dome, D26; thicker strands, roots ringing the jaw); critic's final: mergeable. Strands do not hang looking up (O16).
+MERGED 2b2fc4e, 720 unit + 2 smoke.
+- STATUS touched: mesh suit bullet. Issues touched: 26-11-15-02 filed with code link. PLAYTEST touched: P-REN-85. KEYS unchanged. MAP touched: render `core_beard`. Plan deleted. Worktree and branch removed. Journals: none.
