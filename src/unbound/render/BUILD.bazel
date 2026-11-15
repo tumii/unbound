@@ -2181,6 +2181,7 @@ cc_test(
         ":helmet_style_mesh",
         ":mail_pattern",
         ":merc_armour_mesh",
+        ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
         ":suit_mesh",
