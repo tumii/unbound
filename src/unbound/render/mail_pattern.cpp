@@ -30,27 +30,6 @@ float columnOffset(float arc_cells, float row) {
     return fract(arc_cells + (odd ? 0.5f : 0.0f)) - 0.5f;
 }
 
-/// \brief The pattern plane's point: `t` along the axis, `arc` around it (mm).
-struct PatternPoint {
-    float t = 0.0f;
-    float arc = 0.0f;
-};
-
-/// \brief `point_mm` in the pattern plane of axis `along` (`mailPatternAt`'s step 1).
-PatternPoint patternPoint(std::array<float, 3> const& point_mm, MeshAxis along) {
-    std::array<float, 3> const a = meshAxisVector(along);
-    float const t = point_mm[0] * a[0] + point_mm[1] * a[1] + point_mm[2] * a[2];
-    float e1 = point_mm[0];
-    float e2 = point_mm[2];
-    if (along == MeshAxis::k_pos_z || along == MeshAxis::k_neg_z) {
-        e2 = point_mm[1];
-    } else if (along == MeshAxis::k_pos_x || along == MeshAxis::k_neg_x) {
-        e1 = point_mm[2];
-        e2 = point_mm[1];
-    }
-    return PatternPoint{t, std::hypot(e1, e2) * std::atan2(e1, e2)};
-}
-
 /// \brief The fade weight of `footprint` between `fade_start` and `fade_end`.
 /// \pre `fade_start < fade_end`.
 float fadeWeight(float footprint, float fade_start, float fade_end) {
@@ -92,12 +71,11 @@ HexPlace hexPlace(float qx, float qy, float cell) {
 
 }  // namespace
 
-MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along, float footprint) {
-    auto const [t, arc] = patternPoint(point_mm, along);
-    float const row_pos = t / k_mail_row_pitch_mm;
+MailSample mailPatternAt(float arc_mm, float t_mm, float footprint) {
+    float const row_pos = t_mm / k_mail_row_pitch_mm;
     float row = std::floor(row_pos);
     float const v = row_pos - row;
-    float const arc_cells = arc / k_mail_scale_width_mm;
+    float const arc_cells = arc_mm / k_mail_scale_width_mm;
     float c = columnOffset(arc_cells, row);
     float const edge =
         1.0f - k_mail_round_depth * (1.0f - std::sqrt(std::max(0.0f, 1.0f - 4.0f * c * c)));

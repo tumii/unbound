@@ -33,10 +33,13 @@
 //
 // Skin patterns. A vertex with tone bit 2 set is mail, its rows running along the axis in bits 3-5
 // (render/entity_vertex.hpp mailTone). view.w selects the draw's pattern (render/mail_pattern.hpp
-// SkinPattern). With plate mail (1), a mail fragment takes the primary colour times k_mail_primary_shade times the pattern's shade, its normal leaned by
-// k_mail_tilt * tilt along the world mail axis, the primary highlight and no emissive term.
-// render/mail_pattern.hpp mailPatternAt is the written definition of the pattern; the footprint
-// is the larger screen derivative of the row and column coordinates, so a far suit draws flat.
+// SkinPattern). With plate mail (1), a mail fragment takes the primary colour times
+// k_mail_primary_shade times the pattern's shade, its normal leaned by k_mail_tilt * tilt along the
+// world mail axis, the primary highlight and no emissive term; shade and tilt first fade to plain
+// (1 and 0) by the end-cap fade where the normal turns to the mail axis.
+// render/mail_pattern.hpp mailPatternAt is the written definition of the pattern, on the skin
+// plane of plate-wide cells; the footprint is the larger of the ring's and the row's, in plates
+// and rows per pixel, so a far suit draws flat.
 // With the hex lattice (2) a mail fragment takes the undersuit colour times the shade, mixed to the
 // secondary colour on the seam, its normal leaned by tilt along the mail axis and by tilt_around
 // around the part, the primary highlight times 1 - seam and an emissive term on the seam in the
@@ -44,9 +47,9 @@
 // lean, the primary highlight times k_skin_specular_gain times the end-cap fade (on every rough
 // skin fragment, 1 away from an end, falling where the normal turns to the mail axis) and no
 // emissive term.
-// render/mail_pattern.hpp hexLatticeAt and roughSkinAt are their written definitions. Their arc is
-// the skin ring's angle times a whole number of cells, so the lattice closes around a part with no
-// wrap line, and its footprint comes from the ring's derivative, which has no jump either. v_around
+// render/mail_pattern.hpp hexLatticeAt and roughSkinAt are their written definitions. Every
+// pattern's arc is the skin ring's angle times a whole number of cells, so it closes around a part
+// with no wrap line, and its footprint comes from the ring's derivative, which has no jump either. v_around
 // points toward increasing arc on every axis and through a mirroring draw.
 // With view.w 0 a mail fragment draws as its palette tone.
 // Milk shell (4) and glass orb (5) are not mail patterns: they shade every fragment of the draw,
@@ -158,25 +161,11 @@ const float k_skin_cap_fade_end = 0.85;
 const float k_sqrt3 = 1.7320508;
 const float k_tau = 6.2831853;
 
-// render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
-const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
-                                    vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0),
-                                    vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
-
 // The column coordinate in [-1/2, 1/2) at arc cell arc_cells of row `row` (odd rows offset by
 // half a scale).
 float mailColumn(float arc_cells, float row) {
     float offset = mod(abs(row), 2.0) == 1.0 ? 0.5 : 0.0;
     return fract(arc_cells + offset) - 0.5;
-}
-
-// The pattern plane's point of p on axis axis_index: x = arc, y = t (mm).
-vec2 patternPoint(vec3 p, uint axis_index) {
-    vec3 a = k_mesh_axes[axis_index];
-    vec2 cross_pair = axis_index >= 4u ? vec2(p.x, p.y)
-                    : axis_index >= 2u ? vec2(p.x, p.z)
-                                       : vec2(p.z, p.y);
-    return vec2(length(cross_pair) * atan(cross_pair.x, cross_pair.y), dot(p, a));
 }
 
 // The fade weight of a footprint between two footprints.
@@ -278,13 +267,11 @@ vec4 roughSkin() {
 
 // render/mail_pattern.hpp mailPatternAt: x = shade, y = tilt. Called in uniform control flow,
 // so the derivatives of the footprint are defined for every fragment.
-vec2 mailPattern(vec3 p, uint axis_index) {
-    vec2 q = patternPoint(p, axis_index);
-    float t = q.y;
-    float arc = q.x;
-    float row_pos = t / k_mail_row_pitch_mm;
-    float arc_cells = arc / k_mail_scale_width_mm;
-    float footprint = max(fwidth(row_pos), fwidth(arc_cells));
+vec2 mailPattern() {
+    vec4 plane = skinPlane(k_mail_scale_width_mm);
+    float row_pos = plane.y / k_mail_row_pitch_mm;
+    float arc_cells = plane.x / k_mail_scale_width_mm;
+    float footprint = max(plane.z, plane.w * k_mail_scale_width_mm / k_mail_row_pitch_mm);
     float row = floor(row_pos);
     float v = row_pos - row;
     float c = mailColumn(arc_cells, row);
@@ -361,11 +348,13 @@ void main() {
         out_color = vec4(orb + orb_gloss, color.a);
         return;
     }
-    uint axis_index = min((v_tone >> 3) & 7u, 5u);
     vec4 skin_sample = vec4(1.0, 0.0, 0.0, 0.0);
     float skin_cap = 1.0;
     if (skin_pattern == k_skin_plate_mail) {
-        skin_sample.xy = mailPattern(v_model_position, axis_index);
+        skin_sample.xy = mailPattern();
+        float cap = 1.0 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end,
+                                       abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
+        skin_sample.xy = vec2(mix(1.0, skin_sample.x, cap), cap * skin_sample.y);
     } else if (skin_pattern == k_skin_hex_lattice) {
         skin_sample = hexLattice();
     } else if (skin_pattern == k_skin_rough_skin) {

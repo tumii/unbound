@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 
 #include "src/unbound/render/entity_vertex.hpp"
@@ -142,7 +141,8 @@ inline constexpr float k_skin_fade_start = 0.25f;
 /// \brief The footprint (cells per pixel) from which the rough skin draws flat.
 inline constexpr float k_skin_fade_end = 0.5f;
 
-/// \brief The rough skin's fade where the surface turns to face along the mail axis, in
+/// \brief The rough skin's and the plate mail's fade where the surface turns to face along the
+///   mail axis, in
 ///   `|dot(normal, axis)|`: full below this. Mirrored by the shader only (entity.frag).
 inline constexpr float k_skin_cap_fade_start = 0.5f;
 
@@ -176,41 +176,42 @@ inline constexpr float k_skin_specular_gain = 1.6f;
     return static_cast<float>(hash >> 8) / 16777215.0f;
 }
 
-/// \brief The plate-mail pattern `shaders/entity.frag` draws on a mail fragment at model-space
-///   point `point_mm` whose rows run along `along`, for a fragment footprint of `footprint`
-///   cells per pixel. The written definition of the shader's `k_plate_mail` term.
-/// \pre `footprint >= 0`; `point_mm` finite.
-/// \detail With `a = meshAxisVector(along)`, the cross pair `(e1, e2)` = `(x, z)` for `±y`,
-///   `(x, y)` for `±z`, `(z, y)` for `±x`, `P = k_mail_row_pitch_mm`, `W = k_mail_scale_width_mm`:
-///   1. `t = dot(p, a)`, `arc = hypot(p.e1, p.e2) * atan2(p.e1, p.e2)` (mm);
-///   2. `row = floor(t / P)`, `v = t / P - row`;
-///   3. `c = fract(arc / W + (row odd ? 1/2 : 0)) - 1/2`; the row's lower edge lies at
+/// \brief The plate-mail pattern `shaders/entity.frag` draws on a mail fragment at `arc_mm` around
+///   its part and `t_mm` along its mail axis, for a fragment footprint of `footprint` cells per
+///   pixel. The written definition of the shader's `k_plate_mail` term. `arc_mm` and `t_mm` are the
+///   skin plane's, as `hexLatticeAt`'s with `H = k_mail_scale_width_mm`: `arc_mm = n W phi / (2
+///   pi)` and `t_mm = skin_t_mm n W / girth`, `n = skinRingCells(girth, W)`, `phi` the baked ring's
+///   angle (`bakeSkinRing`).
+/// \pre `footprint >= 0`; `arc_mm`, `t_mm` finite.
+/// \detail With `P = k_mail_row_pitch_mm`, `W = k_mail_scale_width_mm`:
+///   1. `row = floor(t_mm / P)`, `v = t_mm / P - row`;
+///   2. `c = fract(arc_mm / W + (row odd ? 1/2 : 0)) - 1/2`; the row's lower edge lies at
 ///      `edge = 1 - k_mail_round_depth (1 - sqrt(max(0, 1 - 4 c^2)))`;
-///   4. `s = fract(v - edge)`; when `v > edge` the point lies on row `row + 1`, and `c` is
+///   3. `s = fract(v - edge)`; when `v > edge` the point lies on row `row + 1`, and `c` is
 ///      recomputed with that row's offset;
-///   5. `shade = mix(k_mail_seam_shade, 1, smoothstep(0, k_mail_seam_mm, s P)) *
+///   4. `shade = mix(k_mail_seam_shade, 1, smoothstep(0, k_mail_seam_mm, s P)) *
 ///      mix(k_mail_side_seam_shade, 1, smoothstep(0, k_mail_seam_mm, (1/2 - |c|) W))`;
-///   6. `tilt = 2 s - 1`;
-///   7. `w = clamp((k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0, 1)`;
+///   5. `tilt = 2 s - 1`;
+///   6. `w = clamp((k_mail_fade_end - footprint) / (k_mail_fade_end - k_mail_fade_start), 0, 1)`;
 ///      the result is `{mix(1, shade, w), w * tilt}`.
 ///   Consequences:
 ///   - `k_mail_seam_shade * k_mail_side_seam_shade <= shade <= 1` and `-1 <= tilt <= 1`;
 ///   - with `footprint >= k_mail_fade_end` the sample is `{1, 0}`;
 ///   - with `footprint <= k_mail_fade_start` the full pattern;
-///   - away from the cell edges, the pattern repeats with period `2 P` along `a`, and (also away
-///     from the branch cut) with period `2 W` of arc at a fixed radius; at a cell edge float
-///     rounding in `fract` may put the shifted point in the neighbouring row or column;
+///   - away from the cell edges the pattern repeats with period `2 P` in `t_mm` and with period
+///     `W` in `arc_mm` on a row; at a cell edge float rounding in `fract` may put the shifted
+///     point in the neighbouring row or column;
 ///   - a plate's lower edge is lowest on its centre line (`c = 0`, `edge = 1`), rises
 ///     monotonically with `|c|` and reaches `1 - k_mail_round_depth` at `|c| = 1/2`; so at the
 ///     same `v` between `1 - k_mail_round_depth` and 1 a point on a plate's centre line is still
 ///     on that plate while a point near its side already lies past the edge (on the next row);
 ///   - a point just past the lower edge is darker than a point mid-plate;
-///   - mirroring `point_mm` in the plane through the axis that holds `e2` (negating `e1`) gives
-///     the same sample, away from the branch cut (`e1 = 0`, `e2 < 0`) and the cell edges.
+///   - `arc_mm` and `arc_mm + n W` give the same sample for every whole `n`, on every row (away
+///     from the cell edges), so the pattern closes around a part with no wrap line;
+///   - negating `arc_mm` gives the same sample away from the cell edges.
 ///   Pure, deterministic.
 /// \todo ISSUE 26-10-21-16 Scale mail reads as ribs at 5 m and shows on the chest plate's top face
-[[nodiscard]] MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along,
-                                       float footprint);
+[[nodiscard]] MailSample mailPatternAt(float arc_mm, float t_mm, float footprint);
 
 /// \brief The MERC hex lattice at `arc_mm` around a part and `t_mm` along its mail axis, for
 ///   footprints `footprint_arc` and `footprint_t` cells per pixel along each. The written

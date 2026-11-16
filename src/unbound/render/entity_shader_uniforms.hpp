@@ -99,9 +99,11 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 ///   the only term that may reach 1. Alpha the palette's. A mail fragment of a draw whose `view.w`
 ///   is `skinPatternSwitch(SkinPattern::k_plate_mail)` takes `palette[k_primary].rgb *
 ///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail axis,
-///   the `k_primary` highlight and no emissive term, with `{shade, tilt} = mailPatternAt(model
-///   position, axis, footprint)` (render/mail_pattern.hpp; the footprint is `max(fwidth(t / P),
-///   fwidth(arc / W))`). With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} =
+///   the `k_primary` highlight and no emissive term, with `{shade, tilt} = mailPatternAt(arc, t,
+///   footprint)` (render/mail_pattern.hpp; arc and t as the lattices' below with `H =
+///   k_mail_scale_width_mm`, the footprint the larger of the ring's derivative in plates per pixel
+///   and `fwidth(t / P)`) times the end-cap fade: `{mix(1, shade, cap), cap tilt}`, `cap` as the
+///   rough skin's below. With `SkinPattern::k_hex_lattice`, and `{shade, tilt, tilt_around, seam} =
 ///   hexLatticeAt(arc, t, footprint_arc, footprint_t)`, it takes colour
 ///   `mix(palette[k_undersuit].rgb * shade, palette[k_secondary].rgb, seam)` and alpha
 ///   `palette[k_undersuit].a`, its normal leaned by `tilt` along the mail axis and by `tilt_around`
