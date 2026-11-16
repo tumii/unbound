@@ -1,5 +1,6 @@
 // render/thruster_stalk.hpp against its Doxygen: the stalk's root, nozzle and curve for every
-// relation of the exhaust axis to the root's tangent, and the DEEP antenna's capped rings.
+// relation of the exhaust axis to the root's tangent, the drop span to a knee, and the DEEP
+// antenna's capped rings.
 #include "src/unbound/render/thruster_stalk.hpp"
 
 #include <gtest/gtest.h>
@@ -394,6 +395,85 @@ TEST(ThrusterTentaclePathTest, APathNoLongerThanTheBallAndClearanceGivesNothing)
     EXPECT_TRUE(thrusterTentaclePath(at_the_boundary).empty());
     EXPECT_TRUE(thrusterTentaclePath(straightPath(exact / 2.0)).empty());
     EXPECT_TRUE(thrusterTentaclePath(straightPath(0.0)).empty());
+}
+
+// --- thrusterDropSpan ---
+
+constexpr V k_knee{1030.0, -870.0, 120.0};
+constexpr V k_down{0.0, 0.0, -1.0};
+
+double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+
+// The tangent pairs at the root and the knee: equal, orthogonal, arbitrary.
+std::array<std::array<V, 2>, 3> dropTangents() {
+    return {{{k_down, k_down}, {k_rest, k_orthogonal}, {unit(V{-3.0, 1.0, 4.0}), k_down}}};
+}
+
+TEST(ThrusterDropSpanTest, RunsFromTheRootToTheKneeWithStiffnessHandlesAlongTheTangents) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        CubicSpan const span = thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent);
+        double const handle = k_thruster_stiffness * length(minus(k_knee, k_root));
+        expectNear(span.control_mm[0], k_root);
+        expectNear(span.control_mm[1], plus(k_root, scaled(root_tangent, handle)));
+        expectNear(span.control_mm[2], minus(k_knee, scaled(knee_tangent, handle)));
+        expectNear(span.control_mm[3], k_knee);
+    }
+}
+
+TEST(ThrusterDropSpanTest, LeavesAlongTheRootTangentAndArrivesAlongTheKneeTangent) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        auto const& control =
+            thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent).control_mm;
+        V const leave = minus(control[1], control[0]);
+        V const arrive = minus(control[3], control[2]);
+        EXPECT_GT(dotOf(leave, root_tangent), 0.0);
+        EXPECT_GT(dotOf(arrive, knee_tangent), 0.0);
+        expectNear(unit(leave), root_tangent);
+        expectNear(unit(arrive), knee_tangent);
+    }
+}
+
+TEST(ThrusterDropSpanTest, TheStalkFromTheKneeContinuesInTheSameDirection) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        for (V const& axis : exhaustAxes()) {
+            auto const& drop =
+                thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent).control_mm;
+            auto const& stalk =
+                thrusterStalk(k_knee, knee_tangent, k_center, axis, 22.0, 25.0).curve.control_mm;
+            expectNear(stalk[0], drop[3]);
+            expectNear(unit(minus(stalk[1], stalk[0])), unit(minus(drop[3], drop[2])));
+        }
+    }
+}
+
+TEST(ThrusterDropSpanTest, TangentsAlongTheChordGiveAStraightSpanInOrder) {
+    V const chord = unit(minus(k_knee, k_root));
+    auto const& control = thrusterDropSpan(k_root, chord, k_knee, chord).control_mm;
+    double previous = -1.0;
+    for (V const& point : control) {
+        V const off = minus(point, k_root);
+        double const along = dotOf(off, chord);
+        expectNear(off, scaled(chord, along), 1e-6);
+        EXPECT_GT(along, previous);
+        previous = along;
+    }
+}
+
+TEST(ThrusterDropSpanTest, ARootOnTheKneeGivesFourEqualPoints) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        for (V const& point :
+             thrusterDropSpan(k_knee, root_tangent, k_knee, knee_tangent).control_mm) {
+            expectNear(point, k_knee, 0.0);
+        }
+    }
+}
+
+TEST(ThrusterDropSpanTest, TheSameInputsGiveTheSameSpan) {
+    CubicSpan const first = thrusterDropSpan(k_root, k_rest, k_knee, k_down);
+    CubicSpan const second = thrusterDropSpan(k_root, k_rest, k_knee, k_down);
+    for (std::size_t i = 0; i < first.control_mm.size(); ++i) {
+        expectNear(first.control_mm[i], second.control_mm[i], 0.0);
+    }
 }
 
 }  // namespace
