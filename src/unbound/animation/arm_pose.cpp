@@ -122,6 +122,12 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         return armForward(root, chest, armKeyframeDirections(keyframe, state.spawn.suit_type, 1.0),
                           lengths, 3);
     };
+    if (motion.utility_arm.has_value()) {
+        return ArmPose{.joint = armForward(root, chest, ArmDirections{motion.utility_arm->segment},
+                                           lengths, 3),
+                       .segment_count = 3,
+                       .segment_radius = segment_radius};
+    }
     auto const blend = [&](std::array<Vec3<Length>, 4> const& from,
                            std::array<Vec3<Length>, 4> const& to,
                            double t) { return blendArmJoints(from, to, lengths, 3, t, chest); };
