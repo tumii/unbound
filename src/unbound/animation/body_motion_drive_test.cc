@@ -1977,5 +1977,53 @@ TEST(BodyMotionHoldGroundLeanTest, TakeOffAndLandingKeepTheDropContinuous) {
     }
 }
 
+// --- the utility arm override is the renderer's, never the drive's ---
+
+UtilityArmDirections someArm() {
+    return UtilityArmDirections{
+        {Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{1.0, 0.0, 0.0}}};
+}
+
+TEST(UtilityArmOverrideTest, ADefaultMotionHasNoOverride) {
+    EXPECT_FALSE(BodyMotion{}.utility_arm.has_value());
+}
+
+TEST(UtilityArmOverrideTest, DirectionsCompareComponentForComponent) {
+    UtilityArmDirections const a = someArm();
+    UtilityArmDirections b = someArm();
+    EXPECT_TRUE(a == b);
+    b.segment[2].z = 1e-300;
+    EXPECT_FALSE(a == b);
+    BodyMotion with_a;
+    with_a.utility_arm = a;
+    EXPECT_FALSE(with_a == BodyMotion{});
+}
+
+TEST(UtilityArmOverrideTest, TheTargetLeavesItUnset) {
+    for (double const vx : {0.0, 9'000.0}) {
+        EXPECT_FALSE(bodyMotionTarget(agent(3, vx), aimAt(20.0)).utility_arm.has_value()) << vx;
+        EXPECT_FALSE(bodyMotionTarget(airborne(suit::SuitType::k_medium, vx, 0.0), aimAt(-30.0))
+                         .utility_arm.has_value())
+            << vx;
+    }
+}
+
+TEST(UtilityArmOverrideTest, AnApproachStepLeavesItUnsetEvenWhenTheInputsHadOne) {
+    BodyMotion current;
+    current.utility_arm = someArm();
+    BodyMotion target;
+    target.utility_arm = someArm();
+    EXPECT_FALSE(approachBodyMotion(current, target, k_frame).utility_arm.has_value());
+    EXPECT_FALSE(approachBodyMotion(BodyMotion{}, target, k_frame).utility_arm.has_value());
+}
+
+TEST(UtilityArmOverrideTest, TheHoldLeavesItUnset) {
+    BodyMotionHold hold;
+    EXPECT_FALSE(resolveBodyMotion(hold, agent(3, 0.0), aimAt(0.0), k_t0).utility_arm.has_value());
+    EXPECT_FALSE(resolveBodyMotion(hold, agent(3, 12'000.0), aimAt(0.0), k_t0 + k_frame)
+                     .utility_arm.has_value());
+    EXPECT_FALSE(heldBodyMotion(hold, 3).utility_arm.has_value());
+}
+
 }  // namespace
 }  // namespace unbound
