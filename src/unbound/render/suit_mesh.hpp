@@ -302,8 +302,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - every plate (chevron, seated torso plate, hull, tube facet, shell plate) is
 ///     hard-edged, as are a plated suit's arm pads (every triangle has its own three vertices
 ///     with its flat normal); the joint spheres, the helmet dome, the pack ridge, the sockets'
-///     cups, a grown suit's arm pads and the `k_foot` base are smooth (vertices shared between
-///     neighbouring triangles);
+///     cups, a grown suit's arm pads and the `k_foot` base's wall are smooth (vertices shared
+///     between neighbouring triangles); the `k_foot` base's heel and toe caps on `k_scale_plates`
+///     are hard-edged (vertices of their own, one flat normal each);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
@@ -587,8 +588,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
 ///     distances, nothing is carved). Base the undersuit alone; no housing on any part of any
 ///     suit;
-///   - `k_foot` (every suit): base `k_primary` vertices, a closed smooth `buildLoft` of `S`
-///     points per ring, `S` being `loftSegments(rings, quality)` rounded up to a multiple of 8,
+///   - `k_foot` (every suit): base `k_primary` vertices, a `buildCappedLoft` (smooth wall,
+///     flat heel and toe discs) of `S` points per ring, `S` being `loftSegments(rings, quality)`
+///     rounded up to a multiple of 8,
 ///     through rings inscribed in the core foot box with half sizes
 ///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
 ///     (centre kept; `inflation` the suit row's, `ρ` the drawn foot's `rounding`: the second term
@@ -596,7 +598,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     running along local `forward` from its rear face to its front face, its lowest vertices on
 ///     its bottom face (the flat sole), so the boot's half sizes grow from the light to the medium
 ///     to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, every ring vertex lies
-///     on its ring's ellipse and the two cap centres (the closed loft's end fans) are the centres
+///     on its ring's ellipse and the two cap centres (the capped loft's end fans) are the centres
 ///     of the rear and the front ring. Armour empty unless `A.boot_shell`, then the boot shell
 ///     `buildShellPlate` of 4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole
 ///     `C.y - H.y`, rear `C.z - H.z`): row `i` at foot-profile along `α_i` in
@@ -638,14 +640,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     the ridge is the chest skin's;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
 ///     `loftSegments(rings, quality)` rounded up to a multiple of 8, through the rings of the
-///     `k_foot` clause, so its vertex positions are those of the `k_foot` clause's base; every
-///     vertex
-///     `mailTone(k_undersuit, k_pos_z)` with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid
-///     per loft ring: ring point `j` has `phi = 2 pi j / S` about its own ring, on the right foot,
-///     sin phi negated on the left by the mirror rule, the fan centres keeping the bake's ring, and
-///     every vertex's `skin_girth_mm` the largest ring's perimeter, so the scales shrink evenly to
-///     toe and heel. Its lowest vertices lie on its bottom face. Every base vertex lies inside the
-///     drawn foot part as the `k_foot` clause states;
+///     `k_foot` clause, so its ring vertices are the wall vertices of the `k_foot` clause's base,
+///     in the same order; every vertex `mailTone(k_undersuit, k_pos_z)` with `bakeSkinRing(base,
+///     k_pos_z)`'s `skin_t_mm`; ring laid per loft ring: ring point `j` has `phi = 2 pi j / S`
+///     about its own ring, on the right foot, sin phi negated on the left by the mirror rule, the
+///     fan centres keeping the bake's ring, and every vertex's `skin_girth_mm` the largest ring's
+///     perimeter, so the scales shrink evenly to toe and heel. Its lowest vertices lie on its
+///     bottom face. Every base vertex lies inside the drawn foot part as the `k_foot` clause
+///     states;
 ///   - the Skin clause's tones and ring bake read the core skin, not the plain undersuit, and the
 ///     foot wears them too, as its clause above states; the thigh
 ///     and shin are not joined, so each keeps its own girth and its pattern's cells one size; a
