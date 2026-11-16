@@ -588,6 +588,29 @@ TEST(ThrowOriginTest, LevelPlusXIsEyePlusForwardMinusRightPlusUp) {
     }
 }
 
+// At a level aim the release point projects inside the first-person frame (throwOrigin: "a point
+// inside the first-person frame, right of and above the view centre"): in the aim basis
+// right / forward <= 0.8 and up / forward <= 0.5, on every suit and at several yaws.
+TEST(ThrowOriginTest, AtALevelAimTheReleasePointProjectsInsideTheFirstPersonFrame) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (double const yaw : {0.0, 1.0, 2.5, -2.0}) {
+            Vec3<double> const forward = aimDirFromYawPitch(yaw, 0.0);
+            Vec3<double> const right = normalized(cross(forward, world_up));
+            Vec3<Length> const d = throwOrigin(state, forward) - eyePoint(state);
+            Length const ahead = dot(forward, d);
+            Length const to_right = dot(right, d);
+            Length const above = dot(world_up, d);
+            ASSERT_GT(ahead, 0.0 * mm) << suit::name(suit);
+            EXPECT_GT(to_right, 0.0 * mm) << suit::name(suit);
+            EXPECT_GE(above, -k_tol) << suit::name(suit);
+            EXPECT_LE(to_right, 0.8 * ahead + k_tol) << suit::name(suit) << " yaw " << yaw;
+            EXPECT_LE(above, 0.5 * ahead + k_tol) << suit::name(suit) << " yaw " << yaw;
+        }
+    }
+}
+
 TEST(MuzzlePointTest, NearVerticalAimsStayFinite) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);

@@ -140,22 +140,7 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         Vec3<double> const hint = boneDirection(
             chest, armKeyframeDirections(ArmKeyframe::k_release_level, state.spawn.suit_type, 1.0)
                        .segment[0]);
-        // ISSUE 26-11-09-04 armPose's throw bullet bounds the release reach by arm lengths the
-        // arm does not have
         return detail::armReachJoints(root, throwOrigin(state, aim.frame), lengths, hint);
-    };
-    auto const follow_pose = [&](std::array<Vec3<Length>, 4> const& release) {
-        Vec3<double> const hand_direction = normalized(release[3] - release[2]);
-        Vec3<double> const level{hand_direction.x, hand_direction.y, 0.0};
-        Vec3<double> const horizontal =
-            magnitude(level) < 1e-9 ? heading.horizontal : normalized(level);
-        double const elevation = std::asin(std::clamp(hand_direction.z, -1.0, 1.0)) -
-                                 detail::armRadians(k_arm_follow_through_deg);
-        std::array<Vec3<Length>, 4> follow = release;
-        follow[3] =
-            release[2] +
-            (horizontal * std::cos(elevation) + world_up * std::sin(elevation)) * lengths[2];
-        return follow;
     };
 
     auto const lean_pose = [&](Vec3<Length> const& grip, double share) {
@@ -230,13 +215,12 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             }
             double const p = arm_motion.progress;
             std::array<Vec3<Length>, 4> const release = release_pose();
-            std::array<Vec3<Length>, 4> const follow = follow_pose(release);
             std::array<Vec3<Length>, 4> const fling = forward_pose(ArmKeyframe::k_fling_ready);
-            double const follow_end = k_arm_follow_through_share;
+            double const hold_end = k_arm_release_hold_share;
             double const fling_end = k_arm_return_fling_share;
-            joints = p < follow_end ? blend(release, follow, p / follow_end)
+            joints = p <= hold_end ? release
                      : p < fling_end
-                         ? blend(follow, fling, (p - follow_end) / (fling_end - follow_end))
+                         ? blend(release, fling, (p - hold_end) / (fling_end - hold_end))
                          : blend(fling, forward_pose(ArmKeyframe::k_idle),
                                  (p - fling_end) / (1.0 - fling_end));
             break;

@@ -46,7 +46,7 @@
 // The utility arm: a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
 // keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
-// the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
+// the throw's windup, release and hold, the flag reach, pull-in and carry, the held
 // deployable -- or, for the arm-slot gun and the grapple launcher, the two-segment weapon arm
 // driving the gun along its ready path (arm_ready_pose.hpp). Pure, a function of state
 // (plus a caller-supplied aim, time and the world's flags) alone, so both renderers and a joined
@@ -84,18 +84,18 @@ struct ArmPose {
     Length segment_radius{};
 };
 
-/// \brief The share of the throw's `k_return` phase (`k_arm_throw_return_ns`) the forearm spends
-///   swinging from the release down into the follow-through, chosen so the follow-through lasts as
-///   long as the swing itself (`k_arm_throw_swing_ns`). Engineering.
-inline constexpr double k_arm_follow_through_share = 0.3;
+/// \brief The share of the throw's `k_return` phase (`k_arm_throw_return_ns`) the hand rests on
+///   the release point before the arm swings back, so the thrower sees the hand for as long as
+///   the swing itself took (`k_arm_throw_swing_ns`). Engineering.
+inline constexpr double k_arm_release_hold_share = 0.3;
 
 static_assert(toNanos(k_arm_throw_swing_ns) % k_physics_tick_ns == 0,
               "armPose puts the hand on throwOrigin at k_return progress 0; that is the tick the "
               "projectile spawns only while the swing is a whole number of sim ticks");
 
 /// \brief The share of the throw's `k_return` phase by which the arm has swung back from the
-///   follow-through to the fling-ready pose over the right shoulder (the rest of the phase takes
-///   it to idle). Engineering, as `k_arm_follow_through_share`; passing the fling-ready pose keeps
+///   release point to the fling-ready pose over the right shoulder (the rest of the phase takes
+///   it to idle). Engineering, as `k_arm_release_hold_share`; passing the fling-ready pose keeps
 ///   segment 3 out of the head.
 inline constexpr double k_arm_return_fling_share = 0.65;
 
@@ -235,32 +235,23 @@ namespace detail {
 ///     -> `blend(start, FK(k_fling_ready), p)`; placing -> `via(start, FK(k_hold_in_view), p)`.
 ///   - `k_throw` (the swing; the sim launches the projectile on the tick it ends, which is the
 ///     tick `k_return` progress is 0 because `k_arm_throw_swing_ns` is a whole number of sim ticks,
-///     static_asserted beside `k_arm_follow_through_share`): placing ->
+///     static_asserted beside `k_arm_release_hold_share`): placing ->
 ///     `FK(k_hold_in_view)`; throwing -> `blend(FK(k_fling_ready), release, p)`, so the hand
-///     reaches the release point as `p` reaches 1.
+///     reaches the release point as `p` reaches 1. With the look along the aim and the zero
+///     motion the hand's distance to `throwOrigin` never grows over the swing; otherwise it may
+///     first grow (measured up to about 38 mm on the heavy at view yaw 0, aim yaw 270, pitch -45)
+///     before closing at `p = 1`.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
-///     on `throwOrigin` within 1e-6 mm (`throwOrigin` is `eye` plus `throwOffset(suit)`
-///     turned rigidly with the aim, whose pitch turns it about the heading's `right`, which the
-///     body frame shares; so with `o = throwOffset(suit)` and `r = R - eye` in the body
-///     frame, the `right` components differ by `x = derivedArmReleaseOffset(l).right` at every aim
-///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(x^2 +
-///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428
-///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
-///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy, under `l1
-///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim; measured with the eye on the capsule
-///     axis, the eye in the helmet's front adds 83 to 87 mm to `r`); at a level aim whose heading
-///     is the view yaw (the eye then lies on the
-///     aim's vertical plane, `eyePointForLook`) it equals `FK(k_release_level)` within 0.5 mm per
-///     joint (the release offset is rounded to whole mm).
-///     `follow`: release's first two segments, the third with the same horizontal direction as
-///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30
-///     degrees lower (world-referenced: world horizontal and world up, whatever `motion`).
+///     on `throwOrigin` within 1e-6 mm whenever `|throwOrigin - R| <= l1 + l2 + l3` (800 mm),
+///     else the arm points straight at it. With the look along the aim and the zero motion that
+///     distance is below 800 mm at every pitch on every suit (675, 667 and 772 mm at most,
+///     measured).
 ///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
-///     k_arm_follow_through_share`, `b = k_arm_return_fling_share`: `blend(release, follow, p / a)`
-///     for `p < a` (so at `p = 0`, the tick the projectile spawns at `throwOrigin`, the hand is on
-///     it, and at `p = a` the pose is exactly `follow`),
-///     `blend(follow, FK(k_fling_ready), (p - a) / (b - a))` for `a <= p < b`,
-///     `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))` from `p = b` on.
+///     k_arm_release_hold_share`, `b = k_arm_return_fling_share`: exactly `release` for `p <=
+///     a` (so on the tick the projectile spawns, `p = 0`, the hand is on `throwOrigin`, and it
+///     stays there while the aim holds); `blend(release, FK(k_fling_ready), (p - a) / (b - a))`
+///     for `a < p < b`; `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))` from `p = b`
+///     on.
 ///   `via(A, B, t)` passes through the fling-ready pose: `blend(A, FK(k_fling_ready), 2t)` for `t <
 ///   1/2`, `blend(FK(k_fling_ready), B, 2t - 1)` from `t = 1/2` on -- the arm swings back over the
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
@@ -277,7 +268,7 @@ namespace detail {
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
 ///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.13 and
-///   1.78 mm deep on the light, 17.34 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
+///   1.78 mm deep on the light, 18.39 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
 ///   on the shipped rows) and the head on the light and medium (8.37 and 1.17 mm).
 ///   Flag reach: with `flags` holding one handleable flag at horizontal distance `d` in
 ///   (`k_flag_grab_radius_mm`, `k_flag_grab_radius_mm + k_flag_reach_lead_mm`) and `|dz| <=
@@ -301,7 +292,7 @@ namespace detail {
 ///   arm), every joint is `C` of its zero-motion point, `C` the rigid map that takes the rest chest
 ///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
 ///   (unchanged by `motion`) for every `motion` whose root is within reach (`|throwOrigin - R| <=
-///   l1 + l2 + l3`). `throwOrigin` and the follow-through direction are world-referenced; the flag
+///   l1 + l2 + l3`). `throwOrigin` is world-referenced; the flag
 ///   pull-in grip is `flagPullInGrip(state, aim, now, flag, its presentation, motion)` (its path
 ///   world-referenced, its end on the moved carry hand).
 ///   Presentation. `presentation` is the agent's (its `previous_slot` feeds
@@ -381,8 +372,10 @@ namespace detail {
 ///   a ground mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise
 ///   (idle, return, placing, every other item). So the in-hand round ends on the release tick:
 ///   `k_return` at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round
-///   spawns; while `k_throw` lasts, the hand (and this centre) approaches that release point as its
-///   progress approaches 1. Pure.
+///   spawns; while `k_throw` lasts, the hand (and this centre) reaches that release point as its
+///   progress reaches 1: with the look along the aim and the zero motion its distance to
+///   `throwOrigin` never grows over the swing; otherwise it may first grow (measured up to about
+///   38 mm on the heavy at view yaw 0, aim yaw 270, pitch -45) before closing at progress 1. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),

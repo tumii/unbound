@@ -39,13 +39,13 @@ inline constexpr double k_arm_follow_block_mm = 5.0;
 ///   own authored motion at this state, radians per second; 0 where no timed motion runs.
 /// \pre `state.spawn.suit_type` valid.
 /// \detail With `per(D) = pi / D` (`D` in seconds), `m = armMotion(state)`, "placing" as
-///   `armPlaces(state.live.arm.item, state.spawn.arm_weapon)`, `a = k_arm_follow_through_share`,
+///   `armPlaces(state.live.arm.item, state.spawn.arm_weapon)`, `a = k_arm_release_hold_share`,
 ///   `b = k_arm_return_fling_share`, `T = k_arm_throw_return_ns`:
 ///   - item `k_weapon` or `k_grapple`: 0.
 ///   - `k_windup`: placing `per(k_arm_spinup_ns / 2)`, else `per(k_arm_spinup_ns)`.
 ///   - `k_throw`: placing 0, else `per(k_arm_throw_swing_ns)`.
-///   - `k_return`: placing `per(T / 2)`; else `per(a T)` for `m.progress < a` (the swing into the
-///     follow-through), `per((b - a) T)` for `a <= m.progress < b`, `per((1 - b) T)` from `b` on.
+///   - `k_return`: placing `per(T / 2)`; else 0 for `m.progress <= a` (the hand holds on the
+///     release point), `per((b - a) T)` for `a < m.progress < b`, `per((1 - b) T)` from `b` on.
 ///   - `k_idle`, item `k_flag`: `per(k_flag_pull_in_ns)` while the flag `detail::carriedFlag`
 ///     finds is inside its pull-in (its entry of `flag_presentation`, a default one past the end,
 ///     has `grabbed_at` set and `now - grabbed_at < k_flag_pull_in_ns`, a `now` before

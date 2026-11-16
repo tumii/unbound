@@ -33,11 +33,9 @@ using namespace mp_units::si::unit_symbols;
 
 std::array<suit::SuitType, 3> const k_suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                                suit::SuitType::k_heavy};
-std::array<ArmKeyframe, 7> const k_keyframes = {
-    ArmKeyframe::k_idle,          ArmKeyframe::k_fling_ready,
-    ArmKeyframe::k_release_level, ArmKeyframe::k_follow_through_level,
-    ArmKeyframe::k_flag_carry,    ArmKeyframe::k_hold_in_view,
-    ArmKeyframe::k_weapon_idle};
+std::array<ArmKeyframe, 6> const k_keyframes = {
+    ArmKeyframe::k_idle,       ArmKeyframe::k_fling_ready,  ArmKeyframe::k_release_level,
+    ArmKeyframe::k_flag_carry, ArmKeyframe::k_hold_in_view, ArmKeyframe::k_weapon_idle};
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
 
@@ -138,26 +136,16 @@ TEST(ArmKeyframeDirectionsTest, HoldInViewPicksTheAzimuthTableByTheUtilityRootsS
     EXPECT_TRUE(saw_off_centre) << "the heavy's utility root is right of centre";
 }
 
-// Release and follow-through share their first two segments (one straight upper arm), the
-// release's third segment points straight ahead (level), and the follow-through's third segment has
-// the release's horizontal direction and an elevation k_arm_follow_through_deg lower.
-TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsTheForearm) {
+// The release's first two segments are one straight upper arm and its third segment points
+// straight ahead (level).
+TEST(ArmKeyframeDirectionsTest, ReleaseHasAStraightUpperArmAndALevelForearm) {
     for (suit::SuitType const suit : k_suits) {
         ArmDirections const release =
             armKeyframeDirections(ArmKeyframe::k_release_level, suit, 1.0);
-        ArmDirections const follow =
-            armKeyframeDirections(ArmKeyframe::k_follow_through_level, suit, 1.0);
-        for (std::size_t i = 0; i < 2; ++i) {
-            EXPECT_NEAR(dot(release.segment[0], release.segment[1]), 1.0, 1e-12);
-            EXPECT_NEAR(dot(release.segment[i], follow.segment[i]), 1.0, 1e-12);
-        }
+        EXPECT_NEAR(dot(release.segment[0], release.segment[1]), 1.0, 1e-12);
         EXPECT_NEAR(release.segment[2].x, 0.0, 1e-12);
         EXPECT_NEAR(release.segment[2].y, 1.0, 1e-12);
         EXPECT_NEAR(release.segment[2].z, 0.0, 1e-12);
-        EXPECT_NEAR(elevation(release.segment[2]) - elevation(follow.segment[2]),
-                    radians(k_arm_follow_through_deg), 1e-9);
-        EXPECT_NEAR(std::atan2(release.segment[2].x, release.segment[2].y),
-                    std::atan2(follow.segment[2].x, follow.segment[2].y), 1e-12);
         EXPECT_GT(elevation(release.segment[0]), 0.0) << "the upper arm points up";
     }
 }
