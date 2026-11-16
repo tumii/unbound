@@ -5,13 +5,13 @@
 #include <cstdint>
 #include <optional>
 
-#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/speed_lance.hpp"
 #include "unbound/kinematics/left_hand.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
@@ -48,11 +48,8 @@ namespace unbound {
 
 /// \brief Fraction of the just-left PREVIOUS slot's put-away elapsed at `now`: 1 when
 ///   `state.live.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with
-///   `d = k_robot_arm_draw_duration` when `carrierClass(state.spawn.suit_type,
-///   state.spawn.loadout.weapons, presentation.previous_slot)` is `k_arm` or `k_large` (a
-///   robot-carried gun's stow is its 400 ms ready played backwards), else `d =
-///   suit::describe(state.spawn.suit_type).slot_switch_duration` (stowing the actual weapon is
-///   played with normal speed). Presentation only.
+///   `d = slotStowDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+///   presentation.previous_slot)` (kinematics/slot_path.hpp). Presentation only.
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
 ///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
@@ -64,14 +61,9 @@ namespace unbound {
                                              AgentPresentation const& presentation, TickPoint now) {
     if (!state.live.slots.switched_at.has_value()) return 1.0;
     double const elapsed_ns = static_cast<double>(toNanos(now - *state.live.slots.switched_at));
-    weapon::WeaponCategoryType const carrier =
-        carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons,
-                     static_cast<InventorySlot>(presentation.previous_slot));
-    bool const robot_carried = carrier == weapon::WeaponCategoryType::k_arm ||
-                               carrier == weapon::WeaponCategoryType::k_large;
     double const duration_ns = static_cast<double>(
-        toNanos(robot_carried ? k_robot_arm_draw_duration
-                              : suit::describe(state.spawn.suit_type).slot_switch_duration));
+        toNanos(slotStowDuration(state.spawn.suit_type, state.spawn.loadout.weapons,
+                                 static_cast<InventorySlot>(presentation.previous_slot))));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
