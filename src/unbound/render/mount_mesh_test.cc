@@ -9,9 +9,12 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <map>
 #include <numbers>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
@@ -21,6 +24,7 @@
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -149,6 +153,148 @@ TEST(BuildArmSocketMeshTest, IsAClosedPrimaryCupOnTheSocketsProfile) {
                 EXPECT_LE(std::fabs(armSocketOutsideMm(s, p[0], p[1], p[2])), k_surface_tol)
                     << suit::name(suit);
             }
+        }
+    }
+}
+
+// --- buildArmPadMesh ---
+
+/// \brief Every socket of every suit plus each one mirrored across the body's centre plane.
+std::vector<ArmSocket> everySocketAndItsMirror() {
+    std::vector<ArmSocket> out;
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmSocket const& s : armSockets(suit)) {
+            out.push_back(s);
+            ArmSocket m = s;
+            m.root[0] = -m.root[0];
+            out.push_back(m);
+        }
+    }
+    return out;
+}
+
+/// \brief `p`'s (radius, depth below the root) about the socket's axis.
+std::array<double, 2> padCoords(ArmSocket const& s, V3 const& p) {
+    double const dr = p[0] - s.root[0];
+    double const df = p[1] - (s.root[1] + k_socket_sink_mm);
+    return {std::hypot(dr, df), s.root[2] - p[2]};
+}
+
+double segDist2(std::array<double, 2> const& p, std::array<double, 2> const& a,
+                std::array<double, 2> const& b) {
+    double const ux = b[0] - a[0];
+    double const uy = b[1] - a[1];
+    double const t = std::clamp(
+        (((p[0] - a[0]) * ux) + ((p[1] - a[1]) * uy)) / ((ux * ux) + (uy * uy)), 0.0, 1.0);
+    return std::hypot(p[0] - (a[0] + (t * ux)), p[1] - (a[1] + (t * uy)));
+}
+
+/// \brief Distance of `p` from the pad's documented profile: bottom cap, side, bevel, top cap.
+double padProfileDistance(ArmSocket const& s, V3 const& p) {
+    double const j = s.joint_radius_mm;
+    double const r = k_arm_pad_radius_share * j;
+    double const d = k_socket_depth_share[0] * j;
+    double const top = k_arm_pad_top_share * j;
+    std::array<std::array<double, 2>, 5> const poly = {{{0.0, d},
+                                                        {r, d},
+                                                        {r, top + k_arm_pad_bevel_mm},
+                                                        {r - k_arm_pad_bevel_mm, top},
+                                                        {0.0, top}}};
+    std::array<double, 2> const q = padCoords(s, p);
+    double best = 1e300;
+    for (std::size_t k = 0; k + 1 < poly.size(); ++k) {
+        best = std::min(best, segDist2(q, poly[k], poly[k + 1]));
+    }
+    return best;
+}
+
+/// \brief Every index edge of `m` is shared by exactly two triangles.
+void expectClosedByIndex(EntityMeshData const& m) {
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            std::uint32_t const a = m.indices[t + k];
+            std::uint32_t const b = m.indices[t + ((k + 1) % 3)];
+            ++edges[{std::min(a, b), std::max(a, b)}];
+        }
+    }
+    for (auto const& [e, n] : edges) EXPECT_EQ(n, 2) << e.first << "-" << e.second;
+}
+
+double lowestUp(EntityMeshData const& m, FrameOffsetMm joint) {
+    double low = 1e300;
+    for (EntityVertex const& v : m.vertices) low = std::min(low, bodyPoint(v, joint)[2]);
+    return low;
+}
+
+double highestUp(EntityMeshData const& m, FrameOffsetMm joint) {
+    double high = -1e300;
+    for (EntityVertex const& v : m.vertices) high = std::max(high, bodyPoint(v, joint)[2]);
+    return high;
+}
+
+TEST(BuildArmPadMeshTest, IsAClosedPrimaryPadOnItsProfileAtBothQualities) {
+    for (render::MeshQuality const q :
+         {render::MeshQuality::k_high, render::MeshQuality::k_ultra}) {
+        for (ArmSocket const& s : everySocketAndItsMirror()) {
+            EntityMeshData const mesh = buildArmPadMesh(s, k_joint, q);
+            expectWellFormed(mesh);
+            expectClosedByIndex(mesh);
+            EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
+            for (EntityVertex const& v : mesh.vertices) {
+                EXPECT_LE(padProfileDistance(s, bodyPoint(v, k_joint)), k_surface_tol);
+            }
+        }
+    }
+}
+
+TEST(BuildArmPadMeshTest, ItsLowestFaceIsTheCups) {
+    for (render::MeshQuality const q :
+         {render::MeshQuality::k_high, render::MeshQuality::k_ultra}) {
+        for (ArmSocket const& s : everySocketAndItsMirror()) {
+            EXPECT_NEAR(lowestUp(buildArmPadMesh(s, k_joint, q), k_joint),
+                        lowestUp(buildArmSocketMesh(s, k_joint, q), k_joint), k_surface_tol);
+        }
+    }
+}
+
+TEST(BuildArmPadMeshTest, ItsTopLiesBetweenTheRootBallsLowestPointAndTheCupsRim) {
+    for (ArmSocket const& s : everySocketAndItsMirror()) {
+        double const top = highestUp(buildArmPadMesh(s, k_joint), k_joint);
+        EXPECT_GT(top, s.root[2] - s.joint_radius_mm);
+        EXPECT_LT(top, s.root[2] - (k_socket_depth_share[2] * s.joint_radius_mm));
+    }
+}
+
+TEST(BuildArmPadMeshTest, IsWiderThanTheCupsRim) {
+    for (ArmSocket const& s : everySocketAndItsMirror()) {
+        double widest = 0.0;
+        for (EntityVertex const& v : buildArmPadMesh(s, k_joint).vertices) {
+            widest = std::max(widest, padCoords(s, bodyPoint(v, k_joint))[0]);
+        }
+        EXPECT_GT(widest,
+                  (k_socket_radius_share[2] * s.joint_radius_mm) + k_socket_radius_extra_mm[2]);
+    }
+}
+
+TEST(BuildArmPadMeshTest, UltraHasAtLeastAsManyPointsAsHigh) {
+    for (ArmSocket const& s : everySocketAndItsMirror()) {
+        EXPECT_GE(buildArmPadMesh(s, k_joint, render::MeshQuality::k_ultra).vertices.size(),
+                  buildArmPadMesh(s, k_joint, render::MeshQuality::k_high).vertices.size());
+    }
+}
+
+TEST(BuildArmPadMeshTest, TheJointOnlyShiftsTheVertices) {
+    constexpr FrameOffsetMm k_other{.right = -7 * mm, .forward = 25 * mm, .up = 1100 * mm};
+    for (ArmSocket const& s : everySocketAndItsMirror()) {
+        EntityMeshData const a = buildArmPadMesh(s, k_joint);
+        EntityMeshData const b = buildArmPadMesh(s, k_other);
+        ASSERT_EQ(a.vertices.size(), b.vertices.size());
+        EXPECT_EQ(a.indices, b.indices);
+        for (std::size_t v = 0; v < a.vertices.size(); ++v) {
+            V3 const pa = bodyPoint(a.vertices[v], k_joint);
+            V3 const pb = bodyPoint(b.vertices[v], k_other);
+            for (std::size_t k = 0; k < 3; ++k) EXPECT_NEAR(pa[k], pb[k], k_surface_tol);
         }
     }
 }
