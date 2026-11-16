@@ -202,6 +202,36 @@ cc_library(
     ],
 )
 
+# The drawn utility arm's continuity: the per-agent render memory that turns the drawn arm toward
+# armPose at a bounded rate.
+cc_library(
+    name = "arm_follow",
+    srcs = ["arm_follow.cpp"],
+    hdrs = ["arm_follow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body",
+        ":body_motion",
+        ":pose",
+        ":skeleton_frame",
+        ":thruster_slew",
+        ":tube_switch",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:flag",
+    ],
+)
+
 cc_library(
     name = "body_motion_drive",
     hdrs = ["body_motion_drive.hpp"],
@@ -1284,6 +1314,41 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# arm_follow.hpp: armAuthoredRate, armSweepBlocked, the follow hold; and armPose's override.
+cc_test(
+    name = "arm_follow_test",
+    size = "medium",
+    srcs = ["arm_follow_test.cc"],
+    deps = [
+        ":arm_follow",
+        ":arm_rig",
+        ":body_motion",
+        ":gripper",
+        ":pose",
+        ":skeleton_frame",
+        ":thruster_slew",
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:flag",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

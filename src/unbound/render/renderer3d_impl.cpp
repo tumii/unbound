@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_follow.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
@@ -551,6 +552,7 @@ class Renderer3d final : public Renderer {
         updateTrails(s);
         phase.emplace("render.body_motion");
         resolveBodyMotions(s);
+        resolveArmFollows(s);
         phase.reset();
         m_first.roll = render::firstPersonTiltRad(
             heldBodyMotion(m_body_motion_hold, s.ego.spawn.agent_id).board_roll,
@@ -713,6 +715,7 @@ class Renderer3d final : public Renderer {
                   player_effect_color);
         phase.reset();
         pruneBodyMotionHold(m_body_motion_hold);
+        pruneArmFollowHold(m_arm_follow_hold);
         pruneThrusterAimHold(m_thruster_aim_hold);
     }
 
@@ -756,6 +759,26 @@ class Renderer3d final : public Renderer {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
                                                 agentAim(s, agent.state), s.pose_ns,
                                                 agent.presentation));
+        }
+    }
+
+    /// \brief Resolves this frame's drawn utility arm of every drawn suit into `m_arm_follow_hold`
+    ///   (whatever `s.body_motion`): `resolveArmFollow` at `s.pose_ns` once for the ego (when
+    ///   `s.ego_has_body`, with `egoAim(s)` and `egoMotion(s)`) and once for every `s.agents` entry
+    ///   (with `agentAim` and `motionOf`), with `s.flags` and `s.flag_presentation`.
+    /// \pre `resolveBodyMotions(s)` ran this frame.
+    void resolveArmFollows(FrameScene const& s) {
+        unbound::TickPoint const now = unbound::tickFromNanos(s.pose_ns);
+        if (s.ego_has_body) {
+            static_cast<void>(resolveArmFollow(m_arm_follow_hold, s.ego, egoAim(s), now, s.flags,
+                                               egoMotion(s), s.ego_presentation,
+                                               s.flag_presentation, s.pose_ns));
+        }
+        for (RenderAgent const& agent : s.agents) {
+            static_cast<void>(resolveArmFollow(m_arm_follow_hold, agent.state,
+                                               agentAim(s, agent.state), now, s.flags,
+                                               motionOf(agent.state.spawn.agent_id),
+                                               agent.presentation, s.flag_presentation, s.pose_ns));
         }
     }
 
@@ -827,9 +850,15 @@ class Renderer3d final : public Renderer {
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
     ///   `m_body_motion_hold` (the zero motion when it has no entry, as always with
     ///   `s.body_motion` off), with `foot_lift` set to `lift_mm` of the agent's disc in
-    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0).
+    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0), and with
+    ///   `utility_arm` set to `heldArmFollow(m_arm_follow_hold, agent_id)` (unset while the drawn
+    ///   arm is on its authored pose).
     [[nodiscard]] BodyMotion motionOf(std::uint64_t agent_id) const {
         BodyMotion motion = heldBodyMotion(m_body_motion_hold, agent_id);
+        if (std::optional<std::array<unbound::Vec3<double>, 3>> const arm =
+                heldArmFollow(m_arm_follow_hold, agent_id)) {
+            motion.utility_arm = UtilityArmDirections{*arm};
+        }
         if (m_body_motion_hold.contains(agent_id)) {
             std::optional<render::SkiDishDraw> const draw = skiDishDrawOf(agent_id);
             if (draw.has_value()) motion.foot_lift = Length{draw->lift_mm * mm};
@@ -2293,6 +2322,7 @@ class Renderer3d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     std::unordered_map<std::uint64_t, std::optional<render::SkiDishDraw>> m_ski_dish_draws;
     BodyMotionHold m_body_motion_hold;
+    ArmFollowHold m_arm_follow_hold;
     ThrusterAimHold m_thruster_aim_hold;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
