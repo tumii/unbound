@@ -1197,6 +1197,59 @@ TEST(BuildCappedLoftTest, AnEllipticalTaperingLoftHasAxialCapsAndUnitNormals) {
     expectOutward(m);
 }
 
+// An end ring's wall normal is the normalised sum of its two adjacent side quads' normals (a
+// quad's normal the unit cross of its diagonals, signed outward like its two triangles), with no
+// cap share, on a tapering elliptical loft of either ring winding.
+TEST(BuildCappedLoftTest, AnEndRingsWallNormalIsTheSumOfItsSideQuadsOnly) {
+    for (bool const reversed : {false, true}) {
+        SCOPED_TRACE(reversed);
+        std::vector<LoftRing> rings;
+        for (int r = 0; r < 4; ++r) {
+            auto const k = static_cast<float>(1.0 - (0.2 * r));
+            rings.push_back(LoftRing{.center = {0.0f, 0.0f, 40.0f * static_cast<float>(r)},
+                                     .axis_a = {70.0f * k, 0.0f, 0.0f},
+                                     .axis_b = {0.0f, (reversed ? -30.0f : 30.0f) * k, 0.0f}});
+        }
+        int const segments = 12;
+        auto const s = static_cast<std::size_t>(segments);
+        EntityMeshData const m = buildCappedLoft(rings, segments, MeshTone::k_primary);
+        ASSERT_EQ(m.vertices.size(), cappedLayout(rings.size(), segments).last_centre + 1);
+        std::size_t const side = 2 * s * (rings.size() - 1);
+        ASSERT_GE(triangleCount(m), side);
+        // Outward reference: the summed geometric normals of the side triangles touching both
+        // wall rings `r` and `r + 1` at points j and j + 1.
+        auto const at = [&](std::size_t r, std::size_t j) {
+            return static_cast<std::uint32_t>((r * s) + (j % s));
+        };
+        auto const quad = [&](std::size_t r, std::size_t j) {
+            std::array<std::uint32_t, 4> const q{at(r, j), at(r, j + 1), at(r + 1, j),
+                                                 at(r + 1, j + 1)};
+            V3 ref{0.0, 0.0, 0.0};
+            for (std::size_t t = 0; t < side; ++t) {
+                bool inside = true;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    inside = inside && std::ranges::find(q, m.indices[(3 * t) + k]) != q.end();
+                }
+                if (!inside) continue;
+                V3 const p0 = pos(m, m.indices[3 * t]);
+                ref = add(ref, cross(sub(pos(m, m.indices[(3 * t) + 1]), p0),
+                                     sub(pos(m, m.indices[(3 * t) + 2]), p0)));
+            }
+            V3 n = unit(cross(sub(pos(m, q[3]), pos(m, q[0])), sub(pos(m, q[2]), pos(m, q[1]))));
+            if (dot(n, ref) < 0.0) n = scale(n, -1.0);
+            return n;
+        };
+        std::size_t const last = rings.size() - 1;
+        for (std::size_t j = 0; j < s; ++j) {
+            std::size_t const prev = (j + s - 1) % s;
+            V3 const first = unit(add(quad(0, prev), quad(0, j)));
+            V3 const end = unit(add(quad(last - 1, prev), quad(last - 1, j)));
+            EXPECT_LT(dist(v3(m.vertices[at(0, j)].normal), first), 1e-4) << "first ring " << j;
+            EXPECT_LT(dist(v3(m.vertices[at(last, j)].normal), end), 1e-4) << "last ring " << j;
+        }
+    }
+}
+
 // --- buildChevron ---
 
 ChevronShape testChevron(float drop) {
