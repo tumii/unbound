@@ -68,10 +68,11 @@ enum class ArmPadShading : std::uint8_t { k_smooth, k_faceted };
 ///   k_socket_radius_extra_mm[0])` (the lowest circle of `buildArmSocketMesh`, height and radius),
 ///   `(k_arm_pad_top_share j + k_arm_pad_bevel_mm, R)`, `(k_arm_pad_top_share j, R -
 ///   k_arm_pad_bevel_mm)`; `loftSegments(rings, quality)` points each, flat caps. `buildLoft` with
-///   `k_smooth`, `buildFacetedLoft` with `k_faceted` (the same triangles and corner positions).
-///   So every vertex lies on that profile (1e-3): a flat top, a bevel (the top band), and below
-///   it a cone narrowing to the cup's bottom circle, so the pad has no vertical wall and its
-///   bottom face is no wider than the cup's. The top band is wider than the cup's rim (`R >
+///   `k_smooth`, `buildFacetedLoft` with `k_faceted` (the same triangles, order and corner
+///   positions). So every vertex lies on that profile (1e-3): a flat top, a bevel (the top
+///   band), and below it a cone narrowing to the cup's bottom circle, so the pad has no vertical
+///   wall and its bottom face is no wider than the cup's. The top band is wider than the cup's rim
+///   (`R >
 ///   k_socket_radius_share[2] j + k_socket_radius_extra_mm[2]`); the flat top lies strictly below
 ///   the cup's rim circle and strictly above the root ball's lowest point; the pad's lowest face
 ///   is the cup's.

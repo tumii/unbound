@@ -21,6 +21,7 @@
 # and pad, a flat underside facing a low camera, a pad that reads as a shelf behind the ridge or as
 # a second cup, a thruster trunk through the pad, box edges or flat faces on a CORE tube, a step
 # between a tube's pieces.
+# ISSUE 26-11-16-12 The heavy's arm socket floats over the yoke and the shoulder trunk roots inside it
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

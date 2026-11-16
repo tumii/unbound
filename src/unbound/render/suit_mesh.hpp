@@ -290,9 +290,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets' cups or
 ///     pads, which reach past the pack part;
 ///   - every plate (chevron, seated torso plate, hull, tube facet, shell plate) is
-///     hard-edged; the joint spheres, the helmet dome, the pack ridge, the sockets' cups, a
-///     grown suit's arm pads and the `k_foot` base are smooth; a plated suit's arm pads are
-///     hard-edged (vertices shared between neighbouring triangles);
+///     hard-edged, as are a plated suit's arm pads (every triangle has its own three vertices
+///     with its flat normal); the joint spheres, the helmet dome, the pack ridge, the sockets'
+///     cups, a grown suit's arm pads and the `k_foot` base are smooth (vertices shared between
+///     neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
