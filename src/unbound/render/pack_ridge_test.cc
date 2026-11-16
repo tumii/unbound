@@ -966,7 +966,10 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
                 : 0.0;
         expected = buildSpineRidgeMesh(suit, chest, inset);
     }
-    for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
+    bool const cup = style().armour == render::ArmourStyle::k_faceted_plates;
+    for (ArmSocket const& s : armSockets(suit)) {
+        appendMesh(expected, cup ? buildArmSocketMesh(s, chest) : buildArmPadMesh(s, chest));
+    }
     auto const layers = buildSuitMeshes(suit, style());
     std::span<BodyPart const> const body = suitCoreBody(suit);
     int packs = 0;

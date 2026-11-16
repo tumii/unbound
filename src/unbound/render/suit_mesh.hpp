@@ -287,8 +287,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (`k_foot` below) past the core box and ignores the box's rounding. By design the heavy's
 ///     shin shell reaches `6 t + k_shell_gap + k_shell_layer_gap` (67 mm) past the core shin, 7 mm
 ///     past the full-inflation envelope (nothing is cleared against the front of the shin).
-///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets, which reach
-///     past the pack part;
+///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets' cups or
+///     pads, which reach past the pack part;
 ///   - every plate (chevron, seated torso plate, hull, tube facet, shell plate) is
 ///     hard-edged; the joint spheres, the helmet dome, the pack ridge, the sockets and the
 ///     `k_foot` base are smooth (vertices shared between neighbouring triangles);
@@ -346,10 +346,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_head`: base `buildHelmetStyleMeshes(suit, style.helmet, quality).shell`
 ///     (render/helmet_style_mesh.hpp), its tones as stated there (`k_primary`, the team-colour
 ///     shell); the armour-reach envelope above does not apply. The joint balls, the smooth foot
-///     (base and skin) and `buildArmSocketMesh` are built at `quality` by `segmentsAround` /
-///     `loftSegments` / `bandsOverArc`; hard-edged parts and plates do not read it. Armour empty
-///     for every suit and style. With any helmet style but `k_compound_optics` the base obeys
-///     `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
+///     (base and skin), `buildArmSocketMesh` and `buildArmPadMesh` are built at `quality` by
+///     `segmentsAround` / `loftSegments` / `bandsOverArc`; hard-edged parts and plates do not read
+///     it. Armour empty for every suit and style. With any helmet style but `k_compound_optics` the
+///     base obeys `buildHelmetStyleMeshes`' clearance clause instead of the envelope. With
 ///     `k_compound_optics`: `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp, the dome with the chin
 ///     guard blended in); no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
@@ -357,9 +357,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (render/pack_ridge.hpp, the pack body cut off at the stow floor) with `style.armour ==
 ///     k_faceted_plates`; with `k_scale_plates`, `I = g_s + 3 t` with `A.abdomen_chevrons > 0`,
 ///     else 0, `buildSpineRidgeMesh(suit, chest_joint, I)`, every vertex `mailTone(k_undersuit,
-///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, on every suit, joining no skin chain; then
-///     `buildArmSocketMesh` of every `armSockets(suit)` entry, keeping their tones (the
-///     `k_grown_muscle` block replaces this base); no housing, no
+///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, on every suit, joining no skin chain; then,
+///     in `armSockets(suit)` order, `buildArmSocketMesh` (render/mount_mesh.hpp, the cup) of every
+///     entry with `k_faceted_plates` and `buildArmPadMesh` (the pad) of every entry with
+///     `k_scale_plates`, keeping their tones (the `k_grown_muscle` block replaces this base); no
+///     housing, no
 ///     stalk tube, no base vertex emissive (no other clause draws a housing or a stalk either).
 ///     Armour: with `k_scale_plates` and `A.abdomen_chevrons > 0`, three `seatedChevron` plates of
 ///     3 rows x `2K + 1` columns down the ridge's rear, counted from the top, the first unlit, each
@@ -611,8 +613,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`, or on `k_chest` within `coreSkinCellMm(suit, i)`
 ///     of the spine ridge, which the chest's skin carries;
-///   - `k_backpack`: base the arm sockets alone (`buildArmSocketMesh` of every `armSockets(suit)`
-///     entry), armour empty: the ridge is the chest skin's;
+///   - `k_backpack`: base the arm pads alone (`buildArmPadMesh` of every `armSockets(suit)`
+///     entry, in that order), armour empty: the ridge is the chest skin's;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
 ///     `loftSegments(rings, quality)` rounded up to a multiple of 8, through the rings of the
 ///     `k_foot` clause, so its vertex positions are those of the `k_foot` clause's base; every
