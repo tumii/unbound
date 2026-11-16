@@ -168,7 +168,7 @@ namespace detail {
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
 ///   and the pull-in read it; may be empty).
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; for `k_weapon` the arm slot occupied;
-///   every field of `motion` finite.
+///   every field of `motion` finite; `motion.utility_arm`, when set, holds three unit vectors.
 /// \detail With `h = detail::headingBasis(aim.frame)`, `Q` the chest bone of
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (the heading's axes with the zero motion), the
 ///   root `R = restPointOn(suit, torsoSkeletonPose(state, aim.frame, motion), k_chest,
@@ -194,6 +194,15 @@ namespace detail {
 ///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
 ///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
 ///   not met; see `armReadyViolations`.
+///
+///   Override. When `motion.utility_arm` is set and the arm has three segments (every item but
+///   `k_weapon` and `k_grapple`), the result is `armForward(R, Q, {motion.utility_arm->segment},
+///   lengths, 3)` whatever the phase, flags and presentation: `joint[0] == R`, every segment its
+///   length, `segment_count 3`. For `k_weapon` and `k_grapple` the field is ignored. Every
+///   statement below about phases, reach, clearance and the hand on `throwOrigin` is for an unset
+///   `motion.utility_arm`. `heldPlaceablePose`, `heldDeployableState`, `heldThrowableCenter`,
+///   `utilityGripperPose` and the carried flag read the hand of this result, so they follow the
+///   override.
 ///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
