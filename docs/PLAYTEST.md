@@ -751,6 +751,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Over-corrected: the cheeks read as a shelf or as two balls stuck on.
   - In motion: note at which poses a thigh visibly leaves or enters a cheek, and whether the trunks' bends leave the cheeks when the torso bends. Report; these feed the box-model step.
   - Known: the heavy's waist trunks enter the cheek (ISSUE 26-11-16-14); on MERC and DEEP heavies the hip ball's crown stands a little above the cheek (ISSUE 26-11-16-15).
+- P-ARM-53 Arm turns from where it is. 3D view, third person, each suit (stills `generated/sv/arm-pose-continuity/{before,after,b2}/`):
+  1. Hold the arm key to wind up a grenade and release early (before the spin-up ends). Correct: the arm swings back down. Wrong: it jumps to the back in one frame. Over-corrected: it drifts down so slowly that it is still raised half a second later.
+  2. Wind up a grenade while running through the enemy flag. Correct: the arm turns from the raised pose into the flag carry. Wrong: a jump, or the arm passes through the helmet.
+  3. Throw a grenade while standing 2 m from the enemy flag. Correct: after the throw the arm rises and reaches for the flag without crossing the head (on the light a slight graze of the helmet is known). Wrong: the arm sweeps through the head.
+  4. Throw a grenade at full charge several times. Correct: the round leaves from the hand exactly as before this change.
+  - Judge too: the first frame after a pose change moves the hand 0.2–0.27 m before the smooth chase (a small kick); the heavy's windup lands last (about 300 ms).
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
