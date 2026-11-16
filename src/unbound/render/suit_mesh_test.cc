@@ -889,7 +889,10 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     for (EntityVertex& v : expected.vertices)
         v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
     bakeSkinRing(expected, MeshAxis::k_neg_y);
-    for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmPadMesh(s, chest));
+    for (ArmSocket const& s : armSockets(suit)) {
+        appendMesh(expected, buildArmPadMesh(s, chest, render::MeshQuality::k_high,
+                                             ArmPadShading::k_faceted));
+    }
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         SuitPartMeshes const& got = m_layers[i];

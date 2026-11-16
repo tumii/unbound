@@ -441,9 +441,8 @@ class EntityRenderer {
                              double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief A solid cylinder with an elliptical section: centre `center_mm`, unit `axis` along
-    /// its
-    ///   length, half length `half_length_mm`, half size `half_width_mm` along unit `across` and
-    ///   `half_depth_mm` along unit `normal` (`axis`, `across`, `normal` mutually orthogonal;
+    ///   its length, half length `half_length_mm`, half size `half_width_mm` along unit `across`
+    ///   and `half_depth_mm` along unit `normal` (`axis`, `across`, `normal` mutually orthogonal;
     ///   either handedness). Drawn opaque with the unit cylinder of `roundLevel(center_mm,
     ///   max(half_width_mm, half_depth_mm))`, normals correct under the two different scales.
     ///   Nothing is drawn when a half size is not positive or `axis` is not unit (as

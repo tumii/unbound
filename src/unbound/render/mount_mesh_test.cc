@@ -189,14 +189,15 @@ double segDist2(std::array<double, 2> const& p, std::array<double, 2> const& a,
     return std::hypot(p[0] - (a[0] + (t * ux)), p[1] - (a[1] + (t * uy)));
 }
 
-/// \brief Distance of `p` from the pad's documented profile: bottom cap, side, bevel, top cap.
+/// \brief Distance of `p` from the pad's documented profile: bottom cap, cone, bevel, top cap.
 double padProfileDistance(ArmSocket const& s, V3 const& p) {
     double const j = s.joint_radius_mm;
     double const r = k_arm_pad_radius_share * j;
     double const d = k_socket_depth_share[0] * j;
     double const top = k_arm_pad_top_share * j;
+    double const cup_bottom = (k_socket_radius_share[0] * j) + k_socket_radius_extra_mm[0];
     std::array<std::array<double, 2>, 5> const poly = {{{0.0, d},
-                                                        {r, d},
+                                                        {cup_bottom, d},
                                                         {r, top + k_arm_pad_bevel_mm},
                                                         {r - k_arm_pad_bevel_mm, top},
                                                         {0.0, top}}};
