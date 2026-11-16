@@ -887,10 +887,10 @@ TEST(TubeGunPathsSuitsTest, HeavyLargeSlotKeepsTheGunAndPutsItAwayFromTheCarry) 
     EXPECT_TRUE(empty(tubeGunPaths(raised.state, now, raised.presentation)));
 }
 
-// A switch that interrupts a put-away from the hand carry restarts it: the gun returns to its stow
-// (tubeSwitchPoses, tubeGunPaths, tubeCurves). The medium gun on its tube draw path stays
-// continuous.
-TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryInterruptedReturnsTheGunToItsStow) {
+// After a switch that interrupts a put-away from the hand carry the gun is at its stow from the
+// interrupting stamp (a jump; tubeSwitchPoses, tubeGunPaths, tubeCurves). The medium gun on its
+// tube draw path stays continuous.
+TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryInterruptedIsAtItsStowFromTheStamp) {
     SuitRig s = suitRig(SuitType::k_heavy);
     ASSERT_TRUE(s.large.has_value()) << "test setup: the heavy's large slot";
     Rig carry = s.rig;
