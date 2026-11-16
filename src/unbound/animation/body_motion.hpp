@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <tuple>
 
 #include "src/unbound/animation/arm_chain.hpp"
@@ -36,6 +37,21 @@ struct FootStep {
     Length lift{};
     double pitch = 0.0;
     constexpr bool operator==(FootStep const&) const = default;
+};
+
+/// \brief The utility arm's three segment directions in the chest bone's frame (components along
+///   its `right`, `forward`, `up`), root segment first; compared component for component, exactly.
+struct UtilityArmDirections {
+    std::array<Vec3<double>, 3> segment{};
+    constexpr bool operator==(UtilityArmDirections const& other) const {
+        for (std::size_t i = 0; i < segment.size(); ++i) {
+            if (segment[i].x != other.segment[i].x || segment[i].y != other.segment[i].y ||
+                segment[i].z != other.segment[i].z) {
+                return false;
+            }
+        }
+        return true;
+    }
 };
 
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
@@ -85,6 +101,12 @@ struct BodyMotion {
     /// level soles (on foot). Without a root lean it has no effect. `torsoSkeletonPose` states
     /// the rule.
     double feet_level = 0.0;
+    /// The utility arm's three segment directions (unit) when the drawn arm is off its
+    /// authored pose; unset draws the authored pose. Read only by `armPose`'s three-segment
+    /// branch; `torsoSkeletonPose` ignores it. Set by the renderer from `heldArmFollow`, never by
+    /// `bodyMotionTarget`, `approachBodyMotion` or `resolveBodyMotion` (their results leave it
+    /// unset).
+    std::optional<UtilityArmDirections> utility_arm{};
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
