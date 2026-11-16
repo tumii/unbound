@@ -318,8 +318,8 @@ struct HoldTargets {
 ///   arm points).
 ///   Settled hold. These two rules are `settledHoldArms`: whenever the draw progress `t` (Switch,
 ///   below) is 1 and no tube gun is on a switch path (`tubeSwitchPoses` has no `incoming`,
-///   `outgoing` or `returning` pose; so in particular whenever `slotSwitchProgress(state, now) ==
-///   1`, and after a switch back once every tube gun rests while `slotSwitchProgress < 1`), no
+///   `outgoing` or `returning` pose; so also after a switch back once every tube gun rests while
+///   `slotSwitchProgress < 1`), no
 ///   reload is engaged, no melee swing is in flight and
 ///   no put-back runs (`meleeStowProgress(state)` a value `< 1`), the result equals
 ///   `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)` bit for bit,
