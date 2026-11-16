@@ -353,20 +353,12 @@ double torsoChevronSpan(ArmorLayout const& layout, bool chest, int k, int count)
 
 /// \brief How far (mm) in front of a torso part a front cast starts; a cast reaches twice that.
 constexpr double k_cast_distance_mm = 1000.0;
-/// \brief How far (mm) from its target a strap cast starts.
-constexpr double k_strap_cast_distance_mm = 600.0;
 /// \brief The breastplate's grid.
 constexpr int k_breastplate_rows = 6;
 constexpr int k_breastplate_cols = 7;
 /// \brief The share of the chest's half width the breastplate covers on each side: it wraps onto
 ///   the chest's side roundings.
 constexpr double k_breastplate_span = 0.85;
-/// \brief A shoulder strap's fan rows (every 30 degrees from the front over the top to the back),
-///   its rows in all (the fan's first replaced by a front cast onto the breastplate, one back row
-///   onto the back at the pack's top face height added) and half width (mm).
-constexpr int k_strap_fan_rows = 7;
-constexpr int k_strap_rows = k_strap_fan_rows + 1;
-constexpr double k_strap_half_width_mm = 25.0;
 /// \brief How tall (mm) a chevron plate's glowing lip band is: its row 0 to row 1 on the outer
 ///   face, thin, yet an unbroken line at 3 m at 720p.
 constexpr double k_chevron_lip_band_mm = 6.0;
@@ -537,38 +529,6 @@ EntityMeshData breastplate(CastFrame const& frame, TorsoBox const& box, double t
     }
     return seatedPlate(points, k_breastplate_rows, k_breastplate_cols, thickness,
                        MeshTone::k_primary, std::nullopt);
-}
-
-/// \brief The right shoulder strap at `strap_x` (the chest bone's frame), `k_strap_rows` x 2,
-///   columns at `strap_x -+ k_strap_half_width_mm`, onto `frame`'s parts: row 0 a front cast at
-///   the breastplate's top row height `plate_top_y` at offset `k_plate_seat_gap + thickness` (the
-///   strap starts lying on the breastplate's top edge); rows `i = 1 .. k_strap_fan_rows - 1` cast
-///   at angle `i * 30` degrees from the front over the top toward `(x, top_y, depth_z)`, offset
-///   `k_plate_seat_gap`; then one row cast from behind along `+z` at the pack's top face height
-///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the back).
-EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_y, double depth_z,
-                             double plate_top_y, double pack_top_y, double thickness) {
-    double const gap = mmD(k_plate_seat_gap);
-    std::vector<std::optional<SeatedPoint>> points;
-    for (int i = 0; i < k_strap_rows; ++i) {
-        for (double const side : {-1.0, 1.0}) {
-            double const x = strap_x + (side * k_strap_half_width_mm);
-            if (i == 0) {
-                points.push_back(seat(frame, P3{x, plate_top_y, depth_z + k_strap_cast_distance_mm},
-                                      P3{0.0, 0.0, -1.0}, gap + thickness));
-            } else if (i < k_strap_fan_rows) {
-                double const angle = std::numbers::pi * i / (k_strap_fan_rows - 1);
-                P3 const out{0.0, std::sin(angle), std::cos(angle)};
-                points.push_back(seat(frame,
-                                      P3{x, top_y, depth_z} + (out * k_strap_cast_distance_mm),
-                                      out * -1.0, gap));
-            } else {
-                points.push_back(seat(frame, P3{x, pack_top_y, depth_z - k_strap_cast_distance_mm},
-                                      P3{0.0, 0.0, 1.0}, gap));
-            }
-        }
-    }
-    return seatedPlate(points, k_strap_rows, 2, thickness, MeshTone::k_primary, std::nullopt);
 }
 
 /// \brief One seated chevron plate of `height` (row 0 to its lower edge), three rows of `2K + 1`
@@ -916,24 +876,6 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
     return mesh;
 }
 
-/// \brief The yoke's armour in the chest bone's frame (rest joint `joint`): the right shoulder
-///   strap at `strap_x` then the left (the right mirrored in `x`), cast onto `strap_parts`, the
-///   core chest then yoke.
-EntityMeshData yokeArmour(std::array<BodyPart, 2> const& strap_parts, FrameOffsetMm joint,
-                          double strap_x, ArmorLayout const& layout) {
-    CastFrame const frame{.parts = strap_parts, .joint = joint};
-    TorsoBox const chest = torsoBox(strap_parts[0], joint);
-    P3 const yoke_center = localPoint(strap_parts[1].a, joint);
-    BodyPart const& yoke = strap_parts[1];
-    double const pack_top_y = yoke_center.y - mmD(yoke.half_extents.up);
-    EntityMeshData mesh = shoulderStrap(
-        frame, strap_x, chest.center.y + chest.half.y, yoke_center.z,
-        chest.center.y + chest.half.y - (chest.rounding / 4.0), pack_top_y, thicknessMm(layout));
-    EntityMeshData const left = mirroredInX(mesh);
-    appendMesh(mesh, left);
-    return mesh;
-}
-
 /// \brief How far a limb's hull stops short of a joint, as a share of the
 ///   segment's radius (at most a third of the segment): the undersuit and the joint show there.
 constexpr double k_band_end_inset_share = 0.5;
@@ -991,13 +933,11 @@ struct PartContext {
     ArmorLayout layout;
     ForearmHull forearm_hull;
     double thigh_radius;
-    double strap_x;
     double shin_overshoot;
     double foot_growth;
     bool skin_boot;
     bool round_boot;
     render::MeshQuality quality;
-    std::array<BodyPart, 2> strap_parts;
     BodyPart upper_arm;
     BodyPart core_upper_arm;
     std::array<BodyPart, 2> hip_parts;
@@ -1435,8 +1375,7 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_ankle_joint:
             return {.base = undersuitMannequinMesh(part, joint), .armor = {}};
         case BodyPartKind::k_yoke:
-            return {.base = {},
-                    .armor = yokeArmour(context.strap_parts, joint, context.strap_x, layout)};
+            return {.base = {}, .armor = {}};
         case BodyPartKind::k_chest:
             return {.base = {}, .armor = chestArmour(part, joint, layout)};
         case BodyPartKind::k_abdomen:
@@ -2718,10 +2657,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
-    double neck_radius = 0.0;
-    double shoulder_x = 0.0;
     ArmorLayout const layout = armorLayout(suit);
-    std::array<BodyPart, 2> strap_parts{};
     BodyPart upper_arm{};
     BodyPart core_upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
@@ -2732,8 +2668,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         }
     }
     for (BodyPart const& part : body) {
-        if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
-        if (part.kind == BodyPartKind::k_yoke) strap_parts[1] = part;
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
             hip_parts[1] = part;
@@ -2741,10 +2675,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (part.kind == BodyPartKind::k_abdomen) abdomen = part;
         if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
             core_upper_arm = part;
-        }
-        if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
-        if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
-            shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
         }
     }
     for (BodyPart const& part : body) {
@@ -2758,13 +2688,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .layout = layout,
         .forearm_hull = forearmHull(suit, BodySide::k_right),
         .thigh_radius = thigh_radius,
-        .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
         .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
         .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
         .quality = quality,
-        .strap_parts = strap_parts,
         .upper_arm = upper_arm,
         .core_upper_arm = core_upper_arm,
         .hip_parts = hip_parts,
