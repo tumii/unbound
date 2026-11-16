@@ -1648,6 +1648,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":pack_ridge",
+        ":seat_form",
         ":surface_hit",
         "//src/unbound/animation:thruster_firing",
         "//unbound/common:enum",
@@ -2003,6 +2004,7 @@ cc_library(
         ":anatomy_mesh",
         ":entity_vertex",
         ":pack_ridge",
+        ":seat_form",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
@@ -2037,6 +2039,19 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# The seat form: the glutes behind a mesh suit's hips. Pure leaf.
+cc_library(
+    name = "seat_form",
+    srcs = ["seat_form.cpp"],
+    hdrs = ["seat_form.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
     ],
 )
 
@@ -2163,6 +2178,7 @@ cc_library(
         ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
+        ":seat_form",
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
@@ -2966,6 +2982,7 @@ cc_library(
         "//src/unbound/animation:hand",
         ":entity_vertex",
         ":mannequin_mesh",
+        ":seat_form",
         ":surface_nets",
         "//unbound/common:enum",
         "//unbound/common:suit",
