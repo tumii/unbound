@@ -1,9 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 
 #include "src/unbound/render/camera3d.hpp"
 
@@ -66,6 +69,38 @@ inline constexpr double k_tube_mid_radius_px = 1.0;
             return 4;
     }
     return 1;
+}
+
+/// \brief How many levels of round unit meshes there are.
+inline constexpr std::size_t k_round_level_count = 4;
+
+/// \brief Segments around a round unit mesh per level, coarsest first; strictly rising
+///   (engineering).
+inline constexpr std::array<int, k_round_level_count> k_round_level_segments{8, 12, 24, 48};
+
+/// \brief The largest gap (pixels) between a round primitive's chord and its arc that picks a
+///   level (engineering).
+inline constexpr double k_round_chord_px = 0.25;
+
+/// \brief Bands pole to pole of the unit sphere at `level`: half its segments.
+/// \pre `level < k_round_level_count`.
+[[nodiscard]] constexpr int roundLevelRings(std::size_t level) {
+    return k_round_level_segments[level] / 2;
+}
+
+/// \brief The level a round primitive whose radius covers `radius_px` pixels is drawn at: the
+///   lowest `i` with `radius_px (1 - cos(pi / k_round_level_segments[i])) <= k_round_chord_px`,
+///   else the highest level.
+/// \detail So the result never falls when `radius_px` grows; `radius_px <= 0` gives level 0;
+///   positive infinity and NaN give the highest level (an unset `DetailScale` draws finest).
+///   Pure.
+[[nodiscard]] inline std::size_t roundDetailLevel(double radius_px) {
+    for (std::size_t i = 0; i + 1 < k_round_level_count; ++i) {
+        double const sagitta =
+            1.0 - std::cos(std::numbers::pi / static_cast<double>(k_round_level_segments[i]));
+        if (radius_px * sagitta <= k_round_chord_px) return i;
+    }
+    return k_round_level_count - 1;
 }
 
 }  // namespace unbound::render3d
