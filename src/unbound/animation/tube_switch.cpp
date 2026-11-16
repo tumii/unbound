@@ -551,9 +551,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
     auto const direction = [&](DirectionMilli d) { return boneDirection(chest, unitOf(d)); };
     V const rest_tangent = boneDirection(chest, V{0.0, 1.0, 0.0});
     V const back = boneDirection(chest, V{0.0, -1.0, 0.0});
-    double const p_in = tubeIncomingProgress(state, now);
-    double const p_out = tubeOutgoingProgress(state, now);
-    TubeSwitchPoses const poses = tubeSwitchPosesAt(state, aim, p_in, p_out, motion, presentation);
+    TubeSwitchPoses const poses = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
     std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
 
@@ -593,14 +591,20 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                                    .attached = false};
                 };
                 TubeSwitchKeys const keys = *tubeSwitchKeys(suit, stow_slot, weapon);
-                bool const incoming =
-                    poses.incoming.has_value() && poses.incoming->slot == *gun_slot;
+                std::optional<SwitchGunPose> drawing;
+                if (poses.incoming.has_value() && poses.incoming->slot == *gun_slot) {
+                    drawing = poses.incoming;
+                } else if (poses.returning[s].has_value() &&
+                           poses.returning[s]->slot == *gun_slot) {
+                    drawing = poses.returning[s];
+                }
                 bool const outgoing =
                     poses.outgoing.has_value() && poses.outgoing->slot == *gun_slot;
-                if (incoming) {
+                if (drawing.has_value()) {
+                    double const p_in = drawing->p;
                     if (side == TubeSide::k_right) {
                         if (p_in < k_tube_in_end) {
-                            end = on(poses.incoming->box);
+                            end = on(drawing->box);
                         } else {
                             TubeEnd const released =
                                 on(tubeKeyPose(state, aim, *gun_slot, keys.hand_over, motion));
@@ -616,6 +620,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                                      rest, shareOf(p_in, 0.0, k_tube_in_end));
                     }
                 } else if (outgoing) {
+                    double const p_out = poses.outgoing->p;
                     if (side == TubeSide::k_left) {
                         if (p_out >= k_hand_back_end) {
                             end = on(poses.outgoing->box);
