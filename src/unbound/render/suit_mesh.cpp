@@ -2775,8 +2775,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                 plates = spineChevrons(suit, layout, chest_joint, inset);
             }
         }
+        bool const cup = style.armour == render::ArmourStyle::k_faceted_plates;
         for (ArmSocket const& socket : armSockets(suit)) {
-            appendMesh(slot, buildArmSocketMesh(socket, chest_joint, quality));
+            appendMesh(slot, cup ? buildArmSocketMesh(socket, chest_joint, quality)
+                                 : buildArmPadMesh(socket, chest_joint, quality));
         }
         meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = std::move(plates)};
     }
