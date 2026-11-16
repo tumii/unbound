@@ -22,6 +22,7 @@
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -421,10 +422,11 @@ ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm,
 }
 
 /// \brief The core parts a torso plate is cast onto, and the rest joint of the bone whose frame the
-///   plate is built in.
+///   plate is built in; with `seat_of` the seat form of that suit is part of the cast surface.
 struct CastFrame {
     std::span<BodyPart const> parts;
     FrameOffsetMm joint;
+    std::optional<suit::SuitType> seat_of = std::nullopt;
 };
 
 /// \brief One grid point of a torso plate: its inner point and the surface normal there, in the
@@ -434,17 +436,26 @@ struct SeatedPoint {
     P3 normal;
 };
 
-/// \brief The cast of `frame`'s parts from `origin` along the unit `direction` (both in the bone
-///   frame's mesh axes), moved `offset` along the hit's normal, in the bone frame; nothing on a
-///   miss.
+/// \brief The cast of `frame`'s parts, united with the seat form when the frame names a suit, from
+///   `origin` along the unit `direction` (both in the bone frame's mesh axes), moved `offset`
+///   along the hit's normal, in the bone frame; nothing on a miss.
 std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 const& direction,
                                 double offset) {
     double const jr = mmD(frame.joint.right);
     double const jf = mmD(frame.joint.forward);
     double const ju = mmD(frame.joint.up);
+    std::array<double, 3> const from{origin.x + jr, origin.z + jf, origin.y + ju};
+    std::array<double, 3> const along{direction.x, direction.z, direction.y};
+    auto const with_seat = [&](std::array<double, 3> const& p) {
+        double outside = seatFormOutsideMm(*frame.seat_of, p[0], p[1], p[2]);
+        for (BodyPart const& part : frame.parts) {
+            outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+        }
+        return outside;
+    };
     std::optional<SurfaceHit> const hit =
-        surfaceHit(frame.parts, {origin.x + jr, origin.z + jf, origin.y + ju},
-                   {direction.x, direction.z, direction.y}, 2.0 * k_cast_distance_mm);
+        frame.seat_of.has_value() ? surfaceHit(with_seat, from, along, 2.0 * k_cast_distance_mm)
+                                  : surfaceHit(frame.parts, from, along, 2.0 * k_cast_distance_mm);
     if (!hit.has_value()) return std::nullopt;
     P3 const normal{hit->normal[0], hit->normal[2], hit->normal[1]};
     P3 const point{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf};
@@ -785,7 +796,8 @@ constexpr double k_stack_extent_share = 3.0 / 2.0;
 ///   `j` at depth `c.z + k_tasset_half_depth_share hz(y) (j - K) / K` (`hz(y)` the pelvis' half
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
 ///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
-///   parts (the core pelvis, the drawn right hip ball and the core right thigh), base offset
+///   parts (the core pelvis, the drawn right hip ball and the core right thigh) and its seat
+///   form, base offset
 ///   `k_plate_seat_gap`, lit for `k > 0`, its grid rows below the lip band at most
 ///   `k_tasset_row_gap_mm` apart (`seatedChevron`'s `max_row_gap`). Empty when `m == 0`.
 EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
@@ -828,18 +840,19 @@ P3 jointShift(FrameOffsetMm from, FrameOffsetMm to) {
 
 /// \brief The pelvis' armour (core `pelvis`, rest joint `joint`; core `abdomen`, rest joint
 ///   `abdomen_joint`; `hip_parts` the drawn right hip ball and the core right thigh): with `n =
-///   pelvis_chevrons > 0` the front cascade cast onto the pelvis alone, every chevron lit,
+///   pelvis_chevrons > 0` the front cascade cast onto the pelvis and `suit`'s seat form, every
+///   chevron lit,
 ///   continuing the abdomen's: with `L` the abdomen cascade's last chevron (`cascadeChevron` of
 ///   `abdomenArmour`'s cascade) moved into the pelvis' frame, the first chevron's ends at `L.ends_y
 ///   - L.height` and its reach `L.reach` (so its top edge runs along `L`'s lower edge), lifted
 ///   only by the bevel rise `r` (row 0 at `k_plate_seat_gap + r`);
 ///   spans linear from that share of the pelvis' half width to `k_pelvis_bottom_span`, the last
 ///   one's point's lower edge at `-hy + 2 t`, base offset `k_plate_seat_gap`. Then the right hip
-///   tasset (`hipTasset`, cast onto the pelvis and `hip_parts`) and the left (the right mirrored in
-///   `x`).
-EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPart const& abdomen,
-                            FrameOffsetMm abdomen_joint, std::array<BodyPart, 2> const& hip_parts,
-                            ArmorLayout const& layout) {
+///   tasset (`hipTasset`, cast onto the pelvis, `hip_parts` and the seat form) and the left (the
+///   right mirrored in `x`).
+EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOffsetMm joint,
+                            BodyPart const& abdomen, FrameOffsetMm abdomen_joint,
+                            std::array<BodyPart, 2> const& hip_parts, ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
     double const gap = mmD(k_plate_seat_gap);
     double const overlap = layout.chevron_overlap_percent / 100.0;
@@ -860,8 +873,8 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
         double const top = last.ends_y + dy - last.height;
         double const first = last.reach / halfWidthAt(box, top);
         mesh = seatedCascade(
-            CastFrame{.parts = parts, .joint = joint}, box, top, -box.half.y + (2.0 * thickness),
-            count, overlap, thickness, gap,
+            CastFrame{.parts = parts, .joint = joint, .seat_of = suit}, box, top,
+            -box.half.y + (2.0 * thickness), count, overlap, thickness, gap,
             [&](int k) {
                 return count > 1 ? first + ((k_pelvis_bottom_span - first) * k / (count - 1))
                                  : first;
@@ -869,8 +882,8 @@ EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPar
             true, true);
     }
     std::array<BodyPart, 3> const tasset_parts{pelvis, hip_parts[0], hip_parts[1]};
-    EntityMeshData const right =
-        hipTasset(CastFrame{.parts = tasset_parts, .joint = joint}, pelvis, layout);
+    EntityMeshData const right = hipTasset(
+        CastFrame{.parts = tasset_parts, .joint = joint, .seat_of = suit}, pelvis, layout);
     appendMesh(mesh, right);
     appendMesh(mesh, mirroredInX(right));
     return mesh;
@@ -930,6 +943,7 @@ constexpr double k_thigh_plate_outward = 0.6;
 constexpr double k_thigh_chevron_half_arc = 0.4 * std::numbers::pi;
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
+    suit::SuitType suit;
     ArmorLayout layout;
     ForearmHull forearm_hull;
     double thigh_radius;
@@ -1356,8 +1370,8 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             return {.base = {}, .armor = {}};
         case BodyPartKind::k_pelvis:
             return {.base = {},
-                    .armor = pelvisArmour(part, joint, context.abdomen, context.abdomen_joint,
-                                          context.hip_parts, layout)};
+                    .armor = pelvisArmour(context.suit, part, joint, context.abdomen,
+                                          context.abdomen_joint, context.hip_parts, layout)};
         case BodyPartKind::k_thigh: {
             std::array<BodyPart, 1> const parts{part};
             return {.base = {},
@@ -2131,9 +2145,11 @@ EntityMeshData mercPartArmour(BodyPart const& part, FrameOffsetMm joint, PartCon
                 abdomen ? evenRows(box.half.y - (box.rounding / 4.0), -box.half.y + t, 3)
                         : evenRows(box.half.y - t, -box.half.y + (2.0 * t), 3);
             double const narrowing = abdomen ? 1.0 : k_merc_pelvis_narrowing;
-            TorsoFacets const facets =
-                fitFacets(CastFrame{.parts = parts, .joint = joint}, box, base, heights,
-                          std::nullopt, k_merc_lower_torso_columns.back(), narrowing, t);
+            TorsoFacets const facets = fitFacets(
+                CastFrame{.parts = parts,
+                          .joint = joint,
+                          .seat_of = abdomen ? std::nullopt : std::optional(suit)},
+                box, base, heights, std::nullopt, k_merc_lower_torso_columns.back(), narrowing, t);
             return mercTorsoPiece(box, facets, heights, narrowing, k_merc_lower_torso_columns, t);
         }
         case BodyPartKind::k_shoulder_joint: {
@@ -2685,6 +2701,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         }
     }
     PartContext const context{
+        .suit = suit,
         .layout = layout,
         .forearm_hull = forearmHull(suit, BodySide::k_right),
         .thigh_radius = thigh_radius,
