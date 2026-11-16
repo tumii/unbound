@@ -1195,6 +1195,7 @@ cc_library(
 cc_test(
     name = "structure_mesh_test",
     srcs = ["structure_mesh_test.cc"],
+    data = ["//maps:all_fpsmaps"],
     deps = [
         ":structure_mesh",
         "//src/unbound/world:map_data",
