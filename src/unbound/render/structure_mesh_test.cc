@@ -17,6 +17,9 @@
 namespace unbound::render3d {
 namespace {
 
+/// \brief The explicit tessellation count these tests pass where they mean a fixed count.
+constexpr int k_fixed_segments = 24;
+
 struct Vec3f {
     double x = 0.0, y = 0.0, z = 0.0;
 };
@@ -991,8 +994,8 @@ int documentedSteps(StructurePrimitive const& b, int arc_segments) {
 
 TEST(BendRevolutionStepsTest, ArcLengthRegimeIsTheFewestStepsWithinTheChord) {
     StructurePrimitive const b = cornerBend(3000.0);
-    int const r = bendRevolutionSteps(b, k_arc_segments);
-    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / (2.0 * k_arc_segments));
+    int const r = bendRevolutionSteps(b, k_fixed_segments);
+    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / (2.0 * k_fixed_segments));
     double const reach = b.bend_radius_mm + b.radius_mm;
     ASSERT_GT(r, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
     ASSERT_LT(r, k_bend_max_steps);
@@ -1038,11 +1041,15 @@ TEST(BendRevolutionStepsTest, ConcaveWallWidensOuterRadiusAndNegativeWallCountsA
     negative.thickness_mm = -200.0;
     StructurePrimitive convex = walled;
     convex.arc_concave = false;
-    EXPECT_EQ(bendRevolutionSteps(walled), documentedSteps(walled, k_arc_segments));
-    EXPECT_EQ(bendRevolutionSteps(bare), documentedSteps(bare, k_arc_segments));
-    EXPECT_NE(bendRevolutionSteps(walled), bendRevolutionSteps(bare));
-    EXPECT_EQ(bendRevolutionSteps(negative), bendRevolutionSteps(bare));
-    EXPECT_EQ(bendRevolutionSteps(convex), bendRevolutionSteps(bare));
+    EXPECT_EQ(bendRevolutionSteps(walled, k_fixed_segments),
+              documentedSteps(walled, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(bare, k_fixed_segments), documentedSteps(bare, k_fixed_segments));
+    EXPECT_NE(bendRevolutionSteps(walled, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(negative, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(convex, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
 }
 
 TEST(BendRevolutionStepsTest, LargerBendRadiusNeverGivesFewerSteps) {

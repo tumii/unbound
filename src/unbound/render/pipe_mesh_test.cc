@@ -22,6 +22,9 @@
 namespace unbound::render3d {
 namespace {
 
+/// \brief The explicit tessellation count these tests pass where they mean a fixed count.
+constexpr int k_fixed_segments = 24;
+
 constexpr double k_pi = std::numbers::pi;
 constexpr double k_pipe_r = 6000.0;
 constexpr double k_wall = 300.0;
@@ -344,7 +347,7 @@ bool everyPointMatched(std::vector<Vec3<double>> const& from, std::vector<Vec3<d
 }  // namespace
 
 TEST(PipeMesh, AJoinedBowlsJoinPlaneVerticesAreTheArcEndRimsAtAnEvenSegmentCount) {
-    for (int segments : {k_arc_segments, 8}) {
+    for (int segments : {k_fixed_segments, 8}) {
         StructurePrimitive a = halfPipe(1000.0, 2000.0, 0.3);
         a.start_joined = a.end_joined = true;
         StructurePrimitive start = startBowlOf(a);

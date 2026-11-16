@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -30,19 +31,18 @@
 //
 // Yaw-only orientation is applied about the primitive's center in world mm.
 // Arcs are thick-walled pipes: an inner and an outer shell (each tessellated
-// into k_arc_segments quads across the sweep), the two annular end faces, and
-// a finished edge (flat cut or rounded lip) at each sweep end. Frustums and
-// spheres are faceted solids of revolution about +z (yaw ignored), tessellated
-// with the same arc_segments count around their axis.
+// into quads across the sweep, the count from structureArcSegments unless
+// buildStructureMesh is given one), the two annular end faces, and a finished
+// edge (flat cut or rounded lip) at each sweep end. Frustums and spheres are
+// faceted solids of revolution about +z (yaw ignored), their count around the
+// axis picked the same way.
 
 namespace unbound::render3d {
 
-/// \brief One arc shell is split into this many quads across its sweep angle.
-inline constexpr int k_arc_segments = 24;
-
-/// \brief A sphere's latitude bands (pole to pole); its longitudes use the arc_segments argument.
+/// \brief A sphere's latitude bands (pole to pole) when buildStructureMesh is given an explicit
+///   count; its longitudes use that count.
 /// \detail Even, so a band boundary lies on the equator (the sphere's one crease ring).
-inline constexpr int k_sphere_rings = 12;
+inline constexpr int k_structure_fixed_sphere_rings = 12;
 
 /// \brief The most a structure shell's flat segment turns across its sweep (radians): an upper
 ///   bound on the facet angle structureArcSegments picks.
@@ -162,19 +162,23 @@ struct StructurePlanarFace {
                                    std::span<StructurePrimitive const> solids = {});
 
 /// \brief How many equal steps buildStructureMesh revolves `bend` over [0, bend_rad] in.
+///   `arc_segments`: nullopt takes the section count buildStructureMesh gives this bend by rule
+///   (corner `structureArcSegments(r_hi, min(sweep_rad, 2 pi))`, bowl
+///   `structureArcSegments(r_hi, min(2 sweep_rad, 2 pi)) / 2`); a value is used as given (segs
+///   below).
 /// \pre `bend.kind == StructureKind::k_bend`, `bend.sweep_rad > 0`, `bend.bend_rad > 0`,
 ///   `bend.radius_mm > 0`, `bend.bend_radius_mm >= 0`.
 /// \detail With thickness = max(0, thickness_mm), r_hi = (arc_concave ? radius_mm + thickness :
-///   radius_mm), segs = max(2, arc_segments) for a corner (bend_radius_mm > 0) and
-///   (max(2, arc_segments) + 1) / 2 for a bowl (bend_radius_mm == 0), the outer shell's segment
-///   chord c = 2 * r_hi * sin(sweep_rad / (2 * segs)) and the outer reach R = bend_radius_mm +
-///   r_hi, the result is
-///   min(k_bend_max_steps, max(2, ceil(bend_rad / k_bend_step_rad), ceil(bend_rad * R / c))):
-///   the fewest steps whose angle is at most k_bend_step_rad and whose outer arc length
-///   R * bend_rad / steps is at most c, so a facet on the outer wall is no longer along the bend
-///   than across it -- unless that needs more than k_bend_max_steps. Pure.
+///   radius_mm), with a value segs = max(2, arc_segments) for a corner (bend_radius_mm > 0) and
+///   (max(2, arc_segments) + 1) / 2 for a bowl (bend_radius_mm == 0) and with nullopt the rule
+///   count above, the outer shell's segment chord c = 2 * r_hi * sin(sweep_rad / (2 * segs)) and
+///   the outer reach R = bend_radius_mm + r_hi, the result is min(k_bend_max_steps, max(2,
+///   ceil(bend_rad / k_bend_step_rad), ceil(bend_rad * R / c))): the fewest steps whose angle is at
+///   most k_bend_step_rad and whose outer arc length R * bend_rad / steps is at most c, so a facet
+///   on the outer wall is no longer along the bend than across it -- unless that needs more than
+///   k_bend_max_steps. Pure.
 [[nodiscard]] int bendRevolutionSteps(StructurePrimitive const& bend,
-                                      int arc_segments = k_arc_segments);
+                                      std::optional<int> arc_segments = std::nullopt);
 
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
@@ -195,38 +199,46 @@ struct StructurePlanarFace {
 ///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). A sloped arc
 ///   (slope != 0) emits the level arc's faces with every vertex's local z raised by slope * local
 ///   y before the yaw (each face stays planar), each face normal the outward normal of the
-///   sheared face, and the level arc's `local_position`. `arc_segments` is
-///   the per-arc tessellation count (clamped to a minimum of 2). Once every structure's geometry is
-///   built, a crease edge of a box/wedge face or an arc straight end cap for which creaseContinues
-///   holds (against the collected StructurePlanarFace set of every OTHER structure, with
-///   `solids` = `map.structures`) is downgraded
-///   to `k_no_edge_mm` on that edge's slot, on every vertex of that face -- so two touching
-///   structures read as one silhouette instead of two. A frustum (yaw ignored) emits `n =
-///   max(3, arc_segments)` side facets (quads; triangles up to the apex when top_radius_mm is 0)
-///   starting at world +x, CCW seen from +z, plus a bottom cap and a top cap fan of n triangles
-///   each, a cap of radius 0 omitted; its crease edges are the bottom rim and the top rim (when
-///   top_radius_mm > 0), never a side seam or cap spoke; `local_position` is (theta * (radius_mm +
-///   top_radius_mm) / 2, rho, z - bottom z) on the side and (x - cx, y - cy, z - bottom z) on the
-///   caps. A sphere (yaw ignored) emits k_sphere_rings x n faces (the two polar bands triangles,
-///   the rest quads); its only crease is the equator; `local_position` is (longitude * R,
-///   latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex lies on the
-///   primitive's surface (within float rounding) and every face normal is that flat facet's
-///   outward normal. Neither kind contributes StructurePlanarFaces.
-///   A bend (k_bend) revolves its cross-section -- inner and outer shell (a single ride shell for
-///   a zero wall), each split into max(2, arc_segments) segments across the sweep for a corner and
-///   (max(2, arc_segments) + 1) / 2 for a bowl (half the count over half the mirrored section, so
-///   a bowl from bowlEndsFor places its section points exactly where its arc's end rim has them
-///   for an even count, the join free of T-junctions), and a straight
-///   cut or a rounded lip of k_arc_edge_segments segments at each faced sweep end
-///   (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0, bend_rad] in
-///   bendRevolutionSteps(bend, arc_segments) equal steps, one flat quad per segment and step (a
-///   triangle where a profile point lies on the bend axis), plus the planar end cross-section (the
-///   ring between the shells across the sweep) at phi = 0 and at phi = bend_rad unless that end
-///   is joined. Every bend vertex lies on the solid's surface and every face normal points out of
-///   the solid. Crease edges: the shell and lip rims at an unjoined end (the profile edges at phi
-///   = 0 and bend_rad), the faced sweep-end edges where shells meet a cut or lip, and the end
-///   cross-section's inner/outer arcs and faced sweep-end radials; never a revolution or profile
-///   seam. `local_position` of a corner (bend_radius_mm > 0): (r * (angle - ref), bend_radius_mm
+///   sheared face, and the level arc's `local_position`. With `arc_segments ==
+///   nullopt` every curved primitive takes its own count: an arc and a corner
+///   `structureArcSegments(r_hi, min(sweep_rad, 2 pi))` across the sweep, `r_hi` the outer shell's
+///   radius as `bendRevolutionSteps` defines it; a bowl half the count of the arc whose end it
+///   closes (`bowlEndsFor`: `structureArcSegments(r_hi, min(2 sweep_rad, 2 pi)) / 2`), so its
+///   section points are that arc's end rim points; a frustum `structureArcSegments(max(radius_mm,
+///   top_radius_mm), 2 pi)` side facets; a sphere `n = structureArcSegments(radius_mm, 2 pi)`
+///   rounded up to a multiple of 4 longitudes and `n / 2` latitude bands. Two primitives with
+///   equal cross-section fields (`radius_mm`, `sweep_rad`, `arc_concave`, `thickness_mm`) get
+///   equal counts. With a value every primitive uses that count (clamped to a minimum of 2, 3 for
+///   a frustum; a bowl `(n + 1) / 2`; a sphere `k_structure_fixed_sphere_rings` bands). Once every
+///   structure's geometry is built, a crease edge of a box/wedge face or an arc straight end cap
+///   for which creaseContinues holds (against the collected StructurePlanarFace set of every OTHER
+///   structure, with `solids` = `map.structures`) is downgraded to `k_no_edge_mm` on that edge's
+///   slot, on every vertex of that face -- so two touching structures read as one silhouette
+///   instead of two. A frustum (yaw ignored) emits `n` side facets (the frustum count above)
+///   (quads; triangles up to the apex when top_radius_mm is 0) starting at world +x, CCW seen from
+///   +z, plus a bottom cap and a top cap fan of n triangles each, a cap of radius 0 omitted; its
+///   crease edges are the bottom rim and the top rim (when top_radius_mm > 0), never a side seam or
+///   cap spoke; `local_position` is (theta * (radius_mm + top_radius_mm) / 2, rho, z - bottom z) on
+///   the side and (x - cx, y - cy, z - bottom z) on the caps. A sphere (yaw ignored) emits (band
+///   count) x (longitudes) faces (the two polar bands triangles, the rest quads); its only crease
+///   is the equator; `local_position` is (longitude * R, latitude * R, R), latitude 0 at the
+///   equator. Every frustum/sphere vertex lies on the primitive's surface (within float rounding)
+///   and every face normal is that flat facet's outward normal. Neither kind contributes
+///   StructurePlanarFaces. A bend (k_bend) revolves its cross-section -- inner and outer shell (a
+///   single ride shell for a zero wall), each split into the corner or bowl count above across the
+///   sweep (a bowl half its arc's count over half the mirrored section, so a bowl from bowlEndsFor
+///   places its section points exactly where its arc's end rim has them for an even count, the join
+///   free of T-junctions), and a straight cut or a rounded lip of k_arc_edge_segments segments at
+///   each faced sweep end (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0,
+///   bend_rad] in bendRevolutionSteps(bend, arc_segments) equal steps, one flat quad per segment
+///   and step (a triangle where a profile point lies on the bend axis), plus the planar end
+///   cross-section (the ring between the shells across the sweep) at phi = 0 and at phi = bend_rad
+///   unless that end is joined. Every bend vertex lies on the solid's surface and every face normal
+///   points out of the solid. Crease edges: the shell and lip rims at an unjoined end (the profile
+///   edges at phi = 0 and bend_rad), the faced sweep-end edges where shells meet a cut or lip, and
+///   the end cross-section's inner/outer arcs and faced sweep-end radials; never a revolution or
+///   profile seam. `local_position` of a corner (bend_radius_mm > 0): (r * (angle - ref),
+///   bend_radius_mm
 ///   * phi + grid_offset_y_mm, r), r and angle the vertex's radial distance and arc angle about
 ///   the tube's centreline in its meridian plane (as an arc's), ref the sweep start for shells and
 ///   end cross-sections and the sweep-end angle for that end's cut or lip -- so a corner whose
@@ -243,6 +255,6 @@ struct StructurePlanarFace {
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
-                                               int arc_segments = k_arc_segments);
+                                               std::optional<int> arc_segments = std::nullopt);
 
 }  // namespace unbound::render3d
