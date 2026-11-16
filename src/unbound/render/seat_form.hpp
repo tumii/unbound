@@ -77,6 +77,7 @@ struct SeatForm {
 ///   `right`. Not a distance bound: its slope reaches 2, so a cast (`surfaceHit`) takes half of
 ///   it. Pure.
 /// \pre `suit` valid; finite point.
+/// \todo ISSUE 26-11-16-15 Seat form leftovers
 [[nodiscard]] double seatJoinOutsideMm(suit::SuitType suit, double right, double forward,
                                        double up);
 

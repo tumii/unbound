@@ -745,6 +745,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a gap between pad and arm, box edges on a CORE tube.
   - Over-corrected: the pad reads as a second cup (too tall) or as a plate bigger than the ridge.
   - Known: on the heavy the pad's cone ends in the air over the yoke and the shoulder thruster trunk crosses its rim; on light and medium the pad's top reaches past the ridge's rear edge (ISSUE 26-11-16-12).
+- P-REN-93 Seat form. `./play` or `tools/scene_viewer/scenes/seat_form_a_views.sh` (stills `generated/sv/seat-form/{before,after2}/`), each faction and suit, 720p, chase view from behind and from the side; then run, crouch, ski and look fully up and down. Re-check P-REN-87 on the heavy afterwards (main roots now sit on the cheeks).
+  - Correct at rest: the lower back curves out into two cheeks and into the thighs; the stowed gun lies above them on the trunks; nothing floats or cuts.
+  - Wrong: a box edge still shows at the pelvis's back; a trunk or plate sunk into a cheek; a cheek touching an orb.
+  - Over-corrected: the cheeks read as a shelf or as two balls stuck on.
+  - In motion: note at which poses a thigh visibly leaves or enters a cheek, and whether the trunks' bends leave the cheeks when the torso bends. Report; these feed the box-model step.
+  - Known: the heavy's waist trunks enter the cheek (ISSUE 26-11-16-14); on MERC and DEEP heavies the hip ball's crown stands a little above the cheek (ISSUE 26-11-16-15).
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
