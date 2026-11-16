@@ -37,8 +37,6 @@ constexpr double k_rigid_cull_slack_mm = 1.0;
 // round without over-tessellating the mostly-small meshes.
 constexpr int k_capsule_rings = 8;        // latitude bands per hemisphere cap
 constexpr int k_capsule_segments = 24;    // subdivisions around the z axis
-constexpr int k_sphere_rings = 16;        // latitude bands pole-to-pole
-constexpr int k_sphere_segments = 24;     // subdivisions around the z axis
 constexpr int k_dish_rings = 6;           // ski dish bands, pole to rim
 constexpr int k_entity_stripe_sides = 6;  // sides of addOrientedStripe's mesh
 
@@ -208,18 +206,23 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
             static_cast<double>(dims.cylinder_height_mm) / 2.0 +
             static_cast<double>(dims.radius_mm);
     }
-    m_sphere_mesh =
-        append(buildUvSphere(k_unit_sphere_radius_mm, k_sphere_rings, k_sphere_segments));
+    for (std::size_t level = 0; level < k_round_level_count; ++level) {
+        m_sphere_meshes[level] = append(buildUvSphere(
+            k_unit_sphere_radius_mm, roundLevelRings(level), k_round_level_segments[level]));
+    }
     m_box_mesh = append(buildBoxMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
                                      k_unit_box_half_extent_mm));
     m_wedge_mesh = append(buildWedgeMesh(k_unit_box_half_extent_mm, k_unit_box_half_extent_mm,
                                          k_unit_box_half_extent_mm));
-    m_cone_mesh =
-        append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, k_capsule_segments));
-    m_cylinder_mesh = append(buildCylinder(k_unit_cylinder_radius_mm,
-                                           k_unit_cylinder_half_length_mm, k_capsule_segments));
-    m_cylinder_side_mesh = m_cylinder_mesh;
-    m_cylinder_side_mesh.num_indices = static_cast<std::uint32_t>(6 * k_capsule_segments);
+    for (std::size_t level = 0; level < k_round_level_count; ++level) {
+        int const segments = k_round_level_segments[level];
+        m_cone_meshes[level] =
+            append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, segments));
+        m_cylinder_meshes[level] = append(
+            buildCylinder(k_unit_cylinder_radius_mm, k_unit_cylinder_half_length_mm, segments));
+        m_cylinder_side_meshes[level] = m_cylinder_meshes[level];
+        m_cylinder_side_meshes[level].num_indices = static_cast<std::uint32_t>(6 * segments);
+    }
     m_stripe_mesh = append(buildCylinder(k_unit_cylinder_radius_mm, k_unit_cylinder_half_length_mm,
                                          k_entity_stripe_sides));
     m_stripe_mesh.num_indices = static_cast<std::uint32_t>(6 * k_entity_stripe_sides);
@@ -479,6 +482,10 @@ double EntityRenderer::projectedSizePx(Vec3 const& at_mm, double size_mm) const 
     return render3d::projectedSizePx(m_detail_scale, m_camera_pos_mm, at_mm, size_mm);
 }
 
+std::size_t EntityRenderer::roundLevel(Vec3 const& at_mm, double radius_mm) const {
+    return roundDetailLevel(projectedSizePx(at_mm, radius_mm));
+}
+
 void EntityRenderer::setLighting(EntityLighting const& lighting) { m_lighting = lighting; }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
@@ -595,21 +602,24 @@ void EntityRenderer::addSphere(Vec3 const& center_mm, double radius_mm, SDL_FCol
                                float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_opaque, m_sphere_mesh, model, model, color, glow);
+    addDraw(&m_opaque, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
+            glow);
 }
 
 void EntityRenderer::addTranslucentSphere(Vec3 const& center_mm, double radius_mm,
                                           SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_translucent, m_sphere_mesh, model, model, color, glow);
+    addDraw(&m_translucent, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
+            glow);
 }
 
 void EntityRenderer::addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                                    float glow) {
     if (radius_mm <= 0.0) return;
     Mat4 const model = translation(center_mm) * uniformScale(radius_mm / k_unit_sphere_radius_mm);
-    addDraw(&m_ghost_shell, m_sphere_mesh, model, model, color, glow);
+    addDraw(&m_ghost_shell, m_sphere_meshes[roundLevel(center_mm, radius_mm)], model, model, color,
+            glow);
 }
 
 void EntityRenderer::addTranslucentDish(Vec3 const& bottom_mm, Vec3 const& up,
@@ -726,7 +736,8 @@ void EntityRenderer::addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_cente
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
-    addDraw(&m_opaque, m_cone_mesh, matrices.model, matrices.normal_matrix, color, glow);
+    addDraw(&m_opaque, m_cone_meshes[roundLevel((apex_mm + base_center_mm) * 0.5, base_radius_mm)],
+            matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
@@ -737,7 +748,9 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const&
     if (dot(axis_vec, axis_vec) <= 0.0) return;
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
-    addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color, glow);
+    addDraw(&m_translucent,
+            m_cone_meshes[roundLevel((apex_mm + base_center_mm) * 0.5, base_radius_mm)],
+            matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
@@ -757,8 +770,10 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const
     SDL_FColor const mean_color{
         (start_color.r + end_color.r) * 0.5f, (start_color.g + end_color.g) * 0.5f,
         (start_color.b + end_color.b) * 0.5f, (start_color.a + end_color.a) * 0.5f};
-    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, mean_color,
-            glow, start_radius_mm, end_radius_mm);
+    std::size_t const level =
+        roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
+    addDraw(&m_translucent, m_cylinder_meshes[level], matrices.model, matrices.normal_matrix,
+            mean_color, glow, start_radius_mm, end_radius_mm);
 }
 
 void EntityRenderer::addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm,
@@ -771,8 +786,10 @@ void EntityRenderer::addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm
     Vec3 const axis = axis_vec * (1.0 / length_mm);
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
-    addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color, glow,
-            start_radius_mm, end_radius_mm);
+    std::size_t const level =
+        roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
+    addDraw(&m_opaque, m_cylinder_meshes[level], matrices.model, matrices.normal_matrix, color,
+            glow, start_radius_mm, end_radius_mm);
 }
 
 void EntityRenderer::addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm,
@@ -785,8 +802,10 @@ void EntityRenderer::addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& en
     Vec3 const axis = axis_vec * (1.0 / length_mm);
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
-    addDraw(&m_opaque, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color, glow,
-            start_radius_mm, end_radius_mm);
+    std::size_t const level =
+        roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
+    addDraw(&m_opaque, m_cylinder_side_meshes[level], matrices.model, matrices.normal_matrix, color,
+            glow, start_radius_mm, end_radius_mm);
 }
 
 void EntityRenderer::addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
@@ -807,7 +826,8 @@ void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color, glow);
+    addDraw(&m_opaque, m_cylinder_meshes[roundLevel(center_mm, radius_mm)], matrices.model,
+            matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis,
@@ -818,7 +838,8 @@ void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color, glow);
+    addDraw(&m_translucent, m_cylinder_meshes[roundLevel(center_mm, radius_mm)], matrices.model,
+            matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis,
@@ -829,8 +850,8 @@ void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 cons
     if (axis_len < 0.999 || axis_len > 1.001) return;
     OrientedCylinderMatrices const matrices =
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
-    addDraw(&m_translucent, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color,
-            glow);
+    addDraw(&m_translucent, m_cylinder_side_meshes[roundLevel(center_mm, radius_mm)],
+            matrices.model, matrices.normal_matrix, color, glow);
 }
 
 void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index,
