@@ -142,8 +142,8 @@ inline constexpr float k_skin_fade_start = 0.25f;
 inline constexpr float k_skin_fade_end = 0.5f;
 
 /// \brief The rough skin's and the plate mail's fade where the surface turns to face along the
-///   mail axis, in
-///   `|dot(normal, axis)|`: full below this. Mirrored by the shader only (entity.frag).
+///   mail axis, in `|dot(normal, axis)|`: full below this. Mirrored by the shader only
+///   (entity.frag).
 inline constexpr float k_skin_cap_fade_start = 0.5f;
 
 /// \brief The same fade: gone above this.

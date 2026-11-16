@@ -577,14 +577,6 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     }
                 }
             }
-            if (part.kind == BodyPartKind::k_yoke) {
-                for (BodyPart const& other : body()) {
-                    if (other.kind == BodyPartKind::k_chest ||
-                        other.kind == BodyPartKind::k_backpack) {
-                        value = std::min(value, outside(other, p));
-                    }
-                }
-            }
             worst = std::max(worst, value - reach);
         }
         if (anatomy) {
@@ -3146,7 +3138,6 @@ TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
               breastplate + torsoCascadeVertices(a.chest_chevrons) + (a.chest_shell ? shell : 0u));
     EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
     EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 0u);
-    EXPECT_EQ(toneCount(m_layers[yoke].armor, MeshTone::k_emissive), 0u);
     // Only the shell's standoffs (its last 144 vertices) are undersuit-toned.
     EntityMeshData const& c = m_layers[chest].armor;
     EXPECT_EQ(toneCount(c, MeshTone::k_undersuit), a.chest_shell ? 144u : 0u);
