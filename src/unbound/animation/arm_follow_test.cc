@@ -833,6 +833,23 @@ TEST(ResolveArmFollowTest, ABlockedDirectSweepDetoursThroughAClearWaypoint) {
     EXPECT_GT(detours, 0) << "test setup: no blocked sweep with a clear waypoint was staged";
 }
 
+// A new target at an unchanged pose time leaves the arm off target: the held override is the
+// returned one (on_target is false only in the off-target case).
+TEST(ResolveArmFollowTest, ANewTargetAtTheSamePoseTimeIsHeldAsReturned) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmFollowHold hold;
+        (void)resolve(hold, thrower(suit), k_t0);
+        std::int64_t const ns = k_t0 + k_frame_60;
+        EXPECT_FALSE(resolve(hold, thrower(suit), ns).has_value());
+        std::optional<Dirs> const out =
+            resolve(hold, charged(thrower(suit), nanos(k_arm_spinup_ns)), ns);
+        ASSERT_TRUE(out.has_value()) << suit::name(suit);
+        std::optional<Dirs> const held = heldArmFollow(hold, 7);
+        ASSERT_TRUE(held.has_value()) << suit::name(suit);
+        EXPECT_TRUE(same(*held, *out));
+    }
+}
+
 // --- heldArmFollow, pruneArmFollowHold ---
 
 TEST(HeldArmFollowTest, NoEntryOnTargetOffTargetAndInvalid) {
