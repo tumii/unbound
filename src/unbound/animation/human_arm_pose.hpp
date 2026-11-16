@@ -325,14 +325,24 @@ struct HoldTargets {
 ///   switch, reload and melee rules below start from its targets, so a switch's incoming left
 ///   target `T` is `settledHoldArms`' left target.
 ///
-///   Switch. With `t = slotSwitchProgress(state, now)`, `t_out = tubeOutgoingProgress(state,
-///   now)` and `P = tubeSwitchPoses(state, aim, now, motion, presentation)` (animation/
+///   Switch. With `P = tubeSwitchPoses(state, aim, now, motion, presentation)` (animation/
 ///   tube_switch.hpp; a small- or medium-carrier gun runs its tube path, `k_tube_in_end` 1/3,
-///   `k_take_over_end` 2/15, `k_hand_back_end` 2/3 of the switch), and `share(x, a, b) =
-///   clamp((x - a) / (b - a), 0, 1)`:
+///   `k_take_over_end` 2/15, `k_hand_back_end` 2/3 of the path; every tube gun on a path at its
+///   own fraction, also after a switch that interrupts another), `p_in = P.incoming.p`, `t_out =
+///   P.outgoing.p`, and `share(x, a, b) = clamp((x - a) / (b - a), 0, 1)`. Every key box is
+///   `tubeIncomingPoseOn` / `tubeOutgoingPoseOn` of that gun's slot and keys at the key's fraction
+///   (`k_tube_in_end`, `k_take_over_end`, `k_hand_back_end`, 0), with the carry start
+///   `handCarryPose` when the gun is put away from the carry (`tubeGunPaths`' `from_carry`).
+///   Draw progress `t`: `p_in` with `P.incoming` engaged; else 1 when the current slot is
+///   tube-stowed and not `drawnFromCarry(state, presentation)` (its gun rests in the hands or
+///   comes back as `P.outgoing`); else `slotSwitchProgress(state, now)`. Every rule below that
+///   reads the switch's progress for the current slot reads `t`. With every `slot_paths` record
+///   `k_none` `t` is `slotSwitchProgress` and `t_out` is `tubeOutgoingProgress`, and the result is
+///   that of a switch that interrupts none. Hand targets may jump at a switch that changes which
+///   gun or rule a hand follows.
 ///   - Incoming tube gun (`P.incoming` engaged): the right hand `k_grip`; for `t < k_tube_in_end`
 ///     its target is `blend(ready_T, grip(H, weapon, right), t / k_tube_in_end)` with `H` the
-///     incoming box at the right hand-over key (`tubeSwitchPosesAt` at `p_in = k_tube_in_end`), so
+///     incoming box at the right hand-over key (`tubeIncomingPoseOn` at `k_tube_in_end`), so
 ///     the hand arrives on the grip exactly when the right tube brings the gun there; from
 ///     `k_tube_in_end` on `grip(P.incoming.box, weapon, right)`. A left target `T` that is not the
 ///     ready pose (`k_steady`, `k_laser`, or an easing steady whose hold is `k_ready`) is the ready
@@ -375,9 +385,26 @@ struct HoldTargets {
 ///     hand's first tick of a put-away is the settled hold's left target of the gun put away. It
 ///     holds `F(O)` until `k_hand_back_end`, then returns: `turn(F(O(k_hand_back_end)), T_left,
 ///     share(t_out, k_hand_back_end, 1))` (`k_grip` while its own hold is `k_ready`). `O(p)` is the
-///     outgoing box at `p_out = p`
-///     (`tubeSwitchPosesAt`). The left hand's part applies whatever the incoming slot (the side
-///     arm, a large or an arm-slot gun included).
+///     outgoing gun's box at `t_out = p` (`tubeOutgoingPoseOn`, the carry start when it is put
+///     away from the carry). The left hand's part applies whatever the incoming slot (the side
+///     arm, a large or an arm-slot gun included). These rules hold for `t_out` running either way.
+///   - Switch back (`P.outgoing.slot` the current slot: the current slot's gun runs its stow path
+///     back to the aim): before the returning and outgoing rules both hands' targets of the rules
+///     above become the ready targets (`ready_T`, hold `k_ready`, not easing); the outgoing rules
+///     then run with these as `T_right` and `T_left`, and the left hand's turn below
+///     `k_take_over_end` starts from `S_out` of that slot (its own settled left target). So as
+///     `t_out -> 0` both hands are on the settled hold of the gun arriving at the aim, and `t` is
+///     1 throughout (no draw blend).
+///   - Returning tube gun (`P.returning[s]`: a gun not current running its draw path back to its
+///     stow): with `r` the returning gun with `r.p >= k_tube_in_end` whose slot is
+///     `presentation.previous_slot`, else the first such by stow slot, the right hand `k_grip` on
+///     `grip(r.box, w_r, right)` (`w_r` its weapon) with the elbow hint
+///     `detail::blendedHint(detail::keyElbowHint(K), right default, share(r.p, k_tube_in_end, 1))`
+///     (as the incoming hand leg at `r.p`), unless `P.incoming` is engaged with `p_in >=
+///     k_tube_in_end` (the drawn gun has the hand) or the current slot is on the side-arm carrier.
+///     It applies after the incoming and switch-back rules and before the outgoing rule, so the
+///     outgoing rule's right-hand part and the side-arm put-away and carry rules below override
+///     it. A returning gun with `p < k_tube_in_end` is on its tube; no hand follows it.
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
 ///     `current` and occupied, on the side-arm carrier, not `carriedHandSlot(state,
 ///     presentation)`, `t_s = slotStowProgress(state, presentation, now) < 1`; or the side arm
@@ -413,7 +440,8 @@ struct HoldTargets {
 ///   - K.up)` stands in for the right default), except the right arm of an incoming tube gun, whose
 ///   hint turns from the default to `detail::keyElbowHint` (elbow straight back) by `t /
 ///   k_tube_in_end` and back to the default by `share(t, k_tube_in_end, 1)`
-///   (`detail::blendedHint`), and the Carry rule's right arm (below). Whether a wrist reaches its
+///   (`detail::blendedHint`), the right arm on a returning tube gun (its hint above), and the
+///   Carry rule's right arm (below). Whether a wrist reaches its
 ///   target on a switch leg is measured, not promised (animation/tube_layout.hpp's reach at the
 ///   keys).
 ///
