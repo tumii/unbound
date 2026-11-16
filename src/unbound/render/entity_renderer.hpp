@@ -170,6 +170,11 @@ class EntityRenderer {
     ///   is set.
     [[nodiscard]] double projectedSizePx(Vec3 const& at_mm, double size_mm) const;
 
+    /// \brief `roundDetailLevel(projectedSizePx(at_mm, radius_mm))`: the level a sphere, cylinder,
+    ///   frustum or cone of that radius at that point is drawn at this frame; the highest level
+    ///   while no detail scale is set.
+    [[nodiscard]] std::size_t roundLevel(Vec3 const& at_mm, double radius_mm) const;
+
     /// \brief Sets the lighting every draw recorded from now on is rendered with, until the next
     ///   call or the next `begin()`, which resets it to `k_flat_entity_lighting`. Draws recorded
     ///   before the call keep the lighting they were recorded with.
@@ -236,11 +241,13 @@ class EntityRenderer {
 
     /// \brief Submits an OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles). Color
     ///   alpha is ignored (opaque pipeline). `radius_mm <= 0` is ignored.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     void addSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                    float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT sphere (explosions, trail puffs): alpha-blended, drawn after
     ///   all opaques, back-to-front. `radius_mm <= 0` is ignored.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     void addTranslucentSphere(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                               float glow = 0.0f);
 
@@ -251,6 +258,7 @@ class EntityRenderer {
     ///   reads slightly denser than a single-surface translucent draw (near + far surface both
     ///   composite) -- an acceptable, arguably fitting trade for a hollow "materialization bubble"
     ///   that must never go invisible from inside. `radius_mm <= 0` is ignored.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                        float glow = 0.0f);
 
@@ -360,11 +368,13 @@ class EntityRenderer {
     ///   base_center_mm|`, so the normal transform is the same kind of separately-derived
     ///   inverse-transpose matrix `addOrientedBox` builds. Any half extent `<= 0` (via
     ///   `base_radius_mm <= 0` or a degenerate `apex_mm == base_center_mm`) is ignored.
+    ///   Drawn with the unit mesh of `roundLevel((apex_mm + base_center_mm) / 2, base_radius_mm)`.
     void addOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm, double base_radius_mm,
                          SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief Submits a TRANSLUCENT cone (thruster flames): same placement as `addOrientedCone`,
     ///   drawn in the alpha-blended, depth-sorted translucent pass instead of the opaque one.
+    ///   Drawn with the unit mesh of `roundLevel((apex_mm + base_center_mm) / 2, base_radius_mm)`.
     /// \todo ISSUE 26-09-07-01 Fix tracer readability (thickness, contrast, defects)
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
                                     double base_radius_mm, SDL_FColor const& color,
@@ -381,6 +391,8 @@ class EntityRenderer {
     ///   `end_radius_mm`) since a single affine model matrix cannot give the mesh's two end rings
     ///   independent radii. `color` is the mean of `start_color` and `end_color` component-wise
     ///   (one alpha per cone, not per vertex -- the segments are short, ~10 per tracer window).
+    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
+    ///   end_radius_mm))`.
     void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
                                     double start_radius_mm, double end_radius_mm,
                                     SDL_FColor const& start_color, SDL_FColor const& end_color,
@@ -396,11 +408,15 @@ class EntityRenderer {
     ///   x/y columns; the two end radii are applied per ring in the vertex shader (`radius_range`,
     ///   pushed for every opaque draw too). The lighting is approximate: the mesh's normals stay
     ///   radial, so the slant of a frustum is lit like a cylinder's side.
+    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
+    ///   end_radius_mm))`.
     void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                             double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
     /// \brief `addOrientedFrustum` without the end caps, for a piece whose ends something else
     ///   closes. Same placement, radii and ignore rules.
+    ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
+    ///   end_radius_mm))`.
     /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
     void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                 double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
@@ -413,13 +429,14 @@ class EntityRenderer {
 
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
-    /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, k_capsule_segments)`) is placed
+    /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, segments)` per level) is placed
     ///   by a basis whose +z column is `axis * half_length_mm` and whose other two columns are an
     ///   orthonormal pair perpendicular to it (built the same way as `addOrientedCone`'s, from an
     ///   arbitrary world reference, right-handed by construction) scaled by `radius_mm`; the
     ///   normal matrix is the separately derived inverse-transpose, as for `addOrientedBox`.
     ///   `radius_mm <= 0`, `half_length_mm <= 0` or a non-unit/zero `axis` (`|axis|` outside
     ///   `[0.999, 1.001]`) is ignored.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     void addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                              double half_length_mm, SDL_FColor const& color, float glow = 0.0f);
 
@@ -427,6 +444,7 @@ class EntityRenderer {
     ///   tower-hugging half): same placement/validity rules, submitted to the translucent pass
     ///   (alpha-blended, depth-sorted back-to-front with the other translucent draws) instead of
     ///   the opaque one.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     void addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                         double half_length_mm, SDL_FColor const& color,
                                         float glow = 0.0f);
@@ -436,6 +454,7 @@ class EntityRenderer {
     ///   trajectory preview's tube). Same placement/validity rules and translucent pass.
     /// \detail Draws the side-quad index range of the shared unit cylinder mesh (buildCylinder
     ///   emits the sides first), so no extra mesh is uploaded.
+    ///   Drawn with the unit mesh of `roundLevel(center_mm, radius_mm)`.
     /// \todo ISSUE 26-09-03-00 Add a headless test seam for EntityRenderer primitives
     void addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                     double half_length_mm, SDL_FColor const& color,
@@ -616,16 +635,18 @@ class EntityRenderer {
     // Feet -> mesh-center z offset per suit (the mesh is origin-centered;
     // half of cylinder + 2*radius).
     std::array<double, k_suit_mesh_count> m_capsule_half_height_mm{};
-    MeshRange m_sphere_mesh{};  // unit sphere, scaled per draw
-    MeshRange m_box_mesh{};     // unit box (half extents 1mm), scaled per draw by addOrientedBox
+    std::array<MeshRange, k_round_level_count> m_sphere_meshes{};  // unit spheres per level
+    MeshRange m_box_mesh{};  // unit box (half extents 1mm), scaled per draw by addOrientedBox
     MeshRange m_wedge_mesh{};
-    MeshRange m_cone_mesh{};  // unit cone (base radius 1mm, height 1mm), scaled by addOrientedCone
-    MeshRange m_cylinder_mesh{};       // unit cylinder (radius 1mm, half length 1mm), scaled by
-                                       // addOrientedCylinder
-    MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
-    MeshRange m_stripe_mesh{};         // unit cylinder of k_entity_stripe_sides, side quads only
-    MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
-    MeshRange m_hemisphere_mesh{};     // banded unit hemisphere, by addTranslucentHemisphere
+    /// \brief Unit cones (base radius 1mm, height 1mm) per round level.
+    std::array<MeshRange, k_round_level_count> m_cone_meshes{};
+    /// \brief Unit cylinders (radius 1mm, half length 1mm) per round level.
+    std::array<MeshRange, k_round_level_count> m_cylinder_meshes{};
+    /// \brief Each level's `m_cylinder_meshes` side quads only (no caps).
+    std::array<MeshRange, k_round_level_count> m_cylinder_side_meshes{};
+    MeshRange m_stripe_mesh{};      // unit cylinder of k_entity_stripe_sides, side quads only
+    MeshRange m_dish_mesh{};        // unit spherical cap, scaled by addTranslucentDish
+    MeshRange m_hemisphere_mesh{};  // banded unit hemisphere, by addTranslucentHemisphere
     /// \brief The tube skin grid (`buildTubeSkinMesh`), placed per draw by shaders/tube.vert.
     MeshRange m_tube_mesh{};
 
