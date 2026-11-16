@@ -63,8 +63,8 @@ struct GunKey {
 ///   end to point back,
 ///   `hand_over` beside the right hip where the right hand takes it, `take_over` in front of the
 ///   upper chest at about shoulder height where the left hand takes it over, `hand_back` beside the
-///   left hip where the left tube takes it, `swing_back` beside the left end of the stow, pointing
-///   forward.
+///   left hip, the gun hanging below its muzzle end, where the left tube takes it, `swing_back`
+///   beside the left end of the stow, pointing forward.
 /// \todo ISSUE 26-10-19-04 Tube switch motion reads
 struct TubeSwitchKeys {
     GunKey stow;
@@ -96,6 +96,11 @@ struct TubeSuitRow {
 ///   barrel's top, clear of the muzzle face).
 inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 
+/// \brief How far further out (left) than the mirrored right hand-over the left hand-over key
+///   sits: 60 mm. Engineering (measured with `tools/arm_layout --tubes --report`: fewer
+///   clearances worse than without it).
+inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
+
 /// \brief Light, medium and heavy rows (indexed by `suit::SuitType`), hand-authored from the pack,
 ///   hip and thruster geometry; `tools/arm_layout --tubes` then refines only the anchors of the
 ///   `hand_over`, `take_over` and `swing` keys. The key directions, `stow_right` and every tube's
@@ -118,14 +123,14 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   gun box grown by 5 mm against the core body, main orbs and waist orbs, least per suit and
 ///   slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms);
 ///   medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in),
-///   waist -47.6 (134 ms out); heavy medium body -2.0 (148 ms out), main 76.1, waist -22.3 (28 ms
-///   in). Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of
-///   its arm's reach, and the driven point (rear face, muzzle face on the outgoing tube leg) at
-///   most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.16 times their rest
-///   length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by the lift
-///   weight at every 1 ms, keeps clear of the gun box on both paths
-///   (`measureLiftArmClearance`); least per suit and slot: light 197.1 mm, medium small 194.6,
-///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 75.6 (149 ms, lift 0.22).
+///   waist -1.2 (20 ms in); heavy medium body -1.3 (2 ms in), main 76.1, waist -22.3 (28 ms in).
+///   Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of its
+///   arm's reach, and the driven point (rear face; muzzle face on the outgoing left-hand and tube
+///   legs) at most 18.6 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.14 times
+///   their rest length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by
+///   the lift weight at every 1 ms, keeps clear of the gun box on both paths
+///   (`measureLiftArmClearance`); least per suit and slot: light 205.0 mm, medium small 194.6,
+///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 73.8 (149 ms, lift 0.22).
 ///   The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
@@ -328,9 +333,12 @@ inline namespace modelling {
 ///   (`tubeStowKey`'s, with `row`'s `stow_right` for the slot and the suit's stow floor); `swing`
 ///   the slot's own; `hand_over` and `take_over` the suit's, so both slots of a suit share them.
 ///   `hand_back` is `mirroredKey(hand_over)` with `forward` then reversed (the barrel up instead
-///   of down, the grip still back). `swing_back` points the barrel forward (`(0, 1000, 0)`) with
-///   the grip up (`up (0, 0, -1000)`), its muzzle face centre on
-///   `mirroredAcrossRight(swing.anchor)`: anchor (the rear attach) that point minus `(0, 2
+///   of down, the grip still back) and its anchor moved by `(-k_tube_hand_back_out, 0, -2 *
+///   h.forward)` (`h = weaponFoldedHalfExtents(weapon)`): its muzzle face centre is at the
+///   height of the right hand-over's anchor and the gun hangs below it, `k_tube_hand_back_out`
+///   further from the mid-plane. It depends on the weapon through `h`. `swing_back` points the
+///   barrel forward (`(0, 1000, 0)`) with the grip up (`up (0, 0, -1000)`), its muzzle face centre
+///   on `mirroredAcrossRight(swing.anchor)`: anchor (the rear attach) that point minus `(0, 2
 ///   h.forward, 0)` with `h = weaponFoldedHalfExtents(weapon)`. So it is `swing` mirrored about the
 ///   held end: from `hand_back` to `swing_back` the gun tilts about the right axis, from
 ///   `swing_back` to the stow it turns about its left (muzzle) end and rolls the grip from up to
@@ -339,9 +347,11 @@ inline namespace modelling {
 [[nodiscard]] constexpr TubeSwitchKeys tubeSwitchKeysOf(TubeSuitRow const& row, suit::SuitType suit,
                                                         StowSlot slot, weapon::WeaponType weapon) {
     TubeSlotRow const& own = *row.slots[static_cast<std::size_t>(slot)];
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
     GunKey hand_back = mirroredKey(row.hand_over);
     hand_back.forward = reversedDirection(hand_back.forward);
-    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    hand_back.anchor.up = hand_back.anchor.up - (2 * h.forward);
+    hand_back.anchor.right = hand_back.anchor.right - k_tube_hand_back_out;
     FrameOffsetMm rear = mirroredAcrossRight(own.swing.anchor);
     rear.forward = rear.forward - (2 * h.forward);
     GunKey const swing_back{.anchor = rear, .forward = {0, 1000, 0}, .up = {0, 0, -1000}};
@@ -360,7 +370,8 @@ inline namespace modelling {
 ///   (`up (0, 1000, 0)`). On every row: `swing.forward` points back (`(0, -1000, 0)`) and
 ///   `swing.up` down (`(0, 0, -1000)`, the grip up); `hand_over.forward` points down (`(0, 0,
 ///   -1000)`) with `hand_over.up` forward (`(0, 1000, 0)`, the grip back), and so
-///   `hand_back.forward` points up; `take_over.forward` points left (`(-1000, 0, 0)`) with
+///   `hand_back.forward` points up, its muzzle face centre (`anchor + (0, 0, 2 h.forward)`) at
+///   `hand_over.anchor.up`; `take_over.forward` points left (`(-1000, 0, 0)`) with
 ///   `take_over.up` up (the grip down); `swing_back.forward` `(0, 1000, 0)`, `swing_back.up` `(0,
 ///   0, -1000)`, its muzzle face centre (`anchor + (0, 2 h.forward, 0)`) on
 ///   `mirroredAcrossRight(swing.anchor)`. Every direction is unit within 1/1000.

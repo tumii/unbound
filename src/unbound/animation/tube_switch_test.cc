@@ -85,10 +85,11 @@ Vec3<Length> muzzleOf(WeaponBoxPose const& box) {
     return box.center + box.forward * box.half_extents.z;
 }
 
-// The point the leg of `holder` drives: the muzzle face centre on the outgoing tube leg, else the
-// rear-face centre.
+// The point the leg of `holder` drives: the muzzle face centre on the outgoing left-hand and tube
+// legs, else the rear-face centre.
 Vec3<Length> drivenOf(WeaponBoxPose const& box, Holder holder) {
-    return holder == Holder::k_left_tube ? muzzleOf(box) : anchorOf(box);
+    return holder == Holder::k_left_tube || holder == Holder::k_left_hand ? muzzleOf(box)
+                                                                          : anchorOf(box);
 }
 
 Vec3<Length> toLength(Vec3<double> const& v_mm) {
@@ -360,6 +361,7 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
                         << "jump at " << key;
                 }
                 std::optional<WeaponBoxPose> last_box;
+                Holder last_holder = Holder::k_right_hand;
                 for (int ms = 0; ms < static_cast<int>(d_ms); ++ms) {
                     TickPoint const now = atMs(ms);
                     TubeSwitchPoses const p =
@@ -371,12 +373,13 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
                               outgoingHolder(tubeOutgoingProgress(s.state, now)))
                         << ms;
                     if (last_box) {
-                        Holder const h = p.outgoing->holder;
+                        Holder const h = last_holder;
                         EXPECT_LE(magnitude(drivenOf(p.outgoing->box, h) - drivenOf(*last_box, h)),
                                   k_max_jump)
                             << ms;
                     }
                     last_box = p.outgoing->box;
+                    last_holder = p.outgoing->holder;
                 }
                 // Criterion 4: left hand from 20 ms, left hand-over key at 100 ms, stow at 150 ms.
                 EXPECT_NEAR(d_ms * k_take_over_end, 20.0, 1.0);
@@ -400,9 +403,44 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
     EXPECT_GT(checked, 0);
 }
 
-// Within each leg the driven point (the rear-face centre, on the outgoing tube leg the muzzle face
-// centre) moves at uniform speed: equal path per equal time within 5 %. Each step's path is the
-// sum of 8 sub-chords, so a tight turn at a key is measured along the path, not across it.
+// The outgoing holder by progress class, one step inside each side of both boundaries, and the box
+// at each inner key is that key's box.
+TEST(TubeSwitchMatrixTest, OutgoingHolderChangesExactlyAtTheKeysWhereTheBoxIsTheKeysBox) {
+    constexpr double k_step = 1e-6;
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot, gun);
+            Switching const s = outgoingSwitch(layout);
+            SCOPED_TRACE(label(suit, slot, gun, 0.0));
+            WeaponAim const aim = aimAt(s.state, 0.0);
+            auto const at = [&](double p) {
+                return *tubeSwitchPosesAt(s.state, aim, 1.0, p, {}, s.presentation).outgoing;
+            };
+            EXPECT_EQ(at(0.0).holder, Holder::k_right_hand);
+            EXPECT_EQ(at(k_take_over_end - k_step).holder, Holder::k_right_hand);
+            EXPECT_EQ(at(k_take_over_end).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_take_over_end + k_step).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_hand_back_end - k_step).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_hand_back_end).holder, Holder::k_left_tube);
+            EXPECT_EQ(at(k_hand_back_end + k_step).holder, Holder::k_left_tube);
+            EXPECT_EQ(at(1.0 - k_step).holder, Holder::k_left_tube);
+            expectSameBox(tubeKeyPose(s.state, aim, layout.slot, keys.take_over),
+                          at(k_take_over_end).box, k_on_key);
+            expectSameBox(tubeKeyPose(s.state, aim, layout.slot, keys.hand_back),
+                          at(k_hand_back_end).box, k_on_key);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Within each leg the driven point (the rear-face centre, on the outgoing left-hand and tube legs
+// the muzzle face centre) moves at uniform speed: equal path per equal time within 5 %. Each step's
+// path is the sum of 8 sub-chords, so a tight turn at a key is measured along the path, not across
+// it.
 TEST(TubeSwitchMatrixTest, WithinALegTheDrivenPointMovesAtUniformSpeed) {
     constexpr int k_steps = 24;
     constexpr int k_sub = 8;
@@ -448,11 +486,11 @@ TEST(TubeSwitchMatrixTest, WithinALegTheDrivenPointMovesAtUniformSpeed) {
                 check_leg(in_at, 0.0, k_tube_in_end, "right tube");
                 check_leg(in_at, k_tube_in_end, 1.0, "right hand");
                 check_leg(out_at, 0.0, k_take_over_end, "right hand");
-                check_leg(out_at, k_take_over_end, k_hand_back_end, "left hand");
                 auto const out_muzzle_at = [&](double p) {
                     return muzzleOf(tubeSwitchPosesAt(out.state, aim, 1.0, p, {}, out.presentation)
                                         .outgoing->box);
                 };
+                check_leg(out_muzzle_at, k_take_over_end, k_hand_back_end, "left hand");
                 check_leg(out_muzzle_at, k_hand_back_end, 1.0, "left tube");
             }
         }

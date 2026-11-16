@@ -127,7 +127,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 /// \brief The outgoing gun of `slot` at switch progress `p` on the path of `keys`, starting from
 ///   `start` (default `firingWeaponPose(state, aim, slot)`): the outgoing rule of
 ///   `tubeSwitchPosesAt` with `keys` in place of the table's and `start` as the path's first key;
-///   `p >= 1` the end of the tube leg (the stow box of `keys.stow`).
+///   `p >= 1` the end of the tube leg (the stow box of `keys.stow`). The right hand's leg drives
+///   the box's rear-face centre, the left hand's and the tube leg its muzzle face centre.
 /// \detail At `p = 0` the box is `start` (centre and axes; the half extents the held envelope, as
 ///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
 ///   without `start`. With `start` empty the path starts from the firing box.
@@ -163,13 +164,15 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   k_hand_back_end)` (`take_over -> hand_back`), the left tube over `[k_hand_back_end, 1)`
 ///   (`hand_back -> swing_back -> stow`). `holder` is the leg's holder (`k_right_tube`,
 ///   `k_right_hand`, `k_left_hand`, `k_left_tube`). Each key is a box: the tube keys
-///   `tubeKeyPose(state, aim, slot, key, motion)` (folded envelope), `aim` the firing box. On every
-///   leg but the outgoing tube leg the leg's driven point is the box's rear-face centre (`center -
-///   forward * half_extents.z`, the key's anchor); on the outgoing tube leg (`p_out` in
-///   `[k_hand_back_end, 1)`) it is the box's muzzle face centre (`center + forward *
-///   half_extents.z`, where the left tube holds). Along the path the driven point follows the
-///   centripetal Catmull-Rom spline (knots spaced by the square root of the chord) through the
-///   path keys' corresponding points (anchors, or muzzle face centres on the outgoing tube leg; end
+///   `tubeKeyPose(state, aim, slot, key, motion)` (folded envelope), `aim` the firing box. On the
+///   right hand's legs and the incoming tube leg the leg's driven point is the box's rear-face
+///   centre (`center - forward * half_extents.z`, the key's anchor); on the outgoing left-hand leg
+///   and the outgoing tube leg (`p_out` in `[k_take_over_end, 1)`) it is the box's muzzle face
+///   centre (`center + forward * half_extents.z`): the left hand leads the gun by its muzzle end
+///   to the left hand-over, where the left tube takes that end. Along the path the driven point
+///   follows the centripetal Catmull-Rom spline (knots spaced by the square root of the chord)
+///   through the path keys' corresponding points (anchors, or muzzle face centres on the muzzle-
+///   driven legs; end
 ///   tangents along the first and last leg: the phantom end points are the end points reflected
 ///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
 ///   their orthonormal frames by the segment's spline parameter. Within each leg the driven point
@@ -275,7 +278,8 @@ struct TubeCurve {
 ///   on the incoming tube leg, the muzzle face on the outgoing one), except the right tube's end on
 ///   the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised: that end,
 ///   which follows the gun's free rear face while the gun swings about its muzzle (up to about
-///   320 mm per ms on the heavy); and every tube end at pitches other than 0. The
+///   320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg (up to
+///   about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The
 ///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
 ///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
