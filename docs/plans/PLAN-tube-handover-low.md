@@ -1,6 +1,6 @@
 # PLAN-tube-handover-low: the left tube takes the outgoing gun at waist height
 
-Status: ready
+Status: draft (paused by the developer: being re-planned)
 Pair: low
 Backlog source: docs/backlog/improve-visual-fidelity.md (VF-12 in docs/plans/PLAN-RUNWAY-visual-fidelity.md); developer, 2026-11-16: "changing the target position of the left handover point; currently the weapon is held far too high, leading to unnatural hand poses and clipping tubes, a lower handover should fix that", confirmed as the hip key (`hand_back`), not the chest key.
 Concept sources: none. Presentation only.
