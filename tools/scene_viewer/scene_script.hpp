@@ -294,8 +294,9 @@ struct SceneAgentSpec {
 struct SceneScript {
     /// Screenshot times (render-loop ms since tick 0), ascending, deduplicated by `parseSceneArgs`.
     /// `0` names the state after tick 0 -- the sim's first tick, stepped like every other -- not
-    /// the untouched spawn pose (see `inputForTick`). An off-tick time `m` renders inside its tick
-    /// `m / 10` with render time `m` ms (`sceneShotsInTick`).
+    /// the untouched spawn pose (see `inputForTick`). A time `m` renders after its tick `m / 10`
+    /// is stepped, with render time `world.tick + (m mod 10)` ms, the stepped world's own time
+    /// (`sceneShotsInTick`).
     std::vector<std::int64_t> shots_ms;
     std::vector<SceneAction> actions;
 

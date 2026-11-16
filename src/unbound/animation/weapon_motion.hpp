@@ -396,25 +396,28 @@ struct WeaponPartPoses {
 /// \detail With `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state,
 ///   presentation, now)` and "tube-stowed" meaning `tubeSlotOf(state, slot)` is engaged (a small-
 ///   or medium-carrier gun, animation/tube_switch.hpp; it travels folded on its tube legs and opens
-///   on the right hand's way to the aim): the current slot `t * reloadOpen`, or for a tube-stowed
-///   slot 0 while `t < k_tube_in_end` and `((t - k_tube_in_end) / (1 - k_tube_in_end)) *
-///   reloadOpen` after; the just-left previous slot (`presentation.previous_slot`, when it differs
-///   from `current`, `t_out < 1`) `1 - t_out`, or for a tube-stowed slot `1 - t_out /
-///   k_take_over_end` while `t_out < k_take_over_end` (it folds as the right hand passes it to the
-///   left) and 0 after; any other slot 0. The slot `carriedHandSlot(state, presentation)`
-///   (hand_carry.hpp: the gun kept in the right hand while a robot-carried gun is selected) is 1.
-///   The current slot while `drawnFromCarry(state, presentation)` and `t < 1` is `reloadOpen` (it
-///   is already open). Both rules come before the current and previous rules. The slot
-///   `carryPutAwaySlot(state, presentation)` (the kept gun put away from the carry) with `t_x =
-///   handPutAwayProgress(state, now) < 1` follows the previous-slot rule on its own clock: a
-///   tube-stowed slot `1 - t_x / k_take_over_end` while `t_x < k_take_over_end` and 0 after, the
-///   side arm `1 - t_x`; 0 from `t_x = 1` on. `reloadOpen` is 1
-///   unless
-///   `magazine_reload_remaining[slot] > 0` and `R = magazineReload(weapon) > 0`; then with `e = R -
-///   remaining` and `k = k_fold_reload_fraction`: `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <=
-///   (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to [0, 1]. So a reloading slot that is not current
-///   is 0 like any resting slot. Defined for every weapon, `k_none` included; only folding parts
-///   show it. Pure.
+///   on the right hand's way to the aim): a slot that is not tube-stowed is `t * reloadOpen` as the
+///   current slot, `1 - t_out` as the just-left previous slot (`presentation.previous_slot`, when
+///   it differs from `current`, `t_out < 1`) and 0 otherwise. A tube-stowed slot, with `g` the gun
+///   of `tubeGunPaths(state, now, presentation)` whose slot it is: on a draw path (`incoming` or
+///   `returning`) 0 while `g.p < k_tube_in_end` and `((g.p - k_tube_in_end) / (1 -
+///   k_tube_in_end)) * reloadOpen` after; on a stow path (`outgoing`) `1 - g.p / k_take_over_end`
+///   while `g.p < k_take_over_end` (it folds as the right hand passes it to the left) and 0 after;
+///   on no path `reloadOpen` as the current slot and 0 otherwise. So a gun that turns back at a
+///   switch plays its fold backward from where it was. With every `slot_paths` record `k_none`
+///   `g.p` is `t` for the current slot and `t_out` for the previous one. The slot
+///   `carriedHandSlot(state, presentation)` (hand_carry.hpp: the gun kept in the right hand while a
+///   robot-carried gun is selected) is 1. The current slot while `drawnFromCarry(state,
+///   presentation)` and `t < 1` is `reloadOpen` (it is already open). Both rules come before the
+///   current, previous and tube rules. The slot `carryPutAwaySlot(state, presentation)` (the kept
+///   gun put away from the carry) with `t_x = handPutAwayProgress(state, now) < 1` follows the
+///   previous-slot rule on its own clock: a tube-stowed slot `1 - t_x / k_take_over_end` while `t_x
+///   < k_take_over_end` and 0 after, the side arm `1 - t_x`; 0 from `t_x = 1` on. `reloadOpen` (of
+///   `slot`) is 1 unless `magazine_reload_remaining[slot] > 0` and `R = magazineReload(weapon) >
+///   0`; then with `e = R - remaining` and `k = k_fold_reload_fraction`: `1 - e/(kR)` for `e < kR`,
+///   0 for `kR <= e <= (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to [0, 1]. So a reloading slot
+///   that is not current is 0 like any resting slot. Defined for every weapon, `k_none` included;
+///   only folding parts show it. Pure.
 /// \pre `slot`, `state.live.slots.current`, `presentation.previous_slot` and
 ///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`; `now >=
 ///   *state.live.slots.switched_at` when set.
@@ -432,32 +435,46 @@ struct WeaponPartPoses {
         if (!tube_stowed) return 1.0 - t_x;
         return t_x < k_take_over_end ? 1.0 - (t_x / k_take_over_end) : 0.0;
     }
-    if (i == state.live.slots.current) {
-        double reload_open = 1.0;
-        std::int64_t const total_ns = toNanos(magazineReload(state.spawn.loadout.weapons[i]));
-        std::int64_t const remaining_ns = toNanos(state.live.slots.magazine_reload_remaining[i]);
-        if (remaining_ns > 0 && total_ns > 0) {
-            double const total = static_cast<double>(total_ns);
-            double const elapsed = total - static_cast<double>(remaining_ns);
-            double const edge = k_fold_reload_fraction * total;
-            if (elapsed < edge) {
-                reload_open = 1.0 - (elapsed / edge);
-            } else if (elapsed <= total - edge) {
-                reload_open = 0.0;
-            } else {
-                reload_open = (elapsed - (total - edge)) / edge;
-            }
-            reload_open = std::clamp(reload_open, 0.0, 1.0);
+    double reload_open = 1.0;
+    std::int64_t const total_ns = toNanos(magazineReload(state.spawn.loadout.weapons[i]));
+    std::int64_t const remaining_ns = toNanos(state.live.slots.magazine_reload_remaining[i]);
+    if (remaining_ns > 0 && total_ns > 0) {
+        double const total = static_cast<double>(total_ns);
+        double const elapsed = total - static_cast<double>(remaining_ns);
+        double const edge = k_fold_reload_fraction * total;
+        if (elapsed < edge) {
+            reload_open = 1.0 - (elapsed / edge);
+        } else if (elapsed <= total - edge) {
+            reload_open = 0.0;
+        } else {
+            reload_open = (elapsed - (total - edge)) / edge;
         }
-        if (drawnFromCarry(state, presentation) && t < 1.0) return reload_open;
-        if (!tube_stowed) return t * reload_open;
-        return t < k_tube_in_end ? 0.0
-                                 : ((t - k_tube_in_end) / (1.0 - k_tube_in_end)) * reload_open;
+        reload_open = std::clamp(reload_open, 0.0, 1.0);
     }
+    bool const current = i == state.live.slots.current;
+    if (current && drawnFromCarry(state, presentation) && t < 1.0) return reload_open;
+    if (tube_stowed) {
+        TubeGunPaths const paths = tubeGunPaths(state, now, presentation);
+        std::optional<TubeGunPath> drawing;
+        if (paths.incoming.has_value() && paths.incoming->slot == slot) drawing = paths.incoming;
+        for (std::optional<TubeGunPath> const& g : paths.returning) {
+            if (g.has_value() && g->slot == slot) drawing = g;
+        }
+        if (drawing.has_value()) {
+            double const p = drawing->p;
+            return p < k_tube_in_end ? 0.0
+                                     : ((p - k_tube_in_end) / (1.0 - k_tube_in_end)) * reload_open;
+        }
+        if (paths.outgoing.has_value() && paths.outgoing->slot == slot) {
+            double const p = paths.outgoing->p;
+            return p < k_take_over_end ? 1.0 - (p / k_take_over_end) : 0.0;
+        }
+        return current ? reload_open : 0.0;
+    }
+    if (current) return t * reload_open;
     if (presentation.previous_slot != state.live.slots.current && i == presentation.previous_slot &&
         t_out < 1.0) {
-        if (!tube_stowed) return 1.0 - t_out;
-        return t_out < k_take_over_end ? 1.0 - (t_out / k_take_over_end) : 0.0;
+        return 1.0 - t_out;
     }
     return 0.0;
 }
@@ -765,11 +782,15 @@ struct WeaponPartPoses {
 ///   (the rest on the right forearm armour). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
 ///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
-///   animation/tube_switch.hpp): as the current slot its `incoming` box while that is engaged (`t <
-///   1`), exactly `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot, or as
-///   `carryPutAwaySlot` (put away from the hand carry, its path starting at the carry), its
-///   `outgoing` box while that is engaged (its put-away share `tubeOutgoingProgress < 1`, the
-///   suit's `slot_switch_duration`), its idle pose (the stow) after. When the two durations are
+///   animation/tube_switch.hpp): the box of whichever of its `incoming`, `outgoing` and
+///   `returning[*]` poses has this slot; else exactly `heldWeaponPose(state, aim)` as the current
+///   slot; else its idle pose (the stow). With every `slot_paths` record `k_none` that is: as the
+///   current slot its `incoming` box while `t < 1`, `heldWeaponPose` from `t = 1`; as the
+///   just-left previous slot, or as `carryPutAwaySlot` (put away from the hand carry, its path
+///   starting at the carry), its `outgoing` box while its put-away share `tubeOutgoingProgress < 1`
+///   (the suit's `slot_switch_duration`), its idle pose after. A switch that finds a tube gun on
+///   its path carries the gun on from its box (forward when its goal is unchanged, back along the
+///   same path when it flipped). When the two durations are
 ///   equal (every switch except one to the side-arm carrier, from a hand-held slot to a
 ///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. While
 ///   `speedLanceOut(state)` (both hands on the lance) every occupied numbered slot is at its rest,
@@ -841,10 +862,16 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             continue;
         }
         if (tubeSlotOf(state, slot).has_value()) {
+            std::optional<WeaponBoxPose> on_path;
+            for (std::optional<SwitchGunPose> const& g : tube.returning) {
+                if (g.has_value() && g->slot == slot) on_path = g->box;
+            }
             if (tube.incoming.has_value() && tube.incoming->slot == slot) {
                 result[i] = tube.incoming->box;
             } else if (tube.outgoing.has_value() && tube.outgoing->slot == slot) {
                 result[i] = tube.outgoing->box;
+            } else if (on_path.has_value()) {
+                result[i] = on_path;
             } else if (i == state.live.slots.current) {
                 result[i] = heldWeaponPose(state, aim);
             } else {

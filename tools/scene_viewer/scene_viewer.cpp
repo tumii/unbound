@@ -635,10 +635,11 @@ int main(int argc, char** argv) {
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
         unbound::app::FrameSceneInput scene_input;
-        scene_input.now_ns = shot_ms * 1'000'000;
-        scene_input.snapshot_ns = tick * unbound::k_physics_tick_ns;
-        scene_input.pose_frac = static_cast<double>(shot_ms * 1'000'000 - scene_input.snapshot_ns) /
-                                static_cast<double>(unbound::k_physics_tick_ns);
+        std::int64_t const into_tick_ns = shot_ms * 1'000'000 - tick * unbound::k_physics_tick_ns;
+        scene_input.snapshot_ns = unbound::toNanos(world.tick);
+        scene_input.now_ns = scene_input.snapshot_ns + into_tick_ns;
+        scene_input.pose_frac =
+            static_cast<double>(into_tick_ns) / static_cast<double>(unbound::k_physics_tick_ns);
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = backend_2d ? unbound::ViewMode::k_side : viewModeFor(script.camera);
