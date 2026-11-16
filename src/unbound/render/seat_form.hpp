@@ -12,14 +12,14 @@ namespace unbound::render3d {
 
 /// \brief How far a glute's rearmost point stands behind the back plane the core pelvis's bottom
 ///   and the thigh share, in thigh radii (engineering).
-inline constexpr double k_seat_bulge_share = 0.6;
+inline constexpr double k_seat_bulge_share = 0.5;
 /// \brief How far a glute's lower edge lies below the hip joint, in thigh radii (engineering).
 inline constexpr double k_seat_fold_share = 0.6;
 /// \brief How far a glute's upper edge lies above the stow floor, in thigh radii (engineering).
 inline constexpr double k_seat_top_share = 0.5;
 /// \brief A glute's half width in thigh radii: at 1 its outer edge lies on the thigh's outer side
 ///   (engineering).
-inline constexpr double k_seat_width_share = 1.0;
+inline constexpr double k_seat_width_share = 0.85;
 /// \brief The width (mm) of the smooth union that joins the glutes to the pelvis (engineering).
 inline constexpr double k_seat_blend_mm = 20.0;
 /// \brief The least rest distance (mm) from a glute to an orb or a stowed gun (engineering).
