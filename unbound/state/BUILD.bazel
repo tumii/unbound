@@ -41,6 +41,7 @@ cc_library(
     deps = [
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/game:loadout",
     ],
 )
 
