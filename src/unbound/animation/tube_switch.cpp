@@ -17,6 +17,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -357,6 +358,52 @@ double tubeOutgoingProgress(PlayerState const& state, TickPoint now) {
     return handPutAwayProgress(state, now);
 }
 
+TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
+                          AgentPresentation const& presentation) {
+    TubeGunPaths paths;
+    std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
+    std::optional<InventorySlot> const put_away = carryPutAwaySlot(state, presentation);
+    bool const raised = drawnFromCarry(state, presentation);
+    for (std::size_t i = toUnderlying(InventorySlot::k_weapon_1);
+         i <= toUnderlying(InventorySlot::k_weapon_4); ++i) {
+        auto const slot = static_cast<InventorySlot>(i);
+        std::optional<StowSlot> const stow = tubeSlotOf(state, slot);
+        if (!stow.has_value()) continue;
+        bool const current = i == state.live.slots.current;
+        if (kept == slot || (current && raised)) continue;
+        if (put_away == slot) {
+            double const q = handPutAwayProgress(state, now);
+            if (q < 1.0) {
+                paths.outgoing = TubeGunPath{.slot = slot,
+                                             .stow = *stow,
+                                             .kind = SlotPathKind::k_stow,
+                                             .p = q,
+                                             .reversed = false,
+                                             .from_carry = true};
+                continue;
+            }
+        }
+        std::optional<SlotPathPoint> const point = slotPathAt(state, presentation, slot, now);
+        if (!point.has_value()) continue;
+        double const duration = static_cast<double>(toNanos(slotPathDuration(
+            state.spawn.suit_type, state.spawn.loadout.weapons, slot, point->kind)));
+        TubeGunPath const path{.slot = slot,
+                               .stow = *stow,
+                               .kind = point->kind,
+                               .p = static_cast<double>(toNanos(point->time)) / duration,
+                               .reversed = point->reversed,
+                               .from_carry = false};
+        if (point->kind == SlotPathKind::k_stow) {
+            paths.outgoing = path;
+        } else if (current) {
+            paths.incoming = path;
+        } else {
+            paths.returning[toUnderlying(*stow)] = path;
+        }
+    }
+    return paths;
+}
+
 SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                                  TubeSwitchKeys const& keys, double p, BodyMotion const& motion) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -369,12 +416,14 @@ SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
         return SwitchGunPose{.box = boxOn(legPose(path, 0, 2, std::max(p, 0.0) / k_tube_in_end),
                                           envelopeOf(weapon, 0.0)),
                              .holder = Holder::k_right_tube,
-                             .slot = slot};
+                             .slot = slot,
+                             .p = p};
     }
     double const share = shareOf(p, k_tube_in_end, 1.0);
     return SwitchGunPose{.box = boxOn(legPose(path, 2, 3, share), envelopeOf(weapon, share)),
                          .holder = Holder::k_right_hand,
-                         .slot = slot};
+                         .slot = slot,
+                         .p = p};
 }
 
 SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
@@ -392,7 +441,8 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
         return SwitchGunPose{
             .box = boxOn(legPose(path, 0, 1, share), envelopeOf(weapon, 1.0 - share)),
             .holder = Holder::k_right_hand,
-            .slot = slot};
+            .slot = slot,
+            .p = p};
     }
     if (start.has_value()) path[0] = keyOf(firingWeaponPose(state, aim, slot));
     if (p < k_hand_back_end) {
@@ -401,13 +451,15 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
                 boxOnMuzzle(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end), true),
                             envelopeOf(weapon, 0.0)),
             .holder = Holder::k_left_hand,
-            .slot = slot};
+            .slot = slot,
+            .p = p};
     }
     return SwitchGunPose{
         .box = boxOnMuzzle(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0), true),
                            envelopeOf(weapon, 0.0)),
         .holder = Holder::k_left_tube,
-        .slot = slot};
+        .slot = slot,
+        .p = p};
 }
 
 TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim, double p_in,

@@ -672,6 +672,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:slot_path",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
