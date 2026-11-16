@@ -577,15 +577,6 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     }
                 }
             }
-            if (part.kind == BodyPartKind::k_yoke) {
-                // The straps run over the core chest, yoke and pack: their union is the envelope.
-                for (BodyPart const& other : body()) {
-                    if (other.kind == BodyPartKind::k_chest ||
-                        other.kind == BodyPartKind::k_backpack) {
-                        value = std::min(value, outside(other, p));
-                    }
-                }
-            }
             worst = std::max(worst, value - reach);
         }
         if (anatomy) {
@@ -2554,9 +2545,10 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
+    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||
+           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
+           k == BodyPartKind::k_ankle_joint;
 }
 
 bool armourBareLimbOrNeck(BodyPartKind k) { return k == BodyPartKind::k_neck; }
@@ -3145,8 +3137,7 @@ TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
     EXPECT_EQ(m_layers[chest].armor.vertices.size(),
               breastplate + torsoCascadeVertices(a.chest_chevrons) + (a.chest_shell ? shell : 0u));
     EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
-    EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 2u * 36 * 7);
-    EXPECT_EQ(toneCount(m_layers[yoke].armor, MeshTone::k_emissive), 0u);
+    EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 0u);
     // Only the shell's standoffs (its last 144 vertices) are undersuit-toned.
     EntityMeshData const& c = m_layers[chest].armor;
     EXPECT_EQ(toneCount(c, MeshTone::k_undersuit), a.chest_shell ? 144u : 0u);
@@ -3232,76 +3223,6 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
         expectSeatedAt(minOutside(b, at, n, on_abdomen, jointOf(body()[abdomen])), gs,
                        "abdomen chevron");
         at += n;
-    }
-
-    EntityMeshData const& y = m_layers[yoke].armor;
-    std::vector<BodyPart> const on_union{body()[chest], body()[yoke]};
-    std::size_t const strap = 36 * 7;
-    ASSERT_EQ(y.vertices.size(), 2 * strap);
-    expectSeatedAt(minOutside(y, 0, strap, on_union, chest_joint), gs, "right strap");
-    expectSeatedAt(minOutside(y, strap, strap, on_union, chest_joint), gs, "left strap");
-}
-
-TEST_P(BuildSuitMeshesTest, TheRightStrapComesFirstAndTheLeftIsItMirroredInX) {
-    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
-    std::size_t const strap = 36 * 7;
-    ASSERT_EQ(y.vertices.size(), 2 * strap);
-    for (std::size_t i = 0; i < strap; ++i) {
-        EXPECT_GE(y.vertices[i].position[0], -1e-3) << i;
-        V3 const p = v3(y.vertices[i].position);
-        V3 const n = v3(y.vertices[i].normal);
-        bool found = false;
-        for (std::size_t j = strap; j < 2 * strap && !found; ++j) {
-            found = dist(v3(y.vertices[j].position), V3{-p[0], p[1], p[2]}) < 1e-3 &&
-                    dist(v3(y.vertices[j].normal), V3{-n[0], n[1], n[2]}) < 1e-4;
-        }
-        EXPECT_TRUE(found) << "right strap vertex " << i << " has no mirror";
-    }
-}
-
-TEST_P(BuildSuitMeshesTest,
-       EachStrapStartsOnTheBreastplatesTopRowAndEndsAtTheYokesBottomFaceHeight) {
-    ArmorLayout const a = armorLayout(GetParam());
-    double const gs = mmOf(k_plate_seat_gap);
-    double const t = mmOf(a.plate_thickness);
-    BodyPart const& chest = body()[partIndex(body(), BodyPartKind::k_chest)];
-    BodyPart const& yoke = body()[partIndex(body(), BodyPartKind::k_yoke)];
-    FrameOffsetMm const chest_joint =
-        suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
-    V3 const c = rfu(chest.a);
-    V3 const yc = rfu(yoke.a);
-    double const top_row = c[2] + mmOf(chest.half_extents.up) - (mmOf(chest.rounding) / 4.0);
-    double const yoke_bottom = yc[2] - mmOf(yoke.half_extents.up);
-    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
-    std::size_t const strap = 36 * 7;
-    ASSERT_EQ(y.vertices.size(), 2 * strap);
-    for (std::size_t s = 0; s < 2; ++s) {
-        SCOPED_TRACE(s);
-        double front_low = 1e9;
-        double back_low = 1e9;
-        for (std::size_t v = s * strap; v < (s + 1) * strap; ++v) {
-            V3 const p = bodyFramePoint(y.vertices[v], chest_joint);
-            if (p[1] > c[1]) front_low = std::min(front_low, p[2]);
-            if (p[1] < yc[1]) back_low = std::min(back_low, p[2]);
-        }
-        // Row 0 is cast at the top row's height; its inner points then move the offset along the
-        // hit normal, which on the rounded top edge lifts them by at most that offset.
-        EXPECT_GE(front_low, top_row - 0.5) << "the front end at the breastplate's top row";
-        EXPECT_LE(front_low, top_row + gs + t + 0.5)
-            << "the front end at the breastplate's top row";
-        // Row 7 is cast at the yoke's bottom face height; its inner points then move g_s along the
-        // hit normal, which on the rounded edge moves them by at most that offset.
-        EXPECT_NEAR(back_low, yoke_bottom, gs + 0.5) << "the back end at the yoke's bottom face";
-        // The front end lies on the breastplate: offset g_s + t off the chest.
-        std::vector<BodyPart> const on_chest{chest};
-        double worst = 1e9;
-        for (std::size_t v = s * strap; v < (s + 1) * strap; ++v) {
-            V3 const p = bodyFramePoint(y.vertices[v], chest_joint);
-            if (p[1] > c[1] && p[2] < front_low + 0.5) {
-                worst = std::min(worst, bodyPartOutsideMm(chest, p[0], p[1], p[2]));
-            }
-        }
-        expectSeatedAt(worst, gs + t, "strap front row");
     }
 }
 
@@ -4356,14 +4277,6 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronsRowZeroIsLiftedOnlyTheLitRise)
         EXPECT_NEAR(first[1], gs + litRise(t), 0.5) << "the inner corners";
         if (a.pelvis_chevrons < 2) continue;
         EXPECT_NEAR(standing(1, cell)[0], gs + (2.0 * t), 0.5) << "a further chevron";
-    }
-}
-
-TEST_P(BuildSuitMeshesTest, TheStrapPlatesStayAllPrimary) {
-    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
-    ASSERT_FALSE(y.vertices.empty());
-    for (EntityVertex const& v : y.vertices) {
-        EXPECT_EQ(paletteToneOf(v.tone), MeshTone::k_primary);
     }
 }
 
@@ -7173,6 +7086,70 @@ TEST(ShellGlowTest, AMercShellDrawsNoGlow) {
             EXPECT_EQ(scale_layers[i].armor.vertices.empty(), layers[i].armor.vertices.empty());
         }
     }
+}
+
+// --- DEEP's yoke: no straps, the mail still on its base ---
+
+class DeepSuitMeshesTest
+    : public ::testing::TestWithParam<std::tuple<suit::SuitType, render::MeshQuality>> {
+   protected:
+    static suit::SuitType suitType() { return std::get<0>(GetParam()); }
+    static std::array<SuitPartMeshes, k_body_part_max> build() {
+        return buildSuitMeshes(suitType(), render::factionStyle(render::Faction::k_deep).mesh,
+                               std::get<1>(GetParam()));
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuitAndQuality, DeepSuitMeshesTest,
+                         ::testing::Combine(::testing::Values(suit::SuitType::k_light,
+                                                              suit::SuitType::k_medium,
+                                                              suit::SuitType::k_heavy),
+                                            ::testing::Values(render::MeshQuality::k_high,
+                                                              render::MeshQuality::k_ultra)));
+
+TEST_P(DeepSuitMeshesTest, TheYokeArmourIsEmpty) {
+    ASSERT_EQ(render::factionStyle(render::Faction::k_deep).mesh.armour,
+              render::ArmourStyle::k_scale_plates);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t const yoke = partIndex(suitCoreBody(suitType()), BodyPartKind::k_yoke);
+    EXPECT_TRUE(layers[yoke].armor.vertices.empty());
+    EXPECT_TRUE(layers[yoke].armor.indices.empty());
+}
+
+TEST_P(DeepSuitMeshesTest, TheYokeBaseCarriesTheMailToneAndARingWhereTheSkinIsOnTheSuit) {
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t const yoke = partIndex(suitCoreBody(suitType()), BodyPartKind::k_yoke);
+    EntityMeshData const& base = layers[yoke].base;
+    ASSERT_FALSE(base.vertices.empty());
+    bool const on_suit = skinOnSuit(render::factionStyle(render::Faction::k_deep).mesh.skin,
+                                    armorLayout(suitType()).scale_mail);
+    std::size_t mailed = 0;
+    for (EntityVertex const& v : base.vertices) {
+        if (v.tone != mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y)) continue;
+        ++mailed;
+        EXPECT_NEAR(std::hypot(v.skin_ring[0], v.skin_ring[1]), 1.0, 1e-5);
+        EXPECT_GT(v.skin_girth_mm, 0.0f);
+    }
+    EXPECT_EQ(mailed > 0, on_suit);
+}
+
+// The smoke: DEEP builds on every suit and quality, and every mail vertex (left parts included)
+// carries a ring of positive girth.
+TEST_P(DeepSuitMeshesTest, EveryMailVertexHasAPositiveGirth) {
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t mail = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_FALSE(layers[i].base.vertices.empty());
+        for (EntityMeshData const* mesh : {&layers[i].base, &layers[i].armor}) {
+            for (EntityVertex const& v : mesh->vertices) {
+                if (!mailAxisOf(v.tone).has_value()) continue;
+                ++mail;
+                EXPECT_GT(v.skin_girth_mm, 0.0f);
+            }
+        }
+    }
+    EXPECT_GT(mail, 0u);
 }
 
 }  // namespace

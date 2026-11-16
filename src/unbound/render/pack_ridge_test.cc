@@ -985,63 +985,6 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
     EXPECT_EQ(packs, 1);
 }
 
-TEST_P(DrawnPackTest, TheStrapsSeatOnTheirCastPartsAndKeepTheTorsoClearance) {
-    suit::SuitType const suit = suitType();
-    auto const layers = buildSuitMeshes(suit, style());
-    std::span<BodyPart const> const body = suitCoreBody(suit);
-    std::vector<BodyPart> parts;
-    std::size_t yoke = k_body_part_max;
-    double back_end = 0.0;
-    double back_depth = 0.0;
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPartKind const kind = body[i].kind;
-        if (kind == BodyPartKind::k_yoke) {
-            yoke = i;
-            back_end = whole(body[i].a.up) - whole(body[i].half_extents.up);
-            back_depth = whole(body[i].a.forward);
-        }
-        if (kind == BodyPartKind::k_chest || kind == BodyPartKind::k_yoke) {
-            parts.push_back(body[i]);
-        }
-    }
-    ASSERT_LT(yoke, k_body_part_max);
-    EntityMeshData const& straps = layers[yoke].armor;
-    if (straps.vertices.empty()) GTEST_SKIP() << "this faction wears no straps";
-
-    double const gs = whole(k_plate_seat_gap);
-    double const thick = whole(armorLayout(suit).plate_thickness);
-    FrameOffsetMm const chest = chestJoint(suit);
-    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
-    std::vector<WeaponBoxPose> const solids = stowSolids(suit);
-    double nearest = std::numeric_limits<double>::infinity();
-    double lowest = nearest;
-    for (EntityVertex const& v : straps.vertices) {
-        V3 const p = bodyPoint(v, chest);
-        double outside = std::numeric_limits<double>::infinity();
-        for (BodyPart const& part : parts) {
-            outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
-        }
-        nearest = std::min(nearest, outside);
-        if (p[1] < back_depth) {
-            lowest = std::min(lowest, p[2]);
-            EXPECT_LE(outside, gs + thick + 0.5) << "a back row stands off its cast parts";
-        }
-        Vec3<double> const at{p[0], p[1], p[2]};
-        EXPECT_LE(exhaustCarveMm(rays, at), 0.0);
-        for (WeaponBoxPose const& box : solids) {
-            EXPECT_GE(weaponBoxOutsideMm(box, at), whole(k_stow_gap) - 1.0);
-        }
-        for (std::size_t pod = 0; pod < suitThrusters(suit).size(); ++pod) {
-            ThrusterHousing const orb = thrusterHousing(suit, pod);
-            EXPECT_GE(std::hypot(p[0] - orb.center.x, p[1] - orb.center.y, p[2] - orb.center.z),
-                      orb.ball_radius_mm + k_pack_orb_gap_mm);
-        }
-    }
-    EXPECT_NEAR(nearest, gs, 0.5);
-    EXPECT_NEAR(lowest, back_end, gs + 0.5) << "the back end keeps its height";
-    EXPECT_GT(lowest, floorOf(suit));
-}
-
 TEST_P(DrawnPackTest, TheShinBaseIsTheAnatomySkinWithNoHousing) {
     suit::SuitType const suit = suitType();
     auto const layers = buildSuitMeshes(suit, style());
