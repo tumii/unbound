@@ -66,10 +66,10 @@ struct TubeLayoutState {
 ///   hand-over box) beyond `k_hold_reach_fraction` of the right arm's reach from its shoulder
 ///   (`readyArmPose`); `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the
 ///   take-over and the hand-back box, the larger; negative means within reach. `held_step_mm`: the
-///   largest move of the gun's driven point (its rear-face centre, on the outgoing tube leg its
-///   muzzle face centre; see `tubeSwitchPosesAt`) between consecutive 1 ms samples of either path
-///   (the suit's switch duration; both samples measured on the later sample's leg's point), at view
-///   pitches -60, 0 and 60 degrees. `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
+///   largest distance the driven point moves between consecutive 1 ms samples of either path
+///   (the suit's switch duration) at pitches -60, 0 and 60: both samples measured at the driven
+///   point of the earlier sample's leg (rear face; muzzle face on the outgoing left-hand and tube
+///   legs; see `tubeSwitchPosesAt`). `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
 ///   are measurements: negative values are reported residuals, not contract violations.
 struct TubePathMeasure {
     double body_mm;
