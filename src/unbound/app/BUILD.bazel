@@ -2003,3 +2003,33 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A medium selects its other tube gun, back, and the side arm a few ticks apart through stepWorld
+# and foldWorldPresentation; no tube gun steps further per tick than on an uninterrupted switch.
+cc_test(
+    name = "interrupted_switch_smoke_test",
+    size = "medium",
+    srcs = ["interrupted_switch_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:tube_layout",
+        "//src/unbound/animation:tube_switch",
+        "//src/unbound/animation:weapon",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
