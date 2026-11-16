@@ -989,6 +989,8 @@ render:entity_effects -> render:thruster_stalk
 render:thruster_root -> animation
 render:thruster_root -> modelling
 render:thruster_root -> render:surface_hit
+# A main root sits beside the spine ridge: its offset reads the ridge half width at the root height.
+render:thruster_root -> render:pack_ridge
 render:entity_effects -> render:thruster_root
 # The CORE chin beard: strands cast on the helmet's chin and draped over the drawn torso skin,
 # over the head's pitch range, placed on the posed skeleton.
