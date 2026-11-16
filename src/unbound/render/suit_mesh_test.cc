@@ -7167,5 +7167,28 @@ TEST_P(DeepSuitMeshesTest, EveryMailVertexHasAPositiveGirth) {
     EXPECT_GT(mail, 0u);
 }
 
+// --- smoke: the seat form in every build ---
+
+// Every faction style, suit and quality builds, and the pelvis base that carries the glutes is a
+// non-empty closed mesh.
+TEST(SeatFormSmokeTest, EveryStyleSuitAndQualityBuildsAClosedPelvisBase) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::size_t const pelvis = partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis);
+        for (render::FactionStyle const& faction : render::k_faction_styles) {
+            for (render::MeshQuality const quality :
+                 {render::MeshQuality::k_high, render::MeshQuality::k_ultra}) {
+                SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " helmet "
+                                                  << static_cast<int>(faction.mesh.helmet)
+                                                  << " quality " << static_cast<int>(quality));
+                auto const layers = buildSuitMeshes(suit, faction.mesh, quality);
+                ASSERT_FALSE(layers[pelvis].base.vertices.empty());
+                ASSERT_FALSE(layers[pelvis].base.indices.empty());
+                expectClosedByPosition(layers[pelvis].base);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
