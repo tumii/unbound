@@ -2056,6 +2056,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "seat_form_test",
+    srcs = ["seat_form_test.cc"],
+    deps = [
+        ":seat_form",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The drawn pack: the pack body cut off at the stow floor.
 cc_library(
     name = "pack_ridge",
