@@ -21,9 +21,9 @@ Next: D15, O7
 
 ## Open points (for the developer)
 
-- O1: ISSUE 26-11-16-01: accept the heavy's outermost main roots on the flank, or re-plan the spacing.
-- O2: ISSUE 26-11-16-05: a crisp rim on the DEEP boot's heel and toe needs the DEEP == CORE foot-vertex relation dropped; your call.
-- O3: Taste from the critics: thruster roots sit only 27 to 32 mm above the stow floor (stowed back view barely changes); CORE's medium upper main bends like a pipe elbow; the DEEP light/medium boot reads as a glossy slipper with CORE's form.
+- O1 (decided: re-plan after seat-form; innermost roots closer, all side by side; with the O3 taste points and a smooth trunk-to-thruster transition, ISSUE 26-11-16-01):  accept the heavy's outermost main roots on the flank, or re-plan the spacing.
+- O2 (decided: CORE and DEEP boots need not be identical; ISSUE 26-11-16-05 is now actionable):  a crisp rim on the DEEP boot's heel and toe needs the DEEP == CORE foot-vertex relation dropped; your call.
+- O3 (folded into the O1 follow-up): Taste from the critics: thruster roots sit only 27 to 32 mm above the stow floor (stowed back view barely changes); CORE's medium upper main bends like a pipe elbow; the DEEP light/medium boot reads as a glossy slipper with CORE's form.
 
 ## Open points (continued)
 
