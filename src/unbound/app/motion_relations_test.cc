@@ -54,6 +54,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -953,6 +954,60 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
         EXPECT_TRUE(switched);
         EXPECT_TRUE(thrown);
         EXPECT_GT(settled_held, 0);
+    }
+}
+
+// Per suit: an agent standing on the flat test map charges and throws a grenade, stepped by
+// stepWorld as the app steps it. On the tick the round appears it left from throwOrigin rounded to
+// whole mm, and armPose's hand is within 1 mm of that point.
+TEST(ThrowInViewSmokeTest, TheRoundAppearsOnThrowOriginWithTheHandOnIt) {
+    GameMap const map = flatFloor();
+    std::int64_t const spinup_ticks =
+        (k_arm_spinup_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << suit::name(suit));
+        PlayerState agent = settled(suit, InventorySlot::k_weapon_1);
+        agent.spawn.agent_id = k_agent;
+        agent.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agent.live.body.prev_position = agent.live.body.position;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        WorldState world;
+        world.agents.push_back(agent);
+
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(35.0 * k_deg);
+        in.controls.view_pitch = pitchToQuantum(10.0 * k_deg);
+        bool spawned = false;
+        for (std::int64_t t = 0; t < 400 && !spawned; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            in.intents.throw_held = t < spinup_ticks + 5;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            std::size_t const before = world.projectiles.size();
+            world = stepWorld(world, wi, map, nullptr);
+            if (world.projectiles.size() <= before) continue;
+            spawned = true;
+            PlayerState const* author = nullptr;
+            for (PlayerState const& a : world.agents) {
+                if (a.spawn.agent_id == k_agent) author = &a;
+            }
+            ASSERT_NE(author, nullptr);
+            ProjectileState const& round = world.projectiles.back();
+            EXPECT_EQ(round.spawn.owner, k_agent);
+            WeaponAim const aim = weaponAimOf(*author);
+            Vec3<Length> const origin = throwOrigin(*author, aim.frame);
+            // The spawn tick already flies the round one step: its centre before that step
+            // (prev_position) is where it spawned.
+            Vec3<Length> const at = toLength(round.live.prev_position);
+            Length const half_mm = 0.5 * mm + 1e-6 * mm;
+            EXPECT_QUANTITY_NEAR(origin.x, at.x, half_mm);
+            EXPECT_QUANTITY_NEAR(origin.y, at.y, half_mm);
+            EXPECT_QUANTITY_NEAR(origin.z, at.z, half_mm);
+            ArmPose const arm = armPose(*author, aim, world.tick, world.flags);
+            EXPECT_LE(magnitude(arm.joint[arm.segment_count] - at), 1.0 * mm);
+        }
+        EXPECT_TRUE(spawned);
     }
 }
 

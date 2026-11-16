@@ -1331,6 +1331,7 @@ cc_test(
         "//unbound/state:deployable",
         "//unbound/state:events",
         "//unbound/state:flag",
+        "//unbound/state:projectile",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
