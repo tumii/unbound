@@ -1,7 +1,7 @@
 # PLAN-RUNWAY-visual-fidelity: the pieces of the visual fidelity work
 
 Status: runway (not implementable; no coder reads this as a task)
-Backlog source: docs/backlog/improve-visual-fidelity.md
+Backlog source: docs/backlog/improve-visual-fidelity.md, docs/backlog/improve-visual-fidelity-body-modelling.md
 Related backlog: docs/backlog/MAJOR3-render-mesh-lod.md
 Art sources: docs/background/suit.md, core.md, deep.md, merc.md
 Owner: planner + developer.
@@ -21,6 +21,15 @@ Sizes and pairs below are estimates from reading the code, not measurements.
 7. **VF-10b rule: an orb fires wherever it would realistically add force in the wanted direction.** The clearance margins are suspected stale or too generous (mains not firing downward with a free line of fire) and are re-derived.
 8. **VF-05 tentacles react to inertia.**
 9. **Distance levels take the builder route too.** VF-03's quality parameter also covers the lower levels `MAJOR3-render-mesh-lod.md` selects by distance; no simplifier.
+10. **Speed first below `ultra`.** Any draw or triangle that is not needed may be cut; a rounder sphere or tube is a gain worth some cost. Where the trade is unclear the developer compares two branches on the integrated GPU.
+11. **DEEP plates stay as they are in kind**: smooth plates, hard wedge outer edges. The request is about the vertex count of round shapes (the back of the boots and the like).
+12. **Structures get their own roundness bound.**
+13. **Beard swing is the last piece of the series.** Wanted: the tentacles wriggle slowly all the time and show inertia (they swing through a disc jump's look-down and look-up and settle further back at speed).
+14. **MERC body plates (VF-09) are discussed after everything else is decided.**
+16. **Per-frame primitives get detail levels now.** Several unit spheres and capsules, picked by size on screen: rounder close up, cheaper far away. `MAJOR3-render-mesh-lod.md` needs these levels anyway and builds on them. Triangle count is not today's bottleneck; the gain now is the close-up.
+17. **VF-12 is solver-driven.** Animations state only the target; a live solver moves each arm from its current drawn pose toward it, so a changed target continues from where the arm is, never from another animation's first frame. Joint angle limits always hold (hard); movement rates are bounded where possible (soft). The distorted side texture of VF-16 was seen on the DEEP medium and is expected on CORE too.
+15. **VF-08 direction (body-modelling draft, clarified 2026-11-16; replaces decision 6's "below the lowest stow"):** the main-thruster trunks root HIGHER, optimally emerging from the back ridge, and form around the stow: first only down, then, once clear of the stow, directly to the orb, so the stowed weapon lies on them. On the heavy the tubes may lie one next to the other. Orb positions stay. Firing positions that use the flexible base are a follow-up.
+    - Probe `generated/probe/thruster-roots-1/` (BASE `2e15e04`, sanity passed, no fixes): today the lower-back roots sit 12 to 48 mm below the stow floor and at rest clear the small-slot guns by 42.3 mm (light) and 8.6 mm (medium) over every allowed jet; the heavy is 1.8 mm inside through its pod pair of role 5, whose orb lies 200 mm above the floor. Lowering the roots (margins to 100 mm) never helps. So the present rule is "below the stow" already; the new rule is a different path, not a different margin.
 
 ## What the code says today
 
@@ -74,6 +83,15 @@ Dependents by `bazel query 'rdeps(//..., <target>)' | wc -l`:
 - To settle: the bound per tier (proposal to test: 0.5 mm for high, 0.25 mm for ultra, which gives 32 and 44 segments at a 100 mm radius); how adaptive cells keep the CORE socket rim manifold; start-up time per tier.
 - Closes ISSUE 26-11-01-08 when the head count falls.
 
+Findings from the fidelity sheets (`generated/sv/fidelity-sheet/`, all factions and suits) and `mesh_stats`, and the scope the developer chose from them:
+- The distance-function parts (undersuit, CORE skin, DEEP head, hands) are already smooth; their cells follow curvature per part. They are not the gap.
+- The CORE head is the one over-meshed part: its wireframe is solid white at 0.8 m (60,828 / 82,908 / 112,436 triangles; the whole suit is 126,108 / 151,692 / 208,624). In scope: rebuild it with cells sized by curvature, and add the `high` / `ultra` setting.
+- Fixed-segment primitives show as polygons close up (DEEP's shoulder rings, arcs, pods, joint balls, tubes, flag poles). In scope (VF-04).
+- MERC's body is a few large flat boxes and its head has 208 triangles. In scope: the head is VF-07; the body plates are the new piece VF-09.
+- Every gun is drawn as plain boxes. Not in scope (the developer did not select it).
+
+**VF-09 MERC body plates.** Torso and limb plates shaped beyond single boxes, in MERC's faceted language (`render/merc_armour_mesh`). Pair: art-ultra. Needs VF-00 (landed); independent of VF-03.
+
 **VF-04 Round primitives pass.** Lofts, pods, domes, joint balls and structure arcs (`k_arc_segments` 24, `k_sphere_rings` 12) under VF-03's rule.
 - Module: `render:suit_mesh`, `primitives`, `structure_mesh`. Pair: normal. Needs VF-03.
 
@@ -81,7 +99,7 @@ Dependents by `bazel query 'rdeps(//..., <target>)' | wc -l`:
 - The tentacles lag and swing with the head's motion: skinned tubes (`render/tube_skin.hpp`) driven by a render-side per-agent memory, as the body motion has. Likely two plans: the beard as posed tubes at rest, then the inertia follower.
 - To settle: the follower's rule and bounds (nothing enters the first-person view or the chest at any swing); glow through the existing tone bits; whether VF-12's follower is shared.
 
-**VF-06 DEEP mandibles.** Mandible-like mouth pieces growing with suit size.
+**VF-06 DEEP mandibles.** Skipped for now (developer's decision). Mandible-like mouth pieces growing with suit size.
 - To settle: how they sit with the heavy's chin shell plates.
 
 **VF-07 MERC head.** Rounder, a deliberate edge above the slits, ear stumps continuing that edge sideways, longer vertical slits.
@@ -92,6 +110,20 @@ VF-05 to VF-07: module `render` helmet files only; pair normal each; need VF-00 
 - Module: `render/thruster_root`, `render/thruster_stalk`. Pair: art-ultra.
 - To settle: where the lowest stow ends per suit (`modelling/suit/tube_arms.hpp`), and that the new stalk path clears the stowed guns and the pack.
 - Touches ISSUE 26-10-12-02 (b) and 26-10-01-15 (a).
+
+Pieces from `docs/backlog/improve-visual-fidelity-body-modelling.md` (pictures in `screenshots/`, not yet read against the code):
+
+**VF-13 Hips and seat.** The upper legs are modelled into the lower torso with a seat, on every model ("the individual has no glutaeus", `screenshot_20261116_084052.png`, `_084137.png`). Pair: art-ultra.
+- To settle: which builders carry the pelvis and thigh per model (undersuit, CORE skin, mannequin, plate suits); the stow, belt and main-thruster clearances that read the lower torso; the seated and crouched leg poses.
+
+**VF-14 Neck into the torso.** A gradual, human-like transition from the upper body to the neck (`screenshot_20261116_084409.png`). Pair: art-ultra.
+- To settle: the shape per faction; how it sits with the head-pitch request below and the beard's torso clearance (`render/core_beard` reads the neck, yoke and chest skins).
+
+**VF-15 Utility arm root.** The CORE utility arm starts as blocks (`screenshot_20261116_084121.png`); on CORE and DEEP it shall emerge from the ridge on a flat round spot, slightly raised, instead of sitting in a socket. Pair: art-ultra.
+- To settle: the socket's builders (`render/mount_mesh`, `animation/thruster_mount.hpp` arm-socket constants) and what reads the socket shape.
+
+**VF-16 Small model fixes.** The armour texture on the medium's side is distorted; DEEP armour still draws straps although it has no backpack (`screenshot_20261116_084505.png`): remove them. Pair: low candidate once the loci are read.
+- To settle: which faction and part the distorted texture is on (ask the developer if the pictures do not show it).
 
 ### Animation (existing pairs, parallel to the model pieces)
 
@@ -115,6 +147,22 @@ VF-05 to VF-07: module `render` helmet files only; pair normal each; need VF-00 
 **VF-20 Terrain chunk culling.** Skip chunks outside the view. Prerequisite for finer grids. Closes ISSUE 26-07-19-01 (a). Pair: low candidate.
 
 **VF-21 Refinement probe.** Per shipped map and per factor (cells of 2 m, 1 m, 0.5 m): the largest and mean gap between today's triangles and the refined surface, baked size, bake time, and sim cost through `tools/bench`. Decision rule fixed before the run: the coarsest cell whose gap falls under a stated bound.
+
+VF-21 result (`generated/probe/terrain-refine-1/`, BASE `f381436`, sanity passed, no fixes; pictures in `generated/sv/terrain-refine/`):
+- Faceting (99th-percentile crease angle between neighbouring triangles) about halves with every halving of the cell: raindance_t2 12.8 degrees at 4 m, 7.1 at 2 m, 3.9 at 1 m, 2.0 at 0.5 m; rolling_hills 5.1, 2.6, 1.4, 0.7; katabatic_ta 11.3 at 2 m, 6.0 at 1 m, 3.1 at 0.5 m; drop 4.5 at 1 m, 2.3 at 0.5 m. There is no knee: the target cell is a budget choice. The rough 4 m imports (katabatic_t2 47 degrees, dangerous_crossing 30, raindance_t1 26) gain most; rolling_hills shows almost no visible change.
+- The collision surface moves: 99 % of points by under 8 cm on rolling_hills and 16 cm on raindance_t2 (largest 18 and 58 cm); at authored cliffs by metres (katabatic_ta 6.4 m, tutorial 27.7 m).
+- Catmull-Rom overshoots at steps (katabatic_ta 2.1 m, tutorial 12.8 m); the slope-limited cubic never overshoots and gives the same faceting within 0.3 degrees.
+- Refining each layer on its own breaks multi-layer maps: layers that touch come apart or cross (cave 14 to 17 mm, rabbit_hole 0.41 to 0.93 m, tutorial 0.94 to 8.2 m, either kernel). skatepark's five layers stay intact.
+- Size: 16 bytes per sample and layer. rolling_hills at 1 m is 41 MB of samples, a TA map 79 MB at 1 m and 315 MB at 0.5 m. Refinement itself takes under 1.2 s per map.
+- Sim cost not yet measured (a `tools/bench` round belongs to VF-22's planning).
+
+Decisions after VF-21:
+- Target cell 1 m, or finer where authored. The TA imports stay at 2 m (their import is not trusted yet).
+- The interpolant must never overshoot: the slope-limited cubic, clamped to the cell's corner range.
+- Two plans: single-layer maps first (`PLAN-terrain-refine-single-layer.md`, ready), then multi-layer maps.
+- Multi-layer direction (to probe before planning): refine every layer on its own, then restore contact and order: where a cell's four corners of two neighbouring layers meet, the upper takes the lower's refined heights; elsewhere the upper is raised to the lower where it would dip under it. Both steps keep every value inside its own cell's corner range. Open: bounded pairs' unused samples, the tutorial map's generated geometry and its `tutorial_map_test`.
+- Wish, not planned: finer cells only where needed (cliffs, cave interiors such as rabbit_hole's inside) with coarser open ground. The grid is uniform by construction, so this is an architecture follow-up after both plans.
+- Sim cost at 1 m: flat for 16 standing agents (137 against 133 microseconds per step on raindance_t2).
 
 **VF-22 Bake-time refinement.** A per-map refine factor in the manifest; `map_compile` inserts samples on a smooth curve through the authored ones, so authored samples keep their heights.
 - To settle: the curve; multi-layer maps, bounded pairs, carved regions and region loops on the finer grid; normals.
@@ -140,6 +188,60 @@ A coarser draw of far terrain (the draft's low level) is a follow-up after VF-23
 
 - VF-00: `PLAN-mesh-inspection.md` (ready).
 - VF-01: `PLAN-suit-exposure.md` (ready).
+- VF-10: `PLAN-thruster-slew.md` (ready). A pod lights only once it is aimed.
+- VF-20: `PLAN-terrain-chunk-cull.md` (ready, `Pair: low`).
+- VF-22/23 single-layer: `PLAN-terrain-refine-single-layer.md` (ready).
+- VF-22/23 multi-layer: `PLAN-terrain-refine-multi-layer.md` (ready, requires the single-layer plan merged). Probe `generated/probe/terrain-refine-2/`: the contact-and-order rule brings broken contacts and crossings to 0 on cave, skatepark, testbed and tutorial with no overshoot and no solid-or-void change away from moved surfaces. All six multi-layer maps are refined (rabbit_hole to 0.5 m). The tutorial's own test passes 111 of 115 on the probe's refined file (`generated/probe/terrain-refine-3/`); three of the four failures read normals the probe did not bake by the bake's rule, so the plan refines the tutorial last with a keep-or-revert rule.
+- VF-03: `PLAN-core-head-mesh-quality.md` (ready, `Pair: art-ultra`). The developer chose the unsocketed head with no ring or rim at `high` and the domes enlarged so the eyes stay as wide; the recess returns at `ultra` through `PLAN-core-head-ultra-socket.md` (draft, open questions). Probe `generated/probe/core-head-1/`, `core-head-2/`: closed at every cell, 1,876 / 2,652 / 3,704 shell triangles at 16 mm against 60,828 / 82,908 / 112,436 today. Quality is a chord-error bound (0.5 mm high, 0.25 mm ultra) that scales cells by `sqrt` of the ratio; VF-04 applies it to the other builders. The `graphics` key `mesh_quality` and its way to the renderer's start-up build: `PLAN-mesh-quality-key.md` (ready, `Pair: low`, requires the head plan merged; adds the scene viewer flag `--mesh-quality`). An adaptive mesher (fine cells only where needed) was considered and set aside; it would bring back the recessed socket if missed.
+- Helmet split (named under VF-03, not part of the head plan): `PLAN-helmet-style-split.md` (ready, `Pair: low`, after the head plan). CORE and MERC heads each in their own source and test file inside the existing target. The DEEP head lives in `render/anatomy_mesh`, so VF-06 does not need the split.
+- VF-04, first part: `PLAN-round-suit-parts.md` (ready, `Pair: art-ultra`, after the head, key and split plans). Probe `generated/probe/round-primitives-1/`: the chord bound alone changes almost nothing (24 segments are within 0.5 mm below a 55 mm radius), so the rule adds a turn bound, 7.5 degrees at `high` and 5 at `ultra` (48 and 72 segments round), accepted by the developer by number. Follow-ups still to write: DEEP hard-edged parts as round shapes with hard segment edges (MERC keeps flat faces), drawn primitives and tubes, structures.
+- VF-05, rest beard: `PLAN-core-mouth-tentacles.md` (ready, `Pair: art-ultra`, no unmerged requirement). 4 / 8 / 14 tentacles of 60 / 120 / 200 mm, dim stripes on the existing tube skin, a new leaf `render/core_beard`. The shape is a table over the head pitch: each tentacle follows a direction field that turns tangent to the chest skin, and freezes (rides rigidly with the head) where it would jump. Probes `generated/probe/core-beard-5/`, `-6/`: clear of the chest while the root is (light to 23 degrees down, medium to 13, heavy to 1), never more than 14.6 mm of movement per 2 degrees; looking 49 degrees down the heavy's beard is fully inside the chest with the chin (the developer's accepted route; the backlog request below ends it). The swing is the plan after it, not written.
+- VF-07: `PLAN-merc-head-brow.md` (ready, `Pair: art-ultra`, after the helmet split). The dome gets 20 azimuths and 11 rings of flat facets; the blades are replaced by one convex lens whose sharp rim is the brow edge and sweeps back into two ear stumps of 30 mm; stitches 18 mm instead of 10. Probe `generated/probe/merc-head-1/`. Closes ISSUE 26-11-02-00.
+- Classic maps: `PLAN-classic-maps-unsample.md` (ready). Instead of a re-import (the `.mis` / `.ter` inputs are not in the repository and regeneration overwrites hand-edited manifests), the original 8 m samples are taken back out of the checked-in 4 m heightmaps and the bake refines once, 8 m to 1 m. Probe `generated/probe/reimport-2/`: the originals sit at the odd indices on both axes of all six T1 and T2 maps, heights unedited (15.62 mm on T2, 33.2 mm on T1).
+- VF-08: `PLAN-thruster-roots-ridge.md` (ready, `Pair: art-ultra`, no unmerged requirement). Main trunks root on the chest beside the ridge about 30 mm above the stow floor, just under the small slot's carrier tube, drop to a knee 30 mm below the floor and go to the orb from there; side by side at 40 mm on the medium and heavy; MERC's stilt bends at the knee. Probes `generated/probe/thruster-roots-1/` to `-3/`: 20 to 28 mm clear of the small-slot guns at rest over every jet. Waist, shoulder and foot roots unchanged (the heavy's waist trunk stays 1.8 mm inside a gun: follow-up). Not established: the posed body, the look.
+- VF-04, per-frame primitives: `PLAN-round-primitive-levels.md` (ready, `Pair: normal`). Four unit spheres, cylinders and cones (8, 12, 24, 48 segments), picked per draw by the radius in pixels so the chord gap stays under a quarter pixel; no probe (closed formula); the speed effect is the developer's A/B of the merge commit against its parent (P-REN-88).
+- VF-04, DEEP round shapes: `PLAN-deep-round-boot.md` (ready, `Pair: art-ultra`). The DEEP boot base becomes the smooth quality-sized loft CORE's foot already is, in the armour tone; MERC keeps eight flat sides. The fixed-count scan of `render/` found no other DEEP round shape with a fixed count; the foot's six profile rings along its length are untouched (follow-up if the heel still reads angular).
+- VF-04, structures: probe `generated/probe/structures-round-1/` launched 2026-11-16 (shapes on the shipped maps, triangle cost of per-structure segment rules); the plan follows its result.
+- VF-11: `PLAN-ground-lean.md` (ready, `Pair: high`). Shoulder-pivot lean with level feet; 8 degrees forward and sideways, 3 backward (probes `generated/probe/ground-lean-1/`, `ground-lean-2/`). VF-12 must not start on `body_motion.hpp` before it lands.
+
+## Handover (planner session of 2026-11-14)
+
+State of the plan files, so a fresh planner session can continue without the conversation.
+
+**Merged (per `git log` on 2026-11-16):** the head, key, helmet split, round-suit-parts, MERC head and CORE beard plans. No model plan is waiting.
+
+**Drafts:**
+- `PLAN-core-head-ultra-socket.md`: five open questions, the main one how to mesh the recess.
+
+**Decided by the planner while the developer was away (to confirm or change):**
+- Beard: drawn wherever `addSuitBody` draws a CORE mesh suit (so also model shots and the info page), not on debris, not in first person; skipped under half a pixel of root radius; overlapping strands on the heavy accepted (up to 5 mm).
+- MERC head: the ear stumps are 30 mm, not longer, so their tips stay within 10 mm of the `head_reach` sphere on the light and the idle-arm clearance covers them; the brow stands 8 mm out; the rim plane rises 10 degrees toward the back so the ears sit above the brow.
+
+**Decisions of this session not recorded elsewhere:**
+- VF-06 (DEEP mandibles) is skipped for now. The DEEP head is built in `render/anatomy_mesh`, not in the helmet file.
+- Roundness is a turn bound, not only a chord bound: 7.5 degrees per segment at `high`, 5 at `ultra`, accepted by number without pictures.
+- MERC keeps its flat faces and angles. DEEP's hard-edged parts (boots, greaves, hulls) shall read as round shapes with hard segment edges and "can get some love": a follow-up plan after `PLAN-round-suit-parts`; MERC and DEEP boots share one builder today (`footMesh`, `k_boot_segments` 8 in `render/suit_mesh.cpp`).
+
+**Still to plan, in the developer's order:**
+1. VF-07: written.
+2. VF-05 rest beard: written and merged. Its swing plan is the last piece of the series (decision 13): a render-side follower per agent (as `animation/body_motion_drive` keeps one) that offsets the rest strands of `coreBeardStrands`, with a slow constant wriggle.
+3. VF-04 follow-ups, decided in direction, not yet written:
+   - DEEP round shapes (decision 11): raise the segment counts of DEEP's round shapes under the `mesh_quality` rule (`footMesh`, `k_boot_segments` 8 in `render/suit_mesh.cpp`, shared with MERC, which keeps its count); the wedge edges stay hard. Needs a read of which DEEP builders still carry fixed counts after `PLAN-round-suit-parts`.
+   - Parts drawn per frame (decision 10): `render/entity_renderer.cpp` keeps one unit sphere (16 rings, 24 segments) and one unit capsule (8 cap rings, 24 segments) scaled per draw. A CORE light makes 605 primitive draws per agent, a MERC light 281, a DEEP light 73 (`generated/probe/agent-draws-2/`; thrusters 210, carrier arms 267, utility arm 122 on CORE). Direction proposed to the developer: several unit meshes picked by projected size, so small and far primitives get fewer triangles and near ones more, on a branch the developer compares against `main` on the integrated GPU. The draw count itself is `MAJOR3-render-mesh-lod.md`'s subject.
+   - Structures (decision 12; `render/structure_mesh.hpp`: `k_arc_segments` 24, `k_sphere_rings` 12, radii in metres): the turn bound would give every arc 48 segments, the chord bound thousands; the plan proposes a bound of its own from a probe over the shipped structures.
+4. Not started, each needs its own reading and probes:
+   - VF-08: written (`PLAN-thruster-roots-ridge.md`). Next to write: the per-frame primitive levels (decision 16), the DEEP round shapes, the structures bound.
+   - VF-13 to VF-16 (body-modelling draft).
+   - VF-10b (probe first, after VF-08 landed).
+   - VF-12 pose continuity (open with the developer: joint space or hand-target space; options put to the developer on 2026-11-16).
+   - VF-09 MERC body plates (decision 14: last).
+
+**Draft backlog request (for the developer to place in `docs/backlog/`; agents do not write there):**
+
+> **Head sinks into the chest when looking down.**
+> With `body_motion` on, the head pitches against the chest by up to 49 degrees down (`k_look_neck_down_limit_deg`, `unbound/kinematics/look_rig.hpp`; `animation/body_motion.hpp` pitches the head frame about the chest's right axis at the head joint). The chin then enters the torso: on the CORE suits the chin's underside is inside the drawn chest skin from about 20 degrees down on the heavy, and at 49 degrees on every suit (probes `generated/probe/core-beard-2/`, `core-beard-3/`, BASE `dd174af`: at rest the heavy's chin is 5 to 26 mm above the chest skin; the head joint lies 52 to 124 mm above the chin's underside, so a pitch swings the chin back and down into the yoke).
+> Wanted: looking down reads as a neck bending, with the chin staying outside the chest on every suit and faction. Ideas: split the pitch between neck and head with the pivot nearer the chin, move the head forward as it pitches, or limit the drawn head pitch and let the torso take the rest. The first-person eye must not move.
+> To check when planning: MERC and DEEP heads (only the CORE head was measured), the neck part's own clearance, the hold clearances that read the head, and `PLAN-core-mouth-tentacles`, whose beard is promised clear of the chest only up to the pitch where the chin still is.
 
 ## Order
 
