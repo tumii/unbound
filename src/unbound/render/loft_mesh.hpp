@@ -40,6 +40,7 @@ struct LoftRing {
 ///   mesh is closed (every edge is shared by exactly two triangles) and wound counter-clockwise
 ///   seen from outside (positive enclosed volume) for either winding direction of the rings: the
 ///   triangle order follows the sign above.
+/// \todo ISSUE 26-11-16-05 DEEP boot's heel and toe shade as a soft ball end
 [[nodiscard]] EntityMeshData buildLoft(std::span<LoftRing const> rings, int segments,
                                        MeshTone tone);
 
