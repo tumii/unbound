@@ -35,6 +35,7 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -552,8 +553,9 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                 }
             }
             if (part.kind == BodyPartKind::k_pelvis) {
-                // The tassets are cast onto the hip balls and the core thighs as well: their
-                // union with the core pelvis is the envelope.
+                // The tassets are cast onto the hip balls, the core thighs and the seat form as
+                // well: their union with the core pelvis is the envelope.
+                value = std::min(value, seatFormOutsideMm(GetParam(), p[0], p[1], p[2]));
                 for (std::size_t j = 0; j < k_body_part_max; ++j) {
                     BodyPart const& other = body()[j];
                     if (other.kind == BodyPartKind::k_hip_joint) {
@@ -584,7 +586,12 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             double const cell = undersuitCellMm(GetParam(), i);
             for (EntityVertex const& v : m_layers[i].base.vertices) {
                 V3 const p = bodyFramePoint(v, joint);
-                double const value = outside(drawn, p);
+                double value = outside(drawn, p);
+                if (part.kind == BodyPartKind::k_pelvis) {
+                    // The pelvis base carries the glutes, blended in.
+                    value = std::min(value, seatFormOutsideMm(GetParam(), p[0], p[1], p[2]) -
+                                                (k_seat_blend_mm / 4.0));
+                }
                 EXPECT_LE(value, cell) << "part " << i;
             }
         }
