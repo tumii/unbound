@@ -224,17 +224,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet shell, the boot and the pack
 ///   slot's ridge and sockets as stated per kind below. Armour: the plates stated per kind below,
 ///   in that order; empty (no vertices) exactly when the per-kind rule adds nothing: always for
-///   `k_jaw`, `k_neck`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`,
-///   and `k_head` (empty for every suit and style); for `k_foot` without `A.boot_shell`; for
-///   `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with
-///   `A.shoulder_chevrons == 0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light);
-///   for `k_pelvis` with `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for
-///   `k_thigh` with `A.thigh_chevrons == 0` (the light). Skin: with `skinOnSuit(style.skin,
-///   A.scale_mail) && scaleMailCovers(kind)`, every vertex of the part's anatomy undersuit (the
-///   `buildUndersuitPartMesh` vertices) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y`
-///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`,
-///   `k_thigh`, `k_shin` the signed model axis nearest the part's rest direction `b - a` in its
-///   bone frame (ties: `y` before `z` before `x`); a left part's axis is its right twin's mirrored
+///   `k_jaw`, `k_neck`, `k_yoke`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`,
+///   `k_ankle_joint`, and `k_head` (empty for every suit and style); for `k_foot` without
+///   `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for
+///   `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
+///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
+///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
+///   light). Skin: with `skinOnSuit(style.skin, A.scale_mail) && scaleMailCovers(kind)`, every
+///   vertex of the part's anatomy undersuit (the `buildUndersuitPartMesh` vertices) has tone
+///   `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`,
+///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
+///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
+///   `x`); a left part's axis is its right twin's mirrored
 ///   (`k_pos_x` and `k_neg_x` swap). No other vertex has the mail bit, and none on a suit for which
 ///   `skinOnSuit` is false, except the `k_scale_plates` ridge of `k_backpack`, on every suit, as
 ///   its clause states. Those vertices carry `bakeSkinRing(undersuit, axis)`'s ring, read from the
@@ -274,7 +275,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`; for `k_yoke` the union of the core `k_chest`, `k_yoke` and
-///     `k_backpack` parts, which the straps run over; for `k_pelvis` the union of the core pelvis
+///     `k_backpack` parts; for `k_pelvis` the union of the core pelvis
 ///     with both sides' hip balls `B` (below) and core thighs, at rest only: posed, the thigh
 ///     swings under the tasset, which rides the pelvis bone, and the posed pelvis armour lies up to
 ///     16.5 mm (medium) and 10.4 mm (heavy) past the posed core pelvis, hip joints and thighs while
@@ -441,20 +442,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     0`) to `A.abdomen_bottom_span_percent / 100` (`k = n - 1`; one chevron takes the top
 ///     value), spans `s_k` themselves (no breastplate), row offsets `g_s + 2 t`, interpolated, and
 ///     `g_s`; lips as the chest's, the same lit-vertex rule;
-///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y}`, the core chest and yoke parts;
-///     `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a` the right
-///     `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two shoulder
-///     straps, the right (`+x`) one first, the left one the right mirrored in `x`: 8 rows x 2
-///     columns, columns at `x = x_s -+ 25 mm`; row 0 cast along `-z` from `(x, c.y + hy - ρ / 4,
-///     Y.z + 600)` (from the yoke's depth, not the general front cast's `c.z + 1000`; `hy`, `ρ` the
-///     chest's), the breastplate's top row height, with offset `g_s + t` (the strap starts lying on
-///     the breastplate's top edge); rows `i = 1 .. 6` cast at `θ_i = 30° i` (90 over the top, 180
-///     the back) from `P + 600 (0, sin θ_i, cos θ_i)` along `-(0, sin θ_i, cos θ_i)`, `P = (x, c.y
-///     + hy, Y.z)` (the chest's top-face height, the yoke's depth centre), offset `g_s`; row 7 cast
-///     from behind along `+z` at the pack's top face height (the yoke's bottom face) from `(x, Y.y
-///     - Y.hy, Y.z - 600)`, offset `g_s` (`2 * 36 * 7` vertices, none `k_emissive`): each strap
-///     starts on the breastplate's top edge, runs over the trapezius and ends on the back at the
-///     pack's top face height;
+///   - `k_yoke`: base as every anatomy part. Armour empty (no straps);
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
 ///     armour vertex moved into the body frame lies outside every firable column
 ///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`; the heavy's waist orbs fire down beside
@@ -462,8 +450,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
-///     holds by the distances). The straps end on the back above the stow floor; their clearance
-///     from the drawn ridge (`spineRidgeOutsideMm`, render/pack_ridge.hpp) is not promised;
+///     holds by the distances);
 ///   - `k_neck`: armour empty (no plate band);
 ///   - `k_pelvis`, `k_thigh` (cast onto the core parts: there the visible undersuit lies on or
 ///     inside the core part, so plates seated on it lie close on what is drawn);
