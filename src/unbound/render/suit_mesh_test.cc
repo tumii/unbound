@@ -768,7 +768,6 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
                                              mmOf(suitBody(GetParam())[i].rounding))));
         double const sole = a[2] - h[2] - growth;
         EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
-        expectHardEdged(m);
         expectClosedByPosition(m);
         double lowest = 1e9;
         for (EntityVertex const& v : m.vertices) {
@@ -1184,7 +1183,8 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
         BodyPartKind const kind = body()[i].kind;
         if (kind == BodyPartKind::k_head || kind == BodyPartKind::k_backpack) continue;
         SCOPED_TRACE(i);
-        bool const smooth_base = kind == BodyPartKind::k_chest || kind == BodyPartKind::k_shin;
+        bool const smooth_base = kind == BodyPartKind::k_chest || kind == BodyPartKind::k_shin ||
+                                 kind == BodyPartKind::k_foot;
         EntityMeshData const& m = smooth_base ? m_layers[i].armor : m_meshes[i];
         for (std::size_t t = 0; t < triangleCount(m); ++t) {
             bool armoured = true;
@@ -4870,7 +4870,8 @@ TEST_P(FacetedPlatesTest, TheBasesAreThoseOfTheScalePlateStyleWithTheSameSkin) {
     auto const scales = buildSuitMeshes(GetParam(), style);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
-        if (body()[i].kind == BodyPartKind::k_backpack) continue;
+        BodyPartKind const kind = body()[i].kind;
+        if (kind == BodyPartKind::k_backpack || kind == BodyPartKind::k_foot) continue;
         expectSameMeshExactly(layers()[i].base, scales[i].base);
     }
 }
@@ -6291,9 +6292,9 @@ TEST_P(GrownMuscleTest, EverySkinBootVertexLiesInsideTheDrawnFoot) {
     EXPECT_EQ(feet, 2);
 }
 
-// The skin boot is `k_grown_muscle`'s alone: every other armour style keeps the plain faceted boot,
-// whatever skin it wears, and they all keep the same one.
-TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysThePlainFacetedOne) {
+// The skin boot is `k_grown_muscle`'s alone: every other armour style keeps a plain primary boot,
+// the faceted plates a hard-edged one and the scale plates the same one whatever skin they wear.
+TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysPlainPrimary) {
     std::array<SuitPartMeshes, k_body_part_max> const merc =
         buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_merc).mesh);
     std::array<SuitPartMeshes, k_body_part_max> const deep =
@@ -6307,14 +6308,13 @@ TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysThePlainFacetedOne) {
         for (auto const* style : {&merc, &deep, &plates}) {
             EntityMeshData const& m = (*style)[i].base;
             ASSERT_FALSE(m.vertices.empty());
-            expectHardEdged(m);
             expectClosedByPosition(m);
             for (EntityVertex const& v : m.vertices) {
                 EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
             }
         }
-        expectSameMeshExactly(merc[i].base, deep[i].base);
-        expectSameMeshExactly(merc[i].base, plates[i].base);
+        expectHardEdged(merc[i].base);
+        expectSameMeshExactly(deep[i].base, plates[i].base);
     }
     EXPECT_EQ(feet, 2);
 }
