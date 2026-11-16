@@ -588,11 +588,12 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     keeps the rings' points on the grown box's edges inside the drawn foot's rounded edges),
 ///     running along local `forward` from its rear face to its front face, its lowest vertices on
 ///     its bottom face (the flat sole), so the boot's half sizes grow from the light to the medium
-///     to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, and every vertex lies on
-///     its ring's ellipse. Armour empty unless `A.boot_shell`, then the boot shell
+///     to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, every ring vertex lies
+///     on its ring's ellipse and the two cap centres (the closed loft's end fans) are the centres
+///     of the rear and the front ring. Armour empty unless `A.boot_shell`, then the boot shell
 ///     `buildShellPlate` of 4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole
-///     `C.y - H.y`, rear `C.z
-///     - H.z`): row `i` at foot-profile along `α_i` in `{0.35, 0.55, 0.75, 0.95}`, whose ring
+///     `C.y - H.y`, rear `C.z - H.z`): row `i` at foot-profile along `α_i` in
+///     `{0.35, 0.55, 0.75, 0.95}`, whose ring
 ///     interpolates the boot's profile rings linearly between its neighbours (half width `A = H.x
 ///     width(α)`, half height `B = H.y depth(α)`, centre `(C.x, sole + B, rear + 2 H.z α)`, as the
 ///     boot places its rings); column `j` at across share `σ_j` in `{-0.7, -0.35, 0, 0.35, 0.7}`;
@@ -699,8 +700,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
 ///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot shell
 ///     (8 points per ring) through the rings of the `k_foot` clause above, so every vertex of
-///     this base is a ring point of that clause's smooth base and the bounds, the sole and the
-///     growth stated there hold for it; hard-edged, the same at every `quality`;
+///     this base lies on a ring point or a cap centre of that clause's smooth base and the bounds,
+///     the sole and the growth stated there hold for it; hard-edged, the same at every `quality`;
 ///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
 ///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin and boot
 ///     shells; `k_tone_self_glow_bit` set on exactly the forearm and shin tubes' vertices (not on
