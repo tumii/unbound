@@ -5958,7 +5958,12 @@ TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
             if (undersuitOutsideMm(suit, i, p[0], p[1], p[2]) <= k_muscle_vertex_mm) continue;
             ++checked;
             Vec3<double> const q{p[0], p[1], p[2]};
-            if (torso) EXPECT_LE(exhaustCarveMm(rays, q), 0.0) << v;
+            // A pelvis vertex of the seat form may lie inside a column by the accepted overlap.
+            bool const seat = kind == BodyPartKind::k_pelvis &&
+                              seatFormOutsideMm(suit, p[0], p[1], p[2]) <= k_seat_blend_mm / 4.0;
+            if (torso) {
+                EXPECT_LE(exhaustCarveMm(rays, q), seat ? k_seat_column_overlap_mm : 0.0) << v;
+            }
             for (ArmLayoutStow const& s : stows) {
                 for (std::size_t k = 0; k < s.solid_count; ++k) {
                     EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;

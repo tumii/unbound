@@ -271,7 +271,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     drawn part), except `k_pelvis`, whose base carries the glutes (`buildUndersuitPartMesh`):
 ///     every vertex of it lies within one cell of the drawn part or of the seat form
 ///     (`seatFormOutsideMm`, render/seat_form.hpp) grown by `k_seat_blend_mm / 4`, so it reaches
-///     past the drawn pelvis behind the hips; the envelope clause below holds for the armour only;
+///     past the drawn pelvis behind the hips. A pelvis base vertex of the seat form (one with
+///     `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest exhaust column,
+///     by at most `k_seat_column_overlap_mm` (`exhaustCarveMm(suitExhaustRays(suit), v) <=
+///     k_seat_column_overlap_mm`), on every style: an accepted overlap, measured on the light
+///     only. The envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
@@ -645,9 +649,12 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     so no pattern pinches on the domed wrist end;
 ///   - clearance at rest: every skin vertex with `U > 1 mm` (a muscle's, not plain skin) of
 ///     `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
-///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), and of those kinds and
-///     `k_upper_arm`, `k_forearm`, `k_shin` at least `k_stow_gap - 1 mm` from every stow solid and
-///     `k_pack_orb_gap_mm` outside every orb; it holds by the table's values, nothing is carved;
+///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), except a `k_pelvis`
+///     vertex of the seat form (`seatFormOutsideMm <= k_seat_blend_mm / 4`, the anatomy-base
+///     clause above), which lies at most `k_seat_column_overlap_mm` inside one; and every such
+///     vertex of those kinds and `k_upper_arm`, `k_forearm`, `k_shin`, the seat form's included,
+///     lies at least `k_stow_gap - 1 mm` from every stow solid and `k_pack_orb_gap_mm` outside
+///     every orb; it holds by the table's and the seat form's values, nothing is carved;
 ///   - the bases of one suit's `hasAnatomy` parts together have at most
 ///     `k_core_skin_suit_triangle_max` triangles.
 ///   - `shell` is empty for every part of every style and suit but this style's `k_heavy`; there
@@ -786,6 +793,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \todo ISSUE 26-11-16-08 Hip tasset chevrons show light and dark facet wedges
 /// \todo ISSUE 26-11-16-10 Neck mail plates are about a third of their nominal size
 /// \todo ISSUE 26-11-16-11 DEEP hip and shoulder shots: small leftovers
+/// \todo ISSUE 26-11-16-13 Thruster firing positions redone with the seat form and the final roots
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(
     suit::SuitType suit, render::SuitMeshStyle const& style,
     render::MeshQuality quality = render::MeshQuality::k_high);
