@@ -101,9 +101,9 @@ TEST_P(SuitMeshQualityTest, RoundBasesAreFinerAtUltraAndEveryOtherPartIsTheSame)
     }
 }
 
-// The MERC and DEEP feet are hard-edged boots, which do not read the quality.
-TEST_P(SuitMeshQualityTest, MercAndDeepFootBasesAreTheSameAtBothQualities) {
-    for (render::Faction const f : {render::Faction::k_merc, render::Faction::k_deep}) {
+// The MERC foot is a hard-edged boot, which does not read the quality.
+TEST_P(SuitMeshQualityTest, TheMercFootBaseIsTheSameAtBothQualities) {
+    for (render::Faction const f : {render::Faction::k_merc}) {
         SCOPED_TRACE(static_cast<int>(f));
         render::SuitMeshStyle const style = render::factionStyle(f).mesh;
         Meshes const high = buildSuitMeshes(suit(), style, MeshQuality::k_high);

@@ -289,9 +289,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     past the full-inflation envelope (nothing is cleared against the front of the shin).
 ///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets, which reach
 ///     past the pack part;
-///   - every plate (chevron, seated torso plate, hull, tube facet, boot, shell plate) is
-///     hard-edged; the joint spheres, the helmet dome, the pack ridge and the sockets are smooth
-///     (vertices shared between neighbouring triangles);
+///   - every plate (chevron, seated torso plate, hull, tube facet, shell plate) is
+///     hard-edged; the joint spheres, the helmet dome, the pack ridge, the sockets and the
+///     `k_foot` base are smooth (vertices shared between neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
@@ -580,15 +580,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
 ///     distances, nothing is carved). Base the undersuit alone; no housing on any part of any
 ///     suit;
-///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot
-///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes
+///   - `k_foot` (every suit): base `k_primary` vertices, a closed smooth `buildLoft` of `S`
+///     points per ring, `S` being `loftSegments(rings, quality)` rounded up to a multiple of 8,
+///     through rings inscribed in the core foot box with half sizes
 ///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
 ///     (centre kept; `inflation` the suit row's, `ρ` the drawn foot's `rounding`: the second term
 ///     keeps the rings' points on the grown box's edges inside the drawn foot's rounded edges),
 ///     running along local `forward` from its rear face to its front face, its lowest vertices on
 ///     its bottom face (the flat sole), so the boot's half sizes grow from the light to the medium
-///     to the heavy. Armour empty unless `A.boot_shell`, then the boot shell `buildShellPlate` of
-///     4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole `C.y - H.y`, rear `C.z
+///     to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, and every vertex lies on
+///     its ring's ellipse. Armour empty unless `A.boot_shell`, then the boot shell
+///     `buildShellPlate` of 4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole
+///     `C.y - H.y`, rear `C.z
 ///     - H.z`): row `i` at foot-profile along `α_i` in `{0.35, 0.55, 0.75, 0.95}`, whose ring
 ///     interpolates the boot's profile rings linearly between its neighbours (half width `A = H.x
 ///     width(α)`, half height `B = H.y depth(α)`, centre `(C.x, sole + B, rear + 2 H.z α)`, as the
@@ -609,7 +612,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   These clauses hold for every `SuitMeshStyle`; only the Skin clause varies with `style.skin`,
 ///   `style.helmet` changes only the `k_head` part: its base, and
 ///   `style.armour` other than `k_scale_plates` replaces every armour clause above by its block
-///   below, and `k_grown_muscle` the anatomy bases too.
+///   below, `k_grown_muscle` the anatomy bases too and `k_faceted_plates` the `k_foot` base.
 ///   Every clause not about armour or anatomy bases (mail tones, mirror rule, vertex budget with
 ///   its `k_head` exception, unit normals, winding, determinism) holds for every armour style but
 ///   as the `k_grown_muscle` block states. With `style.armour == k_grown_muscle` (`U` the plain
@@ -624,9 +627,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_backpack`: base the arm sockets alone (`buildArmSocketMesh` of every `armSockets(suit)`
 ///     entry), armour empty: the ridge is the chest skin's;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
-///     `loftSegments(rings, quality)` rounded up to a multiple of 8 (the faceted boot shell's
-///     points per ring), through the rings of the `k_foot` clause, so every ring point of the
-///     faceted boot shell of the `k_foot` clause is a vertex of this base; every vertex
+///     `loftSegments(rings, quality)` rounded up to a multiple of 8, through the rings of the
+///     `k_foot` clause, so its vertex positions are those of the `k_foot` clause's base; every
+///     vertex
 ///     `mailTone(k_undersuit, k_pos_z)` with `bakeSkinRing(base, k_pos_z)`'s `skin_t_mm`; ring laid
 ///     per loft ring: ring point `j` has `phi = 2 pi j / S` about its own ring, on the right foot,
 ///     sin phi negated on the left by the mirror rule, the fan centres keeping the bake's ring, and
@@ -694,6 +697,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_shoulder_joint`, `k_hand`; `k_head` (whatever `style.helmet`);
 ///     `k_foot` without `M.boot_shell`; `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_thigh` without
 ///     their flags; `k_shoulder_joint` without `M.shoulder_plates`;
+///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot shell
+///     (8 points per ring) through the rings of the `k_foot` clause above, so every vertex of
+///     this base is a ring point of that clause's smooth base and the bounds, the sole and the
+///     growth stated there hold for it; hard-edged, the same at every `quality`;
 ///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
 ///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin and boot
 ///     shells; `k_tone_self_glow_bit` set on exactly the forearm and shin tubes' vertices (not on
