@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -423,6 +424,51 @@ TEST(FoldPresentationTest, AValueInitialisedLoadoutBeforeWithoutASlotChangeKeeps
     AgentPresentation const next = foldPresentation(prev, before, after, nullptr, tickAt(10));
     EXPECT_EQ(next.hand_slot, std::optional<std::uint8_t>{k_small_slot});
     EXPECT_EQ(heldHandSlot(after, next), k_small_slot);
+}
+
+// --- slot_paths ----------------------------------------------------------------------------------
+
+constexpr std::uint8_t k_side_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+
+PlayerState switchedAt(std::uint8_t current, std::optional<TickPoint> at) {
+    PlayerState a = railLight(current);
+    a.live.slots.switched_at = at;
+    return a;
+}
+
+TEST(FoldPresentationTest, AnInterruptingSwitchRecordsEachGunsPath) {
+    // small -> side at tick 10, side -> melee one millisecond later (below every
+    // switch duration, which is a positive multiple of the switch granularity)
+    TickPoint const t1 = tickAt(10);
+    NanosecondI64 const e = 1'000'000 * ns;
+    PlayerState const a = switchedAt(k_small_slot, std::nullopt);
+    PlayerState const b = switchedAt(k_side_slot, t1);
+    PlayerState const c = switchedAt(0, t1 + e);
+    AgentPresentation const first = foldPresentation(AgentPresentation{}, a, b, nullptr, t1);
+    AgentPresentation const second = foldPresentation(first, b, c, nullptr, t1 + e);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        SlotPath expected{};
+        if (s == k_side_slot) expected = SlotPath{SlotPathKind::k_draw, true, e};
+        if (s == k_small_slot) expected = SlotPath{SlotPathKind::k_stow, false, e};
+        EXPECT_EQ(second.slot_paths[s], expected) << "slot " << s;
+    }
+}
+
+TEST(FoldPresentationTest, AnUnchangedStampKeepsTheSlotPaths) {
+    AgentPresentation prev = filled();
+    prev.slot_paths[k_side_slot] = SlotPath{SlotPathKind::k_draw, true, 5 * ns};
+    prev.slot_paths[k_small_slot] = SlotPath{SlotPathKind::k_stow, false, 7 * ns};
+    PlayerState const s = switchedAt(k_side_slot, tickAt(3));
+    EXPECT_EQ(foldPresentation(prev, s, s, nullptr, tickAt(10)).slot_paths, prev.slot_paths);
+}
+
+TEST(FoldPresentationTest, AStateWithoutASwitchStampHasNoSlotPaths) {
+    AgentPresentation prev = filled();
+    prev.slot_paths[k_side_slot] = SlotPath{SlotPathKind::k_draw, true, 5 * ns};
+    PlayerState const before = switchedAt(k_side_slot, tickAt(3));
+    PlayerState const after = switchedAt(k_side_slot, std::nullopt);
+    AgentPresentation const next = foldPresentation(prev, before, after, nullptr, tickAt(10));
+    EXPECT_EQ(next.slot_paths, (std::array<SlotPath, k_inventory_slot_count>{}));
 }
 
 }  // namespace
