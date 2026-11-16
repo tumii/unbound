@@ -17,7 +17,7 @@
 #   at 500 ms, shots at 450 and 900 ms. Output: <out>/<suit>_<size>_look_down/.
 # Correct (on top, not thinner): legs, arms and shins as thick as with suit_model = body or
 # thicker, with plates sitting on them. The light has bare upper arms and thighs, a 2-chevron
-# shoulder cap, straps over the shoulders into a band across the upper breast, and a bare waist.
+# shoulder cap, no straps over the shoulders, and a bare waist.
 # The medium and heavy are covered in small overlapping chevron scales from neck to ankle (not on
 # joints, hands, feet or helmet), with the chest cascade, 4-chevron pauldron, forearm hull and shin
 # chevrons over the scales. On every stack the lower chevron sits further out with a thin glow

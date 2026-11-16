@@ -4,10 +4,10 @@
 # (mesh). Output: <out>/<suit>_<size>/.
 # Correct: a breastplate on the chest front whose edges show around the chevrons; on the medium
 # 5 chest and 4 abdomen chevron plates, each lower one lapping outside the one above, every
-# plate but the topmost with one thin unbroken glowing line along its top; two straps from the
-# breastplate's top edge over the shoulders onto the pack's top; on the heavy a two-layer shell
-# plate on dark posts over the cascade's middle, chevrons framing it. Wrong: dotted or wide white
-# lips, wing ends sunk into the body, plates floating off the chest, a gap between strap and pack.
+# plate but the topmost with one thin unbroken glowing line along its top; bare shoulders, nothing
+# running over them from the breastplate; on the heavy a two-layer shell plate on dark posts over
+# the cascade's middle, chevrons framing it. Wrong: dotted or wide white lips, wing ends sunk into
+# the body, plates floating off the chest, a strap over a shoulder.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
