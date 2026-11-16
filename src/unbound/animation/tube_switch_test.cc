@@ -403,6 +403,40 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
     EXPECT_GT(checked, 0);
 }
 
+// The outgoing holder by progress class, one step inside each side of both boundaries, and the box
+// at each inner key is that key's box.
+TEST(TubeSwitchMatrixTest, OutgoingHolderChangesExactlyAtTheKeysWhereTheBoxIsTheKeysBox) {
+    constexpr double k_step = 1e-6;
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot, gun);
+            Switching const s = outgoingSwitch(layout);
+            SCOPED_TRACE(label(suit, slot, gun, 0.0));
+            WeaponAim const aim = aimAt(s.state, 0.0);
+            auto const at = [&](double p) {
+                return *tubeSwitchPosesAt(s.state, aim, 1.0, p, {}, s.presentation).outgoing;
+            };
+            EXPECT_EQ(at(0.0).holder, Holder::k_right_hand);
+            EXPECT_EQ(at(k_take_over_end - k_step).holder, Holder::k_right_hand);
+            EXPECT_EQ(at(k_take_over_end).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_take_over_end + k_step).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_hand_back_end - k_step).holder, Holder::k_left_hand);
+            EXPECT_EQ(at(k_hand_back_end).holder, Holder::k_left_tube);
+            EXPECT_EQ(at(k_hand_back_end + k_step).holder, Holder::k_left_tube);
+            EXPECT_EQ(at(1.0 - k_step).holder, Holder::k_left_tube);
+            expectSameBox(tubeKeyPose(s.state, aim, layout.slot, keys.take_over),
+                          at(k_take_over_end).box, k_on_key);
+            expectSameBox(tubeKeyPose(s.state, aim, layout.slot, keys.hand_back),
+                          at(k_hand_back_end).box, k_on_key);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // Within each leg the driven point (the rear-face centre, on the outgoing left-hand and tube legs
 // the muzzle face centre) moves at uniform speed: equal path per equal time within 5 %. Each step's
 // path is the sum of 8 sub-chords, so a tight turn at a key is measured along the path, not across
