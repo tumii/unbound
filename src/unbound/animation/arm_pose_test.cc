@@ -587,8 +587,8 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
 
 // Smoke: the throw as a whole story, through the same phase transitions the sim drives armMotion
 // with -- a full windup lifts the hand out of the idle pose, the swing ends with the hand on
-// throwOrigin above the root, and the follow-through ends lower than that.
-TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndSwingsDownFromThrowOrigin) {
+// throwOrigin above the root.
+TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndEndsOnThrowOrigin) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     suit::SuitType const suit = suit::SuitType::k_light;
 
@@ -612,16 +612,6 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndSwingsDownFromThrowOrig
     ASSERT_NEAR(armMotion(release_state).progress, 0.0, 1e-9);
     ArmPose const release_pose = armPose(release_state, along(release_state, aim), k_now, {});
     EXPECT_GT(release_pose.joint[3].z, release_pose.joint[0].z);
-
-    PlayerState end_of_follow;
-    end_of_follow.spawn.suit_type = suit;
-    end_of_follow.live.arm.cooldown_remaining =
-        k_reload - k_arm_throw_swing_ns -
-        static_cast<std::int64_t>(
-            std::llround(toNanos(k_arm_throw_return_ns) * k_arm_follow_through_share)) *
-            ns;
-    ArmPose const follow_pose = armPose(end_of_follow, along(end_of_follow, aim), k_now, {});
-    EXPECT_LT(follow_pose.joint[3].z, release_pose.joint[3].z);
 }
 
 // --- the arm reaches launchers placed by the firing point ---
@@ -942,9 +932,8 @@ TEST(ArmPoseRigTest, AFlagArmWithoutAPullInIsTheFlagCarryKeyframe) {
 }
 
 // Criterion 4: at the swing's end (the return's start, the tick the grenade spawns) the hand is on
-// throwOrigin for every suit, yaw and pitch; at level aim that pose is the k_release_level
-// keyframe within the header's 0.5 mm.
-TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAndAtLevelAimIsTheReleaseKeyframe) {
+// throwOrigin for every suit, yaw and pitch.
+TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOrigin) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : k_yaws_deg) {
             for (double const pitch : k_pitches_deg) {
@@ -958,53 +947,6 @@ TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAndAtLevelAimIsTheReleaseKeyfr
                     << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
                 EXPECT_QUANTITY_NEAR(origin.y, pose.joint[3].y, k_tol);
                 EXPECT_QUANTITY_NEAR(origin.z, pose.joint[3].z, k_tol);
-                if (pitch == 0.0) {
-                    expectJointsNear(keyframe(state, aim, ArmKeyframe::k_release_level), pose,
-                                     0.5 * mm);
-                }
-            }
-        }
-    }
-}
-
-// Criterion 4: at the end of the follow-through (return progress k_arm_follow_through_share) the
-// forearm has the release's horizontal direction and an elevation k_arm_follow_through_deg lower;
-// the first two segments are the release's.
-TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAngle) {
-    auto const elevation = [](Vec3<Length> const& v) {
-        Vec3<double> const d = normalized(v);
-        return std::atan2(d.z, std::hypot(d.x, d.y));
-    };
-    for (suit::SuitType const suit : k_suits) {
-        for (double const yaw : k_yaws_deg) {
-            for (double const pitch : k_pitches_deg) {
-                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
-                PlayerState release_state = loaded(suit, k_throwing[0]);
-                release_state.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns;
-                PlayerState follow_state = loaded(suit, k_throwing[0]);
-                NanosecondI64 const follow_ns =
-                    static_cast<std::int64_t>(
-                        std::llround(toNanos(k_arm_throw_return_ns) * k_arm_follow_through_share)) *
-                    ns;
-                follow_state.live.arm.cooldown_remaining =
-                    k_reload - k_arm_throw_swing_ns - follow_ns;
-                ASSERT_EQ(armMotion(follow_state).phase, ArmPhase::k_return);
-                ASSERT_EQ(armMotion(follow_state).progress, k_arm_follow_through_share);
-                ArmPose const release =
-                    armPose(release_state, along(release_state, aim), k_now, {});
-                ArmPose const follow = armPose(follow_state, along(follow_state, aim), k_now, {});
-                for (std::size_t i = 0; i < 3; ++i) {
-                    EXPECT_QUANTITY_NEAR(release.joint[i].x, follow.joint[i].x, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(release.joint[i].y, follow.joint[i].y, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(release.joint[i].z, follow.joint[i].z, 1e-9 * mm);
-                }
-                Vec3<Length> const r3 = release.joint[3] - release.joint[2];
-                Vec3<Length> const f3 = follow.joint[3] - follow.joint[2];
-                EXPECT_NEAR(elevation(r3) - elevation(f3), radians(k_arm_follow_through_deg), 1e-9)
-                    << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
-                Vec3<double> const rh = normalized(Vec3<Length>{r3.x, r3.y, 0.0 * mm});
-                Vec3<double> const fh = normalized(Vec3<Length>{f3.x, f3.y, 0.0 * mm});
-                EXPECT_NEAR(dot(rh, fh), 1.0, 1e-9);
             }
         }
     }
@@ -1466,7 +1408,7 @@ TEST(ArmPoseRigTest, TheSwingCarriesTheHandOntoThrowOrigin) {
 // The return passes the fling-ready pose at k_arm_return_fling_share of its progress and closes on
 // the idle toward its end.
 TEST(ArmPoseRigTest, TheReturnPassesFlingReadyAtItsShareAndClosesOnTheIdle) {
-    ASSERT_LT(k_arm_follow_through_share, k_arm_return_fling_share);
+    ASSERT_LT(k_arm_release_hold_share, k_arm_return_fling_share);
     ASSERT_LT(k_arm_return_fling_share, 1.0);
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : k_yaws_deg) {

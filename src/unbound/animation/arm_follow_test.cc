@@ -354,10 +354,11 @@ TEST(ArmAuthoredRateTest, TheSwingTurnsWhenThrowingAndHoldsStillWhenPlacing) {
     }
 }
 
-// The return: placing per(T / 2); throwing per(a T), per((b - a) T), per((1 - b) T) on the three
-// shares, so rate times share is the same on all four, and the boundaries fall on a and b.
+// The return: placing per(T / 2); throwing 0 while the hand holds (up to a), then per((b - a) T)
+// and per((1 - b) T), so rate times share is the same on the last three, and the boundaries fall
+// on a and b.
 TEST(ArmAuthoredRateTest, TheReturnTurnsAtEachSharesOwnRateWithBoundariesAtTheShares) {
-    double const a = k_arm_follow_through_share;
+    double const a = k_arm_release_hold_share;
     double const b = k_arm_return_fling_share;
     std::int64_t const swing = nanos(k_arm_throw_swing_ns);
     std::int64_t const t_ns = nanos(k_arm_throw_return_ns);
@@ -383,13 +384,13 @@ TEST(ArmAuthoredRateTest, TheReturnTurnsAtEachSharesOwnRateWithBoundariesAtTheSh
         double const last_end = rateOf(into(thrower(suit), t_ns - 1), k_t0);
         double const placing = rateOf(into(placer(suit), t_ns / 3), k_t0);
 
-        EXPECT_GT(first_in, 0.0);
-        EXPECT_EQ(first_in, first_start);
+        EXPECT_EQ(first_in, 0.0);
+        EXPECT_EQ(first_start, 0.0);
+        EXPECT_GT(mid_in, 0.0);
         EXPECT_EQ(mid_in, mid_out);
         EXPECT_EQ(last_in, last_end);
-        EXPECT_NE(first_in, mid_in);
         if (std::abs((b - a) - (1.0 - b)) > 1e-9) EXPECT_NE(mid_in, last_in);
-        double const unit = first_in * a;
+        double const unit = mid_in * (b - a);
         EXPECT_NEAR(mid_in * (b - a), unit, 1e-9 * unit);
         EXPECT_NEAR(last_in * (1.0 - b), unit, 1e-9 * unit);
         EXPECT_NEAR(placing * 0.5, unit, 1e-9 * unit);
@@ -775,7 +776,7 @@ TEST(ResolveArmFollowTest, ABlockedDirectSweepDetoursThroughAClearWaypoint) {
     for (suit::SuitType const suit : k_suits) {
         std::int64_t const t_ns = nanos(k_arm_throw_return_ns);
         std::vector<Scene> starts;
-        for (double const share : {0.0, k_arm_follow_through_share, 0.5}) {
+        for (double const share : {0.0, k_arm_release_hold_share, 0.5}) {
             starts.push_back(released(
                 thrower(suit),
                 nanos(k_arm_throw_swing_ns) + std::llround(share * static_cast<double>(t_ns))));

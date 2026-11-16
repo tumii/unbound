@@ -39,7 +39,6 @@ enum class ArmKeyframe : std::uint8_t {
     k_idle,
     k_fling_ready,
     k_release_level,
-    k_follow_through_level,
     // ISSUE 26-11-09-03 The flag-carry arm pose is inside the helmet looking level to up
     k_flag_carry,
     k_hold_in_view,
@@ -53,25 +52,17 @@ struct ArmDirections {
     std::array<Vec3<double>, 3> segment;
 };
 
-/// \brief The throw keyframes' side tilt: segments 1 and 2 of `k_release_level` lean this far
-///   right of vertical. Derived for the 200/200/400 arm: with `k_arm_release_lean_deg` the
-///   smallest 5-degree tilt, over 20..40, for which the throw swing and return keep every arm
-///   segment (grown by its radius) off the body on every suit and the release point
-///   (`derivedArmReleaseOffset(l)` of modelling's
-///   suit_geometry.hpp, which hard-codes these two angles) lies outside the thrower's capsule for
-///   level and steep upward aims.
+/// \brief The side tilt of the direction segments 1 and 2 lean toward in the release reach's
+///   elbow hint (`k_release_level`): this far right of vertical. Derived for the 200/200/400 arm:
+///   with `k_arm_release_lean_deg` the smallest 5-degree tilt, over 20..40, for which the throw
+///   swing and return keep every arm segment (grown by its radius) off the body on every suit.
 /// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 inline constexpr double k_arm_throw_tilt_deg = 35.0;
 
-/// \brief How far segments 1 and 2 of `k_release_level` lean forward (toward the aim) out of
-///   the vertical plane through `right`. Derived with `k_arm_throw_tilt_deg`: the
-///   smallest 5-degree lean that, at tilt 35 degrees, keeps the heavy's steep-upward throw point
-///   outside its capsule.
+/// \brief How far forward (toward the aim), out of the vertical plane through `right`, the
+///   direction segments 1 and 2 lean toward in the release reach's elbow hint (`k_release_level`)
+///   is tipped. Engineering, chosen with `k_arm_throw_tilt_deg`.
 inline constexpr double k_arm_release_lean_deg = 10.0;
-
-/// \brief How far below the release direction segment 3 ends the throw swing (the
-///   30-degree-down pose).
-inline constexpr double k_arm_follow_through_deg = 30.0;
 
 /// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
 ///   from forward toward right) in degrees, root to hand. Engineering (a grid probe over the
@@ -139,7 +130,8 @@ namespace detail {
 ///     right, projected in the side and front views).
 ///   - `k_release_level`: d1 = d2 = (sin τ, cos τ sin λ, cos τ cos λ) with τ =
 ///     `k_arm_throw_tilt_deg` (35°), λ = `k_arm_release_lean_deg` (10°); d3 = (0, 1, 0).
-///   - `k_follow_through_level`: d1 = d2 = the release's, d3 = (0, cos 30°, -sin 30°).
+///     Read only as the elbow hint of the throw's release reach (`armPose`); the arm is not
+///     drawn in this pose.
 ///   - `k_flag_carry`: (0, 0, 1), (0, 0, 1), (0, -1, 0).
 ///   - `k_hold_in_view`: segment `i` is (sin p sin a, sin p cos a, cos p) with p =
 ///     `k_arm_hold_in_view_polar_deg[i]` (45°, 30°, 90°) and a =
@@ -162,7 +154,6 @@ namespace detail {
     double const tilt_back = detail::idleTiltBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
     double const lean = detail::armRadians(k_arm_release_lean_deg);
-    double const follow = detail::armRadians(k_arm_follow_through_deg);
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
     Vec3<double> const ahead{0.0, 1.0, 0.0};
@@ -191,10 +182,6 @@ namespace detail {
         }
         case ArmKeyframe::k_release_level:
             directions.segment = {release, release, ahead};
-            break;
-        case ArmKeyframe::k_follow_through_level:
-            directions.segment = {release, release,
-                                  Vec3<double>{0.0, std::cos(follow), -std::sin(follow)}};
             break;
         case ArmKeyframe::k_flag_carry:
             directions.segment = {up, up, back};
