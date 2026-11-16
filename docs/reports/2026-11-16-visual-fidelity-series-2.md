@@ -91,6 +91,11 @@ Checklist: STATUS touched (animation bullet, trimmed to 46,065 B); issues touche
 
 **O7** Stale branch `worktree-agent-a531b069a113d6f39` (the paused earlier tube-handover attempt) is not merged; deleting it needs `git branch -D`, which is yours to approve.
 
+### slot-path-memory
+Each slot's draw or stow path now survives an interrupted switch as a record in the folded presentation (`slot_paths`); no renderer reads it yet (part 2b). Snapshot format 81; kernel hash 0xc49746bd511667cf -> 0x73661a306ef6c28b, ski-lock 0x84b86e1d7017cb2a -> 0x4fd80c52c0dc2fda. No fix rounds; one allowlist line from the tester; reviewer mergeable, nits only.
+MERGED 4e3f850 (728 unit + 2 smoke).
+Checklist: STATUS touched (version block, presentation bullet; trimmed snapshot bullet to stay under cap); issues touched (nit 26-11-16-19 new, linked in `agent_presentation.hpp`); PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched (kinematics `hand_carry_slot.hpp`, `slot_path.hpp`; animation `hand_carry.hpp`); plan deleted; worktree and branch removed; journals none.
+
 ## State at end of run
 
 - `.git/config.lock` (empty, read-only) still blocks git config writes; branch deletes warn but succeed.
