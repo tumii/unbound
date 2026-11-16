@@ -503,6 +503,7 @@ struct ThrusterPodPoses {
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 /// \todo ISSUE 26-11-02-11 Thruster bands near the roots
+/// \todo ISSUE 26-11-16-06 DEEP feet shots: leftovers seen around the boots
 /// \todo ISSUE 26-11-16-03 addThrusters piece counts are untestable
 /// \todo ISSUE 26-11-16-04 Thruster roots float when the camera is inside a suit
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,

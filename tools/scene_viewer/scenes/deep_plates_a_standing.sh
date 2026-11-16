@@ -6,7 +6,8 @@
 # Correct: the light a slim dark figure with a breastplate of two chevrons, shoulder caps, plates
 # on the outer forearms and the front of the shins, bare undersuit on upper arms, thighs and
 # abdomen; the medium and heavy plated all over: the chevron cascade from sternum to abdomen,
-# hexagonal plates all around all four limb segments, three neck rings, faceted boots; all three a
+# hexagonal plates all around all four limb segments, three neck rings; all three smooth round
+# boots with no flat sides and a
 # faceted helmet with a cluster of optics in the effect colour and a grille below them, a spine
 # ridge with two lobes on the back, recessed nozzles under the pack, on its sides and (medium,
 # heavy) at the rear of the shins; undersuit at elbows, knees, hips and waist; the emissive slits
