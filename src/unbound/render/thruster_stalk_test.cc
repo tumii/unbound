@@ -476,5 +476,68 @@ TEST(ThrusterDropSpanTest, TheSameInputsGiveTheSameSpan) {
     }
 }
 
+// --- thrusterKneeAntenna ---
+
+// The path past the knee, rebased: the sample on the knee, then every later one, arcs from it.
+std::vector<TubeSample> pastTheKnee(std::vector<TubeSample> const& path, double knee_arc_mm) {
+    std::vector<TubeSample> rest{tubeSampleAt(path, knee_arc_mm)};
+    for (TubeSample const& sample : path) {
+        if (sample.arc_mm > knee_arc_mm) rest.push_back(sample);
+    }
+    for (TubeSample& sample : rest) sample.arc_mm -= knee_arc_mm;
+    return rest;
+}
+
+void expectSameTube(TelescopeTube const& got, TelescopeTube const& want) {
+    expectSameGeometryButTheHalfWidth(got, want);
+    for (std::size_t i = 0; i < std::min(got.rings.size(), want.rings.size()); ++i) {
+        EXPECT_EQ(got.rings[i].half_width_mm, want.rings[i].half_width_mm);
+    }
+}
+
+TEST(ThrusterKneeAntennaTest, AnEmptyPathGivesAnEmptyTube) {
+    TelescopeTube const tube = thrusterKneeAntenna({}, 10.0);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(ThrusterKneeAntennaTest, AKneeOnOrOutsideThePathGivesThePlainAntenna) {
+    std::vector<TubeSample> const path = straightPath(300.0);
+    TelescopeTube const plain = thrusterAntenna(path);
+    for (double const knee : {-5.0, 0.0, 300.0, 400.0}) {
+        SCOPED_TRACE(knee);
+        expectSameTube(thrusterKneeAntenna(path, knee), plain);
+    }
+}
+
+TEST(ThrusterKneeAntennaTest, OneSleeveToTheKneeThenTheAntennaOfTheRebasedRest) {
+    std::array<CubicSpan, 1> const spans{
+        CubicSpan{.control_mm = {V{}, V{100.0, 0.0, 0.0}, V{200.0, 0.0, 0.0}, V{300.0, 0.0, 0.0}}}};
+    std::vector<TubeSample> const path = sampleTube(spans, k_thruster_stalk_samples, 18.0, 25.0);
+    for (double const knee : {1.0, 110.0, 150.0, 299.0}) {
+        SCOPED_TRACE(knee);
+        TubeSample const at = tubeSampleAt(path, knee);
+        TelescopeTube const rest = thrusterAntenna(pastTheKnee(path, knee));
+        TelescopeTube const tube = thrusterKneeAntenna(path, knee);
+        ASSERT_EQ(tube.sleeves.size(), rest.sleeves.size() + 1);
+        expectNear(tube.sleeves[0].start_mm, path.front().center_mm, 0.0);
+        expectNear(tube.sleeves[0].end_mm, at.center_mm);
+        EXPECT_EQ(tube.sleeves[0].start_radius_mm, path.front().radius_mm);
+        EXPECT_NEAR(tube.sleeves[0].end_radius_mm, at.radius_mm, k_exact_tol);
+        TelescopeTube after = tube;
+        after.sleeves.erase(after.sleeves.begin());
+        expectSameTube(after, rest);
+        if (!rest.sleeves.empty()) {
+            EXPECT_NEAR(tube.sleeves[1].start_radius_mm, tube.sleeves[0].end_radius_mm,
+                        k_exact_tol);
+            expectNear(tube.sleeves.back().end_mm, path.back().center_mm, 1e-6);
+        }
+        double const clear = (300.0 - knee) / static_cast<double>(k_thruster_antenna_sleeves);
+        for (TelescopeRing const& ring : tube.rings) {
+            EXPECT_GE(ring.center_mm.x - knee, clear - 1e-6);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
