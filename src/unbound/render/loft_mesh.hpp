@@ -40,9 +40,26 @@ struct LoftRing {
 ///   mesh is closed (every edge is shared by exactly two triangles) and wound counter-clockwise
 ///   seen from outside (positive enclosed volume) for either winding direction of the rings: the
 ///   triangle order follows the sign above.
-/// \todo ISSUE 26-11-16-05 DEEP boot's heel and toe shade as a soft ball end
 [[nodiscard]] EntityMeshData buildLoft(std::span<LoftRing const> rings, int segments,
                                        MeshTone tone);
+
+/// \brief As `buildLoft`, with hard-edged end caps: the wall is smooth, each end is a flat disc
+///   with vertices of its own.
+/// \pre as `buildLoft`; each end ring planar (it is: a ring is an ellipse). Returns an empty mesh
+///   exactly when `buildLoft` does.
+/// \detail `vertices = rings.size() * segments + 2 * segments + 2`: first the wall, ring `r`'s
+///   point `j` at `r * segments + j` with `buildLoft`'s positions; then the first ring's points
+///   again (`segments` of them, same order), the first ring's centre, the last ring's points
+///   again, the last ring's centre. Triangles: `buildLoft`'s, in its order, the side quads on the
+///   wall vertices and each end fan on that end's own ring copy and centre. A wall vertex's
+///   normal is the normalised sum of the side quads around it (no cap face), so on a straight
+///   circular tube every wall vertex, the end rings' included, has the radial normal. Every
+///   vertex of a cap has that cap's normal: the unit normal of the end ring's plane pointing
+///   away from the tube. Closed in the sense that every geometric edge has two faces; wound
+///   counter-clockwise seen from outside for either winding of the rings; every vertex has
+///   `tone`.
+[[nodiscard]] EntityMeshData buildCappedLoft(std::span<LoftRing const> rings, int segments,
+                                             MeshTone tone);
 
 /// \brief As `buildLoft`, hard-edged: every triangle has its own three vertices, all with the
 ///   triangle's flat unit normal (the unit cross product of its second and third corner less its

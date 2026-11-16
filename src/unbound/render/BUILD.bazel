@@ -2223,6 +2223,7 @@ cc_test(
         ":entity_vertex",
         ":faction_style",
         ":helmet_style_mesh",
+        ":loft_mesh",
         ":mail_pattern",
         ":merc_armour_mesh",
         ":mesh_quality",

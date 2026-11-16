@@ -166,23 +166,24 @@ std::array<EntityMeshData, 2> feetOf(suit::SuitType suit, render::Faction f, Mes
     return out;
 }
 
-// Every index edge of `m` is shared by exactly two triangles.
-void expectClosedByIndex(EntityMeshData const& m) {
-    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+// Every geometric edge of `m` (an edge between two positions) is shared by exactly two triangles.
+void expectClosedByPosition(EntityMeshData const& m) {
+    using Key = std::array<float, 3>;
+    std::map<std::pair<Key, Key>, int> edges;
     for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
         for (std::size_t k = 0; k < 3; ++k) {
-            std::uint32_t const a = m.indices[t + k];
-            std::uint32_t const b = m.indices[t + ((k + 1) % 3)];
+            Key const a = m.vertices[m.indices[t + k]].position;
+            Key const b = m.vertices[m.indices[t + ((k + 1) % 3)]].position;
             ++edges[{std::min(a, b), std::max(a, b)}];
         }
     }
     ASSERT_FALSE(edges.empty());
-    for (auto const& [e, n] : edges) EXPECT_EQ(n, 2) << e.first << "-" << e.second;
+    for (auto const& entry : edges) EXPECT_EQ(entry.second, 2);
 }
 
-// DEEP's foot is the same smooth loft as CORE's: same vertex count and positions at each quality,
-// more vertices than MERC's 8-point faceted boot.
-TEST_P(SuitMeshQualityTest, TheDeepFootBaseIsTheCoreLoftAndFinerThanTheMercBoot) {
+// DEEP's foot is CORE's loft with two capped ends: `rings * S + 2 S + 2` vertices, its wall (the
+// first `rings * S`) CORE's ring vertices in order, more vertices than MERC's faceted boot.
+TEST_P(SuitMeshQualityTest, TheDeepFootWallIsTheCoreLoftAndFinerThanTheMercBoot) {
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         SCOPED_TRACE(static_cast<int>(q));
         auto const deep = feetOf(suit(), render::Faction::k_deep, q);
@@ -190,9 +191,12 @@ TEST_P(SuitMeshQualityTest, TheDeepFootBaseIsTheCoreLoftAndFinerThanTheMercBoot)
         auto const merc = feetOf(suit(), render::Faction::k_merc, q);
         for (std::size_t s = 0; s < 2; ++s) {
             SCOPED_TRACE(s);
-            ASSERT_EQ(deep[s].vertices.size(), core[s].vertices.size());
+            auto const rings = static_cast<std::size_t>(k_loft_rings);
+            std::size_t const per_ring = (core[s].vertices.size() - 2) / rings;
+            ASSERT_EQ((rings * per_ring) + 2, core[s].vertices.size());
+            ASSERT_EQ(deep[s].vertices.size(), (rings * per_ring) + (2 * per_ring) + 2);
             EXPECT_GT(deep[s].vertices.size(), merc[s].vertices.size());
-            for (std::size_t i = 0; i < deep[s].vertices.size(); ++i) {
+            for (std::size_t i = 0; i < rings * per_ring; ++i) {
                 EXPECT_EQ(deep[s].vertices[i].position, core[s].vertices[i].position) << i;
             }
         }
@@ -207,8 +211,10 @@ TEST_P(SuitMeshQualityTest, TheDeepFootIsNeverCoarserAtUltra) {
     for (std::size_t s = 0; s < 2; ++s) {
         ASSERT_GT(high[s].vertices.size(), 2u);
         ASSERT_GT(ultra[s].vertices.size(), 2u);
-        std::size_t const sh = (high[s].vertices.size() - 2) / rings;
-        std::size_t const su = (ultra[s].vertices.size() - 2) / rings;
+        std::size_t const sh = (high[s].vertices.size() - 2) / (rings + 2);
+        std::size_t const su = (ultra[s].vertices.size() - 2) / (rings + 2);
+        ASSERT_EQ(((rings + 2) * sh) + 2, high[s].vertices.size());
+        ASSERT_EQ(((rings + 2) * su) + 2, ultra[s].vertices.size());
         EXPECT_EQ(sh % 8, 0u);
         EXPECT_EQ(su % 8, 0u);
         EXPECT_GE(su, sh);
@@ -243,7 +249,8 @@ TEST_P(SuitMeshQualityTest, EveryFootIsPrimaryAndTheLeftMirrorsTheRight) {
 
 using P3 = std::array<float, 3>;
 
-// The rings of a smooth foot base (`S` points each, ring-major) and its centres (ring means).
+// The wall rings of DEEP's capped foot base (`S` points each, ring-major, read from its
+// `rings * S + 2 S + 2` vertices) and their centres (ring means).
 struct FootRings {
     std::size_t s = 0;
     std::vector<std::vector<P3>> rings;
@@ -253,7 +260,7 @@ struct FootRings {
 FootRings ringsOf(EntityMeshData const& m) {
     FootRings out;
     std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
-    out.s = (m.vertices.size() - 2) / rings;
+    out.s = (m.vertices.size() - 2) / (rings + 2);
     for (std::size_t r = 0; r < rings; ++r) {
         std::vector<P3> ring;
         P3 c{0, 0, 0};
@@ -302,10 +309,72 @@ TEST_P(SuitMeshQualityTest, TheDeepFootRingsAreEllipsesCappedAtTheirCentres) {
                 }
             }
             std::size_t const n = f.rings.size() * f.s;
-            std::array<P3, 2> const caps{m.vertices[n].position, m.vertices[n + 1].position};
-            for (P3 const& end : {f.centres.front(), f.centres.back()}) {
-                EXPECT_TRUE(near(caps[0], end, k_tol) || near(caps[1], end, k_tol));
-            }
+            ASSERT_EQ(m.vertices.size(), n + (2 * f.s) + 2);
+            // The first ring's centre follows its cap copy, the last ring's centre ends the mesh.
+            EXPECT_TRUE(near(m.vertices[n + f.s].position, f.centres.front(), k_tol));
+            EXPECT_TRUE(near(m.vertices[n + (2 * f.s) + 1].position, f.centres.back(), k_tol));
+        }
+    }
+}
+
+// DEEP's heel and toe are flat discs: every vertex of a cap (ring copy and centre) carries one
+// normal, the unit normal of its end ring's plane pointing away from the tube.
+TEST_P(SuitMeshQualityTest, TheDeepFootCapsAreFlatOutwardDiscs) {
+    using D3 = std::array<double, 3>;
+    auto const sub = [](P3 const& a, P3 const& b) -> D3 {
+        return {double{a[0]} - b[0], double{a[1]} - b[1], double{a[2]} - b[2]};
+    };
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
+            FootRings const f = ringsOf(m);
+            ASSERT_GE(f.rings.size(), 2u);
+            ASSERT_EQ(f.s % 4, 0u);
+            std::size_t const n = f.rings.size() * f.s;
+            ASSERT_EQ(m.vertices.size(), n + (2 * f.s) + 2);
+            // The unit normal of ring `r`'s plane, signed away from ring `inner`.
+            auto const outward = [&](std::size_t r, std::size_t inner) {
+                D3 const u = sub(f.rings[r][0], f.centres[r]);
+                D3 const v = sub(f.rings[r][f.s / 4], f.centres[r]);
+                D3 c{(u[1] * v[2]) - (u[2] * v[1]), (u[2] * v[0]) - (u[0] * v[2]),
+                     (u[0] * v[1]) - (u[1] * v[0])};
+                double const l = std::hypot(c[0], c[1], c[2]);
+                for (double& x : c) x /= l;
+                D3 const away = sub(f.centres[r], f.centres[inner]);
+                if ((c[0] * away[0]) + (c[1] * away[1]) + (c[2] * away[2]) < 0.0) {
+                    for (double& x : c) x = -x;
+                }
+                return c;
+            };
+            auto const expect_cap = [&](std::size_t first, std::size_t last, D3 const& expected) {
+                for (std::size_t i = first; i <= last; ++i) {
+                    P3 const& nv = m.vertices[i].normal;
+                    EXPECT_NEAR(nv[0], expected[0], 1e-4) << i;
+                    EXPECT_NEAR(nv[1], expected[1], 1e-4) << i;
+                    EXPECT_NEAR(nv[2], expected[2], 1e-4) << i;
+                }
+            };
+            std::size_t const last = f.rings.size() - 1;
+            expect_cap(n, n + f.s, outward(0, 1));
+            expect_cap(n + f.s + 1, n + (2 * f.s) + 1, outward(last, last - 1));
+        }
+    }
+}
+
+// DEEP's lowest vertices lie on the bottom face as CORE's do: the caps reach no lower than the
+// wall CORE shares, so the lowest height is CORE's.
+TEST_P(SuitMeshQualityTest, TheDeepFootsLowestVerticesAreOnCoresSole) {
+    auto const lowest = [](EntityMeshData const& m) {
+        float y = m.vertices.front().position[1];
+        for (EntityVertex const& v : m.vertices) y = std::min(y, v.position[1]);
+        return y;
+    };
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        auto const deep = feetOf(suit(), render::Faction::k_deep, q);
+        auto const core = feetOf(suit(), render::Faction::k_core, q);
+        for (std::size_t s = 0; s < 2; ++s) {
+            ASSERT_FALSE(deep[s].vertices.empty());
+            ASSERT_FALSE(core[s].vertices.empty());
+            EXPECT_NEAR(lowest(deep[s]), lowest(core[s]), k_tol);
         }
     }
 }
@@ -333,11 +402,11 @@ TEST_P(SuitMeshQualityTest, EveryMercBootVertexIsARingPointOrCapCentreOfTheSmoot
     }
 }
 
-// Smoke: DEEP on each suit, as the client builds it, has a closed smooth foot base.
+// Smoke: DEEP on each suit, as the client builds it, has a closed foot base.
 TEST_P(SuitMeshQualityTest, SmokeTheDeepFootBaseIsClosed) {
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
-            expectClosedByIndex(m);
+            expectClosedByPosition(m);
         }
     }
 }
