@@ -830,6 +830,21 @@ void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis
             matrices.normal_matrix, color, glow);
 }
 
+void EntityRenderer::addOrientedEllipticCylinder(Vec3 const& center_mm, Vec3 const& axis,
+                                                 Vec3 const& across, Vec3 const& normal,
+                                                 double half_width_mm, double half_depth_mm,
+                                                 double half_length_mm, SDL_FColor const& color,
+                                                 float glow) {
+    if (half_width_mm <= 0.0 || half_depth_mm <= 0.0 || half_length_mm <= 0.0) return;
+    double const axis_len = std::sqrt(dot(axis, axis));
+    if (axis_len < 0.999 || axis_len > 1.001) return;
+    OrientedBoxMatrices const matrices = orientedBoxMatrices(
+        center_mm, Vec3{half_width_mm, half_depth_mm, half_length_mm}, axis, across, normal);
+    addDraw(&m_opaque,
+            m_cylinder_meshes[roundLevel(center_mm, std::max(half_width_mm, half_depth_mm))],
+            matrices.model, matrices.normal_matrix, color, glow);
+}
+
 void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis,
                                                     double radius_mm, double half_length_mm,
                                                     SDL_FColor const& color, float glow) {
