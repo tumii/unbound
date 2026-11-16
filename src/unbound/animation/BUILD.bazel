@@ -1296,6 +1296,7 @@ cc_test(
         ":rail_arm",
         ":skeleton_frame",
         ":weapon_parts",
+        "//unbound/common:angle",
         "//unbound/common:enum",
         "//unbound/common:extension",
         "//unbound/common:suit",

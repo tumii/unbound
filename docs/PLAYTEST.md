@@ -757,6 +757,12 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   3. Throw a grenade while standing 2 m from the enemy flag. Correct: after the throw the arm rises and reaches for the flag without crossing the head (on the light a slight graze of the helmet is known). Wrong: the arm sweeps through the head.
   4. Throw a grenade at full charge several times. Correct: the round leaves from the hand exactly as before this change.
   - Judge too: the first frame after a pose change moves the hand 0.2–0.27 m before the smooth chase (a small kick); the heavy's windup lands last (about 300 ms).
+- P-ARM-54 Throw in view. `./play`, each suit, grenades on the arm (stills `generated/sv/throw-in-view/{before,after}/`):
+  1. First person, level aim, throw at full charge. Correct: the hand and the round appear at the right edge of the view (upper right on the light and heavy, right of centre on the medium), rest for a moment, then leave. Wrong: nothing of the arm is seen. Over-corrected: the hand covers the crosshair area or stays long enough to block the view.
+  2. First person, aim 45 degrees up and 45 degrees down, throw. Correct: the hand appears at the same place in the view.
+  3. Third person, side and front, throw. Correct: the round leaves from the hand; on the heavy the hand is beside the head, no longer far out to the side. Wrong: the arm passes through the helmet. Known: on the medium the arm grazes the helmet by about 2 mm and sits about 10 mm deeper in the shoulder yoke than before.
+  4. Throw at a wall 2 m ahead and at the floor 5 m ahead. Correct: grenades land where they did before, within a hand's width. Wrong: the heavy's grenade hits its own body at aims above 60 degrees down.
+  - Known: the grenade trail now fills much of the upper-right view from release (ISSUE 26-11-16-16).
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
