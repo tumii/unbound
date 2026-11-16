@@ -206,14 +206,35 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     HandTarget& right = targets.right;
     bool const left_off_ready = left_hold != HandHold::k_ready || targets.left_eased;
 
-    double const switch_progress = slotSwitchProgress(state, now);
-    double const outgoing_progress = tubeOutgoingProgress(state, now);
+    TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
+    TubeGunPaths const tube_paths = tubeGunPaths(state, now, presentation);
     double const stow_progress = slotStowProgress(state, presentation, now);
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
     weapon::WeaponType const previous_weapon =
         state.spawn.loadout.weapons[static_cast<std::size_t>(previous)];
     std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
     bool const raised = drawnFromCarry(state, presentation);
+    double const switch_progress = tube.incoming.has_value() ? tube.incoming->p
+                                   : tubeSlotOf(state, current).has_value() && !raised
+                                       ? 1.0
+                                       : slotSwitchProgress(state, now);
+    auto const weapon_of = [&](InventorySlot slot) {
+        return state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    };
+    auto const keys_of = [&](InventorySlot slot) {
+        return *tubeSwitchKeys(suit, *tubeSlotOf(state, slot), weapon_of(slot));
+    };
+    auto const incoming_at = [&](InventorySlot slot, double p) {
+        return tubeIncomingPoseOn(state, aim, slot, keys_of(slot), p, motion).box;
+    };
+    std::optional<WeaponBoxPose> outgoing_start;
+    if (tube_paths.outgoing.has_value() && tube_paths.outgoing->from_carry) {
+        outgoing_start = handCarryPose(state, aim, tube_paths.outgoing->slot, motion);
+    }
+    auto const outgoing_at = [&](double p) {
+        InventorySlot const slot = tube.outgoing->slot;
+        return tubeOutgoingPoseOn(state, aim, slot, keys_of(slot), p, motion, outgoing_start).box;
+    };
     bool const drawing_sidearm =
         carrier == Category::k_side_arm && switch_progress < 1.0 && !raised;
     bool const putting_away_sidearm =
@@ -226,7 +247,6 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     bool const putting_away_carried_sidearm =
         carry_put_away.has_value() && carry_put_away_progress < 1.0 &&
         carrierClass(suit, state.spawn.loadout.weapons, *carry_put_away) == Category::k_side_arm;
-    TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const share_of = [](double p, double from, double to) {
         return std::clamp((p - from) / (to - from), 0.0, 1.0);
     };
@@ -239,9 +259,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                 : detail::blendedHint(key_hint, right_default,
                                       share_of(switch_progress, k_tube_in_end, 1.0));
         if (switch_progress < k_tube_in_end) {
-            WeaponBoxPose const hand_over =
-                tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0, motion, presentation)
-                    .incoming->box;
+            WeaponBoxPose const hand_over = incoming_at(tube.incoming->slot, k_tube_in_end);
             right = blend(ready_right_hand, grip_on(hand_over, held_weapon, BodySide::k_right),
                           switch_progress / k_tube_in_end);
             if (left_off_ready) left = ready_left_hand;
@@ -257,11 +275,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
         if (drawing_sidearm) {
             HandTarget const start =
                 tube.outgoing.has_value()
-                    ? grip_on(tubeSwitchPosesAt(state, aim, 1.0, 0.0, motion, presentation)
-                                  .outgoing->box,
-                              state.spawn.loadout
-                                  .weapons[static_cast<std::size_t>(tube.outgoing->slot)],
-                              BodySide::k_right)
+                    ? grip_on(outgoing_at(0.0), weapon_of(tube.outgoing->slot), BodySide::k_right)
                     : ready_right_hand;
             if (switch_progress < k_sidearm_reach_end) {
                 right = detail::slerpedHand(
@@ -273,12 +287,29 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             right = blend(ready_right_hand, right, switch_progress);
         }
     }
+    bool const switching_back = tube.outgoing.has_value() && tube.outgoing->slot == current;
+    if (switching_back) {
+        right = ready_right_hand;
+        right_hold = HandHold::k_ready;
+        left = ready_left_hand;
+        left_hold = HandHold::k_ready;
+        targets.left_eased = false;
+    }
+    std::optional<SwitchGunPose> returning;
+    for (std::optional<SwitchGunPose> const& gun : tube.returning) {
+        if (!gun.has_value() || gun->p < k_tube_in_end) continue;
+        if (!returning.has_value() || gun->slot == previous) returning = gun;
+    }
+    bool const incoming_in_hand = tube.incoming.has_value() && tube.incoming->p >= k_tube_in_end;
+    if (returning.has_value() && !incoming_in_hand && carrier != Category::k_side_arm) {
+        right_hold = HandHold::k_grip;
+        right = grip_on(returning->box, weapon_of(returning->slot), BodySide::k_right);
+        targets.right_hint = detail::blendedHint(detail::keyElbowHint(chest), right_default,
+                                                 share_of(returning->p, k_tube_in_end, 1.0));
+    }
     if (tube.outgoing.has_value()) {
-        weapon::WeaponType const outgoing_weapon =
-            state.spawn.loadout.weapons[static_cast<std::size_t>(tube.outgoing->slot)];
-        auto const outgoing_at = [&](double p) {
-            return tubeSwitchPosesAt(state, aim, 1.0, p, motion, presentation).outgoing->box;
-        };
+        weapon::WeaponType const outgoing_weapon = weapon_of(tube.outgoing->slot);
+        double const outgoing_progress = tube.outgoing->p;
         WeaponBoxPose const& box = tube.outgoing->box;
         if (carrier != Category::k_side_arm && outgoing_progress < k_take_over_end) {
             right_hold = HandHold::k_grip;
@@ -289,8 +320,9 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
         }
         if (outgoing_progress < k_take_over_end) {
-            HandTarget const from =
-                tube.outgoing->slot == previous ? own_targets(previous).left : left;
+            HandTarget const from = tube.outgoing->slot == previous || switching_back
+                                        ? own_targets(tube.outgoing->slot).left
+                                        : left;
             left = turn(from, detail::frontAttachTarget(box, outgoing_weapon, suit),
                         outgoing_progress / k_take_over_end);
             left_hold = HandHold::k_grip;
@@ -318,9 +350,7 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
                                              : handCarryPose(state, aim, leaving, motion),
                         leaving_weapon, BodySide::k_right);
             HandTarget const to = tube.incoming.has_value()
-                                      ? grip_on(tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0,
-                                                                  motion, presentation)
-                                                    .incoming->box,
+                                      ? grip_on(incoming_at(tube.incoming->slot, k_tube_in_end),
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
             double const share = leaving_progress < k_sidearm_open_end
