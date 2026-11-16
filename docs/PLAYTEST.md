@@ -763,6 +763,9 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   3. Third person, side and front, throw. Correct: the round leaves from the hand; on the heavy the hand is beside the head, no longer far out to the side. Wrong: the arm passes through the helmet. Known: on the medium the arm grazes the helmet by about 2 mm and sits about 10 mm deeper in the shoulder yoke than before.
   4. Throw at a wall 2 m ahead and at the floor 5 m ahead. Correct: grenades land where they did before, within a hand's width. Wrong: the heavy's grenade hits its own body at aims above 60 degrees down.
   - Known: the grenade trail now fills much of the upper-right view from release (ISSUE 26-11-16-16).
+- P-ARM-55 Tube hand-over. 3D view, third person from the left and the back, each suit, a gun in each tube slot (stills `generated/sv/tube-handover-low/{before,after}/`; `tools/scene_viewer/scenes/tubes_b_hand_back.sh`):
+  1. Switch from a tube gun to another slot. Correct: the left hand takes the gun near the muzzle, swings it in front of the body to the left hip, and the left tube takes it there at about the height where the right hand takes a drawn gun. Wrong: the hand-over happens at chest height or above the shoulder, or the hand holds the gun's rear end. Over-corrected: the gun's muzzle drops into the thigh or the floor.
+  2. Switch back and forth quickly. Correct: no tube passes through the gun or the hand.
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
