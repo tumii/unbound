@@ -255,6 +255,7 @@ struct StructurePlanarFace {
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
+/// \todo ISSUE 26-11-16-07 Structure shading leftovers seen on the roundness stills
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                std::optional<int> arc_segments = std::nullopt);
 
