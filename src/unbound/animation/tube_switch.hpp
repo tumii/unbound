@@ -316,32 +316,33 @@ struct TubeCurve {
 ///   (`tubeAttachPoint`):
 ///   - stowed (neither on a path nor the current slot nor `carriedHandSlot(state, presentation)`):
 ///     both attached, right on `R`, left on `F`;
-///   - drawn (the current slot, its path done, or the kept slot `carriedHandSlot`): both free, at
+///   - drawn (the current slot, on no path, or the kept slot `carriedHandSlot`): both free, at
 ///     their rest ends;
-///   - incoming (`p_in = tubeIncomingProgress`): the right tube attached on `R(B)` while `p_in <
+///   - on a draw path (the `incoming` or a `returning` pose of `tubeSwitchPoses`, `p_in` its
+///     `p`): the right tube attached on `R(B)` while `p_in <
 ///     k_tube_in_end`, then free, its end moving from `R` of the hand-over box to its rest end over
 ///     `[k_tube_in_end, k_tube_in_end + k_tube_release_share]` along the quadratic Bezier through
 ///     the point `k_tube_release_retreat_mm` behind the release point (`D(0, -1, 0)`): it pulls
 ///     back away from the gun the hand lifts, then curls to rest; the left tube free, its end
 ///     moving linearly from `F` of the stow box to its rest end over `[0, k_tube_in_end]`;
-///   - outgoing (`p_out = tubeOutgoingProgress`): the left tube attached on `F(B)` from
+///   - on a stow path (the `outgoing` pose, `p_out` its `p`): the left tube attached on `F(B)` from
 ///     `k_hand_back_end` on, before that free, its end moving linearly from its rest end to `F` of
 ///     the left hand-over box over `[k_hand_back_end - k_tube_in_end, k_hand_back_end]`; the right
 ///     tube free, its end moving linearly from its rest end to `R(B)` over `[k_hand_back_end, 1]`
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
-///   every tube end is continuous in time. Tube-end speed. Promised on the shipped rows at pitch 0
-///   (asserted, every gun of every slot, 1 ms samples of both paths): every tube end moves at most
-///   20 mm between consecutive samples (an attached end rides the gun's driven point: the rear face
-///   on the incoming tube leg, the muzzle face on the outgoing one), except the right tube's end on
-///   the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised: that end,
-///   which follows the gun's free rear face while the gun swings about its muzzle (up to about
-///   320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg (up to
-///   about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The
-///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
-///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
-///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
-///   tangent; a
+///   every tube end is continuous in time, also across a switch that finds its gun on a path (a
+///   reversed gun plays the same end paths backward). Tube-end speed. Promised on the shipped rows
+///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): every tube end
+///   moves at most 20 mm between consecutive samples (an attached end rides the gun's driven point:
+///   the rear face on the incoming tube leg, the muzzle face on the outgoing one), except the right
+///   tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised:
+///   that end, which follows the gun's free rear face while the gun swings about its muzzle (up to
+///   about 320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg
+///   (up to about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The curve
+///   is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the end
+///   tangent: an attached right tube arrives along `B.forward` (into the rear face), an attached
+///   left tube along `-B.forward` (into the muzzle face), a free end along the rest tangent; a
 ///   moving end's tangent is the normalised linear blend of its two ends' tangents. `radius_mm` and
 ///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
 ///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
