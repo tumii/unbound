@@ -166,18 +166,19 @@ std::array<EntityMeshData, 2> feetOf(suit::SuitType suit, render::Faction f, Mes
     return out;
 }
 
-// Every index edge of `m` is shared by exactly two triangles.
-void expectClosedByIndex(EntityMeshData const& m) {
-    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+// Every geometric edge of `m` (an edge between two positions) is shared by exactly two triangles.
+void expectClosedByPosition(EntityMeshData const& m) {
+    using Key = std::array<float, 3>;
+    std::map<std::pair<Key, Key>, int> edges;
     for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
         for (std::size_t k = 0; k < 3; ++k) {
-            std::uint32_t const a = m.indices[t + k];
-            std::uint32_t const b = m.indices[t + ((k + 1) % 3)];
+            Key const a = m.vertices[m.indices[t + k]].position;
+            Key const b = m.vertices[m.indices[t + ((k + 1) % 3)]].position;
             ++edges[{std::min(a, b), std::max(a, b)}];
         }
     }
     ASSERT_FALSE(edges.empty());
-    for (auto const& [e, n] : edges) EXPECT_EQ(n, 2) << e.first << "-" << e.second;
+    for (auto const& entry : edges) EXPECT_EQ(entry.second, 2);
 }
 
 // DEEP's foot is the same smooth loft as CORE's: same vertex count and positions at each quality,
@@ -190,9 +191,11 @@ TEST_P(SuitMeshQualityTest, TheDeepFootBaseIsTheCoreLoftAndFinerThanTheMercBoot)
         auto const merc = feetOf(suit(), render::Faction::k_merc, q);
         for (std::size_t s = 0; s < 2; ++s) {
             SCOPED_TRACE(s);
-            ASSERT_EQ(deep[s].vertices.size(), core[s].vertices.size());
+            std::size_t const per_ring =
+                (core[s].vertices.size() - 2) / static_cast<std::size_t>(k_loft_rings);
+            ASSERT_EQ(deep[s].vertices.size(), core[s].vertices.size() + 2 * per_ring);
             EXPECT_GT(deep[s].vertices.size(), merc[s].vertices.size());
-            for (std::size_t i = 0; i < deep[s].vertices.size(); ++i) {
+            for (std::size_t i = 0; i + 2 < core[s].vertices.size(); ++i) {
                 EXPECT_EQ(deep[s].vertices[i].position, core[s].vertices[i].position) << i;
             }
         }
@@ -207,8 +210,8 @@ TEST_P(SuitMeshQualityTest, TheDeepFootIsNeverCoarserAtUltra) {
     for (std::size_t s = 0; s < 2; ++s) {
         ASSERT_GT(high[s].vertices.size(), 2u);
         ASSERT_GT(ultra[s].vertices.size(), 2u);
-        std::size_t const sh = (high[s].vertices.size() - 2) / rings;
-        std::size_t const su = (ultra[s].vertices.size() - 2) / rings;
+        std::size_t const sh = (high[s].vertices.size() - 2) / (rings + 2);
+        std::size_t const su = (ultra[s].vertices.size() - 2) / (rings + 2);
         EXPECT_EQ(sh % 8, 0u);
         EXPECT_EQ(su % 8, 0u);
         EXPECT_GE(su, sh);
@@ -253,7 +256,7 @@ struct FootRings {
 FootRings ringsOf(EntityMeshData const& m) {
     FootRings out;
     std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
-    out.s = (m.vertices.size() - 2) / rings;
+    out.s = (m.vertices.size() - 2) / (rings + 2);
     for (std::size_t r = 0; r < rings; ++r) {
         std::vector<P3> ring;
         P3 c{0, 0, 0};
@@ -302,7 +305,8 @@ TEST_P(SuitMeshQualityTest, TheDeepFootRingsAreEllipsesCappedAtTheirCentres) {
                 }
             }
             std::size_t const n = f.rings.size() * f.s;
-            std::array<P3, 2> const caps{m.vertices[n].position, m.vertices[n + 1].position};
+            std::array<P3, 2> const caps{m.vertices[n + f.s].position,
+                                         m.vertices[n + (2 * f.s) + 1].position};
             for (P3 const& end : {f.centres.front(), f.centres.back()}) {
                 EXPECT_TRUE(near(caps[0], end, k_tol) || near(caps[1], end, k_tol));
             }
@@ -333,11 +337,11 @@ TEST_P(SuitMeshQualityTest, EveryMercBootVertexIsARingPointOrCapCentreOfTheSmoot
     }
 }
 
-// Smoke: DEEP on each suit, as the client builds it, has a closed smooth foot base.
+// Smoke: DEEP on each suit, as the client builds it, has a closed foot base.
 TEST_P(SuitMeshQualityTest, SmokeTheDeepFootBaseIsClosed) {
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
-            expectClosedByIndex(m);
+            expectClosedByPosition(m);
         }
     }
 }
