@@ -8,5 +8,6 @@ Where: `src/unbound/render/entity_effects.cpp` `addThrusters`, `src/unbound/rend
 - [ ] (c) [DEEP, jet forward, arms] Arm rings near both shoulders break into 1 px dots (`r2/thrusters/deep/jet_forward/300.png` around (575, 240), (700, 235)). Not thruster parts; whether it is on the base is unconfirmed.
 - [ ] (d) [narrowed roots] 1 px white slivers show past thinner roots at the shoulder (`r1/thrusters/core/idle/500.png`). Probably suit accent lines; low confidence.
 - [ ] (e) [CORE heavy, back and side] Stripes on main trunks cut into slivers and triangular fragments where neighbouring trunks sink into each other (up to the allowed pair overlap) and into the body (`generated/sv/thruster-roots-ridge/r2/zoom/core/heavy/back/450.png` about (1057–1090, 235–280), `side/450.png` about (340–440, 290–340)). Close range only. A corrected picture shows one unbroken stripe per trunk.
+- [ ] (f) [CORE and DEEP, side, close] The cyan stripe ends on thruster stalks are ragged and torn; on DEEP the stripe end forms a hard-edged arrow (`generated/sv/round-primitive-levels/after/close/{core,deep}/side/250.png`). The stripe mesh, not the round primitives.
 
 Done when each item is changed or accepted.
