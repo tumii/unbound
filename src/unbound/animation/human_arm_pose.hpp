@@ -316,8 +316,11 @@ struct HoldTargets {
 ///   every carrier; the right arm
 ///   keeps its carrier's rule (a side-arm, small or medium gun keeps its right grip while the left
 ///   arm points).
-///   Settled hold. These two rules are `settledHoldArms`: whenever
-///   `slotSwitchProgress(state, now) == 1`, no reload is engaged, no melee swing is in flight and
+///   Settled hold. These two rules are `settledHoldArms`: whenever the draw progress `t` (Switch,
+///   below) is 1 and no tube gun is on a switch path (`tubeSwitchPoses` has no `incoming`,
+///   `outgoing` or `returning` pose; so in particular whenever `slotSwitchProgress(state, now) ==
+///   1`, and after a switch back once every tube gun rests while `slotSwitchProgress < 1`), no
+///   reload is engaged, no melee swing is in flight and
 ///   no put-back runs (`meleeStowProgress(state)` a value `< 1`), the result equals
 ///   `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)` bit for bit,
 ///   except the right arm while `carriedHandSlot(state, presentation)` is engaged (the Carry
@@ -356,9 +359,9 @@ struct HoldTargets {
 ///     `k_grip`, its target `detail::slerpedHand(R0, grip(B, weapon, right), ease(t /
 ///     k_sidearm_reach_end), K.right)` (the hand turns, it does not lerp) for
 ///     `t < k_sidearm_reach_end` (1/2) and `grip(B, weapon, right)` from there on, with `R0 =
-///     grip(O(0), w', right)` (where the right hand was, `O(0)` the outgoing box at `p_out = 0`,
-///     the previous slot's `firingWeaponPose`, or the carry when the outgoing gun is put away from
-///     the hand carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready
+///     grip(O(0), w', right)` (`O(0)` the outgoing gun's box at `t_out = 0`, its stow path's start:
+///     the `firingWeaponPose` of its slot, or the carry when the outgoing gun is put away from the
+///     hand carry; `w'` the outgoing slot's weapon) when a tube gun is outgoing and the ready
 ///     target `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger`
 ///     from there on (the grip changes only where the hand is fully open, so the curl is
 ///     continuous); its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open
@@ -367,9 +370,10 @@ struct HoldTargets {
 ///     (during the draw and after it) the outgoing tube rule's right-hand part below is skipped
 ///     (the right hand lets go of the outgoing gun at once; its left-hand part stands).
 ///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'` the weapon of
-///     `P.outgoing.slot`, which is the previous slot or the gun put away from the hand carry,
-///     `carryPutAwaySlot`; it overrides the rules
-///     above for the hand it needs): the right hand `k_grip` on `grip(O, w', right)` for `t_out <
+///     `P.outgoing.slot`: the previous slot, the gun put away from the hand carry
+///     (`carryPutAwaySlot`), an earlier slot still on its stow path after a switch to a third
+///     slot, or the current slot on a switch back (below); it overrides the rules above for the
+///     hand it needs): the right hand `k_grip` on `grip(O, w', right)` for `t_out <
 ///     k_take_over_end`; then it moves from `grip(O(k_take_over_end), w', right)` to its target
 ///     `T_right` of the rules above, `blend(that, T_right, share(t_out, k_take_over_end,
 ///     k_tube_in_end))`, holding `k_grip` while its own hold is `k_ready` (so with an incoming tube
