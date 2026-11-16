@@ -887,9 +887,10 @@ TEST(TubeGunPathsSuitsTest, HeavyLargeSlotKeepsTheGunAndPutsItAwayFromTheCarry) 
     EXPECT_TRUE(empty(tubeGunPaths(raised.state, now, raised.presentation)));
 }
 
-// tubeSwitchPoses: "A gun's box is continuous in `now` across a switch that finds it on a path";
-// the gun put away from the carry is on a path (`tubeGunPaths`' `outgoing`, `from_carry`).
-TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryIsContinuousAcrossAnInterruption) {
+// A switch that interrupts a put-away from the hand carry restarts it: the gun returns to its stow
+// (tubeSwitchPoses, tubeGunPaths, tubeCurves). The medium gun on its tube draw path stays
+// continuous.
+TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryInterruptedReturnsTheGunToItsStow) {
     SuitRig s = suitRig(SuitType::k_heavy);
     ASSERT_TRUE(s.large.has_value()) << "test setup: the heavy's large slot";
     Rig carry = s.rig;
@@ -898,8 +899,29 @@ TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryIsContinuousAcrossAnInterrup
     select(carry, s.rig.medium, t1);
     Rig back = carry;
     TickPoint const t2 = t1 + shareOf(SuitType::k_heavy, 0.4);
+    ASSERT_TRUE(tubeGunPaths(carry.state, t2, carry.presentation).outgoing.has_value());
     select(back, s.rig.side, t2);
-    expectContinuousAtStamp(carry, back, t2);
+    WeaponAim const aim = aimOf(back.state);
+    for (NanosecondI64 const e : {k_zero, k_tick, shareOf(SuitType::k_heavy, 0.3)}) {
+        TickPoint const now = t2 + e;
+        for (TubeGunPath const& g : allPaths(tubeGunPaths(back.state, now, back.presentation))) {
+            EXPECT_NE(g.slot, s.rig.small) << "the put-away gun is on no path";
+        }
+        auto const boxes = weaponBoxPoses(back.state, aim, now, {}, back.presentation);
+        ASSERT_TRUE(boxes[idx(s.rig.small)].has_value());
+        expectSameBox(tubeStowPose(back.state, aim, s.rig.small), *boxes[idx(s.rig.small)], k_same);
+        std::vector<TubeCurve> const c = tubeCurves(back.state, aim, now, {}, back.presentation);
+        EXPECT_TRUE(curveOf(c, StowSlot::k_small, TubeSide::k_right).attached);
+        EXPECT_TRUE(curveOf(c, StowSlot::k_small, TubeSide::k_left).attached);
+    }
+    // The medium gun, on its tube draw path, carries on from its box.
+    std::optional<SwitchGunPose> const before =
+        tubeSwitchPoses(carry.state, aim, t2, {}, carry.presentation).incoming;
+    std::optional<SwitchGunPose> const after =
+        tubeSwitchPoses(back.state, aim, t2, {}, back.presentation)
+            .returning[si(StowSlot::k_medium)];
+    ASSERT_TRUE(before && after);
+    expectSameBox(before->box, after->box, k_same);
 }
 }  // namespace
 }  // namespace unbound
