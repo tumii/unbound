@@ -2120,6 +2120,7 @@ cc_test(
     srcs = ["mount_mesh_test.cc"],
     deps = [
         ":entity_vertex",
+        ":mesh_quality",
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",

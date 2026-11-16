@@ -370,5 +370,21 @@ TEST(SuitMeshQualitySmokeTest, TheCoreMediumHeadIsUnderATwentiethOfTheSuit) {
     EXPECT_LT(head * 20, total);
 }
 
+TEST_P(SuitMeshQualityTest, EveryFactionBuildsANonEmptyPackBaseAtBothQualities) {
+    for (render::Faction const f :
+         {render::Faction::k_merc, render::Faction::k_core, render::Faction::k_deep}) {
+        for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+            Meshes const meshes = buildSuitMeshes(suit(), render::factionStyle(f).mesh, q);
+            int packs = 0;
+            for (std::size_t i = 0; i < body().size(); ++i) {
+                if (body()[i].kind != BodyPartKind::k_backpack) continue;
+                ++packs;
+                EXPECT_FALSE(meshes[i].base.vertices.empty()) << static_cast<int>(f);
+            }
+            EXPECT_EQ(packs, 1);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d

@@ -880,7 +880,7 @@ double spineInset(suit::SuitType suit) {
                                        : 0.0;
 }
 
-// The k_backpack base: the mailed, ringed spine ridge, then the arm sockets with their own tones,
+// The k_backpack base: the mailed, ringed spine ridge, then the arm pads with their own tones,
 // all in the chest bone's frame.
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
@@ -889,7 +889,10 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     for (EntityVertex& v : expected.vertices)
         v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
     bakeSkinRing(expected, MeshAxis::k_neg_y);
-    for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
+    for (ArmSocket const& s : armSockets(suit)) {
+        appendMesh(expected, buildArmPadMesh(s, chest, render::MeshQuality::k_high,
+                                             ArmPadShading::k_faceted));
+    }
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         SuitPartMeshes const& got = m_layers[i];
@@ -5893,7 +5896,7 @@ TEST_P(GrownMuscleTest, ThePackBaseIsTheSocketsAlone) {
         suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData sockets;
     for (ArmSocket const& s : armSockets(GetParam())) {
-        appendMesh(sockets, buildArmSocketMesh(s, chest));
+        appendMesh(sockets, buildArmPadMesh(s, chest));
     }
     int packs = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
