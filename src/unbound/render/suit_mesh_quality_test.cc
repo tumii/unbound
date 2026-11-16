@@ -214,8 +214,8 @@ TEST_P(SuitMeshQualityTest, TheDeepFootIsNeverCoarserAtUltra) {
     }
 }
 
-// Every foot vertex of every faction and quality is k_primary; the left foot is the right
-// mirrored in x.
+// Every DEEP and MERC foot vertex at every quality is k_primary (CORE's foot wears the skin's
+// tones, so its tone is not checked here); every faction's left foot is the right mirrored in x.
 TEST_P(SuitMeshQualityTest, EveryFootIsPrimaryAndTheLeftMirrorsTheRight) {
     for (render::Faction const f :
          {render::Faction::k_core, render::Faction::k_deep, render::Faction::k_merc}) {
