@@ -718,7 +718,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-REN-84 Round suit parts. `suit_model = mesh`; one agent of each faction and suit, third person and a close spectator view (`tools/scene_viewer/scenes/fidelity_sheet.sh` shows the stills, `generated/sv/round-suit-parts/`).
   - Correct: shoulder, elbow, hip and knee balls, robot-arm joints and segments, thruster orbs, CORE eyes and CORE / DEEP flag poles have a smooth outline at arm's length; MERC plates and boots are as angular as before.
   - Wrong: a ball or orb with visible corners; a part that changed shape or size; a seam or dark line where a ball meets a limb that was not there before; a frame-rate drop with 16 heavies in view (suits are now 82k to 119k triangles at high).
-  - Over-corrected: MERC parts or DEEP boots turned round.
+  - Over-corrected: MERC parts or MERC boots turned round.
   - With `mesh_quality = ultra` and a relaunch: the same picture, no visible difference expected at normal distances.
   - Not photographed close: joint balls, sockets and CORE feet in shaded view, and the flag poles (the art critic's evidence gaps).
 - P-REN-83 Mesh quality key. Set `mesh_quality = ultra` in the settings menu (the scene viewer already shows a denser CORE head at `--mesh-quality ultra`, `generated/sv/mesh-quality-key/`).
@@ -729,6 +729,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a trunk passes through the gun, the ridge or a carrier tube; trunks cross each other; a MERC stilt cuts the gun; the knee leaves or sinks into the lower back while running or crouching (only standing pitch was photographed).
   - Over-corrected: trunks stand visibly off the back, or the knee makes a loop below the gun.
   - Judge too (art critic, taste): the roots sit only 27 to 32 mm above the stow floor, so with the gun stowed the back barely differs from before; CORE's medium upper main turns into its orb as a tight pipe elbow rather than a tentacle bow; the gun hangs 2 to 3 cm off the trunks in profile; with the gun in hand the idle carrier tube hides the heavy's outer two roots per side.
+- P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
+  - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
+  - Wrong: flat facets on the boot; the plate floating or sunk.
+  - Judge too (art critic, taste): the flat heel and toe faces shade as a soft ball end with a glint on the toe (ISSUE 26-11-16-05); on the light and medium the boot reads as a glossy slipper with CORE's form rather than DEEP's matte, segmented metal.
 - P-REN-85 CORE beard. Mesh model, armour on. Spectate a CORE light, medium and heavy from 1.5 m in front and from the side; have each look level, fully up and fully down; then watch one from 10 m (`tools/scene_viewer/scenes/core_beard_a_heads.sh` shows the stills).
   - Correct: 4 / 8 / 14 tentacles in a ring round the jaw; the light's hang free, the heavy's reach the upper chest and end above its chest dome; dim stripes in the effect colour, clearly dimmer than the arm tentacles; looking down it stays on the chest and sinks with the chin without popping; no beard in the own first-person view; at 10 m a dark smudge.
   - Wrong: a tentacle passes through the chest while the chin is clear of it; a tentacle jumps or flips as the head turns slowly; the beard floats off the chin; a tip milky under the chest dome; flickering flecks at 4 to 6 m.
