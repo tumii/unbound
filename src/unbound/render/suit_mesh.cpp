@@ -171,13 +171,14 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
 }
 
 /// \brief The foot in its box as `footMesh`, smooth: `loftSegments(footRings, quality)` rounded up
-///   to a multiple of `k_boot_segments` points per ring through `footRings`, every vertex
-///   `k_undersuit`. Every ring point of `footMesh` is then a ring point of this mesh.
-EntityMeshData footSkinMesh(P3 const& center, P3 const& half, render::MeshQuality quality) {
+///   to a multiple of `k_boot_segments` points per ring through `footRings`, every vertex `tone`.
+///   Every ring point of `footMesh` is then a ring point of this mesh.
+EntityMeshData footSkinMesh(P3 const& center, P3 const& half, render::MeshQuality quality,
+                            MeshTone tone) {
     auto const rings = footRings(center, half);
     int const fine = loftSegments(rings, quality);
     int const segments = ((fine + k_boot_segments - 1) / k_boot_segments) * k_boot_segments;
-    return buildLoft(rings, segments, MeshTone::k_undersuit);
+    return buildLoft(rings, segments, tone);
 }
 
 /// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes
@@ -994,6 +995,7 @@ struct PartContext {
     double shin_overshoot;
     double foot_growth;
     bool skin_boot;
+    bool round_boot;
     render::MeshQuality quality;
     std::array<BodyPart, 2> strap_parts;
     BodyPart upper_arm;
@@ -1465,8 +1467,11 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
-            return {.base = context.skin_boot ? footSkinMesh(a, boot, context.quality)
-                                              : footMesh(a, boot),
+            EntityMeshData base =
+                context.skin_boot    ? footSkinMesh(a, boot, context.quality, MeshTone::k_undersuit)
+                : context.round_boot ? footSkinMesh(a, boot, context.quality, MeshTone::k_primary)
+                                     : footMesh(a, boot);
+            return {.base = std::move(base),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
     }
@@ -2757,6 +2762,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
         .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
+        .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
         .quality = quality,
         .strap_parts = strap_parts,
         .upper_arm = upper_arm,
