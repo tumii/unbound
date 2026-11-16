@@ -390,6 +390,9 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   only away from the ridge: the ridge's own value is a bound its cuts raise, and the chest
 ///   dome's spokes lie on the front, where it holds. Every point inside the plain undersuit or, on
 ///   `k_chest`, the spine ridge is inside. A part with no muscle is exactly its undersuit.
+///   On the `k_pelvis` part the value is `smin` of the above with `seatFormOutsideMm(suit, ·)`
+///   (render/seat_form.hpp) by `k_seat_blend_mm`: the skin carries the glutes. Every point inside
+///   a glute is inside.
 /// \detail End planes: `M` is first windowed by `M = smax(M, k_core_muscle_blend_mm + t,
 ///   k_core_muscle_union_mm)` folded over the part's end planes, `t` the signed distance past the
 ///   plane (`k_upper_arm` and `k_thigh`: `b`; `k_forearm` and `k_shin`: `a` and `b`; `k_abdomen`:
@@ -403,9 +406,10 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 /// \brief How far (mm) `suit`'s CORE skin of a part of `kind` reaches past the plain undersuit:
 ///   the largest `undersuitOutsideMm` over the kind's muscles' apexes and their ellipsoids' 26
 ///   points in the axis and diagonal directions, plus `k_core_muscle_blend_mm / 4 +
-///   k_core_muscle_union_mm / 2`; 0 for a kind with no muscle (`k_neck`, every kind without
-///   anatomy). Strictly increasing from the light to the heavy for each kind with a muscle; no apex
-///   lies further off the undersuit. Pure.
+///   k_core_muscle_union_mm / 2`; for `k_pelvis` also over the 26 points of the seat form
+///   (`seatForm(suit)`) in the axis and diagonal directions; 0 for a kind with no muscle (`k_neck`,
+///   every kind without anatomy). Strictly increasing from the light to the heavy for each kind
+///   with a muscle; no apex lies further off the undersuit. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind);
 
@@ -416,12 +420,12 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 
 /// \brief Part `part_index`'s CORE skin in its bone's rest frame (as `buildUndersuitPartMesh`):
 ///   surface nets of `coreSkinOutsideMm(suit, part_index, ·)` over the axis-aligned bounds of the
-///   drawn part and the muscles' ellipsoids, grown by `k_core_muscle_blend_mm / 4 +
-///   k_core_muscle_union_mm / 2` and two cells on every side (rounded up to whole cells, centred on
-///   the bounds), cell `coreSkinCellMm(suit, part_index)`; on `k_chest` the bounds also hold
-///   `spineRidgeBounds(suit)` with its low `up` set to the stow floor less two cells, in the chest
-///   bone's frame as the chest. Every vertex `k_undersuit`. Closed,
-///   non-empty, deterministic; every vertex within one cell of the skin's surface
+///   drawn part and the muscles' ellipsoids (on `k_pelvis` also `seatFormBounds(suit)`), grown by
+///   `k_core_muscle_blend_mm / 4 + k_core_muscle_union_mm / 2` and two cells on every side (rounded
+///   up to whole cells, centred on the bounds), cell `coreSkinCellMm(suit, part_index)`; on
+///   `k_chest` the bounds also hold `spineRidgeBounds(suit)` with its low `up` set to the stow
+///   floor less two cells, in the chest bone's frame as the chest. Every vertex `k_undersuit`.
+///   Closed, non-empty, deterministic; every vertex within one cell of the skin's surface
 ///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it). On `k_chest` the mesh reaches the ridge's
 ///   rear on the mirror plane: within one cell of `spineRidgeRearMm` at each height, outside a
 ///   column's rounded rim, the ridge's own clause holds it inside.
