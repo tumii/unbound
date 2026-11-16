@@ -864,5 +864,149 @@ TEST(MailPatternAtTest, IsDeterministic) {
     }
 }
 
+// --- mailPatternAt in the skin plane's own coordinates ---
+
+// The arc (mm) on row `row` that lies `c` plates off that row's plate centre line (`c` as the
+// Doxygen's step 2), shifted by `plates` whole plate widths.
+float arcOn(int row, float c, float plates = 0.0f) {
+    float const stagger = (row % 2 == 0) ? 0.0f : 0.5f;
+    return (0.5f - stagger + c + plates) * k_mail_scale_width_mm;
+}
+float tOn(int row, float v) { return (static_cast<float>(row) + v) * k_mail_row_pitch_mm; }
+
+// A point `v` into row `row`, `c` plates off its centre line.
+struct RowPoint {
+    int row;
+    float v;
+    float c;
+};
+
+// Interior points of even and odd rows: early in a plate (below any lower edge) and off the side
+// seams.
+std::vector<RowPoint> planeInteriorPoints() {
+    std::vector<RowPoint> ps;
+    for (int row = -3; row <= 3; ++row) {
+        for (float const v : {0.1f, 0.25f, 0.4f}) {
+            for (float const c : {-0.3f, -0.1f, 0.0f, 0.15f, 0.3f}) ps.push_back({row, v, c});
+        }
+    }
+    return ps;
+}
+
+TEST(MailPatternAtPlaneTest, ClosesOverAnyWholeNumberOfPlatesOnEvenAndOddRows) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        SCOPED_TRACE(p.row);
+        float const t = tOn(p.row, p.v);
+        for (float const start : {-2.0f, 0.0f}) {
+            MailSample const base = mailPatternAt(arcOn(p.row, p.c, start), t, 0.0f);
+            for (int const n : {1, 2, 3, 7, 12, -1, -5}) {
+                expectSameSample(
+                    mailPatternAt(arcOn(p.row, p.c, start + static_cast<float>(n)), t, 0.0f), base);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, RepeatsEveryPlateWidthAlongARow) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const t = tOn(p.row, p.v);
+        float const arc = arcOn(p.row, p.c);
+        expectSameSample(mailPatternAt(arc + k_mail_scale_width_mm, t, 0.0f),
+                         mailPatternAt(arc, t, 0.0f));
+        expectSameSample(mailPatternAt(arc - k_mail_scale_width_mm, t, 0.0f),
+                         mailPatternAt(arc, t, 0.0f));
+    }
+}
+
+TEST(MailPatternAtPlaneTest, RepeatsEveryTwoRowsInT) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const arc = arcOn(p.row, p.c);
+        expectSameSample(mailPatternAt(arc, tOn(p.row + 2, p.v), 0.0f),
+                         mailPatternAt(arc, tOn(p.row, p.v), 0.0f));
+    }
+}
+
+TEST(MailPatternAtPlaneTest, NegatingTheArcGivesTheSameSample) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const t = tOn(p.row, p.v);
+        for (float const plates : {0.0f, 1.0f, 3.0f}) {
+            float const arc = arcOn(p.row, p.c, plates);
+            expectSameSample(mailPatternAt(-arc, t, 0.0f), mailPatternAt(arc, t, 0.0f));
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, StaysInTheDocumentedRangesForNegativeAndPositiveArcs) {
+    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
+    for (int i = -60; i <= 60; ++i) {
+        for (int j = -30; j <= 30; ++j) {
+            float const arc = 7.3f * static_cast<float>(i);
+            float const t = 5.1f * static_cast<float>(j);
+            for (float const footprint : {0.0f, k_mail_fade_start, mid_fade}) {
+                MailSample const s = mailPatternAt(arc, t, footprint);
+                EXPECT_GE(s.shade, (k_mail_seam_shade * k_mail_side_seam_shade) - 1e-6f);
+                EXPECT_LE(s.shade, 1.0f + 1e-6f);
+                EXPECT_GE(s.tilt, -1.0f - 1e-6f);
+                EXPECT_LE(s.tilt, 1.0f + 1e-6f);
+                EXPECT_EQ(s.tilt_around, 0.0f);
+                EXPECT_EQ(s.seam, 0.0f);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, TheFootprintClassesGiveFullBlendedAndFlat) {
+    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
+    for (RowPoint const& p : planeInteriorPoints()) {
+        for (float const sign : {-1.0f, 1.0f}) {
+            float const arc = sign * arcOn(p.row, p.c);
+            float const t = tOn(p.row, p.v);
+            MailSample const full = mailPatternAt(arc, t, 0.0f);
+            expectSameSample(mailPatternAt(arc, t, k_mail_fade_start), full);
+            MailSample const mid = mailPatternAt(arc, t, mid_fade);
+            EXPECT_NEAR(mid.shade, 0.5f * (1.0f + full.shade), 1e-4f);
+            EXPECT_NEAR(mid.tilt, 0.5f * full.tilt, 1e-4f);
+            for (float const far : {k_mail_fade_end, 4.0f * k_mail_fade_end}) {
+                MailSample const flat = mailPatternAt(arc, t, far);
+                EXPECT_EQ(flat.shade, 1.0f);
+                EXPECT_EQ(flat.tilt, 0.0f);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, ASideSeamIsDarkerThanThePlateCentreOnEvenAndOddRows) {
+    for (int const row : {-1, 0, 1, 2}) {
+        float const t = tOn(row, 0.3f);
+        float const centre = mailPatternAt(arcOn(row, 0.0f), t, 0.0f).shade;
+        for (float const side : {-0.499f, 0.499f}) {
+            EXPECT_LT(mailPatternAt(arcOn(row, side), t, 0.0f).shade, centre) << row;
+        }
+    }
+}
+
+// On the centre line the lower edge is the row's end, so `v` just above 0 lies just past the
+// previous plate's lower edge.
+TEST(MailPatternAtPlaneTest, JustPastTheLowerEdgeIsDarkerThanMidPlateOnEvenAndOddRows) {
+    float const just_past = 0.1f * k_mail_seam_mm / k_mail_row_pitch_mm;
+    for (int const row : {-1, 0, 1, 2}) {
+        float const arc = arcOn(row, 0.0f);
+        EXPECT_LT(mailPatternAt(arc, tOn(row, just_past), 0.0f).shade,
+                  mailPatternAt(arc, tOn(row, 0.5f), 0.0f).shade)
+            << row;
+    }
+}
+
+TEST(MailPatternAtPlaneTest, InTheEdgeBandTheCentreLineIsOnItsPlateAndTheSideIsPast) {
+    float const v = 1.0f - (0.5f * k_mail_round_depth);
+    for (int const row : {-2, -1, 0, 1, 2, 3}) {
+        SCOPED_TRACE(row);
+        EXPECT_GT(mailPatternAt(arcOn(row, 0.0f), tOn(row, v), 0.0f).tilt, 0.0f);
+        for (float const side : {-0.49f, 0.49f}) {
+            EXPECT_LT(mailPatternAt(arcOn(row, side), tOn(row, v), 0.0f).tilt, 0.0f);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d

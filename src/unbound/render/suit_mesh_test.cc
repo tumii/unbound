@@ -2553,9 +2553,10 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
+    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||
+           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
+           k == BodyPartKind::k_ankle_joint;
 }
 
 bool armourBareLimbOrNeck(BodyPartKind k) { return k == BodyPartKind::k_neck; }
@@ -2589,10 +2590,9 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
                                  layout.hip_tasset_chevrons == 0;
         bool const bare_thigh = kind == BodyPartKind::k_thigh && layout.thigh_chevrons == 0;
         bool const bare_head = kind == BodyPartKind::k_head;
-        bool const bare_yoke = kind == BodyPartKind::k_yoke;
         bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
                            bare_shoulder || bare_foot || bare_upper_arm || bare_pelvis ||
-                           bare_thigh || bare_head || bare_yoke;
+                           bare_thigh || bare_head;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }
@@ -7095,6 +7095,70 @@ TEST(ShellGlowTest, AMercShellDrawsNoGlow) {
             EXPECT_EQ(scale_layers[i].armor.vertices.empty(), layers[i].armor.vertices.empty());
         }
     }
+}
+
+// --- DEEP's yoke: no straps, the mail still on its base ---
+
+class DeepSuitMeshesTest
+    : public ::testing::TestWithParam<std::tuple<suit::SuitType, render::MeshQuality>> {
+   protected:
+    static suit::SuitType suitType() { return std::get<0>(GetParam()); }
+    static std::array<SuitPartMeshes, k_body_part_max> build() {
+        return buildSuitMeshes(suitType(), render::factionStyle(render::Faction::k_deep).mesh,
+                               std::get<1>(GetParam()));
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuitAndQuality, DeepSuitMeshesTest,
+                         ::testing::Combine(::testing::Values(suit::SuitType::k_light,
+                                                              suit::SuitType::k_medium,
+                                                              suit::SuitType::k_heavy),
+                                            ::testing::Values(render::MeshQuality::k_high,
+                                                              render::MeshQuality::k_ultra)));
+
+TEST_P(DeepSuitMeshesTest, TheYokeArmourIsEmpty) {
+    ASSERT_EQ(render::factionStyle(render::Faction::k_deep).mesh.armour,
+              render::ArmourStyle::k_scale_plates);
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t const yoke = partIndex(suitCoreBody(suitType()), BodyPartKind::k_yoke);
+    EXPECT_TRUE(layers[yoke].armor.vertices.empty());
+    EXPECT_TRUE(layers[yoke].armor.indices.empty());
+}
+
+TEST_P(DeepSuitMeshesTest, TheYokeBaseCarriesTheMailToneAndARingWhereTheSkinIsOnTheSuit) {
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t const yoke = partIndex(suitCoreBody(suitType()), BodyPartKind::k_yoke);
+    EntityMeshData const& base = layers[yoke].base;
+    ASSERT_FALSE(base.vertices.empty());
+    bool const on_suit = skinOnSuit(render::factionStyle(render::Faction::k_deep).mesh.skin,
+                                    armorLayout(suitType()).scale_mail);
+    std::size_t mailed = 0;
+    for (EntityVertex const& v : base.vertices) {
+        if (v.tone != mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y)) continue;
+        ++mailed;
+        EXPECT_NEAR(std::hypot(v.skin_ring[0], v.skin_ring[1]), 1.0, 1e-5);
+        EXPECT_GT(v.skin_girth_mm, 0.0f);
+    }
+    EXPECT_EQ(mailed > 0, on_suit);
+}
+
+// The smoke: DEEP builds on every suit and quality, and every mail vertex (left parts included)
+// carries a ring of positive girth.
+TEST_P(DeepSuitMeshesTest, EveryMailVertexHasAPositiveGirth) {
+    std::array<SuitPartMeshes, k_body_part_max> const layers = build();
+    std::size_t mail = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_FALSE(layers[i].base.vertices.empty());
+        for (EntityMeshData const* mesh : {&layers[i].base, &layers[i].armor}) {
+            for (EntityVertex const& v : mesh->vertices) {
+                if (!mailAxisOf(v.tone).has_value()) continue;
+                ++mail;
+                EXPECT_GT(v.skin_girth_mm, 0.0f);
+            }
+        }
+    }
+    EXPECT_GT(mail, 0u);
 }
 
 }  // namespace
