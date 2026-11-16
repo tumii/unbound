@@ -469,18 +469,20 @@ struct ThrusterPodPoses {
 ///     knee_tangent, center_mm, axis, ...)` and `Q = sampleTube({thrusterDropSpan(root_mm,
 ///     root_tangent, knee_mm, knee_tangent), T.curve}, ...)` with the same arguments, so
 ///     `k_thruster_stalk_samples` pieces per span and one taper over the whole trunk. Then: a
-///     socket sphere of `k_thruster_root_share
-///     T.radius_mm` at `root_mm` in `armor_color`; with `P = thrusterTentaclePath(Q)` the stalk
-///     along `P`, body `armor_color` (`k_tentacle_stalk`: `addStripedTube(P)` with stripes
-///     `eyeOrbColor(effect_color)` at `k_glow_peak_tentacle_stripe`; `k_antenna_stalk`:
-///     `addTelescopingTube(thrusterAntenna(P))` with rings `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue); a plain
-///     frustum of the stalk radius, the neck, from the last centre of `P`, or `root_mm` when it
-///     is empty, to the bell's back, skipped when those two points are at most 1e-6 mm apart;
-///     the bell,
-///     a frustum ending on `T.nozzle_mm`, `k_thruster_nozzle_length_mm` long, from the stalk radius
-///     to `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on `T.nozzle_mm`
-///     about `T.axis` of the flame's base radius and half thickness
+///     socket sphere of `k_thruster_root_share T.radius_mm` at `root_mm` in `armor_color`; with `P
+///     = thrusterTentaclePath(Q)` the stalk along `P`, body `armor_color` (`k_tentacle_stalk`:
+///     `addStripedTube(P)` with stripes `eyeOrbColor(effect_color)` at
+///     `k_glow_peak_tentacle_stripe`; `k_antenna_stalk`: `addTelescopingTube(thrusterAntenna(P))`
+///     with rings `eyeOrbColor(effect_color)` at `k_glow_peak_telescope_ring`, a dark shade so lit
+///     colour plus glow keeps the hue; on a pod with a knee, `K` the sample of `Q` on the knee
+///     (index `k_thruster_stalk_samples`), instead `addTelescopingTube(thrusterKneeAntenna(P,
+///     K.arc_mm))`, whose only rings lie past the knee, and, when `P` reaches past the knee, a
+///     joint sphere of `K.radius_mm` on `K.center_mm` in `armor_color` that closes the bend); a
+///     plain frustum of the stalk radius, the neck, from the last centre of `P`, or `root_mm` when
+///     it is empty, to the bell's back, skipped when those two points are at most 1e-6 mm apart;
+///     the bell, a frustum ending on `T.nozzle_mm`, `k_thruster_nozzle_length_mm` long, from the
+///     stalk radius to `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on
+///     `T.nozzle_mm` about `T.axis` of the flame's base radius and half thickness
 ///     `k_thruster_disc_half_thickness_mm` in the dish colour, at the dish glow: whole on a trunk
 ///     arriving within about 45 degrees of the axis, covered by the trunk on a stronger bend.
 ///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
