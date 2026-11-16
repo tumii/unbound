@@ -290,8 +290,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_backpack` has no envelope: its slot holds the pack ridge and the arm sockets' cups or
 ///     pads, which reach past the pack part;
 ///   - every plate (chevron, seated torso plate, hull, tube facet, shell plate) is
-///     hard-edged; the joint spheres, the helmet dome, the pack ridge, the sockets and the
-///     `k_foot` base are smooth (vertices shared between neighbouring triangles);
+///     hard-edged; the joint spheres, the helmet dome, the pack ridge, the sockets' cups, a
+///     grown suit's arm pads and the `k_foot` base are smooth; a plated suit's arm pads are
+///     hard-edged (vertices shared between neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
@@ -359,8 +360,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     else 0, `buildSpineRidgeMesh(suit, chest_joint, I)`, every vertex `mailTone(k_undersuit,
 ///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, on every suit, joining no skin chain; then,
 ///     in `armSockets(suit)` order, `buildArmSocketMesh` (render/mount_mesh.hpp, the cup) of every
-///     entry with `k_faceted_plates` and `buildArmPadMesh` (the pad) of every entry with
-///     `k_scale_plates`, keeping their tones (the `k_grown_muscle` block replaces this base); no
+///     entry with `k_faceted_plates` and `buildArmPadMesh(·, chest_joint, quality,
+///     ArmPadShading::k_faceted)` (the pad, hard-edged) of every entry with `k_scale_plates`,
+///     keeping their tones (the `k_grown_muscle` block replaces this base); no
 ///     housing, no
 ///     stalk tube, no base vertex emissive (no other clause draws a housing or a stalk either).
 ///     Armour: with `k_scale_plates` and `A.abdomen_chevrons > 0`, three `seatedChevron` plates of
@@ -613,8 +615,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]`, or on `k_chest` within `coreSkinCellMm(suit, i)`
 ///     of the spine ridge, which the chest's skin carries;
-///   - `k_backpack`: base the arm pads alone (`buildArmPadMesh` of every `armSockets(suit)`
-///     entry, in that order), armour empty: the ridge is the chest skin's;
+///   - `k_backpack`: base the arm pads alone (`buildArmPadMesh(·, chest_joint, quality,
+///     ArmPadShading::k_smooth)` of every `armSockets(suit)` entry, in that order), armour empty:
+///     the ridge is the chest skin's;
 ///   - `k_foot` on every suit: base a closed smooth `buildLoft` of `S` points per ring, `S` being
 ///     `loftSegments(rings, quality)` rounded up to a multiple of 8, through the rings of the
 ///     `k_foot` clause, so its vertex positions are those of the `k_foot` clause's base; every

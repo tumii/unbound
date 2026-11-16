@@ -968,7 +968,12 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
     }
     bool const cup = style().armour == render::ArmourStyle::k_faceted_plates;
     for (ArmSocket const& s : armSockets(suit)) {
-        appendMesh(expected, cup ? buildArmSocketMesh(s, chest) : buildArmPadMesh(s, chest));
+        appendMesh(expected,
+                   cup ? buildArmSocketMesh(s, chest)
+                       : buildArmPadMesh(s, chest, render::MeshQuality::k_high,
+                                         style().armour == render::ArmourStyle::k_scale_plates
+                                             ? ArmPadShading::k_faceted
+                                             : ArmPadShading::k_smooth));
     }
     auto const layers = buildSuitMeshes(suit, style());
     std::span<BodyPart const> const body = suitCoreBody(suit);

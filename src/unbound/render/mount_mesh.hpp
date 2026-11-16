@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 
 #include "src/unbound/animation/pack_shell.hpp"
@@ -41,32 +42,44 @@ namespace unbound::render3d {
     ArmSocket const& socket, FrameOffsetMm chest_joint,
     render::MeshQuality quality = render::MeshQuality::k_high);
 
-/// \brief The arm pad's radius as a share of the socket's joint radius (engineering: wider than
-///   the cup's rim, so a flat ring shows around the arm's root ball).
+/// \brief The radius of the arm pad's top band as a share of the socket's joint radius
+///   (engineering: wider than the cup's rim, so a flat ring shows around the arm's root ball).
 inline constexpr double k_arm_pad_radius_share = 1.1;
 
 /// \brief How far below the socket's root the arm pad's flat top lies, as a share of the joint
-///   radius (engineering: between the cup's rim, `k_socket_depth_share[2]`, and the root ball's
-///   lowest point, 1).
+///   radius (engineering: strictly between the cup's rim, `k_socket_depth_share[2]`, and the root
+///   ball's lowest point, 1).
 inline constexpr double k_arm_pad_top_share = 0.75;
 
-/// \brief The arm pad's bevel (mm): how far its top edge is cut back, in radius and in height
-///   (engineering).
+/// \brief The arm pad's bevel (mm): how far its top edge is cut back, in radius and in height;
+///   the pad's top band is this high (engineering).
 inline constexpr double k_arm_pad_bevel_mm = 3.0;
 
+/// \brief How an arm pad is shaded: `k_smooth` shares vertices and blends normals across its top,
+///   bevel and underside (a grown suit); `k_faceted` gives every triangle its flat normal, so the
+///   breaks between top, bevel and underside are crisp (a plated suit).
+enum class ArmPadShading : std::uint8_t { k_smooth, k_faceted };
+
 /// \brief The pad under `socket` in the frame of the chest bone (rest joint `chest_joint`): what a
-///   grown or plated suit draws in place of the cup. A closed `k_primary` `buildLoft` about the
-///   cup's axis (the vertical through `socket.root` moved `k_socket_sink_mm` forward) of three
-///   circles, bottom first, `j = socket.joint_radius_mm`, `R = k_arm_pad_radius_share j`: `(d, r)
-///   = (k_socket_depth_share[0] j, R)`, `(k_arm_pad_top_share j + k_arm_pad_bevel_mm, R)`,
-///   `(k_arm_pad_top_share j, R - k_arm_pad_bevel_mm)`, `d` below the root; `loftSegments(rings,
-///   quality)` points each, flat caps. So every vertex lies on that profile (1e-3), the flat top
-///   lies above the root ball's lowest point and below the cup's rim circle, and the pad's lowest
-///   face is the cup's.
-/// \pre `socket.joint_radius_mm > 0`; `quality` a declared enumerator.
+///   grown or plated suit draws in place of the cup. A closed `k_primary` loft about the cup's
+///   axis (the vertical through `socket.root` moved `k_socket_sink_mm` forward) of three circles,
+///   bottom first, `j = socket.joint_radius_mm`, `R = k_arm_pad_radius_share j`, `d` below the
+///   root with radius `r`: `(d, r) = (k_socket_depth_share[0] j, k_socket_radius_share[0] j +
+///   k_socket_radius_extra_mm[0])` (the lowest circle of `buildArmSocketMesh`, height and radius),
+///   `(k_arm_pad_top_share j + k_arm_pad_bevel_mm, R)`, `(k_arm_pad_top_share j, R -
+///   k_arm_pad_bevel_mm)`; `loftSegments(rings, quality)` points each, flat caps. `buildLoft` with
+///   `k_smooth`, `buildFacetedLoft` with `k_faceted` (the same triangles and corner positions).
+///   So every vertex lies on that profile (1e-3): a flat top, a bevel (the top band), and below
+///   it a cone narrowing to the cup's bottom circle, so the pad has no vertical wall and its
+///   bottom face is no wider than the cup's. The top band is wider than the cup's rim (`R >
+///   k_socket_radius_share[2] j + k_socket_radius_extra_mm[2]`); the flat top lies strictly below
+///   the cup's rim circle and strictly above the root ball's lowest point; the pad's lowest face
+///   is the cup's.
+/// \pre `socket.joint_radius_mm > 0`; `quality` and `shading` declared enumerators.
 [[nodiscard]] EntityMeshData buildArmPadMesh(
     ArmSocket const& socket, FrameOffsetMm chest_joint,
-    render::MeshQuality quality = render::MeshQuality::k_high);
+    render::MeshQuality quality = render::MeshQuality::k_high,
+    ArmPadShading shading = ArmPadShading::k_smooth);
 
 /// \brief The surface-nets cell edge (mm) of the pack shell mesh. Engineering: below the thinnest
 ///   feature, keeps the heavy's `k_backpack` base under `k_suit_mesh_vertex_max`.

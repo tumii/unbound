@@ -123,13 +123,15 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
 }
 
 EntityMeshData buildArmPadMesh(ArmSocket const& socket, FrameOffsetMm chest_joint,
-                               render::MeshQuality quality) {
+                               render::MeshQuality quality, ArmPadShading shading) {
     double const j = socket.joint_radius_mm;
     double const radius = k_arm_pad_radius_share * j;
     double const top = k_arm_pad_top_share * j;
-    std::array<std::array<double, 2>, 3> const profile{{{k_socket_depth_share[0] * j, radius},
-                                                        {top + k_arm_pad_bevel_mm, radius},
-                                                        {top, radius - k_arm_pad_bevel_mm}}};
+    std::array<std::array<double, 2>, 3> const profile{
+        {{k_socket_depth_share[0] * j,
+          (k_socket_radius_share[0] * j) + k_socket_radius_extra_mm[0]},
+         {top + k_arm_pad_bevel_mm, radius},
+         {top, radius - k_arm_pad_bevel_mm}}};
     std::vector<LoftRing> rings;
     for (std::array<double, 2> const& circle : profile) {
         V const center{socket.root[0], socket.root[1] + k_socket_sink_mm,
@@ -138,7 +140,10 @@ EntityMeshData buildArmPadMesh(ArmSocket const& socket, FrameOffsetMm chest_join
                                  .axis_a = meshDirection(V{circle[1], 0.0, 0.0}),
                                  .axis_b = meshDirection(V{0.0, circle[1], 0.0})});
     }
-    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
+    int const segments = loftSegments(rings, quality);
+    return shading == ArmPadShading::k_faceted
+               ? buildFacetedLoft(rings, segments, MeshTone::k_primary)
+               : buildLoft(rings, segments, MeshTone::k_primary);
 }
 
 EntityMeshData buildPackSurfaceMesh(PackBounds const& bounds,
