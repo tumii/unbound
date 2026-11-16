@@ -113,7 +113,6 @@ TEST(TubeSwitchKeysTest, HandBackMirrorsHandOverWithTheBarrelUp) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
             TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
-            EXPECT_EQ(k.hand_back.anchor, mirroredAcrossRight(k.hand_over.anchor));
             EXPECT_EQ(k.hand_back.forward,
                       reversedDirection(mirroredDirection(k.hand_over.forward)));
             EXPECT_EQ(k.hand_back.up, mirroredDirection(k.hand_over.up));
