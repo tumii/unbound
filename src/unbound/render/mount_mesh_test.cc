@@ -300,6 +300,79 @@ TEST(BuildArmPadMeshTest, TheJointOnlyShiftsTheVertices) {
     }
 }
 
+TEST(BuildArmPadMeshTest, FacetedIsOnTheProfileWithTheSmoothTrianglesAndFlatNormals) {
+    for (render::MeshQuality const q :
+         {render::MeshQuality::k_high, render::MeshQuality::k_ultra}) {
+        for (ArmSocket const& s : everySocketAndItsMirror()) {
+            EntityMeshData const smooth = buildArmPadMesh(s, k_joint, q, ArmPadShading::k_smooth);
+            EntityMeshData const faceted = buildArmPadMesh(s, k_joint, q, ArmPadShading::k_faceted);
+            expectWellFormed(faceted);
+            EXPECT_EQ(toneCount(faceted, MeshTone::k_primary), faceted.vertices.size());
+            EXPECT_NEAR(signedVolume(faceted), signedVolume(smooth),
+                        1e-6 * std::fabs(signedVolume(smooth)));
+            ASSERT_EQ(faceted.indices.size(), smooth.indices.size());
+            for (std::size_t t = 0; t + 2 < faceted.indices.size(); t += 3) {
+                std::array<V3, 3> c{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    auto const& f = faceted.vertices[faceted.indices[t + k]].position;
+                    auto const& g = smooth.vertices[smooth.indices[t + k]].position;
+                    c[k] = V3{f[0], f[1], f[2]};
+                    for (std::size_t a = 0; a < 3; ++a) EXPECT_NEAR(f[a], g[a], k_surface_tol);
+                    EXPECT_LE(padProfileDistance(
+                                  s, bodyPoint(faceted.vertices[faceted.indices[t + k]], k_joint)),
+                              k_surface_tol);
+                }
+                V3 const n = crossV(sub(c[1], c[0]), sub(c[2], c[0]));
+                double const len = norm(n);
+                if (len < 1e-9) continue;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    auto const& m = faceted.vertices[faceted.indices[t + k]].normal;
+                    EXPECT_GT(dotV(V3{m[0], m[1], m[2]}, scale(n, 1.0 / len)), 1.0 - 1e-4) << t;
+                }
+            }
+        }
+    }
+}
+
+TEST(BuildArmPadMeshTest, ItsBottomCircleIsTheCupsLowestRing) {
+    for (ArmPadShading const sh : {ArmPadShading::k_smooth, ArmPadShading::k_faceted}) {
+        for (ArmSocket const& s : everySocketAndItsMirror()) {
+            EntityMeshData const pad = buildArmPadMesh(s, k_joint, render::MeshQuality::k_high, sh);
+            EntityMeshData const cup = buildArmSocketMesh(s, k_joint);
+            double const low = lowestUp(cup, k_joint);
+            auto const widest_at_floor = [&](EntityMeshData const& m) {
+                double w = 0.0;
+                for (EntityVertex const& v : m.vertices) {
+                    V3 const p = bodyPoint(v, k_joint);
+                    if (std::fabs(p[2] - low) <= k_surface_tol) {
+                        w = std::max(w, padCoords(s, p)[0]);
+                    }
+                }
+                return w;
+            };
+            EXPECT_GT(widest_at_floor(cup), 0.0);
+            EXPECT_NEAR(widest_at_floor(pad), widest_at_floor(cup), k_surface_tol);
+        }
+    }
+}
+
+TEST(BuildArmPadMeshTest, NothingBelowTheTopBandIsWiderThanIt) {
+    for (ArmPadShading const sh : {ArmPadShading::k_smooth, ArmPadShading::k_faceted}) {
+        for (ArmSocket const& s : everySocketAndItsMirror()) {
+            EntityMeshData const pad = buildArmPadMesh(s, k_joint, render::MeshQuality::k_high, sh);
+            double band = 0.0;
+            for (EntityVertex const& v : pad.vertices) {
+                band = std::max(band, padCoords(s, bodyPoint(v, k_joint))[0]);
+            }
+            double const band_low = (k_arm_pad_top_share * s.joint_radius_mm) + k_arm_pad_bevel_mm;
+            for (EntityVertex const& v : pad.vertices) {
+                std::array<double, 2> const c = padCoords(s, bodyPoint(v, k_joint));
+                if (c[1] > band_low + k_surface_tol) EXPECT_LT(c[0], band);
+            }
+        }
+    }
+}
+
 // --- buildPackShellMesh ---
 
 TEST(BuildPackShellMeshTest, IsAClosedPrimaryMeshOnTheShellsZeroSetWithinTheVertexMaximum) {
