@@ -89,9 +89,9 @@ double armAuthoredRate(PlayerState const& state, TickPoint now, std::span<FlagSt
             return placing ? 0.0 : halfTurnRate(nanosOf(k_arm_throw_swing_ns));
         case ArmPhase::k_return: {
             if (placing) return halfTurnRate(return_ns / 2.0);
-            double const a = k_arm_follow_through_share;
+            double const a = k_arm_release_hold_share;
             double const b = k_arm_return_fling_share;
-            if (motion.progress < a) return halfTurnRate(a * return_ns);
+            if (motion.progress <= a) return 0.0;
             if (motion.progress < b) return halfTurnRate((b - a) * return_ns);
             return halfTurnRate((1.0 - b) * return_ns);
         }

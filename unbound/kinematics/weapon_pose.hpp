@@ -692,11 +692,11 @@ namespace detail {
 ///   b.forward * o.forward` with `b = detail::aimBasis(aim_dir,
 ///   detail::headingBasis(aim_dir).horizontal)` and `o = throwOffset(state.spawn.suit_type)`:
 ///   rigid about the eye (`|result - eye| == |o|`), following the committed look through
-///   `eyePoint` (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from
-///   the arm root, above and to the right of the head). Translating `state.live.body.position`
-///   translates the result by the same vector; for the vertical aims `(0, 0, +-1)` the heading is
-///   `headingBasis`'s fallback (world +x) and the result is finite. At least
-///   `throwOffset(suit).right` from the vertical line through `eyePoint(state)` for every
+///   `eyePoint` (a point inside the first-person frame, right of and above the view centre, which
+///   the utility arm's hand reaches at the end of the throw swing). Translating
+///   `state.live.body.position` translates the result by the same vector; for the vertical aims
+///   `(0, 0, +-1)` the heading is `headingBasis`'s fallback (world +x) and the result is finite. At
+///   least `throwOffset(suit).right` from the vertical line through `eyePoint(state)` for every
 ///   aim, the straight-up/-down aims included (the aim basis' `right` is always horizontal); that
 ///   may be inside the capsule radius. The eye lies `lookEyeOffset(suit, pitch).forward` from the
 ///   capsule axis along the view heading (`eyePointForLook`).
@@ -708,12 +708,9 @@ namespace detail {
 ///   >= -60 degrees, every thrown arm item (every arm throwable that is thrown, not placed; the
 ///   thrown flag is not covered: a flying flag passes through every agent, physics/flag_step.hpp)
 ///   is clear of the thrower's capsule (its sphere outside it) at that last graced position, on
-///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees it is
-///   measured, not promised (yaw sampled in 15-degree steps, the
-///   thrower's look along the aim so the eye is that look's): the round is still inside at its
-///   last graced position for pitches -87..-82 on the light, -86..-83 on the medium and -89..-81
-///   on the heavy, at worst 47.4 (pitch -83), 18.5 (-84) and 89.5 mm (-83) deep, and then hits its
-///   own thrower on the first un-graced step.
+///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees the round can
+///   still be inside the thrower at its last graced position and then hits its own thrower
+///   (measured, not promised).
 /// \pre `aim_dir` unit.
 /// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
 /// \todo ISSUE 26-09-07-10 Throw release point and arm swing envelope geometry

@@ -347,35 +347,79 @@ TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
     }
 }
 
-TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrowEntry) {
-    FrameOffsetMm const root{.right = 10 * mm, .forward = -200 * mm, .up = 1500 * mm};
-    FrameOffsetMm const release{.right = 229 * mm, .forward = 457 * mm, .up = 323 * mm};
-    FrameOffsetMm const eye{.right = 0 * mm, .forward = 80 * mm, .up = 1700 * mm};
-    EXPECT_EQ(derivedThrowOffset(root, release, eye),
-              (FrameOffsetMm{.right = 239 * mm, .forward = 177 * mm, .up = 123 * mm}));
-    for (suit::SuitType const t : k_suits) {
-        SuitGeometry const& g = suitGeometry(t);
-        FrameOffsetMm const release_of_row = derivedArmReleaseOffset(g.arm.segment_lengths[0]);
-        FrameOffsetMm const eye = eyeRestPoint(g.body_proportions);
-        FrameOffsetMm const expected{
-            .right = g.arm.root.right + release_of_row.right - eye.right,
-            .forward = g.arm.root.forward + release_of_row.forward - eye.forward,
-            .up = g.arm.root.up + release_of_row.up - eye.up};
-        EXPECT_EQ(derivedThrowOffset(g.arm.root, release_of_row, eye), expected) << suit::name(t);
-        EXPECT_EQ(throwOffset(t), expected) << suit::name(t);
-    }
-}
-
-TEST(MakeSuitGeometryTest, DerivesTheThrowOffsetCarriersAndAnchors) {
+TEST(MakeSuitGeometryTest, CopiesTheThrowOffsetAndDerivesCarriersAndAnchors) {
     SuitGeometryInputs const in = k_suit_geometry_inputs[toUnderlying(suit::SuitType::k_medium)];
     SuitGeometry const g = makeSuitGeometry(in);
-    EXPECT_EQ(
-        g.throw_offset,
-        derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(k_utility_arm_weapon_segment_length),
-                           eyeRestPoint(in.body_proportions)));
+    EXPECT_EQ(g.throw_offset, in.throw_offset);
     EXPECT_EQ(g.carriers, derivedCarrierArms(suit::describe(in.type).capacity, g.arm.root,
                                              k_utility_arm_weapon_segment_length));
     EXPECT_EQ(g.arm.hang, in.arm_hang);
+}
+
+// The throw offset is the row's literal: any other offset passed in comes back unchanged.
+TEST(MakeSuitGeometryTest, AnotherThrowOffsetIsReturnedAsGiven) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometryInputs in = k_suit_geometry_inputs[toUnderlying(t)];
+        FrameOffsetMm const other{.right = in.throw_offset.right + 17 * mm,
+                                  .forward = in.throw_offset.forward + 31 * mm,
+                                  .up = in.throw_offset.up - 5 * mm};
+        in.throw_offset = other;
+        EXPECT_EQ(makeSuitGeometry(in).throw_offset, other) << suit::name(t);
+    }
+}
+
+// Every shipped throw offset lies inside the 90 degree, 16:9 first-person frame with the documented
+// margin: right in (0, 0.8 forward], up in [0, 0.5 forward].
+TEST(ThrowOffsetTest, LiesInsideTheFirstPersonFrameOnEverySuit) {
+    for (suit::SuitType const t : k_suits) {
+        FrameOffsetMm const o = throwOffset(t);
+        EXPECT_GT(o.right, 0 * mm) << suit::name(t);
+        EXPECT_GT(o.forward, 0 * mm) << suit::name(t);
+        EXPECT_LE(5 * o.right, 4 * o.forward) << suit::name(t);
+        EXPECT_GE(o.up, 0 * mm) << suit::name(t);
+        EXPECT_LE(2 * o.up, o.forward) << suit::name(t);
+    }
+}
+
+// At a level aim the throw offset is within the utility arm's reach of the eye-relative root.
+TEST(ThrowOffsetTest, IsWithinTheArmsReachOfTheEyeRelativeRootAtLevelAim) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        FrameOffsetMm const eye = eyeRestPoint(g.body_proportions);
+        FrameOffsetMm const o = throwOffset(t);
+        double const dr = (g.arm.root.right - eye.right - o.right).numerical_value_in(mm);
+        double const df = (g.arm.root.forward - eye.forward - o.forward).numerical_value_in(mm);
+        double const du = (g.arm.root.up - eye.up - o.up).numerical_value_in(mm);
+        double const reach =
+            (g.arm.segment_lengths[0] + g.arm.segment_lengths[1] + g.arm.segment_lengths[2])
+                .numerical_value_in(mm);
+        EXPECT_LT(std::sqrt((dr * dr) + (df * df) + (du * du)), reach) << suit::name(t);
+    }
+}
+
+// The row check rejects a throw offset that breaks one frame or reach relation, and accepts the
+// shipped one.
+TEST(SuitGeometryRowHoldsTest, RejectsAThrowOffsetOutsideTheFrameOrOutOfReach) {
+    for (suit::SuitType const t : k_suits) {
+        std::size_t const index = toUnderlying(t);
+        SuitGeometry const& shipped = suitGeometry(t);
+        ASSERT_TRUE(detail::suitGeometryRowHolds(shipped, index)) << suit::name(t);
+        FrameOffsetMm const o = shipped.throw_offset;
+        std::array<FrameOffsetMm, 6> const broken = {
+            FrameOffsetMm{.right = 0 * mm, .forward = o.forward, .up = o.up},
+            FrameOffsetMm{.right = o.right, .forward = 0 * mm, .up = 0 * mm},
+            FrameOffsetMm{.right = o.forward, .forward = o.forward, .up = o.up},
+            FrameOffsetMm{.right = o.right, .forward = o.forward, .up = -1 * mm},
+            FrameOffsetMm{.right = o.right, .forward = o.forward, .up = o.forward},
+            FrameOffsetMm{.right = o.right, .forward = 3000 * mm, .up = o.up},
+        };
+        for (std::size_t i = 0; i < broken.size(); ++i) {
+            SuitGeometry row = shipped;
+            row.throw_offset = broken[i];
+            EXPECT_FALSE(detail::suitGeometryRowHolds(row, index))
+                << suit::name(t) << " case " << i;
+        }
+    }
 }
 
 // --- The arm, release offset and hang angle ---
@@ -392,38 +436,6 @@ TEST(UtilityArmGeometryTest, EverySuitHasTwoEqualSegmentsTheHandSegmentAndTheSha
         EXPECT_EQ(lengths[2], k_utility_arm_hand_segment_length) << suit::name(t);
         EXPECT_EQ(suitGeometry(t).arm.segment_radius, k_utility_arm_segment_radius)
             << suit::name(t);
-    }
-}
-
-TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTiltedAndLeanedFlingEnd) {
-    double const tilt = 35.0 * std::numbers::pi / 180.0;
-    double const lean = 10.0 * std::numbers::pi / 180.0;
-    for (I32 const l_mm : {150, 200, 450}) {
-        double const upper = 2.0 * l_mm;
-        FrameOffsetMm const release = derivedArmReleaseOffset(l_mm * mm);
-        EXPECT_EQ(release.right.numerical_value_in(mm), std::lround(upper * std::sin(tilt)));
-        EXPECT_EQ(release.forward.numerical_value_in(mm),
-                  k_utility_arm_hand_segment_length.numerical_value_in(mm) +
-                      std::lround(upper * std::cos(tilt) * std::sin(lean)));
-        EXPECT_EQ(release.up.numerical_value_in(mm),
-                  std::lround(upper * std::cos(tilt) * std::cos(lean)));
-    }
-    EXPECT_EQ(derivedArmReleaseOffset(200 * mm),
-              (FrameOffsetMm{.right = 229 * mm, .forward = 457 * mm, .up = 323 * mm}));
-}
-
-// Right and up strictly increase with l, forward - 400
-// never decreases.
-TEST(UtilityArmGeometryTest, ReleaseOffsetGrowsWithTheSegmentLength) {
-    for (I32 l_mm = 150; l_mm < 450; l_mm += 10) {
-        FrameOffsetMm const a = derivedArmReleaseOffset(l_mm * mm);
-        FrameOffsetMm const b = derivedArmReleaseOffset((l_mm + 10) * mm);
-        EXPECT_LT(a.right, b.right) << l_mm;
-        EXPECT_LT(a.up, b.up) << l_mm;
-        EXPECT_LE(a.forward - k_utility_arm_hand_segment_length,
-                  b.forward - k_utility_arm_hand_segment_length)
-            << l_mm;
-        EXPECT_GE(a.forward, k_utility_arm_hand_segment_length) << l_mm;
     }
 }
 
