@@ -49,8 +49,8 @@
 // emissive term.
 // render/mail_pattern.hpp hexLatticeAt and roughSkinAt are their written definitions. Every
 // pattern's arc is the skin ring's angle times a whole number of cells, so it closes around a part
-// with no wrap line, and its footprint comes from the ring's derivative, which has no jump either. v_around
-// points toward increasing arc on every axis and through a mirroring draw.
+// with no wrap line, and its footprint comes from the ring's derivative, which has no jump either.
+// v_around points toward increasing arc on every axis and through a mirroring draw.
 // With view.w 0 a mail fragment draws as its palette tone.
 // Milk shell (4) and glass orb (5) are not mail patterns: they shade every fragment of the draw,
 // whatever its tone bits, as render/entity_shader_uniforms.hpp states.

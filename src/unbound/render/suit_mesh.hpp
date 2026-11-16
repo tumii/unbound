@@ -274,8 +274,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
-///     unit direction `a -> b`; for `k_yoke` the union of the core `k_chest`, `k_yoke` and
-///     `k_backpack` parts; for `k_pelvis` the union of the core pelvis
+///     unit direction `a -> b`; for `k_pelvis` the union of the core pelvis
 ///     with both sides' hip balls `B` (below) and core thighs, at rest only: posed, the thigh
 ///     swings under the tasset, which rides the pelvis bone, and the posed pelvis armour lies up to
 ///     16.5 mm (medium) and 10.4 mm (heavy) past the posed core pelvis, hip joints and thighs while

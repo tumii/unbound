@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # DEEP's plate mail around the hip and the bare shoulders, medium and heavy (ego team 2), standing,
 # no gun (the strapped melee weapon only), suit model mesh, 1280x720, at 100 ms. Free camera in the
-# body frame, 0.8 m from the body's axis: the hip from the side, from behind and from the side
-# below (looking up at the pelvis underside), the shoulders from the side, from behind and from
-# above behind. Output: <out>/<suit>_<view>/.
+# body frame. Hip views, 0.8 m from the body's axis on the medium and 0.9 m on the heavy (outside
+# the radius within which the viewer hides the body): hip_side and hip_back frame pelvis, lower
+# abdomen and upper thighs from the side and from behind; hip_below looks up from behind and below
+# at the pelvis underside between the thighs. Shoulder views, 0.8 m from the axis: shoulder_side
+# and shoulder_back frame the shoulder, yoke and upper back; shoulder_above looks down from behind
+# onto the top of the shoulders and the spine ridge. Output: <out>/<suit>_<view>/.
 # Correct: plates of one size all round pelvis, abdomen and thigh, each row offset by half a plate,
 # no stretched wedges and no vertical line where the pattern meets itself; the pelvis underside and
 # the top of the shoulders fade to the plain plate colour with no swirl; nothing runs over the
@@ -22,15 +25,19 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 for suit in medium heavy; do
     if [ "$suit" = medium ]; then
         hip=1000
+        hip_distance=800
+        hip_below="0,-640,150:0,0,930"
         shoulder=1650
     else
         hip=1100
+        hip_distance=900
+        hip_below="0,-900,200:0,0,1030"
         shoulder=1800
     fi
     views=(
-        "hip_side:800,0,$hip:0,0,$hip"
-        "hip_back:0,-800,$hip:0,0,$hip"
-        "hip_below:650,150,$((hip - 450)):0,0,$hip"
+        "hip_side:$hip_distance,0,$hip:0,0,$hip"
+        "hip_back:0,-$hip_distance,$hip:0,0,$hip"
+        "hip_below:$hip_below"
         "shoulder_side:800,0,$shoulder:0,0,$shoulder"
         "shoulder_back:0,-800,$shoulder:0,0,$shoulder"
         "shoulder_above:0,-550,$((shoulder + 600)):0,0,$shoulder"
