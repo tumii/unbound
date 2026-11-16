@@ -8,6 +8,7 @@
 #include <map>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
@@ -235,6 +236,98 @@ TEST_P(SuitMeshQualityTest, EveryFootIsPrimaryAndTheLeftMirrorsTheRight) {
                 EXPECT_FLOAT_EQ(feet[1].vertices[i].position[0], -feet[0].vertices[i].position[0]);
                 EXPECT_FLOAT_EQ(feet[1].vertices[i].position[1], feet[0].vertices[i].position[1]);
                 EXPECT_FLOAT_EQ(feet[1].vertices[i].position[2], feet[0].vertices[i].position[2]);
+            }
+        }
+    }
+}
+
+using P3 = std::array<float, 3>;
+
+// The rings of a smooth foot base (`S` points each, ring-major) and its centres (ring means).
+struct FootRings {
+    std::size_t s = 0;
+    std::vector<std::vector<P3>> rings;
+    std::vector<P3> centres;
+};
+
+FootRings ringsOf(EntityMeshData const& m) {
+    FootRings out;
+    std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
+    out.s = (m.vertices.size() - 2) / rings;
+    for (std::size_t r = 0; r < rings; ++r) {
+        std::vector<P3> ring;
+        P3 c{0, 0, 0};
+        for (std::size_t j = 0; j < out.s; ++j) {
+            P3 const p = m.vertices[(r * out.s) + j].position;
+            ring.push_back(p);
+            for (std::size_t k = 0; k < 3; ++k) c[k] += p[k] / static_cast<float>(out.s);
+        }
+        out.rings.push_back(ring);
+        out.centres.push_back(c);
+    }
+    return out;
+}
+
+bool near(P3 const& a, P3 const& b, double tol) {
+    return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= tol;
+}
+
+constexpr double k_tol = 1e-3;
+
+// DEEP's smooth foot: every ring vertex lies on its ring's axis-aligned ellipse (one along
+// value, half axes read at t = 0 and pi / 2), and the two cap centres are the rear and front
+// ring centres.
+TEST_P(SuitMeshQualityTest, TheDeepFootRingsAreEllipsesCappedAtTheirCentres) {
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
+            ASSERT_GT(m.vertices.size(), 2u);
+            FootRings const f = ringsOf(m);
+            ASSERT_EQ(f.s % 4, 0u);
+            for (std::size_t r = 0; r < f.rings.size(); ++r) {
+                SCOPED_TRACE(r);
+                P3 const& c = f.centres[r];
+                double a = 0.0;
+                double b = 0.0;
+                for (std::size_t const j : {std::size_t{0}, f.s / 4}) {
+                    a = std::max(a, std::abs(double{f.rings[r][j][0]} - c[0]));
+                    b = std::max(b, std::abs(double{f.rings[r][j][1]} - c[1]));
+                }
+                ASSERT_GT(a, 0.0);
+                ASSERT_GT(b, 0.0);
+                for (P3 const& p : f.rings[r]) {
+                    EXPECT_NEAR(p[2], c[2], k_tol);
+                    double const u = (p[0] - c[0]) / a;
+                    double const v = (p[1] - c[1]) / b;
+                    EXPECT_NEAR((u * u) + (v * v), 1.0, 1e-3);
+                }
+            }
+            std::size_t const n = f.rings.size() * f.s;
+            std::array<P3, 2> const caps{m.vertices[n].position, m.vertices[n + 1].position};
+            for (P3 const& end : {f.centres.front(), f.centres.back()}) {
+                EXPECT_TRUE(near(caps[0], end, k_tol) || near(caps[1], end, k_tol));
+            }
+        }
+    }
+}
+
+// MERC's faceted boot: every vertex lies on a ring point or a cap centre of the smooth base
+// (DEEP's, the k_foot clause's), at either quality of that base.
+TEST_P(SuitMeshQualityTest, EveryMercBootVertexIsARingPointOrCapCentreOfTheSmoothBase) {
+    auto const merc = feetOf(suit(), render::Faction::k_merc, MeshQuality::k_high);
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        auto const deep = feetOf(suit(), render::Faction::k_deep, q);
+        for (std::size_t s = 0; s < 2; ++s) {
+            SCOPED_TRACE(s);
+            ASSERT_FALSE(merc[s].vertices.empty());
+            for (EntityVertex const& v : merc[s].vertices) {
+                bool found = false;
+                for (EntityVertex const& w : deep[s].vertices) {
+                    if (near(v.position, w.position, k_tol)) {
+                        found = true;
+                        break;
+                    }
+                }
+                EXPECT_TRUE(found) << v.position[0] << " " << v.position[1] << " " << v.position[2];
             }
         }
     }
