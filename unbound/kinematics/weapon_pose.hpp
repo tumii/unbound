@@ -714,6 +714,7 @@ namespace detail {
 /// \pre `aim_dir` unit.
 /// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
 /// \todo ISSUE 26-09-07-10 Throw release point and arm swing envelope geometry
+/// \todo ISSUE 26-11-16-16 Grenade trail covers the first-person view after a throw
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     FrameOffsetMm const offset = throwOffset(state.spawn.suit_type);
