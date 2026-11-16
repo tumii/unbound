@@ -4,15 +4,18 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace unbound::render {
 namespace {
@@ -120,6 +123,72 @@ SurfaceHit footHit(suit::SuitType suit, V const& center) {
     return castOnto({shin}, origin, unitOf(V{axis.x - origin.x, axis.y - origin.y, 0.0}));
 }
 
+/// \brief The drawn parts of `suit` a main pod's root and knee are cast onto: chest, abdomen,
+///   pelvis, yoke and hip joints.
+std::vector<BodyPart> mainCastParts(suit::SuitType suit) {
+    std::vector<BodyPart> parts;
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_chest || part.kind == BodyPartKind::k_abdomen ||
+            part.kind == BodyPartKind::k_pelvis || part.kind == BodyPartKind::k_yoke ||
+            part.kind == BodyPartKind::k_hip_joint) {
+            parts.push_back(part);
+        }
+    }
+    return parts;
+}
+
+/// \brief `v` rounded to whole millimetres.
+FrameOffsetMm roundedMm(V const& v) {
+    return {.right = static_cast<int>(std::lround(v.x)) * mm,
+            .forward = static_cast<int>(std::lround(v.y)) * mm,
+            .up = static_cast<int>(std::lround(v.z)) * mm};
+}
+
+/// \brief The root of main pod `pod` of rank `rank` among the mains of its side, as
+///   `thrusterRoots` documents: cast on the right of the body, mirrored back to `pod`'s side.
+ThrusterRoot mainRoot(suit::SuitType suit, ThrusterGeometry const& pod, std::size_t rank) {
+    TubeArmGeometry const& tube =
+        k_tube_rows[toUnderlying(suit)].slots[toUnderlying(StowSlot::k_small)]->right_tube;
+    double const root_up_mm = plainMm(tube.base.up) - plainMm(tube.radius) - k_root_tube_drop_mm;
+    double const knee_up_mm = plainMm(suitGeometry(suit).stow_floor_up) - k_root_knee_drop_mm;
+    double const right_mm = render3d::spineRidgeHalfWidthMm(suit, root_up_mm) +
+                            k_root_flank_gap_mm + (static_cast<double>(rank) * k_root_pitch_mm);
+    std::vector<BodyPart> const parts = mainCastParts(suit);
+    SurfaceHit const root_hit =
+        castOnto(parts, {right_mm, -k_root_cast_setback_mm, root_up_mm}, {0.0, 1.0, 0.0});
+    SurfaceHit const knee_hit =
+        castOnto(parts, {right_mm, -k_root_cast_setback_mm, knee_up_mm}, {0.0, 1.0, 0.0});
+    V const root_normal{root_hit.normal[0], root_hit.normal[1], root_hit.normal[2]};
+    V const knee_normal{knee_hit.normal[0], knee_hit.normal[1], knee_hit.normal[2]};
+    FrameOffsetMm const point =
+        roundedMm(V{root_hit.point[0], root_hit.point[1], root_hit.point[2]} -
+                  (root_normal * k_root_sink_mm));
+    FrameOffsetMm const knee =
+        roundedMm(V{knee_hit.point[0], knee_hit.point[1], knee_hit.point[2]} +
+                  (knee_normal * k_root_knee_stand_mm));
+    V const tangent = unitOf(V{0.0, 0.0, -1.0} + (root_normal * k_root_lean));
+    if (pod.side == ThrusterSide::k_right) {
+        return ThrusterRoot{
+            .bone = Bone::k_chest, .point = point, .tangent = tangent, .knee = knee};
+    }
+    return ThrusterRoot{.bone = Bone::k_chest,
+                        .point = mirroredAcrossRight(point),
+                        .tangent = V{-tangent.x, tangent.y, tangent.z},
+                        .knee = mirroredAcrossRight(knee)};
+}
+
+/// \brief The rank of main pod `index` among the main pods of its side, by `|right|` then index.
+std::size_t mainRank(std::span<ThrusterGeometry const> pods, std::size_t index) {
+    double const own_right = std::fabs(plainMm(pods[index].center.right));
+    std::size_t rank = 0;
+    for (std::size_t other = 0; other < pods.size(); ++other) {
+        if (!isMainThruster(pods[other].role) || pods[other].side != pods[index].side) continue;
+        double const other_right = std::fabs(plainMm(pods[other].center.right));
+        if (other_right < own_right || (other_right == own_right && other < index)) ++rank;
+    }
+    return rank;
+}
+
 /// \brief The root of `pod` from `hit`, both on the right of the body, mirrored back to `pod`'s
 ///   side: sunk, rounded, with the tangent `thrusterRoots` documents.
 ThrusterRoot rootFromHit(ThrusterGeometry const& pod, SurfaceHit const& hit, V const& center,
@@ -169,6 +238,7 @@ ThrusterRoot rootOf(suit::SuitType suit, std::size_t index) {
     ThrusterGeometry const& pod = pods[index];
     V const center{std::fabs(plainMm(pod.center.right)), plainMm(pod.center.forward),
                    plainMm(pod.center.up)};
+    if (isMainThruster(pod.role)) return mainRoot(suit, pod, mainRank(pods, index));
     if (isLowerBackPod(pod)) {
         auto const [rank, count] = lowerBackRank(pods, index);
         return rootFromHit(pod, lowerBackHit(suit, rank, count, takesUpperRow(pods, index)), center,
