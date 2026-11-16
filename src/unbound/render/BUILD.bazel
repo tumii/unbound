@@ -1667,6 +1667,7 @@ cc_test(
     srcs = ["thruster_root_test.cc"],
     deps = [
         ":pack_ridge",
+        ":seat_form",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
