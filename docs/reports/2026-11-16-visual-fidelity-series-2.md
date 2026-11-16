@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D19, O9
+Next: D20, O10
 
 ## Decisions (taken without the developer)
 
@@ -102,6 +102,15 @@ MERGED b5a0d4d (728 unit + 2 smoke).
 Checklist: STATUS touched (mesh-suit bullet); issues touched (26-11-16-05 closed by the branch; nit 26-11-16-20 new, linked in `armor_feet_a_views.sh`); PLAYTEST touched (P-REN-94 new, P-REN-89's glint note dropped); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
 
 **O8** The planner went idle reporting four items held for your decision; they are in its session and on the runway.
+
+### interrupted-tube-switch
+Tube guns, tube ends, fold and lift follow each gun's own path through an interrupted switch; a gun no longer wanted swings back. Two fix rounds: round 1 fixed the art critic's one-tick jump (the scene viewer drew a shot one tick before its stepped world; it now draws at the world's own time, shifting every still by 10 ms) plus Doxygen; a contract-gap round stated the hand-carry exception; round 2 was doc-only (one false settled-hold sentence), read by the orchestrator, closure by the tester. `reviewer_high` and the art critic: mergeable.
+MERGED 05ed4a5 (730 unit + 2 smoke).
+Checklist: STATUS touched (presentation bullet, scene viewer bullet; trimmed); issues touched (26-10-19-00 narrowed to the hand carry, 26-11-17-01 two outgoing guns, nit 26-11-17-02 shot leftovers); PLAYTEST touched (P-ARM-56); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+
+**D19** The scene viewer's shot time was changed inside a presentation plan (outside its file list) because it was the cause of the critic's blocker; reviewer_high judged it correct and every older still is now one tick off its new counterpart.
+
+**O9** ISSUE 26-11-17-01 (two tube guns both outgoing on the heavy) needs a design decision: which gun wins, or a second stow role.
 
 ## State at end of run
 
