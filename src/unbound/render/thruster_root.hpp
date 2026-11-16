@@ -128,6 +128,7 @@ struct ThrusterRoot {
 ///   programming error on a shipped suit: the first call throws `std::bad_optional_access`.
 ///   Thread safe, deterministic.
 /// \todo ISSUE 26-11-16-02 Heavy waist trunk passes inside a stowed small-slot gun
+/// \todo ISSUE 26-11-16-14 Heavy waist trunks start inside the seat form's cheek
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);
 
 }  // namespace unbound::render
