@@ -237,7 +237,10 @@ namespace detail {
 ///     tick `k_return` progress is 0 because `k_arm_throw_swing_ns` is a whole number of sim ticks,
 ///     static_asserted beside `k_arm_release_hold_share`): placing ->
 ///     `FK(k_hold_in_view)`; throwing -> `blend(FK(k_fling_ready), release, p)`, so the hand
-///     reaches the release point as `p` reaches 1.
+///     reaches the release point as `p` reaches 1. With the look along the aim and the zero
+///     motion the hand's distance to `throwOrigin` never grows over the swing; otherwise it may
+///     first grow (measured up to about 38 mm on the heavy at view yaw 0, aim yaw 270, pitch -45)
+///     before closing at `p = 1`.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
 ///     on `throwOrigin` within 1e-6 mm whenever `|throwOrigin - R| <= l1 + l2 + l3` (800 mm),
 ///     else the arm points straight at it. With the look along the aim and the zero motion that
@@ -369,8 +372,10 @@ namespace detail {
 ///   a ground mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise
 ///   (idle, return, placing, every other item). So the in-hand round ends on the release tick:
 ///   `k_return` at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round
-///   spawns; while `k_throw` lasts, the hand (and this centre) approaches that release point as its
-///   progress approaches 1. Pure.
+///   spawns; while `k_throw` lasts, the hand (and this centre) reaches that release point as its
+///   progress reaches 1: with the look along the aim and the zero motion its distance to
+///   `throwOrigin` never grows over the swing; otherwise it may first grow (measured up to about
+///   38 mm on the heavy at view yaw 0, aim yaw 270, pitch -45) before closing at progress 1. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),

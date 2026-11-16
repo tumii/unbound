@@ -45,8 +45,7 @@ inline constexpr double k_arm_follow_block_mm = 5.0;
 ///   - `k_windup`: placing `per(k_arm_spinup_ns / 2)`, else `per(k_arm_spinup_ns)`.
 ///   - `k_throw`: placing 0, else `per(k_arm_throw_swing_ns)`.
 ///   - `k_return`: placing `per(T / 2)`; else 0 for `m.progress <= a` (the hand holds on the
-///   release
-///     point), `per((b - a) T)` for `a < m.progress < b`, `per((1 - b) T)` from `b` on.
+///     release point), `per((b - a) T)` for `a < m.progress < b`, `per((1 - b) T)` from `b` on.
 ///   - `k_idle`, item `k_flag`: `per(k_flag_pull_in_ns)` while the flag `detail::carriedFlag`
 ///     finds is inside its pull-in (its entry of `flag_presentation`, a default one past the end,
 ///     has `grabbed_at` set and `now - grabbed_at < k_flag_pull_in_ns`, a `now` before

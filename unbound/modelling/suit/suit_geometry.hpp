@@ -1023,7 +1023,7 @@ static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_heavy).bo
 }
 
 /// \brief `suitGeometry(t).throw_offset`: where a thrown item leaves suit `t`, in the aim frame
-///   with its origin at the eye.
+///   with its origin at the eye; inside the first-person frame as the row check states.
 /// \pre as `suitGeometry`.
 [[nodiscard]] constexpr FrameOffsetMm throwOffset(suit::SuitType t) {
     return suitGeometry(t).throw_offset;
