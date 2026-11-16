@@ -71,3 +71,20 @@ Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-12 new, 
 Every mesh suit's pelvis carries two glute ellipsoids behind the hips (bulge 0.5, width 0.85), with a shallow fillet into the hip ball on plated suits; main thruster roots and the pelvis armour cast onto them. Two fix rounds; reviewer and critic mergeable except the accepted waist-trunk stab.
 MERGED abdaa85 (722 unit + 2 smoke).
 Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-13, -14 filed and linked, -15 new); PLAYTEST touched (P-REN-93, P-REN-87 recheck note); KEYS unchanged; MAP touched (seat_form); plan deleted; worktree and branch removed; no journals.
+
+### arm-pose-continuity
+The drawn utility arm turns from where it is into each new pose (per-agent follow hold, `animation/arm_follow`); main's 1 m pop after a throw is gone, the arm lands within 300 ms. One round (stale `on_target` fix, script windows).
+MERGED 9fd825d (724 unit + 2 smoke).
+Checklist: STATUS touched (animation bullet); issues touched (26-09-20-12 (b) narrowed to 2D); PLAYTEST touched (P-ARM-53); KEYS unchanged; MAP touched (arm_follow); plan deleted; worktree and branch removed; no journals.
+
+### throw-in-view
+The throw releases on a per-suit `throw_offset` inside the first-person frame; the follow-through is gone; kernel hash 0x5cb65332e208bc4e -> 0xc49746bd511667cf. One Doxygen round (swing approach stated with its look-along-aim condition).
+MERGED f2baa1d (724 unit + 2 smoke).
+Checklist: STATUS touched (version block: the kernel hash there was already stale, now current; animation bullet); issues touched (26-09-07-10 (b) dropped, 26-09-29-12, 26-09-15-09 edited, nit-26-11-09-04 deleted by the branch, 26-11-16-16/17 new); PLAYTEST touched (P-ARM-54); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+## Pickup state (session halted for compaction)
+
+- `PLAN-tube-handover-low` (Pair normal): branch `worktree-agent-aa19cb307abceb8f3`, worktree `.claude/worktrees/agent-aa19cb307abceb8f3`, main merged in; coder done (green), tester done (green, no defects, audit kept all), art critic: mergeable (shots `generated/sv/tube-handover-low/{before,after}/`). NEXT: spawn the reviewer in that worktree (merge base main), then merge, then docs: STATUS (left hand leads the gun by its muzzle down to a waist-height hand-back), P-ARM-55 from the plan (note the heavy's back view hidden by the mortar), issue nits (heavy chest/knee specular blob; script: heavy back view hidden by mortar, heavy helmet cropped). Delete stale branch `worktree-agent-a531b069a113d6f39` (earlier paused attempt) after the merge.
+- STATUS is at 46,056 bytes against the 46,080 cap: trim before or with the next doc update.
+- Uncommitted developer files: `docs/plans/PLAN-slot-path-memory.md` (check its status), `PLAN-core-head-ultra-socket.md` (draft), backlog edits.
+- `.git/config.lock` (empty, read-only, from 15:19) still blocks git config writes; branch deletes warn but succeed.
