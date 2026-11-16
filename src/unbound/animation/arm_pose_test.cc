@@ -21,6 +21,7 @@
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -612,6 +613,8 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndEndsOnThrowOrigin) {
     ASSERT_NEAR(armMotion(release_state).progress, 0.0, 1e-9);
     ArmPose const release_pose = armPose(release_state, along(release_state, aim), k_now, {});
     EXPECT_GT(release_pose.joint[3].z, release_pose.joint[0].z);
+    EXPECT_QUANTITY_NEAR(0.0 * mm,
+                         magnitude(release_pose.joint[3] - throwOrigin(release_state, aim)), k_tol);
 }
 
 // --- the arm reaches launchers placed by the firing point ---
@@ -1443,6 +1446,141 @@ TEST(ArmPoseRigTest, TheReturnPassesFlingReadyAtItsShareAndClosesOnTheIdle) {
     }
 }
 
+// The throwing arm's return at `elapsed` return time past the swing.
+PlayerState returning(suit::SuitType suit, NanosecondI64 elapsed) {
+    PlayerState state = loaded(suit, k_throwing[0]);
+    state.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns - elapsed;
+    return state;
+}
+
+// The return holds the release pose, hand on throwOrigin, up to k_arm_release_hold_share of its
+// progress: at progress 0, one tick inside the share and at the share the pose is the same joint
+// for joint; one tick past the share it has left the release.
+TEST(ArmPoseRigTest, TheReturnHoldsTheReleaseUpToItsHoldShareAndLeavesItAfter) {
+    NanosecondI64 const tick = k_physics_tick_ns * ns;
+    double const a = k_arm_release_hold_share;
+    NanosecondI64 const at_a = static_cast<std::int64_t>(std::floor(
+                                   static_cast<double>(toNanos(k_arm_throw_return_ns)) * a)) *
+                               ns;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_yaws_deg) {
+            for (double const pitch : k_pitches_deg) {
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                SCOPED_TRACE(std::to_string(static_cast<int>(suit)) + " yaw " +
+                             std::to_string(yaw) + " pitch " + std::to_string(pitch));
+                PlayerState const start = returning(suit, 0 * ns);
+                PlayerState const inside = returning(suit, at_a - tick);
+                PlayerState const share = returning(suit, at_a);
+                PlayerState const past = returning(suit, at_a + tick);
+                for (PlayerState const* s : {&start, &inside, &share, &past}) {
+                    ASSERT_EQ(armMotion(*s).phase, ArmPhase::k_return);
+                }
+                ASSERT_GT(armMotion(inside).progress, 0.0);
+                ASSERT_LE(armMotion(share).progress, a);
+                ASSERT_GT(armMotion(past).progress, a);
+
+                ArmPose const release = armPose(start, along(start, aim), k_now, {});
+                EXPECT_QUANTITY_NEAR(0.0 * mm,
+                                     magnitude(release.joint[3] - throwOrigin(start, aim)), k_tol);
+                expectSamePose(release, armPose(inside, along(inside, aim), k_now, {}));
+                expectSamePose(release, armPose(share, along(share, aim), k_now, {}));
+                ArmPose const after = armPose(past, along(past, aim), k_now, {});
+                EXPECT_GT(magnitude(after.joint[3] - release.joint[3]) +
+                              magnitude(after.joint[2] - release.joint[2]) +
+                              magnitude(after.joint[1] - release.joint[1]),
+                          0.0 * mm);
+            }
+        }
+    }
+}
+
+// The return ends on the idle keyframe.
+TEST(ArmPoseRigTest, TheReturnEndsOnTheIdle) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState const end = returning(suit, k_arm_throw_return_ns - 1 * ns);
+            ASSERT_EQ(armMotion(end).phase, ArmPhase::k_return);
+            // 1 ns short of the end; the arm moves far less than 1e-3 mm in 1 ns.
+            expectJointsNear(keyframe(end, aim, ArmKeyframe::k_idle),
+                             armPose(end, along(end, aim), k_now, {}), 1e-3 * mm);
+        }
+    }
+}
+
+// With the look along the aim, the hand is on throwOrigin at the release (k_return progress 0)
+// across the pitch classes from nearly straight down to nearly straight up.
+TEST(ArmPoseRigTest, TheReleaseHandIsOnThrowOriginAcrossThePitchClasses) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_yaws_deg) {
+            for (double const pitch : {-89.0, -60.0, 0.0, 45.0, 89.0}) {
+                PlayerState state = returning(suit, 0 * ns);
+                state.live.look.view_yaw = yawToQuantum(radians(yaw));
+                state.live.look.view_pitch = pitchToQuantum(radians(pitch));
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                ArmPose const pose = armPose(state, along(state, aim), k_now, {});
+                EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(pose.joint[3] - throwOrigin(state, aim)),
+                                     k_tol)
+                    << static_cast<int>(suit) << " yaw " << yaw << " pitch " << pitch;
+            }
+        }
+    }
+}
+
+// Over the swing the hand never moves away from the release point, at every yaw and pitch.
+TEST(ArmPoseRigTest, TheSwingNeverMovesTheHandAwayFromThrowOrigin) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : k_yaws_deg) {
+            for (double const pitch : k_pitches_deg) {
+                Vec3<double> const aim = aimDirFromYawPitch(radians(yaw), radians(pitch));
+                PlayerState state = loaded(suit, k_throwing[0]);
+                state.live.look.view_yaw = yawToQuantum(radians(yaw));
+                state.live.look.view_pitch = pitchToQuantum(radians(pitch));
+                Vec3<Length> const origin = throwOrigin(state, aim);
+                Length previous = 1e9 * mm;
+                for (double const f : {0.0, 0.2, 0.4, 0.6, 0.8, 1.0}) {
+                    state.live.arm.cooldown_remaining =
+                        k_reload - scaledNs(k_arm_throw_swing_ns, f);
+                    Length const d =
+                        magnitude(armPose(state, along(state, aim), k_now, {}).joint[3] - origin);
+                    EXPECT_LE(d, previous + 1e-9 * mm) << static_cast<int>(suit) << " yaw " << yaw
+                                                       << " pitch " << pitch << " f=" << f;
+                    previous = d;
+                }
+            }
+        }
+    }
+}
+
+// When a motion carries the root out of reach of throwOrigin, the release arm points straight at
+// it: every segment its length and along the root-to-point direction.
+TEST(ArmPoseRigTest, OutOfReachTheReleaseArmPointsStraightAtThrowOrigin) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = returning(suit, 0 * ns);
+        Vec3<Length> const origin = throwOrigin(state, aim);
+        std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+        Length const reach = lengths[0] + lengths[1] + lengths[2];
+        std::optional<ArmPose> far;
+        for (double drop_mm = 100.0; drop_mm <= 3000.0 && !far; drop_mm += 100.0) {
+            BodyMotion motion{};
+            motion.drop = drop_mm * mm;
+            ArmPose const pose = armPose(state, along(state, aim), k_now, {}, motion);
+            if (magnitude(origin - pose.joint[0]) > reach) far = pose;
+        }
+        ASSERT_TRUE(far.has_value()) << "no drop took the root out of reach";
+        ASSERT_EQ(far->segment_count, 3);
+        Vec3<Length> const to_point = origin - far->joint[0];
+        for (std::size_t i = 0; i < 3; ++i) {
+            Vec3<Length> const seg = far->joint[i + 1] - far->joint[i];
+            EXPECT_QUANTITY_NEAR(lengths[i], magnitude(seg), lengths[i] * 1e-9)
+                << static_cast<int>(suit) << " segment " << i;
+            double const cosine = (dot(to_point, seg) / (magnitude(to_point) * magnitude(seg)))
+                                      .numerical_value_in(mp_units::one);
+            EXPECT_NEAR(cosine, 1.0, 1e-9) << static_cast<int>(suit) << " segment " << i;
+        }
+    }
+}
+
 // --- flagPullInGrip ---
 
 PlayerState puller(suit::SuitType suit) {
@@ -1728,6 +1866,33 @@ TEST(HeldThrowableCenterTest, EndsOnTheReleaseTickWithTheHandOnThrowOrigin) {
         // 1 ns short of the swing's end; the hand moves far less than 1e-3 mm in 1 ns.
         EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(*center - throwOrigin(before, aim)), 1e-3 * mm)
             << static_cast<int>(suit);
+    }
+}
+
+// While the swing lasts the in-hand round closes on throwOrigin, its distance shrinking to 0.
+TEST(HeldThrowableCenterTest, ApproachesThrowOriginOverTheSwing) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim : k_cardinal_aims) {
+            PlayerState state = loaded(suit, k_throwing[0]);
+            Vec3<Length> const origin = throwOrigin(state, aim);
+            Length previous = 1e9 * mm;
+            for (double const f : {0.0, 0.25, 0.5, 0.75}) {
+                state.live.arm.cooldown_remaining = k_reload - scaledNs(k_arm_throw_swing_ns, f);
+                ASSERT_EQ(armMotion(state).phase, ArmPhase::k_throw);
+                std::optional<Vec3<Length>> const center =
+                    heldThrowableCenter(state, along(state, aim), k_now);
+                ASSERT_TRUE(center.has_value());
+                Length const d = magnitude(*center - origin);
+                EXPECT_LE(d, previous + 1e-9 * mm) << static_cast<int>(suit) << " f=" << f;
+                previous = d;
+            }
+            state.live.arm.cooldown_remaining = k_reload - k_arm_throw_swing_ns + 1 * ns;
+            std::optional<Vec3<Length>> const last =
+                heldThrowableCenter(state, along(state, aim), k_now);
+            ASSERT_TRUE(last.has_value());
+            // 1 ns short of the swing's end; the hand moves far less than 1e-3 mm in 1 ns.
+            EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(*last - origin), 1e-3 * mm);
+        }
     }
 }
 
