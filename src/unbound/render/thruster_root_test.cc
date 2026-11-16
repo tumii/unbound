@@ -263,6 +263,12 @@ TEST(ThrusterRootsTest, LeftAndRightTwinsMirrorExactly) {
     }
 }
 
+// The seat form's surface samples and the depth read from them (defined below).
+std::vector<V> seatSurface(suit::SuitType suit);
+double seatDepthMm(suit::SuitType suit, std::span<V const> surface, V const& p);
+// How far a depth read from the seat form's surface samples may overstate the true depth.
+constexpr double k_seat_sample_slack_mm = 0.5;
+
 TEST(ThrusterRootsTest, EveryRootSinksUnderTheDrawnSurfaceOfItsParts) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         std::vector<BodyPart> const parts = castParts(suit, pod);
@@ -272,12 +278,12 @@ TEST(ThrusterRootsTest, EveryRootSinksUnderTheDrawnSurfaceOfItsParts) {
             EXPECT_NEAR(outsideMm(parts, p), -k_root_sink_mm, k_sink_tol_mm);
             return;
         }
-        // A main root is cast onto the parts and the seat form: under that surface, no deeper than
-        // the sink. The form's value is a bound, not a distance, so only the relation is held.
-        double const under =
-            std::min(outsideMm(parts, p), render3d::seatFormOutsideMm(suit, p.x, p.y, p.z));
-        EXPECT_LT(under, 0.0);
-        EXPECT_GE(under, -(k_root_sink_mm + k_sink_tol_mm));
+        // A main root is cast onto the parts and the seat form: the sink under the nearer of the
+        // two surfaces. The form's own value is a bound, so its depth is read from surface samples,
+        // whose spacing adds a little slack.
+        std::vector<V> const surface = seatSurface(suit);
+        double const under = std::min(outsideMm(parts, p), -seatDepthMm(suit, surface, p));
+        EXPECT_NEAR(under, -k_root_sink_mm, k_sink_tol_mm + k_seat_sample_slack_mm);
     });
 }
 

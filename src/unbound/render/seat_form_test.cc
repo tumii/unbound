@@ -304,5 +304,101 @@ TEST(SeatFormBoundsTest, IsTheRightGlutesExtentJoinedWithItsMirror) {
     }
 }
 
+// --- seatJoinOutsideMm, seatJoinBounds ---
+
+double join(suit::SuitType suit, V3 const& p) { return seatJoinOutsideMm(suit, p[0], p[1], p[2]); }
+
+// `B` of the header: the signed distance to the hip ball as the plated suits draw it.
+double hipBallMm(suit::SuitType suit, V3 const& p) {
+    V3 const h = hipCentre(suit);
+    double const b = std::min(mmOf(rightPart(suit, BodyPartKind::k_hip_joint).radius),
+                              mmOf(rightPart(suit, BodyPartKind::k_thigh).radius));
+    return dist({std::fabs(p[0]), p[1], p[2]}, h) - b;
+}
+
+// A grid around the join's bounds, both sides.
+std::vector<V3> gridAroundJoin(suit::SuitType suit) {
+    SeatBounds const b = seatJoinBounds(suit);
+    double const margin = 40.0;
+    constexpr int k_steps = 16;
+    std::vector<V3> out;
+    for (int i = 0; i <= k_steps; ++i) {
+        for (int j = 0; j <= k_steps; ++j) {
+            for (int k = 0; k <= k_steps; ++k) {
+                std::array<int, 3> const step{i, j, k};
+                V3 p{};
+                for (std::size_t a = 0; a < 3; ++a) {
+                    double const lo = b.low[a] - margin;
+                    double const hi = b.high[a] + margin;
+                    p[a] = lo + ((hi - lo) * step[a] / k_steps);
+                }
+                out.push_back(p);
+            }
+        }
+    }
+    return out;
+}
+
+TEST(SeatJoinOutsideMmTest, IsNeverAboveTheSeatFormsValue) {
+    for (suit::SuitType const suit : k_suits) {
+        for (V3 const& p : gridAroundJoin(suit)) ASSERT_LE(join(suit, p), outside(suit, p) + 1e-9);
+    }
+}
+
+TEST(SeatJoinOutsideMmTest, FillsTheCreaseByAtMostAQuarterOfTheHipBlend) {
+    for (suit::SuitType const suit : k_suits) {
+        for (V3 const& p : gridAroundJoin(suit)) {
+            ASSERT_LE(outside(suit, p) - join(suit, p), (k_seat_hip_blend_mm / 4.0) + 1e-9);
+        }
+    }
+}
+
+TEST(SeatJoinOutsideMmTest, EqualsTheSeatFormAwayFromTheCrease) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        int away = 0;
+        for (V3 const& p : gridAroundJoin(suit)) {
+            double const s = outside(suit, p);
+            if (std::fabs(s - hipBallMm(suit, p)) < k_seat_hip_blend_mm) continue;
+            ++away;
+            ASSERT_DOUBLE_EQ(join(suit, p), s);
+        }
+        EXPECT_GT(away, 0);
+    }
+}
+
+TEST(SeatJoinOutsideMmTest, IsEvenInRight) {
+    for (suit::SuitType const suit : k_suits) {
+        for (V3 const& p : gridAroundJoin(suit)) {
+            ASSERT_DOUBLE_EQ(join(suit, p), join(suit, {-p[0], p[1], p[2]}));
+        }
+    }
+}
+
+TEST(SeatJoinBoundsTest, IsTheSeatFormsBoundsGrownByAQuarterOfTheHipBlend) {
+    for (suit::SuitType const suit : k_suits) {
+        SeatBounds const form = seatFormBounds(suit);
+        SeatBounds const b = seatJoinBounds(suit);
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_DOUBLE_EQ(b.low[k], form.low[k] - (k_seat_hip_blend_mm / 4.0)) << k;
+            EXPECT_DOUBLE_EQ(b.high[k], form.high[k] + (k_seat_hip_blend_mm / 4.0)) << k;
+        }
+        EXPECT_DOUBLE_EQ(b.low[0], -b.high[0]);
+    }
+}
+
+TEST(SeatJoinBoundsTest, HoldsEveryGridPointInsideTheJoin) {
+    for (suit::SuitType const suit : k_suits) {
+        SeatBounds const b = seatJoinBounds(suit);
+        for (V3 const& p : gridAroundJoin(suit)) {
+            if (join(suit, p) > 0.0) continue;
+            for (std::size_t k = 0; k < 3; ++k) {
+                ASSERT_GE(p[k], b.low[k] - 1e-9);
+                ASSERT_LE(p[k], b.high[k] + 1e-9);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
