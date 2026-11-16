@@ -142,5 +142,56 @@ TEST(InterruptedSwitchSmokeTest, NoTubeGunJumpsWhenSwitchesInterruptEachOther) {
     EXPECT_LE(most, bound + 1.0 * mm) << "uninterrupted largest step " << bound;
 }
 
+// One tick as the game draws it: step, fold, then the small tube gun's centre at `world.tick`.
+Vec3<Length> stepAndSample(Scene& s, std::optional<InventorySlot> select, WeaponAim const& aim) {
+    PlayerInputState in;
+    in.controls.tick = s.world.tick + k_physics_tick_ns * ns;
+    if (select) in.intents.select_slot = static_cast<std::uint8_t>(*select);
+    WorldInput wi;
+    wi.agent_inputs.push_back(AgentInput(in));
+    WorldStepEvents events;
+    WorldState const next = stepWorld(s.world, wi, s.map, nullptr, &events);
+    s.presentation = foldWorldPresentation(s.presentation, s.world, next, events);
+    s.world = next;
+    auto const boxes = weaponBoxPoses(s.world.agents.front(), aim, s.world.tick, {},
+                                      presentationOf(s.presentation, k_id));
+    auto const& box = boxes[static_cast<std::size_t>(s.tube[0])];
+    EXPECT_TRUE(box.has_value());
+    return box ? box->center : Vec3<Length>{};
+}
+
+void expectNear(Vec3<Length> const& want, Vec3<Length> const& got, Length tol) {
+    EXPECT_LE(magnitude(want - got), tol) << "off by " << magnitude(want - got);
+}
+
+TEST(InterruptedSwitchSmokeTest, ASwitchBackHoldsTheGunAtTheStampTickThenRetracesIt) {
+    constexpr int k_lead = 4;  // ticks of the first switch before the switch back
+    for (int const lead : {1, 2, k_lead}) {
+        SCOPED_TRACE(lead);
+        Scene a = makeScene();
+        for (int t = 0; t < k_ticks_per_second; ++t) step(a, std::nullopt);
+        WeaponAim const aim = weaponAimOf(a.world.agents.front());
+        Scene b = a;
+        // Uninterrupted: small -> medium, sampled at every world.tick.
+        std::vector<Vec3<Length>> fwd;
+        fwd.push_back(stepAndSample(a, a.tube[1], aim));
+        for (int t = 1; t <= lead; ++t) fwd.push_back(stepAndSample(a, std::nullopt, aim));
+        // The same, switched back to the small gun `lead` ticks after the first switch.
+        std::vector<Vec3<Length>> rev;
+        rev.push_back(stepAndSample(b, b.tube[1], aim));
+        for (int t = 1; t < lead; ++t) rev.push_back(stepAndSample(b, std::nullopt, aim));
+        rev.push_back(stepAndSample(b, b.tube[0], aim));
+        ASSERT_EQ(b.world.agents.front().live.slots.current, static_cast<std::uint8_t>(b.tube[0]))
+            << "the switch back was accepted";
+        // At the stamp tick the interrupted gun is where the uninterrupted run has it.
+        expectNear(fwd[static_cast<std::size_t>(lead)], rev.back(), 0.1 * mm);
+        // Then it retraces: `j` ticks after the stamp it is where it was `j` ticks before.
+        for (int j = 1; j <= lead; ++j) {
+            SCOPED_TRACE(j);
+            Vec3<Length> const got = stepAndSample(b, std::nullopt, aim);
+            expectNear(fwd[static_cast<std::size_t>(lead - j)], got, 0.1 * mm);
+        }
+    }
+}
 }  // namespace
 }  // namespace unbound

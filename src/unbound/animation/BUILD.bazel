@@ -2477,6 +2477,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/kinematics:hand_slot",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:slot_path",
         "//unbound/kinematics:tuning",
