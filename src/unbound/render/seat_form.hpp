@@ -31,6 +31,9 @@ inline constexpr double k_seat_clear_mm = 15.0;
 /// \todo ISSUE 26-11-16-13 Thruster firing positions redone with the seat form and the final roots
 inline constexpr double k_seat_column_overlap_mm = 11.0;
 
+/// \brief The width (mm) of the fillet between a glute and the hip ball beside it (engineering):
+///   wider than `k_seat_blend_mm`, the two meet at a shallow angle.
+inline constexpr double k_seat_hip_blend_mm = 24.0;
 /// \brief One glute of a suit: an ellipsoid fixed to the pelvis, body frame `(right, forward, up)`
 ///   at rest, mm; the right one. The left is its mirror in `right`.
 struct SeatForm {
@@ -60,6 +63,23 @@ struct SeatForm {
 [[nodiscard]] double seatFormOutsideMm(suit::SuitType suit, double right, double forward,
                                        double up);
 
+/// \brief Signed value (mm, negative inside) of the glutes of `suit` filled out toward the hip
+///   balls beside them, at body-frame point `(right, forward, up)`: `S - max(k_seat_hip_blend_mm -
+///   |S - B|, 0)² / (4 k_seat_hip_blend_mm)`, `S = seatFormOutsideMm(suit, ·)`, `B = |p - H| - b`,
+///   `p = (|right|, forward, up)`, `H` the centre of the right `k_hip_joint` part of
+///   `suitCoreBody(suit)`, `b = min(its radius, the core right thigh's start radius)` (the hip ball
+///   as the plated suits draw it).
+/// \detail So the solid is the glutes grown by up to `k_seat_hip_blend_mm / 4` where a glute's
+///   surface crosses the hip ball's: a fillet in the crease between cheek and ball, deepest on the
+///   crossing line and fading out on both sides; the ball itself is not part of the solid. The
+///   ball turns with the thigh about `H` unchanged, so the fillet fits it in every pose. Never
+///   above `seatFormOutsideMm`, and equal to it where `|S - B| >= k_seat_hip_blend_mm`; even in
+///   `right`. Not a distance bound: its slope reaches 2, so a cast (`surfaceHit`) takes half of
+///   it. Pure.
+/// \pre `suit` valid; finite point.
+[[nodiscard]] double seatJoinOutsideMm(suit::SuitType suit, double right, double forward,
+                                       double up);
+
 /// \brief The axis-aligned box both glutes lie in: `low`, `high` as `(right, forward, up)`,
 ///   symmetric in `right`.
 struct SeatBounds {
@@ -71,5 +91,10 @@ struct SeatBounds {
 ///   joined with its mirror in `right`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] SeatBounds seatFormBounds(suit::SuitType suit);
+
+/// \brief The bounds of the solid of `seatJoinOutsideMm`: `seatFormBounds(suit)` grown by
+///   `k_seat_hip_blend_mm / 4` on every side; symmetric in `right`. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] SeatBounds seatJoinBounds(suit::SuitType suit);
 
 }  // namespace unbound::render3d

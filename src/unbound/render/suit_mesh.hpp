@@ -269,23 +269,26 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - anatomy base (`hasAnatomy` kinds): every vertex lies within
 ///     `undersuitCellMm(suit, i)` of the drawn part `suitBody(suit)[i]` (the undersuit fits in the
 ///     drawn part), except `k_pelvis`, whose base carries the glutes (`buildUndersuitPartMesh`):
-///     every vertex of it lies within one cell of the drawn part or of the seat form
-///     (`seatFormOutsideMm`, render/seat_form.hpp) grown by `k_seat_blend_mm / 4`, so it reaches
-///     past the drawn pelvis behind the hips. A pelvis base vertex of the seat form (one with
-///     `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest exhaust column,
-///     by at most `k_seat_column_overlap_mm` (`exhaustCarveMm(suitExhaustRays(suit), v) <=
-///     k_seat_column_overlap_mm`), on every style: an accepted overlap, measured on the light
-///     only. The envelope clause below holds for the armour only;
+///     every vertex of it lies within one cell of the drawn part or of the seat form filled out
+///     toward the hip balls (`seatJoinOutsideMm`, render/seat_form.hpp) grown by `k_seat_blend_mm
+///     / 4`, so it reaches past the drawn pelvis behind the hips. A pelvis base vertex of the seat
+///     form (one with `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest
+///     exhaust column, by at most `k_seat_column_overlap_mm`
+///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= k_seat_column_overlap_mm`), on every style: an
+///     accepted overlap, measured on the light only. The envelope clause below holds for the armour
+///     only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`; for `k_pelvis` the union of the core pelvis
-///     with both sides' hip balls `B` (below) and core thighs and the seat form, at rest only:
-///     posed, the thigh swings under the tasset, which rides the pelvis bone, and the posed pelvis
-///     armour lies up to 16.5 mm (medium) and 10.4 mm (heavy) past the posed core pelvis, hip
-///     joints and thighs while running, measured, not promised). On the mannequin core layer this
+///     with both sides' hip balls `B` (below) and core thighs and the seat form filled out toward
+///     the hip balls (`seatJoinOutsideMm`), at rest only: posed, the thigh swings under the
+///     tasset, which rides the pelvis bone, and the posed pelvis armour lies up to 63.3 mm
+///     (medium) and 49.6 mm (heavy) past that reach around the posed core pelvis, hip joints and
+///     thighs and the seat form over a run with a jet, a ski and the view pitching, measured, not
+///     promised). On the mannequin core layer this
 ///     envelope is measured, not promised for `k_forearm` (up to 4.2 mm, heavy), `k_shin` (up
 ///     to 3.1 mm, heavy) and `k_foot` (up to 52.8 mm, heavy): the forearm hull follows the linear
 ///     cone `r(x)` while the capsule's flank, tangent to its two end spheres, lies a little inside
@@ -465,9 +468,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_neck`: armour empty (no plate band);
 ///   - `k_pelvis`, `k_thigh` (cast onto the core parts: there the visible undersuit lies on or
 ///     inside the core part, so plates seated on it lie close on what is drawn; the pelvis' casts
-///     take the seat form as part of the surface, so no pelvis armour vertex lies deeper than
-///     `k_suit_mesh_envelope_tolerance_mm` inside a glute and a plate lies on the glute where it
-///     stands past the core pelvis);
+///     take the seat form as part of the surface, the tassets' filled out toward the hip balls
+///     (`seatJoinOutsideMm`), so no pelvis armour vertex lies deeper than
+///     `k_suit_mesh_envelope_tolerance_mm` inside a glute (`seatFormOutsideMm`) and a plate lies
+///     on the glute where it stands past the core pelvis);
 ///   - `k_pelvis` (core pelvis `P_v`, centre `c`, its sizes `hy`, `hz` below, in the pelvis
 ///     bone's frame; a centre part, so it carries both sides' tassets): armour with `n =
 ///     A.pelvis_chevrons > 0` first a cascade as the abdomen's, casts onto `{P_v}` and the seat
@@ -500,17 +504,17 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop / l)`, as row 1's; the
 ///     step is in drop, not along the surface: where the hip ball turns away from the `-x` cast the
 ///     chord between two rows is longer), `36 * (R - 1) * 2K` vertices for `R` rows; each grid
-///     point cast along `-x` from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` and the seat form (`B`
-///     the drawn right
+///     point cast along `-x` from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` and the seat form
+///     filled out toward the hip balls (the solid of `seatJoinOutsideMm`; `B` the drawn right
 ///     hip ball, the core `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere
 ///     draws it, `T` the core right `k_thigh`: the tasset rides over the hip ball and the thigh's
-///     top); base offset `g_s`; lit for `k > 0`. The inner face dips into `{P_v, B, T}` (measured,
-///     not promised) at a grid point in the crease between the pelvis, the ball and the thigh (up
-///     to 1.1 mm, heavy) and between the rear columns over the ball's flank and the pelvis' rounded
-///     rear edge (up to 3.3 mm medium, 4.8 mm heavy); nothing in the construction bounds it (the
-///     column spacing is not tied to the cast set's curvature), but on every shipped suit it stays
-///     under half a plate (checked by the seat test), so the cast set does not show through the
-///     outer face;
+///     top); base offset `g_s`; lit for `k > 0`. The inner face dips into that cast set
+///     (measured, not promised): at a grid point in the crease between the pelvis, the ball and
+///     the thigh by up to 1.0 mm on the heavy and not at all on the medium, and further between
+///     the rear columns, where the surface bulges between two casts; nothing in the construction
+///     bounds it (the column spacing is not tied to the cast set's curvature), but on every
+///     shipped suit it stays under half a plate (checked by the seat test), so the cast set does
+///     not show through the outer face;
 ///   - `k_thigh` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts onto
 ///     `{the core part}`): armour empty when `m = A.thigh_chevrons == 0`, else `m` down-pointing
 ///     seated chevrons on its front-outer side by the upper arm's rule below, but over `[x_0, x_1]
@@ -771,7 +775,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     capsule of the envelope clause above, measured, not promised, as there; shoulder: `{D, U}`,
 ///     `U` the drawn upper arm of `suitBody(suit)`; pelvis: the core pelvis with the hip balls,
 ///     thighs and the seat form, at rest); the head's armour is held to no envelope; the foot's
-///     armour lies inside the drawn foot;
+///     armour lies inside the drawn foot. Of the pelvis plate's 408 vertices 8 lie inside a glute,
+///     hidden in the base, by up to 18.5 mm (medium) and 10.8 mm (heavy) of `seatFormOutsideMm`
+///     (measured, not promised; the skirt's back face, `plateSkirt`, lies on the plane through the
+///     pelvis' centre, which the glutes' fronts cross; the light has no pelvis plate);
 ///   - clearance at rest, of the surfaces and not only the vertices: every `k_chest`, `k_abdomen`,
 ///     `k_pelvis`, `k_thigh` armour point outside
 ///     every firable column, at least `k_stow_gap - 1 mm` from every stow solid, outside every orb

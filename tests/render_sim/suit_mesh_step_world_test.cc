@@ -180,6 +180,9 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
                 bool const anatomy = hasAnatomy(p.kind);
+                FrameOffsetMm const rest_joint =
+                    suitSkeleton(suit)
+                        .joint[static_cast<std::size_t>(bodyPartBones(p.kind, p.side).bone)];
                 for (render3d::EntityVertex const& v : meshes[i].armor.vertices) {
                     Vec3<double> const q = worldPoint(p, v);
                     double value = outside(state, p, q, overshoot);
@@ -197,8 +200,15 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                         }
                     }
                     if (p.kind == BodyPartKind::k_pelvis) {
-                        // The tassets are cast onto the hip joints and thighs as well: their
-                        // union with the pelvis is the envelope.
+                        // The tassets are cast onto the hip joints, the thighs and the seat form
+                        // as well: their union with the pelvis is the envelope. The seat form
+                        // rides the pelvis bone, so the vertex is read in that bone's rest frame.
+                        value = std::min(
+                            value,
+                            render3d::seatJoinOutsideMm(
+                                suit, v.position[0] + rest_joint.right.numerical_value_in(mm),
+                                v.position[2] + rest_joint.forward.numerical_value_in(mm),
+                                v.position[1] + rest_joint.up.numerical_value_in(mm)));
                         for (std::size_t j = 0; j < poses.count; ++j) {
                             BodyPartKind const other = poses.parts[j].kind;
                             if (other == BodyPartKind::k_hip_joint ||
@@ -222,9 +232,6 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 }
                 if (anatomy) {
                     double const cell = render3d::undersuitCellMm(suit, i);
-                    FrameOffsetMm const rest_joint =
-                        suitSkeleton(suit)
-                            .joint[static_cast<std::size_t>(bodyPartBones(p.kind, p.side).bone)];
                     for (render3d::EntityVertex const& v : meshes[i].base.vertices) {
                         Vec3<double> const q = worldPoint(p, v);
                         double drawn =
@@ -235,7 +242,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                             // pelvis bone, so the vertex is read in that bone's rest frame.
                             drawn = std::min(
                                 drawn,
-                                render3d::seatFormOutsideMm(
+                                render3d::seatJoinOutsideMm(
                                     suit, v.position[0] + rest_joint.right.numerical_value_in(mm),
                                     v.position[2] + rest_joint.forward.numerical_value_in(mm),
                                     v.position[1] + rest_joint.up.numerical_value_in(mm)) -

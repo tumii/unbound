@@ -422,11 +422,14 @@ ShellPlateShape glowing(ShellPlateShape shape, float band = k_shell_rim_band_mm,
 }
 
 /// \brief The core parts a torso plate is cast onto, and the rest joint of the bone whose frame the
-///   plate is built in; with `seat_of` the seat form of that suit is part of the cast surface.
+///   plate is built in; with `seat_of` the seat form of that suit is part of the cast surface,
+///   with `hip_join` filled out toward the hip balls (half of `seatJoinOutsideMm`, a bound a cast
+///   may take).
 struct CastFrame {
     std::span<BodyPart const> parts;
     FrameOffsetMm joint;
     std::optional<suit::SuitType> seat_of = std::nullopt;
+    bool hip_join = false;
 };
 
 /// \brief One grid point of a torso plate: its inner point and the surface normal there, in the
@@ -447,7 +450,8 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
     std::array<double, 3> const from{origin.x + jr, origin.z + jf, origin.y + ju};
     std::array<double, 3> const along{direction.x, direction.z, direction.y};
     auto const with_seat = [&](std::array<double, 3> const& p) {
-        double outside = seatFormOutsideMm(*frame.seat_of, p[0], p[1], p[2]);
+        double outside = frame.hip_join ? 0.5 * seatJoinOutsideMm(*frame.seat_of, p[0], p[1], p[2])
+                                        : seatFormOutsideMm(*frame.seat_of, p[0], p[1], p[2]);
         for (BodyPart const& part : frame.parts) {
             outside = std::min(outside, bodyPartOutsideMm(part, p[0], p[1], p[2]));
         }
@@ -797,7 +801,7 @@ constexpr double k_stack_extent_share = 3.0 / 2.0;
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
 ///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
 ///   parts (the core pelvis, the drawn right hip ball and the core right thigh) and its seat
-///   form, base offset
+///   form filled out toward the hip balls (`seatJoinOutsideMm`), base offset
 ///   `k_plate_seat_gap`, lit for `k > 0`, its grid rows below the lip band at most
 ///   `k_tasset_row_gap_mm` apart (`seatedChevron`'s `max_row_gap`). Empty when `m == 0`.
 EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
@@ -883,7 +887,8 @@ EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOf
     }
     std::array<BodyPart, 3> const tasset_parts{pelvis, hip_parts[0], hip_parts[1]};
     EntityMeshData const right = hipTasset(
-        CastFrame{.parts = tasset_parts, .joint = joint, .seat_of = suit}, pelvis, layout);
+        CastFrame{.parts = tasset_parts, .joint = joint, .seat_of = suit, .hip_join = true}, pelvis,
+        layout);
     appendMesh(mesh, right);
     appendMesh(mesh, mirroredInX(right));
     return mesh;

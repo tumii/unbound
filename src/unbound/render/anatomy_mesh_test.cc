@@ -172,7 +172,7 @@ TEST_P(UndersuitPartMeshTest, EveryVertexLiesWithinOneCellOfTheUndersuitSurface)
             V3 const p = bodyFramePoint(v, joint);
             double value = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
             if (seated) {
-                double const seat = seatFormOutsideMm(GetParam(), p[0], p[1], p[2]);
+                double const seat = seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]);
                 double const h = std::max(k_seat_blend_mm - std::fabs(value - seat), 0.0);
                 value = std::min(value, seat) - (h * h / (4.0 * k_seat_blend_mm));
             }
