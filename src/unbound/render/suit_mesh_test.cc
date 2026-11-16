@@ -30,6 +30,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
+#include "src/unbound/render/loft_mesh.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
@@ -50,9 +51,9 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
-// buildLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's documented relations
-// (closed, outward, unit normals, the envelope of each part's primitive, the mirror of the left
-// side). No literal geometry beyond the header's closed forms.
+// buildLoft, buildCappedLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's and
+// loft_mesh.hpp's documented relations (closed, outward, unit normals, the envelope of each part's
+// primitive, the mirror of the left side). No literal geometry beyond the header's closed forms.
 namespace unbound::render3d {
 namespace {
 
@@ -1009,6 +1010,191 @@ TEST(BuildFacetedLoftTest, IsEmptyExactlyWhenTheLoftIs) {
     zero[1].axis_a = {0.0f, 0.0f, 0.0f};
     expectEmpty(buildFacetedLoft(zero, 12, MeshTone::k_primary));
     EXPECT_FALSE(buildFacetedLoft(straightTube(2, 50.0), 3, MeshTone::k_primary).vertices.empty());
+}
+
+// --- buildCappedLoft ---
+
+// The first vertex of the first cap's ring copy, of its centre, of the last cap's ring copy and
+// of its centre, as buildCappedLoft's \detail lays them out.
+struct CappedLayout {
+    std::size_t wall;
+    std::size_t first_ring;
+    std::size_t first_centre;
+    std::size_t last_ring;
+    std::size_t last_centre;
+};
+
+CappedLayout cappedLayout(std::size_t rings, int segments) {
+    auto const s = static_cast<std::size_t>(segments);
+    std::size_t const wall = rings * s;
+    return {.wall = wall,
+            .first_ring = wall,
+            .first_centre = wall + s,
+            .last_ring = wall + s + 1,
+            .last_centre = wall + (2 * s) + 1};
+}
+
+// Every vertex of the first cap (ring copy and centre) has `first`, every vertex of the last
+// `last`.
+void expectCapNormals(EntityMeshData const& m, std::size_t rings, int segments, V3 const& first,
+                      V3 const& last) {
+    CappedLayout const l = cappedLayout(rings, segments);
+    ASSERT_EQ(m.vertices.size(), l.last_centre + 1);
+    for (std::size_t i = l.first_ring; i <= l.first_centre; ++i) {
+        EXPECT_LT(dist(v3(m.vertices[i].normal), first), 1e-4) << "first cap vertex " << i;
+    }
+    for (std::size_t i = l.last_ring; i <= l.last_centre; ++i) {
+        EXPECT_LT(dist(v3(m.vertices[i].normal), last), 1e-4) << "last cap vertex " << i;
+    }
+}
+
+TEST(BuildCappedLoftTest, CountsAreTheWallTwoRingCopiesAndTwoCentres) {
+    for (auto const [rings, segments] :
+         {std::pair{2, 3}, std::pair{2, 8}, std::pair{4, 3}, std::pair{6, 12}}) {
+        SCOPED_TRACE(rings * 100 + segments);
+        std::vector<LoftRing> const tube = straightTube(rings, 40.0);
+        EntityMeshData const m = buildCappedLoft(tube, segments, MeshTone::k_primary);
+        EntityMeshData const loft = buildLoft(tube, segments, MeshTone::k_primary);
+        auto const s = static_cast<std::size_t>(segments);
+        EXPECT_EQ(m.vertices.size(), (tube.size() * s) + (2 * s) + 2);
+        EXPECT_EQ(triangleCount(m), triangleCount(loft));
+        expectIndicesValid(m);
+    }
+}
+
+TEST(BuildCappedLoftTest, IsEmptyExactlyWhenTheLoftIs) {
+    expectEmpty(buildCappedLoft(straightTube(1, 50.0), 12, MeshTone::k_primary));
+    expectEmpty(buildCappedLoft(straightTube(0, 50.0), 12, MeshTone::k_primary));
+    expectEmpty(buildCappedLoft(straightTube(2, 50.0), 2, MeshTone::k_primary));
+    for (int which = 0; which < 2; ++which) {
+        std::vector<LoftRing> zero = straightTube(3, 50.0);
+        (which == 0 ? zero[1].axis_a : zero[1].axis_b) = {0.0f, 0.0f, 0.0f};
+        expectEmpty(buildCappedLoft(zero, 12, MeshTone::k_primary));
+    }
+    EXPECT_FALSE(buildCappedLoft(straightTube(2, 50.0), 3, MeshTone::k_primary).vertices.empty());
+}
+
+TEST(BuildCappedLoftTest, WallPositionsAreTheLoftsAndEachCapCopiesItsEndRing) {
+    std::vector<LoftRing> rings;
+    for (int r = 0; r < 4; ++r) rings.push_back(circle({0.0, 0.0, 60.0 * r}, 50.0 - 8.0 * r));
+    int const segments = 10;
+    EntityMeshData const capped = buildCappedLoft(rings, segments, MeshTone::k_primary);
+    EntityMeshData const loft = buildLoft(rings, segments, MeshTone::k_primary);
+    CappedLayout const l = cappedLayout(rings.size(), segments);
+    ASSERT_EQ(capped.vertices.size(), l.last_centre + 1);
+    for (std::size_t i = 0; i < l.wall; ++i) {
+        EXPECT_EQ(capped.vertices[i].position, loft.vertices[i].position) << i;
+    }
+    auto const s = static_cast<std::size_t>(segments);
+    for (std::size_t j = 0; j < s; ++j) {
+        EXPECT_LT(dist(pos(capped, static_cast<std::uint32_t>(l.first_ring + j)),
+                       pos(loft, static_cast<std::uint32_t>(j))),
+                  1e-4)
+            << j;
+        EXPECT_LT(dist(pos(capped, static_cast<std::uint32_t>(l.last_ring + j)),
+                       pos(loft, static_cast<std::uint32_t>(l.wall - s + j))),
+                  1e-4)
+            << j;
+    }
+    EXPECT_LT(
+        dist(pos(capped, static_cast<std::uint32_t>(l.first_centre)), v3(rings.front().center)),
+        1e-4);
+    EXPECT_LT(dist(pos(capped, static_cast<std::uint32_t>(l.last_centre)), v3(rings.back().center)),
+              1e-4);
+}
+
+TEST(BuildCappedLoftTest, TrianglesAreTheLoftsInOrderWithEachFanOnItsOwnCap) {
+    std::vector<LoftRing> rings;
+    for (int r = 0; r < 4; ++r) rings.push_back(circle({0.0, 0.0, 60.0 * r}, 50.0 - 8.0 * r));
+    int const segments = 10;
+    EntityMeshData const capped = buildCappedLoft(rings, segments, MeshTone::k_primary);
+    EntityMeshData const loft = buildLoft(rings, segments, MeshTone::k_primary);
+    ASSERT_EQ(capped.indices.size(), loft.indices.size());
+    CappedLayout const l = cappedLayout(rings.size(), segments);
+    auto const s = static_cast<std::size_t>(segments);
+    std::size_t const side = 2 * s * (rings.size() - 1);
+    for (std::size_t t = 0; t < triangleCount(capped); ++t) {
+        bool const touches_cap =
+            std::ranges::any_of(std::span(capped.indices).subspan(3 * t, 3),
+                                [&](std::uint32_t i) { return i >= l.first_ring; });
+        bool const all_cap =
+            std::ranges::all_of(std::span(capped.indices).subspan(3 * t, 3),
+                                [&](std::uint32_t i) { return i >= l.first_ring; });
+        if (t < side) {
+            EXPECT_FALSE(touches_cap) << "side triangle " << t;
+        } else {
+            EXPECT_TRUE(all_cap) << "fan triangle " << t;
+        }
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_LT(dist(pos(capped, capped.indices[(3 * t) + k]),
+                           pos(loft, loft.indices[(3 * t) + k])),
+                      1e-4)
+                << t << " " << k;
+        }
+    }
+}
+
+TEST(BuildCappedLoftTest, CapNormalsAreFlatAndOutwardForEitherRingWinding) {
+    for (bool const reversed : {false, true}) {
+        SCOPED_TRACE(reversed);
+        std::vector<LoftRing> rings = straightTube(4, 45.0);
+        if (reversed) {
+            for (LoftRing& ring : rings) ring.axis_b[1] = -ring.axis_b[1];
+        }
+        EntityMeshData const m = buildCappedLoft(rings, 12, MeshTone::k_primary);
+        // The tube runs along +z: the first cap faces -z, the last +z.
+        expectCapNormals(m, rings.size(), 12, {0.0, 0.0, -1.0}, {0.0, 0.0, 1.0});
+    }
+}
+
+TEST(BuildCappedLoftTest, EveryWallNormalOfAStraightCircularTubeIsRadialEndRingsIncluded) {
+    for (int const n : {2, 5}) {
+        SCOPED_TRACE(n);
+        std::vector<LoftRing> const rings = straightTube(n, 50.0);
+        int const segments = 12;
+        EntityMeshData const m = buildCappedLoft(rings, segments, MeshTone::k_primary);
+        ASSERT_EQ(m.vertices.size(), cappedLayout(rings.size(), segments).last_centre + 1);
+        for (std::size_t r = 0; r < rings.size(); ++r) {
+            for (int j = 0; j < segments; ++j) {
+                auto const i = static_cast<std::uint32_t>(r * segments + j);
+                V3 const radial = unit(sub(pos(m, i), v3(rings[r].center)));
+                EXPECT_LT(dist(radial, v3(m.vertices[i].normal)), 1e-4) << r << " " << j;
+            }
+        }
+    }
+}
+
+TEST(BuildCappedLoftTest, IsClosedOutwardUnitNormalAndToneForEitherRingWinding) {
+    for (bool const reversed : {false, true}) {
+        SCOPED_TRACE(reversed);
+        std::vector<LoftRing> rings = straightTube(5, 45.0);
+        if (reversed) {
+            for (LoftRing& ring : rings) ring.axis_b[1] = -ring.axis_b[1];
+        }
+        EntityMeshData const m = buildCappedLoft(rings, 8, MeshTone::k_emissive);
+        expectIndicesValid(m);
+        expectClosedByPosition(m);
+        expectOutward(m);
+        expectUnitNormals(m);
+        expectAllTone(m, MeshTone::k_emissive);
+    }
+}
+
+// The foot's shape class: elliptical rings that taper along the tube.
+TEST(BuildCappedLoftTest, AnEllipticalTaperingLoftHasAxialCapsAndUnitNormals) {
+    std::vector<LoftRing> rings;
+    for (int r = 0; r < 5; ++r) {
+        auto const k = static_cast<float>(1.0 - (0.15 * r));
+        rings.push_back(LoftRing{.center = {0.0f, 0.0f, 50.0f * static_cast<float>(r)},
+                                 .axis_a = {60.0f * k, 0.0f, 0.0f},
+                                 .axis_b = {0.0f, 25.0f * k, 0.0f}});
+    }
+    int const segments = 16;
+    EntityMeshData const m = buildCappedLoft(rings, segments, MeshTone::k_primary);
+    expectCapNormals(m, rings.size(), segments, {0.0, 0.0, -1.0}, {0.0, 0.0, 1.0});
+    expectUnitNormals(m);
+    expectClosedByPosition(m);
+    expectOutward(m);
 }
 
 // --- buildChevron ---
