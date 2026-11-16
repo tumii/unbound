@@ -67,6 +67,22 @@ F3 pointAt(MeshAxis axis, float t, float r, float theta) {
     return p;
 }
 
+// The plate mail at model point `p` of a round part about `axis`: its arc the radius times the
+// angle `atan2(e1, e2)`, its t the height along the axis.
+MailSample mailAt(F3 const& p, MeshAxis axis, float footprint) {
+    F3 const a = meshAxisVector(axis);
+    auto const [e1, e2] = crossPair(axis);
+    float t = 0.0f;
+    float s1 = 0.0f;
+    float s2 = 0.0f;
+    for (int k = 0; k < 3; ++k) {
+        t += p[k] * a[k];
+        s1 += p[k] * e1[k];
+        s2 += p[k] * e2[k];
+    }
+    return mailPatternAt(std::hypot(s1, s2) * std::atan2(s1, s2), t, footprint);
+}
+
 // The angle at `k_radius` whose arc is `cells` plate widths.
 float thetaOfCells(float cells) { return cells * k_mail_scale_width_mm / k_radius; }
 
@@ -113,7 +129,7 @@ float darkestRowFraction(MeshAxis axis, float c) {
     float best_shade = 2.0f;
     for (int i = 0; i < k_edge_scan_steps; ++i) {
         float const v = low + (k_mail_round_depth * static_cast<float>(i) / k_edge_scan_steps);
-        float const shade = mailPatternAt(rowPoint(axis, 0, v, c), axis, 0.0f).shade;
+        float const shade = mailAt(rowPoint(axis, 0, v, c), axis, 0.0f).shade;
         if (shade < best_shade) {
             best_shade = shade;
             best_v = v;
@@ -674,7 +690,7 @@ TEST(MailPatternAtTest, LeavesTiltAroundAndSeamZero) {
     for (MeshAxis const axis : k_axes) {
         for (F3 const& p : interiorPoints(axis)) {
             for (float const footprint : {0.0f, mid_fade, k_mail_fade_end}) {
-                MailSample const s = mailPatternAt(p, axis, footprint);
+                MailSample const s = mailAt(p, axis, footprint);
                 EXPECT_EQ(s.tilt_around, 0.0f);
                 EXPECT_EQ(s.seam, 0.0f);
             }
@@ -690,7 +706,7 @@ TEST(MailPatternAtTest, ShadeAndTiltStayInTheirDocumentedRanges) {
                 F3 const p = pointAt(axis, 3.7f * static_cast<float>(i), 150.0f,
                                      0.25f * static_cast<float>(j));
                 for (float const footprint : {0.0f, k_mail_fade_start, mid_fade}) {
-                    MailSample const s = mailPatternAt(p, axis, footprint);
+                    MailSample const s = mailAt(p, axis, footprint);
                     EXPECT_GE(s.shade, (k_mail_seam_shade * k_mail_side_seam_shade) - 1e-6f);
                     EXPECT_LE(s.shade, 1.0f + 1e-6f);
                     EXPECT_GE(s.tilt, -1.0f - 1e-6f);
@@ -705,7 +721,7 @@ TEST(MailPatternAtTest, AFootprintFromTheFadeEndIsFlat) {
     for (MeshAxis const axis : k_axes) {
         for (F3 const& p : interiorPoints(axis)) {
             for (float const footprint : {k_mail_fade_end, 2.0f * k_mail_fade_end, 100.0f}) {
-                MailSample const s = mailPatternAt(p, axis, footprint);
+                MailSample const s = mailAt(p, axis, footprint);
                 EXPECT_EQ(s.shade, 1.0f);
                 EXPECT_EQ(s.tilt, 0.0f);
             }
@@ -716,8 +732,7 @@ TEST(MailPatternAtTest, AFootprintFromTheFadeEndIsFlat) {
 TEST(MailPatternAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
     for (MeshAxis const axis : k_axes) {
         for (F3 const& p : interiorPoints(axis)) {
-            expectSameSample(mailPatternAt(p, axis, k_mail_fade_start),
-                             mailPatternAt(p, axis, 0.0f));
+            expectSameSample(mailAt(p, axis, k_mail_fade_start), mailAt(p, axis, 0.0f));
         }
     }
 }
@@ -725,11 +740,11 @@ TEST(MailPatternAtTest, AFootprintUpToTheFadeStartDrawsTheFullPattern) {
 TEST(MailPatternAtTest, InTheFadeShadeRisesAndTiltShrinksWithTheFootprint) {
     for (MeshAxis const axis : k_axes) {
         for (F3 const& p : interiorPoints(axis)) {
-            MailSample prev = mailPatternAt(p, axis, k_mail_fade_start);
+            MailSample prev = mailAt(p, axis, k_mail_fade_start);
             for (int k = 1; k <= 8; ++k) {
                 float const f = k_mail_fade_start + ((k_mail_fade_end - k_mail_fade_start) *
                                                      static_cast<float>(k) / 8.0f);
-                MailSample const s = mailPatternAt(p, axis, f);
+                MailSample const s = mailAt(p, axis, f);
                 EXPECT_GE(s.shade, prev.shade - 1e-6f);
                 EXPECT_LE(std::abs(s.tilt), std::abs(prev.tilt) + 1e-6f);
                 prev = s;
@@ -744,7 +759,7 @@ TEST(MailPatternAtTest, RepeatsEveryTwoRowsAlongTheAxis) {
         for (F3 const& p : interiorPoints(axis)) {
             F3 q = p;
             for (int k = 0; k < 3; ++k) q[k] += 2.0f * k_mail_row_pitch_mm * a[k];
-            expectSameSample(mailPatternAt(p, axis, 0.0f), mailPatternAt(q, axis, 0.0f));
+            expectSameSample(mailAt(p, axis, 0.0f), mailAt(q, axis, 0.0f));
         }
     }
 }
@@ -756,9 +771,8 @@ TEST(MailPatternAtTest, RepeatsEveryTwoPlateWidthsOfArcAround) {
                 float const t = (static_cast<float>(row) + v) * k_mail_row_pitch_mm;
                 for (float const cell : {-1.75f, -0.75f, 0.25f}) {
                     expectSameSample(
-                        mailPatternAt(pointAt(axis, t, k_radius, thetaOfCells(cell)), axis, 0.0f),
-                        mailPatternAt(pointAt(axis, t, k_radius, thetaOfCells(cell + 2.0f)), axis,
-                                      0.0f));
+                        mailAt(pointAt(axis, t, k_radius, thetaOfCells(cell)), axis, 0.0f),
+                        mailAt(pointAt(axis, t, k_radius, thetaOfCells(cell + 2.0f)), axis, 0.0f));
                 }
             }
         }
@@ -769,8 +783,8 @@ TEST(MailPatternAtTest, APointJustPastALowerEdgeIsDarkerThanMidPlate) {
     float const just_past = 0.1f * k_mail_seam_mm / k_mail_row_pitch_mm;
     for (MeshAxis const axis : k_axes) {
         for (int k = -1; k <= 1; ++k) {
-            MailSample const seam = mailPatternAt(centreLinePoint(axis, k, just_past), axis, 0.0f);
-            MailSample const mid = mailPatternAt(centreLinePoint(axis, k, 0.5f), axis, 0.0f);
+            MailSample const seam = mailAt(centreLinePoint(axis, k, just_past), axis, 0.0f);
+            MailSample const mid = mailAt(centreLinePoint(axis, k, 0.5f), axis, 0.0f);
             EXPECT_LT(seam.shade, mid.shade);
         }
     }
@@ -779,10 +793,10 @@ TEST(MailPatternAtTest, APointJustPastALowerEdgeIsDarkerThanMidPlate) {
 TEST(MailPatternAtTest, TiltRisesFromMinusOnePastAnEdgeToOneBeforeTheNext) {
     for (MeshAxis const axis : k_axes) {
         for (int k = -1; k <= 1; ++k) {
-            float last = mailPatternAt(centreLinePoint(axis, k, 0.01f), axis, 0.0f).tilt;
+            float last = mailAt(centreLinePoint(axis, k, 0.01f), axis, 0.0f).tilt;
             EXPECT_NEAR(last, -1.0f, 0.05f);
             for (float const v : {0.25f, 0.5f, 0.75f, 0.99f}) {
-                float const tilt = mailPatternAt(centreLinePoint(axis, k, v), axis, 0.0f).tilt;
+                float const tilt = mailAt(centreLinePoint(axis, k, v), axis, 0.0f).tilt;
                 EXPECT_GT(tilt, last);
                 last = tilt;
             }
@@ -798,10 +812,10 @@ TEST(MailPatternAtTest, MidEdgeBandTheCentreIsStillOnThePlateAndTheSideIsPastIt)
     for (MeshAxis const axis : k_axes) {
         for (int row = -2; row <= 2; ++row) {
             SCOPED_TRACE(row);
-            float const centre = mailPatternAt(rowPoint(axis, row, v, 0.0f), axis, 0.0f).tilt;
+            float const centre = mailAt(rowPoint(axis, row, v, 0.0f), axis, 0.0f).tilt;
             EXPECT_GT(centre, 0.0f);
             for (float const side : {-0.49f, 0.49f}) {
-                EXPECT_LT(mailPatternAt(rowPoint(axis, row, v, side), axis, 0.0f).tilt, 0.0f);
+                EXPECT_LT(mailAt(rowPoint(axis, row, v, side), axis, 0.0f).tilt, 0.0f);
             }
         }
     }
@@ -833,7 +847,7 @@ TEST(MailPatternAtTest, MirroringAcrossThePlaneHoldingE2GivesTheSameSample) {
             for (int k = 0; k < 3; ++k) d += p[k] * e1[k];
             F3 q = p;
             for (int k = 0; k < 3; ++k) q[k] -= 2.0f * d * e1[k];
-            expectSameSample(mailPatternAt(p, axis, 0.0f), mailPatternAt(q, axis, 0.0f));
+            expectSameSample(mailAt(p, axis, 0.0f), mailAt(q, axis, 0.0f));
         }
     }
 }
@@ -842,10 +856,154 @@ TEST(MailPatternAtTest, IsDeterministic) {
     float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
     for (MeshAxis const axis : k_axes) {
         for (F3 const& p : interiorPoints(axis)) {
-            MailSample const a = mailPatternAt(p, axis, mid_fade);
-            MailSample const b = mailPatternAt(p, axis, mid_fade);
+            MailSample const a = mailAt(p, axis, mid_fade);
+            MailSample const b = mailAt(p, axis, mid_fade);
             EXPECT_EQ(a.shade, b.shade);
             EXPECT_EQ(a.tilt, b.tilt);
+        }
+    }
+}
+
+// --- mailPatternAt in the skin plane's own coordinates ---
+
+// The arc (mm) on row `row` that lies `c` plates off that row's plate centre line (`c` as the
+// Doxygen's step 2), shifted by `plates` whole plate widths.
+float arcOn(int row, float c, float plates = 0.0f) {
+    float const stagger = (row % 2 == 0) ? 0.0f : 0.5f;
+    return (0.5f - stagger + c + plates) * k_mail_scale_width_mm;
+}
+float tOn(int row, float v) { return (static_cast<float>(row) + v) * k_mail_row_pitch_mm; }
+
+// A point `v` into row `row`, `c` plates off its centre line.
+struct RowPoint {
+    int row;
+    float v;
+    float c;
+};
+
+// Interior points of even and odd rows: early in a plate (below any lower edge) and off the side
+// seams.
+std::vector<RowPoint> planeInteriorPoints() {
+    std::vector<RowPoint> ps;
+    for (int row = -3; row <= 3; ++row) {
+        for (float const v : {0.1f, 0.25f, 0.4f}) {
+            for (float const c : {-0.3f, -0.1f, 0.0f, 0.15f, 0.3f}) ps.push_back({row, v, c});
+        }
+    }
+    return ps;
+}
+
+TEST(MailPatternAtPlaneTest, ClosesOverAnyWholeNumberOfPlatesOnEvenAndOddRows) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        SCOPED_TRACE(p.row);
+        float const t = tOn(p.row, p.v);
+        for (float const start : {-2.0f, 0.0f}) {
+            MailSample const base = mailPatternAt(arcOn(p.row, p.c, start), t, 0.0f);
+            for (int const n : {1, 2, 3, 7, 12, -1, -5}) {
+                expectSameSample(
+                    mailPatternAt(arcOn(p.row, p.c, start + static_cast<float>(n)), t, 0.0f), base);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, RepeatsEveryPlateWidthAlongARow) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const t = tOn(p.row, p.v);
+        float const arc = arcOn(p.row, p.c);
+        expectSameSample(mailPatternAt(arc + k_mail_scale_width_mm, t, 0.0f),
+                         mailPatternAt(arc, t, 0.0f));
+        expectSameSample(mailPatternAt(arc - k_mail_scale_width_mm, t, 0.0f),
+                         mailPatternAt(arc, t, 0.0f));
+    }
+}
+
+TEST(MailPatternAtPlaneTest, RepeatsEveryTwoRowsInT) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const arc = arcOn(p.row, p.c);
+        expectSameSample(mailPatternAt(arc, tOn(p.row + 2, p.v), 0.0f),
+                         mailPatternAt(arc, tOn(p.row, p.v), 0.0f));
+    }
+}
+
+TEST(MailPatternAtPlaneTest, NegatingTheArcGivesTheSameSample) {
+    for (RowPoint const& p : planeInteriorPoints()) {
+        float const t = tOn(p.row, p.v);
+        for (float const plates : {0.0f, 1.0f, 3.0f}) {
+            float const arc = arcOn(p.row, p.c, plates);
+            expectSameSample(mailPatternAt(-arc, t, 0.0f), mailPatternAt(arc, t, 0.0f));
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, StaysInTheDocumentedRangesForNegativeAndPositiveArcs) {
+    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
+    for (int i = -60; i <= 60; ++i) {
+        for (int j = -30; j <= 30; ++j) {
+            float const arc = 7.3f * static_cast<float>(i);
+            float const t = 5.1f * static_cast<float>(j);
+            for (float const footprint : {0.0f, k_mail_fade_start, mid_fade}) {
+                MailSample const s = mailPatternAt(arc, t, footprint);
+                EXPECT_GE(s.shade, (k_mail_seam_shade * k_mail_side_seam_shade) - 1e-6f);
+                EXPECT_LE(s.shade, 1.0f + 1e-6f);
+                EXPECT_GE(s.tilt, -1.0f - 1e-6f);
+                EXPECT_LE(s.tilt, 1.0f + 1e-6f);
+                EXPECT_EQ(s.tilt_around, 0.0f);
+                EXPECT_EQ(s.seam, 0.0f);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, TheFootprintClassesGiveFullBlendedAndFlat) {
+    float const mid_fade = 0.5f * (k_mail_fade_start + k_mail_fade_end);
+    for (RowPoint const& p : planeInteriorPoints()) {
+        for (float const sign : {-1.0f, 1.0f}) {
+            float const arc = sign * arcOn(p.row, p.c);
+            float const t = tOn(p.row, p.v);
+            MailSample const full = mailPatternAt(arc, t, 0.0f);
+            expectSameSample(mailPatternAt(arc, t, k_mail_fade_start), full);
+            MailSample const mid = mailPatternAt(arc, t, mid_fade);
+            EXPECT_NEAR(mid.shade, 0.5f * (1.0f + full.shade), 1e-4f);
+            EXPECT_NEAR(mid.tilt, 0.5f * full.tilt, 1e-4f);
+            for (float const far : {k_mail_fade_end, 4.0f * k_mail_fade_end}) {
+                MailSample const flat = mailPatternAt(arc, t, far);
+                EXPECT_EQ(flat.shade, 1.0f);
+                EXPECT_EQ(flat.tilt, 0.0f);
+            }
+        }
+    }
+}
+
+TEST(MailPatternAtPlaneTest, ASideSeamIsDarkerThanThePlateCentreOnEvenAndOddRows) {
+    for (int const row : {-1, 0, 1, 2}) {
+        float const t = tOn(row, 0.3f);
+        float const centre = mailPatternAt(arcOn(row, 0.0f), t, 0.0f).shade;
+        for (float const side : {-0.499f, 0.499f}) {
+            EXPECT_LT(mailPatternAt(arcOn(row, side), t, 0.0f).shade, centre) << row;
+        }
+    }
+}
+
+// On the centre line the lower edge is the row's end, so `v` just above 0 lies just past the
+// previous plate's lower edge.
+TEST(MailPatternAtPlaneTest, JustPastTheLowerEdgeIsDarkerThanMidPlateOnEvenAndOddRows) {
+    float const just_past = 0.1f * k_mail_seam_mm / k_mail_row_pitch_mm;
+    for (int const row : {-1, 0, 1, 2}) {
+        float const arc = arcOn(row, 0.0f);
+        EXPECT_LT(mailPatternAt(arc, tOn(row, just_past), 0.0f).shade,
+                  mailPatternAt(arc, tOn(row, 0.5f), 0.0f).shade)
+            << row;
+    }
+}
+
+TEST(MailPatternAtPlaneTest, InTheEdgeBandTheCentreLineIsOnItsPlateAndTheSideIsPast) {
+    float const v = 1.0f - (0.5f * k_mail_round_depth);
+    for (int const row : {-2, -1, 0, 1, 2, 3}) {
+        SCOPED_TRACE(row);
+        EXPECT_GT(mailPatternAt(arcOn(row, 0.0f), tOn(row, v), 0.0f).tilt, 0.0f);
+        for (float const side : {-0.49f, 0.49f}) {
+            EXPECT_LT(mailPatternAt(arcOn(row, side), tOn(row, v), 0.0f).tilt, 0.0f);
         }
     }
 }
