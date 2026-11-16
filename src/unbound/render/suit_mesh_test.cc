@@ -7190,5 +7190,53 @@ TEST(SeatFormSmokeTest, EveryStyleSuitAndQualityBuildsAClosedPelvisBase) {
     }
 }
 
+// --- criterion 4: the pelvis armour against the glutes ---
+
+// The pelvis armour of `suit` in `faction`'s style, each vertex in the body frame at rest.
+std::vector<V3> pelvisArmourPoints(suit::SuitType suit, render::Faction faction) {
+    std::size_t const pelvis = partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis);
+    BodyPart const& part = suitCoreBody(suit)[pelvis];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    auto const layers = buildSuitMeshes(suit, render::factionStyle(faction).mesh);
+    std::vector<V3> out;
+    for (EntityVertex const& v : layers[pelvis].armor.vertices) {
+        out.push_back(bodyFramePoint(v, joint));
+    }
+    return out;
+}
+
+TEST(SeatFormArmourTest, NoDeepPelvisArmourVertexLiesDeepInsideAGlute) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        for (V3 const& p : pelvisArmourPoints(suit, render::Faction::k_deep)) {
+            EXPECT_GE(seatFormOutsideMm(suit, p[0], p[1], p[2]),
+                      -static_cast<double>(k_suit_mesh_envelope_tolerance_mm))
+                << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
+}
+
+// MERC's stated exception: the only pelvis plate vertices inside a glute are the skirt's back face,
+// on the plane through the pelvis' centre. The count and depths are measured, not promised.
+TEST(SeatFormArmourTest, EveryMercPelvisVertexInsideAGluteLiesOnThePelvisCentrePlane) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        BodyPart const& part =
+            suitCoreBody(suit)[partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis)];
+        std::vector<V3> const points = pelvisArmourPoints(suit, render::Faction::k_merc);
+        for (V3 const& p : points) {
+            if (seatFormOutsideMm(suit, p[0], p[1], p[2]) >=
+                -static_cast<double>(k_suit_mesh_envelope_tolerance_mm)) {
+                continue;
+            }
+            EXPECT_NEAR(p[1], rfu(part.a)[1], 0.5) << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
