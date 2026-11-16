@@ -103,6 +103,22 @@ struct ThrusterStalk {
 ///   a strongly bent stalk. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
 
+/// \brief `path` of a trunk with a knee at arc length `knee_arc_mm` as a DEEP antenna: one plain
+///   sleeve from the root to the knee, then `thrusterAntenna` of the path past the knee, so no ring
+///   sits on the knee or above it, where the trunk lies sunk in the back beside its neighbours.
+/// \pre `path` empty or as `sampleTube` makes it; `knee_arc_mm` finite.
+/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives an empty tube; `knee_arc_mm
+///   <= 0` or `knee_arc_mm >= L` gives `thrusterAntenna(path)`. Otherwise, with `K =
+///   tubeSampleAt(path, knee_arc_mm)` and `R` the path `K`, then every sample of `path` with
+///   `arc_mm > knee_arc_mm`, each `arc_mm` less `knee_arc_mm`: the sleeves are `{path.front().
+///   center_mm, K.center_mm, path.front().radius_mm, K.radius_mm}` followed by the sleeves of
+///   `thrusterAntenna(R)`, the rings those of `thrusterAntenna(R)`. So the first sleeve ends on
+///   the knee with the radius the next one starts with, every ring's centre lies past the knee by
+///   `(L - knee_arc_mm) / k_thruster_antenna_sleeves` of arc or more, and the last sleeve ends on
+///   the path's last centre. Pure, deterministic.
+[[nodiscard]] TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path,
+                                                double knee_arc_mm);
+
 /// \brief `path` cut short for a trunk of either faction: a tube ending on the path's end would
 ///   cross the nozzle disc, and a striped tube ends in a ball of the path's radius on its last
 ///   sample.

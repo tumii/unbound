@@ -45,6 +45,28 @@ TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
     return tube;
 }
 
+TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path, double knee_arc_mm) {
+    if (path.empty()) return {};
+    if (knee_arc_mm <= 0.0 || knee_arc_mm >= path.back().arc_mm) return thrusterAntenna(path);
+    TubeSample knee = tubeSampleAt(path, knee_arc_mm);
+    TelescopeTube tube;
+    tube.sleeves.push_back({.start_mm = path.front().center_mm,
+                            .end_mm = knee.center_mm,
+                            .start_radius_mm = path.front().radius_mm,
+                            .end_radius_mm = knee.radius_mm});
+    knee.arc_mm = 0.0;
+    std::vector<TubeSample> rest{knee};
+    for (TubeSample const& sample : path) {
+        if (sample.arc_mm <= knee_arc_mm) continue;
+        rest.push_back(sample);
+        rest.back().arc_mm -= knee_arc_mm;
+    }
+    TelescopeTube const lower = thrusterAntenna(rest);
+    tube.sleeves.insert(tube.sleeves.end(), lower.sleeves.begin(), lower.sleeves.end());
+    tube.rings = lower.rings;
+    return tube;
+}
+
 std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path) {
     TubeSample const& last = path.back();
     double const end_arc_mm = last.arc_mm - last.radius_mm - k_thruster_tentacle_end_clearance_mm;
