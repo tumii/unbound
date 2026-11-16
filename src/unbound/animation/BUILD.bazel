@@ -2457,3 +2457,36 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A switch that interrupts another, from real stamps through foldPresentation: tubeGunPaths per
+# role, the poses, tubes, lift, open fraction and hand holds on reversed and returning paths.
+cc_test(
+    name = "interrupted_switch_test",
+    size = "medium",
+    srcs = ["interrupted_switch_test.cc"],
+    deps = [
+        ":grip_point",
+        ":hand_carry",
+        ":human_arm",
+        ":human_arm_types",
+        ":tube_layout",
+        ":tube_switch",
+        ":weapon",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:slot_path",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
