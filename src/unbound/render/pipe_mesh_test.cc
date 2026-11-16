@@ -22,6 +22,9 @@
 namespace unbound::render3d {
 namespace {
 
+/// \brief The explicit tessellation count these tests pass where they mean a fixed count.
+constexpr int k_fixed_segments = 24;
+
 constexpr double k_pi = std::numbers::pi;
 constexpr double k_pipe_r = 6000.0;
 constexpr double k_wall = 300.0;
@@ -344,7 +347,7 @@ bool everyPointMatched(std::vector<Vec3<double>> const& from, std::vector<Vec3<d
 }  // namespace
 
 TEST(PipeMesh, AJoinedBowlsJoinPlaneVerticesAreTheArcEndRimsAtAnEvenSegmentCount) {
-    for (int segments : {k_arc_segments, 8}) {
+    for (int segments : {k_fixed_segments, 8}) {
         StructurePrimitive a = halfPipe(1000.0, 2000.0, 0.3);
         a.start_joined = a.end_joined = true;
         StructurePrimitive start = startBowlOf(a);
@@ -362,6 +365,27 @@ TEST(PipeMesh, AJoinedBowlsJoinPlaneVerticesAreTheArcEndRimsAtAnEvenSegmentCount
             EXPECT_TRUE(everyPointMatched(bowl_pts, arc_pts)) << segments << " bowl " << bowl;
             EXPECT_TRUE(everyPointMatched(arc_pts, bowl_pts)) << segments << " bowl " << bowl;
         }
+    }
+}
+
+// Rule mode: the bowls' section points are the arc's end rim points with no count passed.
+TEST(PipeMesh, AJoinedBowlsJoinPlaneVerticesAreTheArcEndRimsInRuleMode) {
+    StructurePrimitive a = halfPipe(1000.0, 2000.0, 0.3);
+    a.start_joined = a.end_joined = true;
+    StructurePrimitive start = startBowlOf(a);
+    StructurePrimitive end = endBowlOf(a);
+    for (StructurePrimitive* b : {&start, &end}) b->start_joined = b->end_joined = true;
+    StructureMesh const mesh = buildStructureMesh(mapOf({start, a, end}));
+    Vec3<double> const along{-std::sin(a.yaw_rad), std::cos(a.yaw_rad), 0.0};
+    for (std::size_t bowl : {std::size_t{0}, std::size_t{2}}) {
+        StructurePrimitive const& b = bowl == 0 ? start : end;
+        Vec3<double> const origin{b.center_x_mm, b.center_y_mm, 0.0};
+        std::vector<Vec3<double>> const bowl_pts = verticesOnPlane(mesh, bowl, origin, along);
+        std::vector<Vec3<double>> const arc_pts = verticesOnPlane(mesh, 1, origin, along);
+        ASSERT_FALSE(bowl_pts.empty()) << "bowl " << bowl;
+        ASSERT_FALSE(arc_pts.empty()) << "bowl " << bowl;
+        EXPECT_TRUE(everyPointMatched(bowl_pts, arc_pts)) << "bowl " << bowl;
+        EXPECT_TRUE(everyPointMatched(arc_pts, bowl_pts)) << "bowl " << bowl;
     }
 }
 
