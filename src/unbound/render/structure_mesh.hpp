@@ -205,51 +205,52 @@ struct StructurePlanarFace {
 ///   radius as `bendRevolutionSteps` defines it; a bowl half the count of the arc whose end it
 ///   closes (`bowlEndsFor`: `structureArcSegments(r_hi, min(2 sweep_rad, 2 pi)) / 2`), so its
 ///   section points are that arc's end rim points; a frustum `structureArcSegments(max(radius_mm,
-///   top_radius_mm), 2 pi)` side facets; a sphere `n = structureArcSegments(radius_mm, 2 pi)`
-///   rounded up to a multiple of 4 longitudes and `n / 2` latitude bands. Two primitives with
-///   equal cross-section fields (`radius_mm`, `sweep_rad`, `arc_concave`, `thickness_mm`) get
-///   equal counts. With a value every primitive uses that count (clamped to a minimum of 2, 3 for
-///   a frustum; a bowl `(n + 1) / 2`; a sphere `k_structure_fixed_sphere_rings` bands). Once every
-///   structure's geometry is built, a crease edge of a box/wedge face or an arc straight end cap
-///   for which creaseContinues holds (against the collected StructurePlanarFace set of every OTHER
-///   structure, with `solids` = `map.structures`) is downgraded to `k_no_edge_mm` on that edge's
-///   slot, on every vertex of that face -- so two touching structures read as one silhouette
-///   instead of two. A frustum (yaw ignored) emits `n` side facets (the frustum count above)
-///   (quads; triangles up to the apex when top_radius_mm is 0) starting at world +x, CCW seen from
-///   +z, plus a bottom cap and a top cap fan of n triangles each, a cap of radius 0 omitted; its
-///   crease edges are the bottom rim and the top rim (when top_radius_mm > 0), never a side seam or
-///   cap spoke; `local_position` is (theta * (radius_mm + top_radius_mm) / 2, rho, z - bottom z) on
-///   the side and (x - cx, y - cy, z - bottom z) on the caps. A sphere (yaw ignored) emits (band
-///   count) x (longitudes) faces (the two polar bands triangles, the rest quads); its only crease
-///   is the equator; `local_position` is (longitude * R, latitude * R, R), latitude 0 at the
-///   equator. Every frustum/sphere vertex lies on the primitive's surface (within float rounding)
-///   and every face normal is that flat facet's outward normal. Neither kind contributes
-///   StructurePlanarFaces. A bend (k_bend) revolves its cross-section -- inner and outer shell (a
-///   single ride shell for a zero wall), each split into the corner or bowl count above across the
-///   sweep (a bowl half its arc's count over half the mirrored section, so a bowl from bowlEndsFor
-///   places its section points exactly where its arc's end rim has them for an even count, the join
-///   free of T-junctions), and a straight cut or a rounded lip of k_arc_edge_segments segments at
-///   each faced sweep end (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0,
-///   bend_rad] in bendRevolutionSteps(bend, arc_segments) equal steps, one flat quad per segment
-///   and step (a triangle where a profile point lies on the bend axis), plus the planar end
-///   cross-section (the ring between the shells across the sweep) at phi = 0 and at phi = bend_rad
-///   unless that end is joined. Every bend vertex lies on the solid's surface and every face normal
-///   points out of the solid. Crease edges: the shell and lip rims at an unjoined end (the profile
-///   edges at phi = 0 and bend_rad), the faced sweep-end edges where shells meet a cut or lip, and
-///   the end cross-section's inner/outer arcs and faced sweep-end radials; never a revolution or
-///   profile seam. `local_position` of a corner (bend_radius_mm > 0): (r * (angle - ref),
-///   bend_radius_mm
-///   * phi + grid_offset_y_mm, r), r and angle the vertex's radial distance and arc angle about
-///   the tube's centreline in its meridian plane (as an arc's), ref the sweep start for shells and
-///   end cross-sections and the sweep-end angle for that end's cut or lip -- so a corner whose
-///   start is joined to a level arc's end with grid_offset_y_mm = that arc's end coordinate
-///   (length/2 + its grid_offset_y_mm) continues the arc's grid. Of a bowl (bend_radius_mm == 0),
-///   with h = bend_rad / 2, the vertex's horizontal offset p from the axis, e1 = u(h - pi/2), e2 =
-///   u(h) and angle = atan2(p . e1, -z): (r * (angle - ref), grid_offset_y_mm + p . e2, r), ref
-///   = min(sweep_start_rad, -(sweep_start_rad + sweep_rad)) for shells and end cross-sections and
-///   the lip's end angle times sin(h - phi) for a cut or lip -- with bend_rad = pi exactly the
-///   grid of the level arc whose cross-section is the bowl's mirrored about its axis, continued
-///   past the bowl's join plane. Bends contribute no StructurePlanarFaces. A bend with sweep_rad
+///   top_radius_mm), 2 pi)` side facets; a sphere `structureArcSegments(radius_mm, 2 pi)` rounded
+///   up to a multiple of 4 longitudes and half that rounded longitude count latitude bands. An arc
+///   swept past 2 pi spreads its count over its whole sweep, so its facets turn more than
+///   `k_structure_turn_rad`. Two arcs or corners with equal cross-section fields (`radius_mm`,
+///   `sweep_rad`, `arc_concave`, `thickness_mm`) get equal counts. With a value every primitive
+///   uses that count (clamped to a minimum of 2, 3 for a frustum; a bowl `(n + 1) / 2`; a sphere
+///   `k_structure_fixed_sphere_rings` bands). Once every structure's geometry is built, a crease
+///   edge of a box/wedge face or an arc straight end cap for which creaseContinues holds (against
+///   the collected StructurePlanarFace set of every OTHER structure, with `solids` =
+///   `map.structures`) is downgraded to `k_no_edge_mm` on that edge's slot, on every vertex of that
+///   face -- so two touching structures read as one silhouette instead of two. A frustum (yaw
+///   ignored) emits `n` side facets (the frustum count above) (quads; triangles up to the apex when
+///   top_radius_mm is 0) starting at world +x, CCW seen from +z, plus a bottom cap and a top cap
+///   fan of n triangles each, a cap of radius 0 omitted; its crease edges are the bottom rim and
+///   the top rim (when top_radius_mm > 0), never a side seam or cap spoke; `local_position` is
+///   (theta * (radius_mm + top_radius_mm) / 2, rho, z - bottom z) on the side and (x - cx, y - cy,
+///   z - bottom z) on the caps. A sphere (yaw ignored) emits (band count) x (longitudes) faces (the
+///   two polar bands triangles, the rest quads); its only crease is the equator; `local_position`
+///   is (longitude * R, latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex
+///   lies on the primitive's surface (within float rounding) and every face normal is that flat
+///   facet's outward normal. Neither kind contributes StructurePlanarFaces. A bend (k_bend)
+///   revolves its cross-section -- inner and outer shell (a single ride shell for a zero wall),
+///   each split into the corner or bowl count above across the sweep (a bowl half its arc's count
+///   over half the mirrored section, so a bowl from bowlEndsFor places its section points exactly
+///   where its arc's end rim has them for an even count, the join free of T-junctions), and a
+///   straight cut or a rounded lip of k_arc_edge_segments segments at each faced sweep end
+///   (bendSweepEndFaced: a bowl's sweep end on its axis has none) -- over [0, bend_rad] in
+///   bendRevolutionSteps(bend, arc_segments) equal steps, one flat quad per segment and step (a
+///   triangle where a profile point lies on the bend axis), plus the planar end cross-section (the
+///   ring between the shells across the sweep) at phi = 0 and at phi = bend_rad unless that end is
+///   joined. Every bend vertex lies on the solid's surface and every face normal points out of the
+///   solid. Crease edges: the shell and lip rims at an unjoined end (the profile edges at phi = 0
+///   and bend_rad), the faced sweep-end edges where shells meet a cut or lip, and the end
+///   cross-section's inner/outer arcs and faced sweep-end radials; never a revolution or profile
+///   seam. `local_position` of a corner (bend_radius_mm > 0): (r * (angle - ref), bend_radius_mm *
+///   phi + grid_offset_y_mm, r), r and angle the vertex's radial distance and arc angle about the
+///   tube's centreline in its meridian plane (as an arc's), ref the sweep start for shells and end
+///   cross-sections and the sweep-end angle for that end's cut or lip -- so a corner whose start is
+///   joined to a level arc's end with grid_offset_y_mm = that arc's end coordinate (length/2 + its
+///   grid_offset_y_mm) continues the arc's grid. Of a bowl (bend_radius_mm == 0), with h = bend_rad
+///   / 2, the vertex's horizontal offset p from the axis, e1 = u(h - pi/2), e2 = u(h) and angle =
+///   atan2(p . e1, -z): (r * (angle - ref), grid_offset_y_mm + p . e2, r), ref =
+///   min(sweep_start_rad, -(sweep_start_rad + sweep_rad)) for shells and end cross-sections and the
+///   lip's end angle times sin(h - phi) for a cut or lip -- with bend_rad = pi exactly the grid of
+///   the level arc whose cross-section is the bowl's mirrored about its axis, continued past the
+///   bowl's join plane. Bends contribute no StructurePlanarFaces. A bend with sweep_rad
 ///   <= 0 or bend_rad <= 0 contributes no geometry.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 /// divides by it; the bake
