@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D18, O7
+Next: D19, O8
 
 ## Decisions (taken without the developer)
 
@@ -82,9 +82,16 @@ The throw releases on a per-suit `throw_offset` inside the first-person frame; t
 MERGED f2baa1d (724 unit + 2 smoke).
 Checklist: STATUS touched (version block: the kernel hash there was already stale, now current; animation bullet); issues touched (26-09-07-10 (b) dropped, 26-09-29-12, 26-09-15-09 edited, nit-26-11-09-04 deleted by the branch, 26-11-16-16/17 new); PLAYTEST touched (P-ARM-54); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
 
-## Pickup state (session halted for compaction)
+### tube-handover-low
+The left hand leads the outgoing tube gun by its muzzle to a waist-high hand-over; `hand_back` steps 60 mm out. No fix rounds. Reviewed by `reviewer_low` although the plan says `Pair: normal` (D18); verdict mergeable, three nits.
+MERGED c6fc019 (724 unit + 2 smoke).
+Checklist: STATUS touched (animation bullet, trimmed to 46,065 B); issues touched (26-10-19-02 updated by the branch, nit 26-11-16-18 new, linked in `tubes_b_hand_back.sh`); PLAYTEST touched (P-ARM-55); KEYS unchanged (no bindings); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; journals none.
 
-- `PLAN-tube-handover-low` (Pair normal): branch `worktree-agent-aa19cb307abceb8f3`, worktree `.claude/worktrees/agent-aa19cb307abceb8f3`, main merged in; coder done (green), tester done (green, no defects, audit kept all), art critic: mergeable (shots `generated/sv/tube-handover-low/{before,after}/`). NEXT: spawn the reviewer in that worktree (merge base main), then merge, then docs: STATUS (left hand leads the gun by its muzzle down to a waist-height hand-back), P-ARM-55 from the plan (note the heavy's back view hidden by the mortar), issue nits (heavy chest/knee specular blob; script: heavy back view hidden by mortar, heavy helmet cropped). Delete stale branch `worktree-agent-a531b069a113d6f39` (earlier paused attempt) after the merge.
-- STATUS is at 46,056 bytes against the 46,080 cap: trim before or with the next doc update.
-- Uncommitted developer files: `docs/plans/PLAN-slot-path-memory.md` (check its status), `PLAN-core-head-ultra-socket.md` (draft), backlog edits.
-- `.git/config.lock` (empty, read-only, from 15:19) still blocks git config writes; branch deletes warn but succeed.
+**D18** The tube-handover review ran on `reviewer_low` instead of the normal `reviewer` by an orchestrator slip; it ran all four gates and checked the plan point by point, so the merge stood.
+
+**O7** Stale branch `worktree-agent-a531b069a113d6f39` (the paused earlier tube-handover attempt) is not merged; deleting it needs `git branch -D`, which is yours to approve.
+
+## State at end of run
+
+- `.git/config.lock` (empty, read-only) still blocks git config writes; branch deletes warn but succeed.
+- Uncommitted developer files: `PLAN-slot-path-memory.md`, `PLAN-core-head-ultra-socket.md`, backlog edits.
