@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D19, O8
+Next: D19, O9
 
 ## Decisions (taken without the developer)
 
@@ -95,6 +95,13 @@ Checklist: STATUS touched (animation bullet, trimmed to 46,065 B); issues touche
 Each slot's draw or stow path now survives an interrupted switch as a record in the folded presentation (`slot_paths`); no renderer reads it yet (part 2b). Snapshot format 81; kernel hash 0xc49746bd511667cf -> 0x73661a306ef6c28b, ski-lock 0x84b86e1d7017cb2a -> 0x4fd80c52c0dc2fda. No fix rounds; one allowlist line from the tester; reviewer mergeable, nits only.
 MERGED 4e3f850 (728 unit + 2 smoke).
 Checklist: STATUS touched (version block, presentation bullet; trimmed snapshot bullet to stay under cap); issues touched (nit 26-11-16-19 new, linked in `agent_presentation.hpp`); PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP touched (kinematics `hand_carry_slot.hpp`, `slot_path.hpp`; animation `hand_carry.hpp`); plan deleted; worktree and branch removed; journals none.
+
+### deep-boot-rim
+DEEP's heel and toe are flat end caps on CORE's loft (`buildCappedLoft`); CORE and MERC unchanged. One test-only round closed a reviewer-confirmed gap (end-ring normals on a tapering loft); no fix rounds. Reviewer (`reviewer_low`) and art critic: mergeable.
+MERGED b5a0d4d (728 unit + 2 smoke).
+Checklist: STATUS touched (mesh-suit bullet); issues touched (26-11-16-05 closed by the branch; nit 26-11-16-20 new, linked in `armor_feet_a_views.sh`); PLAYTEST touched (P-REN-94 new, P-REN-89's glint note dropped); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+
+**O8** The planner went idle reporting four items held for your decision; they are in its session and on the runway.
 
 ## State at end of run
 
