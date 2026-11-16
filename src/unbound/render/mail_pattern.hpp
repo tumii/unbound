@@ -211,6 +211,7 @@ inline constexpr float k_skin_specular_gain = 1.6f;
 ///   - negating `arc_mm` gives the same sample away from the cell edges.
 ///   Pure, deterministic.
 /// \todo ISSUE 26-10-21-16 Scale mail reads as ribs at 5 m and shows on the chest plate's top face
+/// \todo ISSUE 26-11-16-09 Upper-arm plate mail converges to a fan above the elbow
 [[nodiscard]] MailSample mailPatternAt(float arc_mm, float t_mm, float footprint);
 
 /// \brief The MERC hex lattice at `arc_mm` around a part and `t_mm` along its mail axis, for

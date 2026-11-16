@@ -1,0 +1,6 @@
+# Upper-arm plate mail converges to a fan above the elbow
+
+Area: render-3d, suits
+Where: `src/unbound/render/mail_pattern.hpp` (`mailPatternAt`), the skin ring bake in `src/unbound/render/suit_mesh.hpp`
+
+The mail ring is baked about a body-vertical model axis through the part's mean, but the upper arm hangs about 12 degrees off vertical at rest (elbow forward by `upper_arm_length / 5`, plus about 4 degrees of abduction, `unbound/modelling/suit/skeleton.hpp`). At the arm's lower end the limb's centre line is 38 mm (medium) / 41 mm (heavy) from the ring axis against an end radius of 46 / 58 mm, so the axis leaves the arm through the back of its lower end and every plate column converges there; the cap fade, keyed to the same axis, is still weak on that side wall. Mirrored at the shoulder end, mostly under the pauldron. Plates are also narrower toward the ring axis. Evidence: `generated/sv/deep-straps-mail-ring/after/heavy_shoulder_back/100.png` about (380–440, 610–700), `after/medium_shoulder_back` about (400–450, 610–660). Thigh, shin and forearm are off less and show nothing. A corrected picture shows the upper arm's plates one width all round from shoulder to elbow, going plain on the rounded end.
