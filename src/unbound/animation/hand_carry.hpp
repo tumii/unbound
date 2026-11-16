@@ -100,6 +100,7 @@ struct HandCarryBox {
 /// \pre `aim.frame` unit; as `carriedHandSlot` and `drawnFromCarry`; every field of `motion`
 ///   finite; `now >= *state.live.slots.switched_at` when set.
 /// \todo ISSUE 26-11-08-01 Decide: the side arm's raise out of the hand carry reads as a snap
+/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the hand carry's poses
 [[nodiscard]] std::optional<HandCarryBox> handCarryBox(PlayerState const& state,
                                                        WeaponAim const& aim, TickPoint now,
                                                        BodyMotion const& motion = {},
