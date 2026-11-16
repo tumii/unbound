@@ -1,5 +1,6 @@
 // render/thruster_stalk.hpp against its Doxygen: the stalk's root, nozzle and curve for every
-// relation of the exhaust axis to the root's tangent, and the DEEP antenna's capped rings.
+// relation of the exhaust axis to the root's tangent, the drop span to a knee, and the DEEP
+// antenna's capped rings.
 #include "src/unbound/render/thruster_stalk.hpp"
 
 #include <gtest/gtest.h>
@@ -394,6 +395,148 @@ TEST(ThrusterTentaclePathTest, APathNoLongerThanTheBallAndClearanceGivesNothing)
     EXPECT_TRUE(thrusterTentaclePath(at_the_boundary).empty());
     EXPECT_TRUE(thrusterTentaclePath(straightPath(exact / 2.0)).empty());
     EXPECT_TRUE(thrusterTentaclePath(straightPath(0.0)).empty());
+}
+
+// --- thrusterDropSpan ---
+
+constexpr V k_knee{1030.0, -870.0, 120.0};
+constexpr V k_down{0.0, 0.0, -1.0};
+
+double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+
+// The tangent pairs at the root and the knee: equal, orthogonal, arbitrary.
+std::array<std::array<V, 2>, 3> dropTangents() {
+    return {{{k_down, k_down}, {k_rest, k_orthogonal}, {unit(V{-3.0, 1.0, 4.0}), k_down}}};
+}
+
+TEST(ThrusterDropSpanTest, RunsFromTheRootToTheKneeWithStiffnessHandlesAlongTheTangents) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        CubicSpan const span = thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent);
+        double const handle = k_thruster_stiffness * length(minus(k_knee, k_root));
+        expectNear(span.control_mm[0], k_root);
+        expectNear(span.control_mm[1], plus(k_root, scaled(root_tangent, handle)));
+        expectNear(span.control_mm[2], minus(k_knee, scaled(knee_tangent, handle)));
+        expectNear(span.control_mm[3], k_knee);
+    }
+}
+
+TEST(ThrusterDropSpanTest, LeavesAlongTheRootTangentAndArrivesAlongTheKneeTangent) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        auto const& control =
+            thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent).control_mm;
+        V const leave = minus(control[1], control[0]);
+        V const arrive = minus(control[3], control[2]);
+        EXPECT_GT(dotOf(leave, root_tangent), 0.0);
+        EXPECT_GT(dotOf(arrive, knee_tangent), 0.0);
+        expectNear(unit(leave), root_tangent);
+        expectNear(unit(arrive), knee_tangent);
+    }
+}
+
+TEST(ThrusterDropSpanTest, TheStalkFromTheKneeContinuesInTheSameDirection) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        for (V const& axis : exhaustAxes()) {
+            auto const& drop =
+                thrusterDropSpan(k_root, root_tangent, k_knee, knee_tangent).control_mm;
+            auto const& stalk =
+                thrusterStalk(k_knee, knee_tangent, k_center, axis, 22.0, 25.0).curve.control_mm;
+            expectNear(stalk[0], drop[3]);
+            expectNear(unit(minus(stalk[1], stalk[0])), unit(minus(drop[3], drop[2])));
+        }
+    }
+}
+
+TEST(ThrusterDropSpanTest, TangentsAlongTheChordGiveAStraightSpanInOrder) {
+    V const chord = unit(minus(k_knee, k_root));
+    auto const& control = thrusterDropSpan(k_root, chord, k_knee, chord).control_mm;
+    double previous = -1.0;
+    for (V const& point : control) {
+        V const off = minus(point, k_root);
+        double const along = dotOf(off, chord);
+        expectNear(off, scaled(chord, along), 1e-6);
+        EXPECT_GT(along, previous);
+        previous = along;
+    }
+}
+
+TEST(ThrusterDropSpanTest, ARootOnTheKneeGivesFourEqualPoints) {
+    for (auto const& [root_tangent, knee_tangent] : dropTangents()) {
+        for (V const& point :
+             thrusterDropSpan(k_knee, root_tangent, k_knee, knee_tangent).control_mm) {
+            expectNear(point, k_knee, 0.0);
+        }
+    }
+}
+
+TEST(ThrusterDropSpanTest, TheSameInputsGiveTheSameSpan) {
+    CubicSpan const first = thrusterDropSpan(k_root, k_rest, k_knee, k_down);
+    CubicSpan const second = thrusterDropSpan(k_root, k_rest, k_knee, k_down);
+    for (std::size_t i = 0; i < first.control_mm.size(); ++i) {
+        expectNear(first.control_mm[i], second.control_mm[i], 0.0);
+    }
+}
+
+// --- thrusterKneeAntenna ---
+
+// The path past the knee, rebased: the sample on the knee, then every later one, arcs from it.
+std::vector<TubeSample> pastTheKnee(std::vector<TubeSample> const& path, double knee_arc_mm) {
+    std::vector<TubeSample> rest{tubeSampleAt(path, knee_arc_mm)};
+    for (TubeSample const& sample : path) {
+        if (sample.arc_mm > knee_arc_mm) rest.push_back(sample);
+    }
+    for (TubeSample& sample : rest) sample.arc_mm -= knee_arc_mm;
+    return rest;
+}
+
+void expectSameTube(TelescopeTube const& got, TelescopeTube const& want) {
+    expectSameGeometryButTheHalfWidth(got, want);
+    for (std::size_t i = 0; i < std::min(got.rings.size(), want.rings.size()); ++i) {
+        EXPECT_EQ(got.rings[i].half_width_mm, want.rings[i].half_width_mm);
+    }
+}
+
+TEST(ThrusterKneeAntennaTest, AnEmptyPathGivesAnEmptyTube) {
+    TelescopeTube const tube = thrusterKneeAntenna({}, 10.0);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(ThrusterKneeAntennaTest, AKneeOnOrOutsideThePathGivesThePlainAntenna) {
+    std::vector<TubeSample> const path = straightPath(300.0);
+    TelescopeTube const plain = thrusterAntenna(path);
+    for (double const knee : {-5.0, 0.0, 300.0, 400.0}) {
+        SCOPED_TRACE(knee);
+        expectSameTube(thrusterKneeAntenna(path, knee), plain);
+    }
+}
+
+TEST(ThrusterKneeAntennaTest, OneSleeveToTheKneeThenTheAntennaOfTheRebasedRest) {
+    std::array<CubicSpan, 1> const spans{
+        CubicSpan{.control_mm = {V{}, V{100.0, 0.0, 0.0}, V{200.0, 0.0, 0.0}, V{300.0, 0.0, 0.0}}}};
+    std::vector<TubeSample> const path = sampleTube(spans, k_thruster_stalk_samples, 18.0, 25.0);
+    for (double const knee : {1.0, 110.0, 150.0, 299.0}) {
+        SCOPED_TRACE(knee);
+        TubeSample const at = tubeSampleAt(path, knee);
+        TelescopeTube const rest = thrusterAntenna(pastTheKnee(path, knee));
+        TelescopeTube const tube = thrusterKneeAntenna(path, knee);
+        ASSERT_EQ(tube.sleeves.size(), rest.sleeves.size() + 1);
+        expectNear(tube.sleeves[0].start_mm, path.front().center_mm, 0.0);
+        expectNear(tube.sleeves[0].end_mm, at.center_mm);
+        EXPECT_EQ(tube.sleeves[0].start_radius_mm, path.front().radius_mm);
+        EXPECT_NEAR(tube.sleeves[0].end_radius_mm, at.radius_mm, k_exact_tol);
+        TelescopeTube after = tube;
+        after.sleeves.erase(after.sleeves.begin());
+        expectSameTube(after, rest);
+        if (!rest.sleeves.empty()) {
+            EXPECT_NEAR(tube.sleeves[1].start_radius_mm, tube.sleeves[0].end_radius_mm,
+                        k_exact_tol);
+            expectNear(tube.sleeves.back().end_mm, path.back().center_mm, 1e-6);
+        }
+        double const clear = (300.0 - knee) / static_cast<double>(k_thruster_antenna_sleeves);
+        for (TelescopeRing const& ring : tube.rings) {
+            EXPECT_GE(ring.center_mm.x - knee, clear - 1e-6);
+        }
+    }
 }
 
 }  // namespace
