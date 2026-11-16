@@ -1,7 +1,7 @@
-# Interrupted switch restarts the guns' poses
+# Interrupted switch restarts the hand carry's poses
 
 Area: arms/animation
-Where: `src/unbound/animation/tube_switch.hpp` (`tubeSwitchPosesAt`), `unbound/state/agent_presentation.hpp` (`previous_slot`)
+Where: `src/unbound/animation/hand_carry.hpp` (`handCarryBox`), `src/unbound/animation/tube_switch.hpp` (`tubeGunPaths`, `tubeSwitchPoses`), `unbound/kinematics/hand_carry_slot.hpp` (`carryPutAwaySlot`)
 
-A switch interrupted by another switch starts the outgoing gun from its held pose, not from where the interrupted path left it, and the gun that was mid-put-away snaps to its stow (neither incoming nor outgoing any more). The tube plan asked for the new paths to start from the current poses. Continuing would need the earlier switch in `AgentPresentation`, which replays carry (a replay format change).
-Done when an interrupted switch continues from the current poses with no jump, or the jump is accepted on the header.
+A switch that interrupts another restarts the hand-carry paths. A gun lowering into, kept in, raised out of or put away from the hand carry has no `slot_paths` record, so an interrupting switch starts its path again from its end. A gun put away from the carry is at its stow from the interrupting stamp (a jump). Tube-stowed guns on their draw and stow paths carry on from where they are.
+Done when an interrupted carry path continues from the current pose, or the jump is accepted on the header.

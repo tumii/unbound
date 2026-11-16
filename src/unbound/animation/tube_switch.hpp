@@ -58,6 +58,7 @@ struct TubeGunPath {
 };
 
 /// \brief The tube guns on a switch path, by role (as `TubeSwitchPoses`).
+/// \todo ISSUE 26-11-17-01 Two tube guns can both be outgoing; one snaps to its stow
 struct TubeGunPaths {
     std::optional<TubeGunPath> incoming;
     std::optional<TubeGunPath> outgoing;
