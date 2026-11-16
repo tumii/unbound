@@ -1320,6 +1320,41 @@ cc_test(
     ],
 )
 
+# arm_follow.hpp: armAuthoredRate, armSweepBlocked, the follow hold; and armPose's override.
+cc_test(
+    name = "arm_follow_test",
+    size = "medium",
+    srcs = ["arm_follow_test.cc"],
+    deps = [
+        ":arm_follow",
+        ":arm_rig",
+        ":body_motion",
+        ":gripper",
+        ":pose",
+        ":skeleton_frame",
+        ":thruster_slew",
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:flag",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The clearance contract of firingWeaponPose (no held weapon part
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
