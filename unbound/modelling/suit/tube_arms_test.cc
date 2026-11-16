@@ -8,11 +8,13 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -119,6 +121,87 @@ TEST(TubeSwitchKeysTest, HandBackMirrorsHandOverWithTheBarrelUp) {
             EXPECT_GT(k.hand_back.forward.up, 0) << "barrel up";
             EXPECT_LT(k.hand_over.forward.up, 0) << "barrel down";
             EXPECT_LT(k.hand_back.anchor.right, 0 * mm) << "beside the left hip";
+        }
+    }
+}
+
+// The shortest and the longest folded gun (by h.forward) the tubes stow in either slot; the keys
+// depend on the weapon only through `h`, so both are asked of every slot (the guns of one slot may
+// all fold to one length).
+std::pair<weapon::WeaponType, weapon::WeaponType> shortAndLongGunOf(StowSlot /*slot*/) {
+    std::optional<weapon::WeaponType> lo;
+    std::optional<weapon::WeaponType> hi;
+    for (int i = 0; i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (!tubeStowSlot(weapon::category(w)).has_value()) continue;
+        MilliMeterI32 const f = weaponFoldedHalfExtents(w).forward;
+        if (!lo || f < weaponFoldedHalfExtents(*lo).forward) lo = w;
+        if (!hi || f > weaponFoldedHalfExtents(*hi).forward) hi = w;
+    }
+    return {*lo, *hi};
+}
+
+FrameOffsetMm handBackMuzzleOf(TubeSwitchKeys const& k, weapon::WeaponType gun) {
+    FrameOffsetMm muzzle = k.hand_back.anchor;
+    muzzle.up = muzzle.up + (2 * weaponFoldedHalfExtents(gun).forward);
+    return muzzle;
+}
+
+// The hand_back anchor is the mirrored hand_over anchor moved by (-k_tube_hand_back_out, 0,
+// -2 h.forward): its muzzle face centre at the hand_over anchor's height, further left.
+TEST(TubeSwitchKeysTest, HandBackHangsBelowItsMuzzleFurtherOutThanTheMirroredHandOver) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            auto const [short_gun, long_gun] = shortAndLongGunOf(slot);
+            for (weapon::WeaponType const gun : {short_gun, long_gun}) {
+                SCOPED_TRACE(label(suit, slot) + " gun " + std::to_string(static_cast<int>(gun)));
+                TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, gun);
+                FrameOffsetMm const mirrored = mirroredAcrossRight(k.hand_over.anchor);
+                MilliMeterI32 const hf = weaponFoldedHalfExtents(gun).forward;
+                EXPECT_EQ(k.hand_back.anchor.right, mirrored.right - k_tube_hand_back_out);
+                EXPECT_EQ(k.hand_back.anchor.forward, mirrored.forward);
+                EXPECT_EQ(k.hand_back.anchor.up, mirrored.up - (2 * hf));
+                EXPECT_EQ(handBackMuzzleOf(k, gun).up, k.hand_over.anchor.up);
+                EXPECT_LT(k.hand_back.anchor.right, mirrored.right) << "further left";
+                EXPECT_GT(k.hand_back.forward.up, 0) << "barrel up";
+                EXPECT_EQ(k.hand_back.up, mirroredDirection(k.hand_over.up));
+            }
+        }
+    }
+}
+
+// Two guns of different folded length in one slot share the hand_back muzzle face centre; their
+// anchors differ only in height, by twice the difference of h.forward.
+TEST(TubeSwitchKeysTest, HandBackMuzzleIsTheSameForAShortAndALongGun) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            auto const [short_gun, long_gun] = shortAndLongGunOf(slot);
+            MilliMeterI32 const d = weaponFoldedHalfExtents(long_gun).forward -
+                                    weaponFoldedHalfExtents(short_gun).forward;
+            ASSERT_GT(d, 0 * mm) << "the slot holds guns of different folded length";
+            TubeSwitchKeys const s = *tubeSwitchKeys(suit, slot, short_gun);
+            TubeSwitchKeys const l = *tubeSwitchKeys(suit, slot, long_gun);
+            EXPECT_EQ(handBackMuzzleOf(s, short_gun), handBackMuzzleOf(l, long_gun));
+            EXPECT_EQ(s.hand_back.anchor.right, l.hand_back.anchor.right);
+            EXPECT_EQ(s.hand_back.anchor.forward, l.hand_back.anchor.forward);
+            EXPECT_EQ(s.hand_back.anchor.up - l.hand_back.anchor.up, 2 * d);
+        }
+    }
+}
+
+// The same weapon on a suit with both slots gets one hand_back.
+TEST(TubeSwitchKeysTest, BothSlotsGiveTheSameHandBackForOneWeapon) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (StowSlot const slot : k_slots) {
+            auto const [short_gun, long_gun] = shortAndLongGunOf(slot);
+            for (weapon::WeaponType const gun : {short_gun, long_gun}) {
+                SCOPED_TRACE(label(suit, slot) + " gun " + std::to_string(static_cast<int>(gun)));
+                EXPECT_EQ(tubeSwitchKeys(suit, StowSlot::k_small, gun)->hand_back,
+                          tubeSwitchKeys(suit, StowSlot::k_medium, gun)->hand_back);
+            }
         }
     }
 }
