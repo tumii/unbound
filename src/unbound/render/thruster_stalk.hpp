@@ -24,7 +24,8 @@ inline constexpr double k_thruster_arrival_lead = 0.5;
 /// \brief A trunk's radius at its root as a share of its stalk radius (engineering).
 /// \todo ISSUE 26-11-02-12 Decide: thruster trunks narrow toward the root
 inline constexpr double k_thruster_root_share = 0.75;
-/// \brief Pieces of a stalk's sampled path (engineering).
+/// \brief Pieces per span of a trunk's sampled path: a trunk with a knee has two spans, any other
+///   one (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 12;
 /// \brief A MERC stilt's radius at the root (mm) (engineering).
 inline constexpr double k_thruster_stilt_root_radius_mm = 16.0;
