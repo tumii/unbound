@@ -35,7 +35,8 @@ inline constexpr double k_root_tube_drop_mm = 24.0;
 inline constexpr double k_root_flank_gap_mm = 20.0;
 /// \brief The distance between neighbouring main roots of one side (mm): trunks lie side by side
 ///   (engineering).
-/// \todo ISSUE 26-11-16-01 Decide: the heavy's outermost main roots sit on the flank
+/// \todo ISSUE 26-11-16-01 Main thruster roots: closer spacing and a smooth trunk-to-thruster
+/// transition
 inline constexpr double k_root_pitch_mm = 40.0;
 /// \brief How far a main trunk's knee sits below the stow floor (mm) (engineering).
 inline constexpr double k_root_knee_drop_mm = 30.0;

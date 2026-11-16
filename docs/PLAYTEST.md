@@ -740,6 +740,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: DEEP's mail plates are the same size all round the pelvis, abdomen and thighs, with no swirl or pinch down the spine and no vertical seam; the pelvis underside and the chest plate's top go plain; no straps over the shoulders. CORE's skin shows no smear at the same places.
   - Wrong: a seam line or swirl remains; a strap is still there.
   - Known, not this step: the light and dark wedges at the hip under the tasset chevrons are the tasset armour's flat facets (ISSUE 26-11-16-08), not the mail.
+- P-REN-92 Arm pads and tube bases. Scene viewer `tools/scene_viewer/scenes/arm_pad_a_roots.sh` (stills `generated/sv/arm-pad-round-tube-base/{before2,after2}/`), then CORE, DEEP and MERC agents of each suit in game, from behind and above the shoulders at 1 m.
+  - Correct: on CORE and DEEP the utility arm (and the heavy's large arm) rises from a low flat round pad, soft-rimmed on CORE, crisp-edged on DEEP; no cup. CORE's gun-carrier tubes leave the back as flattened round tubes, also with guns stowed. MERC still has its cups.
+  - Wrong: a gap between pad and arm, box edges on a CORE tube.
+  - Over-corrected: the pad reads as a second cup (too tall) or as a plate bigger than the ridge.
+  - Known: on the heavy the pad's cone ends in the air over the yoke and the shoulder thruster trunk crosses its rim; on light and medium the pad's top reaches past the ridge's rear edge (ISSUE 26-11-16-12).
 - P-REN-89 DEEP round boot. Scene viewer `--ego-team 2`, each suit, `--mesh-quality high`, 720p, camera 1 m behind and beside the feet (`tools/scene_viewer/scenes/armor_feet_a_views.sh`; stills `generated/sv/deep-round-boot/{before,after}/`), then a DEEP agent in game from 2 m.
   - Correct: the boot's heel and sides are round with no visible flat sides; the heavy's instep plate sits on it as before; MERC's boot still has its eight flat sides.
   - Wrong: flat facets on the boot; the plate floating or sunk.
