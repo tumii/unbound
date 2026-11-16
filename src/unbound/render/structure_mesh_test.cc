@@ -1312,6 +1312,41 @@ TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
     EXPECT_EQ(mesh.batches[0].index_count, mesh.batches[1].index_count);
 }
 
+TEST(StructureMeshRuleTest, TwoCornersOfEqualCrossSectionGetEqualCounts) {
+    StructurePrimitive a = cornerBend(3000.0);
+    a.thickness_mm = 300.0;
+    a.start_joined = a.end_joined = true;
+    StructurePrimitive b = a;
+    b.bend_radius_mm = 3500.0;  // another bend radius and place
+    b.center_x_mm = 50000.0;
+    b.yaw_rad = 0.9;
+    // The section count is what each is built with, so each equals its build at the one count.
+    int const n = structureArcSegments(rHi(a), a.sweep_rad);
+    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
+    expectSameMesh(buildStructureMesh(mapWith({b})), buildStructureMesh(mapWith({b}), n));
+}
+
+// An arc swept past 2 pi keeps the full-circle count over its whole sweep, so its facets turn
+// more than k_structure_turn_rad.
+TEST(StructureMeshRuleTest, AnArcSweptPastAFullTurnSpreadsItsCountAndTurnsMore) {
+    StructurePrimitive a = arcPrim(800.0, 2.0 * std::numbers::pi + 2.0, 6000.0);
+    a.thickness_mm = 0.0;
+    StructureMesh const mesh = buildStructureMesh(mapWith({a}));
+    expectSameMesh(mesh, buildStructureMesh(mapWith({a}),
+                                            structureArcSegments(800.0, 2.0 * std::numbers::pi)));
+    double max_turn = 0.0;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[t]];
+        Vec3f const n = toVec3f(v.normal);
+        if (std::abs(n.y) > 1e-3) continue;
+        Vec3f p = toVec3f(v.position);
+        p.y = 0.0;
+        double const d = std::min(1.0, std::abs(dotV(n, p)) / a.radius_mm);
+        max_turn = std::max(max_turn, 2.0 * std::acos(d));
+    }
+    EXPECT_GT(max_turn, k_structure_turn_rad * 1.01);
+}
+
 // Distinct values, more than `tol` apart.
 std::vector<double> clusters(std::vector<double> values, double tol) {
     std::sort(values.begin(), values.end());
