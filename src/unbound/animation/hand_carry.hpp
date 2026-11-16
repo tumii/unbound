@@ -5,6 +5,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/hand_carry_slot.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -25,51 +26,6 @@ inline constexpr double k_hand_carry_tilt_deg = 60.0;
 /// \brief How far (mm) the carry lies to the right of the level held box, along the rest chest's
 ///   right (negative: toward the body's middle).
 inline constexpr double k_hand_carry_lateral_mm = -100.0;
-
-/// \brief The slot whose gun the right hand keeps in the carry: engaged iff
-///   `!speedLanceOut(state)`, `robotCarried(suit, weapons, current)` and `h = heldHandSlot(state,
-///   presentation)` is a numbered slot (`k_weapon_1..4`); then `h`.
-/// \detail `nullopt` while an in-hand slot is current, while the hands' slot is the melee slot
-///   (nothing is carried; the melee weapon rests on its forearm as before), and while the lance is
-///   out (every numbered slot at its rest). Independent of time: engaged from the switch tick into
-///   a robot-carried slot on, through its draw and through a switch between robot-carried slots
-///   (`hand_slot` is kept). With the presentation of an agent that never switched (`hand_slot`
-///   empty) and a robot-carried slot current, the fallback hand slot (`fallbackHandSlot`) when it
-///   is numbered; likewise when the recorded `hand_slot` is empty or robot-carried under the
-///   loadout. Pure.
-/// \pre as `heldHandSlot`.
-[[nodiscard]] std::optional<InventorySlot> carriedHandSlot(PlayerState const& state,
-                                                           AgentPresentation const& presentation);
-
-/// \brief Whether the current slot was raised out of the carry by its latest switch:
-///   `!speedLanceOut(state)`, the current slot numbered and `isHandSlot`,
-///   `presentation.previous_slot != current`, `robotCarried(suit, weapons, previous_slot)` and
-///   `presentation.hand_slot == current`.
-/// \detail True from the switch tick of a robot-carried -> in-hand switch back to the kept gun
-///   until the next slot change (also once the draw is over; callers gate on `slotSwitchProgress
-///   < 1`).
-///   False for a switch from a robot-carried slot to another in-hand slot (`hand_slot !=
-///   current`), for every switch between in-hand slots, for the melee slot, and for the
-///   presentation of an agent that never switched (`previous_slot` 0, the melee slot). Pure.
-/// \pre as `heldHandSlot`; `presentation.previous_slot < k_inventory_slot_count`.
-[[nodiscard]] bool drawnFromCarry(PlayerState const& state, AgentPresentation const& presentation);
-
-/// \brief The kept hand gun being put away from the carry: engaged iff `!speedLanceOut(state)`,
-///   `presentation.previous_slot != current`, `robotCarried(suit, weapons, previous_slot)`,
-///   `!robotCarried(suit, weapons, current)`, `presentation.hand_slot` engaged, numbered
-///   (`k_weapon_1..4`), `isHandSlot`, and
-///   `*presentation.hand_slot != current`; then `*presentation.hand_slot`.
-/// \detail Engaged from the switch tick of a robot-carried -> in-hand switch to a slot other than
-///   the kept gun (the melee slot included) until the next slot change, whatever the time (callers
-///   gate on `handPutAwayProgress < 1`). `nullopt` for a switch back to the kept gun
-///   (`drawnFromCarry`), for a switch between robot-carried slots (the gun stays carried), for
-///   every switch that starts from an in-hand slot, with the hand slot the melee slot, with the
-///   lance out, with a recorded hand slot that is now robot-carried or empty under the loadout, and
-///   for the presentation of an agent that never switched. Never equal to `carriedHandSlot` or to
-///   the current slot. Pure.
-/// \pre as `heldHandSlot`; `presentation.previous_slot < k_inventory_slot_count`.
-[[nodiscard]] std::optional<InventorySlot> carryPutAwaySlot(PlayerState const& state,
-                                                            AgentPresentation const& presentation);
 
 /// \brief The hand-held put-away's progress at `now`: 1 when `state.live.slots.switched_at` is
 ///   empty, else `clamp((now - switched_at) / suit::describe(suit).slot_switch_duration, 0, 1)`.

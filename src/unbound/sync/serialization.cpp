@@ -1270,6 +1270,12 @@ void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation co
     putU8(b, p.hand_slot.has_value() ? 1 : 0);
     if (p.hand_slot.has_value()) putU8(b, *p.hand_slot);
     putBool(b, p.spin_rising);
+    for (SlotPath const& path : p.slot_paths) {
+        putU8(b, static_cast<std::uint8_t>(path.kind));
+        if (path.kind == SlotPathKind::k_none) continue;
+        putBool(b, path.reversed);
+        putNanos(b, path.at);
+    }
 }
 AgentPresentation getAgentPresentation(Reader& r) {
     AgentPresentation p;
@@ -1285,6 +1291,19 @@ AgentPresentation getAgentPresentation(Reader& r) {
     if (hand_slot_presence > 1) throw std::runtime_error("deserialize: bad hand_slot presence");
     if (hand_slot_presence == 1) p.hand_slot = checkedInventorySlot(r);
     p.spin_rising = r.boolean();
+    for (SlotPath& path : p.slot_paths) {
+        std::uint8_t const kind = r.u8();
+        if (kind > static_cast<std::uint8_t>(SlotPathKind::k_stow)) {
+            throw std::runtime_error("deserialize: bad slot path kind");
+        }
+        if (kind == 0) continue;
+        path.kind = static_cast<SlotPathKind>(kind);
+        std::uint8_t const reversed = r.u8();
+        if (reversed > 1) throw std::runtime_error("deserialize: bad slot path direction");
+        path.reversed = reversed == 1;
+        path.at = getNanos(r);
+        if (path.at < 0 * ns) throw std::runtime_error("deserialize: negative slot path time");
+    }
     return p;
 }
 
