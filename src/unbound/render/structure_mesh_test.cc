@@ -4,7 +4,11 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <limits>
 #include <numbers>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -16,6 +20,9 @@
 
 namespace unbound::render3d {
 namespace {
+
+/// \brief The explicit tessellation count these tests pass where they mean a fixed count.
+constexpr int k_fixed_segments = 24;
 
 struct Vec3f {
     double x = 0.0, y = 0.0, z = 0.0;
@@ -991,8 +998,8 @@ int documentedSteps(StructurePrimitive const& b, int arc_segments) {
 
 TEST(BendRevolutionStepsTest, ArcLengthRegimeIsTheFewestStepsWithinTheChord) {
     StructurePrimitive const b = cornerBend(3000.0);
-    int const r = bendRevolutionSteps(b, k_arc_segments);
-    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / (2.0 * k_arc_segments));
+    int const r = bendRevolutionSteps(b, k_fixed_segments);
+    double const c = 2.0 * b.radius_mm * std::sin(b.sweep_rad / (2.0 * k_fixed_segments));
     double const reach = b.bend_radius_mm + b.radius_mm;
     ASSERT_GT(r, static_cast<int>(std::ceil(b.bend_rad / k_bend_step_rad)));
     ASSERT_LT(r, k_bend_max_steps);
@@ -1038,11 +1045,15 @@ TEST(BendRevolutionStepsTest, ConcaveWallWidensOuterRadiusAndNegativeWallCountsA
     negative.thickness_mm = -200.0;
     StructurePrimitive convex = walled;
     convex.arc_concave = false;
-    EXPECT_EQ(bendRevolutionSteps(walled), documentedSteps(walled, k_arc_segments));
-    EXPECT_EQ(bendRevolutionSteps(bare), documentedSteps(bare, k_arc_segments));
-    EXPECT_NE(bendRevolutionSteps(walled), bendRevolutionSteps(bare));
-    EXPECT_EQ(bendRevolutionSteps(negative), bendRevolutionSteps(bare));
-    EXPECT_EQ(bendRevolutionSteps(convex), bendRevolutionSteps(bare));
+    EXPECT_EQ(bendRevolutionSteps(walled, k_fixed_segments),
+              documentedSteps(walled, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(bare, k_fixed_segments), documentedSteps(bare, k_fixed_segments));
+    EXPECT_NE(bendRevolutionSteps(walled, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(negative, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
+    EXPECT_EQ(bendRevolutionSteps(convex, k_fixed_segments),
+              bendRevolutionSteps(bare, k_fixed_segments));
 }
 
 TEST(BendRevolutionStepsTest, LargerBendRadiusNeverGivesFewerSteps) {
@@ -1070,6 +1081,396 @@ TEST(BendRevolutionStepsTest, MeshIndicesPerRevolutionStepDoNotDependOnBendRadiu
     EXPECT_EQ(a.batches[0].index_count % tight_steps, 0u);
     EXPECT_EQ(b.batches[0].index_count % wide_steps, 0u);
     EXPECT_EQ(a.batches[0].index_count / tight_steps, b.batches[0].index_count / wide_steps);
+}
+
+// --- structureArcSegments --------------------------------------------------------
+
+constexpr double k_rel = 1e-6;  // one part in 10^6 inside the documented bounds
+
+bool turnHolds(int n, double sweep) { return sweep / n <= k_structure_turn_rad * (1.0 + k_rel); }
+bool gapHolds(int n, double radius, double sweep) {
+    return radius * (1.0 - std::cos(sweep / (2.0 * n))) <= k_structure_gap_mm * (1.0 + k_rel);
+}
+
+// The documented properties of one result: even, in range, both bounds below the cap, and the
+// fewest such (the formula's ceil): two segments fewer would break a bound.
+void expectRuleCount(double radius, double sweep) {
+    int const n = structureArcSegments(radius, sweep);
+    EXPECT_EQ(n % 2, 0) << radius << " / " << sweep;
+    EXPECT_GE(n, 2) << radius << " / " << sweep;
+    EXPECT_LE(n, k_structure_max_segments) << radius << " / " << sweep;
+    if (n < k_structure_max_segments) {
+        EXPECT_TRUE(turnHolds(n, sweep)) << radius << " / " << sweep << " n " << n;
+        EXPECT_TRUE(gapHolds(n, radius, sweep)) << radius << " / " << sweep << " n " << n;
+    }
+    if (n > 2) {
+        EXPECT_FALSE(turnHolds(n - 2, sweep) && gapHolds(n - 2, radius, sweep))
+            << radius << " / " << sweep << " n " << n;
+    }
+}
+
+TEST(StructureArcSegmentsTest, NonPositiveOrNonFiniteInputGivesTwo) {
+    double const nan = std::numeric_limits<double>::quiet_NaN();
+    double const inf = std::numeric_limits<double>::infinity();
+    for (double bad : {0.0, -1.0, -5000.0, nan, inf, -inf}) {
+        EXPECT_EQ(structureArcSegments(bad, std::numbers::pi), 2) << "radius " << bad;
+        EXPECT_EQ(structureArcSegments(4000.0, bad), 2) << "sweep " << bad;
+    }
+}
+
+TEST(StructureArcSegmentsTest, AtOrBelowTheGapRadiusOnlyTheTurnBoundRules) {
+    for (double radius : {1.0, 5.0, k_structure_gap_mm}) {
+        for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi}) {
+            expectRuleCount(radius, sweep);
+            // The turn bound alone: the same count as a radius the turn bound rules.
+            EXPECT_EQ(structureArcSegments(radius, sweep), structureArcSegments(500.0, sweep))
+                << radius << " / " << sweep;
+        }
+    }
+}
+
+TEST(StructureArcSegmentsTest, SmallRadiusIsRuledByTheTurnBound) {
+    for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi}) {
+        int const n = structureArcSegments(500.0, sweep);
+        expectRuleCount(500.0, sweep);
+        ASSERT_GT(n, 2);
+        EXPECT_FALSE(turnHolds(n - 2, sweep));
+    }
+}
+
+TEST(StructureArcSegmentsTest, LargeRadiusIsRuledByTheGapBound) {
+    for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi}) {
+        int const n = structureArcSegments(60000.0, sweep);
+        ASSERT_LT(n, k_structure_max_segments);
+        expectRuleCount(60000.0, sweep);
+        EXPECT_FALSE(gapHolds(n - 2, 60000.0, sweep));
+        EXPECT_GT(n, structureArcSegments(500.0, sweep));
+    }
+}
+
+TEST(StructureArcSegmentsTest, HugeRadiusOrSweepIsCapped) {
+    EXPECT_EQ(structureArcSegments(1.0e9, 2.0 * std::numbers::pi), k_structure_max_segments);
+    EXPECT_EQ(structureArcSegments(500.0, 1000.0), k_structure_max_segments);
+    EXPECT_EQ(structureArcSegments(1.0e12, 1000.0), k_structure_max_segments);
+}
+
+TEST(StructureArcSegmentsTest, QuarterHalfAndFullCircleSweepsKeepTheBounds) {
+    for (double radius : {300.0, 2500.0, 6000.0, 20000.0}) {
+        int const quarter = structureArcSegments(radius, std::numbers::pi / 2.0);
+        int const half = structureArcSegments(radius, std::numbers::pi);
+        int const full = structureArcSegments(radius, 2.0 * std::numbers::pi);
+        EXPECT_LE(quarter, half) << radius;
+        EXPECT_LE(half, full) << radius;
+        for (double sweep : {std::numbers::pi / 2.0, std::numbers::pi, 2.0 * std::numbers::pi}) {
+            expectRuleCount(radius, sweep);
+        }
+    }
+}
+
+TEST(StructureArcSegmentsTest, NeverFallsWhenRadiusOrSweepGrows) {
+    for (double sweep : {0.05, 0.7, std::numbers::pi, 2.0 * std::numbers::pi, 9.0}) {
+        int previous = 0;
+        for (double radius = 0.5; radius < 1.0e8; radius = radius * 1.17 + 0.3) {
+            int const n = structureArcSegments(radius, sweep);
+            EXPECT_GE(n, previous) << "radius " << radius << " sweep " << sweep;
+            previous = n;
+            expectRuleCount(radius, sweep);
+        }
+    }
+    for (double radius : {3.0, 400.0, 4000.0, 90000.0}) {
+        int previous = 0;
+        for (double sweep = 0.001; sweep < 40.0; sweep = sweep * 1.13 + 0.002) {
+            int const n = structureArcSegments(radius, sweep);
+            EXPECT_GE(n, previous) << "radius " << radius << " sweep " << sweep;
+            previous = n;
+        }
+    }
+}
+
+// --- buildStructureMesh rule mode ------------------------------------------------
+
+// The outer shell's radius as bendRevolutionSteps defines it.
+double rHi(StructurePrimitive const& s) {
+    return s.arc_concave ? s.radius_mm + std::max(0.0, s.thickness_mm) : s.radius_mm;
+}
+
+void expectSameMesh(StructureMesh const& a, StructureMesh const& b) {
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << "vertex " << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << "vertex " << i;
+    }
+}
+
+// Every curved facet of a single shell of radius r about an axis: its plane lies at distance d
+// from the axis, so its chord gap is r - d and its turn 2 acos(d / r). `axis_y` picks the y axis
+// through `centre`, else the z axis through it; faces whose normal has a component along the axis
+// (caps, end faces) are skipped.
+void expectFacetsWithinBounds(StructureMesh const& mesh, double r, Vec3f centre, bool axis_y) {
+    double const tol_mm = 1e-5 * r + 0.01;
+    int facets = 0;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[t]];
+        Vec3f const n = toVec3f(v.normal);
+        if (std::abs(axis_y ? n.y : n.z) > 1e-3) continue;
+        Vec3f p = sub(toVec3f(v.position), centre);
+        if (axis_y) {
+            p.y = 0.0;
+        } else {
+            p.z = 0.0;
+        }
+        double const d = std::abs(dotV(n, p));
+        ++facets;
+        EXPECT_LE(r - d, k_structure_gap_mm * (1.0 + k_rel) + tol_mm) << "triangle " << t / 3;
+        EXPECT_GE(d, r * std::cos(k_structure_turn_rad * (1.0 + k_rel) / 2.0) - tol_mm)
+            << "triangle " << t / 3;
+    }
+    EXPECT_GT(facets, 0);
+}
+
+TEST(StructureMeshRuleTest, ArcFacetsKeepTheTurnAndGapBounds) {
+    for (double radius : {800.0, 4000.0, 60000.0}) {
+        StructurePrimitive a = arcPrim(radius, std::numbers::pi, 8000.0);
+        a.thickness_mm = 0.0;
+        expectFacetsWithinBounds(buildStructureMesh(mapWith({a})), radius, {}, true);
+    }
+}
+
+TEST(StructureMeshRuleTest, CylinderFacetsKeepTheTurnAndGapBounds) {
+    for (double radius : {800.0, 2500.0, 60000.0}) {
+        StructurePrimitive const f = frustumPrim(radius, radius);
+        expectFacetsWithinBounds(buildStructureMesh(mapWith({f})), radius, {k_rcx, k_rcy, k_rcz},
+                                 false);
+    }
+}
+
+TEST(StructureMeshRuleTest, ArcUsesTheRuleCountOfItsOuterShell) {
+    for (bool concave : {true, false}) {
+        StructurePrimitive a = arcPrim(4000.0, 2.0, 6000.0);
+        a.thickness_mm = 900.0;
+        a.arc_concave = concave;
+        int const n = structureArcSegments(rHi(a), 2.0);
+        expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
+    }
+    StructurePrimitive const ring = arcPrim(3000.0, 2.0 * std::numbers::pi + 0.5, 6000.0);
+    int const n = structureArcSegments(rHi(ring), 2.0 * std::numbers::pi);
+    expectSameMesh(buildStructureMesh(mapWith({ring})), buildStructureMesh(mapWith({ring}), n));
+}
+
+TEST(StructureMeshRuleTest, FrustumUsesTheRuleCountOfItsWiderRim) {
+    for (auto [b, t] :
+         {std::pair{2000.0, 1000.0}, std::pair{900.0, 30000.0}, std::pair{2000.0, 0.0}}) {
+        StructurePrimitive const f = frustumPrim(b, t);
+        int const n = structureArcSegments(std::max(b, t), 2.0 * std::numbers::pi);
+        expectSameMesh(buildStructureMesh(mapWith({f})), buildStructureMesh(mapWith({f}), n));
+    }
+}
+
+TEST(StructureMeshRuleTest, CornerAndBowlUseTheirRuleCounts) {
+    StructurePrimitive corner = cornerBend(3000.0);
+    corner.thickness_mm = 400.0;
+    int const corner_n = structureArcSegments(rHi(corner), corner.sweep_rad);
+    expectSameMesh(buildStructureMesh(mapWith({corner})),
+                   buildStructureMesh(mapWith({corner}), corner_n));
+
+    StructurePrimitive bowl = cornerBend(0.0);
+    bowl.thickness_mm = 400.0;
+    bowl.bend_rad = std::numbers::pi;
+    // An even arc count n gives a bowl (n + 1) / 2 == n / 2 sections, the rule's bowl count.
+    int const bowl_n = structureArcSegments(rHi(bowl), 2.0 * bowl.sweep_rad);
+    expectSameMesh(buildStructureMesh(mapWith({bowl})),
+                   buildStructureMesh(mapWith({bowl}), bowl_n));
+}
+
+TEST(StructureMeshRuleTest, AnArcAndACornerOfEqualCrossSectionShareTheirCount) {
+    StructurePrimitive a = arcPrim(2500.0, 1.7, 9000.0);
+    a.thickness_mm = 300.0;
+    a.arc_concave = true;
+    StructurePrimitive c = cornerBend(7000.0);
+    c.radius_mm = a.radius_mm;
+    c.sweep_rad = a.sweep_rad;
+    c.thickness_mm = a.thickness_mm;
+    c.arc_concave = a.arc_concave;
+    int const n = structureArcSegments(rHi(a), a.sweep_rad);
+    // Each built in rule mode is the mesh built with the one count n.
+    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
+    expectSameMesh(buildStructureMesh(mapWith({c})), buildStructureMesh(mapWith({c}), n));
+}
+
+TEST(StructureMeshRuleTest, EqualCrossSectionsGiveEqualCountsWhateverTheRest) {
+    StructurePrimitive a = arcPrim(2500.0, 1.7, 3000.0);
+    a.thickness_mm = 300.0;
+    StructurePrimitive b = a;
+    b.length_mm = 15000.0;
+    b.center_x_mm = 40000.0;
+    b.center_z_mm = 9000.0;
+    b.yaw_rad = 1.1;
+    StructureMesh const mesh = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    EXPECT_GT(mesh.batches[0].index_count, 0u);
+    EXPECT_EQ(mesh.batches[0].index_count, mesh.batches[1].index_count);
+}
+
+TEST(StructureMeshRuleTest, TwoCornersOfEqualCrossSectionGetEqualCounts) {
+    StructurePrimitive a = cornerBend(3000.0);
+    a.thickness_mm = 300.0;
+    a.start_joined = a.end_joined = true;
+    StructurePrimitive b = a;
+    b.bend_radius_mm = 3500.0;  // another bend radius and place
+    b.center_x_mm = 50000.0;
+    b.yaw_rad = 0.9;
+    // The section count is what each is built with, so each equals its build at the one count.
+    int const n = structureArcSegments(rHi(a), a.sweep_rad);
+    expectSameMesh(buildStructureMesh(mapWith({a})), buildStructureMesh(mapWith({a}), n));
+    expectSameMesh(buildStructureMesh(mapWith({b})), buildStructureMesh(mapWith({b}), n));
+}
+
+// An arc swept past 2 pi keeps the full-circle count over its whole sweep, so its facets turn
+// more than k_structure_turn_rad.
+TEST(StructureMeshRuleTest, AnArcSweptPastAFullTurnSpreadsItsCountAndTurnsMore) {
+    StructurePrimitive a = arcPrim(800.0, 2.0 * std::numbers::pi + 2.0, 6000.0);
+    a.thickness_mm = 0.0;
+    StructureMesh const mesh = buildStructureMesh(mapWith({a}));
+    expectSameMesh(mesh, buildStructureMesh(mapWith({a}),
+                                            structureArcSegments(800.0, 2.0 * std::numbers::pi)));
+    double max_turn = 0.0;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        StructureVertex const& v = mesh.vertices[mesh.indices[t]];
+        Vec3f const n = toVec3f(v.normal);
+        if (std::abs(n.y) > 1e-3) continue;
+        Vec3f p = toVec3f(v.position);
+        p.y = 0.0;
+        double const d = std::min(1.0, std::abs(dotV(n, p)) / a.radius_mm);
+        max_turn = std::max(max_turn, 2.0 * std::acos(d));
+    }
+    EXPECT_GT(max_turn, k_structure_turn_rad * 1.01);
+}
+
+// Distinct values, more than `tol` apart.
+std::vector<double> clusters(std::vector<double> values, double tol) {
+    std::sort(values.begin(), values.end());
+    std::vector<double> out;
+    for (double v : values) {
+        if (out.empty() || v - out.back() > tol) out.push_back(v);
+    }
+    return out;
+}
+
+struct SphereGrid {
+    int longitudes = 0;
+    int bands = 0;
+};
+
+// Longitudes: distinct vertex angles on the equator; bands: distinct vertex heights less one.
+SphereGrid sphereGridOf(StructureMesh const& mesh) {
+    std::vector<double> zs;
+    std::vector<double> equator_angles;
+    for (StructureVertex const& v : mesh.vertices) {
+        zs.push_back(v.position[2]);
+        if (std::abs(v.position[2] - k_rcz) <= k_surface_tol_mm) {
+            equator_angles.push_back(std::atan2(v.position[1] - k_rcy, v.position[0] - k_rcx));
+        }
+    }
+    std::vector<double> angles = clusters(equator_angles, 1e-4);
+    if (angles.size() > 1 && angles.back() - angles.front() > 2.0 * std::numbers::pi - 1e-4) {
+        angles.pop_back();  // -pi and +pi are one longitude
+    }
+    return {static_cast<int>(angles.size()), static_cast<int>(clusters(zs, 0.5).size()) - 1};
+}
+
+void expectEquatorIsTheOnlyCrease(StructureMesh const& mesh) {
+    auto at_equator = [](StructureVertex const& v) {
+        return std::abs(v.position[2] - k_rcz) <= k_surface_tol_mm;
+    };
+    bool any_equator = false;
+    for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
+        bool const touches = at_equator(mesh.vertices[mesh.indices[t]]) ||
+                             at_equator(mesh.vertices[mesh.indices[t + 1]]) ||
+                             at_equator(mesh.vertices[mesh.indices[t + 2]]);
+        any_equator = any_equator || touches;
+        for (int k = 0; k < 3; ++k) {
+            StructureVertex const& v = mesh.vertices[mesh.indices[t + k]];
+            EXPECT_EQ(finiteSlots(v), touches ? 1 : 0) << "triangle " << t / 3;
+            EXPECT_EQ(hasZeroSlot(v), at_equator(v)) << "triangle " << t / 3;
+        }
+    }
+    EXPECT_TRUE(any_equator);
+}
+
+TEST(StructureMeshRuleTest, SphereHasHalfAsManyBandsAsLongitudesAndOnlyItsEquatorCreases) {
+    for (double radius : {300.0, 2500.0, 40000.0}) {
+        StructurePrimitive s = spherePrim();
+        s.radius_mm = radius;
+        StructureMesh const mesh = buildStructureMesh(mapWith({s}));
+        SphereGrid const g = sphereGridOf(mesh);
+        int const n = structureArcSegments(radius, 2.0 * std::numbers::pi);
+        EXPECT_EQ(g.longitudes % 4, 0) << radius;
+        EXPECT_GE(g.longitudes, n) << radius;
+        EXPECT_LT(g.longitudes, n + 4) << radius;
+        EXPECT_EQ(2 * g.bands, g.longitudes) << radius;
+        expectEquatorIsTheOnlyCrease(mesh);
+        expectConsistentWindingAndUnitNormals(mesh);
+    }
+}
+
+TEST(StructureMeshOverrideTest, SphereWithACountHasTheFixedBandCount) {
+    StructureMesh const mesh = buildStructureMesh(mapWith({spherePrim()}), 16);
+    SphereGrid const g = sphereGridOf(mesh);
+    EXPECT_EQ(g.longitudes, 16);
+    EXPECT_EQ(g.bands, k_structure_fixed_sphere_rings);
+}
+
+TEST(BendRevolutionStepsTest, NulloptIsTheStepCountOfTheBendsRuleCount) {
+    for (double bend_radius : {500.0, 3000.0, 40000.0}) {
+        for (double thickness : {0.0, 600.0}) {
+            for (bool concave : {true, false}) {
+                StructurePrimitive b = cornerBend(bend_radius);
+                b.thickness_mm = thickness;
+                b.arc_concave = concave;
+                int const n =
+                    structureArcSegments(rHi(b), std::min(b.sweep_rad, 2.0 * std::numbers::pi));
+                EXPECT_EQ(bendRevolutionSteps(b), bendRevolutionSteps(b, n))
+                    << bend_radius << " " << thickness << " " << concave;
+            }
+        }
+    }
+    for (double sweep : {0.6, std::numbers::pi / 2.0}) {
+        StructurePrimitive bowl = cornerBend(0.0);
+        bowl.sweep_rad = sweep;
+        bowl.bend_rad = std::numbers::pi;
+        bowl.thickness_mm = 300.0;
+        // An even arc count n gives a bowl (n + 1) / 2 == n / 2 sections, the rule's bowl count.
+        int const n =
+            structureArcSegments(rHi(bowl), std::min(2.0 * sweep, 2.0 * std::numbers::pi));
+        EXPECT_EQ(bendRevolutionSteps(bowl), bendRevolutionSteps(bowl, n)) << sweep;
+    }
+}
+
+// --- shipped maps ----------------------------------------------------------------
+
+TEST(StructureMeshShippedMapsTest, EveryShippedMapBuildsInRuleModeWithOneBatchPerStructure) {
+    int maps = 0;
+    for (auto const& entry : std::filesystem::directory_iterator("maps")) {
+        if (entry.path().extension() != ".fpsmap") continue;
+        std::string const path = entry.path().string();
+        GameMap const map = loadMap(path);
+        StructureMesh const mesh = buildStructureMesh(map);
+        ++maps;
+        ASSERT_EQ(mesh.batches.size(), map.structures.size()) << path;
+        std::uint32_t next = 0;
+        for (std::size_t i = 0; i < mesh.batches.size(); ++i) {
+            EXPECT_EQ(mesh.batches[i].first_index, next) << path << " structure " << i;
+            EXPECT_EQ(mesh.batches[i].index_count % 3, 0u) << path << " structure " << i;
+            EXPECT_EQ(mesh.batches[i].style, map.structures[i].style) << path << " structure " << i;
+            next += mesh.batches[i].index_count;
+        }
+        EXPECT_EQ(next, mesh.indices.size()) << path;
+        for (std::uint32_t idx : mesh.indices) {
+            ASSERT_LT(idx, mesh.vertices.size()) << path;
+        }
+    }
+    EXPECT_GT(maps, 0);
 }
 
 }  // namespace
