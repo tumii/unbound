@@ -510,11 +510,11 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. Otherwise both
 ///     feet are zero. `stride_phase` has no other effect. The feet stay within
 ///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
-///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
-///   without skis still gives the zero motion but for `feet_level == 1`. Depends on `state` only
-///   through `suit_type`, `body.velocity`, the body flags `grounded`, `skiing`, `ski_locked`,
-///   `body.ski_normal` and `body.ski_heading`, on `lagged_velocity` as stated, and on
-///   `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
+///   `foot_lift` is always 0 and `utility_arm` unset (the renderer sets both). A level aim standing
+///   still on the ground without skis still gives the zero motion but for `feet_level == 1`.
+///   Depends on `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
+///   `skiing`, `ski_locked`, `body.ski_normal` and `body.ski_heading`, on `lagged_velocity` as
+///   stated, and on `presentation` (the agent's, kinematics/presentation_fold.hpp) only through
 ///   `structure_supported` and `ski_preparing`; the default presentation has both false. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(
     PlayerState const& state, WeaponAim const& aim, AgentPresentation const& presentation = {},
@@ -591,7 +591,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   k_body_motion_time_constant_ns))`.
 /// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
 ///   every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`, `board_roll`,
-///   `foot_lift` and `feet_level`, all with the same share. `elapsed_ns <= 0` returns `current`.
+///   `foot_lift` and `feet_level`, all with the same share; with `elapsed_ns > 0` the result's
+///   `utility_arm` is unset. `elapsed_ns <= 0` returns `current`.
 ///   Every field stays between its current and its target value; two steps of `a` and `b` equal
 ///   one step of `a + b` (1e-9 relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
@@ -618,7 +619,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                       .foot_roll = toward(current.foot_roll, target.foot_roll),
                       .board_roll = toward(current.board_roll, target.board_roll),
                       .foot_lift = toward(current.foot_lift, target.foot_lift),
-                      .feet_level = toward(current.feet_level, target.feet_level)};
+                      .feet_level = toward(current.feet_level, target.feet_level),
+                      .utility_arm = std::nullopt};
 }
 
 /// \brief One agent's motion memory: its smoothed motion, its gait, how much of the gait is
@@ -667,7 +669,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///     frames only as far as the smoothed fields do, and the snap of `feet_level` moves each
 ///     ankle target by at most `k_feet_level_snap` of the distance between its swung and its
 ///     levelled target.
-///   Then `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the
+///   Then `last_ns = pose_ns`, `seen = true`. The returned motion has `utility_arm` unset. A
+///   second call with the same `pose_ns` leaves the
 ///   motion unchanged. Entries of different agents are independent. The gait reaches the upper body
 ///   only through `drop`, whose walking value follows the lagged speed's gate and which the
 ///   level-stance drop may raise; no other field reads it and the feet alone carry its lag.
