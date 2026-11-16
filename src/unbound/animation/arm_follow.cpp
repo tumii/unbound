@@ -1,0 +1,230 @@
+#include "src/unbound/animation/arm_follow.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <numbers>
+
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/arm_reach.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/thruster_slew.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
+#include "unbound/game/flag.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound {
+
+namespace {
+
+/// \brief `pi` over `duration_ns` in seconds: the fastest turn of a slerp between fixed ends that
+///   runs over that duration.
+double halfTurnRate(double duration_ns) { return std::numbers::pi / (duration_ns * 1e-9); }
+
+/// \brief The duration of `d` in ns, as a double.
+double nanosOf(NanosecondI64 d) { return static_cast<double>(toNanos(d)); }
+
+/// \brief Whether body part kind `kind` is sampled by the sweep test: every part but the
+///   backpack and the human arm (`k_shoulder_joint` .. `k_hand`).
+bool sweepChecks(BodyPartKind kind) {
+    if (kind == BodyPartKind::k_backpack) return false;
+    return toUnderlying(kind) < toUnderlying(BodyPartKind::k_shoulder_joint) ||
+           toUnderlying(kind) > toUnderlying(BodyPartKind::k_hand);
+}
+
+/// \brief The depth of the arm at chest-frame directions `directions` into `parts`, as documented
+///   on `armSweepBlocked`.
+double armDepthMm(PlayerState const& state, BodyPartPoses const& parts, Vec3<Length> const& root,
+                  BoneFrame const& chest, std::array<Length, 3> const& lengths,
+                  double segment_radius_mm, std::array<Vec3<double>, 3> const& directions) {
+    constexpr int k_points = 21;
+    std::array<Vec3<Length>, 4> const joints =
+        armForward(root, chest, ArmDirections{directions}, lengths, 3);
+    double depth = -std::numeric_limits<double>::infinity();
+    for (std::size_t s = 0; s < 3; ++s) {
+        for (int k = 0; k < k_points; ++k) {
+            double const u = static_cast<double>(k) / static_cast<double>(k_points - 1);
+            Vec3<Length> const p = joints[s] + (joints[s + 1] - joints[s]) * u;
+            for (std::size_t i = 0; i < parts.count; ++i) {
+                BodyPartPose const& part = parts.parts[i];
+                if (!sweepChecks(part.kind)) continue;
+                depth =
+                    std::max(depth, segment_radius_mm -
+                                        posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p));
+            }
+        }
+    }
+    return depth;
+}
+
+/// \brief Whether `a` and `b` are equal component for component.
+bool sameDirections(std::array<Vec3<double>, 3> const& a, std::array<Vec3<double>, 3> const& b) {
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (a[i].x != b[i].x || a[i].y != b[i].y || a[i].z != b[i].z) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+double armAuthoredRate(PlayerState const& state, TickPoint now, std::span<FlagState const> flags,
+                       std::span<FlagPresentation const> flag_presentation) {
+    ArmItem const item = state.live.arm.item;
+    if (item == ArmItem::k_weapon || item == ArmItem::k_grapple) return 0.0;
+    ArmMotion const motion = armMotion(state);
+    bool const placing = armPlaces(item, state.spawn.arm_weapon);
+    double const return_ns = nanosOf(k_arm_throw_return_ns);
+    switch (motion.phase) {
+        case ArmPhase::k_windup:
+            return placing ? halfTurnRate(nanosOf(k_arm_spinup_ns) / 2.0)
+                           : halfTurnRate(nanosOf(k_arm_spinup_ns));
+        case ArmPhase::k_throw:
+            return placing ? 0.0 : halfTurnRate(nanosOf(k_arm_throw_swing_ns));
+        case ArmPhase::k_return: {
+            if (placing) return halfTurnRate(return_ns / 2.0);
+            double const a = k_arm_follow_through_share;
+            double const b = k_arm_return_fling_share;
+            if (motion.progress < a) return halfTurnRate(a * return_ns);
+            if (motion.progress < b) return halfTurnRate((b - a) * return_ns);
+            return halfTurnRate((1.0 - b) * return_ns);
+        }
+        case ArmPhase::k_idle:
+            break;
+    }
+    if (item == ArmItem::k_flag) {
+        FlagState const* const carried = detail::carriedFlag(state, flags);
+        if (carried == nullptr) return 0.0;
+        auto const index = static_cast<std::size_t>(carried - flags.data());
+        FlagPresentation const presentation =
+            index < flag_presentation.size() ? flag_presentation[index] : FlagPresentation{};
+        if (!presentation.grabbed_at.has_value()) return 0.0;
+        if (toNanos(now - *presentation.grabbed_at) >= toNanos(k_flag_pull_in_ns)) return 0.0;
+        return halfTurnRate(nanosOf(k_flag_pull_in_ns));
+    }
+    if (!armCanHandleFlag(item)) return 0.0;
+    std::optional<detail::FlagReach> const reach = detail::flagReach(state, flags);
+    if (!reach.has_value() || reach->weight <= 0.0) return 0.0;
+    double const speed_mm_s =
+        std::hypot(static_cast<double>(state.live.body.velocity.x.numerical_value_in(mm / s)),
+                   static_cast<double>(state.live.body.velocity.y.numerical_value_in(mm / s)));
+    return 2.0 * std::numbers::pi * speed_mm_s / k_flag_reach_lead_mm.numerical_value_in(mm);
+}
+
+bool armSweepBlocked(PlayerState const& state, SkeletonPose const& torso,
+                     std::array<Vec3<double>, 3> const& from,
+                     std::array<Vec3<double>, 3> const& to) {
+    if (sameDirections(from, to)) return false;
+    suit::SuitType const suit = state.spawn.suit_type;
+    SuitGeometry const& geometry = suitGeometry(suit);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    Vec3<Length> const root = restPointOn(suit, torso, Bone::k_chest, geometry.arm.root);
+    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+    double const radius_mm =
+        static_cast<double>(geometry.arm.segment_radius.numerical_value_in(mm));
+    BodyPartPoses const parts = bodyPartPosesOn(state, torso, BodyLayer::k_drawn);
+    auto const depth = [&](std::array<Vec3<double>, 3> const& directions) {
+        return armDepthMm(state, parts, root, chest, lengths, radius_mm, directions);
+    };
+    double const limit = std::max({depth(from), depth(to), 0.0}) + k_arm_follow_block_mm;
+    Vec3<double> const axis{1.0, 0.0, 0.0};
+    for (double const t : {0.25, 0.5, 0.75}) {
+        std::array<Vec3<double>, 3> sample{};
+        for (std::size_t i = 0; i < 3; ++i) sample[i] = slerpUnit(from[i], to[i], t, axis);
+        if (depth(sample) > limit) return true;
+    }
+    return false;
+}
+
+std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
+    ArmFollowHold& hold, PlayerState const& state, WeaponAim const& aim, TickPoint now,
+    std::span<FlagState const> flags, BodyMotion const& motion,
+    AgentPresentation const& presentation, std::span<FlagPresentation const> flag_presentation,
+    std::int64_t pose_ns) {
+    BodyMotion authored = motion;
+    authored.utility_arm.reset();
+    double const rate = armAuthoredRate(state, now, flags, flag_presentation);
+    auto const found = hold.find(state.spawn.agent_id);
+    bool const had_entry = found != hold.end();
+    ArmFollowHoldEntry& entry = hold[state.spawn.agent_id];
+    bool const continued = had_entry && entry.valid && pose_ns >= entry.last_ns &&
+                           pose_ns - entry.last_ns <= k_arm_follow_snap_ns;
+    double const previous_rate = entry.rate_rad_s;
+    std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
+    entry.rate_rad_s = rate;
+    entry.last_ns = pose_ns;
+    entry.seen = true;
+
+    ArmPose const pose = armPose(state, aim, now, flags, authored, presentation, flag_presentation);
+    if (pose.segment_count != 3 || tubeLiftWeight(state, now, presentation) > 0.0) {
+        entry.valid = false;
+        entry.on_target = true;
+        return std::nullopt;
+    }
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, authored);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    std::array<Vec3<double>, 3> target{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        Vec3<double> const world = normalized(pose.joint[i + 1] - pose.joint[i]);
+        target[i] =
+            Vec3<double>{dot(world, chest.right), dot(world, chest.forward), dot(world, chest.up)};
+    }
+    entry.valid = true;
+    if (!continued) {
+        entry.directions = target;
+        entry.on_target = true;
+        return std::nullopt;
+    }
+    double const allowed = static_cast<double>(elapsed_ns) * 1e-9 *
+                           (std::max(previous_rate, rate) + k_arm_follow_floor_rad_s);
+    bool on_target = true;
+    for (std::size_t i = 0; i < 3; ++i) {
+        Vec3<double> const turned = slewedAxis(entry.directions[i], target[i], allowed);
+        if (turned.x != target[i].x || turned.y != target[i].y || turned.z != target[i].z) {
+            on_target = false;
+        }
+    }
+    if (on_target || elapsed_ns == 0) {
+        if (!on_target) return entry.directions;
+        entry.directions = target;
+        entry.on_target = true;
+        return std::nullopt;
+    }
+    std::array<Vec3<double>, 3> goal = target;
+    if (armSweepBlocked(state, torso, entry.directions, target)) {
+        for (ArmKeyframe const keyframe : {ArmKeyframe::k_flag_carry, ArmKeyframe::k_fling_ready}) {
+            std::array<Vec3<double>, 3> const waypoint =
+                armKeyframeDirections(keyframe, state.spawn.suit_type, 1.0).segment;
+            if (!armSweepBlocked(state, torso, entry.directions, waypoint) &&
+                !armSweepBlocked(state, torso, waypoint, target)) {
+                goal = waypoint;
+                break;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        entry.directions[i] = slewedAxis(entry.directions[i], goal[i], allowed);
+    }
+    entry.on_target = false;
+    return entry.directions;
+}
+
+std::optional<std::array<Vec3<double>, 3>> heldArmFollow(ArmFollowHold const& hold,
+                                                         std::uint64_t agent_id) {
+    auto const it = hold.find(agent_id);
+    if (it == hold.end() || !it->second.valid || it->second.on_target) return std::nullopt;
+    return it->second.directions;
+}
+
+void pruneArmFollowHold(ArmFollowHold& hold) {
+    std::erase_if(hold, [](auto const& item) { return !item.second.seen; });
+    for (auto& [agent_id, entry] : hold) entry.seen = false;
+}
+
+}  // namespace unbound
