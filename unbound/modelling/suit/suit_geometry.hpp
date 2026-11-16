@@ -149,28 +149,6 @@ inline constexpr MilliMeterI32 k_utility_arm_weapon_segment_length = 200 * mm;
 ///   which leaves 40 mm; minus a 5 mm margin.
 inline constexpr MilliMeterI32 k_utility_arm_segment_radius = 35 * mm;
 
-/// \brief The fling-end tip relative to the arm root at level aim for weapon-arm segments of
-///   length `l`, body frame: segments 1 and 2 in line (`2 l`) along `(sin 35 deg, cos 35 deg sin
-///   10 deg, cos 35 deg cos 10 deg)` (35 degrees right, then 10 degrees forward; the pose module's
-///   `k_arm_throw_tilt_deg` and `k_arm_release_lean_deg`), segment 3
-///   (`k_utility_arm_hand_segment_length`) straight ahead: `(round(2l sin 35deg),
-///   k_utility_arm_hand_segment_length + round(2l cos 35deg sin 10deg), round(2l cos 35deg cos
-///   10deg))` mm, each rounded to the nearest whole mm. At `l = 200` mm: (229, 457, 323). Pure,
-///   constexpr.
-/// \pre `l > 0`.
-[[nodiscard]] constexpr FrameOffsetMm derivedArmReleaseOffset(MilliMeterI32 l) {
-    double const reach_mm = 2.0 * static_cast<double>(l.numerical_value_in(mm));
-    double const tilt = 35.0 * std::numbers::pi / 180.0;
-    double const lean = 10.0 * std::numbers::pi / 180.0;
-    return {
-        .right = detail::roundedMm(reach_mm * detail::constexprSin(tilt)),
-        .forward =
-            k_utility_arm_hand_segment_length +
-            detail::roundedMm(reach_mm * detail::constexprCos(tilt) * detail::constexprSin(lean)),
-        .up =
-            detail::roundedMm(reach_mm * detail::constexprCos(tilt) * detail::constexprCos(lean))};
-}
-
 /// \brief The large carrier arm in the body frame: `root` (the utility arm's mirror twin),
 ///   `segment_count` segments of `segment_length` drawn with `segment_radius`. `segment_count ==
 ///   0`: the suit has no large carrier (then `segment_length` and `segment_radius` are 0 as well).
@@ -220,8 +198,8 @@ inline constexpr MilliMeterI32 k_stow_gap = 5 * mm;
 ///   thruster orbs in mirror pairs in role order (see `derivedThrusters`), centres in the body
 ///   frame; the entries past `thruster_entries` are zero. `arm` is the utility arm. `throw_offset`
 ///   is the point a thrown item leaves from, in the aim frame (`forward` the aim direction) with
-///   its origin at the eye's rest point (`eyeRestPoint`, `derivedThrowOffset`). `body_proportions`
-///   are the body's integer proportions and `body` its parts
+///   its origin at the eye's rest point (`eyeRestPoint`), inside the first-person frame.
+///   `body_proportions` are the body's integer proportions and `body` its parts
 ///   (`buildBody(body_proportions)`, the drawn mannequin, grown by `drawnInflation`), in the body
 ///   frame; `core_body` the un-inflated layer of the same parts
 ///   (`buildCoreBody(body_proportions)`); `eyes` the mid model's glowing optics on the head bone,
@@ -276,17 +254,6 @@ struct SuitGeometry {
     return std::min(floor, bodyLandmarks(body).backpack_top - (1 * mm));
 }
 
-/// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`
-///   with release offset `release`, for an eye resting at `eye` (all body frame): `root + release
-///   - eye` componentwise, so at a level aim the throw leaves from the arm's fling-end tip wherever
-///   the eye rests (`eyeRestPoint`). Pure integer arithmetic.
-[[nodiscard]] constexpr FrameOffsetMm derivedThrowOffset(FrameOffsetMm root, FrameOffsetMm release,
-                                                         FrameOffsetMm eye) {
-    return {.right = root.right + release.right - eye.right,
-            .forward = root.forward + release.forward - eye.forward,
-            .up = root.up + release.up - eye.up};
-}
-
 /// \brief Whether `root` keeps the constexpr root rules of a suit with body `p` and capacity
 ///   `capacity`: every component a multiple of 5 mm; `root.right == 0` when `capacity.large == 0`
 ///   and `root.right > 0` otherwise; `p.shoulder_up <= root.up <= Y_top + r`; `root.forward <=
@@ -316,14 +283,17 @@ struct SuitGeometryInputs {
     BodyProportions body_proportions;
     DegreeI32 idle_tilt_back;
     FrameOffsetMm arm_root;
+    /// Where a thrown item leaves, in the aim frame with its origin at the eye. Engineering,
+    /// picked by measurement over the frame, the arm's reach and the capsule clearance.
+    FrameOffsetMm throw_offset;
     ArmHang arm_hang;
     ArmReadyPath arm_ready;
 };
 
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `e =
 ///   body_proportions.eye_up`, `l = k_utility_arm_weapon_segment_length`; `SuitGeometryInputs`
-///   has no segment length of its own): `type` and `body_proportions` copied; `throw_offset =
-///   derivedThrowOffset(arm.root, derivedArmReleaseOffset(l), eyeRestPoint(body_proportions))`;
+///   has no segment length of its own): `type` and `body_proportions` copied; `throw_offset`
+///   copied;
 ///   `eye_height = e`; with `T = derivedThrusterLayout(type,
 ///   body_proportions)`, `thrusters = derivedThrusters(T)` and `thruster_entries =
 ///   thrusterEntries(T)`; `arm
@@ -353,8 +323,7 @@ struct SuitGeometryInputs {
                 .idle_tilt_back = in.idle_tilt_back,
                 .hang = in.arm_hang,
                 .ready = in.arm_ready},
-        .throw_offset = derivedThrowOffset(arm_root, derivedArmReleaseOffset(l),
-                                           eyeRestPoint(in.body_proportions)),
+        .throw_offset = in.throw_offset,
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions),
         .core_body = buildCoreBody(in.body_proportions),
@@ -463,6 +432,7 @@ inline constexpr std::array
                         },
                     .idle_tilt_back = 65 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -140 * mm, .up = 1465 * mm},
+                    .throw_offset = {.right = 200 * mm, .forward = 250 * mm, .up = 113 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
                                  .segment2_back = 180 * deg,
                                  .rear_drop = 280 * mm},
@@ -541,6 +511,7 @@ inline constexpr std::array
                         },
                     .idle_tilt_back = 50 * deg,
                     .arm_root = {.right = 0 * mm, .forward = -175 * mm, .up = 1615 * mm},
+                    .throw_offset = {.right = 200 * mm, .forward = 250 * mm, .up = 38 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
                                  .segment2_back = 180 * deg,
                                  .rear_drop = 730 * mm},
@@ -619,6 +590,7 @@ inline constexpr std::array
                         },
                     .idle_tilt_back = 55 * deg,
                     .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
+                    .throw_offset = {.right = 240 * mm, .forward = 300 * mm, .up = 135 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
                                  .segment2_back = 180 * deg,
                                  .rear_drop = 730 * mm},
@@ -654,8 +626,12 @@ inline constexpr std::array
 ///     `armRootRelationsHold(body_proportions, describe(type).capacity, arm.root)` (the root at
 ///     or above shoulder height, at most one segment radius above the drawn yoke, behind the
 ///     neck).
-///   - `throw_offset.right > 0` and `throw_offset == derivedThrowOffset(arm.root,
-///     derivedArmReleaseOffset(l), eyeRestPoint(body_proportions))`.
+///   - `throw_offset` lies inside the 90 degree, 16:9 first-person frame with a margin:
+///     `0 < right`, `0 < forward`, `5 * right <= 4 * forward` (at most 0.8 of the half width)
+///     and `0 <= up`, `2 * up <= forward` (at most 0.5 against the 0.5625 half height); and
+///     within the arm's reach of the eye-relative root at a level aim:
+///     `|arm.root + (-eye) - throw_offset|` (componentwise in the body frame, `eye =
+///     eyeRestPoint(body_proportions)`) below `l + l + k_utility_arm_hand_segment_length`.
 ///   - Body: `body == buildBody(body_proportions)`, `core_body ==
 ///     buildCoreBody(body_proportions)` and `eyes == buildEyeOrbs(body_proportions)`, so exactly
 ///     `k_body_part_max` parts per layer with kinds and sides in the documented order; every left
@@ -751,18 +727,19 @@ inline constexpr std::array
 ///   P7, P8), its `pelvis.bottom_half_right` is 65 (P2 with the wider thigh) and its
 ///   `abdomen.top_half_right` 190 (the telescoped abdomen reaches past the chest joint, and at 200
 ///   the rest upper arm came within 17.6 mm of it, which the joint-limit table blocks); the eye
-///   height is the mannequin's (`eye_up`); the throw position is derived (`derivedThrowOffset`: the
-///   utility arm's fling-end tip, `derivedArmReleaseOffset(l)` from its root); the body
-///   proportions: heights from the stature fractions of Drillis and Contini (eye 0.936 S, shoulder
-///   0.818 S, hip 0.530 S, knee 0.285 S, ankle 0.039 S, upper arm 0.186 S, forearm 0.146 S) of a
-///   176, 192 and 208 cm athlete (lean decathlete, muscular sprinter, robust linebacker), each plus
-///   `inflation` (20, 40, 60 mm, so the drawn suit is the 1.8, 2.0 and 2.2 m capsule); a
-///   near-absolute head of 230, 240 and 250 mm vertex to chin; widths and radii chosen per stature
-///   type so the core clears itself at rest, except `shoulder_half_width`, `upper_arm_radius`,
-///   `shoulder_joint_radius`, `yoke_bottom_half_right`, the `chest`, `abdomen` and `pelvis` half
-///   widths and roundings, `hip_half_width`, `thigh_radius` and `hip_joint_radius`, which give a
-///   graded V-taper and a telescoping torso; every attachment rule below that fails on the
-///   mannequin is measured, not promised; the pack rows: the pack is a slab
+///   height is the mannequin's (`eye_up`); the throw position is a literal inside the first-person
+///   frame within the utility arm's reach (picked by measurement over the frame, the reach and the
+///   capsule clearance); the body proportions: heights from the stature fractions of Drillis and
+///   Contini (eye 0.936 S, shoulder 0.818 S, hip 0.530 S, knee 0.285 S, ankle 0.039 S, upper arm
+///   0.186 S, forearm 0.146 S) of a 176, 192 and 208 cm athlete (lean decathlete, muscular
+///   sprinter, robust linebacker), each plus `inflation` (20, 40, 60 mm, so the drawn suit is
+///   the 1.8, 2.0 and 2.2 m capsule); a near-absolute head of 230, 240 and 250 mm vertex to chin;
+///   widths and radii chosen per stature type so the core clears itself at rest, except
+///   `shoulder_half_width`, `upper_arm_radius`, `shoulder_joint_radius`, `yoke_bottom_half_right`,
+///   the `chest`, `abdomen` and `pelvis` half widths and roundings, `hip_half_width`,
+///   `thigh_radius` and `hip_joint_radius`, which give a graded V-taper and a telescoping torso;
+///   every attachment rule below that fails on the mannequin is measured, not promised; the pack
+///   rows: the pack is a slab
 ///   (`backpack_half_forward`), its top half width about the mean of the core chest's top and
 ///   bottom half widths (on the heavy 235 mm),
 ///   its rounding `backpack_half_forward - 3`, its bottom never above `k_pack_bottom_up_cap`
@@ -1546,13 +1523,20 @@ namespace detail {
     }
 
     FrameOffsetMm const thrown = row.throw_offset;
-    if (!(thrown.right > 0 * mm)) return false;
-
-    if (thrown != derivedThrowOffset(row.arm.root,
-                                     derivedArmReleaseOffset(row.arm.segment_lengths[0]),
-                                     eyeRestPoint(p))) {
+    I64 const right = thrown.right.numerical_value_in(mm);
+    I64 const forward = thrown.forward.numerical_value_in(mm);
+    I64 const up = thrown.up.numerical_value_in(mm);
+    if (!(0 < right && 0 < forward && 5 * right <= 4 * forward && 0 <= up && 2 * up <= forward)) {
         return false;
     }
+    FrameOffsetMm const eye = eyeRestPoint(p);
+    I64 const dr = (row.arm.root.right - eye.right - thrown.right).numerical_value_in(mm);
+    I64 const df = (row.arm.root.forward - eye.forward - thrown.forward).numerical_value_in(mm);
+    I64 const du = (row.arm.root.up - eye.up - thrown.up).numerical_value_in(mm);
+    I64 const reach = (row.arm.segment_lengths[0] + row.arm.segment_lengths[1] +
+                       k_utility_arm_hand_segment_length)
+                          .numerical_value_in(mm);
+    if (!((dr * dr) + (df * df) + (du * du) < reach * reach)) return false;
     if (!carriersHold(row)) return false;
     return bodyHolds(row);
 }
