@@ -191,7 +191,10 @@ std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
         }
     }
     if (on_target || elapsed_ns == 0) {
-        if (!on_target) return entry.directions;
+        if (!on_target) {
+            entry.on_target = false;
+            return entry.directions;
+        }
         entry.directions = target;
         entry.on_target = true;
         return std::nullopt;
