@@ -432,6 +432,30 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
     }
 }
 
+/// \brief The outer shell's radius of an arc or bend: radius_mm + max(0, thickness_mm) for a
+///   concave ride, else radius_mm.
+double outerShellRadius(StructurePrimitive const& s) {
+    return s.arc_concave ? s.radius_mm + std::max(0.0, s.thickness_mm) : s.radius_mm;
+}
+
+/// \brief The segment count across an arc's or corner's sweep: max(2, `fixed`) when given, else
+///   structureArcSegments(outerShellRadius, min(sweep_rad, 2 pi)).
+int arcSweepSegments(StructurePrimitive const& s, std::optional<int> fixed) {
+    if (fixed) return std::max(2, *fixed);
+    return structureArcSegments(outerShellRadius(s), std::min(s.sweep_rad, 2.0 * std::numbers::pi));
+}
+
+/// \brief A bend's section count across its sweep: a corner (bend_radius_mm > 0) as an arc
+///   (arcSweepSegments); a bowl with `fixed` (max(2, *fixed) + 1) / 2, else half the rule count of
+///   the arc it closes, whose sweep is twice the bowl's (bowlEndsFor).
+int bendSectionSegments(StructurePrimitive const& b, std::optional<int> fixed) {
+    if (b.bend_radius_mm > 0.0) return arcSweepSegments(b, fixed);
+    if (fixed) return (std::max(2, *fixed) + 1) / 2;
+    return structureArcSegments(outerShellRadius(b),
+                                std::min(2.0 * b.sweep_rad, 2.0 * std::numbers::pi)) /
+           2;
+}
+
 // Arc: a thick-walled pipe. The ride surface stays at `radius`; the wall's
 // other shell sits `thickness` away on the non-ride side (outward for a concave
 // ride, inward for convex). Inner + outer shells, two annular end faces (none at
@@ -613,17 +637,18 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments) 
     }
 }
 
-/// \brief Emits a k_sphere: k_sphere_rings latitude bands (south pole to north pole) by
+/// \brief Emits a k_sphere: `rings` latitude bands (south pole to north pole) by
 ///   `segments` longitudes starting at world +x, CCW seen from +z; the two polar bands are
 ///   triangle fans, every other band quads.
 /// \detail The only crease is the equator (the band boundary at latitude 0, present because
-///   k_sphere_rings is even). local_position is (longitude * R, latitude * R, R). Yaw ignored.
-void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
+///   `rings` is even). local_position is (longitude * R, latitude * R, R). Yaw ignored.
+/// \pre `rings` is even and at least 2.
+void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments, int rings) {
     double const radius = s.radius_mm;
     Vec3d const center{s.center_x_mm, s.center_y_mm, s.center_z_mm};
-    auto const latitude_of = [](int ring) {
+    auto const latitude_of = [rings](int ring) {
         return -0.5 * std::numbers::pi +
-               std::numbers::pi * static_cast<double>(ring) / static_cast<double>(k_sphere_rings);
+               std::numbers::pi * static_cast<double>(ring) / static_cast<double>(rings);
     };
     auto const longitude_of = [&](int i) {
         return 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(segments);
@@ -636,11 +661,11 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
     auto const grid = [&](double latitude, double longitude) {
         return Vec3d{longitude * radius, latitude * radius, radius};
     };
-    for (int ring = 0; ring < k_sphere_rings; ++ring) {
+    for (int ring = 0; ring < rings; ++ring) {
         double const lat0 = latitude_of(ring);
         double const lat1 = latitude_of(ring + 1);
-        bool const lower_is_equator = 2 * ring == k_sphere_rings;
-        bool const upper_is_equator = 2 * (ring + 1) == k_sphere_rings;
+        bool const lower_is_equator = 2 * ring == rings;
+        bool const upper_is_equator = 2 * (ring + 1) == rings;
         for (int i = 0; i < segments; ++i) {
             double const lon0 = longitude_of(i);
             double const lon1 = longitude_of(i + 1);
@@ -652,7 +677,7 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
                 addTri(mesh, pole, p1, p2, facetNormal(pole, p1, p2, hint),
                        grid(lat0, 0.5 * (lon0 + lon1)), grid(lat1, lon1), grid(lat1, lon0),
                        {false, upper_is_equator, false});
-            } else if (ring == k_sphere_rings - 1) {
+            } else if (ring == rings - 1) {
                 Vec3d const p0 = surface(lat0, lon0);
                 Vec3d const p1 = surface(lat0, lon1);
                 Vec3d const pole = surface(lat1, 0.5 * (lon0 + lon1));
@@ -870,15 +895,13 @@ BendProfile bendShellProfile(StructurePrimitive const& b, double radius, int seg
 ///   cross-sections at phi = 0 and bend_rad unless joined, revolved in
 ///   bendRevolutionSteps(b, segments) steps. A non-positive sweep or revolution contributes no
 ///   geometry.
-/// \detail A corner splits its sweep into max(2, segments) segments, as an arc does. A bowl covers
-///   half of the mirrored cross-section an arc it closes carries, so it takes half that count
-///   (rounded up): its section points then fall on the arc's, and the shells meet without
-///   T-junctions at the join plane.
+/// \detail The section count is bendSectionSegments(b, segments): a bowl covers half of the
+///   mirrored cross-section an arc it closes carries and takes half that arc's count, so its
+///   section points fall on the arc's and the shells meet without T-junctions at the join plane.
 // ISSUE 26-10-11-11 Pipes and bends: join and mesh leftovers
-void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
+void addBend(StructureMesh& mesh, StructurePrimitive const& b, std::optional<int> segments) {
     if (b.sweep_rad <= 0.0 || b.bend_rad <= 0.0) return;
-    int const arc_segs = std::max(2, segments);
-    int const segs = b.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
+    int const segs = bendSectionSegments(b, segments);
     int const steps = bendRevolutionSteps(b, segments);
     BendFrame const f{b, bendSectionSide(b)};
     bool const closed = b.sweep_rad >= 2.0 * std::numbers::pi - 1e-9;
@@ -920,11 +943,25 @@ void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
 
 }  // namespace
 
-int bendRevolutionSteps(StructurePrimitive const& bend, int arc_segments) {
-    int const arc_segs = std::max(2, arc_segments);
-    int const segs = bend.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
-    double const thickness = std::max(0.0, bend.thickness_mm);
-    double const r_hi = bend.arc_concave ? bend.radius_mm + thickness : bend.radius_mm;
+int structureArcSegments(double radius_mm, double sweep_rad) {
+    if (!(radius_mm > 0.0) || !(sweep_rad > 0.0) || !std::isfinite(radius_mm) ||
+        !std::isfinite(sweep_rad)) {
+        return 2;
+    }
+    double theta = k_structure_turn_rad;
+    if (radius_mm > k_structure_gap_mm) {
+        theta = std::min(theta, 2.0 * std::acos(1.0 - k_structure_gap_mm / radius_mm));
+    }
+    double const wanted = std::ceil(sweep_rad / theta);
+    int const n = wanted >= static_cast<double>(k_structure_max_segments)
+                      ? k_structure_max_segments
+                      : std::max(2, static_cast<int>(wanted));
+    return n + (n % 2);
+}
+
+int bendRevolutionSteps(StructurePrimitive const& bend, std::optional<int> arc_segments) {
+    int const segs = bendSectionSegments(bend, arc_segments);
+    double const r_hi = outerShellRadius(bend);
     double const chord = 2.0 * r_hi * std::sin(bend.sweep_rad / (2.0 * segs));
     double const reach = bend.bend_radius_mm + r_hi;
     int const by_angle = static_cast<int>(std::ceil(bend.bend_rad / k_bend_step_rad));
@@ -964,7 +1001,7 @@ bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const
     return true;
 }
 
-StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
+StructureMesh buildStructureMesh(GameMap const& map, std::optional<int> arc_segments) {
     StructureMesh mesh;
     mesh.batches.reserve(map.structures.size());
     std::vector<StructurePlanarFace> planar_faces;
@@ -992,13 +1029,24 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
                          &planar_face_slots);
                 break;
             case StructureKind::k_arc:
-                addArc(mesh, x, s, arc_segments, s_idx, &planar_faces, &planar_face_slots);
+                addArc(mesh, x, s, arcSweepSegments(s, arc_segments), s_idx, &planar_faces,
+                       &planar_face_slots);
                 break;
             case StructureKind::k_frustum:
-                addFrustum(mesh, s, std::max(3, arc_segments));
+                addFrustum(mesh, s,
+                           arc_segments
+                               ? std::max(3, *arc_segments)
+                               : structureArcSegments(std::max(s.radius_mm, s.top_radius_mm),
+                                                      2.0 * std::numbers::pi));
                 break;
             case StructureKind::k_sphere:
-                addSphere(mesh, s, std::max(3, arc_segments));
+                if (arc_segments) {
+                    addSphere(mesh, s, std::max(3, *arc_segments), k_structure_fixed_sphere_rings);
+                } else {
+                    int const n = structureArcSegments(s.radius_mm, 2.0 * std::numbers::pi);
+                    int const longitudes = (n + 3) / 4 * 4;
+                    addSphere(mesh, s, longitudes, longitudes / 2);
+                }
                 break;
             case StructureKind::k_bend:
                 addBend(mesh, s, arc_segments);
