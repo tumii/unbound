@@ -781,6 +781,7 @@ cc_test(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_slew",
         "//src/unbound/animation:tube_switch",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_progress",
