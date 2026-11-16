@@ -222,7 +222,7 @@ namespace detail {
 ///     and 2 lean from the root toward the grip's bearing, stopped short of the helmet.
 ///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
 ///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
-///     tube-stowed gun is on its switch path, then up over the first 3 % of the switch and down
+///     tube-stowed gun is on its switch path, then up over the first 3 % of a gun's path and down
 ///     over the last 3 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
 ///     `armCanHandleFlag(item)` with reach weight `w > 0` (below), through the carry: with `G =
 ///     flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f`, `blend(I,
