@@ -2630,6 +2630,7 @@ cc_library(
         ":view_cull",
         ":view_tuning",
         ":visuals",
+        "//src/unbound/animation:arm_follow",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:hand",
