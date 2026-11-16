@@ -1,0 +1,58 @@
+# Visual fidelity series, run 2 (2026-11-16)
+
+Next: D13, O7
+
+## Decisions (taken without the developer)
+
+- D1: `PLAN-deep-round-boot` ran as a second lane beside `PLAN-thruster-roots-ridge` (disjoint files); `PLAN-round-primitive-levels` waited for the thruster plan (shared `render/entity_effects.cpp` by the file list; in the end it edited only `entity_renderer`).
+- D2: Thruster roots: the critic's S2 (DEEP knee ring cut by the body) went to the coder as must-fix; the coder chose "ring past the knee plus a knee joint sphere" over "no ring", adding `thrusterKneeAntenna` beyond the plan's sketch.
+- D3: Thruster roots: the heavy's outermost root on the flank (critic S1) is the plan's own 40 mm pitch, so it was filed as a `Decide:` issue (26-11-16-01) instead of a fix round; stripe slivers from the accepted overlap went into 26-11-02-11 (e).
+- D4: DEEP boot: the soft heel/toe shading (critic should-fix) needs rim vertices, which breaks the plan's DEEP == CORE vertex relation; filed as 26-11-16-05 instead of a fix round. I judged the heavy instep plate from my own two close shots (sits cleanly, no critic rerun).
+- D5: DEEP boot fix round was comment-only; I read the diff instead of a second reviewer run; the tester reran on the new header claims.
+- D6: Round primitive levels merged with the reviewer's nits open (stale mortar-sphere comment in `entity_renderer.cpp` above `k_capsule_rings`, mixed comment style on `m_sphere_meshes`, smoke test pins the plan's 0.2 m / 200 m example); popping between levels left to P-REN-88 rather than a sweep batch.
+- D8: STATUS was over its 45 KB cap (50 KB); a helper trimmed it to 44.5 KB by moving tuning numbers to header pointers, constraints section untouched; I checked the diff before committing.
+- D9: Structure roundness merged after a Doxygen-only round (sphere band wording, equal-count claim limited to arcs and corners); structure triangles rise 1.45x overall (3.7x on `drop`, 3.0x on `carve_slope`), measured, no GPU bound set; `carve_slope` added to P-REN-90's speed comparison.
+- D10: DEEP straps/mail: the critic found the developer's reported hip distortion is tasset armour faceting, not the mail; the plan merged for what it does fix (straps, spine swirl, chest top) and the wedges became ISSUE 26-11-16-08; P-REN-91 says so.
+- D11: DEEP straps/mail fix round covered the coder's own scene scripts (heavy hip inside the hide volume, CORE instead of DEEP chest) plus reviewer nits; I verified the new frames myself instead of a third critic pass.
+- D12: Arm pad stopped before a fix round on the developer's token limit; branch `worktree-agent-ae9f5a8226f810976` kept unmerged (tests and review green, critic blocker B1); `PLAN-seat-form` not started.
+- D7: Next lanes: `PLAN-deep-straps-mail-ring` and `PLAN-structure-roundness` in parallel (disjoint); `PLAN-arm-pad-round-tube-base` after the straps plan (`suit_mesh.cpp`), `PLAN-seat-form` last as it requires.
+
+## Open points (for the developer)
+
+- O1: ISSUE 26-11-16-01: accept the heavy's outermost main roots on the flank, or re-plan the spacing.
+- O2: ISSUE 26-11-16-05: a crisp rim on the DEEP boot's heel and toe needs the DEEP == CORE foot-vertex relation dropped; your call.
+- O3: Taste from the critics: thruster roots sit only 27 to 32 mm above the stow floor (stowed back view barely changes); CORE's medium upper main bends like a pipe elbow; the DEEP light/medium boot reads as a glossy slipper with CORE's form.
+
+## Open points (continued)
+
+- O4: ISSUE 26-11-16-08: your "armor texture on medium side is distorted" is the hip tasset's flat facets, still on screen; it needs its own plan.
+- O5: ISSUE 26-11-16-10: neck mail plates a third of nominal size; accept or fix.
+
+- O6: Arm pad (`PLAN-arm-pad-round-tube-base`): critic blocker B1, the heavy's pad floats ~34 mm over the shoulder with an 85 mm flat underside, and the shoulder thruster trunk now crosses its rim; S1 the light/medium pad overhangs the ridge as a shelf; S4 DEEP wants a hard edge. Seating the pad breaks the plan's "pad's lowest face is the cup's". Options: (a) taper the pad's lower wall to the cup's bottom radius (keeps the plan's rule, removes the shelf, heavy still floats as on main), (b) drop the rule and extend the pad down to the body on the heavy. The CORE tube-base change (boxes to elliptic cylinders) is confirmed good. Shots `generated/sv/arm-pad-round-tube-base/{before,after}/`.
+
+## Plans
+
+### thruster-roots-ridge
+Main thruster trunks root beside the spine ridge under the small carrier tube, drop to a knee below the stow floor and turn to the orb; MERC stilts bend at the knee, DEEP mains carry their ring past the knee. One fix round (waist Doxygen, DEEP knee ring), critic mergeable after three batches.
+MERGED 2e46825 (721 unit + 2 smoke).
+Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-01..04 new, 26-11-02-11 (a) rewritten, (e) added); PLAYTEST touched (P-REN-87); KEYS unchanged (no bindings); MAP touched (thruster_stalk, thruster_root); plan deleted; worktree and branch removed; no journals.
+
+### deep-round-boot
+The DEEP boot is CORE's smooth round loft in DEEP's primary tone at every quality; MERC keeps eight flat sides. One comment-only fix round; critic mergeable, MERC and CORE pixel-identical.
+MERGED b5b0c7c (721 unit + 2 smoke).
+Checklist: STATUS touched (round parts list); issues touched (26-11-16-05, -06 new); PLAYTEST touched (P-REN-89, P-REN-84 over-corrected line); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### round-primitive-levels
+Spheres, cylinders, frusta and cones pick one of four unit meshes (8/12/24/48 segments) from their radius in pixels. No fix round; reviewer and critic mergeable.
+MERGED b7d02a7 (721 unit + 2 smoke).
+Checklist: STATUS touched (render bullet); issues touched (26-11-02-11 (f)); PLAYTEST touched (P-REN-88); KEYS unchanged; MAP touched (detail_level); plan deleted; worktree and branch removed; no journals.
+
+### structure-roundness
+Curved structures take their segment count by rule (facet turn and chord gap bounded, capped at 192); joins stay crack-free, spheres and pipes read round. One Doxygen-only round; reviewer and critic mergeable.
+MERGED 0862f59 (721 unit + 2 smoke).
+Checklist: STATUS touched (render bullet); issues touched (26-11-16-07 new); PLAYTEST touched (P-REN-90); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+
+### deep-straps-mail-ring
+DEEP's shoulder straps are gone and the plate mail follows each part's baked skin ring with an end-cap fade, removing the spine swirl and the chest-top band. One script/comment round; reviewer and critic mergeable.
+MERGED c66ed48 (721 unit + 2 smoke).
+Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-08..11 new, 26-10-21-16 (b) removed); PLAYTEST touched (P-REN-91, DEEP mail and torso steps); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
