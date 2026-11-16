@@ -77,6 +77,19 @@ struct ThrusterStalk {
                                           Vec3<double> const& center_mm, Vec3<double> const& axis,
                                           double outlet_depth_mm, double radius_mm);
 
+/// \brief The first span of a trunk with a knee: from `root_mm`, leaving along `root_tangent`, to
+///   `knee_mm`, arriving along `knee_tangent`.
+/// \pre both tangents unit; every input finite.
+/// \detail With `L = |knee_mm - root_mm|` and `s = k_thruster_stiffness`: `control_mm = (root_mm,
+///   root_mm + s L root_tangent, knee_mm - s L knee_tangent, knee_mm)`. So the span starts on the
+///   root along `root_tangent` and ends on the knee along `knee_tangent`, where
+///   `thrusterStalk(knee_mm, knee_tangent, ...)` continues with the same direction (the joined
+///   path has no kink). `L == 0` gives four equal points. Pure, deterministic.
+[[nodiscard]] CubicSpan thrusterDropSpan(Vec3<double> const& root_mm,
+                                         Vec3<double> const& root_tangent,
+                                         Vec3<double> const& knee_mm,
+                                         Vec3<double> const& knee_tangent);
+
 /// \brief `path` as a DEEP antenna: `telescopeTube(path, k_thruster_antenna_sleeves)` with every
 ///   ring's half width capped so bands never swallow the sleeves on a folded stalk.
 /// \pre `path` as `sampleTube` makes it.

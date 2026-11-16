@@ -28,6 +28,13 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
                          .radius_mm = radius_mm};
 }
 
+CubicSpan thrusterDropSpan(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,
+                           Vec3<double> const& knee_mm, Vec3<double> const& knee_tangent) {
+    double const handle = k_thruster_stiffness * magnitude(knee_mm - root_mm);
+    return CubicSpan{.control_mm = {root_mm, root_mm + root_tangent * handle,
+                                    knee_mm - knee_tangent * handle, knee_mm}};
+}
+
 TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
     TelescopeTube tube = telescopeTube(path, k_thruster_antenna_sleeves);
     for (TelescopeRing& ring : tube.rings) {
