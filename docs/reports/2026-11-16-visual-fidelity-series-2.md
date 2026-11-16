@@ -116,3 +116,11 @@ Checklist: STATUS touched (presentation bullet, scene viewer bullet; trimmed); i
 
 - `.git/config.lock` (empty, read-only) still blocks git config writes; branch deletes warn but succeed.
 - Uncommitted developer files: `PLAN-slot-path-memory.md`, `PLAN-core-head-ultra-socket.md`, backlog edits.
+
+## Points of attention (unattended stretch)
+
+- Plans: a plan that asserts continuity across time should name the sampling time (`now` against the switch stamp); the critic caught a viewer off-by-one that every unit test missed because the tests built stamps directly.
+- Agent files: the tester's smoke bounds ("per-tick step + slack") cannot see a one-tick jump; ask for an equality-at-the-stamp test when a plan is about continuity.
+- Orchestrator slips: `reviewer_low` ran on a `Pair: normal` plan (D18); a `cd` into `generated/` moved the shell once (no agent was building).
+- Tools: `.git/config.lock` still blocks git config writes; branch deletes warn but succeed.
+- Planner: idle with four held items (O8) and firing groundwork for the developer; no ready plan left.
