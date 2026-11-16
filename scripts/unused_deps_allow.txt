@@ -144,3 +144,4 @@
 //src/unbound/session:buckler_block_sounds_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:refined_terrain_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/sync:slot_path_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim
+//src/unbound/app:interrupted_switch_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test

@@ -26,17 +26,42 @@ namespace unbound {
 /// \brief Who holds a gun on a switch leg.
 enum class Holder : std::uint8_t { k_right_tube, k_right_hand, k_left_hand, k_left_tube };
 
-/// \brief A gun on its switch path at one instant: its box, who holds it, and its slot.
+/// \brief A gun on a switch leg: its box, who holds it, its slot, and its path fraction `p` in
+///   [0, 1) (0 the path's start: the stow on a draw path, the hands on a stow path).
 struct SwitchGunPose {
     WeaponBoxPose box;
     Holder holder;
     InventorySlot slot;
+    double p = 0.0;
 };
 
-/// \brief The two guns of a switch in progress.
+/// \brief The tube guns of a switch in progress. `incoming`: the current slot's gun on its draw
+///   path. `outgoing`: a gun on its stow path (also the current slot's, coming back after a
+///   switch back). `returning[s]`: the gun of stow slot `s` when it is not current and runs its
+///   draw path back to the stow.
 struct TubeSwitchPoses {
     std::optional<SwitchGunPose> incoming;
     std::optional<SwitchGunPose> outgoing;
+    std::array<std::optional<SwitchGunPose>, k_stow_slot_count> returning{};
+};
+
+/// \brief One tube gun's place on a switch path: its slot, its stow slot, the path, the fraction
+///   `p` of the path's duration in [0, 1), the direction, and whether the stow path starts at the
+///   hand carry.
+struct TubeGunPath {
+    InventorySlot slot;
+    StowSlot stow;
+    SlotPathKind kind;
+    double p;
+    bool reversed;
+    bool from_carry;
+};
+
+/// \brief The tube guns on a switch path, by role (as `TubeSwitchPoses`).
+struct TubeGunPaths {
+    std::optional<TubeGunPath> incoming;
+    std::optional<TubeGunPath> outgoing;
+    std::array<std::optional<TubeGunPath>, k_stow_slot_count> returning{};
 };
 
 /// \brief Switch fraction at which the right hand has passed the outgoing gun to the left hand
@@ -114,10 +139,35 @@ inline constexpr double k_switch_lift_blend = 0.03;
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] double tubeOutgoingProgress(PlayerState const& state, TickPoint now);
 
+/// \brief Which tube-stowed guns of `state` are on a switch path at `now`, and how far along.
+/// \pre as `slotPathAt` (kinematics/slot_path.hpp).
+/// \detail Per numbered slot `s` (`k_weapon_1..4`) with `tubeSlotOf(state, s)` engaged, in slot
+///   order, the first rule that applies:
+///   - `carriedHandSlot(state, presentation) == s`, or `s` is the current slot and
+///     `drawnFromCarry(state, presentation)`: none (the hand carry poses it);
+///   - `carryPutAwaySlot(state, presentation) == s` and `q = handPutAwayProgress(state, now) < 1`:
+///     `outgoing = {s, stow slot, k_stow, q, false, true}`;
+///   - `P = slotPathAt(state, presentation, s, now)` engaged, with `p = P.time /
+///     slotPathDuration(suit, weapons, s, P.kind)`: `k_stow` gives `outgoing`, `k_draw` gives
+///     `incoming` when `s` is the current slot and `returning[stow slot]` otherwise; `reversed`
+///     is `P.reversed`, `from_carry` false;
+///   - else none.
+///   So with every `slot_paths` record `k_none`: `incoming` is the current slot's gun with `p =
+///   tubeIncomingProgress` while that is below 1, `outgoing` the previous slot's with `p =
+///   tubeOutgoingProgress` (or the gun put away from the carry), `returning` empty. `incoming` is
+///   never reversed, a `returning` gun always is, and `outgoing` is reversed exactly when its slot
+///   is the current one. A gun put away from the hand carry keeps no `slot_paths` record: a switch
+///   that interrupts that put-away leaves it on no path: the gun is at its stow from the
+///   interrupting stamp (a jump). The speed lance is
+///   not considered (readers rest every numbered slot while it is out). No geometry is read. Pure.
+/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the hand carry's poses
+[[nodiscard]] TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
+                                        AgentPresentation const& presentation = {});
+
 /// \brief The incoming gun of `slot` at switch progress `p` on the path of `keys`: the incoming
 ///   rule of `tubeSwitchPosesAt` with `keys` in place of the table's (the tube search tries
 ///   candidate keys through it); `p < k_tube_in_end` the right tube's leg, else the right hand's,
-///   `p >= 1` the end of the hand leg (the firing box).
+///   `p >= 1` the end of the hand leg (the firing box). The result's `p` is `p`.
 /// \pre `aim.frame` unit; `slot` occupied; every field of `motion` finite; `keys`' directions unit
 ///   within 1/1000 and each key's `forward` not parallel to its `up`.
 [[nodiscard]] SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
@@ -128,7 +178,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   `start` (default `firingWeaponPose(state, aim, slot)`): the outgoing rule of
 ///   `tubeSwitchPosesAt` with `keys` in place of the table's and `start` as the path's first key;
 ///   `p >= 1` the end of the tube leg (the stow box of `keys.stow`). The right hand's leg drives
-///   the box's rear-face centre, the left hand's and the tube leg its muzzle face centre.
+///   the box's rear-face centre, the left hand's and the tube leg its muzzle face centre. The
+///   result's `p` is `p`.
 /// \detail At `p = 0` the box is `start` (centre and axes; the half extents the held envelope, as
 ///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
 ///   without `start`. With `start` empty the path starts from the firing box.
@@ -138,8 +189,9 @@ inline constexpr double k_switch_lift_blend = 0.03;
                                                double p, BodyMotion const& motion = {},
                                                std::optional<WeaponBoxPose> const& start = {});
 
-/// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out` (see
-///   `tubeSwitchPoses`, which passes `tubeIncomingProgress` and `tubeOutgoingProgress`).
+/// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out`, as a
+///   switch that interrupts none poses them (`tubeSwitchPoses` with every `slot_paths` record
+///   `k_none` equals it at `tubeIncomingProgress` and `tubeOutgoingProgress`).
 /// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` and
 ///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`; every field of `motion`
 ///   finite; `p_in`, `p_out` in [0, 1].
@@ -191,23 +243,33 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   the carry, the carry `handCarryPose`), at `p_out =
 ///   k_take_over_end` its anchor is on `take_over`, at `k_hand_back_end` the box is the `hand_back`
 ///   key's box, and it tends to its stow box as `p_out -> 1`. The driven point is continuous in
-///   `p_in` and `p_out`. A
-///   switch that interrupts another starts the outgoing gun from its held pose, not from where the
-///   interrupted path left it (the presentation keeps no earlier switch). Pure.
-/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the guns' poses
+///   `p_in` and `p_out`. The incoming pose carries `p = p_in`, the outgoing `p = p_out`;
+///   `returning` is empty. Pure.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim,
                                                 double p_in, double p_out,
                                                 BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});
 
-/// \brief The tube-switch poses of `state` at `now` for `aim`:
-///   `tubeSwitchPosesAt(state, aim, tubeIncomingProgress(state, now), tubeOutgoingProgress(state,
-///   now), motion, presentation)`. With no switch (`switched_at` empty) both are empty; a switch
-///   with no tube-stowed gun on either end returns both empty; a single-gun switch (the other end
-///   empty, the side arm, melee, a large or an arm-slot gun) engages only the tube gun's path, on
-///   the same timeline; none when that tube gun is lowered into or raised out of the hand carry
-///   (`tubeSwitchPosesAt`); a tube gun put away from the hand carry (`carryPutAwaySlot`) is the
-///   outgoing gun, starting from the carry.
+/// \brief The tube-switch poses of `state` at `now` for `aim`: every tube gun on a switch path,
+///   posed at its own path fraction.
+/// \detail With `G = tubeGunPaths(state, now, presentation)` and `K(g)` the keys
+///   `tubeSwitchKeys(suit, g.stow, weapon of g.slot)`: `incoming` and each `returning[s]` are
+///   `tubeIncomingPoseOn(state, aim, g.slot, K(g), g.p, motion)`; `outgoing` is
+///   `tubeOutgoingPoseOn(state, aim, g.slot, K(g), g.p, motion, start)` with `start =
+///   handCarryPose(state, aim, g.slot, motion)` when `g.from_carry`, else none; each pose's `p`
+///   is `g.p`. A reversed gun runs its path backward: its box at `p` is the forward path's box at
+///   the same `p`. With every `slot_paths` record `k_none` this is `tubeSwitchPosesAt(state, aim,
+///   tubeIncomingProgress(state, now), tubeOutgoingProgress(state, now), motion, presentation)`
+///   with every pose's `p` its progress: with no switch (`switched_at` empty) all are empty; a
+///   switch with no tube-stowed gun on either end returns all empty; a single-gun switch (the
+///   other end empty, the side arm, melee, a large or an arm-slot gun) engages only the tube
+///   gun's path; none when that tube gun is lowered into or raised out of the hand carry; a tube
+///   gun put away from the hand carry (`carryPutAwaySlot`) is the outgoing gun, starting from the
+///   carry. A gun's box is continuous in `now` across a switch that finds it on a tube draw or
+///   stow path: at the new switch stamp it is the box it had just before. Not so for a gun put
+///   away from the hand carry (`outgoing` with `from_carry`): after a switch that interrupts that
+///   put-away the gun is at its stow from the interrupting stamp (a jump).
+/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the hand carry's poses
 /// \pre as `tubeSwitchPosesAt`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {},
@@ -223,11 +285,12 @@ inline constexpr double k_switch_lift_blend = 0.03;
 
 // ISSUE 26-11-08-05 The empty utility arm lifts straight back behind the head
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
-/// \detail 0 unless a tube-stowed gun is on its switch path (`tubeSwitchPoses` has an incoming or
-///   an outgoing gun). Then, with `q = tubeOutgoingProgress(state, now)` (the switch's elapsed
-///   share of the suit's `slot_switch_duration`): `min(1, q / k_switch_lift_blend, (1 - q) /
-///   k_switch_lift_blend)`, clamped at 0: up over the first 3 % of the switch, held, and down
-///   over the last 3 %. Pure.
+/// \detail The largest, over the guns `g` of `tubeGunPaths(state, now, presentation)` (incoming,
+///   outgoing and every returning gun), of `min(1, g.p / k_switch_lift_blend, (1 - g.p) /
+///   k_switch_lift_blend)`; 0 with none. So it depends on each gun's place on its path only, is 1
+///   while any gun is more than `k_switch_lift_blend` from both ends of its path, and does not drop
+///   at a switch that finds a gun mid-path; on a fresh switch it is up over the first 3 % of the
+///   path, held, and down over the last 3 %. Pure.
 /// \pre as `tubeSwitchPoses`.
 [[nodiscard]] double tubeLiftWeight(PlayerState const& state, TickPoint now,
                                     AgentPresentation const& presentation = {});
@@ -258,32 +321,35 @@ struct TubeCurve {
 ///   (`tubeAttachPoint`):
 ///   - stowed (neither on a path nor the current slot nor `carriedHandSlot(state, presentation)`):
 ///     both attached, right on `R`, left on `F`;
-///   - drawn (the current slot, its path done, or the kept slot `carriedHandSlot`): both free, at
+///   - drawn (the current slot, on no path, or the kept slot `carriedHandSlot`): both free, at
 ///     their rest ends;
-///   - incoming (`p_in = tubeIncomingProgress`): the right tube attached on `R(B)` while `p_in <
+///   - on a draw path (the `incoming` or a `returning` pose of `tubeSwitchPoses`, `p_in` its
+///     `p`): the right tube attached on `R(B)` while `p_in <
 ///     k_tube_in_end`, then free, its end moving from `R` of the hand-over box to its rest end over
 ///     `[k_tube_in_end, k_tube_in_end + k_tube_release_share]` along the quadratic Bezier through
 ///     the point `k_tube_release_retreat_mm` behind the release point (`D(0, -1, 0)`): it pulls
 ///     back away from the gun the hand lifts, then curls to rest; the left tube free, its end
 ///     moving linearly from `F` of the stow box to its rest end over `[0, k_tube_in_end]`;
-///   - outgoing (`p_out = tubeOutgoingProgress`): the left tube attached on `F(B)` from
+///   - on a stow path (the `outgoing` pose, `p_out` its `p`): the left tube attached on `F(B)` from
 ///     `k_hand_back_end` on, before that free, its end moving linearly from its rest end to `F` of
 ///     the left hand-over box over `[k_hand_back_end - k_tube_in_end, k_hand_back_end]`; the right
 ///     tube free, its end moving linearly from its rest end to `R(B)` over `[k_hand_back_end, 1]`
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
-///   every tube end is continuous in time. Tube-end speed. Promised on the shipped rows at pitch 0
-///   (asserted, every gun of every slot, 1 ms samples of both paths): every tube end moves at most
-///   20 mm between consecutive samples (an attached end rides the gun's driven point: the rear face
-///   on the incoming tube leg, the muzzle face on the outgoing one), except the right tube's end on
-///   the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised: that end,
-///   which follows the gun's free rear face while the gun swings about its muzzle (up to about
-///   320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg (up to
-///   about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The
-///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
-///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
-///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
-///   tangent; a
+///   every tube end is continuous in time, also across a switch that finds its gun on a tube draw
+///   or stow path (a reversed gun plays the same end paths backward), but not across a switch
+///   that interrupts a put-away from the hand carry (the gun is at its stow from the interrupting
+///   stamp, a jump, as `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
+///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): every tube end
+///   moves at most 20 mm between consecutive samples (an attached end rides the gun's driven point:
+///   the rear face on the incoming tube leg, the muzzle face on the outgoing one), except the right
+///   tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised:
+///   that end, which follows the gun's free rear face while the gun swings about its muzzle (up to
+///   about 320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg
+///   (up to about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The curve
+///   is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the end
+///   tangent: an attached right tube arrives along `B.forward` (into the rear face), an attached
+///   left tube along `-B.forward` (into the muzzle face), a free end along the rest tangent; a
 ///   moving end's tangent is the normalised linear blend of its two ends' tangents. `radius_mm` and
 ///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
 ///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
