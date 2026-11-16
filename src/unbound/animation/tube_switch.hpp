@@ -157,7 +157,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   tubeOutgoingProgress` (or the gun put away from the carry), `returning` empty. `incoming` is
 ///   never reversed, a `returning` gun always is, and `outgoing` is reversed exactly when its slot
 ///   is the current one. A gun put away from the hand carry keeps no `slot_paths` record: a switch
-///   that interrupts that put-away restarts it, and the gun returns to its stow. The speed lance is
+///   that interrupts that put-away leaves it on no path: the gun is at its stow from the
+///   interrupting stamp (a jump). The speed lance is
 ///   not considered (readers rest every numbered slot while it is out). No geometry is read. Pure.
 /// \todo ISSUE 26-10-19-00 Interrupted switch restarts the hand carry's poses
 [[nodiscard]] TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
@@ -266,8 +267,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   gun put away from the hand carry (`carryPutAwaySlot`) is the outgoing gun, starting from the
 ///   carry. A gun's box is continuous in `now` across a switch that finds it on a tube draw or
 ///   stow path: at the new switch stamp it is the box it had just before. Not so for a gun put
-///   away from the hand carry (`outgoing` with `from_carry`): a switch that interrupts that
-///   put-away restarts it, and the gun returns to its stow.
+///   away from the hand carry (`outgoing` with `from_carry`): after a switch that interrupts that
+///   put-away the gun is at its stow from the interrupting stamp (a jump).
 /// \todo ISSUE 26-10-19-00 Interrupted switch restarts the hand carry's poses
 /// \pre as `tubeSwitchPosesAt`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
@@ -337,8 +338,8 @@ struct TubeCurve {
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
 ///   every tube end is continuous in time, also across a switch that finds its gun on a tube draw
 ///   or stow path (a reversed gun plays the same end paths backward), but not across a switch
-///   that interrupts a put-away from the hand carry (the gun returns to its stow, as
-///   `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
+///   that interrupts a put-away from the hand carry (the gun is at its stow from the interrupting
+///   stamp, a jump, as `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
 ///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): every tube end
 ///   moves at most 20 mm between consecutive samples (an attached end rides the gun's driven point:
 ///   the rear face on the incoming tube leg, the muzzle face on the outgoing one), except the right
