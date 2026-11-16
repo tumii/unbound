@@ -250,8 +250,7 @@ inline constexpr double k_switch_lift_blend = 0.03;
 /// \brief The tube-switch poses of `state` at `now` for `aim`: every tube gun on a switch path,
 ///   posed at its own path fraction.
 /// \detail With `G = tubeGunPaths(state, now, presentation)` and `K(g)` the keys
-/// `tubeSwitchKeys(suit,
-///   g.stow, weapon of g.slot)`: `incoming` and each `returning[s]` are
+///   `tubeSwitchKeys(suit, g.stow, weapon of g.slot)`: `incoming` and each `returning[s]` are
 ///   `tubeIncomingPoseOn(state, aim, g.slot, K(g), g.p, motion)`; `outgoing` is
 ///   `tubeOutgoingPoseOn(state, aim, g.slot, K(g), g.p, motion, start)` with `start =
 ///   handCarryPose(state, aim, g.slot, motion)` when `g.from_carry`, else none; each pose's `p`
