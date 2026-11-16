@@ -135,6 +135,90 @@ EntityMeshData buildLoft(std::span<LoftRing const> rings, int segments, MeshTone
     return mesh;
 }
 
+EntityMeshData buildCappedLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
+    EntityMeshData const smooth = buildLoft(rings, segments, tone);
+    if (smooth.vertices.empty()) return {};
+    std::size_t const ring_count = rings.size();
+    auto const segment_count = static_cast<std::size_t>(segments);
+    std::size_t const wall_count = ring_count * segment_count;
+    auto const first_ring_base = static_cast<std::uint32_t>(wall_count);
+    auto const first_center = static_cast<std::uint32_t>(wall_count + segment_count);
+    auto const last_ring_base = first_center + 1;
+    auto const last_center = static_cast<std::uint32_t>(wall_count + 2 * segment_count + 1);
+    auto const smooth_center = static_cast<std::uint32_t>(wall_count);
+    auto const smooth_last_ring = static_cast<std::uint32_t>((ring_count - 1) * segment_count);
+
+    bool const forward_winding = dotP(crossP(toP3(rings[0].axis_a), toP3(rings[0].axis_b)),
+                                      toP3(rings[1].center) - toP3(rings[0].center)) >= 0.0;
+    auto const position = [&smooth](std::size_t index) {
+        return toP3(smooth.vertices[index].position);
+    };
+    auto const point = [segment_count](std::size_t ring, std::size_t j) {
+        return ring * segment_count + j % segment_count;
+    };
+    std::vector<P3> normal_sums(wall_count);
+    for (std::size_t r = 0; r + 1 < ring_count; ++r) {
+        for (std::size_t j = 0; j < segment_count; ++j) {
+            std::size_t const p00 = point(r, j);
+            std::size_t const p01 = point(r, j + 1);
+            std::size_t const p10 = point(r + 1, j);
+            std::size_t const p11 = point(r + 1, j + 1);
+            P3 const diagonal_normal =
+                crossP(position(p11) - position(p00), position(p10) - position(p01));
+            P3 const unit = unitOrZero(forward_winding ? diagonal_normal : diagonal_normal * -1.0);
+            for (std::size_t const corner : {p00, p01, p10, p11}) {
+                normal_sums[corner] = normal_sums[corner] + unit;
+            }
+        }
+    }
+
+    EntityMeshData mesh;
+    mesh.vertices.reserve(wall_count + 2 * segment_count + 2);
+    for (std::size_t i = 0; i < wall_count; ++i) {
+        mesh.vertices.push_back(EntityVertex{.position = smooth.vertices[i].position,
+                                             .normal = toFloat3(unitOrZero(normal_sums[i])),
+                                             .tone = static_cast<std::uint32_t>(tone)});
+    }
+    std::size_t const wall_indices = 6 * segment_count * (ring_count - 1);
+    auto const cap_normal = [&](std::size_t first_triangle) {
+        P3 const p0 = position(smooth.indices[first_triangle]);
+        P3 const p1 = position(smooth.indices[first_triangle + 1]);
+        P3 const p2 = position(smooth.indices[first_triangle + 2]);
+        return toFloat3(unitOrZero(crossP(p1 - p0, p2 - p0)));
+    };
+    std::array<float, 3> const first_normal = cap_normal(wall_indices);
+    std::array<float, 3> const last_normal = cap_normal(wall_indices + 3);
+    auto const add_cap_vertex = [&](std::size_t source, std::array<float, 3> const& normal) {
+        mesh.vertices.push_back(EntityVertex{.position = smooth.vertices[source].position,
+                                             .normal = normal,
+                                             .tone = static_cast<std::uint32_t>(tone)});
+    };
+    for (std::size_t j = 0; j < segment_count; ++j) add_cap_vertex(j, first_normal);
+    add_cap_vertex(smooth_center, first_normal);
+    for (std::size_t j = 0; j < segment_count; ++j) {
+        add_cap_vertex(smooth_last_ring + j, last_normal);
+    }
+    add_cap_vertex(smooth_center + 1, last_normal);
+
+    mesh.indices.reserve(smooth.indices.size());
+    for (std::size_t i = 0; i < smooth.indices.size(); ++i) {
+        std::uint32_t index = smooth.indices[i];
+        if (i >= wall_indices) {
+            if (index == smooth_center) {
+                index = first_center;
+            } else if (index == smooth_center + 1) {
+                index = last_center;
+            } else if (index < segment_count) {
+                index += first_ring_base;
+            } else {
+                index = index - smooth_last_ring + last_ring_base;
+            }
+        }
+        mesh.indices.push_back(index);
+    }
+    return mesh;
+}
+
 EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
     EntityMeshData const smooth = buildLoft(rings, segments, tone);
     EntityMeshData mesh;
