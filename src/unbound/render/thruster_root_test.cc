@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
@@ -487,6 +488,64 @@ TEST(ThrusterRootsTest, MainTrunksOfOneSideOverlapAtMostTheAllowedDepthAtRest) {
             }
         }
     }
+}
+
+TEST(ThrusterRootsTest, PerSideWaistRootsSpreadInTheOrderOfTheirPods) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            std::vector<std::size_t> order;
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                if (isWaist(pods[i]) && pods[i].side == side) order.push_back(i);
+            }
+            std::ranges::stable_sort(
+                order, {}, [&](std::size_t i) { return std::abs(whole(pods[i].center.right)); });
+            for (std::size_t k = 1; k < order.size(); ++k) {
+                EXPECT_LT(std::abs(whole(roots[order[k - 1]].point.right)),
+                          std::abs(whole(roots[order[k]].point.right)))
+                    << "suit " << static_cast<int>(suit) << " rank " << k;
+            }
+        }
+    }
+}
+
+// The least clearance (mm) of a frustum from `a` (radius `ra`) to `b` (radius `rb`) to the box,
+// sampled along its axis: negative when the frustum enters it.
+double frustumClearanceMm(WeaponBoxPose const& box, V const& a, double ra, V const& b, double rb) {
+    double least = std::numeric_limits<double>::infinity();
+    constexpr int k_steps = 64;
+    for (int i = 0; i <= k_steps; ++i) {
+        double const t = static_cast<double>(i) / k_steps;
+        least = std::min(least, boxDistanceMm(box, a + (b - a) * t) - (ra + (rb - ra) * t));
+    }
+    return least;
+}
+
+TEST(ThrusterRootsTest, AMainPodsBentStiltStaysClearOfTheSmallStowsAtRest) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ASSERT_TRUE(root.knee.has_value());
+        V const start = mmOf(root.point);
+        V const knee = mmOf(*root.knee);
+        V const center = mmOf(pod.center);
+        for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
+            if (stow.carrier != weapon::WeaponCategoryType::k_small) continue;
+            for (std::size_t s = 0; s < stow.solid_count; ++s) {
+                SCOPED_TRACE(::testing::Message()
+                             << "weapon " << static_cast<int>(stow.weapon) << " solid " << s);
+                WeaponBoxPose const& box = stow.solids[s];
+                EXPECT_GE(boxDistanceMm(box, start), k_thruster_stilt_root_radius_mm);
+                EXPECT_GE(boxDistanceMm(box, knee), k_thruster_stilt_root_radius_mm);
+                EXPECT_GE(frustumClearanceMm(box, start, k_thruster_stilt_root_radius_mm, knee,
+                                             k_thruster_stilt_root_radius_mm),
+                          0.0);
+                EXPECT_GE(frustumClearanceMm(box, knee, k_thruster_stilt_root_radius_mm, center,
+                                             k_thruster_stilt_tip_radius_mm),
+                          0.0);
+            }
+        }
+    });
 }
 
 }  // namespace
