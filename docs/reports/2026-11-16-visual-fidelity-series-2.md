@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D13, O7
+Next: D15, O7
 
 ## Decisions (taken without the developer)
 
@@ -15,6 +15,8 @@ Next: D13, O7
 - D10: DEEP straps/mail: the critic found the developer's reported hip distortion is tasset armour faceting, not the mail; the plan merged for what it does fix (straps, spine swirl, chest top) and the wedges became ISSUE 26-11-16-08; P-REN-91 says so.
 - D11: DEEP straps/mail fix round covered the coder's own scene scripts (heavy hip inside the hide volume, CORE instead of DEEP chest) plus reviewer nits; I verified the new frames myself instead of a third critic pass.
 - D12: Arm pad stopped before a fix round on the developer's token limit; branch `worktree-agent-ae9f5a8226f810976` kept unmerged (tests and review green, critic blocker B1); `PLAN-seat-form` not started.
+- D13: Arm pad, after the window reset: took option (a) inside the plan's rule (pad tapers to the cup's bottom circle) plus a hard-edged DEEP pad (new `ArmPadShading`, beyond the plan's API sketch); the heavy's floating socket and the shoulder trunk crossing it became ISSUE 26-11-16-12 (pre-existing with the cup).
+- D14: Arm pad round 2 was wording only (smooth/hard-edged definitions, issue link in the scene script); no tester rerun, its one new claim ("order") was already tested.
 - D7: Next lanes: `PLAN-deep-straps-mail-ring` and `PLAN-structure-roundness` in parallel (disjoint); `PLAN-arm-pad-round-tube-base` after the straps plan (`suit_mesh.cpp`), `PLAN-seat-form` last as it requires.
 
 ## Open points (for the developer)
@@ -28,7 +30,7 @@ Next: D13, O7
 - O4: ISSUE 26-11-16-08: your "armor texture on medium side is distorted" is the hip tasset's flat facets, still on screen; it needs its own plan.
 - O5: ISSUE 26-11-16-10: neck mail plates a third of nominal size; accept or fix.
 
-- O6: Arm pad (`PLAN-arm-pad-round-tube-base`): critic blocker B1, the heavy's pad floats ~34 mm over the shoulder with an 85 mm flat underside, and the shoulder thruster trunk now crosses its rim; S1 the light/medium pad overhangs the ridge as a shelf; S4 DEEP wants a hard edge. Seating the pad breaks the plan's "pad's lowest face is the cup's". Options: (a) taper the pad's lower wall to the cup's bottom radius (keeps the plan's rule, removes the shelf, heavy still floats as on main), (b) drop the rule and extend the pad down to the body on the heavy. The CORE tube-base change (boxes to elliptic cylinders) is confirmed good. Shots `generated/sv/arm-pad-round-tube-base/{before,after}/`.
+- O6 (resolved by D13): Arm pad (`PLAN-arm-pad-round-tube-base`): critic blocker B1, the heavy's pad floats ~34 mm over the shoulder with an 85 mm flat underside, and the shoulder thruster trunk now crosses its rim; S1 the light/medium pad overhangs the ridge as a shelf; S4 DEEP wants a hard edge. Seating the pad breaks the plan's "pad's lowest face is the cup's". Options: (a) taper the pad's lower wall to the cup's bottom radius (keeps the plan's rule, removes the shelf, heavy still floats as on main), (b) drop the rule and extend the pad down to the body on the heavy. The CORE tube-base change (boxes to elliptic cylinders) is confirmed good. Shots `generated/sv/arm-pad-round-tube-base/{before,after}/`.
 
 ## Plans
 
@@ -56,3 +58,8 @@ Checklist: STATUS touched (render bullet); issues touched (26-11-16-07 new); PLA
 DEEP's shoulder straps are gone and the plate mail follows each part's baked skin ring with an end-cap fade, removing the spine swirl and the chest-top band. One script/comment round; reviewer and critic mergeable.
 MERGED c66ed48 (721 unit + 2 smoke).
 Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-08..11 new, 26-10-21-16 (b) removed); PLAYTEST touched (P-REN-91, DEEP mail and torso steps); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; no journals.
+
+### arm-pad-round-tube-base
+CORE and DEEP arms rise from a low round pad (soft on CORE, hard-edged on DEEP) instead of a cup; CORE's flattened tube pieces are elliptic cylinders, so the tube base no longer starts as blocks. Two fix rounds (taper and DEEP edge, then wording); reviewer and critic mergeable.
+MERGED 9230814 (721 unit + 2 smoke).
+Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-12 new, 26-10-19-03 (b)(d) wording); PLAYTEST touched (P-REN-92); KEYS unchanged; MAP touched (mount_mesh); plan deleted (its Design table had drifted: tapered profile, `ArmPadShading`); worktree and branch removed; no journals.
