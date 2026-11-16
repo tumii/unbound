@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
@@ -24,6 +25,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -373,6 +375,118 @@ TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidge) {
                 << "arc " << sample.arc_mm;
         }
     });
+}
+
+TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
+    for (ThrusterRole const role : {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper,
+                                    ThrusterRole::k_main_lower_outer, ThrusterRole::k_main_rear}) {
+        EXPECT_TRUE(isMainThruster(role));
+    }
+    for (ThrusterRole const role : {ThrusterRole::k_waist, ThrusterRole::k_shoulder,
+                                    ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
+        EXPECT_FALSE(isMainThruster(role));
+    }
+}
+
+// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet.
+template <typename Check>
+void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
+                          ThrusterRoot const& root, Check const& check) {
+    {
+        SCOPED_TRACE("idle axis");
+        check(restTrunk(pod, root));
+    }
+    U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        if (((forbidden >> k) & 1U) != 0U) continue;
+        SCOPED_TRACE(::testing::Message() << "direction " << k);
+        check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)));
+    }
+}
+
+TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        std::span<BodyPart const> const body = suitBody(suit);
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (TubeSample const& sample : trunk) {
+                EXPECT_GE(outsideMm(body, sample.center_mm), -(sample.radius_mm + k_root_sink_mm))
+                    << "arc " << sample.arc_mm;
+            }
+        });
+    });
+}
+
+TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideEitherRidge) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (TubeSample const& sample : trunk) {
+                V const& p = sample.center_mm;
+                EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                    << "arc " << sample.arc_mm;
+                EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                    << "arc " << sample.arc_mm;
+            }
+        });
+    });
+}
+
+// Distance (mm) from `p` to the solid box, 0 inside. Half extents in the weapon-box convention:
+// `x` along `right`, `y` along `up`, `z` along `forward`.
+double boxDistanceMm(WeaponBoxPose const& box, V const& p) {
+    V const c{box.center.x.numerical_value_in(mm), box.center.y.numerical_value_in(mm),
+              box.center.z.numerical_value_in(mm)};
+    V const d = p - c;
+    double const ex =
+        std::max(0.0, std::abs(dot(d, box.right)) - box.half_extents.x.numerical_value_in(mm));
+    double const ey =
+        std::max(0.0, std::abs(dot(d, box.up)) - box.half_extents.y.numerical_value_in(mm));
+    double const ez =
+        std::max(0.0, std::abs(dot(d, box.forward)) - box.half_extents.z.numerical_value_in(mm));
+    return std::sqrt((ex * ex) + (ey * ey) + (ez * ez));
+}
+
+TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetEntersAStowSolid) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        std::vector<ArmLayoutStow> const stows =
+            armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (ArmLayoutStow const& stow : stows) {
+                for (std::size_t s = 0; s < stow.solid_count; ++s) {
+                    for (TubeSample const& sample : trunk) {
+                        EXPECT_GE(boxDistanceMm(stow.solids[s], sample.center_mm), sample.radius_mm)
+                            << "weapon " << static_cast<int>(stow.weapon) << " solid " << s
+                            << " arc " << sample.arc_mm;
+                    }
+                }
+            }
+        });
+    });
+}
+
+TEST(ThrusterRootsTest, MainTrunksOfOneSideOverlapAtMostTheAllowedDepthAtRest) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (std::size_t a = 0; a < pods.size(); ++a) {
+            for (std::size_t b = a + 1; b < pods.size(); ++b) {
+                if (!isMain(pods[a]) || !isMain(pods[b]) || pods[a].side != pods[b].side) continue;
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " pods " << a << " " << b);
+                std::vector<TubeSample> const ta = restTrunk(pods[a], roots[a]);
+                std::vector<TubeSample> const tb = restTrunk(pods[b], roots[b]);
+                double deepest = -std::numeric_limits<double>::infinity();
+                for (TubeSample const& p : ta) {
+                    for (TubeSample const& q : tb) {
+                        V const d = p.center_mm - q.center_mm;
+                        deepest =
+                            std::max(deepest, p.radius_mm + q.radius_mm - std::sqrt(dot(d, d)));
+                    }
+                }
+                EXPECT_LE(deepest, k_root_pair_overlap_max_mm);
+            }
+        }
+    }
 }
 
 }  // namespace
