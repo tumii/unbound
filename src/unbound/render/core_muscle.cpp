@@ -8,6 +8,7 @@
 #include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -197,8 +198,8 @@ SkinSolid skinSolid(suit::SuitType suit, std::size_t part_index) {
     return solid;
 }
 
-/// \brief `solid`'s `coreSkinOutsideMm` at `p`.
-double skinOutsideMm(SkinSolid const& solid, Point const& p) {
+/// \brief `solid`'s `coreSkinOutsideMm` at `p` before the seat form is united.
+double musclesOutsideMm(SkinSolid const& solid, Point const& p) {
     double plain = bodyPartOutsideMm(solid.host, p[0], p[1], p[2]);
     if (solid.carries_ridge) {
         plain = smoothMin(plain, spineRidgeOutsideMm(solid.suit, p[0], p[1], p[2]),
@@ -216,6 +217,13 @@ double skinOutsideMm(SkinSolid const& solid, Point const& p) {
         muscle = std::max(muscle, window) + (h * h / (4.0 * k_core_muscle_union_mm));
     }
     return smoothMin(plain, muscle, k_core_muscle_blend_mm);
+}
+
+/// \brief `solid`'s `coreSkinOutsideMm` at `p`.
+double skinOutsideMm(SkinSolid const& solid, Point const& p) {
+    double const skin = musclesOutsideMm(solid, p);
+    if (solid.host.kind != BodyPartKind::k_pelvis) return skin;
+    return smoothMin(skin, seatFormOutsideMm(solid.suit, p[0], p[1], p[2]), k_seat_blend_mm);
 }
 
 /// \brief The index in `suitCoreBody(suit)` of the centre or right part of `kind`.
@@ -299,6 +307,23 @@ float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
             }
         }
     }
+    if (kind == BodyPartKind::k_pelvis) {
+        BodyPart const host = anatomyHost(suit, centreOrRightIndex(suit, kind));
+        SeatForm const form = seatForm(suit);
+        for (int a = -1; a <= 1; ++a) {
+            for (int b = -1; b <= 1; ++b) {
+                for (int c = -1; c <= 1; ++c) {
+                    if (a == 0 && b == 0 && c == 0) continue;
+                    Point const shares = unit(Point{static_cast<double>(a), static_cast<double>(b),
+                                                    static_cast<double>(c)});
+                    reach = std::max(
+                        reach, bodyPartOutsideMm(host, form.center[0] + (shares[0] * form.radii[0]),
+                                                 form.center[1] + (shares[1] * form.radii[1]),
+                                                 form.center[2] + (shares[2] * form.radii[2])));
+                }
+            }
+        }
+    }
     return any ? static_cast<float>(reach + k_skin_margin_mm) : 0.0f;
 }
 
@@ -326,6 +351,13 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
             double const center = axis == 0 ? sign * muscle.center[0] : muscle.center[axis];
             bounds[0][axis] = std::min(bounds[0][axis], center - half);
             bounds[1][axis] = std::max(bounds[1][axis], center + half);
+        }
+    }
+    if (solid.host.kind == BodyPartKind::k_pelvis) {
+        SeatBounds const seat = seatFormBounds(suit);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            bounds[0][axis] = std::min(bounds[0][axis], seat.low[axis]);
+            bounds[1][axis] = std::max(bounds[1][axis], seat.high[axis]);
         }
     }
     if (solid.carries_ridge) {

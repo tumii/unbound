@@ -18,6 +18,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -164,10 +165,18 @@ TEST_P(UndersuitPartMeshTest, EveryVertexLiesWithinOneCellOfTheUndersuitSurface)
         SCOPED_TRACE(i);
         double const cell = undersuitCellMm(GetParam(), i);
         FrameOffsetMm const joint = boneJoint(GetParam(), core[i]);
+        // The pelvis carries the glutes: its solid is the smooth union with the seat form.
+        bool const seated = core[i].kind == BodyPartKind::k_pelvis;
         double worst = 0.0;
         for (EntityVertex const& v : m_meshes[i].vertices) {
             V3 const p = bodyFramePoint(v, joint);
-            worst = std::max(worst, std::fabs(undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2])));
+            double value = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
+            if (seated) {
+                double const seat = seatFormOutsideMm(GetParam(), p[0], p[1], p[2]);
+                double const h = std::max(k_seat_blend_mm - std::fabs(value - seat), 0.0);
+                value = std::min(value, seat) - (h * h / (4.0 * k_seat_blend_mm));
+            }
+            worst = std::max(worst, std::fabs(value));
         }
         EXPECT_LE(worst, cell);
     }

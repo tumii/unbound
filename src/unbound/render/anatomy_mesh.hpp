@@ -29,6 +29,11 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 ///   (rounded up to whole cells, centred on the bounds), cell `undersuitCellMm(suit, part_index)`.
 ///   Every vertex `k_undersuit`. Closed, non-empty, deterministic; every vertex within one cell of
 ///   the undersuit's surface (`|undersuitOutsideMm| <= undersuitCellMm` at it).
+///   For the `k_pelvis` part the solid is `smin(undersuitOutsideMm(suit, part_index, ·),
+///   seatFormOutsideMm(suit, ·), k_seat_blend_mm)` (render/seat_form.hpp; `smin(f, g, k) = min(f,
+///   g) - max(k - |f - g|, 0)² / (4 k)`) over the drawn part's bounds joined with
+///   `seatFormBounds(suit)`, grown and rounded the same way: the pelvis carries the glutes, and
+///   every vertex lies within one cell of that solid's surface.
 /// \pre as `undersuitCellMm`.
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 [[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index);
