@@ -44,6 +44,28 @@ inline constexpr int k_arc_segments = 24;
 /// \detail Even, so a band boundary lies on the equator (the sphere's one crease ring).
 inline constexpr int k_sphere_rings = 12;
 
+/// \brief The most a structure shell's flat segment turns across its sweep (radians): an upper
+///   bound on the facet angle structureArcSegments picks.
+inline constexpr double k_structure_turn_rad = 7.5 * std::numbers::pi / 180.0;
+
+/// \brief The most a structure shell's segment chord lies inside its true arc (mm): an upper bound
+///   on the chord gap structureArcSegments picks.
+inline constexpr double k_structure_gap_mm = 10.0;
+
+/// \brief The most segments structureArcSegments gives any shell, whatever its radius and sweep.
+inline constexpr int k_structure_max_segments = 192;
+
+/// \brief How many flat segments a structure's shell of radius `radius_mm` gets across a sweep of
+///   `sweep_rad`.
+/// \pre `radius_mm > 0`, `sweep_rad > 0`, both finite. Otherwise the result is 2.
+/// \detail With `theta = min(k_structure_turn_rad, 2 acos(1 - k_structure_gap_mm / radius_mm))`
+///   for `radius_mm > k_structure_gap_mm`, else `k_structure_turn_rad`: `clamp(ceil(sweep_rad /
+///   theta), 2, k_structure_max_segments)` rounded up to an even number. So the result is even,
+///   in `[2, k_structure_max_segments]`, never falls when `radius_mm` or `sweep_rad` grows, and
+///   below the cap each segment turns at most `k_structure_turn_rad` and its chord lies at most
+///   `k_structure_gap_mm` inside the arc. Pure.
+[[nodiscard]] int structureArcSegments(double radius_mm, double sweep_rad);
+
 /// \brief A rounded pipe lip's semicircular profile is split into this many quads.
 inline constexpr int k_arc_edge_segments = 6;
 
