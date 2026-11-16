@@ -1645,6 +1645,7 @@ cc_library(
     hdrs = ["thruster_root.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":pack_ridge",
         ":surface_hit",
         "//src/unbound/animation:thruster_firing",
         "//unbound/common:enum",
@@ -1654,6 +1655,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
     ],
 )
 
@@ -1671,6 +1673,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
