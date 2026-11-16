@@ -26,17 +26,42 @@ namespace unbound {
 /// \brief Who holds a gun on a switch leg.
 enum class Holder : std::uint8_t { k_right_tube, k_right_hand, k_left_hand, k_left_tube };
 
-/// \brief A gun on its switch path at one instant: its box, who holds it, and its slot.
+/// \brief A gun on a switch leg: its box, who holds it, its slot, and its path fraction `p` in
+///   [0, 1) (0 the path's start: the stow on a draw path, the hands on a stow path).
 struct SwitchGunPose {
     WeaponBoxPose box;
     Holder holder;
     InventorySlot slot;
+    double p = 0.0;
 };
 
-/// \brief The two guns of a switch in progress.
+/// \brief The tube guns of a switch in progress. `incoming`: the current slot's gun on its draw
+///   path. `outgoing`: a gun on its stow path (also the current slot's, coming back after a
+///   switch back). `returning[s]`: the gun of stow slot `s` when it is not current and runs its
+///   draw path back to the stow.
 struct TubeSwitchPoses {
     std::optional<SwitchGunPose> incoming;
     std::optional<SwitchGunPose> outgoing;
+    std::array<std::optional<SwitchGunPose>, k_stow_slot_count> returning{};
+};
+
+/// \brief One tube gun's place on a switch path: its slot, its stow slot, the path, the fraction
+///   `p` of the path's duration in [0, 1), the direction, and whether the stow path starts at the
+///   hand carry.
+struct TubeGunPath {
+    InventorySlot slot;
+    StowSlot stow;
+    SlotPathKind kind;
+    double p;
+    bool reversed;
+    bool from_carry;
+};
+
+/// \brief The tube guns on a switch path, by role (as `TubeSwitchPoses`).
+struct TubeGunPaths {
+    std::optional<TubeGunPath> incoming;
+    std::optional<TubeGunPath> outgoing;
+    std::array<std::optional<TubeGunPath>, k_stow_slot_count> returning{};
 };
 
 /// \brief Switch fraction at which the right hand has passed the outgoing gun to the left hand
@@ -114,10 +139,32 @@ inline constexpr double k_switch_lift_blend = 0.03;
 /// \pre `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] double tubeOutgoingProgress(PlayerState const& state, TickPoint now);
 
+/// \brief Which tube-stowed guns of `state` are on a switch path at `now`, and how far along.
+/// \pre as `slotPathAt` (kinematics/slot_path.hpp).
+/// \detail Per numbered slot `s` (`k_weapon_1..4`) with `tubeSlotOf(state, s)` engaged, in slot
+///   order, the first rule that applies:
+///   - `carriedHandSlot(state, presentation) == s`, or `s` is the current slot and
+///     `drawnFromCarry(state, presentation)`: none (the hand carry poses it);
+///   - `carryPutAwaySlot(state, presentation) == s` and `q = handPutAwayProgress(state, now) < 1`:
+///     `outgoing = {s, stow slot, k_stow, q, false, true}`;
+///   - `P = slotPathAt(state, presentation, s, now)` engaged, with `p = P.time /
+///     slotPathDuration(suit, weapons, s, P.kind)`: `k_stow` gives `outgoing`, `k_draw` gives
+///     `incoming` when `s` is the current slot and `returning[stow slot]` otherwise; `reversed`
+///     is `P.reversed`, `from_carry` false;
+///   - else none.
+///   So with every `slot_paths` record `k_none`: `incoming` is the current slot's gun with `p =
+///   tubeIncomingProgress` while that is below 1, `outgoing` the previous slot's with `p =
+///   tubeOutgoingProgress` (or the gun put away from the carry), `returning` empty. `incoming` is
+///   never reversed, a `returning` gun always is, and `outgoing` is reversed exactly when its slot
+///   is the current one. The speed lance is not considered (readers rest every numbered slot
+///   while it is out). No geometry is read. Pure.
+[[nodiscard]] TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
+                                        AgentPresentation const& presentation = {});
+
 /// \brief The incoming gun of `slot` at switch progress `p` on the path of `keys`: the incoming
 ///   rule of `tubeSwitchPosesAt` with `keys` in place of the table's (the tube search tries
 ///   candidate keys through it); `p < k_tube_in_end` the right tube's leg, else the right hand's,
-///   `p >= 1` the end of the hand leg (the firing box).
+///   `p >= 1` the end of the hand leg (the firing box). The result's `p` is `p`.
 /// \pre `aim.frame` unit; `slot` occupied; every field of `motion` finite; `keys`' directions unit
 ///   within 1/1000 and each key's `forward` not parallel to its `up`.
 [[nodiscard]] SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim,
@@ -128,7 +175,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   `start` (default `firingWeaponPose(state, aim, slot)`): the outgoing rule of
 ///   `tubeSwitchPosesAt` with `keys` in place of the table's and `start` as the path's first key;
 ///   `p >= 1` the end of the tube leg (the stow box of `keys.stow`). The right hand's leg drives
-///   the box's rear-face centre, the left hand's and the tube leg its muzzle face centre.
+///   the box's rear-face centre, the left hand's and the tube leg its muzzle face centre. The
+///   result's `p` is `p`.
 /// \detail At `p = 0` the box is `start` (centre and axes; the half extents the held envelope, as
 ///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
 ///   without `start`. With `start` empty the path starts from the firing box.
@@ -191,10 +239,8 @@ inline constexpr double k_switch_lift_blend = 0.03;
 ///   the carry, the carry `handCarryPose`), at `p_out =
 ///   k_take_over_end` its anchor is on `take_over`, at `k_hand_back_end` the box is the `hand_back`
 ///   key's box, and it tends to its stow box as `p_out -> 1`. The driven point is continuous in
-///   `p_in` and `p_out`. A
-///   switch that interrupts another starts the outgoing gun from its held pose, not from where the
-///   interrupted path left it (the presentation keeps no earlier switch). Pure.
-/// \todo ISSUE 26-10-19-00 Interrupted switch restarts the guns' poses
+///   `p_in` and `p_out`. The incoming pose carries `p = p_in`, the outgoing `p = p_out`;
+///   `returning` is empty. Pure.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim,
                                                 double p_in, double p_out,
                                                 BodyMotion const& motion = {},
