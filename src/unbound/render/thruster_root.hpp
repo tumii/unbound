@@ -80,11 +80,13 @@ struct ThrusterRoot {
 ///     = floor - k_root_knee_drop_mm` and `x = spineRidgeHalfWidthMm(suit, u_r) +
 ///     k_root_flank_gap_mm + rank k_root_pitch_mm`: root and knee are cast from behind the body
 ///     along `+forward` at `(x, ·, u_r)` and `(x, ·, u_k)` onto the drawn chest, abdomen, pelvis,
-///     yoke and hip joints. `point` is the root hit moved `k_root_sink_mm` inward along its
-///     outward normal `n`, rounded to whole mm; `tangent = unit((0, 0, -1) + k_root_lean n)`;
-///     `knee` is the knee hit moved `k_root_knee_stand_mm` outward along its normal, rounded to
-///     whole mm. So `floor < point.up < T.base.up - T.radius`, `knee.up < floor`, `tangent.z < 0`,
-///     and per side the roots' `|right|` rise strictly with the pods' rank;
+///     yoke and hip joints and the seat form (`seatFormOutsideMm`, render/seat_form.hpp), so a
+///     knee below the glutes' upper edge lies on a glute. `point` is the root hit moved
+///     `k_root_sink_mm` inward along its outward normal `n`, rounded to whole mm; `tangent =
+///     unit((0, 0, -1) + k_root_lean n)`; `knee` is the knee hit moved `k_root_knee_stand_mm`
+///     outward along its normal, rounded to whole mm. So `floor < point.up < T.base.up - T.radius`,
+///     `knee.up < floor`, `tangent.z < 0`, and per side the roots' `|right|` rise strictly with the
+///     pods' rank;
 ///   - `k_waist`: `bone == k_pelvis`, `knee` nullopt; the lower-back rule: per side the chest pods
 ///     other than `k_shoulder` (mains included in the count) sort by `|right|`, ties by index; pod
 ///     `i` of `n` sits at height `floor - k_root_floor_margin_mm` when some such pod of its side
@@ -115,7 +117,7 @@ struct ThrusterRoot {
 ///   `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
-///     radius plus `k_root_sink_mm`;
+///     radius plus `k_root_sink_mm`; on a main pod's trunk nor deeper inside the seat form;
 ///   - no sample's centre lies inside the drawn ridge (`packRidgeOutsideMm`,
 ///     `spineRidgeOutsideMm`, render/pack_ridge.hpp);
 ///   - on a main pod's trunk no sample's surface (centre less radius) lies inside a stow solid of

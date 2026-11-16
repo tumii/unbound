@@ -1648,6 +1648,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":pack_ridge",
+        ":seat_form",
         ":surface_hit",
         "//src/unbound/animation:thruster_firing",
         "//unbound/common:enum",
@@ -1666,6 +1667,7 @@ cc_test(
     srcs = ["thruster_root_test.cc"],
     deps = [
         ":pack_ridge",
+        ":seat_form",
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
@@ -2003,6 +2005,7 @@ cc_library(
         ":anatomy_mesh",
         ":entity_vertex",
         ":pack_ridge",
+        ":seat_form",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
@@ -2024,6 +2027,7 @@ cc_test(
         ":entity_vertex",
         ":mount_mesh",
         ":pack_ridge",
+        ":seat_form",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
@@ -2034,6 +2038,35 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:anatomy",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The seat form: the glutes behind a mesh suit's hips. Pure leaf.
+cc_library(
+    name = "seat_form",
+    srcs = ["seat_form.cpp"],
+    hdrs = ["seat_form.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "seat_form_test",
+    srcs = ["seat_form_test.cc"],
+    deps = [
+        ":seat_form",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2163,6 +2196,7 @@ cc_library(
         ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
+        ":seat_form",
         ":plate_mesh",
         ":surface_hit",
         ":surface_nets",
@@ -2194,6 +2228,7 @@ cc_test(
         ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
+        ":seat_form",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_firing",
@@ -2966,6 +3001,7 @@ cc_library(
         "//src/unbound/animation:hand",
         ":entity_vertex",
         ":mannequin_mesh",
+        ":seat_form",
         ":surface_nets",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -3179,6 +3215,7 @@ cc_test(
         ":anatomy_mesh",
         ":entity_vertex",
         ":mannequin_mesh",
+        ":seat_form",
         "//src/unbound/animation:hand",
         "//unbound/common:enum",
         "//unbound/common:suit",

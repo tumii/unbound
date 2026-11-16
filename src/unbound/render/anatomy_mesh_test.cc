@@ -18,6 +18,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -164,13 +165,58 @@ TEST_P(UndersuitPartMeshTest, EveryVertexLiesWithinOneCellOfTheUndersuitSurface)
         SCOPED_TRACE(i);
         double const cell = undersuitCellMm(GetParam(), i);
         FrameOffsetMm const joint = boneJoint(GetParam(), core[i]);
+        // The pelvis carries the glutes: its solid is the smooth union with the seat form.
+        bool const seated = core[i].kind == BodyPartKind::k_pelvis;
         double worst = 0.0;
         for (EntityVertex const& v : m_meshes[i].vertices) {
             V3 const p = bodyFramePoint(v, joint);
-            worst = std::max(worst, std::fabs(undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2])));
+            double value = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
+            if (seated) {
+                double const seat = seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]);
+                double const h = std::max(k_seat_blend_mm - std::fabs(value - seat), 0.0);
+                value = std::min(value, seat) - (h * h / (4.0 * k_seat_blend_mm));
+            }
+            worst = std::max(worst, std::fabs(value));
         }
         EXPECT_LE(worst, cell);
     }
+}
+
+// The pelvis base carries the glutes: its mesh reaches past the thighs' back plane by at least half
+// the bulge, and spans the seat form's bounds within a cell on every side.
+TEST_P(UndersuitPartMeshTest, ThePelvisMeshReachesBehindTheHipsOverTheSeatForm) {
+    std::span<BodyPart const> const core = suitCoreBody(GetParam());
+    double const t = mmOf(suitGeometry(GetParam()).body_proportions.thigh_radius.start);
+    double back_plane = 0.0;
+    for (BodyPart const& part : core) {
+        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
+            back_plane = mmOf(part.a.forward) - t;
+        }
+    }
+    SeatBounds const seat = seatFormBounds(GetParam());
+    int pelvis_parts = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (core[i].kind != BodyPartKind::k_pelvis) continue;
+        ++pelvis_parts;
+        double const cell = undersuitCellMm(GetParam(), i);
+        FrameOffsetMm const joint = boneJoint(GetParam(), core[i]);
+        double const big = std::numeric_limits<double>::max();
+        V3 lo{big, big, big};
+        V3 hi{-big, -big, -big};
+        for (EntityVertex const& v : m_meshes[i].vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (std::size_t k = 0; k < 3; ++k) {
+                lo[k] = std::min(lo[k], p[k]);
+                hi[k] = std::max(hi[k], p[k]);
+            }
+        }
+        EXPECT_LE(lo[1], back_plane - (0.5 * k_seat_bulge_share * t));
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_LE(lo[k], seat.low[k] + cell) << k;
+            EXPECT_GE(hi[k], seat.high[k] - cell) << k;
+        }
+    }
+    EXPECT_EQ(pelvis_parts, 1);
 }
 
 TEST_P(UndersuitPartMeshTest, TwoBuildsAreIdentical) {

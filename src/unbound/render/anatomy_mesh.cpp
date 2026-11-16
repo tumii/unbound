@@ -7,6 +7,7 @@
 #include <span>
 
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -105,12 +106,24 @@ EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_inde
     BodyPart const& drawn = suitBody(suit)[part_index];
     Point const joint = boneJointOf(suit, drawn);
     double const cell = undersuitCellMm(suit, part_index);
+    bool const seated = drawn.kind == BodyPartKind::k_pelvis;
     auto const outside = [&](std::array<double, 3> const& local) {
-        return undersuitOutsideMm(suit, part_index, local[0] + joint[0], local[2] + joint[1],
-                                  local[1] + joint[2]);
+        Point const p{local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]};
+        double const plain = undersuitOutsideMm(suit, part_index, p[0], p[1], p[2]);
+        if (!seated) return plain;
+        double const seat = seatJoinOutsideMm(suit, p[0], p[1], p[2]);
+        double const h = std::max(k_seat_blend_mm - std::fabs(plain - seat), 0.0);
+        return std::min(plain, seat) - (h * h / (4.0 * k_seat_blend_mm));
     };
-    return buildSurfaceNets(outside, gridAround(boundsOf(drawn), joint, cell),
-                            MeshTone::k_undersuit);
+    Bounds bounds = boundsOf(drawn);
+    if (seated) {
+        SeatBounds const seat = seatJoinBounds(suit);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            bounds.low[axis] = std::min(bounds.low[axis], seat.low[axis]);
+            bounds.high[axis] = std::max(bounds.high[axis], seat.high[axis]);
+        }
+    }
+    return buildSurfaceNets(outside, gridAround(bounds, joint, cell), MeshTone::k_undersuit);
 }
 
 EntityMeshData buildHelmetShellMesh(suit::SuitType suit) {
