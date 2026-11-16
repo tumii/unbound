@@ -4,7 +4,10 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <span>
+#include <utility>
 
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
@@ -146,6 +149,102 @@ TEST_P(SuitMeshQualityTest, TheCoreFootsRingCountIsTheLoftCountRoundedUpToTheBoo
             }
             int const loft = render::segmentsAround(largest, q);
             EXPECT_EQ(static_cast<int>(s), ((loft + 7) / 8) * 8) << largest;
+        }
+    }
+}
+
+// The k_foot base of `f`'s style at `q`, one per foot, right first.
+std::array<EntityMeshData, 2> feetOf(suit::SuitType suit, render::Faction f, MeshQuality q) {
+    Meshes const meshes = buildSuitMeshes(suit, render::factionStyle(f).mesh, q);
+    std::span<BodyPart const> const body = suitBody(suit);
+    std::array<EntityMeshData, 2> out{};
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind != BodyPartKind::k_foot) continue;
+        out[body[i].side == BodySide::k_left ? 1 : 0] = meshes[i].base;
+    }
+    return out;
+}
+
+// Every index edge of `m` is shared by exactly two triangles.
+void expectClosedByIndex(EntityMeshData const& m) {
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            std::uint32_t const a = m.indices[t + k];
+            std::uint32_t const b = m.indices[t + ((k + 1) % 3)];
+            ++edges[{std::min(a, b), std::max(a, b)}];
+        }
+    }
+    ASSERT_FALSE(edges.empty());
+    for (auto const& [e, n] : edges) EXPECT_EQ(n, 2) << e.first << "-" << e.second;
+}
+
+// DEEP's foot is the same smooth loft as CORE's: same vertex count and positions at each quality,
+// more vertices than MERC's 8-point faceted boot.
+TEST_P(SuitMeshQualityTest, TheDeepFootBaseIsTheCoreLoftAndFinerThanTheMercBoot) {
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        SCOPED_TRACE(static_cast<int>(q));
+        auto const deep = feetOf(suit(), render::Faction::k_deep, q);
+        auto const core = feetOf(suit(), render::Faction::k_core, q);
+        auto const merc = feetOf(suit(), render::Faction::k_merc, q);
+        for (std::size_t s = 0; s < 2; ++s) {
+            SCOPED_TRACE(s);
+            ASSERT_EQ(deep[s].vertices.size(), core[s].vertices.size());
+            EXPECT_GT(deep[s].vertices.size(), merc[s].vertices.size());
+            for (std::size_t i = 0; i < deep[s].vertices.size(); ++i) {
+                EXPECT_EQ(deep[s].vertices[i].position, core[s].vertices[i].position) << i;
+            }
+        }
+    }
+}
+
+// DEEP's foot reads the quality: never coarser at k_ultra, its points per ring a multiple of 8.
+TEST_P(SuitMeshQualityTest, TheDeepFootIsNeverCoarserAtUltra) {
+    std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
+    auto const high = feetOf(suit(), render::Faction::k_deep, MeshQuality::k_high);
+    auto const ultra = feetOf(suit(), render::Faction::k_deep, MeshQuality::k_ultra);
+    for (std::size_t s = 0; s < 2; ++s) {
+        ASSERT_GT(high[s].vertices.size(), 2u);
+        ASSERT_GT(ultra[s].vertices.size(), 2u);
+        std::size_t const sh = (high[s].vertices.size() - 2) / rings;
+        std::size_t const su = (ultra[s].vertices.size() - 2) / rings;
+        EXPECT_EQ(sh % 8, 0u);
+        EXPECT_EQ(su % 8, 0u);
+        EXPECT_GE(su, sh);
+    }
+}
+
+// Every foot vertex of every faction and quality is k_primary; the left foot is the right
+// mirrored in x.
+TEST_P(SuitMeshQualityTest, EveryFootIsPrimaryAndTheLeftMirrorsTheRight) {
+    for (render::Faction const f :
+         {render::Faction::k_core, render::Faction::k_deep, render::Faction::k_merc}) {
+        for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+            SCOPED_TRACE(static_cast<int>(f) * 10 + static_cast<int>(q));
+            auto const feet = feetOf(suit(), f, q);
+            if (f != render::Faction::k_core) {
+                for (EntityMeshData const& m : feet) {
+                    ASSERT_FALSE(m.vertices.empty());
+                    for (EntityVertex const& v : m.vertices) {
+                        EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+                    }
+                }
+            }
+            ASSERT_EQ(feet[0].vertices.size(), feet[1].vertices.size());
+            for (std::size_t i = 0; i < feet[0].vertices.size(); ++i) {
+                EXPECT_FLOAT_EQ(feet[1].vertices[i].position[0], -feet[0].vertices[i].position[0]);
+                EXPECT_FLOAT_EQ(feet[1].vertices[i].position[1], feet[0].vertices[i].position[1]);
+                EXPECT_FLOAT_EQ(feet[1].vertices[i].position[2], feet[0].vertices[i].position[2]);
+            }
+        }
+    }
+}
+
+// Smoke: DEEP on each suit, as the client builds it, has a closed smooth foot base.
+TEST_P(SuitMeshQualityTest, SmokeTheDeepFootBaseIsClosed) {
+    for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
+        for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
+            expectClosedByIndex(m);
         }
     }
 }
