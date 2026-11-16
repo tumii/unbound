@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-11-16-18 Tube hand-over leftovers: heavy specular blob, scene framing
 # The outgoing tube gun's hand-over to the left tube, each suit, 1280x720, mesh mode: the suit
 # draws its small gun (slot 1) at 300 and puts it away at 800 (medium and heavy: switching to the
 # medium gun, slot 2; light: switching to the sword, slot 0), all at the suit's 150 ms switch.
