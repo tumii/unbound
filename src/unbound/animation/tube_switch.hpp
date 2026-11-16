@@ -186,8 +186,9 @@ inline constexpr double k_switch_lift_blend = 0.03;
                                                double p, BodyMotion const& motion = {},
                                                std::optional<WeaponBoxPose> const& start = {});
 
-/// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out` (see
-///   `tubeSwitchPoses`, which passes `tubeIncomingProgress` and `tubeOutgoingProgress`).
+/// \brief The tube-switch poses at incoming progress `p_in` and outgoing progress `p_out`, as a
+///   switch that interrupts none poses them (`tubeSwitchPoses` with every `slot_paths` record
+///   `k_none` equals it at `tubeIncomingProgress` and `tubeOutgoingProgress`).
 /// \pre `aim.frame` unit; `state.live.slots.current`, `presentation.previous_slot` and
 ///   `*presentation.hand_slot` (when engaged) < `k_inventory_slot_count`; every field of `motion`
 ///   finite; `p_in`, `p_out` in [0, 1].
@@ -246,14 +247,24 @@ inline constexpr double k_switch_lift_blend = 0.03;
                                                 BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});
 
-/// \brief The tube-switch poses of `state` at `now` for `aim`:
-///   `tubeSwitchPosesAt(state, aim, tubeIncomingProgress(state, now), tubeOutgoingProgress(state,
-///   now), motion, presentation)`. With no switch (`switched_at` empty) both are empty; a switch
-///   with no tube-stowed gun on either end returns both empty; a single-gun switch (the other end
-///   empty, the side arm, melee, a large or an arm-slot gun) engages only the tube gun's path, on
-///   the same timeline; none when that tube gun is lowered into or raised out of the hand carry
-///   (`tubeSwitchPosesAt`); a tube gun put away from the hand carry (`carryPutAwaySlot`) is the
-///   outgoing gun, starting from the carry.
+/// \brief The tube-switch poses of `state` at `now` for `aim`: every tube gun on a switch path,
+///   posed at its own path fraction.
+/// \detail With `G = tubeGunPaths(state, now, presentation)` and `K(g)` the keys
+/// `tubeSwitchKeys(suit,
+///   g.stow, weapon of g.slot)`: `incoming` and each `returning[s]` are
+///   `tubeIncomingPoseOn(state, aim, g.slot, K(g), g.p, motion)`; `outgoing` is
+///   `tubeOutgoingPoseOn(state, aim, g.slot, K(g), g.p, motion, start)` with `start =
+///   handCarryPose(state, aim, g.slot, motion)` when `g.from_carry`, else none; each pose's `p`
+///   is `g.p`. A reversed gun runs its path backward: its box at `p` is the forward path's box at
+///   the same `p`. With every `slot_paths` record `k_none` this is `tubeSwitchPosesAt(state, aim,
+///   tubeIncomingProgress(state, now), tubeOutgoingProgress(state, now), motion, presentation)`
+///   with every pose's `p` its progress: with no switch (`switched_at` empty) all are empty; a
+///   switch with no tube-stowed gun on either end returns all empty; a single-gun switch (the
+///   other end empty, the side arm, melee, a large or an arm-slot gun) engages only the tube
+///   gun's path; none when that tube gun is lowered into or raised out of the hand carry; a tube
+///   gun put away from the hand carry (`carryPutAwaySlot`) is the outgoing gun, starting from the
+///   carry. A gun's box is continuous in `now` across a switch that finds it on a path: at the
+///   new switch stamp it is the box it had just before.
 /// \pre as `tubeSwitchPosesAt`; `now >= *state.live.slots.switched_at` when set.
 [[nodiscard]] TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {},
@@ -269,11 +280,12 @@ inline constexpr double k_switch_lift_blend = 0.03;
 
 // ISSUE 26-11-08-05 The empty utility arm lifts straight back behind the head
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
-/// \detail 0 unless a tube-stowed gun is on its switch path (`tubeSwitchPoses` has an incoming or
-///   an outgoing gun). Then, with `q = tubeOutgoingProgress(state, now)` (the switch's elapsed
-///   share of the suit's `slot_switch_duration`): `min(1, q / k_switch_lift_blend, (1 - q) /
-///   k_switch_lift_blend)`, clamped at 0: up over the first 3 % of the switch, held, and down
-///   over the last 3 %. Pure.
+/// \detail The largest, over the guns `g` of `tubeGunPaths(state, now, presentation)` (incoming,
+///   outgoing and every returning gun), of `min(1, g.p / k_switch_lift_blend, (1 - g.p) /
+///   k_switch_lift_blend)`; 0 with none. So it depends on each gun's place on its path only, is 1
+///   while any gun is more than `k_switch_lift_blend` from both ends of its path, and does not drop
+///   at a switch that finds a gun mid-path; on a fresh switch it is up over the first 3 % of the
+///   path, held, and down over the last 3 %. Pure.
 /// \pre as `tubeSwitchPoses`.
 [[nodiscard]] double tubeLiftWeight(PlayerState const& state, TickPoint now,
                                     AgentPresentation const& presentation = {});

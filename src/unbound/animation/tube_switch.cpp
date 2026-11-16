@@ -492,8 +492,28 @@ TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim
 
 TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                 BodyMotion const& motion, AgentPresentation const& presentation) {
-    return tubeSwitchPosesAt(state, aim, tubeIncomingProgress(state, now),
-                             tubeOutgoingProgress(state, now), motion, presentation);
+    TubeGunPaths const paths = tubeGunPaths(state, now, presentation);
+    auto const keys_of = [&](TubeGunPath const& path) {
+        return *tubeSwitchKeys(state.spawn.suit_type, path.stow,
+                               state.spawn.loadout.weapons[static_cast<std::size_t>(path.slot)]);
+    };
+    TubeSwitchPoses result;
+    if (paths.incoming.has_value()) {
+        TubeGunPath const& g = *paths.incoming;
+        result.incoming = tubeIncomingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion);
+    }
+    for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
+        if (!paths.returning[s].has_value()) continue;
+        TubeGunPath const& g = *paths.returning[s];
+        result.returning[s] = tubeIncomingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion);
+    }
+    if (paths.outgoing.has_value()) {
+        TubeGunPath const& g = *paths.outgoing;
+        std::optional<WeaponBoxPose> start;
+        if (g.from_carry) start = handCarryPose(state, aim, g.slot, motion);
+        result.outgoing = tubeOutgoingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion, start);
+    }
+    return result;
 }
 
 Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, TubeSide side) {
@@ -505,13 +525,18 @@ Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, 
 
 double tubeLiftWeight(PlayerState const& state, TickPoint now,
                       AgentPresentation const& presentation) {
-    TubeEngagement const engagement = tubeEngagement(state, presentation);
-    bool const incoming = engagement.incoming.has_value() && tubeIncomingProgress(state, now) < 1.0;
-    bool const outgoing = engagement.outgoing.has_value() && tubeOutgoingProgress(state, now) < 1.0;
-    if (!incoming && !outgoing) return 0.0;
-    double const q = tubeOutgoingProgress(state, now);
-    return std::clamp(std::min({1.0, q / k_switch_lift_blend, (1.0 - q) / k_switch_lift_blend}),
-                      0.0, 1.0);
+    TubeGunPaths const paths = tubeGunPaths(state, now, presentation);
+    double weight = 0.0;
+    auto const lift = [&](std::optional<TubeGunPath> const& g) {
+        if (!g.has_value()) return;
+        double const w =
+            std::min({1.0, g->p / k_switch_lift_blend, (1.0 - g->p) / k_switch_lift_blend});
+        weight = std::max(weight, std::clamp(w, 0.0, 1.0));
+    };
+    lift(paths.incoming);
+    lift(paths.outgoing);
+    for (std::optional<TubeGunPath> const& g : paths.returning) lift(g);
+    return weight;
 }
 
 std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim, TickPoint now,
