@@ -123,14 +123,14 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   gun box grown by 5 mm against the core body, main orbs and waist orbs, least per suit and
 ///   slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms);
 ///   medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in),
-///   waist -47.6 (134 ms out); heavy medium body -2.0 (148 ms out), main 76.1, waist -22.3 (28 ms
-///   in). Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of
-///   its arm's reach, and the driven point (rear face, muzzle face on the outgoing tube leg) at
-///   most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.16 times their rest
-///   length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by the lift
-///   weight at every 1 ms, keeps clear of the gun box on both paths
-///   (`measureLiftArmClearance`); least per suit and slot: light 197.1 mm, medium small 194.6,
-///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 75.6 (149 ms, lift 0.22).
+///   waist -1.2 (20 ms in); heavy medium body -1.3 (2 ms in), main 76.1, waist -22.3 (28 ms in).
+///   Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of its
+///   arm's reach, and the driven point (rear face; muzzle face on the outgoing left-hand and tube
+///   legs) at most 18.6 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.14 times
+///   their rest length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by
+///   the lift weight at every 1 ms, keeps clear of the gun box on both paths
+///   (`measureLiftArmClearance`); least per suit and slot: light 205.0 mm, medium small 194.6,
+///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 73.8 (149 ms, lift 0.22).
 ///   The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
