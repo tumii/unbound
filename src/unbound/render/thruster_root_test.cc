@@ -559,5 +559,79 @@ TEST(ThrusterRootsTest, AMainPodsBentStiltStaysClearOfTheSmallStowsAtRest) {
     });
 }
 
+// Points on both glutes' surfaces, by latitude and longitude of each ellipsoid.
+std::vector<V> seatSurface(suit::SuitType suit) {
+    render3d::SeatForm const s = render3d::seatForm(suit);
+    constexpr int k_lat = 48;
+    constexpr int k_lon = 96;
+    std::vector<V> out;
+    for (double const mirror : {1.0, -1.0}) {
+        for (int i = 0; i <= k_lat; ++i) {
+            double const theta = std::numbers::pi * i / k_lat;
+            for (int j = 0; j < k_lon; ++j) {
+                double const phi = 2.0 * std::numbers::pi * j / k_lon;
+                out.push_back(
+                    {mirror * (s.center[0] + (s.radii[0] * std::sin(theta) * std::cos(phi))),
+                     s.center[1] + (s.radii[1] * std::sin(theta) * std::sin(phi)),
+                     s.center[2] + (s.radii[2] * std::cos(theta))});
+            }
+        }
+    }
+    return out;
+}
+
+// How deep `p` lies inside the seat form (0 outside), by the nearest surface sample: never below
+// the true depth by more than the sampling's spacing.
+double seatDepthMm(suit::SuitType suit, std::span<V const> surface, V const& p) {
+    if (render3d::seatFormOutsideMm(suit, p.x, p.y, p.z) >= 0.0) return 0.0;
+    double nearest = std::numeric_limits<double>::infinity();
+    for (V const& x : surface) nearest = std::min(nearest, magnitude(x - p));
+    return nearest;
+}
+
+TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetRunsDeepInsideTheSeatForm) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        std::vector<V> const surface = seatSurface(suit);
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (TubeSample const& sample : trunk) {
+                EXPECT_LE(seatDepthMm(suit, surface, sample.center_mm),
+                          sample.radius_mm + k_root_sink_mm)
+                    << "arc " << sample.arc_mm;
+            }
+        });
+    });
+}
+
+TEST(ThrusterRootsTest, EveryMainKneeLiesOutsideTheSeatForm) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ASSERT_TRUE(root.knee.has_value());
+        V const knee = mmOf(*root.knee);
+        EXPECT_GT(render3d::seatFormOutsideMm(suit, knee.x, knee.y, knee.z), 0.0);
+    });
+}
+
+// Below the glutes' upper edge the knee is cast onto a glute and stands off it by the stand-off,
+// rounded to whole mm; the form's value is a lower bound of the distance, so it stays at or under.
+TEST(ThrusterRootsTest, AMainKneeBelowTheGlutesTopStandsOffAGluteByTheStandOff) {
+    int below = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        render3d::SeatForm const s = render3d::seatForm(suit);
+        V const knee = mmOf(*root.knee);
+        if (knee.z >= s.center[2] + s.radii[2]) return;
+        ++below;
+        double const off = render3d::seatFormOutsideMm(suit, knee.x, knee.y, knee.z);
+        EXPECT_GT(off, 0.0);
+        EXPECT_LE(off, k_root_knee_stand_mm + 1.0);
+        std::vector<V> const surface = seatSurface(suit);
+        double nearest = std::numeric_limits<double>::infinity();
+        for (V const& x : surface) nearest = std::min(nearest, magnitude(x - knee));
+        EXPECT_NEAR(nearest, k_root_knee_stand_mm, 1.5);
+    });
+    EXPECT_GT(below, 0);
+}
+
 }  // namespace
 }  // namespace unbound::render
