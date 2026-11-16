@@ -182,6 +182,43 @@ TEST_P(UndersuitPartMeshTest, EveryVertexLiesWithinOneCellOfTheUndersuitSurface)
     }
 }
 
+// The pelvis base carries the glutes: its mesh reaches past the thighs' back plane by at least half
+// the bulge, and spans the seat form's bounds within a cell on every side.
+TEST_P(UndersuitPartMeshTest, ThePelvisMeshReachesBehindTheHipsOverTheSeatForm) {
+    std::span<BodyPart const> const core = suitCoreBody(GetParam());
+    double const t = mmOf(suitGeometry(GetParam()).body_proportions.thigh_radius.start);
+    double back_plane = 0.0;
+    for (BodyPart const& part : core) {
+        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
+            back_plane = mmOf(part.a.forward) - t;
+        }
+    }
+    SeatBounds const seat = seatFormBounds(GetParam());
+    int pelvis_parts = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (core[i].kind != BodyPartKind::k_pelvis) continue;
+        ++pelvis_parts;
+        double const cell = undersuitCellMm(GetParam(), i);
+        FrameOffsetMm const joint = boneJoint(GetParam(), core[i]);
+        double const big = std::numeric_limits<double>::max();
+        V3 lo{big, big, big};
+        V3 hi{-big, -big, -big};
+        for (EntityVertex const& v : m_meshes[i].vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (std::size_t k = 0; k < 3; ++k) {
+                lo[k] = std::min(lo[k], p[k]);
+                hi[k] = std::max(hi[k], p[k]);
+            }
+        }
+        EXPECT_LE(lo[1], back_plane - (0.5 * k_seat_bulge_share * t));
+        for (std::size_t k = 0; k < 3; ++k) {
+            EXPECT_LE(lo[k], seat.low[k] + cell) << k;
+            EXPECT_GE(hi[k], seat.high[k] - cell) << k;
+        }
+    }
+    EXPECT_EQ(pelvis_parts, 1);
+}
+
 TEST_P(UndersuitPartMeshTest, TwoBuildsAreIdentical) {
     std::span<BodyPart const> const core = suitCoreBody(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {

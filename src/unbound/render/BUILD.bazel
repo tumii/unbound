@@ -2027,6 +2027,7 @@ cc_test(
         ":entity_vertex",
         ":mount_mesh",
         ":pack_ridge",
+        ":seat_form",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
