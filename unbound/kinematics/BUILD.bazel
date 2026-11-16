@@ -176,10 +176,39 @@ cc_library(
 )
 
 cc_library(
+    name = "hand_carry_slot",
+    hdrs = ["hand_carry_slot.hpp"],
+    deps = [
+        ":hand_slot",
+        ":left_hand",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+cc_library(
+    name = "slot_path",
+    hdrs = ["slot_path.hpp"],
+    deps = [
+        ":hand_carry_slot",
+        ":hand_slot",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+cc_library(
     name = "presentation_fold",
     hdrs = ["presentation_fold.hpp"],
     deps = [
         ":hand_slot",
+        ":slot_path",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
@@ -514,6 +543,25 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "slot_path_test",
+    srcs = ["slot_path_test.cc"],
+    deps = [
+        ":hand_carry_slot",
+        ":hand_slot",
+        ":slot_path",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

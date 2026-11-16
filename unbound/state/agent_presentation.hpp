@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -7,11 +8,30 @@
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/loadout.hpp"
 
 // What only presentation reads of an agent or a flag, as pure data: never part of the sim state or
 // a network snapshot. A step reports it as samples (WorldStepEvents::presentation); whoever steps
 // and shows the world folds them (kinematics/presentation_fold.hpp) and publishes the result.
 namespace unbound {
+
+/// \brief Which switch path of a slot a `SlotPath` is on: none, the draw (stow to hands) or the
+///   stow (hands to stow).
+enum class SlotPathKind : std::uint8_t { k_none, k_draw, k_stow };
+
+/// \brief Where one slot's gun was on a switch path at the agent's latest switch stamp
+///   (`AgentSlots::switched_at`), and which way it runs from there.
+/// \detail `kind == k_none`: the gun rested at that stamp, or a hand-carry rule poses it; the
+///   other fields are then unread. Else it was `at` into its `kind` path (path time, 0 the
+///   path's start) and runs toward the path's end (`reversed` false) or back toward its start
+///   (`reversed` true), one nanosecond of path per nanosecond. Read through `slotPathAt`
+///   (kinematics/slot_path.hpp).
+struct SlotPath {
+    SlotPathKind kind = SlotPathKind::k_none;
+    bool reversed = false;
+    NanosecondI64 at{};
+    constexpr bool operator==(SlotPath const&) const = default;
+};
 
 /// \brief Per-agent values only presentation reads; never in the sim state or a network snapshot.
 /// \detail `ski_axis`: the ski heading while skiing with a directional command, zero otherwise
@@ -30,6 +50,8 @@ namespace unbound {
 ///   until the first change); read through `heldHandSlot` (kinematics/hand_slot.hpp), which ignores
 ///   a record that is not an in-hand slot of the loadout as it is now. `spin_rising`: the current
 ///   weapon's spin is growing or held at full (barrels turn forward), false while it winds down.
+///   `slot_paths[s]`: slot `s`'s interrupted switch path (`SlotPath`); all `k_none` until a switch
+///   interrupts another.
 struct AgentPresentation {
     Vec3<double> ski_axis{};
     bool ski_preparing = false;
@@ -43,6 +65,7 @@ struct AgentPresentation {
     bool spin_rising = false;
     std::optional<TickPoint> last_buckler_block;
     std::optional<TickPoint> last_buckler_break;
+    std::array<SlotPath, k_inventory_slot_count> slot_paths{};
 };
 
 /// \brief What one step reports for one agent's presentation (`WorldStepEvents::presentation`).

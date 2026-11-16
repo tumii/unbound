@@ -5,6 +5,7 @@
 
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/hand_slot.hpp"
+#include "unbound/kinematics/slot_path.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/events.hpp"
@@ -33,7 +34,10 @@ namespace unbound {
 ///   dash, so a respawn within a dash flash's window does not show the previous life's flash; a
 ///   body moved without a spawn hold keeps it); `last_buckler_block` and `last_buckler_break` are
 ///   cleared when `after.live.vitals.spawn_hold_remaining_ns > 0` (a respawned body does not show
-///   the previous life's block or break). Pure.
+///   the previous life's block or break).
+///   Last, `slot_paths = foldSlotPaths(prev, before, after, next)` (kinematics/slot_path.hpp),
+///   `next` being the result so far: at every new switch stamp each slot's interrupted path is
+///   recorded, and a state whose `switched_at` is empty has none. Pure.
 /// \pre `before` and `after` are the same agent (equal `spawn.agent_id`); `sample`, when given,
 ///   too (`sample->agent_id`).
 [[nodiscard]] inline AgentPresentation foldPresentation(AgentPresentation const& prev,
@@ -68,6 +72,7 @@ namespace unbound {
     } else if (after.live.slots.spin_ns != before.live.slots.spin_ns) {
         next.spin_rising = after.live.slots.spin_ns > before.live.slots.spin_ns;
     }
+    next.slot_paths = foldSlotPaths(prev, before, after, next);
     return next;
 }
 

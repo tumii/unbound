@@ -182,7 +182,7 @@ class GameClient {
     ///   the step, state(), the step's events)` (kinematics/presentation_fold.hpp).
     /// \detail Each applySnapshot(authoritative) folds, in order: (1) the correction from the world
     ///   before the call to `authoritative`, with no samples (only the state-derived values follow:
-    ///   `previous_slot`, `hand_slot`, `spin_rising`, the respawn clears); (2) the
+    ///   `previous_slot`, `hand_slot`, `spin_rising`, `slot_paths`, the respawn clears); (2) the
     ///   authoritative changes below, for every agent present both in `authoritative` and in the
     ///   previously applied snapshot (nothing on the first snapshot, nothing for a new agent);
     ///   (3) every replayed step with its own events, exactly as predict() folds.
