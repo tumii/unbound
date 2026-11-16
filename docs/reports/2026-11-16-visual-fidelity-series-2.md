@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D15, O7
+Next: D18, O7
 
 ## Decisions (taken without the developer)
 
@@ -17,6 +17,9 @@ Next: D15, O7
 - D12: Arm pad stopped before a fix round on the developer's token limit; branch `worktree-agent-ae9f5a8226f810976` kept unmerged (tests and review green, critic blocker B1); `PLAN-seat-form` not started.
 - D13: Arm pad, after the window reset: took option (a) inside the plan's rule (pad tapers to the cup's bottom circle) plus a hard-edged DEEP pad (new `ArmPadShading`, beyond the plan's API sketch); the heavy's floating socket and the shoulder trunk crossing it became ISSUE 26-11-16-12 (pre-existing with the cup).
 - D14: Arm pad round 2 was wording only (smooth/hard-edged definitions, issue link in the scene script); no tester rerun, its one new claim ("order") was already tested.
+- D15: Seat form: the light's cheek enters one extreme jet column (no allowed constant avoids it); developer: measure and accept, firing positions redone later (ISSUE 26-11-16-13, `k_seat_column_overlap_mm` = 11 mm against 9.45 mm measured). Constants 0.5 / 0.85 (coder, within the plan's floors).
+- D16: Seat form round 2: hip-ball ledge softened by a 6 mm fillet only (capped by DEEP tasset column clearance); waist-trunk fix reverted because it broke the ridge promise; developer accepted the waist stab into the cheek as tracked (ISSUE 26-11-16-14, part of the root re-plan).
+- D17: No tie-breaker run on seat form; both rounds used, remaining blocker accepted by the developer.
 - D7: Next lanes: `PLAN-deep-straps-mail-ring` and `PLAN-structure-roundness` in parallel (disjoint); `PLAN-arm-pad-round-tube-base` after the straps plan (`suit_mesh.cpp`), `PLAN-seat-form` last as it requires.
 
 ## Open points (for the developer)
@@ -63,3 +66,8 @@ Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-08..11 n
 CORE and DEEP arms rise from a low round pad (soft on CORE, hard-edged on DEEP) instead of a cup; CORE's flattened tube pieces are elliptic cylinders, so the tube base no longer starts as blocks. Two fix rounds (taper and DEEP edge, then wording); reviewer and critic mergeable.
 MERGED 9230814 (721 unit + 2 smoke).
 Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-12 new, 26-10-19-03 (b)(d) wording); PLAYTEST touched (P-REN-92); KEYS unchanged; MAP touched (mount_mesh); plan deleted (its Design table had drifted: tapered profile, `ArmPadShading`); worktree and branch removed; no journals.
+
+### seat-form
+Every mesh suit's pelvis carries two glute ellipsoids behind the hips (bulge 0.5, width 0.85), with a shallow fillet into the hip ball on plated suits; main thruster roots and the pelvis armour cast onto them. Two fix rounds; reviewer and critic mergeable except the accepted waist-trunk stab.
+MERGED abdaa85 (722 unit + 2 smoke).
+Checklist: STATUS touched (mesh suits bullet); issues touched (26-11-16-13, -14 filed and linked, -15 new); PLAYTEST touched (P-REN-93, P-REN-87 recheck note); KEYS unchanged; MAP touched (seat_form); plan deleted; worktree and branch removed; no journals.
