@@ -1874,6 +1874,7 @@ TEST(HeldThrowableCenterTest, ApproachesThrowOriginOverTheSwing) {
     for (suit::SuitType const suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state = loaded(suit, k_throwing[0]);
+            state.live.look.view_yaw = yawToQuantum(std::atan2(aim.y, aim.x));
             Vec3<Length> const origin = throwOrigin(state, aim);
             Length previous = 1e9 * mm;
             for (double const f : {0.0, 0.25, 0.5, 0.75}) {
