@@ -44,7 +44,7 @@ inline constexpr double k_root_knee_stand_mm = 15.0;
 /// \brief The share of the surface normal in a main root's tangent beside straight down: the
 ///   trunk leaves the back gently and heads down (engineering).
 inline constexpr double k_root_lean = 0.5;
-/// \brief How far two neighbouring main trunks of one side may sink into each other at rest (mm)
+/// \brief How far any two main trunks of one side may sink into each other at rest (mm)
 ///   (engineering).
 inline constexpr double k_root_pair_overlap_max_mm = 6.0;
 
@@ -89,7 +89,9 @@ struct ThrusterRoot {
 ///     has a lower centre, else `k_root_stagger_mm` lower, across `k_root_band_span (i + 1/2) / n
 ///     W(u)`, `W` the drawn pelvis's half width at that height (its top's above the pelvis, its
 ///     bottom's below); cast from behind the body along `+forward` onto the drawn pelvis, abdomen
-///     and hip joints; `tangent` as the last rule below;
+///     and hip joints; `tangent` as the last rule below. So `hip_up < point.up <= floor` (up to
+///     `k_root_sink_mm` along the normal) and per side the waist roots' `|right|` rise strictly in
+///     the order of their pods' `|right|`;
 ///   - `k_shoulder`: `bone == k_chest`, `knee` nullopt. Cast from `c` toward
 ///     `(k_root_shoulder_share |J.right|, Y.forward, Y.up)` on its side, `J` the drawn shoulder
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;
