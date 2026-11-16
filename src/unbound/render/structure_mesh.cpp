@@ -920,6 +920,22 @@ void addBend(StructureMesh& mesh, StructurePrimitive const& b, int segments) {
 
 }  // namespace
 
+int structureArcSegments(double radius_mm, double sweep_rad) {
+    if (!(radius_mm > 0.0) || !(sweep_rad > 0.0) || !std::isfinite(radius_mm) ||
+        !std::isfinite(sweep_rad)) {
+        return 2;
+    }
+    double theta = k_structure_turn_rad;
+    if (radius_mm > k_structure_gap_mm) {
+        theta = std::min(theta, 2.0 * std::acos(1.0 - k_structure_gap_mm / radius_mm));
+    }
+    double const wanted = std::ceil(sweep_rad / theta);
+    int const n = wanted >= static_cast<double>(k_structure_max_segments)
+                      ? k_structure_max_segments
+                      : std::max(2, static_cast<int>(wanted));
+    return n + (n % 2);
+}
+
 int bendRevolutionSteps(StructurePrimitive const& bend, int arc_segments) {
     int const arc_segs = std::max(2, arc_segments);
     int const segs = bend.bend_radius_mm > 0.0 ? arc_segs : (arc_segs + 1) / 2;
