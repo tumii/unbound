@@ -25,6 +25,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/hand_slot.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/slot_path.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -778,5 +779,127 @@ TEST(HumanArmPosesInterruptTest, AfterASwitchBackTheRestingGunIsInTheSettledHold
     }
 }
 
+// --- light and heavy: the suit's default loadout plus the railgun on the arm ---
+
+struct SuitRig {
+    Rig rig;
+    std::optional<InventorySlot> large;  // the heavy's large carrier's slot
+};
+
+SuitRig suitRig(SuitType suit) {
+    SuitRig s;
+    Rig& r = s.rig;
+    r.state.spawn.suit_type = suit;
+    r.state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    r.state.spawn.loadout.weapons[idx(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    EXPECT_TRUE(validateLoadout(Loadout{suit, r.state.spawn.loadout.weapons}));
+    SlotWeapons const& w = r.state.spawn.loadout.weapons;
+    for (auto i = idx(InventorySlot::k_weapon_1); i <= idx(InventorySlot::k_weapon_4); ++i) {
+        auto const slot = static_cast<InventorySlot>(i);
+        if (w[i] == WeaponType::k_none) continue;
+        std::optional<StowSlot> const t = tubeSlotOf(r.state, slot);
+        if (t == StowSlot::k_small) r.small = slot;
+        if (t == StowSlot::k_medium) r.medium = slot;
+        if (!t && robotCarried(suit, w, slot)) s.large = slot;
+        if (!t && !robotCarried(suit, w, slot) && r.side == InventorySlot::k_melee) r.side = slot;
+    }
+    EXPECT_NE(r.side, InventorySlot::k_melee) << "test setup: a side arm";
+    EXPECT_NE(r.small, InventorySlot::k_melee) << "test setup: a small tube gun";
+    r.state.live.slots.current = idx(r.small);
+    return s;
+}
+
+NanosecondI64 shareOf(SuitType suit, double x) {
+    SuitRig const s = suitRig(suit);
+    NanosecondI64 const d = slotPathDuration(suit, s.rig.state.spawn.loadout.weapons, s.rig.small,
+                                             SlotPathKind::k_draw);
+    return static_cast<std::int64_t>(x * static_cast<double>(toNanos(d))) * ns;
+}
+
+TEST(TubeGunPathsSuitsTest, LightTubeGunToTheSideArmAndBackTurnsItBack) {
+    SuitRig s = suitRig(SuitType::k_light);
+    Rig& r = s.rig;
+    EXPECT_EQ(r.medium, InventorySlot::k_melee) << "the light has one tube gun";
+    NanosecondI64 const e1 = shareOf(SuitType::k_light, 0.4);
+    NanosecondI64 const delta = shareOf(SuitType::k_light, 0.1);
+    Rig before = r;
+    select(before, r.side, k_t0);
+    Rig after = before;
+    select(after, r.small, k_t0 + e1);
+    TubeGunPaths const g = tubeGunPaths(after.state, k_t0 + e1 + delta, after.presentation);
+    EXPECT_FALSE(g.incoming.has_value());
+    ASSERT_TRUE(g.outgoing.has_value());
+    EXPECT_EQ(g.outgoing->slot, r.small);
+    EXPECT_TRUE(g.outgoing->reversed);
+    NanosecondI64 const d = slotPathDuration(SuitType::k_light, r.state.spawn.loadout.weapons,
+                                             r.small, SlotPathKind::k_stow);
+    EXPECT_DOUBLE_EQ(g.outgoing->p, frac(e1 - delta, d));
+    EXPECT_FALSE(g.returning[si(StowSlot::k_small)].has_value());
+    expectContinuousAtStamp(before, after, k_t0 + e1);
+    EXPECT_TRUE(empty(tubeGunPaths(after.state, k_t0 + e1 + e1, after.presentation)));
+}
+
+TEST(TubeGunPathsSuitsTest, HeavySwitchBackAndThirdSlotRolesAndContinuity) {
+    SuitRig s = suitRig(SuitType::k_heavy);
+    ASSERT_NE(s.rig.medium, InventorySlot::k_melee);
+    NanosecondI64 const e1 = shareOf(SuitType::k_heavy, 0.4);
+    Rig before = s.rig;
+    select(before, s.rig.medium, k_t0);
+    for (InventorySlot const to : {s.rig.small, s.rig.side}) {
+        SCOPED_TRACE(static_cast<int>(to));
+        Rig after = before;
+        select(after, to, k_t0 + e1);
+        TubeGunPaths const g = tubeGunPaths(
+            after.state, k_t0 + e1 + shareOf(SuitType::k_heavy, 0.1), after.presentation);
+        EXPECT_FALSE(g.incoming.has_value());
+        ASSERT_TRUE(g.outgoing.has_value());
+        EXPECT_EQ(g.outgoing->slot, s.rig.small);
+        EXPECT_EQ(g.outgoing->reversed, to == s.rig.small);
+        ASSERT_TRUE(g.returning[si(StowSlot::k_medium)].has_value());
+        EXPECT_EQ(g.returning[si(StowSlot::k_medium)]->slot, s.rig.medium);
+        EXPECT_TRUE(g.returning[si(StowSlot::k_medium)]->reversed);
+        expectContinuousAtStamp(before, after, k_t0 + e1);
+    }
+}
+
+TEST(TubeGunPathsSuitsTest, HeavyLargeSlotKeepsTheGunAndPutsItAwayFromTheCarry) {
+    SuitRig s = suitRig(SuitType::k_heavy);
+    ASSERT_TRUE(s.large.has_value()) << "test setup: the heavy's large slot";
+    Rig r = s.rig;
+    select(r, *s.large, k_t0);
+    EXPECT_TRUE(
+        empty(tubeGunPaths(r.state, k_t0 + shareOf(SuitType::k_heavy, 0.3), r.presentation)));
+    TickPoint const t1 = k_t0 + NanosecondI64{std::int64_t{1000000000} * ns};
+    Rig carry = r;
+    select(carry, s.rig.medium, t1);
+    TickPoint const now = t1 + shareOf(SuitType::k_heavy, 0.3);
+    TubeGunPaths const g = tubeGunPaths(carry.state, now, carry.presentation);
+    ASSERT_TRUE(g.outgoing.has_value());
+    EXPECT_EQ(g.outgoing->slot, s.rig.small);
+    EXPECT_TRUE(g.outgoing->from_carry);
+    EXPECT_FALSE(g.outgoing->reversed);
+    EXPECT_DOUBLE_EQ(g.outgoing->p, handPutAwayProgress(carry.state, now));
+    ASSERT_TRUE(g.incoming.has_value());
+    EXPECT_EQ(g.incoming->slot, s.rig.medium);
+    // Raised back out of the carry: no path.
+    Rig raised = r;
+    select(raised, s.rig.small, t1);
+    EXPECT_TRUE(empty(tubeGunPaths(raised.state, now, raised.presentation)));
+}
+
+// tubeSwitchPoses: "A gun's box is continuous in `now` across a switch that finds it on a path";
+// the gun put away from the carry is on a path (`tubeGunPaths`' `outgoing`, `from_carry`).
+TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryIsContinuousAcrossAnInterruption) {
+    SuitRig s = suitRig(SuitType::k_heavy);
+    ASSERT_TRUE(s.large.has_value()) << "test setup: the heavy's large slot";
+    Rig carry = s.rig;
+    select(carry, *s.large, k_t0);
+    TickPoint const t1 = k_t0 + NanosecondI64{std::int64_t{1000000000} * ns};
+    select(carry, s.rig.medium, t1);
+    Rig back = carry;
+    TickPoint const t2 = t1 + shareOf(SuitType::k_heavy, 0.4);
+    select(back, s.rig.side, t2);
+    expectContinuousAtStamp(carry, back, t2);
+}
 }  // namespace
 }  // namespace unbound
