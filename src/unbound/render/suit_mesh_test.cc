@@ -35,6 +35,7 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -552,8 +553,9 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                 }
             }
             if (part.kind == BodyPartKind::k_pelvis) {
-                // The tassets are cast onto the hip balls and the core thighs as well: their
-                // union with the core pelvis is the envelope.
+                // The tassets are cast onto the hip balls, the core thighs and the seat form as
+                // well: their union with the core pelvis is the envelope.
+                value = std::min(value, seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]));
                 for (std::size_t j = 0; j < k_body_part_max; ++j) {
                     BodyPart const& other = body()[j];
                     if (other.kind == BodyPartKind::k_hip_joint) {
@@ -584,7 +586,12 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             double const cell = undersuitCellMm(GetParam(), i);
             for (EntityVertex const& v : m_layers[i].base.vertices) {
                 V3 const p = bodyFramePoint(v, joint);
-                double const value = outside(drawn, p);
+                double value = outside(drawn, p);
+                if (part.kind == BodyPartKind::k_pelvis) {
+                    // The pelvis base carries the glutes, blended in.
+                    value = std::min(value, seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]) -
+                                                (k_seat_blend_mm / 4.0));
+                }
                 EXPECT_LE(value, cell) << "part " << i;
             }
         }
@@ -5951,7 +5958,12 @@ TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
             if (undersuitOutsideMm(suit, i, p[0], p[1], p[2]) <= k_muscle_vertex_mm) continue;
             ++checked;
             Vec3<double> const q{p[0], p[1], p[2]};
-            if (torso) EXPECT_LE(exhaustCarveMm(rays, q), 0.0) << v;
+            // A pelvis vertex of the seat form may lie inside a column by the accepted overlap.
+            bool const seat = kind == BodyPartKind::k_pelvis &&
+                              seatFormOutsideMm(suit, p[0], p[1], p[2]) <= k_seat_blend_mm / 4.0;
+            if (torso) {
+                EXPECT_LE(exhaustCarveMm(rays, q), seat ? k_seat_column_overlap_mm : 0.0) << v;
+            }
             for (ArmLayoutStow const& s : stows) {
                 for (std::size_t k = 0; k < s.solid_count; ++k) {
                     EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;
@@ -7153,6 +7165,77 @@ TEST_P(DeepSuitMeshesTest, EveryMailVertexHasAPositiveGirth) {
         }
     }
     EXPECT_GT(mail, 0u);
+}
+
+// --- smoke: the seat form in every build ---
+
+// Every faction style, suit and quality builds, and the pelvis base that carries the glutes is a
+// non-empty closed mesh.
+TEST(SeatFormSmokeTest, EveryStyleSuitAndQualityBuildsAClosedPelvisBase) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::size_t const pelvis = partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis);
+        for (render::FactionStyle const& faction : render::k_faction_styles) {
+            for (render::MeshQuality const quality :
+                 {render::MeshQuality::k_high, render::MeshQuality::k_ultra}) {
+                SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit) << " helmet "
+                                                  << static_cast<int>(faction.mesh.helmet)
+                                                  << " quality " << static_cast<int>(quality));
+                auto const layers = buildSuitMeshes(suit, faction.mesh, quality);
+                ASSERT_FALSE(layers[pelvis].base.vertices.empty());
+                ASSERT_FALSE(layers[pelvis].base.indices.empty());
+                expectClosedByPosition(layers[pelvis].base);
+            }
+        }
+    }
+}
+
+// --- criterion 4: the pelvis armour against the glutes ---
+
+// The pelvis armour of `suit` in `faction`'s style, each vertex in the body frame at rest.
+std::vector<V3> pelvisArmourPoints(suit::SuitType suit, render::Faction faction) {
+    std::size_t const pelvis = partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis);
+    BodyPart const& part = suitCoreBody(suit)[pelvis];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    auto const layers = buildSuitMeshes(suit, render::factionStyle(faction).mesh);
+    std::vector<V3> out;
+    for (EntityVertex const& v : layers[pelvis].armor.vertices) {
+        out.push_back(bodyFramePoint(v, joint));
+    }
+    return out;
+}
+
+TEST(SeatFormArmourTest, NoDeepPelvisArmourVertexLiesDeepInsideAGlute) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        for (V3 const& p : pelvisArmourPoints(suit, render::Faction::k_deep)) {
+            EXPECT_GE(seatFormOutsideMm(suit, p[0], p[1], p[2]),
+                      -static_cast<double>(k_suit_mesh_envelope_tolerance_mm))
+                << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
+}
+
+// MERC's stated exception: the only pelvis plate vertices inside a glute are the skirt's back face,
+// on the plane through the pelvis' centre. The count and depths are measured, not promised.
+TEST(SeatFormArmourTest, EveryMercPelvisVertexInsideAGluteLiesOnThePelvisCentrePlane) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        BodyPart const& part =
+            suitCoreBody(suit)[partIndex(suitCoreBody(suit), BodyPartKind::k_pelvis)];
+        std::vector<V3> const points = pelvisArmourPoints(suit, render::Faction::k_merc);
+        for (V3 const& p : points) {
+            if (seatFormOutsideMm(suit, p[0], p[1], p[2]) >=
+                -static_cast<double>(k_suit_mesh_envelope_tolerance_mm)) {
+                continue;
+            }
+            EXPECT_NEAR(p[1], rfu(part.a)[1], 0.5) << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
 }
 
 }  // namespace

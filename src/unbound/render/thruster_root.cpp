@@ -9,6 +9,7 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -49,15 +50,20 @@ BodyPart const& drawnPart(suit::SuitType suit, BodyPartKind kind, BodySide side)
     });
 }
 
-/// \brief The first hit of the ray from `origin` along unit `direction` on the union of `parts`.
+/// \brief The first hit of the ray from `origin` along unit `direction` on the union of `parts`
+///   and, with `seat_of`, the seat form of that suit.
 /// \pre `parts` non-empty.
-/// \detail The least `bodyPartOutsideMm` is the bound `surfaceHit` asks for. Throws
-///   `std::bad_optional_access` on a miss.
-SurfaceHit castOnto(std::vector<BodyPart> const& parts, V const& origin, V const& direction) {
+/// \detail The least `bodyPartOutsideMm`, with `seat_of` also `seatFormOutsideMm`, is the bound
+///   `surfaceHit` asks for. Throws `std::bad_optional_access` on a miss.
+SurfaceHit castOnto(std::vector<BodyPart> const& parts, V const& origin, V const& direction,
+                    std::optional<suit::SuitType> seat_of = std::nullopt) {
     auto const outside = [&](std::array<double, 3> const& p) {
         double least = bodyPartOutsideMm(parts.front(), p[0], p[1], p[2]);
         for (BodyPart const& part : parts) {
             least = std::min(least, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+        }
+        if (seat_of.has_value()) {
+            least = std::min(least, render3d::seatFormOutsideMm(*seat_of, p[0], p[1], p[2]));
         }
         return least;
     };
@@ -123,8 +129,8 @@ SurfaceHit footHit(suit::SuitType suit, V const& center) {
     return castOnto({shin}, origin, unitOf(V{axis.x - origin.x, axis.y - origin.y, 0.0}));
 }
 
-/// \brief The drawn parts of `suit` a main pod's root and knee are cast onto: chest, abdomen,
-///   pelvis, yoke and hip joints.
+/// \brief The drawn parts of `suit` a main pod's root and knee are cast onto, beside the seat
+///   form: chest, abdomen, pelvis, yoke and hip joints.
 std::vector<BodyPart> mainCastParts(suit::SuitType suit) {
     std::vector<BodyPart> parts;
     for (BodyPart const& part : suitBody(suit)) {
@@ -155,9 +161,9 @@ ThrusterRoot mainRoot(suit::SuitType suit, ThrusterGeometry const& pod, std::siz
                             k_root_flank_gap_mm + (static_cast<double>(rank) * k_root_pitch_mm);
     std::vector<BodyPart> const parts = mainCastParts(suit);
     SurfaceHit const root_hit =
-        castOnto(parts, {right_mm, -k_root_cast_setback_mm, root_up_mm}, {0.0, 1.0, 0.0});
+        castOnto(parts, {right_mm, -k_root_cast_setback_mm, root_up_mm}, {0.0, 1.0, 0.0}, suit);
     SurfaceHit const knee_hit =
-        castOnto(parts, {right_mm, -k_root_cast_setback_mm, knee_up_mm}, {0.0, 1.0, 0.0});
+        castOnto(parts, {right_mm, -k_root_cast_setback_mm, knee_up_mm}, {0.0, 1.0, 0.0}, suit);
     V const root_normal{root_hit.normal[0], root_hit.normal[1], root_hit.normal[2]};
     V const knee_normal{knee_hit.normal[0], knee_hit.normal[1], knee_hit.normal[2]};
     FrameOffsetMm const point =

@@ -992,6 +992,14 @@ render:thruster_root -> render:surface_hit
 # A main root sits beside the spine ridge: its offset reads the ridge half width at the root height.
 render:thruster_root -> render:pack_ridge
 render:entity_effects -> render:thruster_root
+# The seat form (the glutes): a leaf under the suit tables. The pelvis base meshes unite it,
+# and the main trunks and pelvis plates are cast onto it.
+render:seat_form -> modelling
+render:seat_form -> common
+render:anatomy_mesh -> render:seat_form
+render:core_muscle -> render:seat_form
+render:suit_mesh -> render:seat_form
+render:thruster_root -> render:seat_form
 # The CORE chin beard: strands cast on the helmet's chin and draped over the drawn torso skin,
 # over the head's pitch range, placed on the posed skeleton.
 render:core_beard -> animation

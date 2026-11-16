@@ -23,6 +23,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -486,6 +487,82 @@ TEST_P(CoreSkinTest, EveryApexLiesInsideTheMeshsBounds) {
             EXPECT_GE(apex[k], lo[k] - cell);
             EXPECT_LE(apex[k], hi[k] + cell);
         }
+    }
+}
+
+// --- the pelvis skin carries the seat form ---
+
+std::size_t pelvisPart(suit::SuitType suit) { return apexPart(suit, BodyPartKind::k_pelvis); }
+
+TEST_P(CoreSkinTest, EitherGlutesCentreIsInsideThePelvisSkin) {
+    V3 const c = seatForm(GetParam()).center;
+    std::size_t const i = pelvisPart(GetParam());
+    EXPECT_LT(skin(GetParam(), i, c), 0.0);
+    EXPECT_LT(skin(GetParam(), i, {-c[0], c[1], c[2]}), 0.0);
+}
+
+TEST_P(CoreSkinTest, EveryPointInsideAGluteIsInsideThePelvisSkin) {
+    SeatForm const s = seatForm(GetParam());
+    std::size_t const i = pelvisPart(GetParam());
+    constexpr int k_steps = 8;
+    int checked = 0;
+    for (int a = -k_steps; a <= k_steps; ++a) {
+        for (int b = -k_steps; b <= k_steps; ++b) {
+            for (int c = -k_steps; c <= k_steps; ++c) {
+                V3 const q{static_cast<double>(a) / k_steps, static_cast<double>(b) / k_steps,
+                           static_cast<double>(c) / k_steps};
+                if (dist(q, V3{}) >= 0.99) continue;
+                V3 const p{s.center[0] + (q[0] * s.radii[0]), s.center[1] + (q[1] * s.radii[1]),
+                           s.center[2] + (q[2] * s.radii[2])};
+                ASSERT_LT(seatFormOutsideMm(GetParam(), p[0], p[1], p[2]), 0.0);
+                ++checked;
+                EXPECT_LT(skin(GetParam(), i, p), 0.0);
+                EXPECT_LT(skin(GetParam(), i, {-p[0], p[1], p[2]}), 0.0);
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(CoreSkinTest, ThePelvisReachCoversTheSeatFormsAxisPoints) {
+    SeatForm const s = seatForm(GetParam());
+    std::size_t const i = pelvisPart(GetParam());
+    double const reach = coreMuscleReachMm(GetParam(), BodyPartKind::k_pelvis);
+    for (std::size_t k = 0; k < 3; ++k) {
+        for (double const sign : {-1.0, 1.0}) {
+            V3 p = s.center;
+            p[k] += sign * s.radii[k];
+            EXPECT_LE(plain(GetParam(), i, p), reach + 1e-3) << k << " " << sign;
+        }
+    }
+}
+
+TEST_P(CoreSkinTest, ThePelvisMeshReachesBehindTheHipsOverTheSeatForm) {
+    std::size_t const i = pelvisPart(GetParam());
+    double const t = static_cast<double>(
+        suitGeometry(GetParam()).body_proportions.thigh_radius.start.numerical_value_in(mm));
+    double back_plane = 0.0;
+    for (BodyPart const& part : body()) {
+        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
+            back_plane = bodyFrame(part.a)[1] - t;
+        }
+    }
+    SeatBounds const seat = seatFormBounds(GetParam());
+    double const cell = coreSkinCellMm(GetParam(), i);
+    double const big = std::numeric_limits<double>::max();
+    V3 lo{big, big, big};
+    V3 hi{-big, -big, -big};
+    for (EntityVertex const& v : cachedSkin(GetParam(), i).vertices) {
+        V3 const p = bodyPoint(GetParam(), body()[i], v);
+        for (std::size_t k = 0; k < 3; ++k) {
+            lo[k] = std::min(lo[k], p[k]);
+            hi[k] = std::max(hi[k], p[k]);
+        }
+    }
+    EXPECT_LE(lo[1], back_plane - (0.5 * k_seat_bulge_share * t));
+    for (std::size_t k = 0; k < 3; ++k) {
+        EXPECT_LE(lo[k], seat.low[k] + cell) << k;
+        EXPECT_GE(hi[k], seat.high[k] - cell) << k;
     }
 }
 
