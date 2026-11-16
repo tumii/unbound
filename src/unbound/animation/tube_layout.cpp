@@ -225,7 +225,8 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
             std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
                                     : out.holder == Holder::k_left_hand ? 1
                                                                         : 2;
-            bool const by_muzzle = out.holder == Holder::k_left_tube;
+            bool const by_muzzle =
+                out.holder == Holder::k_left_tube || out.holder == Holder::k_left_hand;
             m.outgoing_length_mm[leg] +=
                 magnitude(driven(out.box, by_muzzle) - driven(*previous_out, by_muzzle));
         }
@@ -304,7 +305,8 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
             WeaponBoxPose const in = tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box;
             SwitchGunPose const out = tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p);
             if (last_in.has_value()) {
-                bool const by_muzzle = out.holder == Holder::k_left_tube;
+                bool const by_muzzle = last_out->holder == Holder::k_left_tube ||
+                                       last_out->holder == Holder::k_left_hand;
                 m.held_step_mm = std::max(
                     {m.held_step_mm, magnitude(rear(in) - rear(*last_in)),
                      magnitude(driven(out.box, by_muzzle) - driven(last_out->box, by_muzzle))});

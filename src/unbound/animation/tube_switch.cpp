@@ -397,8 +397,9 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
     if (start.has_value()) path[0] = keyOf(firingWeaponPose(state, aim, slot));
     if (p < k_hand_back_end) {
         return SwitchGunPose{
-            .box = boxOn(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end)),
-                         envelopeOf(weapon, 0.0)),
+            .box =
+                boxOnMuzzle(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end), true),
+                            envelopeOf(weapon, 0.0)),
             .holder = Holder::k_left_hand,
             .slot = slot};
     }
