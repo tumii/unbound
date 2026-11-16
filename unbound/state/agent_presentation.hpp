@@ -52,6 +52,7 @@ struct SlotPath {
 ///   weapon's spin is growing or held at full (barrels turn forward), false while it winds down.
 ///   `slot_paths[s]`: slot `s`'s interrupted switch path (`SlotPath`); all `k_none` until a switch
 ///   interrupts another.
+/// \todo ISSUE 26-11-16-19 Presentation header says "never in a network snapshot"
 struct AgentPresentation {
     Vec3<double> ski_axis{};
     bool ski_preparing = false;
