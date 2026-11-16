@@ -11,11 +11,11 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The mesh-mode thruster mounts: stalk tubes, the arm sockets, the pack shell and the orb housings
-// as meshes, from the exact solids of animation/thruster_mount.hpp, animation/pack_shell.hpp,
-// animation/pack_wings.hpp and animation/thruster_housing.hpp. Mesh convention as
-// render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount in its bone's
-// frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
+// The mesh-mode thruster mounts: stalk tubes, the arm sockets and pads, the pack shell and the orb
+// housings as meshes, from the exact solids of animation/thruster_mount.hpp,
+// animation/pack_shell.hpp, animation/pack_wings.hpp and animation/thruster_housing.hpp. Mesh
+// convention as render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount
+// in its bone's frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
 namespace unbound::render3d {
 
 /// \brief A closed `k_primary` tube of `radius_mm` from body-frame point `from` to `to` (mm,
@@ -38,6 +38,33 @@ namespace unbound::render3d {
 ///   every vertex lies on the profile's surface (1e-3).
 /// \pre `socket.joint_radius_mm > 0`; `quality` a declared enumerator.
 [[nodiscard]] EntityMeshData buildArmSocketMesh(
+    ArmSocket const& socket, FrameOffsetMm chest_joint,
+    render::MeshQuality quality = render::MeshQuality::k_high);
+
+/// \brief The arm pad's radius as a share of the socket's joint radius (engineering: wider than
+///   the cup's rim, so a flat ring shows around the arm's root ball).
+inline constexpr double k_arm_pad_radius_share = 1.1;
+
+/// \brief How far below the socket's root the arm pad's flat top lies, as a share of the joint
+///   radius (engineering: between the cup's rim, `k_socket_depth_share[2]`, and the root ball's
+///   lowest point, 1).
+inline constexpr double k_arm_pad_top_share = 0.75;
+
+/// \brief The arm pad's bevel (mm): how far its top edge is cut back, in radius and in height
+///   (engineering).
+inline constexpr double k_arm_pad_bevel_mm = 3.0;
+
+/// \brief The pad under `socket` in the frame of the chest bone (rest joint `chest_joint`): what a
+///   grown or plated suit draws in place of the cup. A closed `k_primary` `buildLoft` about the
+///   cup's axis (the vertical through `socket.root` moved `k_socket_sink_mm` forward) of three
+///   circles, bottom first, `j = socket.joint_radius_mm`, `R = k_arm_pad_radius_share j`: `(d, r)
+///   = (k_socket_depth_share[0] j, R)`, `(k_arm_pad_top_share j + k_arm_pad_bevel_mm, R)`,
+///   `(k_arm_pad_top_share j, R - k_arm_pad_bevel_mm)`, `d` below the root; `loftSegments(rings,
+///   quality)` points each, flat caps. So every vertex lies on that profile (1e-3), the flat top
+///   lies above the root ball's lowest point and below the cup's rim circle, and the pad's lowest
+///   face is the cup's.
+/// \pre `socket.joint_radius_mm > 0`; `quality` a declared enumerator.
+[[nodiscard]] EntityMeshData buildArmPadMesh(
     ArmSocket const& socket, FrameOffsetMm chest_joint,
     render::MeshQuality quality = render::MeshQuality::k_high);
 

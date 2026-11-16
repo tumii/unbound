@@ -1,6 +1,7 @@
 #include "src/unbound/render/mount_mesh.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -117,6 +118,25 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
         rings.push_back(LoftRing{.center = meshPoint(center, chest_joint),
                                  .axis_a = meshDirection(V{radius, 0.0, 0.0}),
                                  .axis_b = meshDirection(V{0.0, radius, 0.0})});
+    }
+    return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
+}
+
+EntityMeshData buildArmPadMesh(ArmSocket const& socket, FrameOffsetMm chest_joint,
+                               render::MeshQuality quality) {
+    double const j = socket.joint_radius_mm;
+    double const radius = k_arm_pad_radius_share * j;
+    double const top = k_arm_pad_top_share * j;
+    std::array<std::array<double, 2>, 3> const profile{{{k_socket_depth_share[0] * j, radius},
+                                                        {top + k_arm_pad_bevel_mm, radius},
+                                                        {top, radius - k_arm_pad_bevel_mm}}};
+    std::vector<LoftRing> rings;
+    for (std::array<double, 2> const& circle : profile) {
+        V const center{socket.root[0], socket.root[1] + k_socket_sink_mm,
+                       socket.root[2] - circle[0]};
+        rings.push_back(LoftRing{.center = meshPoint(center, chest_joint),
+                                 .axis_a = meshDirection(V{circle[1], 0.0, 0.0}),
+                                 .axis_b = meshDirection(V{0.0, circle[1], 0.0})});
     }
     return buildLoft(rings, loftSegments(rings, quality), MeshTone::k_primary);
 }
