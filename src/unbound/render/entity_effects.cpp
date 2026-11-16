@@ -1382,12 +1382,10 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                                                     segment.half_width_mm, length * 0.5,
                                                     armor_color);
             } else {
-                entity_renderer.addOrientedBox(
-                    toRenderVec3(middle),
-                    unbound::render3d::Vec3{segment.half_width_mm, segment.half_depth_mm,
-                                            length * 0.5},
-                    toRenderDir(axis), toRenderDir(segment.across), toRenderDir(segment.normal),
-                    armor_color);
+                entity_renderer.addOrientedEllipticCylinder(
+                    toRenderVec3(middle), toRenderDir(axis), toRenderDir(segment.across),
+                    toRenderDir(segment.normal), segment.half_width_mm, segment.half_depth_mm,
+                    length * 0.5, armor_color);
             }
         }
         if (mesh && !segments.empty()) {

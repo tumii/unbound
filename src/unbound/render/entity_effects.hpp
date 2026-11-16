@@ -946,8 +946,9 @@ struct TubeDrawSegment {
 ///   of capsules (an oriented cylinder per piece of `radius_mm`, a sphere of the same radius at
 ///   every piece's start and at the end) in `armor_color`. `k_mesh`: the flattened section
 ///   (`tubeDrawSegments(curve, true)`): each piece an oriented cylinder where round (`half_width ==
-///   half_depth`) and an oriented box of its half width and depth where flattened, a sphere of
-///   the half depth at each piece's start, all in `armor_color`; and `k_tube_stripe_count`
+///   half_depth`) and where flattened one `addOrientedEllipticCylinder` with the piece's `across`,
+///   `normal`, `half_width_mm` and `half_depth_mm` (no box), a sphere of the half depth at each
+///   piece's start, all in `armor_color`; and `k_tube_stripe_count`
 ///   stripes along it, 120 degrees apart: stripe `k` at angle `θ = 2πk / 3` about the tube is one
 ///   continuous chain through the points `joint_j + across_j (half_width_j + ρ/2) cos θ + normal_j
 ///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
