@@ -173,13 +173,15 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
 
 /// \brief The foot in its box as `footMesh`, smooth: `loftSegments(footRings, quality)` rounded up
 ///   to a multiple of `k_boot_segments` points per ring through `footRings`, every vertex `tone`.
-///   Every ring point of `footMesh` is then a ring point of this mesh.
+///   Every ring point of `footMesh` is then a ring point of this mesh. With `capped` the mesh is a
+///   `buildCappedLoft` (flat heel and toe discs with vertices of their own), otherwise a
+///   `buildLoft`; the wall vertices are the same in both.
 EntityMeshData footSkinMesh(P3 const& center, P3 const& half, render::MeshQuality quality,
-                            MeshTone tone) {
+                            MeshTone tone, bool capped) {
     auto const rings = footRings(center, half);
     int const fine = loftSegments(rings, quality);
     int const segments = ((fine + k_boot_segments - 1) / k_boot_segments) * k_boot_segments;
-    return buildLoft(rings, segments, tone);
+    return capped ? buildCappedLoft(rings, segments, tone) : buildLoft(rings, segments, tone);
 }
 
 /// \brief Lays the skin of `footSkinMesh`'s `mesh` ring by ring: a vertex of ring point `j` takes
@@ -1426,9 +1428,11 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
             EntityMeshData base =
-                context.skin_boot    ? footSkinMesh(a, boot, context.quality, MeshTone::k_undersuit)
-                : context.round_boot ? footSkinMesh(a, boot, context.quality, MeshTone::k_primary)
-                                     : footMesh(a, boot);
+                context.skin_boot
+                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_undersuit, false)
+                : context.round_boot
+                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_primary, true)
+                    : footMesh(a, boot);
             return {.base = std::move(base),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
