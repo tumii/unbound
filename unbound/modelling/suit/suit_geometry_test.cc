@@ -858,6 +858,18 @@ TEST(DerivedStowFloorTest, IsThePackBottomWhenNoMainReachesAboveIt) {
     }
 }
 
+// Every shipped row's pack ends at its stow floor: nothing of the pack reaches below the stowed
+// guns, and the stow floor is still the derived one.
+TEST(DerivedStowFloorTest, EveryShippedPackBottomIsItsStowFloor) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        EXPECT_EQ(bodyLandmarks(g.body_proportions).backpack_bottom, g.stow_floor_up)
+            << suit::name(t);
+        EXPECT_EQ(g.stow_floor_up, derivedStowFloor(g.body_proportions, layoutOf(t)))
+            << suit::name(t);
+    }
+}
+
 TEST(DerivedStowFloorTest, IsTheTopOfTheHighestMainWhenThatIsHigher) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
