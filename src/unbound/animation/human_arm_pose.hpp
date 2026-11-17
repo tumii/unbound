@@ -524,7 +524,7 @@ struct HoldTargets {
 ///   `detail::solvedArmPose` toward the moved target with hint `detail::readyElbowHint(ready arm,
 ///   detail::defaultElbowHint(K, side))` (the elbow on the ready elbow's side), hold `k_ready`,
 ///   `open_share` 0; its elbow differs from the ready elbow by the ready pose's own offset from a
-///   two-bone solve (measured 1.3 to 1.5 mm on the three suits at a settled hold), so it steps by
+///   two-bone solve, so it steps by
 ///   that much where such an offset becomes or stops being zero. A zero offset changes nothing (bit
 ///   for bit the result without it), and so does an unset `hand_follow`. The speed lance, the
 ///   raised buckler and the melee rules ignore it: while one of them runs the result is that with

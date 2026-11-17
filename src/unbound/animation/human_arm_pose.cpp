@@ -4,12 +4,6 @@ namespace unbound {
 
 namespace {
 
-/// \brief Whether both of `offset`'s vectors are exactly zero.
-bool isZeroOffset(HandOffset const& offset) {
-    return offset.palm.x == 0.0 && offset.palm.y == 0.0 && offset.palm.z == 0.0 &&
-           offset.turn.x == 0.0 && offset.turn.y == 0.0 && offset.turn.z == 0.0;
-}
-
 /// \brief `v` turned by the rotation vector `turn` (axis times angle, radians, components along
 ///   `chest`'s `right`, `forward`, `up`; Rodrigues' formula); `v` itself when `turn` is zero.
 /// \pre `chest`'s axes unit and orthogonal.
@@ -487,8 +481,8 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
     bool const stowing = stow.has_value() && *stow < 1.0;
     bool const follows =
         motion.hand_follow.has_value() && !bucklerUp(state) && !swinging && !stowing;
-    bool const follow_left = follows && !isZeroOffset(motion.hand_follow->left);
-    bool const follow_right = follows && !isZeroOffset(motion.hand_follow->right);
+    bool const follow_left = follows && !(motion.hand_follow->left == HandOffset{});
+    bool const follow_right = follows && !(motion.hand_follow->right == HandOffset{});
     bool const left_ready = left_hold == HandHold::k_ready && !targets.left_eased;
     bool const right_ready = right_hold == HandHold::k_ready;
     if (follow_left) left = offsetHand(left, motion.hand_follow->left, chest);
