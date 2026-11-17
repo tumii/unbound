@@ -12,6 +12,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/match.hpp"
 #include "unbound/state/match_stats.hpp"
@@ -1038,6 +1039,19 @@ TEST(BuildSummaryRowsTest, RowsPastTheCapAreDroppedFromTheEnd) {
     std::vector<SummaryRow> const rows = buildSummaryRows(table, 3, {});
     ASSERT_EQ(rows.size(), 3u);
     EXPECT_EQ(rows.back().agent_id, 3u);
+}
+
+TEST(BuildSummaryRowsTest, RoleIsCopiedFromTheIdentityAndAMissingIdReadsFlex) {
+    MatchStatsTable table;
+    table.base[1];
+    table.base[2];
+    std::map<std::uint64_t, RowIdentity> const ids{{1, {"one", 1, true, PlayerRole::k_on_flag}}};
+    std::vector<SummaryRow> const rows = buildSummaryRows(table, 10, ids);
+    ASSERT_EQ(rows.size(), 2u);
+    for (SummaryRow const& row : rows) {
+        EXPECT_EQ(row.role, row.agent_id == 1 ? PlayerRole::k_on_flag : PlayerRole::k_flex)
+            << "agent " << row.agent_id;
+    }
 }
 
 TEST(CountsForAccuracyTest, TheWristCrossbowsCount) {

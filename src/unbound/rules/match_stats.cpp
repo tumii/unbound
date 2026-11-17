@@ -11,7 +11,6 @@
 #include <set>
 #include <utility>
 
-#include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -518,7 +517,6 @@ std::vector<SummaryRow> buildSummaryRows(MatchStatsTable const& table, std::size
         if (auto const stats = table.rows.find(id); stats != table.rows.end()) {
             row.stats = stats->second;
         }
-        row.role = roleOf(row.stats);
         RowIdentity identity;
         if (auto const found = identities.find(id); found != identities.end()) {
             identity = found->second;
@@ -526,6 +524,7 @@ std::vector<SummaryRow> buildSummaryRows(MatchStatsTable const& table, std::size
         row.name = std::move(identity.name);
         row.team_id = identity.team_id;
         row.present = identity.present;
+        row.role = identity.role;
         rows.push_back(std::move(row));
     }
     std::ranges::stable_sort(

@@ -320,9 +320,11 @@ std::vector<ScoreEntryData> GameHost::scores() const {
         // shorter still).
         std::string name = m_server.nameOf(id);
         if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
-        entries.push_back(ScoreEntryData{
-            id, s.kills, s.deaths, s.damage_dealt, s.damage_taken, s.top_speed_mm_s, s.captures,
-            s.returns, score, m_server.teamOf(id), std::move(name), m_server.isPresent(id)});
+        entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
+                                         s.top_speed_mm_s, s.captures, s.returns, score,
+                                         m_server.teamOf(id),
+                                         m_server.agentRole(id).value_or(PlayerRole::k_flex),
+                                         std::move(name), m_server.isPresent(id)});
     }
     return entries;
 }
@@ -618,6 +620,7 @@ void GameHost::resetTeamsForNewMode() {
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) m_server.assignSpectator(*joiner.agent_id);
         joiner.pending_team.reset();
+        joiner.pending_role = PlayerRole::k_flex;
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
     }
@@ -1041,6 +1044,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // spectators-until-promoted rule still has the last word.
                     if (joiner->pending_team) {
                         (void)m_server.assignTeam(*joiner->agent_id, *joiner->pending_team);
+                        std::ignore =
+                            m_server.setAgentRole(*joiner->agent_id, joiner->pending_role);
                     }
                     // A joiner is a human entrant: on a ladder mode it lands in
                     // spectators until a warmup promotes it.
@@ -1121,9 +1126,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     }
                     std::uint8_t const team = m_server.chooseAutoTeam(reserved);
                     joiner->pending_team = team;
+                    joiner->pending_role = request.role;
                     joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
                 } else {
                     std::uint8_t const team = m_server.assignAutoTeam(*joiner->agent_id);
+                    std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
                     joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team}));
                 }
                 break;
@@ -1132,6 +1139,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 joiner->pending_team = request.kind == TeamRequestKind::k_spectate
                                            ? std::optional<std::uint8_t>{}
                                            : std::optional<std::uint8_t>{request.team_id};
+                joiner->pending_role =
+                    request.kind == TeamRequestKind::k_spectate ? PlayerRole::k_flex : request.role;
                 break;
             }
             if (request.kind == TeamRequestKind::k_spectate &&
@@ -1141,6 +1150,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 m_server.assignSpectator(*joiner->agent_id);
             } else {
                 (void)m_server.assignTeam(*joiner->agent_id, request.team_id);
+                std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
             }
             break;
         }
