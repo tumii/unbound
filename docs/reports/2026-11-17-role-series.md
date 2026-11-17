@@ -1,6 +1,6 @@
 # Spotting and roles series (2026-11-17)
 
-Next: D1, O1
+Next: D1, O2
 
 Lane: the spotting-and-roles plans, run one after another; runs alongside the visual-fidelity lane (docs/reports/2026-11-17-visual-fidelity-series-3.md).
 
@@ -8,7 +8,11 @@ Lane: the spotting-and-roles plans, run one after another; runs alongside the vi
 
 ## Open points (for the developer)
 
+- O1: README lists the nine default callout names north-first while `k_default_callout_names` is south-first (index 0 South West), as the plan asked; tell the planner if index order should read in the README.
+
 ## Plans
 
 ### PLAN-map-callouts
-In progress (coder_low).
+Callouts are map data (manifest key, `.fpsmap`, orientation, export) with `calloutAt` falling back to nine compass cells; nothing in game reads them yet. Reviewer nit (loadMap Doxygen says "name count" for name length) left as is.
+MERGED 5a5f833, 734 unit + 2 smoke.
+Update: STATUS touched (maps bullet); issues unchanged (none filed or closed); PLAYTEST unchanged (no visible change); KEYS unchanged; MAP touched (world: map_callout, callout_area); plan deleted; worktree removed; journals none.
