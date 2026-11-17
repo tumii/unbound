@@ -419,6 +419,18 @@ cc_test(
 )
 
 cc_test(
+    name = "role_points_test",
+    srcs = ["role_points_test.cc"],
+    deps = [
+        ":role_points",
+        ":speed_class",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "speed_class_test",
     srcs = ["speed_class_test.cc"],
     deps = [
