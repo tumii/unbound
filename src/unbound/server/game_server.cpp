@@ -15,7 +15,9 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
+#include "src/unbound/rules/spot_report.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/callout_area.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -76,6 +78,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_world = std::move(initial);
     if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
     m_presentation = WorldPresentation{};
+    m_spot_memory = SpotMemory{};
     m_history.clear();
     m_history.record(m_world, WorldInput{});
     m_inputs.clear();
@@ -894,6 +897,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
     StepDistances const distances = foldEventOrigins(m_event_origins, m_world, next, events);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+    collectSpotLines(next);
     if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
         foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match});
     }
@@ -1091,8 +1095,36 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     return summary;
 }
 
+void GameServer::collectSpotLines(WorldState const& next) {
+    m_spots.clear();
+    m_spot_lines.clear();
+    if (m_match.rules.team_count == 0) return;
+    for (Spot const& spot : foldSpots(m_spot_memory, next, m_match)) {
+        auto const target =
+            std::ranges::find(next.agents, spot.target,
+                              [](PlayerState const& agent) { return agent.spawn.agent_id; });
+        if (target == next.agents.end()) continue;
+        std::int64_t const vx = target->live.body.velocity.x.numerical_value_in(mm / s);
+        std::int64_t const vy = target->live.body.velocity.y.numerical_value_in(mm / s);
+        std::int64_t const vz = target->live.body.velocity.z.numerical_value_in(mm / s);
+        auto const& position = target->live.body.position;
+        SpotFacts const facts{
+            .speed_mm_s = std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))),
+            .armor = target->live.vitals.armor,
+            .suit = target->spawn.suit_type,
+            .role = agentRole(spot.target),
+            .where = calloutAt(m_map, static_cast<double>(position.x.numerical_value_in(mm)),
+                               static_cast<double>(position.y.numerical_value_in(mm))),
+        };
+        m_spots.push_back(spot);
+        m_spot_lines.push_back(ChatLine{
+            .from_agent = spot.spotter, .scope = ChatScope::k_team, .text = spotLineText(facts)});
+    }
+}
+
 void GameServer::setModeRules(ModeRules const& rules) {
     if (rules.kind != m_match.rules.kind) m_roles.clear();
+    m_spot_memory = SpotMemory{};
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
     m_event_origins = EventOrigins{};
