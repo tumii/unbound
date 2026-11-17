@@ -202,6 +202,29 @@ cc_library(
     ],
 )
 
+# The drawn hands' continuity: the per-agent render memory that draws each human hand at its
+# authored target plus an offset that absorbs the target's jumps and runs out at a bounded rate.
+cc_library(
+    name = "hand_follow",
+    srcs = ["hand_follow.cpp"],
+    hdrs = ["hand_follow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:buckler",
+        "//unbound/kinematics:left_hand",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The drawn utility arm's continuity: the per-agent render memory that turns the drawn arm toward
 # armPose at a bounded rate.
 cc_library(
@@ -2491,6 +2514,37 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/modelling:tube_arms",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# hand_follow.hpp: authoredChestHands, the follow hold (snap, idle, sub-steps, floor, not
+# followed), heldHandFollow and the prune; and humanArmPoses' Hand follow rule.
+cc_test(
+    name = "hand_follow_test",
+    size = "medium",
+    srcs = ["hand_follow_test.cc"],
+    deps = [
+        ":body_motion",
+        ":hand_follow",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
