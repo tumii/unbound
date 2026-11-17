@@ -196,11 +196,11 @@ struct SuitMeshUpload {
 ///   (`arm[s]`, keyed as the set), its `buildMannequinMeshes` part by part, then its
 ///   `buildThrusterOrb` (the radius of its first pod, at `quality`). `base_mesh[s][i]`,
 ///   `armor_mesh[s][i]` and `shell_mesh[s][i]` (each empty for a part without that layer),
-///   `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in `meshes`; `clearance[s]` is
-///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`. Every member but `base_mesh`,
-///   `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal across `tables`;
-///   `tables[i].faction` is `Faction(i)`. Last, `buildFlagMesh(Faction(f), quality)` per faction in
-///   `Faction` order, `flag_mesh[f]` its index.
+///   `mannequin_mesh[s][i]` and `pod_mesh[s]` are their indices in `meshes`; `clearance[s][n]` is
+///   `buildThrusterClearance(suit, n, k_thruster_flame_length_mm)` for every tuck step `n`. Every
+///   member but `base_mesh`, `armor_mesh`, `shell_mesh`, `optics_mesh` and `faction` is equal
+///   across `tables`; `tables[i].faction` is `Faction(i)`. Last, `buildFlagMesh(Faction(f),
+///   quality)` per faction in `Faction` order, `flag_mesh[f]` its index.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload(render::MeshQuality quality) {
     SuitMeshUpload upload;
     render::SuitMeshTable& first = upload.tables[0];
@@ -269,7 +269,10 @@ struct SuitMeshUpload {
             first.mannequin_mesh[s][i] = upload.meshes.size();
             upload.meshes.push_back(std::move(mannequin[i]));
         }
-        first.clearance[s] = buildThrusterClearance(suit, render::k_thruster_flame_length_mm * mm);
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+            first.clearance[s][n] =
+                buildThrusterClearance(suit, n, render::k_thruster_flame_length_mm * mm);
+        }
         first.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterOrb(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm)),
