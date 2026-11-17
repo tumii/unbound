@@ -802,6 +802,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
