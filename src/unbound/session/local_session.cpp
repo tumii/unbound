@@ -50,6 +50,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -111,7 +112,8 @@ std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
         std::int64_t const score = server.scoreboardScore(id);
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
                                   s.top_speed_mm_s, s.captures, s.returns, score, server.teamOf(id),
-                                  server.nameOf(id), server.isPresent(id)});
+                                  server.nameOf(id), server.isPresent(id),
+                                  server.agentRole(id).value_or(PlayerRole::k_flex)});
     }
     return out;
 }
@@ -439,10 +441,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 }
             } else if (team_request->spectate) {
                 server.assignSpectator(k_ego_agent_id);
-            } else if (team_request->auto_pick) {
-                (void)server.assignAutoTeam(k_ego_agent_id);
             } else {
-                (void)server.assignTeam(k_ego_agent_id, team_request->team_id);
+                if (team_request->auto_pick) {
+                    (void)server.assignAutoTeam(k_ego_agent_id);
+                } else {
+                    (void)server.assignTeam(k_ego_agent_id, team_request->team_id);
+                }
+                (void)server.setAgentRole(k_ego_agent_id, team_request->role);
             }
             session_team = server.teamOf(k_ego_agent_id);
         }
@@ -629,6 +634,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
             session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
+        }
+        for (ChatLine const& line : server.spotLines()) {
+            if (server.chatVisibleTo(line, k_ego_agent_id)) {
+                publishChatLine(line, nowNs(), &chat_ring, &session_view);
+            }
         }
 
         if (tutorial.director != nullptr) {

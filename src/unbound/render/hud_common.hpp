@@ -51,7 +51,7 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 /// \brief Draws the Tab-held scoreboard: pre-joined `rows` (name + authoritative stats, already
 ///   sorted by the caller -- see ui::scoreRowBefore), one column per `ui::visibleScoreboardColumns
 ///   (mode)` (K/D/DMG/TAKEN/TOP/SCORE always; CAP/RET only for `ModeKind::k_ctf`), SCORE always
-///   right-most.
+///   right-most. The player column shows ui::scoreboardPlayerText of each row.
 /// \detail The roster/bots join happens upstream (the render loop). One team per standalone block
 ///   (ui/scoreboard_layout.hpp decides the row grouping/order and derives each block's total)
 ///   inside a single shared ImGui table, so every block's columns share one set of widths; a
@@ -65,7 +65,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
 
 /// \brief Draws the scoreboard as drawScoreboard does (the same frames and team rows), with the
 ///   given `columns` after the player column, inside a fixed window at (`x`, `y`) of size `w` x `h`
-///   in the logical UI viewport.
+///   in the logical UI viewport. The player column shows ui::scoreboardPlayerText of each row.
 /// \pre An ImGui frame is open; w > 0 && h > 0; `columns` is a subset of
 ///   ui::visibleScoreboardColumns of the board's mode, in that order.
 /// \detail The window takes no input and never scrolls. The blocks are

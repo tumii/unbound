@@ -11,6 +11,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/match_stats.hpp"
 
@@ -47,6 +48,9 @@ struct PlayerScore {
     // GameServer::isPresent for this row (ridden by ScoreEntryData::present); true by default so
     // every existing positional initializer (which never sets it) still reads as present.
     bool present = true;
+    /// \brief The server's role for this row (GameServer::agentRole, k_flex for none; ridden by
+    ///   ScoreEntryData::role on a networked client). Read only in a mode with roles.
+    PlayerRole role = PlayerRole::k_flex;
 };
 
 /// \brief One chat line delivered to this client, published to the render thread's overlay.

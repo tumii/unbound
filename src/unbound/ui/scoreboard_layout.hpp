@@ -5,11 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 
 // Pure layout for the Tab scoreboard: how `ScoreRow`s (render/view_state.hpp)
 // group into per-team blocks and what rows each block draws, in order --
@@ -327,6 +329,17 @@ struct ScoreboardBlock {
         fitted.push_back(std::move(block));
     }
     return fitted;
+}
+
+/// \brief The player cell's text of `row`: playerRoleAbbreviation(*row.role) followed by two
+///   spaces and row.name when row.role is set ("DEF  Benjamin"), row.name alone otherwise
+///   (also when the name is empty: the tag and the two spaces alone). Pure.
+[[nodiscard]] inline std::string scoreboardPlayerText(ScoreRow const& row) {
+    if (!row.role) return row.name;
+    std::string text{playerRoleAbbreviation(*row.role)};
+    text += "  ";
+    text += row.name;
+    return text;
 }
 
 }  // namespace unbound::ui

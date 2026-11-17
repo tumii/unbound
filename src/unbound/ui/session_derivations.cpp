@@ -12,6 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound::ui {
@@ -146,7 +147,7 @@ std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines) {
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines, ModeKind mode) {
     std::vector<ScoreRow> rows;
     rows.reserve(stats.size());
     for (PlayerScore const& s : stats) {
@@ -158,6 +159,7 @@ std::vector<ScoreRow> scoreRowsFrom(
         rows.push_back(ScoreRow{name, s.team_id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
                                 s.top_speed_mm_s, s.captures, s.returns, s.score, s.present,
                                 shootoutLinePosition(shootout_lines, s.team_id, s.agent_id)});
+        if (modeHasRoles(mode)) rows.back().role = s.role;
     }
     std::sort(rows.begin(), rows.end(), scoreRowBefore);
     return rows;
