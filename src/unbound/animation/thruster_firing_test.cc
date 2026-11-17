@@ -12,16 +12,20 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -1229,6 +1233,213 @@ TEST(FlameClearsOrbTest, NoMainsDownExhaustTiltedSlightlyForwardMeetsAFootOrb) {
                 }
             }
         }
+    }
+}
+
+// --- the tucked legs: thrusterTuckStep, thrusterTuckedBody, the stepped tables ---
+
+constexpr double k_tuck_deg = std::numbers::pi / 180.0;
+
+TEST(ThrusterTuckStepTest, IsZeroAtOrBelowZeroAndBelowOneStep) {
+    EXPECT_EQ(thrusterTuckStep(0.0), 0U);
+    EXPECT_EQ(thrusterTuckStep(-1.0), 0U);
+    EXPECT_EQ(thrusterTuckStep(k_thruster_tuck_step * 0.5), 0U);
+    EXPECT_EQ(thrusterTuckStep(k_thruster_tuck_step - 1e-6), 0U);
+}
+
+TEST(ThrusterTuckStepTest, EachWholeStepStartsAStepAndJustBelowItIsTheLowerOne) {
+    for (std::size_t n = 1; n < k_thruster_tuck_steps; ++n) {
+        double const boundary = static_cast<double>(n) * k_thruster_tuck_step;
+        EXPECT_EQ(thrusterTuckStep(boundary), n);
+        EXPECT_EQ(thrusterTuckStep(boundary - 1e-6), n - 1);
+        EXPECT_EQ(thrusterTuckStep(boundary + 0.5 * k_thruster_tuck_step),
+                  std::min(n, k_thruster_tuck_steps - 1));
+    }
+}
+
+TEST(ThrusterTuckStepTest, IsCappedAtTheLastStep) {
+    std::size_t const last = k_thruster_tuck_steps - 1;
+    EXPECT_EQ(thrusterTuckStep(static_cast<double>(last) * k_thruster_tuck_step), last);
+    EXPECT_EQ(thrusterTuckStep(static_cast<double>(k_thruster_tuck_steps) * k_thruster_tuck_step),
+              last);
+    EXPECT_EQ(thrusterTuckStep(10.0), last);
+}
+
+TEST(ThrusterTuckStepTest, IsMonotone) {
+    std::size_t previous = 0;
+    for (int i = 0; i <= 600; ++i) {
+        std::size_t const n = thrusterTuckStep(i * 0.1 * k_tuck_deg);
+        EXPECT_GE(n, previous);
+        previous = n;
+    }
+}
+
+bool isLegBelowTheHip(BodyPartKind kind) {
+    return kind == BodyPartKind::k_thigh || kind == BodyPartKind::k_knee_joint ||
+           kind == BodyPartKind::k_shin || kind == BodyPartKind::k_ankle_joint ||
+           kind == BodyPartKind::k_foot;
+}
+
+bool isFootPod(ThrusterRole role) {
+    return role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+}
+
+TEST(ThrusterTuckedBodyTest, AtZeroIsTheRestBodyAndPods) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterTuckedBody const body = thrusterTuckedBody(suit, 0.0);
+        std::span<BodyPart const> const parts = suitBody(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        ASSERT_EQ(body.parts.size(), parts.size());
+        ASSERT_EQ(body.pods.size(), pods.size());
+        for (std::size_t i = 0; i < parts.size(); ++i) EXPECT_EQ(body.parts[i], parts[i]) << i;
+        for (std::size_t i = 0; i < pods.size(); ++i) EXPECT_EQ(body.pods[i], pods[i]) << i;
+    }
+}
+
+// Tucked, the counts, order, kinds and roles stay; only the legs below the hip and the foot pods
+// move, and the knees and feet move.
+TEST(ThrusterTuckedBodyTest, OnlyTheLegsBelowTheHipAndTheFootPodsMove) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const parts = suitBody(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (double const deg : {5.0, 20.0, 40.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << deg);
+            ThrusterTuckedBody const body = thrusterTuckedBody(suit, deg * k_tuck_deg);
+            ASSERT_EQ(body.parts.size(), parts.size());
+            ASSERT_EQ(body.pods.size(), pods.size());
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                SCOPED_TRACE(i);
+                EXPECT_EQ(body.parts[i].kind, parts[i].kind);
+                EXPECT_EQ(body.parts[i].side, parts[i].side);
+                EXPECT_EQ(body.parts[i].shape, parts[i].shape);
+                EXPECT_EQ(body.parts[i].radius, parts[i].radius);
+                if (isLegBelowTheHip(parts[i].kind)) {
+                    if (parts[i].kind != BodyPartKind::k_thigh) {
+                        EXPECT_NE(body.parts[i].a, parts[i].a);
+                    }
+                } else {
+                    EXPECT_EQ(body.parts[i], parts[i]);
+                }
+            }
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                SCOPED_TRACE(i);
+                EXPECT_EQ(body.pods[i].role, pods[i].role);
+                EXPECT_EQ(body.pods[i].side, pods[i].side);
+                EXPECT_EQ(body.pods[i].radius, pods[i].radius);
+                if (isFootPod(pods[i].role)) {
+                    EXPECT_NE(body.pods[i].center, pods[i].center);
+                } else {
+                    EXPECT_EQ(body.pods[i], pods[i]);
+                }
+            }
+        }
+    }
+}
+
+// Displacement of `kind`'s `a` on `side` between the rest body and `body`.
+FrameOffsetMm partShift(std::span<BodyPart const> rest, ThrusterTuckedBody const& body,
+                        BodyPartKind kind, BodySide side) {
+    for (std::size_t i = 0; i < rest.size(); ++i) {
+        if (rest[i].kind != kind || rest[i].side != side) continue;
+        return {body.parts[i].a.right - rest[i].a.right,
+                body.parts[i].a.forward - rest[i].a.forward, body.parts[i].a.up - rest[i].a.up};
+    }
+    ADD_FAILURE() << "no part " << static_cast<int>(kind);
+    return {};
+}
+
+TEST(ThrusterTuckedBodyTest, BothSidesMoveAlikeMirroredAndTheFeetForwardAndUp) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const parts = suitBody(suit);
+        for (double const deg : {10.0, 25.0, 40.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << deg);
+            ThrusterTuckedBody const body = thrusterTuckedBody(suit, deg * k_tuck_deg);
+            for (BodyPartKind const kind :
+                 {BodyPartKind::k_knee_joint, BodyPartKind::k_shin, BodyPartKind::k_foot}) {
+                FrameOffsetMm const l = partShift(parts, body, kind, BodySide::k_left);
+                FrameOffsetMm const r = partShift(parts, body, kind, BodySide::k_right);
+                EXPECT_EQ(l.right, -r.right);
+                EXPECT_EQ(l.forward, r.forward);
+                EXPECT_EQ(l.up, r.up);
+                EXPECT_GT(r.forward, 0 * mm);
+                EXPECT_GT(r.up, 0 * mm);
+            }
+        }
+    }
+}
+
+// The knee moves by the flight rule's foot step for the same tuck, within the whole-mm rounding.
+TEST(ThrusterTuckedBodyTest, TheKneeMovesByTheFlightTuckStep) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<BodyPart const> const parts = suitBody(suit);
+        for (double const deg : {10.0, 25.0, 40.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << deg);
+            ThrusterTuckedBody const body = thrusterTuckedBody(suit, deg * k_tuck_deg);
+            FootStep const step = flightTuckStep(suit, deg * k_tuck_deg);
+            for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+                FrameOffsetMm const s = partShift(parts, body, BodyPartKind::k_knee_joint, side);
+                EXPECT_QUANTITY_NEAR(Length{s.forward}, step.forward, 1.0 * mm);
+                EXPECT_QUANTITY_NEAR(Length{s.up}, step.lift, 1.0 * mm);
+                EXPECT_QUANTITY_EQ(Length{s.right}, 0.0 * mm);
+            }
+        }
+    }
+}
+
+void expectSameTable(ThrusterClearance const& a, ThrusterClearance const& b) {
+    ASSERT_EQ(a.pods, b.pods);
+    for (std::size_t i = 0; i < k_max_thrusters; ++i) EXPECT_EQ(a.clear[i], b.clear[i]) << i;
+}
+
+TEST(BuildThrusterClearanceTuckTest, StepZeroIsTheRestTableBitForBit) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const length :
+             {0.0, 1000.0, static_cast<double>(k_thruster_flame_length.numerical_value_in(mm))}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << length);
+            expectSameTable(buildThrusterClearance(suit, 0, length * mm),
+                            buildThrusterClearance(suit, length * mm));
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceTuckTest, EveryStepCoversExactlyTheSuitsPods) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+            ThrusterClearance const table = buildThrusterClearance(suit, n, length);
+            EXPECT_EQ(table.pods, suitThrusters(suit).size());
+            for (std::size_t i = table.pods; i < k_max_thrusters; ++i)
+                EXPECT_TRUE(table.clear[i].none());
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceTuckTest, EveryMainKeepsItsStraightDownCellClearAtEveryStep) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    std::size_t const down = thrusterClearanceCell(Vec3<double>{0.0, 0.0, -1.0});
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+            ThrusterClearance const table = buildThrusterClearance(suit, n, length);
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                ThrusterRole const r = pods[i].role;
+                if (r != ThrusterRole::k_main_lower && r != ThrusterRole::k_main_upper &&
+                    r != ThrusterRole::k_main_lower_outer && r != ThrusterRole::k_main_rear) {
+                    continue;
+                }
+                EXPECT_TRUE(table.clear[i].test(down))
+                    << suit::name(suit) << " step " << n << " pod " << i;
+            }
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        expectSameTable(buildThrusterClearance(suit, 5, length),
+                        buildThrusterClearance(suit, 5, length));
     }
 }
 

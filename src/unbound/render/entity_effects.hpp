@@ -16,6 +16,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -99,11 +100,12 @@ struct ArmMeshIndices {
 ///   (`buildHandPartMesh`, render/anatomy_mesh.hpp), both hands; `mannequin_mesh[s][i]` the
 ///   mid-detail mannequin mesh of that part (`buildMannequinMeshes`, render/mannequin_mesh.hpp),
 ///   drawn with `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
-///   `clearance[s]`, `buildThrusterClearance(s, k_thruster_flame_length_mm)`
-///   (animation/thruster_firing.hpp). The 3D backend fills it when it hands every suit's meshes
-///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
-///   them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`, render/arm_mesh.hpp).
-///   `optics_mesh[s]`: the glowing helmet parts of suit `s` in this table's faction style
+///   `clearance[s][n]`, `buildThrusterClearance(s, n, k_thruster_flame_length_mm)`
+///   (animation/thruster_firing.hpp), the table of tuck step `n`. The 3D backend fills it when it
+///   hands every suit's meshes (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the
+///   clearance tables once beside them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`,
+///   render/arm_mesh.hpp). `optics_mesh[s]`: the glowing helmet parts of suit `s` in this table's
+///   faction style
 ///   (`buildHelmetStyleMeshes(suit, factionStyle(faction).mesh.helmet).optics`), empty when that
 ///   style has none (then the optics are the spheres of `eyeOrbPosesOn`).
 ///   `faction`: the faction whose body meshes `base_mesh`, `armor_mesh`, `shell_mesh` and
@@ -121,7 +123,8 @@ struct SuitMeshTable {
     std::array<std::array<std::size_t, unbound::k_hand_part_count>, k_suits> hand_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
-    std::array<unbound::ThrusterClearance, k_suits> clearance{};
+    std::array<std::array<unbound::ThrusterClearance, unbound::k_thruster_tuck_steps>, k_suits>
+        clearance{};
     std::array<ArmMeshIndices, k_suits> arm{};
     Faction faction = Faction::k_merc;
 };
@@ -382,7 +385,8 @@ struct ThrusterPodPoses {
 
 /// \brief The orbs of `state` posed on the drawn torso, with the firing rule's outcome.
 /// \pre `aim.frame` unit; every field of `motion` finite; `clearance` is
-/// `buildThrusterClearance(state.spawn.suit_type, ...)`.
+///   `buildThrusterClearance(state.spawn.suit_type, thrusterTuckStep(flightTuckOf(
+///   state.spawn.suit_type, motion)), ...)` (the table of the drawn legs' tuck).
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
 ///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
@@ -440,15 +444,15 @@ struct ThrusterPodPoses {
 
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
-///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit]), pose_ns)`, one
-///   pod body plus, when firing, its flame and backfire. A pod still turning toward its axis is
-///   drawn dark: no flame, no backfire, the idle dish.
-///   The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark
-///   and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its dish glow
-///   is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
-///   k_glow_thruster_outlet_firing, 1)` while firing.
-///   The pod body follows the style `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`,
-///   `k_orb` in `k_body` and `k_capsule`.
+///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n]), pose_ns)` with
+///   `n = thrusterTuckStep(flightTuckOf(suit, motion))`, one pod body plus, when firing, its flame
+///   and backfire. A pod still turning toward its axis is drawn dark: no flame, no backfire, the
+///   idle dish. The dish colour of a pod is `scaledRgb(effect_color, k_thruster_dish_idle_scale)`
+///   while dark and `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing; its
+///   dish glow is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or
+///   `glowForAlpha( k_glow_thruster_outlet_firing, 1)` while firing. The pod body follows the style
+///   `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`, `k_orb` in `k_body` and
+///   `k_capsule`.
 ///   - `k_orb`: one `addRigidMesh(meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb`
 ///     of the suit's orb radius) with forward `axis`, in the model's palette (`k_body`,
 ///     `k_capsule`: `mannequinPalette(armor_color, body_color)`; `k_mesh`:
