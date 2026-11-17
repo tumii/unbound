@@ -1,16 +1,20 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D3, O1
+Next: D4, O2
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
 ## Decisions (taken without the developer)
+
+- D3: PLAN-hand-follow merged with the reviewer's cost fix done my way: a switch stamp older than the follower's window is not followed across (bounds the catch-up cost whatever the stamp's age). The reviewer showed this pops the hand on that rare path (a refused predicted switch reconciled to an old stamp); filed as ISSUE 26-11-17-14 (a) rather than spending a third round. The critic's "hand does not chase the gun's jump behind the hip" was read as the plan intends (the hand goes to its next hold).
 
 - D2: PLAN-second-stow-gun merged with the art critic's one blocker filed, not fixed: the two stowing guns interpenetrate for about 20 ms just after the third switch (ISSUE 26-11-17-12 a). It replaces the old pop onto the stow, and avoiding it needs new geometry the plan excludes. Reopen if you want it held.
 
 - D1: the visual lane runs the ready plans in the runway's listed order: flight-seated-pose, second-stow-gun, hand-follow, tasset-rear-trim.
 
 ## Open points (for the developer)
+
+- O1: `docs/STATUS.md` is at about 48.8 KB, over the 45 KB cap (it was over before this run); it needs a trim pass, which I did not do mid-series.
 
 ## Plans
 
@@ -28,3 +32,8 @@ Update: STATUS touched (pose rules: flight tuck); issues touched (26-11-17-09 fi
 A second tube gun on a stow path keeps its own path (`outgoing_other`) instead of popping onto its stow; the hands follow one by the documented rule; closes ISSUE 26-11-17-01. Round 1 bounded the stow-gun collection for over-capacity loadouts (reviewer defect). Art critic mergeable after a corrected batch (my first scene had the slots off by one); the 20 ms overlap went to ISSUE 26-11-17-12 with the pre-existing clipping (D2).
 MERGED d37c950, 748 unit + 2 smoke.
 Update: STATUS unchanged (no bullet named the single-stow rule or the closed issue); issues touched (26-11-17-01 closed by the coder, 26-11-17-12 filed with code link); PLAYTEST touched (P-ARM-58); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
+
+### PLAN-hand-follow
+The drawn hands follow `humanArmPoses` with offsets that absorb target jumps, so a switch interrupting another shows a reach of at most about 70 ms instead of a pop; plain switches and turning stay exact. Two fix rounds (round 1: bounded catch-up cost, honest threshold docs, missing turn and view-turn tests; round 2: the stale-stamp idle case recorded its stamp, plus a test-setup correction), reviewer_high mergeable on re-review, art critic mergeable on 72 shots (`generated/sv/hand-follow/`); taste: the pistol hand trails for one or two frames after an interrupt.
+MERGED c1dade1, 750 unit + 2 smoke.
+Update: STATUS touched (pose rules: drawn hand follower; over cap, O1); issues touched (26-11-17-13 and 26-11-17-14 filed with code links, 26-09-19-01 (h) and 26-09-28-03 (f) gained pre-existing visuals); PLAYTEST touched (P-ARM-59); KEYS unchanged (no binding); MAP touched (animation Arms: `hand_follow.hpp`); plan deleted; worktree removed; journals none.
