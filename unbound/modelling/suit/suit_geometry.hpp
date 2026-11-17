@@ -651,7 +651,7 @@ inline constexpr std::array
 ///   - Attachments: the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
 ///     `stow_floor_up == derivedStowFloor(body_proportions, layout)`;
 ///     `body_proportions.backpack_bottom_up <= k_pack_bottom_up_cap[type]` (the pack never moves
-///     up).
+///     up); `body_proportions.backpack_bottom_up == stow_floor_up` on every shipped row.
 ///   - Carriers: the large arm's root is `mirroredAcrossRight(arm.root)`; it is present
 ///     (`segment_count` 2, `segment_length == l`, `segment_radius == k_utility_arm_segment_radius`)
 ///     exactly when `.large` is non-zero, else its counts and lengths are 0.

@@ -54,7 +54,10 @@ inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2
 /// \brief `!flameObstaclePart(suitBody(suit), c, r, exhaust, length).has_value()` for pod
 ///   `index` of `suitThrusters(suit)` (centre `c`, radius `r`), at rest: the flame clears the
 ///   drawn body (arm parts excluded, `isThrusterObstacle`) and the pack. Other orbs are not
-///   obstacles here. \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
+///   obstacles here. On every shipped suit the right main pods (roles `k_main_lower`,
+///   `k_main_upper`, `k_main_lower_outer`, `k_main_rear`) clear the body along straight down and
+///   along straight down tilted forward (`+y`) by 2 and by 4 degrees, for a 3000 mm flame.
+///   \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
 ///   `length >= 0`.
 /// \todo ISSUE 26-10-01-16 Raised mains, test gaps
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
