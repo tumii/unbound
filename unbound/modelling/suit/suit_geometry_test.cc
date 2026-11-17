@@ -177,21 +177,27 @@ TEST(SuitAttachmentTest, ShoulderOrbsAreTheOutermostChestTwinsBehindAndAboveTheJ
     }
 }
 
-// The foot orbs: each centre within 5 mm of the ankle's height; the heavy's outer one level with
-// the rear one and outward of it.
-TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleTheOuterLevelWithAndOutwardOfTheRear) {
+// The foot orbs: each centre within 5 mm of the ankle's height. Without an outer foot orb the rear
+// one sits behind and outside the shin by equal amounts; with one the pair shares a `right` and an
+// `up`, both ahead of the shin axis, the outer one ahead of the rear one.
+TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleAsADiagonalPodOrAPairOnTheBootsOuterSide) {
     for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         std::size_t const rear_index = rightTwinOf(t, ThrusterRole::k_foot_rear);
         ASSERT_LT(rear_index, k_max_thrusters) << suit::name(t);
         ThrusterGeometry const& rear = suitThrusters(t)[rear_index];
         EXPECT_LE(absMm(rear.center.up - p.ankle_up), 5 * mm) << suit::name(t);
-        EXPECT_LT(rear.center.forward, 0 * mm) << suit::name(t);
         std::size_t const outer_index = rightTwinOf(t, ThrusterRole::k_foot_outer);
-        if (outer_index == k_max_thrusters) continue;
+        if (outer_index == k_max_thrusters) {
+            EXPECT_LT(rear.center.forward, 0 * mm) << suit::name(t);
+            EXPECT_EQ(rear.center.right - p.hip_half_width, -rear.center.forward) << suit::name(t);
+            continue;
+        }
         ThrusterGeometry const& outer = suitThrusters(t)[outer_index];
         EXPECT_EQ(outer.center.up, rear.center.up) << suit::name(t);
-        EXPECT_GT(outer.center.right, rear.center.right) << suit::name(t);
+        EXPECT_EQ(outer.center.right, rear.center.right) << suit::name(t);
+        EXPECT_GT(rear.center.forward, 0 * mm) << suit::name(t);
+        EXPECT_GT(outer.center.forward, rear.center.forward) << suit::name(t);
     }
 }
 
@@ -1037,32 +1043,6 @@ TEST(DerivedThrusterLayoutTest,
               main_top + mainThrusterDrop(suit::SuitType::k_heavy) + (2 * layout.pod_radius));
     EXPECT_GE(placement::mmOf(waist->center.right - upper->center.right), placement::kClearance());
     EXPECT_LE(waist->center.forward, 0 * mm);
-}
-
-// The heavy's outer foot orb: back from the ankle line by the smallest 5 mm step that puts it at
-// least K from the waist orb's straight-down column (at the waist's own depth), and no further.
-TEST(DerivedThrusterLayoutTest, TheOuterFootOrbIsSetBackJustFarEnoughToClearTheWaistColumn) {
-    using placement::mmOf;
-    ThrusterLayout const layout = layoutOf(suit::SuitType::k_heavy);
-    std::optional<ThrusterPlacement> const outer =
-        placement::twinOf(layout, ThrusterRole::k_foot_outer);
-    std::optional<ThrusterPlacement> const waist = placement::twinOf(layout, ThrusterRole::k_waist);
-    std::optional<ThrusterPlacement> const rear =
-        placement::twinOf(layout, ThrusterRole::k_foot_rear);
-    ASSERT_TRUE(outer.has_value());
-    ASSERT_TRUE(waist.has_value());
-    ASSERT_TRUE(rear.has_value());
-    long long const k = placement::kClearance();
-    long long const dx = mmOf(waist->center.right - outer->center.right);
-    long long const f = mmOf(outer->center.forward);
-    long long const w = mmOf(waist->center.forward);
-    EXPECT_LE(f, 0);
-    EXPECT_TRUE(placement::onFive(f));
-    EXPECT_GE((dx * dx) + ((f - w) * (f - w)), k * k);
-    for (long long g = f + 5; g <= 0; g += 5) {
-        EXPECT_LT((dx * dx) + ((g - w) * (g - w)), k * k) << g;
-    }
-    EXPECT_EQ(outer->center.up, rear->center.up);
 }
 
 // `d`, the inner bottom main's `right`, is the smallest multiple of 5 with `2 d² >= K²`; the outer
