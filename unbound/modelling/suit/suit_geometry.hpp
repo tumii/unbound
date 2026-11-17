@@ -503,7 +503,7 @@ inline constexpr std::array
                             .foot_half = {.right = 53 * mm, .forward = 145 * mm, .up = 35 * mm},
                             .foot_forward = 90 * mm,
                             .foot_rounding = 22 * mm,
-                            .backpack_bottom_up = 915 * mm,
+                            .backpack_bottom_up = 1131 * mm,
                             .backpack_bottom_half_right = 140 * mm,
                             .backpack_half_forward = 20 * mm,
                             .backpack_top_half_right = 167 * mm,
@@ -582,7 +582,7 @@ inline constexpr std::array
                             .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
                             .foot_forward = 105 * mm,
                             .foot_rounding = 25 * mm,
-                            .backpack_bottom_up = 1163 * mm,
+                            .backpack_bottom_up = 1211 * mm,
                             .backpack_bottom_half_right = 152 * mm,
                             .backpack_half_forward = 22 * mm,
                             .backpack_top_half_right = 235 * mm,
@@ -651,7 +651,7 @@ inline constexpr std::array
 ///   - Attachments: the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
 ///     `stow_floor_up == derivedStowFloor(body_proportions, layout)`;
 ///     `body_proportions.backpack_bottom_up <= k_pack_bottom_up_cap[type]` (the pack never moves
-///     up).
+///     up); `body_proportions.backpack_bottom_up == stow_floor_up` on every shipped row.
 ///   - Carriers: the large arm's root is `mirroredAcrossRight(arm.root)`; it is present
 ///     (`segment_count` 2, `segment_length == l`, `segment_radius == k_utility_arm_segment_radius`)
 ///     exactly when `.large` is non-zero, else its counts and lengths are 0.

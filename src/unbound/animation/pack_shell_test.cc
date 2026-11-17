@@ -129,7 +129,6 @@ TEST(PackSpinePartTest, TheBottomSitsOnTheLowestChestMainWithinTwoMillimetres) {
 
 TEST(PackSpinePartTest, ThePackIsLoweredToOrRaisedToItsLowestChestMain) {
     std::size_t lowered = 0;
-    std::size_t raised = 0;
     for (suit::SuitType const suit : k_suits) {
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         double lowest = std::numeric_limits<double>::infinity();
@@ -142,12 +141,24 @@ TEST(PackSpinePartTest, ThePackIsLoweredToOrRaisedToItsLowestChestMain) {
             ++lowered;
             EXPECT_LT(bottom, pack_bottom) << suit::name(suit);
         } else if (lowest > pack_bottom + 2.0) {
-            ++raised;
             EXPECT_GT(bottom, pack_bottom) << suit::name(suit);
         }
     }
     EXPECT_GT(lowered, 0U) << "a pack lowered to its mains is exercised";
-    EXPECT_GT(raised, 0U) << "a pack raised to its mains is exercised";
+}
+
+// Every shipped suit's chest mains hang below the pack bottom, so its spine is lowered past it.
+TEST(PackSpinePartTest, EveryShippedPackIsLoweredToItsLowestChestMain) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        double lowest = std::numeric_limits<double>::infinity();
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            if (isChestMain(pod)) lowest = std::min(lowest, centerOf(pod).z);
+        }
+        double const pack_bottom = mmOf(land.backpack_bottom);
+        EXPECT_LT(lowest, pack_bottom) << suit::name(suit);
+        EXPECT_LT(bottomOf(packSpinePart(suit)), pack_bottom) << suit::name(suit);
+    }
 }
 
 // --- packBrackets ---
