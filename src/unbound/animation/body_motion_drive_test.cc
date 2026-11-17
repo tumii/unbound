@@ -1425,6 +1425,144 @@ TEST(LookPointOffsetTieTest, MatchesTorsoSkeletonPoseOnTheChestAndTheHead) {
     }
 }
 
+// The tie with nonzero neck pitch and hip shift: the eye on the head and a chest point.
+TEST(LookPointOffsetTieTest, MatchesTorsoSkeletonPoseWithTheNeckAndTheHips) {
+    FrameOffsetMm const chest_point{.right = 0 * mm, .forward = 180 * mm, .up = 1450 * mm};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = grounded(suit);
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (double const torso : {-0.2, 0.0, 0.3}) {
+            for (double const head : {-0.7, 0.0, 0.6}) {
+                for (double const neck : {-0.5, 0.0, 0.2}) {
+                    for (double const hip : {0.0, 0.07, 0.3}) {
+                        LookPose const look{.torso_pitch = torso,
+                                            .head_pitch = head,
+                                            .neck_pitch = neck,
+                                            .hip_back = hip};
+                        SkeletonPose const pose =
+                            torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0},
+                                              BodyMotion{.torso_pitch = torso,
+                                                         .head_pitch = head,
+                                                         .neck_pitch = neck,
+                                                         .hip_back = hip});
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " torso " << torso << " head " << head
+                                     << " neck " << neck << " hip " << hip);
+                        Vec3<Length> const drawn_eye =
+                            restPointOn(suit, pose, Bone::k_head, eye) - feet;
+                        LookOffset const sim_eye =
+                            lookPointOffset(suit, look, LookCarrier::k_head, eye);
+                        EXPECT_QUANTITY_NEAR(sim_eye.forward, drawn_eye.x, 1e-6 * mm);
+                        EXPECT_QUANTITY_NEAR(sim_eye.up, drawn_eye.z, 1e-6 * mm);
+                        Vec3<Length> const drawn_chest =
+                            restPointOn(suit, pose, Bone::k_chest, chest_point) - feet;
+                        LookOffset const sim_chest =
+                            lookPointOffset(suit, look, LookCarrier::k_chest, chest_point);
+                        EXPECT_QUANTITY_NEAR(sim_chest.forward, drawn_chest.x, 1e-6 * mm);
+                        EXPECT_QUANTITY_NEAR(sim_chest.up, drawn_chest.z, 1e-6 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- applyLookPose and approachBodyMotion: the neck and the hips ---
+
+TEST(ApplyLookPoseNeckHipTest, TheNeckFollowsTheResultsHeadAndTheHipsAreLookPoses) {
+    for (double const lean : {0.0, -k_air_lean_max, k_air_lean_max}) {
+        for (int pitch_deg = -95; pitch_deg <= 95; ++pitch_deg) {
+            double const theta = pitch_deg * k_deg;
+            BodyMotion const m = applyLookPose(BodyMotion{.root_pitch = lean}, theta);
+            EXPECT_EQ(m.neck_pitch, lookNeckPitch(m.head_pitch)) << lean << " " << pitch_deg;
+            EXPECT_EQ(m.hip_back, lookPose(theta).hip_back) << lean << " " << pitch_deg;
+        }
+    }
+}
+
+TEST(ApplyLookPoseNeckHipTest, WithoutARootPitchAllFourLookFieldsAreLookPosesExactly) {
+    for (int pitch_deg = -95; pitch_deg <= 95; ++pitch_deg) {
+        double const theta = pitch_deg * k_deg;
+        BodyMotion const m = applyLookPose(BodyMotion{.neck_pitch = 0.4, .hip_back = 0.2}, theta);
+        LookPose const pose = lookPose(theta);
+        EXPECT_EQ((LookPose{.torso_pitch = m.torso_pitch,
+                            .head_pitch = m.head_pitch,
+                            .neck_pitch = m.neck_pitch,
+                            .hip_back = m.hip_back}),
+                  pose)
+            << pitch_deg;
+    }
+}
+
+TEST(ApplyLookPoseNeckHipTest, EveryOtherFieldIsCopiedBitForBit) {
+    BodyMotion const in{.root_pitch = 0.11,
+                        .root_roll = -0.07,
+                        .torso_pitch = 0.9,
+                        .head_pitch = -0.9,
+                        .neck_pitch = 0.3,
+                        .hip_back = 0.25,
+                        .drop = 37.5 * mm,
+                        .left_foot = {.forward = -20.0 * mm, .lift = 5.0 * mm, .pitch = 0.1},
+                        .foot_pitch = 0.05,
+                        .foot_roll = -0.02,
+                        .board_roll = 0.13,
+                        .foot_lift = 12.0 * mm,
+                        .feet_level = 0.5};
+    for (double const pitch_deg : {-89.0, -60.0, 0.0, 45.0, 89.0}) {
+        BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
+        out.torso_pitch = in.torso_pitch;
+        out.head_pitch = in.head_pitch;
+        out.neck_pitch = in.neck_pitch;
+        out.hip_back = in.hip_back;
+        EXPECT_EQ(out, in) << pitch_deg;
+    }
+}
+
+TEST(ApproachBodyMotionNeckHipTest, TheHipsMoveByTheSameShareAsTheTorso) {
+    BodyMotion const from{.torso_pitch = 0.3, .hip_back = 0.02};
+    BodyMotion const to{.torso_pitch = -0.1, .hip_back = 0.27};
+    for (std::int64_t elapsed = 1'000'000; elapsed <= 2'000'000'000; elapsed *= 3) {
+        BodyMotion const m = approachBodyMotion(from, to, elapsed);
+        double const torso_share =
+            (m.torso_pitch - to.torso_pitch) / (from.torso_pitch - to.torso_pitch);
+        double const hip_share = (m.hip_back - to.hip_back) / (from.hip_back - to.hip_back);
+        EXPECT_NEAR(hip_share, torso_share, 1e-9) << elapsed;
+        EXPECT_GE(m.hip_back, from.hip_back) << elapsed;
+        EXPECT_LE(m.hip_back, to.hip_back) << elapsed;
+    }
+}
+
+TEST(ApproachBodyMotionNeckHipTest, TheNeckFollowsTheBlendedHeadWhateverTheInputsNeckPitches) {
+    for (double const from_head : {-0.6, 0.4}) {
+        for (double const to_head : {-0.8, 0.1}) {
+            // Neck pitches that follow the rule and ones that do not.
+            for (auto const [from_neck, to_neck] :
+                 {std::pair{lookNeckPitch(from_head), lookNeckPitch(to_head)},
+                  std::pair{0.5, -0.9}}) {
+                BodyMotion const from{.head_pitch = from_head, .neck_pitch = from_neck};
+                BodyMotion const to{.head_pitch = to_head, .neck_pitch = to_neck};
+                for (std::int64_t const elapsed :
+                     {std::int64_t{1}, std::int64_t{16'666'667}, std::int64_t{400'000'000}}) {
+                    BodyMotion const m = approachBodyMotion(from, to, elapsed);
+                    EXPECT_EQ(m.neck_pitch, lookNeckPitch(m.head_pitch))
+                        << from_head << " " << to_head << " " << from_neck << " " << elapsed;
+                }
+            }
+        }
+    }
+}
+
+TEST(ApproachBodyMotionNeckHipTest, NoElapsedTimeReturnsTheCurrentMotionBitForBit) {
+    BodyMotion const from{
+        .torso_pitch = 0.2, .head_pitch = -0.3, .neck_pitch = 0.7, .hip_back = 0.15};
+    BodyMotion const to{.torso_pitch = -0.1, .head_pitch = 0.4, .hip_back = 0.0};
+    for (std::int64_t const elapsed : {std::int64_t{0}, std::int64_t{-1}, std::int64_t{-9'000}}) {
+        EXPECT_EQ(approachBodyMotion(from, to, elapsed), from) << elapsed;
+    }
+}
+
 // --- the on-foot lean: groundLeanLookScale, leansOnFoot, groundLean ---
 
 constexpr double k_unit = 1e-6;
