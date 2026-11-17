@@ -12,6 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound::ui {
