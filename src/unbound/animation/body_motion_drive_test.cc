@@ -1163,8 +1163,9 @@ TEST(BodyMotionHoldFeetTest, TheSamePoseTimeTwiceLeavesTheFeet) {
     EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame), once);
 }
 
-// Off its feet the gait stands still, so the feet shrink by the gait share alone, and that share
-// moves as `approachBodyMotion` moves every other field.
+// Off its feet the gait stands still, so the stride shrinks by the gait share alone, and that
+// share moves as `approachBodyMotion` moves every other field; the feet settle on the flight
+// rule's seated step (zero on skis, the seated step airborne with a forward lean).
 TEST(BodyMotionHoldFeetTest, LeavingTheGroundTheFeetGoToZeroAtTheRateOfTheOtherFields) {
     for (bool const skis : {false, true}) {
         PlayerState const run = walker(3, 8000.0);
@@ -1182,7 +1183,16 @@ TEST(BodyMotionHoldFeetTest, LeavingTheGroundTheFeetGoToZeroAtTheRateOfTheOtherF
         for (int t = 2; t < 300; ++t) {
             settled = resolveBodyMotion(hold, off, aimAt(0.0), k_t0 + t * k_frame);
         }
-        EXPECT_LT(footReach(settled), 1.0 * mm);
+        FootStep const seated =
+            skis ? FootStep{}
+                 : flightTuckStep(suit::SuitType::k_medium, flightTuck(settled.root_pitch));
+        for (FootStep const& foot : {settled.left_foot, settled.right_foot}) {
+            EXPECT_NEAR(foot.right.numerical_value_in(mm), seated.right.numerical_value_in(mm),
+                        1.0);
+            EXPECT_NEAR(foot.forward.numerical_value_in(mm), seated.forward.numerical_value_in(mm),
+                        1.0);
+            EXPECT_NEAR(foot.lift.numerical_value_in(mm), seated.lift.numerical_value_in(mm), 1.0);
+        }
     }
 }
 
