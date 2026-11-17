@@ -1169,3 +1169,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The place name of a plan point on a map: authored callout areas, else the nine compass cells.
+cc_library(
+    name = "callout_area",
+    srcs = ["callout_area.cpp"],
+    hdrs = ["callout_area.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_callout",
+        ":map_data",
+    ],
+)
