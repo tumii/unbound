@@ -401,11 +401,11 @@ struct WeaponPartPoses {
 ///   it differs from `current`, `t_out < 1`) and 0 otherwise. A tube-stowed slot, with `g` the gun
 ///   of `tubeGunPaths(state, now, presentation)` whose slot it is: on a draw path (`incoming` or
 ///   `returning`) 0 while `g.p < k_tube_in_end` and `((g.p - k_tube_in_end) / (1 -
-///   k_tube_in_end)) * reloadOpen` after; on a stow path (`outgoing`) `1 - g.p / k_take_over_end`
-///   while `g.p < k_take_over_end` (it folds as the right hand passes it to the left) and 0 after;
-///   on no path `reloadOpen` as the current slot and 0 otherwise. So a gun that turns back at a
-///   switch plays its fold backward from where it was. With every `slot_paths` record `k_none`
-///   `g.p` is `t` for the current slot and `t_out` for the previous one. The slot
+///   k_tube_in_end)) * reloadOpen` after; on a stow path (`outgoing` or `outgoing_other`) `1 - g.p
+///   / k_take_over_end` while `g.p < k_take_over_end` (it folds as the right hand passes it to the
+///   left) and 0 after; on no path `reloadOpen` as the current slot and 0 otherwise. So a gun that
+///   turns back at a switch plays its fold backward from where it was. With every `slot_paths`
+///   record `k_none` `g.p` is `t` for the current slot and `t_out` for the previous one. The slot
 ///   `carriedHandSlot(state, presentation)` (hand_carry.hpp: the gun kept in the right hand while a
 ///   robot-carried gun is selected) is 1. The current slot while `drawnFromCarry(state,
 ///   presentation)` and `t < 1` is `reloadOpen` (it is already open). Both rules come before the
@@ -465,8 +465,14 @@ struct WeaponPartPoses {
             return p < k_tube_in_end ? 0.0
                                      : ((p - k_tube_in_end) / (1.0 - k_tube_in_end)) * reload_open;
         }
+        std::optional<TubeGunPath> stowing;
         if (paths.outgoing.has_value() && paths.outgoing->slot == slot) {
-            double const p = paths.outgoing->p;
+            stowing = paths.outgoing;
+        } else if (paths.outgoing_other.has_value() && paths.outgoing_other->slot == slot) {
+            stowing = paths.outgoing_other;
+        }
+        if (stowing.has_value()) {
+            double const p = stowing->p;
             return p < k_take_over_end ? 1.0 - (p / k_take_over_end) : 0.0;
         }
         return current ? reload_open : 0.0;
@@ -782,24 +788,24 @@ struct WeaponPartPoses {
 ///   (the rest on the right forearm armour). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
 ///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
-///   animation/tube_switch.hpp): the box of whichever of its `incoming`, `outgoing` and
-///   `returning[*]` poses has this slot; else exactly `heldWeaponPose(state, aim)` as the current
-///   slot; else its idle pose (the stow). With every `slot_paths` record `k_none` that is: as the
-///   current slot its `incoming` box while `t < 1`, `heldWeaponPose` from `t = 1`; as the
-///   just-left previous slot, or as `carryPutAwaySlot` (put away from the hand carry, its path
-///   starting at the carry), its `outgoing` box while its put-away share `tubeOutgoingProgress < 1`
-///   (the suit's `slot_switch_duration`), its idle pose after. A switch that finds a tube gun on
-///   its path carries the gun on from its box (forward when its goal is unchanged, back along the
-///   same path when it flipped). When the two durations are
-///   equal (every switch except one to the side-arm carrier, from a hand-held slot to a
-///   robot-carried one, or from the large slot to a hand-held one) `t == t_out`. While
-///   `speedLanceOut(state)` (both hands on the lance) every occupied numbered slot is at its rest,
-///   whatever the switch progress: a large-carrier slot `armReadyPose(state, aim, -1, w, 0,
-///   motion).gun` (the hang), every other one `idleWeaponPose(state, aim, now, slot, motion,
-///   presentation)`. Kept hand gun (after the melee and lance rules, before the tube, large and
-///   side-arm rules): the slot `handCarryBox(state, aim, now, motion, presentation)->slot`, when
-///   engaged, is that box (lowering into the carry, carried, or raised out of it,
-///   hand_carry.hpp); no other rule poses it. Colour is the caller's
+///   animation/tube_switch.hpp): the box of whichever of its `incoming`, `outgoing`,
+///   `outgoing_other` and `returning[*]` poses has this slot; else exactly `heldWeaponPose(state,
+///   aim)` as the current slot; else its idle pose (the stow). With every `slot_paths` record
+///   `k_none` that is: as the current slot its `incoming` box while `t < 1`, `heldWeaponPose` from
+///   `t = 1`; as the just-left previous slot, or as `carryPutAwaySlot` (put away from the hand
+///   carry, its path starting at the carry), its `outgoing` box while its put-away share
+///   `tubeOutgoingProgress < 1` (the suit's `slot_switch_duration`), its idle pose after. A switch
+///   that finds a tube gun on its path carries the gun on from its box (forward when its goal is
+///   unchanged, back along the same path when it flipped). When the two durations are equal (every
+///   switch except one to the side-arm carrier, from a hand-held slot to a robot-carried one, or
+///   from the large slot to a hand-held one) `t == t_out`. While `speedLanceOut(state)` (both hands
+///   on the lance) every occupied numbered slot is at its rest, whatever the switch progress: a
+///   large-carrier slot `armReadyPose(state, aim, -1, w, 0, motion).gun` (the hang), every other
+///   one `idleWeaponPose(state, aim, now, slot, motion, presentation)`. Kept hand gun (after the
+///   melee and lance rules, before the tube, large and side-arm rules): the slot
+///   `handCarryBox(state, aim, now, motion, presentation)->slot`, when engaged, is that box
+///   (lowering into the carry, carried, or raised out of it, hand_carry.hpp); no other rule poses
+///   it. Colour is the caller's
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` and
@@ -870,6 +876,8 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 result[i] = tube.incoming->box;
             } else if (tube.outgoing.has_value() && tube.outgoing->slot == slot) {
                 result[i] = tube.outgoing->box;
+            } else if (tube.outgoing_other.has_value() && tube.outgoing_other->slot == slot) {
+                result[i] = tube.outgoing_other->box;
             } else if (on_path.has_value()) {
                 result[i] = on_path;
             } else if (i == state.live.slots.current) {
