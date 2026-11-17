@@ -22,6 +22,7 @@
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
@@ -556,22 +557,14 @@ EntityMeshData breastplate(CastFrame const& frame, TorsoBox const& box, double t
 ///   chevronLipRise(thickness)` thinner at row 0 and the lip (row 0's outer face) is `k_emissive`,
 ///   else every vertex `k_primary` and the thickness whole; without `lifted` a lift of `r` when
 ///   `lit`, else every row at offset `base` (a plate lapping nothing: its top outer corner flush
-///   with a plate butted above at `base`, its lit slant proud). With `max_row_gap > 0` the span
-///   from row 1 to the lower edge is split into the fewest equal steps no longer than
-///   `max_row_gap`, each a further grid row whose offset is interpolated linearly in drop as row
-///   1's (`base + lift (1 - drop / height)`), so the plate follows a curved surface down its
-///   height. Empty when a cast missed.
+///   with a plate butted above at `base`, its lit slant proud). Empty when a cast missed.
 template <typename SeatAt>
 EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base, bool lit,
-                             bool lifted = true, double max_row_gap = 0.0) {
+                             bool lifted = true) {
     double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
     double const lip_rise = chevronLipRise(thickness);
     double const lift = lifted ? k_lap_lift_share * thickness : (lit ? lip_rise : 0.0);
-    int const steps = max_row_gap > 0.0
-                          ? std::max(1, static_cast<int>(std::ceil((height - band) / max_row_gap)))
-                          : 1;
-    std::vector<double> row_drop{0.0, band};
-    for (int i = 1; i <= steps; ++i) row_drop.push_back(band + ((height - band) * i / steps));
+    std::array<double, 3> const row_drop{0.0, band, height};
     int const columns = (2 * k_chevron_facets) + 1;
     std::vector<std::optional<SeatedPoint>> points;
     for (double const drop : row_drop) {
@@ -786,7 +779,7 @@ constexpr double k_pelvis_bottom_span = 0.35;
 /// \brief How far (mm) below the crotch the hip tasset reaches: it laps the thigh's top.
 constexpr double k_tasset_below_crotch_mm = 60.0;
 /// \brief The largest step (mm) in drop (height) between a hip tasset chevron's grid rows below its
-///   lip band; the chord between two rows is longer where the surface turns away from the cast.
+///   lip band: the rows at which the plate is fitted onto the cast set.
 constexpr double k_tasset_row_gap_mm = 20.0;
 /// \brief The hip tasset's half depth, as a share of the pelvis' half depth at the row's height.
 constexpr double k_tasset_half_depth_share = 0.7;
@@ -795,17 +788,47 @@ constexpr double k_tasset_half_depth_share = 0.7;
 constexpr double k_stack_pitch_share = 2.0 / 3.0;
 constexpr double k_stack_extent_share = 3.0 / 2.0;
 
+/// \brief The radius (mm) of the circular arc a hip tasset chevron follows front to back.
+constexpr double k_tasset_arc_radius_mm = 200.0;
+/// \brief How far (mm, along `x`) a hip tasset chevron's inner face stays outside the plate it
+///   laps, past that plate's thickness.
+constexpr double k_tasset_lap_gap_mm = 1.0;
+
+/// \brief How far (mm) the hip tasset's arc lies inside its crest at depth `d` from the pelvis'
+///   centre: `R - sqrt(max(R^2 - d^2, 0))`, `R = k_tasset_arc_radius_mm`.
+double tassetArc(double d) {
+    double const r = k_tasset_arc_radius_mm;
+    return r - std::sqrt(std::max((r * r) - (d * d), 0.0));
+}
+
+/// \brief A hip tasset chevron's inner surface `x(y, z) = line.a + line.b (y - top) - tassetArc(z
+///   - c.z)` (`y`, `z` relative to the pelvis' centre) and its lower edge's height per column.
+struct TassetSurface {
+    RestingLine line;
+    double top = 0.0;
+    std::vector<double> lower_edge;
+};
+
 /// \brief The right hip tasset on the core `pelvis` (rest joint of `frame`): `m =
-///   hip_tasset_chevrons` down-pointing chevrons over `[y_0, y_1] = [hy - t, -hy -
+///   hip_tasset_chevrons` down-pointing rigid chevrons over `[y_0, y_1] = [hy - t, -hy -
 ///   k_tasset_below_crotch_mm]` relative to the pelvis' centre, `l = (y_0 - y_1) / (3/2 + (m - 1)
 ///   2/3)`, chevron `k` with its ends at `y_0 - k 2l/3`, its point `l / 2` lower, `l` tall; column
 ///   `j` at depth `c.z + k_tasset_half_depth_share hz(y) (j - K) / K` (`hz(y)` the pelvis' half
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
-///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
-///   parts (the core pelvis, the drawn right hip ball and the core right thigh) and its seat
-///   form filled out toward the hip balls (`seatJoinOutsideMm`), base offset
-///   `k_plate_seat_gap`, lit for `k > 0`, its grid rows below the lip band at most
-///   `k_tasset_row_gap_mm` apart (`seatedChevron`'s `max_row_gap`). Empty when `m == 0`.
+///   face's); rows at drop 0, `band = min(k_chevron_lip_band_mm, l / 3)`, then the fewest equal
+///   steps of at most `k_tasset_row_gap_mm` down to `l`. The inner face of chevron `k` is the
+///   `TassetSurface` whose line is `restingLine` over the grid points, heights relative to the
+///   centre column's row 0, values `f + tassetArc`: the floor `f` is the `x` of the cast along
+///   `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s parts (the core pelvis,
+///   the drawn right hip ball and the core right thigh) and its seat form filled out toward the
+///   hip balls (`seatJoinOutsideMm`) plus `k_plate_seat_gap`, and for `k > 0`, at a grid point at
+///   or above chevron `k - 1`'s lower edge in its column (within 1e-6), at least chevron `k -
+///   1`'s surface there plus `t + k_tasset_lap_gap_mm`. Each grid point's normal is the grid's
+///   (the cross product of its central differences along the row and down the column, the point
+///   itself standing in for a neighbour past an edge, turned to `x > 0`); the plate a
+///   `seatedPlate` of thickness `t`, lit for `k > 0` as `seatedChevron` lights one (tapered by
+///   `chevronLipRise` at row 0, the lip `k_emissive`), no lap lift. Empty when `m == 0` or a cast
+///   missed.
 EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
                          ArmorLayout const& layout) {
     EntityMeshData mesh;
@@ -819,20 +842,73 @@ EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
     double const bottom = -box.half.y - k_tasset_below_crotch_mm;
     double const chevron_length =
         (top - bottom) / (k_stack_extent_share + ((count - 1) * k_stack_pitch_share));
+    double const band = std::min(k_chevron_lip_band_mm, chevron_length / 3.0);
+    int const steps =
+        std::max(1, static_cast<int>(std::ceil((chevron_length - band) / k_tasset_row_gap_mm)));
+    std::vector<double> row_drop{0.0, band};
+    for (int i = 1; i <= steps; ++i) {
+        row_drop.push_back(band + ((chevron_length - band) * i / steps));
+    }
+    std::size_t const rows = row_drop.size();
+    std::size_t const columns = (2 * static_cast<std::size_t>(k_chevron_facets)) + 1;
+    auto const at = [&](std::size_t i, std::size_t j) { return (i * columns) + j; };
+    std::optional<TassetSurface> previous;
     for (int k = 0; k < count; ++k) {
         double const ends_y = top - (k * k_stack_pitch_share * chevron_length);
-        auto const seat_at = [&](int j, double row_drop, double offset) {
-            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
-            double const y = ends_y - (chevron_length / 2.0 * (1.0 - std::fabs(share))) - row_drop;
-            double const clamped = std::clamp(y, -box.half.y, box.half.y);
-            double const half_z = half_z_bottom + ((box.half.z - half_z_bottom) *
-                                                   (clamped + box.half.y) / (2.0 * box.half.y));
-            double const z = k_tasset_half_depth_share * half_z * share;
-            return seat(frame, box.center + P3{k_cast_distance_mm, y, z}, P3{-1.0, 0.0, 0.0},
-                        offset);
-        };
-        appendMesh(mesh, seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap),
-                                       k > 0, true, k_tasset_row_gap_mm));
+        std::vector<double> ys(rows * columns);
+        std::vector<double> zs(rows * columns);
+        std::vector<double> heights(rows * columns);
+        std::vector<double> values(rows * columns);
+        TassetSurface surface{.line = {}, .top = ends_y - (chevron_length / 2.0), .lower_edge = {}};
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t j = 0; j < columns; ++j) {
+                double const share = (static_cast<double>(j) - k_chevron_facets) / k_chevron_facets;
+                double const y =
+                    ends_y - (chevron_length / 2.0 * (1.0 - std::fabs(share))) - row_drop[i];
+                double const clamped = std::clamp(y, -box.half.y, box.half.y);
+                double const half_z = half_z_bottom + ((box.half.z - half_z_bottom) *
+                                                       (clamped + box.half.y) / (2.0 * box.half.y));
+                double const z = k_tasset_half_depth_share * half_z * share;
+                std::optional<SeatedPoint> const hit =
+                    seat(frame, box.center + P3{k_cast_distance_mm, y, z}, P3{-1.0, 0.0, 0.0}, 0.0);
+                if (!hit.has_value()) return {};
+                double floor = hit->point.x + mmD(k_plate_seat_gap);
+                if (previous.has_value() && y >= previous->lower_edge[j] - 1e-6) {
+                    floor = std::max(floor, previous->line.a +
+                                                (previous->line.b * (y - previous->top)) -
+                                                tassetArc(z) + thickness + k_tasset_lap_gap_mm);
+                }
+                ys[at(i, j)] = y;
+                zs[at(i, j)] = z;
+                heights[at(i, j)] = y - surface.top;
+                values[at(i, j)] = floor + tassetArc(z);
+            }
+        }
+        surface.line = restingLine(heights, values);
+        std::vector<std::optional<SeatedPoint>> points(rows * columns);
+        for (std::size_t n = 0; n < points.size(); ++n) {
+            double const x = surface.line.a + (surface.line.b * heights[n]) - tassetArc(zs[n]);
+            points[n] = SeatedPoint{.point = P3{x, box.center.y + ys[n], box.center.z + zs[n]},
+                                    .normal = {}};
+        }
+        for (std::size_t i = 0; i < rows; ++i) {
+            for (std::size_t j = 0; j < columns; ++j) {
+                P3 const along_row = points[at(i, j + 1 < columns ? j + 1 : j)]->point -
+                                     points[at(i, j > 0 ? j - 1 : j)]->point;
+                P3 const down_column = points[at(i + 1 < rows ? i + 1 : i, j)]->point -
+                                       points[at(i > 0 ? i - 1 : i, j)]->point;
+                P3 const normal = unitOrZero(crossP(along_row, down_column));
+                points[at(i, j)]->normal = normal.x < 0.0 ? normal * -1.0 : normal;
+            }
+        }
+        bool const lit = k > 0;
+        appendMesh(mesh, seatedPlate(points, static_cast<int>(rows), static_cast<int>(columns),
+                                     thickness, lit ? MeshTone::k_emissive : MeshTone::k_primary,
+                                     lit ? std::optional<float>{static_cast<float>(
+                                               thickness - chevronLipRise(thickness))}
+                                         : std::nullopt));
+        for (std::size_t j = 0; j < columns; ++j) surface.lower_edge.push_back(ys[at(rows - 1, j)]);
+        previous = surface;
     }
     return mesh;
 }
@@ -854,7 +930,7 @@ P3 jointShift(FrameOffsetMm from, FrameOffsetMm to) {
 ///   only by the bevel rise `r` (row 0 at `k_plate_seat_gap + r`);
 ///   spans linear from that share of the pelvis' half width to `k_pelvis_bottom_span`, the last
 ///   one's point's lower edge at `-hy + 2 t`, base offset `k_plate_seat_gap`. Then the right hip
-///   tasset (`hipTasset`, cast onto the pelvis, `hip_parts` and the seat form) and the left (the
+///   tasset (`hipTasset`, resting on the pelvis, `hip_parts` and the seat form) and the left (the
 ///   right mirrored in `x`).
 EntityMeshData pelvisArmour(suit::SuitType suit, BodyPart const& pelvis, FrameOffsetMm joint,
                             BodyPart const& abdomen, FrameOffsetMm abdomen_joint,
