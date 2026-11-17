@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-11-17-03 Tasset plates: dashed lit lip from a quarter, banded inner face from below
 # DEEP's plate mail around the hip and the bare shoulders, medium and heavy (ego team 2), standing,
 # no gun (the strapped melee weapon only), suit model mesh, 1280x720, at 100 ms. Free camera in the
 # body frame. Hip views, 0.8 m from the body's axis on the medium and 0.9 m on the heavy (outside
