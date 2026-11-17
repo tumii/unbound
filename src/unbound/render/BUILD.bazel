@@ -2658,6 +2658,7 @@ cc_library(
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:hand",
+        "//src/unbound/animation:hand_follow",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:speed_lance_pose",
         "//src/unbound/animation:thruster_firing",
