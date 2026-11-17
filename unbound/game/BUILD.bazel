@@ -477,6 +477,13 @@ cc_library(
     deps = ["//unbound/common:suit"],
 )
 
+# The CTF roles, their strings and which modes have them; data beside game_mode, no algorithm.
+cc_library(
+    name = "player_role",
+    hdrs = ["player_role.hpp"],
+    deps = [":game_mode"],
+)
+
 # Which declared modes players may pick (editors, chat); data beside game_mode, no algorithm.
 cc_library(
     name = "offered_modes",
