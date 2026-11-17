@@ -37,6 +37,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -7046,6 +7047,207 @@ TEST(GameServerSummaryScoreTest, ARowsScoreFollowsItsBaseNotTheLifetimeStats) {
         ASSERT_NE(shooter->base, lifetime) << "setup: stats() and the summary row differ";
         EXPECT_EQ(shooter->score, baseScore(*shooter, scoring));
     }
+}
+
+// --- setAgentRole / agentRole ------------------------------------------------------
+
+constexpr std::array<PlayerRole, k_player_role_count> k_every_role{
+    PlayerRole::k_flex, PlayerRole::k_capper, PlayerRole::k_offense, PlayerRole::k_defense,
+    PlayerRole::k_on_flag};
+
+// A flat map with a flag stand per team, for a CTF server.
+GameMap ctfMap(double far_stand_x_mm = 20000.0) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(
+        MapObjective{ObjectiveKind::k_flag_stand, 2, far_stand_x_mm, 0.0, 0.0});
+    return map;
+}
+
+ModeRules ctfRules() {
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    return rules;
+}
+
+TEST(AgentRoleTest, AnAgentOnEitherTeamRecordsEveryRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const red = server.addAgent(makeAgent(5000.0, 1000.0));
+    std::uint64_t const blue = server.addAgent(makeAgent(8000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(red, 1));
+    ASSERT_TRUE(server.assignTeam(blue, 2));
+    for (PlayerRole const role : k_every_role) {
+        EXPECT_TRUE(server.setAgentRole(red, role));
+        EXPECT_EQ(server.agentRole(red), role);
+        EXPECT_TRUE(server.setAgentRole(blue, role));
+        EXPECT_EQ(server.agentRole(blue), role);
+    }
+}
+
+TEST(AgentRoleTest, ASpectatorATeamlessAgentAndAnUnknownIdAreRefused) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const watcher = server.addAgent(makeAgent(5000.0, 1000.0));
+    std::uint64_t const teamless = server.addAgent(makeAgent(8000.0, 1000.0));
+    server.assignSpectator(watcher);
+    ASSERT_EQ(server.teamOf(teamless), 0);
+
+    EXPECT_FALSE(server.setAgentRole(watcher, PlayerRole::k_defense));
+    EXPECT_EQ(server.agentRole(watcher), PlayerRole::k_flex);
+    EXPECT_FALSE(server.setAgentRole(teamless, PlayerRole::k_defense));
+    EXPECT_EQ(server.agentRole(teamless), PlayerRole::k_flex);
+    EXPECT_FALSE(server.setAgentRole(9999, PlayerRole::k_defense));
+    EXPECT_EQ(server.agentRole(9999), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, AModeWithoutRolesRefusesAndReadsNullopt) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+
+    server.setModeRules(rulesFor(ModeKind::k_ffa));
+    EXPECT_FALSE(server.setAgentRole(id, PlayerRole::k_capper)) << "team 0 in a teamless mode";
+    EXPECT_EQ(server.agentRole(id), std::nullopt);
+
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_FALSE(server.setAgentRole(id, PlayerRole::k_capper)) << "a numbered team in TDM";
+    EXPECT_EQ(server.agentRole(id), std::nullopt);
+}
+
+TEST(AgentRoleTest, AnAgentThatNeverPickedAndABotReadFlex) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    PlayerState bot = makeAgent(8000.0, 1000.0);
+    bot.spawn.team_id = 2;
+    std::uint64_t const bot_id = server.addAgent(bot);
+    std::uint64_t const player = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(player, 1));
+    EXPECT_EQ(server.agentRole(player), PlayerRole::k_flex);
+    EXPECT_EQ(server.agentRole(bot_id), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, AssigningTheSameTeamAgainKeepsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_defense));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_defense);
+}
+
+TEST(AgentRoleTest, DeathAndRespawnKeepTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_on_flag));
+    ASSERT_TRUE(server.killAgent(id));
+    server.tick();
+    ASSERT_FALSE(hasAgent(server.state(), id));
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_on_flag) << "dead";
+    PlayerState respawned = makeAgent(5000.0, 1000.0);
+    respawned.spawn.team_id = 1;
+    server.resetAgent(id, respawned);
+    server.tick();
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_on_flag) << "respawned";
+}
+
+TEST(AgentRoleTest, ResetWorldKeepsTheRoleOfAnAgentOnTheSameTeam) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const bodied = server.addAgent(makeAgent(5000.0, 1000.0));
+    std::uint64_t const bodiless = server.addAgent(makeAgent(8000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(bodied, 1));
+    ASSERT_TRUE(server.assignTeam(bodiless, 2));
+    ASSERT_TRUE(server.setAgentRole(bodied, PlayerRole::k_capper));
+    ASSERT_TRUE(server.setAgentRole(bodiless, PlayerRole::k_defense));
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(5000.0, 1000.0, bodied)};
+    fresh.agents.back().spawn.team_id = 1;
+    server.resetWorld(ctfMap(), fresh);
+    EXPECT_EQ(server.agentRole(bodied), PlayerRole::k_capper);
+    EXPECT_EQ(server.agentRole(bodiless), PlayerRole::k_defense);
+}
+
+TEST(AgentRoleTest, ResetWorldOntoAnotherCtfMapKeepsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_offense));
+    server.resetWorld(ctfMap(14000.0), WorldState{});
+    ASSERT_EQ(server.modeRules().kind, ModeKind::k_ctf);
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_offense);
+}
+
+TEST(AgentRoleTest, SetModeRulesWithTheSameCtfRulesKeepsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_offense));
+    server.setModeRules(ctfRules());
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_offense);
+}
+
+TEST(AgentRoleTest, AssignTeamOntoTheOtherTeamResetsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_capper));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, AssignAutoTeamOntoTheOtherTeamResetsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const a = server.addAgent(makeAgent(3000.0, 1000.0));
+    std::uint64_t const b = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(a, 1));
+    ASSERT_TRUE(server.assignTeam(b, 1));
+    ASSERT_TRUE(server.setAgentRole(b, PlayerRole::k_capper));
+    ASSERT_EQ(server.assignAutoTeam(b), 2) << "test setup: team 2 is empty";
+    EXPECT_EQ(server.agentRole(b), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, AssignSpectatorResetsTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_capper));
+    server.assignSpectator(id);
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_flex) << "back on the same team, no record";
+}
+
+TEST(AgentRoleTest, RemoveAgentErasesTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_capper));
+    server.removeAgent(id);
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, SwitchingToTdmAndBackErasesTheRole) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    server.setModeRules(ctfRules());
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.setAgentRole(id, PlayerRole::k_capper));
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    EXPECT_EQ(server.agentRole(id), std::nullopt);
+    server.setModeRules(ctfRules());
+    if (server.teamOf(id) == 0) ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_EQ(server.agentRole(id), PlayerRole::k_flex);
 }
 
 }  // namespace
