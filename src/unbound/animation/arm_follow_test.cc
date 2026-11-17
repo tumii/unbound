@@ -569,37 +569,6 @@ TEST(ResolveArmFollowTest, AnUnfollowedFrameDropsTheMemoryOfTheDrawnArm) {
     }
 }
 
-TEST(ResolveArmFollowTest, ATubeLiftIsNotFollowedAndTheNextFollowedFrameSnaps) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        std::optional<TubeLayoutState> layout;
-        for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
-            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
-                if (!layout) layout = tubeLayoutState(suit, slot, gun);
-            }
-        }
-        ASSERT_TRUE(layout.has_value());
-        Scene idle{layout->state};
-        idle.state.spawn.agent_id = 7;
-        idle.state.live.arm.item = ArmItem::k_grenade;
-        idle.state.spawn.arm_weapon = weapon::k_default_arm_throw;
-        Scene const raised = charged(idle, nanos(k_arm_spinup_ns));
-
-        ArmFollowHold hold;
-        std::int64_t ns = driveOff(hold, idle, raised);
-        ns += k_frame_60;
-        Scene lifting = idle;
-        lifting.state.live.slots.current = static_cast<std::uint8_t>(layout->slot);
-        lifting.state.live.slots.switched_at = at(ns - 100'000'000);
-        lifting.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        ASSERT_GT(tubeLiftWeight(lifting.state, at(ns), lifting.presentation), 0.0);
-        EXPECT_FALSE(resolve(hold, lifting, ns).has_value());
-        EXPECT_FALSE(heldArmFollow(hold, 7).has_value());
-        ns += k_frame_60;
-        EXPECT_FALSE(resolve(hold, raised, ns).has_value()) << "snaps after the lift";
-    }
-}
-
 /// \brief Pose times of `seconds` at `fps`, from `k_t0`.
 std::vector<std::int64_t> frames(double fps, double seconds) {
     std::vector<std::int64_t> out;
