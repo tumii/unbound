@@ -612,7 +612,9 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
         AgentPresentation on_structure;
         on_structure.structure_supported = true;
         SCOPED_TRACE(suit::name(suit));
-        expectFlightFeet(suit, bodyMotionTarget(flying, aimAt(10.0)));
+        BodyMotion const in_flight = bodyMotionTarget(flying, aimAt(10.0));
+        EXPECT_GT(in_flight.root_pitch, 0.0);
+        expectFlightFeet(suit, in_flight);
         for (auto const& [state, presentation] :
              {std::pair{skiing, AgentPresentation{}}, std::pair{flying, on_structure}}) {
             expectNoStride(bodyMotionTarget(state, aimAt(10.0), presentation));
@@ -1104,7 +1106,7 @@ TEST(BodyMotionTargetStrideTest, WalkingFeetFollowTheStridePhaseAndNothingElseDo
     }
 }
 
-TEST(BodyMotionTargetStrideTest, NotWalkingTheFeetAreZeroAtEveryStridePhase) {
+TEST(BodyMotionTargetStrideTest, NotWalkingTheStridePhaseDoesNotMoveTheFeet) {
     PlayerState const standing = grounded(suit::SuitType::k_medium);
     PlayerState const flying = airborne(suit::SuitType::k_medium, 6000.0, 0.0);
     PlayerState skiing = walking(suit::SuitType::k_medium, 6000.0, 0.0);
@@ -2034,6 +2036,256 @@ TEST(UtilityArmOverrideTest, TheHoldLeavesItUnset) {
     EXPECT_FALSE(resolveBodyMotion(hold, agent(3, 12'000.0), aimAt(0.0), k_t0 + k_frame)
                      .utility_arm.has_value());
     EXPECT_FALSE(heldBodyMotion(hold, 3).utility_arm.has_value());
+}
+
+// --- the flight tuck ---
+
+// The rotation angle (radians) between two orthonormal frames.
+double frameAngle(BoneFrame const& a, BoneFrame const& b) {
+    double const trace = dot(a.right, b.right) + dot(a.forward, b.forward) + dot(a.up, b.up);
+    return std::acos(std::clamp((trace - 1.0) / 2.0, -1.0, 1.0));
+}
+
+// Both feet at the flight step of tuck `phi`, nothing else.
+BodyMotion seated(suit::SuitType suit, double phi) {
+    BodyMotion m;
+    m.left_foot = flightTuckStep(suit, phi);
+    m.right_foot = m.left_foot;
+    return m;
+}
+
+TEST(FlightTuckTest, IsZeroForALevelOrBackwardLeanAndPositiveForAForwardOne) {
+    EXPECT_EQ(flightTuck(0.0), 0.0);
+    EXPECT_EQ(flightTuck(-0.2), 0.0);
+    EXPECT_EQ(flightTuck(-k_air_lean_max), 0.0);
+    EXPECT_GT(flightTuck(1.0 * k_deg), 0.0);
+}
+
+TEST(FlightTuckTest, IsMonotoneAndCappedAtTheMaximum) {
+    double previous = flightTuck(0.0);
+    for (int i = 1; i <= 400; ++i) {
+        double const t = flightTuck(i * 0.1 * k_deg);
+        EXPECT_GE(t, previous);
+        EXPECT_LE(t, k_flight_tuck_max);
+        previous = t;
+    }
+    double const cap_pitch = k_flight_tuck_max / k_flight_tuck_gain;
+    EXPECT_LT(flightTuck(cap_pitch * 0.9), k_flight_tuck_max);
+    EXPECT_DOUBLE_EQ(flightTuck(cap_pitch * 1.1), k_flight_tuck_max);
+    EXPECT_DOUBLE_EQ(flightTuck(1.5), k_flight_tuck_max);
+}
+
+TEST(FlightTuckStepTest, IsTheZeroStepAtZeroTuck) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(flightTuckStep(suit, 0.0), FootStep{}) << suit::name(suit);
+    }
+}
+
+TEST(FlightTuckStepTest, ForwardAndLiftRiseStrictlyWithTheTuckAndRightAndPitchStayZero) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        FootStep previous = flightTuckStep(suit, 0.0);
+        for (int i = 1; i <= 40; ++i) {
+            FootStep const step = flightTuckStep(suit, k_flight_tuck_max * i / 40.0);
+            EXPECT_GT(step.forward, previous.forward);
+            EXPECT_GT(step.lift, previous.lift);
+            EXPECT_QUANTITY_EQ(step.right, 0.0 * mm);
+            EXPECT_EQ(step.pitch, 0.0);
+            previous = step;
+        }
+    }
+}
+
+// Both feet at the step: each thigh turns by the tuck about a hip that stays put, its knee coming
+// forward and up; each shin and foot keeps its rest orientation; left and right alike.
+TEST(FlightTuckStepTest, SeatsTheThighsByTheTuckAndKeepsTheShinsAndHipsAtRest) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = airborne(suit, 0.0, 0.0);
+        WeaponAim const aim = aimAt(0.0);
+        SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, BodyMotion{});
+        for (double const deg : {10.0, 20.0, 30.0, 40.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phi " << deg);
+            SkeletonPose const pose =
+                torsoSkeletonPose(state, aim.frame, seated(suit, deg * k_deg));
+            for (auto const& [thigh, shin, foot] :
+                 {std::array{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+                  std::array{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}}) {
+                BoneFrame const& t0 = rest.bones[toUnderlying(thigh)];
+                BoneFrame const& t1 = pose.bones[toUnderlying(thigh)];
+                EXPECT_NEAR(frameAngle(t0, t1), deg * k_deg, 0.1 * k_deg);
+                EXPECT_LE(
+                    frameAngle(rest.bones[toUnderlying(shin)], pose.bones[toUnderlying(shin)]),
+                    0.1 * k_deg);
+                EXPECT_LE(
+                    frameAngle(rest.bones[toUnderlying(foot)], pose.bones[toUnderlying(foot)]),
+                    0.1 * k_deg);
+                EXPECT_QUANTITY_NEAR(t0.origin.x, t1.origin.x, 1e-6 * mm);
+                EXPECT_QUANTITY_NEAR(t0.origin.y, t1.origin.y, 1e-6 * mm);
+                EXPECT_QUANTITY_NEAR(t0.origin.z, t1.origin.z, 1e-6 * mm);
+                // Yaw 0: the heading is +x. The knee swings ahead of and above its rest place.
+                BoneFrame const& k0 = rest.bones[toUnderlying(shin)];
+                BoneFrame const& k1 = pose.bones[toUnderlying(shin)];
+                EXPECT_GT(k1.origin.x, k0.origin.x);
+                EXPECT_GT(k1.origin.z, k0.origin.z);
+            }
+            BoneFrame const& l = pose.bones[toUnderlying(Bone::k_left_shin)];
+            BoneFrame const& r = pose.bones[toUnderlying(Bone::k_right_shin)];
+            EXPECT_QUANTITY_NEAR(l.origin.x, r.origin.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(l.origin.z, r.origin.z, 1e-6 * mm);
+        }
+    }
+}
+
+TEST(FlightTuckOfTest, RoundTripsTheStepOverTheRange) {
+    for (suit::SuitType const suit : k_suits) {
+        for (int i = 0; i <= 80; ++i) {
+            double const phi = k_flight_tuck_max * i / 80.0;
+            EXPECT_NEAR(flightTuckOf(suit, seated(suit, phi)), phi, 1e-9)
+                << suit::name(suit) << " " << phi;
+        }
+    }
+}
+
+TEST(FlightTuckOfTest, IsZeroForTheZeroMotionLevelFeetAndAFootBehind) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        EXPECT_EQ(flightTuckOf(suit, BodyMotion{}), 0.0);
+        BodyMotion level = seated(suit, 20.0 * k_deg);
+        level.feet_level = 1.0;
+        EXPECT_EQ(flightTuckOf(suit, level), 0.0);
+        level.feet_level = 0.5;
+        EXPECT_EQ(flightTuckOf(suit, level), 0.0);
+        BodyMotion behind = seated(suit, 20.0 * k_deg);
+        behind.left_foot.forward = -behind.left_foot.forward;
+        EXPECT_EQ(flightTuckOf(suit, behind), 0.0);
+    }
+}
+
+TEST(FlightTuckOfTest, AWalkingStrideGivesZero) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotion const walker =
+            bodyMotionTarget(walking(suit, briskRunMmS(), 0.0), aimAt(0.0), {}, 0.25);
+        ASSERT_NE(walker.left_foot, walker.right_foot);
+        BodyMotion unlevelled = walker;
+        unlevelled.feet_level = 0.0;
+        EXPECT_EQ(flightTuckOf(suit, walker), 0.0) << suit::name(suit);
+        EXPECT_EQ(flightTuckOf(suit, unlevelled), 0.0) << suit::name(suit);
+    }
+}
+
+TEST(FlightTuckOfTest, AStepBeyondTheLargestClampsToTheMaximum) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotion far = seated(suit, k_flight_tuck_max);
+        far.left_foot.forward += 50.0 * mm;
+        far.right_foot.forward += 80.0 * mm;
+        EXPECT_DOUBLE_EQ(flightTuckOf(suit, far), k_flight_tuck_max) << suit::name(suit);
+    }
+}
+
+TEST(FlightTuckOfTest, ReadsOnlyTheSmallerForwardStepNotTheLift) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        BodyMotion const m = seated(suit, 15.0 * k_deg);
+        BodyMotion lifted = m;
+        lifted.left_foot.lift = 0.0 * mm;
+        lifted.right_foot.lift = 300.0 * mm;
+        EXPECT_EQ(flightTuckOf(suit, lifted), flightTuckOf(suit, m));
+        BodyMotion uneven = m;
+        uneven.right_foot = flightTuckStep(suit, 30.0 * k_deg);
+        EXPECT_NEAR(flightTuckOf(suit, uneven), 15.0 * k_deg, 1e-9);
+    }
+}
+
+// --- bodyMotionTarget: the flight rule's feet per class ---
+
+TEST(BodyMotionTargetFlightTuckTest, AirborneForwardSeatsBothFeetAtTheTuckOfTheLean) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        for (double const share : {0.1, 0.5, 1.0, 2.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " share " << share);
+            BodyMotion const m = bodyMotionTarget(airborne(suit, full * share, 0.0), aimAt(0.0));
+            EXPECT_GT(m.root_pitch, 0.0);
+            FootStep const want = flightTuckStep(suit, flightTuck(m.root_pitch));
+            EXPECT_GT(want.forward, 0.0 * mm);
+            EXPECT_EQ(m.left_foot, want);
+            EXPECT_EQ(m.right_foot, want);
+            EXPECT_EQ(m.feet_level, 0.0);
+        }
+    }
+}
+
+TEST(BodyMotionTargetFlightTuckTest, AFasterForwardFlightTucksNoLess) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        Length previous{};
+        for (int i = 0; i <= 12; ++i) {
+            BodyMotion const m = bodyMotionTarget(airborne(suit, full * i / 10.0, 0.0), aimAt(0.0));
+            EXPECT_GE(m.right_foot.forward, previous) << suit::name(suit) << " " << i;
+            previous = m.right_foot.forward;
+        }
+    }
+}
+
+TEST(BodyMotionTargetFlightTuckTest, AirborneBackwardOrSidewaysKeepsTheLegsStraight) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [vx, vy] : {std::pair{-full, 0.0}, std::pair{-full / 2.0, 0.0},
+                                     std::pair{0.0, full}, std::pair{0.0, -full}}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " v " << vx << "," << vy);
+            BodyMotion const m = bodyMotionTarget(airborne(suit, vx, vy), aimAt(0.0));
+            expectNoStride(m);
+            EXPECT_EQ(m.feet_level, 0.0);
+        }
+    }
+}
+
+TEST(BodyMotionTargetFlightTuckTest, PreparingInFlightKeepsTheLegsStraight) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    AgentPresentation preparing;
+    preparing.ski_preparing = true;
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotion const m = bodyMotionTarget(airborne(suit, full, 0.0), aimAt(0.0), preparing);
+        SCOPED_TRACE(suit::name(suit));
+        expectNoStride(m);
+        EXPECT_EQ(m.feet_level, 0.0);
+    }
+}
+
+TEST(BodyMotionTargetFlightTuckTest, StructureSupportedDoesNotTuckAndStandsLevel) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    AgentPresentation attached;
+    attached.structure_supported = true;
+    for (suit::SuitType const suit : k_suits) {
+        BodyMotion const m = bodyMotionTarget(airborne(suit, full, 0.0), aimAt(0.0), attached);
+        SCOPED_TRACE(suit::name(suit));
+        expectNoStride(m);
+        EXPECT_EQ(m.feet_level, 1.0);
+    }
+}
+
+TEST(BodyMotionTargetFlightTuckTest, OnTheGroundSkiingOrLockedTheFeetAreNotSeated) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        BodyMotion const standing = bodyMotionTarget(grounded(suit), aimAt(0.0));
+        expectNoStride(standing);
+        EXPECT_EQ(standing.feet_level, 1.0);
+        BodyMotion const walker = bodyMotionTarget(walking(suit, briskRunMmS(), 0.0), aimAt(0.0));
+        EXPECT_NE(walker.left_foot, walker.right_foot);
+        EXPECT_EQ(walker.feet_level, 1.0);
+        PlayerState skiing = walking(suit, full, 0.0);
+        skiing.live.body.skiing = true;
+        BodyMotion const ski = bodyMotionTarget(skiing, aimAt(0.0));
+        expectNoStride(ski);
+        EXPECT_EQ(ski.feet_level, 0.0);
+        PlayerState locked = skiing;
+        locked.live.body.ski_locked = true;
+        double const n = std::sqrt(0.3 * 0.3 + 0.95 * 0.95);
+        locked.live.body.ski_normal = Vec3<double>{0.3 / n, 0.0, 0.95 / n};
+        BodyMotion const lock = bodyMotionTarget(locked, aimAt(0.0));
+        expectNoStride(lock);
+        EXPECT_EQ(lock.feet_level, 0.0);
+    }
 }
 
 }  // namespace
