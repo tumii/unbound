@@ -1112,6 +1112,50 @@ TEST(TubeGunPathsSecondStowTest, OnEqualFractionsTheGunInTheLaterSlotIsOutgoing)
     EXPECT_GT(outgoing_stow[1], 0);
 }
 
+// A loadout that breaks the stow capacity: the side-arm slot also holds the small tube gun, and
+// all three tube guns run stow records. The first two in slot order are kept; the third is on no
+// path, whichever of them has the smallest fraction.
+TEST(TubeGunPathsSecondStowTest, AThirdStowGunOfAnOverfullLoadoutIsOnNoPath) {
+    Rig base = settledRig('s');
+    base.state.spawn.loadout.weapons[idx(base.side)] = gunOf(base, base.small);
+    ASSERT_EQ(tubeSlotOf(base.state, base.side), StowSlot::k_small) << "test setup: a third gun";
+    std::array<InventorySlot, 3> slots{base.small, base.medium, base.side};
+    std::ranges::sort(slots);
+    for (std::size_t smallest = 0; smallest < 3; ++smallest) {
+        SCOPED_TRACE(smallest);
+        Rig r = base;
+        r.state.live.slots.current = idx(InventorySlot::k_melee);
+        r.state.live.slots.switched_at = k_t0;
+        r.presentation = {};
+        r.presentation.previous_slot = idx(InventorySlot::k_melee);
+        for (std::size_t i = 0; i < 3; ++i) {
+            double const p = i == smallest ? 0.1 : 0.3 + 0.2 * static_cast<double>(i);
+            double const d = static_cast<double>(toNanos(durOf(r, slots[i], SlotPathKind::k_stow)));
+            r.presentation.slot_paths[idx(slots[i])] =
+                SlotPath{SlotPathKind::k_stow, false, static_cast<std::int64_t>(p * d) * ns};
+        }
+        TickPoint const now = k_t0 + k_tick;
+        TubeGunPaths const g = tubeGunPaths(r.state, now, r.presentation);
+        ASSERT_TRUE(g.outgoing.has_value());
+        ASSERT_TRUE(g.outgoing_other.has_value());
+        EXPECT_NE(g.outgoing->slot, g.outgoing_other->slot);
+        EXPECT_FALSE(g.incoming.has_value());
+        EXPECT_FALSE(g.returning[0].has_value());
+        EXPECT_FALSE(g.returning[1].has_value());
+        for (InventorySlot const s : {g.outgoing->slot, g.outgoing_other->slot}) {
+            EXPECT_TRUE(s == slots[0] || s == slots[1]) << static_cast<int>(s);
+        }
+        // Of the two kept, the smaller fraction is outgoing.
+        EXPECT_LE(g.outgoing->p, g.outgoing_other->p);
+        // The readers run on the bounded set.
+        TubeSwitchPoses const p = tubeSwitchPoses(r.state, aimOf(r.state), now, {}, r.presentation);
+        ASSERT_TRUE(p.outgoing && p.outgoing_other);
+        EXPECT_EQ(p.outgoing->slot, g.outgoing->slot);
+        EXPECT_EQ(p.outgoing_other->slot, g.outgoing_other->slot);
+        EXPECT_NEAR(tubeLiftWeight(r.state, now, r.presentation), liftOf(g), 1e-12);
+    }
+}
+
 TEST(TubeGunPathsSecondStowTest, TheLightNeverHasASecondGunOnAStowPath) {
     SuitRig const s = suitRig(SuitType::k_light);
     Rig const& r = s.rig;
