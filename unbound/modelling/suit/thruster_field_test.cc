@@ -232,6 +232,27 @@ TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
               thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear));
 }
 
+// A paired rear foot orb forbids exactly the three inward-backward directions an unpaired one
+// allows; every other bit agrees.
+TEST(ThrusterForbiddenMaskTest, PairingTheRearFootOrbForbidsExactlyTheThreeInwardBackwardOnes) {
+    auto const paired = thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear);
+    auto const lone = thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_foot_rear);
+    int differing = 0;
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        bool const p = ((paired >> k) & 1U) != 0;
+        bool const l = ((lone >> k) & 1U) != 0;
+        JetDirection const d = k_jet_directions[k];
+        bool const inward_backward = d.out == -1 && d.forward == -1;
+        EXPECT_EQ(p != l, inward_backward) << k;
+        if (inward_backward) {
+            EXPECT_TRUE(p) << k;
+            EXPECT_FALSE(l) << k;
+        }
+        differing += p != l ? 1 : 0;
+    }
+    EXPECT_EQ(differing, 3);
+}
+
 TEST(ThrusterForbiddenMaskTest, StraightOutIsAllowedForTheOutermostBottomRowAndTheUpperOnly) {
     std::size_t const out = indexOf(1, 0, 0);
     using S = suit::SuitType;
