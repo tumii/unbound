@@ -7,6 +7,9 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/rules/role_points.hpp"
+#include "src/unbound/rules/speed_class.hpp"
+#include "src/unbound/rules/spotting.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -72,6 +75,9 @@ struct Sim {
     WorldState world;
     MatchState match;
     MatchStatsTracker tracker;
+    std::map<std::uint64_t, PlayerRole> roles;  // passed while roles_on
+    bool roles_on = false;
+    std::vector<Spot> spots;  // passed to the next step only
 
     Sim() {
         match.teams = {{1, 1}, {2, 2}, {3, 1}, {4, 2}};
@@ -93,7 +99,10 @@ struct Sim {
         WorldState after = world;
         after.tick = tick;
         change(after);
-        foldMatchStatsStep(tracker, {world, after, events, match});
+        std::vector<Spot> const step_spots = std::move(spots);
+        spots.clear();
+        foldMatchStatsStep(tracker,
+                           {world, after, events, match, roles_on ? &roles : nullptr, step_spots});
         world = std::move(after);
     }
     template <typename F>
@@ -1057,6 +1066,469 @@ TEST(BuildSummaryRowsTest, RoleIsCopiedFromTheIdentityAndAMissingIdReadsFlex) {
 TEST(CountsForAccuracyTest, TheWristCrossbowsCount) {
     EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow));
     EXPECT_TRUE(countsForAccuracy(weapon::WeaponType::k_wrist_crossbow_ex));
+}
+
+// --- Role and base points (steps 0b, 2g, 3b, 4a+, 4b+, 5c, 6) ----------------------------
+// Expected points come from k_role_actions / k_base_actions through rolePointsMilli, never as
+// literals.
+
+using R = PlayerRole;
+
+// A Sim with roles set (an empty record: everyone k_flex until a test assigns a role).
+struct RoleSim : Sim {
+    RoleSim() { roles_on = true; }
+    std::int64_t points(std::uint64_t id) const {
+        std::int64_t const m = row(id).extra_points_milli;
+        auto const it = tracker.map.rows.find(id);
+        EXPECT_EQ(it == tracker.map.rows.end() ? 0 : it->second.extra_points_milli, m)
+            << "both tables credit the same for agent " << id;
+        return m;
+    }
+    FlagEvent grabEvent(std::uint64_t agent, std::size_t flag) {
+        FlagEvent e;
+        e.kind = FlagEventKind::k_grabbed;
+        e.agent = agent;
+        e.flag_team = world.flags[flag].spawn.team_id;
+        e.agent_team = match.teams[agent];
+        return e;
+    }
+    void killAt(TickPoint tick, std::uint64_t killer, std::uint64_t victim) {
+        WorldStepEvents events;
+        events.deaths = {death(killer, victim)};
+        stepTo(tick, events, [victim](WorldState& after) {
+            std::erase_if(after.agents,
+                          [victim](PlayerState const& p) { return p.spawn.agent_id == victim; });
+        });
+    }
+    // A stand grab of `flag` by `agent` at `tick`, with `deaths` in the same step.
+    void grabAt(TickPoint tick, std::uint64_t agent, std::size_t flag,
+                std::vector<DeathEvent> deaths = {}) {
+        WorldStepEvents events;
+        events.flags = {grabEvent(agent, flag)};
+        events.deaths = deaths;
+        stepTo(tick, events, [&](WorldState& after) {
+            after.flags[flag].live.phase = FlagPhase::k_carried;
+            after.flags[flag].live.holder = agent;
+            for (DeathEvent const& d : deaths) {
+                std::erase_if(after.agents,
+                              [&](PlayerState const& p) { return p.spawn.agent_id == d.victim; });
+            }
+        });
+    }
+};
+
+std::int64_t pointsOf(RoleAction action, R holder, std::int64_t units = 1) {
+    return rolePointsMilli(action, units, holder);
+}
+
+std::int64_t baseOf(BaseAction action) { return k_base_actions[static_cast<std::size_t>(action)]; }
+
+// Damage (2g)
+
+TEST(FoldMatchStatsRolePointsTest, DamageNearTheEnemyFlagPaysOffenseInFullFlexAThirdDefenseNone) {
+    for (R const role : {R::k_offense, R::k_flex, R::k_defense}) {
+        RoleSim sim;
+        sim.roles[1] = role;
+        sim.agent(2).live.body.position = at(k_enemy_flag_x, 1);  // beside its own flag
+        sim.damage({hit(1, 2, 37)});
+        EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_damage_near_enemy_flag, role, 37))
+            << static_cast<int>(role);
+    }
+    EXPECT_GT(pointsOf(RoleAction::k_damage_near_enemy_flag, R::k_flex, 37), 0);
+    EXPECT_EQ(pointsOf(RoleAction::k_damage_near_enemy_flag, R::k_defense, 37), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, DamageNearTheOwnFlagPaysOnFlagInFullAndDefenseSixtyPercent) {
+    for (R const role : {R::k_on_flag, R::k_defense}) {
+        RoleSim sim;
+        sim.roles[1] = role;
+        sim.agent(4).live.body.position = at(0, 1);  // beside team 1's flag
+        sim.damage({hit(1, 4, 37)});
+        EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_damage_near_own_flag, role, 37))
+            << static_cast<int>(role);
+    }
+    EXPECT_GT(pointsOf(RoleAction::k_damage_near_own_flag, R::k_defense, 37), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, DamageFarFromBothFlagsOrOnATeammatePaysNothing) {
+    RoleSim sim;
+    sim.roles[1] = R::k_offense;
+    sim.agent(3).live.body.position = at(k_enemy_flag_x, 1);
+    sim.damage({hit(1, 2, 37), hit(1, 3, 37)});
+    EXPECT_EQ(sim.points(1), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, WithoutRolesDamageNearAFlagPaysNothing) {
+    Sim sim;
+    sim.agent(2).live.body.position = at(k_enemy_flag_x, 1);
+    sim.damage({hit(1, 2, 37)});
+    EXPECT_EQ(sim.row(1).extra_points_milli, 0);
+    EXPECT_EQ(sim.row(1).damage_on_defense, 37) << "the counting rules still apply";
+}
+
+// Spots (3b)
+
+TEST(FoldMatchStatsRolePointsTest, ASpotOfACapperPaysTheCapperSpotAndAnyOtherTheOtherSpot) {
+    RoleSim sim;
+    sim.roles[2] = R::k_capper;
+    sim.roles[4] = R::k_offense;
+    sim.spots = {Spot{1, 2}};
+    sim.step({});
+    EXPECT_EQ(sim.points(1), baseOf(BaseAction::k_spot_capper));
+    sim.spots = {Spot{3, 4}};
+    sim.step({});
+    EXPECT_EQ(sim.points(3), baseOf(BaseAction::k_spot_other));
+}
+
+TEST(FoldMatchStatsRolePointsTest, ASpotOfATargetWithoutARecordIsAnOtherSpot) {
+    RoleSim sim;
+    sim.spots = {Spot{1, 2}};
+    sim.step({});
+    EXPECT_EQ(sim.points(1), baseOf(BaseAction::k_spot_other));
+}
+
+TEST(FoldMatchStatsRolePointsTest, SpotsAreIgnoredWithoutRolesAndMakeNoRow) {
+    Sim sim;
+    sim.roles[2] = R::k_capper;
+    sim.spots = {Spot{1, 2}};
+    sim.step({});
+    EXPECT_FALSE(sim.tracker.match.rows.contains(1));
+    EXPECT_FALSE(sim.tracker.map.rows.contains(1));
+}
+
+// Stand grabs (4a+)
+
+TEST(FoldMatchStatsRolePointsTest, AStandGrabPaysTheCapperTheRowTimesTheSpeedMultiplier) {
+    std::int64_t previous = 0;
+    for (std::int64_t const v : {0, 10'000, 30'000, 60'000, 90'000}) {
+        RoleSim sim;
+        sim.roles[1] = R::k_capper;
+        sim.grab(1, 1, speed(v, 0));
+        std::int64_t const want =
+            pointsOf(RoleAction::k_stand_grab, R::k_capper, grabSpeedMultiplier(speedClassOf(v)));
+        EXPECT_EQ(sim.points(1), want) << v;
+        EXPECT_GE(sim.points(1), previous) << "a faster grab never pays less: " << v;
+        previous = sim.points(1);
+    }
+    EXPECT_EQ(previous, 4 * pointsOf(RoleAction::k_stand_grab, R::k_capper))
+        << "the ludicrous grab pays four times the still grab";
+}
+
+TEST(FoldMatchStatsRolePointsTest, AStandGrabByOffensePaysSixtyPercent) {
+    RoleSim sim;
+    sim.roles[1] = R::k_offense;
+    sim.grab(1, 1, speed(30'000, 0));
+    EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_stand_grab, R::k_offense,
+                                      grabSpeedMultiplier(SpeedClass::k_fast)));
+}
+
+TEST(FoldMatchStatsRolePointsTest, AGrabOfALooseFlagIsNoStandGrabAndPaysNothing) {
+    RoleSim sim;
+    sim.roles[1] = R::k_capper;
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;
+    sim.grab(1, 1, speed(30'000, 0));
+    EXPECT_EQ(sim.points(1), 0);
+}
+
+// Kills before a stand grab (4a+ over recent_kills)
+
+TEST(FoldMatchStatsRolePointsTest, AKillAtMostAGrabWindowBeforeAnOwnTeamStandGrabIsCredited) {
+    for (std::int64_t const extra : {std::int64_t{0}, k_step_ns}) {
+        RoleSim sim;
+        sim.roles[3] = R::k_offense;
+        sim.kill(3, 2);
+        TickPoint const killed = sim.world.tick;
+        ASSERT_EQ(sim.points(3), 0) << "setup: the kill alone pays nothing";
+        sim.grabAt(killed + k_grab_window + extra * ns, 1, 1);
+        EXPECT_EQ(sim.points(3),
+                  extra == 0 ? pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense) : 0)
+            << extra;
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, AKillByTheGrabbedTeamBeforeTheGrabPaysDefense) {
+    for (std::int64_t const extra : {std::int64_t{0}, k_step_ns}) {
+        RoleSim sim;
+        sim.roles[4] = R::k_defense;
+        sim.kill(4, 3);
+        TickPoint const killed = sim.world.tick;
+        sim.grabAt(killed + k_grab_window + extra * ns, 1, 1);  // team 1 grabs team 2's flag
+        EXPECT_EQ(sim.points(4),
+                  extra == 0 ? pointsOf(RoleAction::k_kill_around_enemy_grab, R::k_defense) : 0)
+            << extra;
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, AKillIsCreditedOnceAcrossTwoStandGrabs) {
+    RoleSim sim;
+    sim.roles[3] = R::k_offense;
+    sim.kill(3, 2);
+    sim.grab(1, 1);
+    sim.capture(1, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(1).grabs, 2) << "setup: two stand grabs";
+    EXPECT_EQ(sim.points(3), pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense));
+}
+
+TEST(FoldMatchStatsRolePointsTest, AKillBeforeAGrabPaysByTheKillersRoleAtKillTime) {
+    RoleSim sim;
+    sim.roles[3] = R::k_offense;
+    sim.kill(3, 2);
+    sim.roles[3] = R::k_defense;  // defense earns nothing of the offense row
+    sim.grab(1, 1);
+    ASSERT_GT(pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense), 0);
+    EXPECT_EQ(sim.points(3), pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense));
+}
+
+// Kills after a stand grab (5c)
+
+TEST(FoldMatchStatsRolePointsTest, AKillAtMostAGrabWindowAfterAStandGrabIsCreditedBothSides) {
+    for (std::int64_t const extra : {std::int64_t{0}, k_step_ns}) {
+        RoleSim sim;
+        sim.roles[3] = R::k_offense;
+        sim.roles[4] = R::k_defense;
+        sim.grab(1, 1);
+        TickPoint const grabbed = sim.world.tick;
+        WorldStepEvents events;
+        events.deaths = {death(3, 2), death(4, 3)};
+        sim.stepTo(grabbed + k_grab_window + extra * ns, events, [](WorldState&) {});
+        bool const in = extra == 0;
+        EXPECT_EQ(sim.points(3),
+                  in ? pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense) : 0)
+            << extra;
+        // 4's victim 3 is an offense holder, which pays 4 the enemy-offense row either way.
+        EXPECT_EQ(sim.points(4),
+                  (in ? pointsOf(RoleAction::k_kill_around_enemy_grab, R::k_defense) : 0) +
+                      pointsOf(RoleAction::k_kill_enemy_offense, R::k_defense))
+            << extra;
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, AKillOnTheGrabsOwnTickIsCreditedOnceEvenAfterALaterGrab) {
+    RoleSim sim;
+    sim.roles[3] = R::k_offense;
+    sim.grabAt(sim.world.tick + k_step_ns * ns, 1, 1, {death(3, 2)});
+    std::int64_t const once = pointsOf(RoleAction::k_kill_around_own_grab, R::k_offense);
+    EXPECT_EQ(sim.points(3), once);
+    sim.capture(1, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.points(3), once) << "the record was credited on the kill's own tick";
+}
+
+// Capture assists (4b+)
+
+TEST(FoldMatchStatsRolePointsTest, ACaptureAssistPaysTheBaseToAllAndTheCapperRowByRole) {
+    for (R const role : {R::k_capper, R::k_offense, R::k_defense, R::k_flex}) {
+        RoleSim sim;
+        sim.roles[3] = role;
+        sim.grab(3, 1);
+        sim.drop(3, 1);
+        sim.grab(1, 1);
+        std::int64_t const before = sim.points(3);
+        sim.capture(1, 1);
+        ASSERT_EQ(sim.row(3).capture_assists, 1) << "setup";
+        EXPECT_EQ(sim.points(3) - before, baseOf(BaseAction::k_capture_assist) +
+                                              pointsOf(RoleAction::k_capture_assist, role))
+            << static_cast<int>(role);
+    }
+    EXPECT_EQ(pointsOf(RoleAction::k_capture_assist, R::k_defense), 0);
+}
+
+TEST(FoldMatchStatsRolePointsTest, TheCapturerItselfGetsNoAssistPoints) {
+    RoleSim sim;
+    sim.roles[1] = R::k_capper;
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;
+    sim.grab(1, 1);
+    sim.capture(1, 1);
+    EXPECT_EQ(sim.points(1), 0);
+}
+
+// Carrier kills and assists (0b, 5c)
+
+// Agent 1 picks up team 2's loose flag (no stand grab, so no grab windows), agent 4 damages it.
+RoleSim carrierSim() {
+    RoleSim sim;
+    sim.world.flags[1].live.phase = FlagPhase::k_dropped;
+    sim.grab(1, 1);
+    sim.damage({hit(4, 1, 10)});
+    return sim;
+}
+
+TEST(FoldMatchStatsRolePointsTest, KillingACarrierPaysTheKillerAndTheAssisterTheirBase) {
+    RoleSim sim = carrierSim();
+    sim.kill(2, 1);
+    EXPECT_EQ(sim.points(2), baseOf(BaseAction::k_carrier_kill));
+    EXPECT_EQ(sim.points(4), baseOf(BaseAction::k_carrier_assist));
+}
+
+TEST(FoldMatchStatsRolePointsTest, AVictimThatDroppedTheFlagACarrierWindowAgoStillCounts) {
+    for (std::int64_t const extra : {std::int64_t{0}, k_step_ns}) {
+        RoleSim sim = carrierSim();
+        sim.drop(1, 1);
+        TickPoint const dropped = sim.world.tick;
+        sim.killAt(dropped + k_carrier_window + extra * ns, 2, 1);
+        bool const in = extra == 0;
+        EXPECT_EQ(sim.points(2), in ? baseOf(BaseAction::k_carrier_kill) : 0) << extra;
+        EXPECT_EQ(sim.points(4), in ? baseOf(BaseAction::k_carrier_assist) : 0) << extra;
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, ATeammateKillingTheCarrierEarnsNothing) {
+    RoleSim sim = carrierSim();
+    sim.kill(3, 1);
+    EXPECT_EQ(sim.points(3), 0);
+}
+
+// Kills by victim role (5c)
+
+TEST(FoldMatchStatsRolePointsTest, KillingARoleHolderPaysTheRowsOwnerOrItsShare) {
+    struct Case {
+        R victim;
+        R killer;
+        RoleAction action;
+    };
+    for (Case const c : {Case{R::k_defense, R::k_offense, RoleAction::k_kill_enemy_defense},
+                         Case{R::k_defense, R::k_defense, RoleAction::k_kill_enemy_defense},
+                         Case{R::k_defense, R::k_capper, RoleAction::k_kill_enemy_defense},
+                         Case{R::k_offense, R::k_defense, RoleAction::k_kill_enemy_offense},
+                         Case{R::k_offense, R::k_offense, RoleAction::k_kill_enemy_offense},
+                         Case{R::k_offense, R::k_on_flag, RoleAction::k_kill_enemy_offense},
+                         Case{R::k_capper, R::k_defense, RoleAction::k_kill_enemy_capper},
+                         Case{R::k_capper, R::k_offense, RoleAction::k_kill_enemy_capper},
+                         Case{R::k_capper, R::k_flex, RoleAction::k_kill_enemy_capper}}) {
+        RoleSim sim;
+        sim.roles[2] = c.victim;
+        sim.roles[1] = c.killer;
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.points(1), pointsOf(c.action, c.killer))
+            << "victim " << static_cast<int>(c.victim) << " killer " << static_cast<int>(c.killer);
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, KillingAFlexOrOnFlagEnemyPaysNoRoleKill) {
+    for (R const victim : {R::k_flex, R::k_on_flag}) {
+        RoleSim sim;
+        sim.roles[2] = victim;
+        sim.roles[1] = R::k_defense;
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.points(1), 0) << static_cast<int>(victim);
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, AnAssistOnACapperKillPaysTheAssisterByItsRole) {
+    for (R const assister : {R::k_defense, R::k_on_flag, R::k_offense, R::k_flex}) {
+        RoleSim sim;
+        sim.roles[2] = R::k_capper;
+        sim.roles[3] = assister;
+        sim.damage({hit(3, 2, 10)});
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.points(3), pointsOf(RoleAction::k_assist_enemy_capper, assister))
+            << static_cast<int>(assister);
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, TheKillerIsNoAssisterOfItsOwnCapperKill) {
+    RoleSim sim;
+    sim.roles[2] = R::k_capper;
+    sim.roles[1] = R::k_defense;
+    sim.damage({hit(1, 2, 10)});
+    sim.kill(1, 2);
+    EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_kill_enemy_capper, R::k_defense));
+}
+
+// Kills near flags (5c)
+
+TEST(FoldMatchStatsRolePointsTest, AKillNearTheEnemyFlagPaysOffenseInFullAndFlexAThird) {
+    for (R const role : {R::k_offense, R::k_flex}) {
+        RoleSim sim;
+        sim.roles[1] = role;
+        sim.agent(2).live.body.position = at(k_enemy_flag_x, 1);
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_kill_near_enemy_flag, role))
+            << static_cast<int>(role);
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, AKillNearTheOwnFlagPaysOnFlagInFullAndFlexAThird) {
+    for (R const role : {R::k_on_flag, R::k_flex}) {
+        RoleSim sim;
+        sim.roles[1] = role;
+        sim.agent(2).live.body.position = at(0, 1);
+        sim.kill(1, 2);
+        EXPECT_EQ(sim.points(1), pointsOf(RoleAction::k_kill_near_own_flag, role))
+            << static_cast<int>(role);
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, WithoutRolesAKillOfACapperPaysNothing) {
+    Sim sim;
+    sim.roles[2] = R::k_capper;
+    sim.roles[1] = R::k_defense;
+    sim.kill(1, 2);
+    EXPECT_EQ(sim.row(1).extra_points_milli, 0);
+}
+
+// Memory (0b, 5c, 6) and the row fold
+
+TEST(FoldMatchStatsRolePointsTest, AKillIsRememberedWithTheKillersRoleUntilItsGrabWindowEnds) {
+    for (bool const with_roles : {true, false}) {
+        Sim sim;
+        sim.roles_on = with_roles;
+        sim.roles[3] = R::k_offense;
+        sim.kill(3, 2);
+        TickPoint const killed = sim.world.tick;
+        ASSERT_EQ(sim.tracker.memory.recent_kills.size(), 1u) << with_roles;
+        KillRecord const k = sim.tracker.memory.recent_kills.front();
+        EXPECT_EQ(k.killer, 3u);
+        EXPECT_EQ(k.killer_team, 1);
+        EXPECT_EQ(k.tick, killed);
+        if (with_roles) EXPECT_EQ(k.killer_role, R::k_offense);
+        sim.stepTo(killed + k_grab_window, {}, [](WorldState&) {});
+        EXPECT_EQ(sim.tracker.memory.recent_kills.size(), 1u) << "kept at the window";
+        sim.step({});
+        EXPECT_TRUE(sim.tracker.memory.recent_kills.empty()) << "pruned past the window";
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, ACarryIsRememberedUntilItsCarrierWindowEnds) {
+    for (bool const with_roles : {true, false}) {
+        Sim sim;
+        sim.roles_on = with_roles;
+        sim.grab(1, 1);
+        sim.drop(1, 1);
+        TickPoint const dropped = sim.world.tick;
+        ASSERT_TRUE(sim.tracker.memory.last_carry.contains(1)) << with_roles;
+        EXPECT_EQ(sim.tracker.memory.last_carry.at(1), dropped)
+            << "the drop's step read the flag carried before it";
+        sim.stepTo(dropped + k_carrier_window, {}, [](WorldState&) {});
+        EXPECT_TRUE(sim.tracker.memory.last_carry.contains(1)) << "kept at the window";
+        sim.step({});
+        EXPECT_FALSE(sim.tracker.memory.last_carry.contains(1)) << "pruned past the window";
+    }
+}
+
+TEST(FoldMatchStatsRolePointsTest, HoldingTheOwnTeamsFlagIsNoCarry) {
+    Sim sim;
+    sim.flagEvent(FlagEventKind::k_grabbed, 1, 0, FlagPhase::k_carried, 1);
+    EXPECT_FALSE(sim.tracker.memory.last_carry.contains(1));
+}
+
+TEST(MatchStatsResetTest, ClearingWindowsEmptiesRecentKillsAndLastCarry) {
+    StatsMemory memory;
+    memory.recent_kills.push_back(KillRecord{tickFromNanos(5), 3, 1, R::k_offense});
+    memory.last_carry[1] = tickFromNanos(5);
+    clearStatsLivesAndWindows(memory);
+    EXPECT_TRUE(memory.recent_kills.empty());
+    EXPECT_TRUE(memory.last_carry.empty());
+}
+
+TEST(FoldMatchStatsRowTest, ExtraPointsAdd) {
+    MatchStatsRow into;
+    into.extra_points_milli = 1'500;
+    MatchStatsRow from;
+    from.extra_points_milli = 2'250;
+    foldMatchStatsRow(into, from);
+    EXPECT_EQ(into.extra_points_milli, 3'750);
 }
 
 }  // namespace
