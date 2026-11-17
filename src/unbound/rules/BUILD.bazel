@@ -331,6 +331,9 @@ cc_library(
     deps = [
         ":enemy",
         ":match",
+        ":role_points",
+        ":speed_class",
+        ":spotting",
         ":stats",
         "//unbound/common:units",
         "//unbound/common:weapon",
