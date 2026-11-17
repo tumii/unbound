@@ -5,9 +5,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
+#include "src/unbound/render/view_state.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -749,6 +752,32 @@ TEST(FitScoreboardBlocksTest, OverflowKeepsItsPropertiesAtEveryCapacity) {
             }
         }
     }
+}
+
+// -- scoreboardPlayerText ----------------------------------------------------------------------
+
+TEST(ScoreboardPlayerTextTest, EachRolesTagPrecedesTheNameWithTwoSpaces) {
+    for (std::size_t i = 0; i < k_player_role_count; ++i) {
+        auto const role = static_cast<PlayerRole>(i);
+        unbound::ScoreRow row;
+        row.name = "Benjamin";
+        row.role = role;
+        EXPECT_EQ(scoreboardPlayerText(row),
+                  std::string{playerRoleAbbreviation(role)} + "  Benjamin");
+    }
+}
+
+TEST(ScoreboardPlayerTextTest, NoRoleIsTheNameAlone) {
+    unbound::ScoreRow row;
+    row.name = "Benjamin";
+    EXPECT_EQ(scoreboardPlayerText(row), "Benjamin");
+}
+
+TEST(ScoreboardPlayerTextTest, ARoleWithAnEmptyNameIsTheTagAndTwoSpaces) {
+    unbound::ScoreRow row;
+    row.role = PlayerRole::k_defense;
+    EXPECT_EQ(scoreboardPlayerText(row),
+              std::string{playerRoleAbbreviation(PlayerRole::k_defense)} + "  ");
 }
 
 }  // namespace

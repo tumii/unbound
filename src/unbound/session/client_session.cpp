@@ -1047,6 +1047,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                       : TeamRequestKind::k_join_team;
                 data.team_id =
                     team_request->spectate || team_request->auto_pick ? 0 : team_request->team_id;
+                data.role = team_request->role;
                 reliable.send(encodeTeamRequest(data));
             }
 
