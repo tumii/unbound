@@ -809,6 +809,30 @@ TEST(ExhaustClearsBodyTest, AnExhaustAtTheChestCentreDoesNotClear) {
     }
 }
 
+// On every shipped suit the right mains clear the body straight down and tilted forward (+y) by
+// 2 and 4 degrees, for a 3000 mm flame.
+TEST(ExhaustClearsBodyTest, TheRightMainsClearTheBodyDownAndTiltedSlightlyForward) {
+    std::size_t mains = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            ThrusterRole const role = pods[i].role;
+            bool const main =
+                role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
+                role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
+            if (!main || pods[i].side != ThrusterSide::k_right) continue;
+            ++mains;
+            for (double const degrees : {0.0, 2.0, 4.0}) {
+                double const a = degrees * std::numbers::pi / 180.0;
+                Vec3<double> const down_forward{0.0, std::sin(a), -std::cos(a)};
+                EXPECT_TRUE(exhaustClearsBody(suit, i, down_forward, k_long))
+                    << suit::name(suit) << " pod " << i << " tilt " << degrees;
+            }
+        }
+    }
+    EXPECT_GT(mains, 0U);
+}
+
 // --- flameClearsOrb ---
 
 /// \brief The clearance distance for a 40 mm orb's flame past a 30 mm orb.

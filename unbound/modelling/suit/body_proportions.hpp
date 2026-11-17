@@ -54,10 +54,11 @@ struct TorsoBlock {
 ///   `shin_radius` the limb capsules; `hand_half` the hand ellipsoid's semi-axes; `foot_half` the
 ///   foot box (centre `foot_forward` forward, edges rounded by `foot_rounding`).
 ///   The backpack is a slim rounded slab, a trapezoid in the back view,
-///   never inflated: its bottom face at `backpack_bottom_up` (on the inner mains), its top face at
-///   `yoke_bottom_up`; `backpack_top_half_right` its top face's half width (the widest),
-///   `backpack_bottom_half_right` its bottom face's (narrower), `backpack_half_forward` half its
-///   depth and `backpack_rounding` its edge radius (`< backpack_half_forward`).
+///   never inflated: its bottom face at `backpack_bottom_up` (the stow floor on every shipped row:
+///   nothing of the pack reaches below the stowed guns), its top face at `yoke_bottom_up`;
+///   `backpack_top_half_right` its top face's half width (the widest), `backpack_bottom_half_right`
+///   its bottom face's (narrower), `backpack_half_forward` half its depth and `backpack_rounding`
+///   its edge radius (`< backpack_half_forward`).
 struct BodyProportions {
     MilliMeterI32 inflation;
     MilliMeterI32 stature;
