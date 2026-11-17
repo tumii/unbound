@@ -2806,5 +2806,78 @@ TEST(PollActionCodecTest, AnOutOfRangeByteAMissingByteAndAWrongTypeAreRefused) {
     EXPECT_THROW((void)decodePollAction(encodePollState(PollState{})), std::runtime_error);
 }
 
+// --- roles on team requests and stats rows --------------------------------------------
+
+constexpr std::array<PlayerRole, k_player_role_count> k_every_role{
+    PlayerRole::k_flex, PlayerRole::k_capper, PlayerRole::k_offense, PlayerRole::k_defense,
+    PlayerRole::k_on_flag};
+
+// The decoder's std::runtime_error message for `datagram`, or "" when it does not throw.
+template <typename Decode>
+std::string decodeError(Decode decode, std::vector<std::byte> const& datagram) {
+    try {
+        (void)decode(datagram);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
+TEST(MessagesTest, TeamRequestRoundTripsEveryRole) {
+    for (PlayerRole const role : k_every_role) {
+        TeamRequestData const round =
+            decodeTeamRequest(encodeTeamRequest({TeamRequestKind::k_join_team, 1, role}));
+        EXPECT_EQ(round.kind, TeamRequestKind::k_join_team);
+        EXPECT_EQ(round.team_id, 1);
+        EXPECT_EQ(round.role, role);
+    }
+}
+
+TEST(MessagesTest, TeamRequestRejectsARoleByteAtTheRoleCount) {
+    std::vector<std::byte> msg =
+        encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense});
+    ASSERT_EQ(msg.size(), 4u) << "type byte, then kind, team and role";
+    msg[3] = std::byte{static_cast<std::uint8_t>(k_player_role_count)};
+    EXPECT_NE(decodeError(decodeTeamRequest, msg).find("net message: bad team request role"),
+              std::string::npos);
+}
+
+TEST(MessagesTest, TeamRequestOfTwoPayloadBytesIsTruncated) {
+    std::vector<std::byte> msg =
+        encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense});
+    msg.pop_back();
+    EXPECT_NE(decodeError(decodeTeamRequest, msg).find("net message: truncated team request"),
+              std::string::npos);
+}
+
+TEST(MessagesTest, StatsRowRoundTripsEveryRole) {
+    std::vector<ScoreEntryData> rows;
+    for (PlayerRole const role : k_every_role) {
+        ScoreEntryData entry;
+        entry.agent_id = rows.size() + 1;
+        entry.role = role;
+        entry.name = "p";
+        rows.push_back(entry);
+    }
+    std::vector<ScoreEntryData> const round = decodeStats(encodeStats(rows));
+    ASSERT_EQ(round.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        EXPECT_EQ(round[i].agent_id, rows[i].agent_id);
+        EXPECT_EQ(round[i].role, rows[i].role);
+        EXPECT_EQ(round[i].name, rows[i].name);
+    }
+}
+
+TEST(MessagesTest, DecodeStatsRejectsARoleByteAtTheRoleCount) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    std::vector<std::byte> msg = encodeStats({entry});
+    // With an empty name the row ends role, present, name length.
+    ASSERT_GE(msg.size(), 3u);
+    msg[msg.size() - 3] = std::byte{static_cast<std::uint8_t>(k_player_role_count)};
+    EXPECT_NE(decodeError(decodeStats, msg).find("net message: stats: bad role"),
+              std::string::npos);
+}
+
 }  // namespace
 }  // namespace unbound

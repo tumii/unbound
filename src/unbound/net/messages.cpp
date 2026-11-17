@@ -13,6 +13,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
 
 namespace unbound {
@@ -465,6 +466,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(s.returns));
         putU64le(payload, static_cast<std::uint64_t>(s.score));
         payload.push_back(static_cast<std::byte>(s.team_id));
+        payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(s.role)));
         payload.push_back(static_cast<std::byte>(s.present ? 1U : 0U));
         putShortString(payload, s.name, k_max_player_name_bytes);
     }
@@ -492,6 +494,11 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.score = static_cast<std::int64_t>(getU64le(datagram, &pos));
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
+        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
+        std::uint8_t const role_raw = static_cast<std::uint8_t>(datagram[pos++]);
+        if (role_raw >= k_player_role_count)
+            throw std::runtime_error("net message: stats: bad role");
+        s.role = static_cast<PlayerRole>(role_raw);
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         std::uint8_t const present_raw = static_cast<std::uint8_t>(datagram[pos++]);
         if (present_raw > 1) throw std::runtime_error("net message: stats: bad present flag");
@@ -683,7 +690,6 @@ MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram) {
             row.stats.accuracy[static_cast<weapon::WeaponType>(weapon)] = accuracy;
         }
         std::uint8_t const role = in.u8();
-        // ISSUE 26-11-17-06 k_player_role_count arrives only through match_stats.hpp
         requireSummary(role < k_player_role_count);
         row.role = static_cast<PlayerRole>(role);
         row.score = in.i64();
@@ -1152,12 +1158,13 @@ std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.kind)));
     payload.push_back(static_cast<std::byte>(request.team_id));
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.role)));
     return withType(MessageType::k_team_request, std::move(payload));
 }
 
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_team_request);
-    if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated team request");
+    if (datagram.size() < 1 + 3) throw std::runtime_error("net message: truncated team request");
     auto const kind = static_cast<std::uint8_t>(datagram[1]);
     if (kind > static_cast<std::uint8_t>(TeamRequestKind::k_auto_team))
         throw std::runtime_error("net message: bad team request kind");
@@ -1167,6 +1174,9 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram) {
     // The spectator sentinel is reachable only through k_spectate, never as a
     // team number; anything past the table's bound is corrupt.
     if (request.team_id > k_max_teams) throw std::runtime_error("net message: bad team id");
+    auto const role = static_cast<std::uint8_t>(datagram[3]);
+    if (role >= k_player_role_count) throw std::runtime_error("net message: bad team request role");
+    request.role = static_cast<PlayerRole>(role);
     return request;
 }
 

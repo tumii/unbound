@@ -102,21 +102,6 @@ std::optional<Award> bestOf(AwardKind kind, std::span<SummaryRow const> rows) {
 
 }  // namespace
 
-PlayerRole roleOf(MatchStatsRow const& row) {
-    int offense = 0;
-    int defense = 0;
-    auto const pair = [&](std::int64_t first, std::int64_t second) {
-        if (first > second) ++offense;
-        if (second > first) ++defense;
-    };
-    pair(row.damage_on_defense, row.damage_on_offense);
-    pair(row.kills_near_enemy_flag, row.kills_near_own_flag);
-    pair(row.kills_after_own_grab, row.kills_after_enemy_grab);
-    if (offense > defense) return PlayerRole::k_offense;
-    if (defense > offense) return PlayerRole::k_defense;
-    return PlayerRole::k_flex;
-}
-
 std::vector<Award> pickAwards(ModeKind mode, std::span<SummaryRow const> rows) {
     std::vector<AwardKind> kinds;
     if (mode == ModeKind::k_ctf) {

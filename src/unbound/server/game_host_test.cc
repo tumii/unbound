@@ -42,6 +42,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -6521,6 +6522,181 @@ TEST(GameHostTest, FfaScoresReportTheBankedTallyAsScore) {
     }
     EXPECT_TRUE(found_killer);
     EXPECT_TRUE(found_victim);
+}
+
+// --- Roles: team request role, requestLocalRole, scores() rows ------------------------
+
+// A CTF host on a flat map with a flag stand per team, its ego in the world, one loopback joiner
+// driven through `stream` (one stream for the whole test, so no request reads as a duplicate).
+struct CtfHost {
+    CtfHost()
+        : host(
+              mapWithStands(), egoWorld(), &link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5) {
+        ModeRules rules = rulesFor(ModeKind::k_ctf);
+        rules.kind = ModeKind::k_ctf;
+        rules.team_count = 2;
+        host.setModeRules(rules);
+    }
+
+    static GameMap mapWithStands() {
+        GameMap map = makeFlatMap();
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -15000.0, 0.0, 0.0});
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 15000.0, 0.0, 0.0});
+        return map;
+    }
+
+    static WorldState egoWorld() {
+        WorldState initial;
+        initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+        return initial;
+    }
+
+    // Sends `inner` on the joiner's reliable stream, then runs `ticks` host ticks.
+    void sendReliable(std::vector<std::byte> const& inner, int ticks = 5) {
+        stream.send(inner);
+        for (int t = 0; t < ticks; ++t) pump();
+    }
+
+    void pump() {
+        for (std::vector<std::byte>& dg : stream.drainOutgoing(++now_ticks))
+            link.client().send(std::move(dg));
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+    }
+
+    // The role of `id`'s scores() row, nullopt without a row.
+    std::optional<PlayerRole> rowRole(std::uint64_t id) const {
+        for (ScoreEntryData const& e : host.scores()) {
+            if (e.agent_id == id) return e.role;
+        }
+        return std::nullopt;
+    }
+
+    LoopbackLink link;
+    GameHost host;
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+};
+
+TEST(GameHostRoleTest, AJoinerWithAnIdGetsTheRoleOfItsJoinTeamRequest) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_flex) << "no role picked yet";
+
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_defense);
+}
+
+TEST(GameHostRoleTest, AnIdLessJoinersRoleIsAppliedAtItsFirstSpawn) {
+    CtfHost f;
+    f.link.client().send(encodeHello());
+    for (int t = 0; t < 10; ++t) f.pump();
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 2, PlayerRole::k_capper}));
+
+    f.link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 20; ++t) f.pump();
+    std::optional<std::uint64_t> joiner;
+    for (PlayerState const& a : f.host.state().agents) {
+        if (a.spawn.agent_id != k_ego_agent_id) joiner = a.spawn.agent_id;
+    }
+    ASSERT_TRUE(joiner.has_value()) << "test setup: the joiner must spawn";
+    EXPECT_EQ(f.rowRole(*joiner), PlayerRole::k_capper);
+}
+
+TEST(GameHostRoleTest, AnIdLessJoinersAutoTeamRoleIsAppliedAtItsFirstSpawn) {
+    CtfHost f;
+    f.link.client().send(encodeHello());
+    for (int t = 0; t < 10; ++t) f.pump();
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_auto_team, 0, PlayerRole::k_on_flag}));
+
+    f.link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 20; ++t) f.pump();
+    std::optional<std::uint64_t> joiner;
+    for (PlayerState const& a : f.host.state().agents) {
+        if (a.spawn.agent_id != k_ego_agent_id) joiner = a.spawn.agent_id;
+    }
+    ASSERT_TRUE(joiner.has_value()) << "test setup: the joiner must spawn";
+    EXPECT_EQ(f.rowRole(*joiner), PlayerRole::k_on_flag);
+}
+
+TEST(GameHostRoleTest, ASpectateRequestWithARoleLeavesFlex) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    ASSERT_EQ(f.rowRole(id), PlayerRole::k_defense);
+
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_spectate, 0, PlayerRole::k_capper}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_flex);
+}
+
+TEST(GameHostRoleTest, AnAutoTeamRequestAppliesItsRole) {
+    CtfHost f;
+    std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_auto_team, 0, PlayerRole::k_offense}));
+    EXPECT_EQ(f.rowRole(id), PlayerRole::k_offense);
+}
+
+TEST(GameHostRoleTest, RequestLocalRoleIsRefusedWithoutATeamAndShowsInTheEgoRowWithOne) {
+    CtfHost f;
+    f.host.tick();
+    ASSERT_EQ(f.host.localTeam(), 0) << "test setup: the ego starts without a team";
+    EXPECT_FALSE(f.host.requestLocalRole(PlayerRole::k_capper));
+
+    ASSERT_TRUE(f.host.requestLocalTeam(1));
+    EXPECT_TRUE(f.host.requestLocalRole(PlayerRole::k_capper));
+    f.host.tick();
+    EXPECT_EQ(f.rowRole(k_ego_agent_id), PlayerRole::k_capper);
+}
+
+// Smoke: the app's path end to end -- a joiner's team request with a role over the wire, the
+// spawn, the k_stats broadcast decoded on the joiner's side, and the host ego's own pick.
+TEST(GameHostRoleTest, SmokeRolesReachTheDecodedStatsBroadcast) {
+    CtfHost f;
+    ASSERT_TRUE(f.host.requestLocalTeam(2));
+    ASSERT_TRUE(f.host.requestLocalRole(PlayerRole::k_capper));
+
+    f.link.client().send(encodeHello());
+    f.stream.send(encodeTeamRequest({TeamRequestKind::k_join_team, 1, PlayerRole::k_defense}));
+    std::uint64_t joiner = k_unspawned_agent_id;
+    std::optional<PlayerRole> joiner_role;
+    std::optional<PlayerRole> ego_role;
+    for (int t = 0; t < 400 && !(joiner_role && ego_role); ++t) {
+        for (std::vector<std::byte>& dg : f.stream.drainOutgoing(++f.now_ticks))
+            f.link.client().send(std::move(dg));
+        f.link.advance();
+        f.host.poll();
+        f.host.tick();
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : f.link.client().receive())
+            f.stream.unwrap(std::move(dg), &datagrams);
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) == MessageType::k_welcome) {
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (id == k_unspawned_agent_id) {
+                    f.link.client().send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                } else {
+                    joiner = id;
+                }
+            } else if (messageType(dg) == MessageType::k_stats && joiner != k_unspawned_agent_id) {
+                for (ScoreEntryData const& e : decodeStats(dg)) {
+                    if (e.agent_id == joiner) joiner_role = e.role;
+                    if (e.agent_id == k_ego_agent_id) ego_role = e.role;
+                }
+            }
+        }
+    }
+    ASSERT_NE(joiner, k_unspawned_agent_id) << "the joiner never spawned";
+    EXPECT_EQ(joiner_role, PlayerRole::k_defense);
+    EXPECT_EQ(ego_role, PlayerRole::k_capper);
 }
 
 }  // namespace

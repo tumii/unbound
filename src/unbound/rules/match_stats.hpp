@@ -9,6 +9,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/knowledge.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/match.hpp"
 #include "unbound/state/match_stats.hpp"
@@ -137,16 +138,18 @@ void resetMatchStatsTable(MatchStatsTable& table);
 ///   credits anyone later.
 void clearStatsLivesAndWindows(StatsMemory& memory);
 
-/// \brief Who a summary row is: name, team and presence (GameServer::nameOf, teamOf, isPresent).
+/// \brief Who a summary row is: name, team, presence and role (GameServer::nameOf, teamOf,
+///   isPresent, agentRole with k_flex for none).
 struct RowIdentity {
     std::string name;
     std::uint8_t team_id = 0;
     bool present = true;
+    PlayerRole role = PlayerRole::k_flex;
 };
 
 /// \brief A table as summary rows: one per agent id that has a base or a stats row, `base` and
-///   `stats` from the table (default when only one exists), role = roleOf(stats), name, team and
-///   presence from `identities` (an id missing there reads as RowIdentity{}); ordered present
+///   `stats` from the table (default when only one exists), name, team, presence and role from
+///   `identities` (an id missing there reads as RowIdentity{}, so role k_flex); ordered present
 ///   rows first, then by agent id ascending; at most `max_rows` rows (the rest dropped from the
 ///   end). Pure.
 [[nodiscard]] std::vector<SummaryRow> buildSummaryRows(
