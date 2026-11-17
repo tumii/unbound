@@ -6,13 +6,14 @@
 #include "unbound/state/match.hpp"
 
 // isEnemy over a hand-built team table: agents 1 and 3 on team 1, 2 on team 2, 5 and 6 on team 0,
-// 9 spectating.
+// 9 and 10 spectating.
 namespace unbound {
 namespace {
 
 MatchState teams() {
     MatchState match;
-    match.teams = {{1, 1}, {2, 2}, {3, 1}, {5, 0}, {6, 0}, {9, k_spectator_team}};
+    match.teams = {
+        {1, 1}, {2, 2}, {3, 1}, {5, 0}, {6, 0}, {9, k_spectator_team}, {10, k_spectator_team}};
     return match;
 }
 
@@ -41,6 +42,11 @@ TEST(EnemyTest, ATeamZeroAgentAndANumberedTeamAreEnemies) {
 TEST(EnemyTest, ASpectatorAndATeamOneAgentAreEnemies) {
     EXPECT_TRUE(isEnemy(teams(), 9, 1));
     EXPECT_TRUE(isEnemy(teams(), 1, 9));
+}
+
+TEST(EnemyTest, TwoSpectatorsAreNoEnemies) {
+    EXPECT_FALSE(isEnemy(teams(), 9, 10));
+    EXPECT_FALSE(isEnemy(teams(), 10, 9));
 }
 
 }  // namespace
