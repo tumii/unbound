@@ -544,6 +544,54 @@ cc_test(
     ],
 )
 
+# GameServer's spot lines and spots per mode.
+cc_test(
+    name = "game_server_spot_test",
+    srcs = ["game_server_spot_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/rules:spotting",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:player_role",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: a held wrist laser on an enemy posts one team spot line naming its area.
+cc_test(
+    name = "spot_line_smoke_test",
+    srcs = ["spot_line_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:callout_area",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameServer's voice-line admission, rate limit and recipients.
 cc_test(
     name = "game_server_voice_test",
