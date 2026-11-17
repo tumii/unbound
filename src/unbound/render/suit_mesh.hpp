@@ -517,12 +517,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     along `-x` from `(c.x + 1000, y, z)` onto `{P_v, B, T}` and the seat form filled out toward
 ///     the hip balls (the solid of `seatJoinOutsideMm`; `B` the drawn right hip ball, the core
 ///     `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere draws it, `T` the
-///     core right `k_thigh`); for `k > 0` the floor of a grid point at or above chevron `k - 1`'s
-///     lower edge in its column is at least `x_{k-1}(y, z) + t + 1`. So at every grid point the
-///     inner face lies at least `g_s` outside the cast set along `x` (to 1e-3 mm) and touches
-///     that floor at one grid point at least; chevron `k > 0` lies outside chevron `k - 1` where
-///     they lap. Each grid point's normal is the grid's own (central differences, one-sided at
-///     the edges, pointing outward), the outer face `t` along it; no lap lift. Lit for `k > 0`
+///     core right `k_thigh`); for `k > 0` the floor of a grid point at or above (within 1e-6
+///     mm) chevron `k - 1`'s lower edge in its column is at least `x_{k-1}(y, z) + t + 1`. So at
+///     every grid point the inner face lies at least `g_s` outside the cast set along `x` (to
+///     1e-3 mm) and touches that floor at one grid point at least; the inner face of chevron `k
+///     > 0` lies at least `t + 1` outside chevron `k - 1`'s inner surface along `x` at every
+///     such lapped grid point. Each grid point's normal is the grid's own (central differences,
+///     one-sided at the edges, pointing outward), the outer face `t` along it; no lap lift. That
+///     clearance is along `x`, not along the tilted normal the upper plate's outer face is
+///     extruded on: across the plates it is smaller, and at the wing ends the lower chevron's
+///     inner face meets the upper one's outer face (measured, not promised: a clearance of about
+///     0.2 mm on the medium and an overlap of about 0.1 mm on the heavy, hidden under the lower
+///     plate). Lit for `k > 0`
 ///     (the taper and lip of every lit chevron). The plate stands off the pelvis side above the
 ///     hip (measured, not promised: up to 72.8 mm on the medium and 75.9 mm
 ///     on the heavy at a grid point); between grid points the cast set may bulge toward the inner
