@@ -517,6 +517,13 @@ void expectNoStride(BodyMotion const& m) {
     EXPECT_EQ(m.right_foot, FootStep{});
 }
 
+// Airborne feet carry no stride, only the flight rule's seated step for the motion's lean.
+void expectFlightFeet(suit::SuitType suit, BodyMotion const& m) {
+    FootStep const seated = flightTuckStep(suit, flightTuck(m.root_pitch));
+    EXPECT_EQ(m.left_foot, seated);
+    EXPECT_EQ(m.right_foot, seated);
+}
+
 BodyMotion withoutFeet(BodyMotion m) {
     m.left_foot = FootStep{};
     m.right_foot = FootStep{};
@@ -604,10 +611,10 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
         skiing.live.body.skiing = true;
         AgentPresentation on_structure;
         on_structure.structure_supported = true;
+        SCOPED_TRACE(suit::name(suit));
+        expectFlightFeet(suit, bodyMotionTarget(flying, aimAt(10.0)));
         for (auto const& [state, presentation] :
-             {std::pair{flying, AgentPresentation{}}, std::pair{skiing, AgentPresentation{}},
-              std::pair{flying, on_structure}}) {
-            SCOPED_TRACE(suit::name(suit));
+             {std::pair{skiing, AgentPresentation{}}, std::pair{flying, on_structure}}) {
             expectNoStride(bodyMotionTarget(state, aimAt(10.0), presentation));
         }
     }
@@ -1102,10 +1109,14 @@ TEST(BodyMotionTargetStrideTest, NotWalkingTheFeetAreZeroAtEveryStridePhase) {
     PlayerState const flying = airborne(suit::SuitType::k_medium, 6000.0, 0.0);
     PlayerState skiing = walking(suit::SuitType::k_medium, 6000.0, 0.0);
     skiing.live.body.skiing = true;
-    for (PlayerState const& state : {standing, flying, skiing}) {
+    for (PlayerState const& state : {standing, skiing}) {
         for (int i = 0; i < 16; ++i) {
             expectNoStride(bodyMotionTarget(state, aimAt(0.0), {}, i / 16.0));
         }
+    }
+    for (int i = 0; i < 16; ++i) {
+        expectFlightFeet(suit::SuitType::k_medium,
+                         bodyMotionTarget(flying, aimAt(0.0), {}, i / 16.0));
     }
 }
 
