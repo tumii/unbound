@@ -182,8 +182,10 @@ TEST(ThrusterRootsTest, OnlyMainRootsHaveAKnee) {
     });
 }
 
+// The knee clause is the rule's for a flat or lower-layer knee only; an upper-layer knee below
+// the floor is checked by the shipped-suit test below.
 TEST(ThrusterRootsTest,
-     RidgeRootsLieBetweenTheStowFloorAndTheCarrierTubeAndTheirKneesBelowTheFloor) {
+     RidgeRootsLieBetweenTheStowFloorAndTheCarrierTubeAndFlatOrLowerKneesBelowTheFloor) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         if (!isRidge(pod)) return;
         TubeArmGeometry const& tube = k_tube_rows[static_cast<std::size_t>(suit)]
@@ -195,11 +197,24 @@ TEST(ThrusterRootsTest,
         EXPECT_LT(whole(root.point.up), whole(tube.base.up - tube.radius) + lift);
         if (!isMain(pod)) return;
         ASSERT_TRUE(root.knee.has_value());
-        EXPECT_LT(root.knee->up, floor);
+        if (lift == 0.0) EXPECT_LT(root.knee->up, floor);
     });
 }
 
-TEST(ThrusterRootsTest, PerSideRidgeRootsSpreadInTheOrderOfTheirPods) {
+// Shipped suits, as found, not a consequence of the rule: an upper-layer knee lies below the floor.
+TEST(ThrusterRootsTest, OnTheShippedSuitsEveryUpperLayerKneeLiesBelowTheFloor) {
+    int upper = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod) || liftMm(suit, pod) == 0.0) return;
+        ++upper;
+        ASSERT_TRUE(root.knee.has_value());
+        EXPECT_LT(root.knee->up, suitGeometry(suit).stow_floor_up);
+    });
+    EXPECT_GT(upper, 0);
+}
+
+// Shipped suits, as found, not a consequence of the rule (which orders the lanes, not the points).
+TEST(ThrusterRootsTest, OnTheShippedSuitsPerSideRidgeRootsSpreadInTheOrderOfTheirPods) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
@@ -656,7 +671,7 @@ TEST(ThrusterRootsTest, TheMediumIsFlatAndTheHeavyStackedOnEachSide) {
 // A ridge root is cast at lane `x_0 + k step` and height `u_r`, then moved `|lift -
 // k_root_sink_mm|` along a normal and rounded; its knee is cast in the same lane and moved
 // `k_root_knee_stand_mm + lift`. So each lies within that distance (plus rounding) of its lane and
-// the root of its height.
+// the root of its height; the lanes, `x_0 + k step`, rise strictly with rank.
 TEST(ThrusterRootsTest, EachRidgeRootAndKneeLieInTheLaneTheirRankAndSideChoose) {
     int stacked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -690,7 +705,8 @@ TEST(ThrusterRootsTest, EachRidgeRootAndKneeLieInTheLaneTheirRankAndSideChoose) 
     EXPECT_GT(stacked, 0);
 }
 
-TEST(ThrusterRootsTest, OnAStackedSideEveryUpperKneeLiesAboveEveryLowerKnee) {
+// Shipped suits, as found, not a consequence of the rule (which orders the knee casts' heights).
+TEST(ThrusterRootsTest, OnTheShippedSuitsEveryUpperKneeOfAStackedSideLiesAboveEveryLowerKnee) {
     int stacked = 0;
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -716,7 +732,8 @@ TEST(ThrusterRootsTest, OnAStackedSideEveryUpperKneeLiesAboveEveryLowerKnee) {
 }
 
 // The knee is cast at its layer's height and moved `k_root_knee_stand_mm + lift` along a normal,
-// so its height stays within that distance of the cast height (plus rounding).
+// so its height stays within that distance of the cast height (plus rounding); on a stacked side
+// the upper cast height lies `k_root_lower_knee_drop_mm - k_root_knee_drop_mm` above the lower.
 TEST(ThrusterRootsTest, EachMainKneeSitsNearTheHeightItsLayerChooses) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         if (!isMain(pod)) return;
