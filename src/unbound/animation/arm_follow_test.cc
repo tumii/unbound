@@ -20,6 +20,7 @@
 #include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_layout.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -478,6 +479,36 @@ TEST(ArmSweepBlockedTest, IdleToFlingReadyOnOneSideOfTheBodyIsClearBothWays) {
         Dirs const ready = keyDirs(ArmKeyframe::k_fling_ready, suit);
         EXPECT_FALSE(armSweepBlocked(state, torso, idle, ready)) << suit::name(suit);
         EXPECT_FALSE(armSweepBlocked(state, torso, ready, idle)) << suit::name(suit);
+    }
+}
+
+TEST(ArmSweepBlockedTest, IdleAndTheSwitchLiftDifferOnlyInTheHandSegment) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
+        Dirs const lift = keyDirs(ArmKeyframe::k_switch_lift, suit);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(idle[i].x, lift[i].x) << "segment " << i;
+            EXPECT_EQ(idle[i].y, lift[i].y) << "segment " << i;
+            EXPECT_EQ(idle[i].z, lift[i].z) << "segment " << i;
+        }
+        EXPECT_GT(angleBetween(idle[2], lift[2]), 0.0) << "the hand segment turns";
+    }
+}
+
+TEST(ArmSweepBlockedTest, IdleToTheSwitchLiftIsClearBothWaysAtEveryMeasuredPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
+        Dirs const lift = keyDirs(ArmKeyframe::k_switch_lift, suit);
+        for (double const deg : {-89.0, -60.0, -30.0, 0.0, 30.0, 60.0, 89.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << deg);
+            PlayerState state = thrower(suit).state;
+            state.live.look.view_pitch = pitchToQuantum(deg * std::numbers::pi / 180.0);
+            WeaponAim const aim = weaponAimOf(state);
+            SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+            EXPECT_FALSE(armSweepBlocked(state, torso, idle, lift));
+            EXPECT_FALSE(armSweepBlocked(state, torso, lift, idle));
+        }
     }
 }
 
