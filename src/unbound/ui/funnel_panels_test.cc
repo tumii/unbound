@@ -249,7 +249,7 @@ TEST(FunnelPanelsTest, ColumnLayoutStacksWithoutOverlapAndFits720p) {
     float previous_team_height = 0.0F;
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_LE(l.team.y + l.team.h, l.loadout.y);
         EXPECT_LE(l.loadout.y + l.loadout.h, l.spawn.y);
         EXPECT_LE(l.spawn.y + l.spawn.h, l.settings.y);
@@ -453,7 +453,7 @@ TEST(FunnelPanelsTest, ColumnLayoutStartsAtTheFrameTopAndKeepsTheGapBetweenItsPa
     ColumnFrame const frame{900.0F, 40.0F, 250.0F, 11.0F};
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_FLOAT_EQ(l.team.y, frame.top_px);
         EXPECT_FLOAT_EQ(l.team.y + l.team.h + frame.gap_px, l.loadout.y);
         EXPECT_FLOAT_EQ(l.loadout.y + l.loadout.h + frame.gap_px, l.spawn.y);
@@ -465,7 +465,7 @@ TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsBut
     ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_LE(l.team.y + l.team.h, l.scoreboard.y);
         EXPECT_LE(l.scoreboard.y + l.scoreboard.h, l.settings.y);
     }
@@ -473,12 +473,12 @@ TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsBut
 
 TEST(FunnelPanelsTest, ColumnLayoutGrowsOnlyTheTeamPanelByOneEqualStepPerTeam) {
     ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
-    FunnelColumnLayout const one = funnelColumnLayout(frame, 1);
-    float const step = funnelColumnLayout(frame, 2).team.h - one.team.h;
+    FunnelColumnLayout const one = funnelColumnLayout(frame, 1, false);
+    float const step = funnelColumnLayout(frame, 2, false).team.h - one.team.h;
     EXPECT_GT(step, 0.0F);
     for (std::uint8_t teams = 2; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_FLOAT_EQ(l.team.h - one.team.h, step * static_cast<float>(teams - 1));
         EXPECT_FLOAT_EQ(l.loadout.h, one.loadout.h);
         EXPECT_FLOAT_EQ(l.spawn.h, one.spawn.h);
