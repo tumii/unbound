@@ -6,6 +6,7 @@
 #include <numbers>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/gait.hpp"
@@ -125,6 +126,79 @@ inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 /// \brief The horizontal speed at which the flight lean reaches `k_air_lean_max` (20 m/s, 72
 ///   km/h, a moderate flight speed). Engineering.
 inline constexpr Speed k_air_lean_full_speed = 20.0 * m / s;
+
+/// \brief How many radians the hips bend forward per radian of forward flight lean (engineering:
+///   the smallest of 2, 2.5, 3 at which every main thruster fires straight down at every lean up
+///   to `k_air_lean_max`).
+inline constexpr double k_flight_tuck_gain = 2.5;
+/// \brief The largest flight tuck, radians (40 degrees).
+inline constexpr double k_flight_tuck_max = 40.0 * k_body_motion_degree;
+
+/// \brief How far the thighs turn forward about the hips in flight at root pitch `root_pitch`
+///   (radians): `min(k_flight_tuck_gain * max(root_pitch, 0), k_flight_tuck_max)`. 0 for a level
+///   or backward-leaning body. Pure.
+/// \pre `root_pitch` finite.
+[[nodiscard]] constexpr double flightTuck(double root_pitch) {
+    return std::min(k_flight_tuck_gain * std::max(root_pitch, 0.0), k_flight_tuck_max);
+}
+
+namespace detail {
+
+/// \brief The forward (`first`) and up (`second`) components, mm, of `suit`'s rest knee relative
+///   to its rest hip: `joint[k_right_shin] - joint[k_right_thigh]`.
+/// \pre `suit` valid.
+[[nodiscard]] inline std::pair<double, double> restKneeFromHip(suit::SuitType suit) {
+    Skeleton const& skeleton = suitSkeleton(suit);
+    FrameOffsetMm const hip = skeleton.joint[toUnderlying(Bone::k_right_thigh)];
+    FrameOffsetMm const knee = skeleton.joint[toUnderlying(Bone::k_right_shin)];
+    return {static_cast<double>((knee.forward - hip.forward).numerical_value_in(mm)),
+            static_cast<double>((knee.up - hip.up).numerical_value_in(mm))};
+}
+
+}  // namespace detail
+
+/// \brief The foot step that seats a leg of `suit` at tuck `phi`: the rest knee's displacement
+///   when the thigh turns forward by `phi` about the rest hip.
+/// \pre `suit` valid; `0 <= phi <= k_flight_tuck_max`.
+/// \detail With `(k_f, k_u)` the forward and up components (mm) of `skeleton.joint[k_right_shin]
+///   - skeleton.joint[k_right_thigh]` of `suitGeometry(suit)` (`k_u < 0`): `right = 0`, `forward =
+///   k_f cos(phi) - k_u sin(phi) - k_f`, `lift = k_f sin(phi) + k_u cos(phi) - k_u`, `pitch = 0`.
+///   `phi == 0` gives the zero step; `forward` and `lift` rise strictly with `phi` on the range.
+///   On a motion with no root lean, no drop, `feet_level == 0` and this step on both feet,
+///   `torsoSkeletonPose` turns each thigh by `phi` about its hip and keeps each shin's and
+///   foot's rest orientation (the ankle moves by the same displacement as the knee). Pure.
+[[nodiscard]] inline FootStep flightTuckStep(suit::SuitType suit, double phi) {
+    auto const [k_f, k_u] = detail::restKneeFromHip(suit);
+    double const c = std::cos(phi);
+    double const s = std::sin(phi);
+    return FootStep{.right = Length{},
+                    .forward = (k_f * c - k_u * s - k_f) * mm,
+                    .lift = (k_f * s + k_u * c - k_u) * mm,
+                    .pitch = 0.0};
+}
+
+/// \brief The tuck (radians) the feet of `motion` show: the `phi` in `[0, k_flight_tuck_max]`
+///   whose `flightTuckStep(suit, phi).forward` equals `min(motion.left_foot.forward,
+///   motion.right_foot.forward)` clamped to the range's step forwards; 0 when `motion.feet_level
+///   != 0` or that minimum is not positive.
+/// \pre `suit` valid; every field of `motion` finite.
+/// \detail With `a = -k_u`, `R = sqrt(k_f^2 + a^2)`, `d = atan2(a, k_f)` and `F` the clamped
+///   minimum: `phi = d - acos(clamp((F + k_f) / R, -1, 1))`. So `flightTuckOf(suit, m)` with both
+///   feet `flightTuckStep(suit, phi)` and `feet_level == 0` returns `phi` (1e-9); a walking
+///   stride, where one foot is behind, gives 0; only the forward steps are read. Pure.
+[[nodiscard]] inline double flightTuckOf(suit::SuitType suit, BodyMotion const& motion) {
+    if (motion.feet_level != 0.0) return 0.0;
+    double const forward =
+        std::min(motion.left_foot.forward, motion.right_foot.forward).numerical_value_in(mm);
+    if (!(forward > 0.0)) return 0.0;
+    auto const [k_f, k_u] = detail::restKneeFromHip(suit);
+    double const top = flightTuckStep(suit, k_flight_tuck_max).forward.numerical_value_in(mm);
+    double const a = -k_u;
+    double const phi =
+        std::atan2(a, k_f) -
+        std::acos(std::clamp((std::min(forward, top) + k_f) / std::hypot(k_f, a), -1.0, 1.0));
+    return std::clamp(phi, 0.0, k_flight_tuck_max);
+}
 
 /// \brief The largest on-foot lean, radians (8 degrees). Probed: forward and sideways leans keep
 ///   every gun clear on every suit.
