@@ -33,6 +33,7 @@ cc_library(
         "//unbound/game:bot_name",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rate",
         "//unbound/kinematics:deployable",
