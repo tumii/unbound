@@ -1821,7 +1821,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
     EXPECT_EQ(TestBall::lifetime(), 3'000'000'000 * ns);
     EXPECT_EQ(TestBall::airDragCoeff(), 2e-7 / mm);
     EXPECT_FALSE(TestBall::hasExplosion());
-    EXPECT_EQ(TestBall::explosionExplosiveDamage(), 0.0);  // ProjectileEntity's default
+    EXPECT_EQ(TestBall::explosionBlastYield(), 0.0);  // ProjectileEntity's default
 }
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
@@ -1833,7 +1833,7 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::lifetime(), 1'500'000'000 * ns);
     EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8 / mm);
     EXPECT_FALSE(ChaingunRound::hasExplosion());
-    EXPECT_EQ(ChaingunRound::explosionExplosiveDamage(), 0.0);  // ProjectileEntity's default
+    EXPECT_EQ(ChaingunRound::explosionBlastYield(), 0.0);  // ProjectileEntity's default
 }
 
 TEST(DiscProjectileTest, MatchesChosenConstants) {
@@ -1881,11 +1881,11 @@ TEST(ExplodingProjectileClassesTest, PushAndYieldEqualTheirExplosionRows) {
     ASSERT_NE(grenade, nullptr);
     ASSERT_NE(mortar, nullptr);
     EXPECT_QUANTITY_EQ(disc->peak_impulse, DiscProjectile::explosionPeakImpulse());
-    EXPECT_EQ(DiscProjectile::explosionExplosiveDamage(), disc->explosive_damage);
+    EXPECT_EQ(DiscProjectile::explosionBlastYield(), disc->blast_yield);
     EXPECT_QUANTITY_EQ(grenade->peak_impulse, GrenadeProjectile::explosionPeakImpulse());
-    EXPECT_EQ(GrenadeProjectile::explosionExplosiveDamage(), grenade->explosive_damage);
+    EXPECT_EQ(GrenadeProjectile::explosionBlastYield(), grenade->blast_yield);
     EXPECT_QUANTITY_EQ(mortar->peak_impulse, MortarShell::explosionPeakImpulse());
-    EXPECT_EQ(MortarShell::explosionExplosiveDamage(), mortar->explosive_damage);
+    EXPECT_EQ(MortarShell::explosionBlastYield(), mortar->blast_yield);
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
@@ -2014,7 +2014,7 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_TRUE(disc_props.has_explosion);
     EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
     EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
-    EXPECT_EQ(disc_props.explosion_explosive_damage, DiscProjectile::explosionExplosiveDamage());
+    EXPECT_EQ(disc_props.explosion_blast_yield, DiscProjectile::explosionBlastYield());
     EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
 
     ProjectileYieldProperties const grenade_props =
@@ -2022,15 +2022,14 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_TRUE(grenade_props.has_explosion);
     EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
     EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
-    EXPECT_EQ(grenade_props.explosion_explosive_damage,
-              GrenadeProjectile::explosionExplosiveDamage());
+    EXPECT_EQ(grenade_props.explosion_blast_yield, GrenadeProjectile::explosionBlastYield());
 
     ProjectileYieldProperties const mortar_props =
         yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_mortar_shell));
     EXPECT_TRUE(mortar_props.has_explosion);
     EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
     EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
-    EXPECT_EQ(mortar_props.explosion_explosive_damage, MortarShell::explosionExplosiveDamage());
+    EXPECT_EQ(mortar_props.explosion_blast_yield, MortarShell::explosionBlastYield());
 }
 
 // --- stepProjectile vs. structures ---

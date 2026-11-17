@@ -42,7 +42,7 @@ TEST(ArmThrowableBlastTest, EveryImpulseRowPushesMoreThanItsChassisExplosiveRowA
         WeaponType const explosive = armThrowWeapon(d.behavior, PayloadType::k_explosive);
         Explosion const* impulse_row = extension<Explosion>(d.type);
         ASSERT_NE(impulse_row, nullptr) << d.name;
-        EXPECT_EQ(impulse_row->explosive_damage, 0.0) << d.name;
+        EXPECT_EQ(impulse_row->blast_yield, 0.0) << d.name;
         if (explosive == WeaponType::k_none) continue;
         Explosion const* explosive_row = extension<Explosion>(explosive);
         ASSERT_NE(explosive_row, nullptr) << d.name;
