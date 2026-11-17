@@ -44,12 +44,12 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
 // Single-ego convenience wrapping the multi-agent applyExplosionForce
 // (these tests only assert on the one ego).
 void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impulse,
-                              double explosive_damage, PlayerState& ego,
+                              double blast_yield, PlayerState& ego,
                               std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
     // source_owner/source_team 0, no damage_out: these tests assert on the ego's own
     // velocity+health, not attribution (covered in game_server_test).
-    applyExplosionForce(explosion, peak_impulse, explosive_damage, /*source_owner=*/0,
+    applyExplosionForce(explosion, peak_impulse, blast_yield, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles);
     ego = agents[0];
 }
@@ -57,12 +57,11 @@ void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impul
 // As applyExplosionForceToEgo, returning the damage events the blast emits.
 std::vector<DamageEvent> applyExplosionForceToEgoWithEvents(Explosion const& explosion,
                                                             MomentumF64 peak_impulse,
-                                                            double explosive_damage,
-                                                            PlayerState& ego) {
+                                                            double blast_yield, PlayerState& ego) {
     std::vector<PlayerState> agents = {ego};
     std::vector<ProjectileState> projectiles;
     std::vector<DamageEvent> damage;
-    applyExplosionForce(explosion, peak_impulse, explosive_damage, /*source_owner=*/0,
+    applyExplosionForce(explosion, peak_impulse, blast_yield, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles, &damage);
     ego = agents[0];
     return damage;
@@ -163,7 +162,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
 // Damage uses the blast falloff: full centre damage out to *half* the blast radius (not just the
 // exact centre), then a linear taper from there to exactly 0 at the full radius.
 TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
-    constexpr double k_explosive_damage = 300.0;
+    constexpr double k_blast_yield = 300.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
@@ -175,8 +174,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
         ego.live.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_explosive_damage, ego,
-                                 projectiles);
+        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_blast_yield, ego, projectiles);
         return ego.live.vitals.armor;
     };
 
@@ -283,7 +281,7 @@ TEST(ApplyExplosionForceTest, VelocityChangeAtTheCentreIsPeakImpulseOverMassForE
 // on applyExplosionForce. ---
 
 // The same falloff fraction the ordinary damage path uses (plateau to half the radius, then
-// a linear taper to 0 at the radius) feeds shockHitpoints instead of the explosive_damage term:
+// a linear taper to 0 at the radius) feeds shockHitpoints instead of the blast_yield term:
 // full-strength (fraction 1) within the plateau, exactly half that at 3/4 radius (fraction 0.5),
 // and 0 at/beyond the radius (fraction 0).
 TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand) {
@@ -300,7 +298,7 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         ego.live.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        // explosive_damage is irrelevant to the shock rule (see the dedicated test below) -- passed
+        // blast_yield is irrelevant to the shock rule (see the dedicated test below) -- passed
         // as a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
         applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 999.0, ego, projectiles);
         return suit::describe(suit::SuitType::k_light).armor - ego.live.vitals.armor;
@@ -314,21 +312,21 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
     EXPECT_EQ(armor_lost_at(radius_mm), 0);
 }
 
-// The explosive_damage argument is NOT applied to a shock blast -- the energy-proportional figure
+// The blast_yield argument is NOT applied to a shock blast -- the energy-proportional figure
 // replaces it, so varying it changes nothing.
-TEST(ApplyExplosionForceTest, ShockDamageIgnoresExplosiveDamage) {
+TEST(ApplyExplosionForceTest, ShockDamageIgnoresBlastYield) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    auto const armor_lost = [&](double explosive_damage) {
+    auto const armor_lost = [&](double blast_yield) {
         Explosion e = explosion;
         PlayerState ego = freshAgent();
         ego.live.vitals.energy = 1000;
         ego.live.vitals.shield = 0;
         ego.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
         std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(e, 0.0 * kg * mm / s, explosive_damage, ego, projectiles);
+        applyExplosionForceToEgo(e, 0.0 * kg * mm / s, blast_yield, ego, projectiles);
         return suit::describe(suit::SuitType::k_light).armor - ego.live.vitals.armor;
     };
 
@@ -545,7 +543,7 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
 
 // --- applyExplosionForce with deployables -----------------------------------
 // \detail: "the damage point is the nearest point of its solid to the blast
-// centre ... damage = llround(f_nearest * (bluntHitpoints(peak_impulse) + explosive_damage)),
+// centre ... damage = llround(f_nearest * (bluntHitpoints(peak_impulse) + blast_yield)),
 // that point) through applyDeployableDamage; NO impulse is applied ...
 // damageLands with the deployable's team_id decides ... deployables == nullptr
 // skips the pass."
@@ -570,7 +568,7 @@ DeployableState makeWideDeployable(double center_x_mm, double half_x_mm) {
 // its centre is at three quarters, takes the SAME full peak damage a target at a quarter radius
 // would -- the nearest-point rule, not the box's own centre distance.
 TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
-    constexpr double k_explosive_damage = 300.0;
+    constexpr double k_blast_yield = 300.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
@@ -586,7 +584,7 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<DeployableDamageEvent> deployable_damage;
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_explosive_damage, /*source_owner=*/0,
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_blast_yield, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
                         /*friendly_fire=*/false, &deployables, &deployable_damage);
 
@@ -594,9 +592,8 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     EXPECT_EQ(deployable_damage.front().deployable_id, 1u);
     // Full peak damage (not the tapered fraction the centre distance alone
     // would earn).
-    EXPECT_EQ(deployable_damage.front().amount, static_cast<std::int32_t>(k_explosive_damage));
-    EXPECT_EQ(deployables[0].live.hitpoints,
-              100'000 - static_cast<std::int32_t>(k_explosive_damage));
+    EXPECT_EQ(deployable_damage.front().amount, static_cast<std::int32_t>(k_blast_yield));
+    EXPECT_EQ(deployables[0].live.hitpoints, 100'000 - static_cast<std::int32_t>(k_blast_yield));
 }
 
 // deployables == nullptr skips the whole pass -- no crash, nothing to report.
@@ -770,7 +767,7 @@ BlastOutcome blastOn(weapon::WeaponType w, suit::SuitType suit, double x_mm,
     PlayerState const before = agentOf(suit, x_mm, energy);
     std::vector<PlayerState> agents = {before};
     std::vector<ProjectileState> projectiles;
-    applyExplosionForce(explosion, yield.explosion_peak_impulse, yield.explosion_explosive_damage,
+    applyExplosionForce(explosion, yield.explosion_peak_impulse, yield.explosion_blast_yield,
                         /*source_owner=*/0, /*source_team=*/0, &agents, &projectiles);
     PlayerState const& after = agents[0];
     return BlastOutcome{length(toVec3d(after.live.body.velocity)),
@@ -889,8 +886,8 @@ TEST(ApplyExplosionForceTest, DeployableTakesFalloffTimesBlastCentreForEveryPayl
             std::vector<ProjectileState> projectiles;
             std::vector<DeployableDamageEvent> events;
             applyExplosionForce(explosion, yield.explosion_peak_impulse,
-                                yield.explosion_explosive_damage, 0, 0, &agents, &projectiles,
-                                nullptr, false, &deployables, &events);
+                                yield.explosion_blast_yield, 0, 0, &agents, &projectiles, nullptr,
+                                false, &deployables, &events);
             double const f = explosionFalloff(explosion, Vec3d{near_face * r, 0.0, 0.0});
             EXPECT_EQ(100'000 - deployables[0].live.hitpoints,
                       std::llround(f * blastCentreHitpoints(w)))
@@ -911,8 +908,8 @@ TEST(ApplyExplosionForceTest,
         if (weapon::describe(w).payload == weapon::PayloadType::k_shock) continue;
         double const r = toMillimetersF64(explosionRadius(blastAtOrigin(w)));
         MomentumF64 const peak = yieldPropertiesForWeapon(w).explosion_peak_impulse;
-        std::int64_t const demand = std::llround(
-            bluntHitpoints(peak) + yieldPropertiesForWeapon(w).explosion_explosive_damage);
+        std::int64_t const demand =
+            std::llround(bluntHitpoints(peak) + yieldPropertiesForWeapon(w).explosion_blast_yield);
         for (double const d : {0.0, std::floor(0.5 * r) - 1.0}) {
             for (suit::SuitType const suit : k_all_suits) {
                 BlastOutcome const got = blastOn(w, suit, d);

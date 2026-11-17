@@ -75,7 +75,7 @@ TEST(RubberPayloadTest, EveryRubberThrowableBurstsWithNoPushAndNoDamage) {
         ASSERT_NE(blast, nullptr) << d.name;
         EXPECT_GT(blast->radius, 0.0 * mm) << d.name;
         EXPECT_EQ(blast->peak_impulse, 0.0 * kg * mm / s) << d.name;
-        EXPECT_EQ(blast->explosive_damage, 0.0) << d.name;
+        EXPECT_EQ(blast->blast_yield, 0.0) << d.name;
     }
     EXPECT_EQ(rows, static_cast<int>(armThrowBehaviors().size()));
 }
