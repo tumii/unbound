@@ -29,6 +29,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -444,6 +445,23 @@ class GameServer {
     ///   dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
+    /// \brief Records `role` as the role `agent_id` chose.
+    /// \detail Accepted (true) when modeHasRoles(modeRules().kind) and teamOf(agent_id) is in
+    ///   [1, modeRules().team_count]; otherwise false and nothing changes (a mode without roles, a
+    ///   spectator, a team-0 or unknown agent). The record survives death, respawn and resetWorld,
+    ///   like the team. It is erased, so agentRole reads k_flex again, whenever teamOf(agent_id)
+    ///   changes value by any path (assignTeam or assignAutoTeam onto another team,
+    ///   assignSpectator); assignTeam onto the team it already has keeps it. removeAgent erases it;
+    ///   a setModeRules whose rules.kind differs from the kind before the call erases every record
+    ///   (resetWorld's own setModeRules call keeps the kind, so a map change keeps the records).
+    /// \pre Between ticks.
+    [[nodiscard]] bool setAgentRole(std::uint64_t agent_id, PlayerRole role);
+
+    /// \brief The role `agent_id` plays: std::nullopt when !modeHasRoles(modeRules().kind); else
+    /// its
+    ///   recorded role, or k_flex without a record (no pick yet, a bot, an unknown id).
+    [[nodiscard]] std::optional<PlayerRole> agentRole(std::uint64_t agent_id) const;
+
     /// \brief spawnRefusal(match(), state(), agent_id, team_id, suit) (rules/spawn_gate.hpp):
     ///   k_no_lives while `agent_id` has no body and `team_id` of a k_lives match in live has 0
     ///   lives; else k_suit_full when one more body of `suit` on `team_id` would pass the mode's
@@ -779,7 +797,8 @@ class GameServer {
     ///   winner_team from the event; team_scores = teamScores() after the tick's stepMatch; tick =
     ///   state().tick; rows = buildSummaryRows of the kind's table (match table for k_match, map
     ///   table for k_map) with at most k_max_summary_rows rows and each id's nameOf (truncated to
-    ///   k_max_player_name_bytes), teamOf and isPresent; awards = pickAwards(mode, rows) for k_map,
+    ///   k_max_player_name_bytes), teamOf, isPresent and
+    ///   agentRole(id).value_or(PlayerRole::k_flex); awards = pickAwards(mode, rows) for k_map,
     ///   empty for k_match. Each row's `score`: with modeRules().team_count == 0 and scoring ==
     ///   ScoringKind::k_kills, the row id's entry in match().agent_kills after the tick's stepMatch
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
@@ -847,6 +866,16 @@ class GameServer {
     // The top scorer of the match table's base columns under the mode's score weights, 0 when
     // the top score is shared or the table is empty.
     std::uint64_t matchTopScorer() const;
+    // The team an agent had when it picked its role, and the role (see setAgentRole).
+    struct RoleRecord {
+        std::uint8_t team_id = 0;
+        PlayerRole role = PlayerRole::k_flex;
+    };
+    // agent_id -> its role pick; an entry whose team no longer matches teamOf is dropped by
+    // dropStaleRoles after every match change.
+    std::map<std::uint64_t, RoleRecord> m_roles;
+    // Erases every m_roles entry whose recorded team differs from teamOf(id).
+    void dropStaleRoles();
     // Builds the summary for one k_match_end of this tick (see matchSummaries()).
     MatchSummary buildMatchSummary(MatchEventData const& event);
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added

@@ -121,7 +121,14 @@ MatchStep GameServer::actOnMatch(MatchAction const& action) {
     if (!step.accepted) return step;
     m_match = std::move(step.next);
     applyEdits(step.edits);
+    dropStaleRoles();
     return step;
+}
+
+void GameServer::dropStaleRoles() {
+    std::erase_if(m_roles, [&](auto const& entry) {
+        return entry.second.team_id != unbound::teamOf(m_match, entry.first);
+    });
 }
 
 void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
@@ -337,6 +344,21 @@ std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
     return unbound::teamOf(m_match, agent_id);
 }
 
+bool GameServer::setAgentRole(std::uint64_t agent_id, PlayerRole role) {
+    if (!modeHasRoles(m_match.rules.kind)) return false;
+    std::uint8_t const team = teamOf(agent_id);
+    if (team < 1 || team > m_match.rules.team_count) return false;
+    m_roles[agent_id] = RoleRecord{team, role};
+    return true;
+}
+
+std::optional<PlayerRole> GameServer::agentRole(std::uint64_t agent_id) const {
+    if (!modeHasRoles(m_match.rules.kind)) return std::nullopt;
+    auto const found = m_roles.find(agent_id);
+    if (found == m_roles.end()) return PlayerRole::k_flex;
+    return found->second.role;
+}
+
 std::size_t GameServer::teamPopulation(std::uint8_t team_id) const {
     return unbound::teamPopulation(m_match, m_world, team_id);
 }
@@ -463,6 +485,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     // An id this server never added (no name row, see addAgent) leaves nothing to mark departed
     // -- removing an unknown id is a no-op.
     bool const known = m_names.find(agent_id) != m_names.end();
+    m_roles.erase(agent_id);
 
     // With a uid: fold into another PRESENT agent already carrying it (a live twin, the
     // UNAUTHENTICATED "second claimant" case), rather than leaving a departed row behind for it.
@@ -944,6 +967,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     context.distances = &distances;
     MatchStep match_step = stepMatch(m_match, events, context);
     m_match = std::move(match_step.next);
+    dropStaleRoles();
     m_match_events = std::move(match_step.events);
     if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
         if (phase_before == MatchPhase::k_warmup) resetMatchStatsTable(m_match_stats.match);
@@ -1043,7 +1067,8 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     auto const identify = [&](std::uint64_t id) {
         std::string name = nameOf(id);
         if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
-        identities[id] = RowIdentity{std::move(name), teamOf(id), isPresent(id)};
+        identities[id] = RowIdentity{std::move(name), teamOf(id), isPresent(id),
+                                     agentRole(id).value_or(PlayerRole::k_flex)};
     };
     for (auto const& [id, stats] : table.base) identify(id);
     for (auto const& [id, row] : table.rows) identify(id);
@@ -1067,6 +1092,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
 }
 
 void GameServer::setModeRules(ModeRules const& rules) {
+    if (rules.kind != m_match.rules.kind) m_roles.clear();
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
     m_event_origins = EventOrigins{};
