@@ -130,6 +130,7 @@ cc_library(
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/game:round_roster",
         "//unbound/game:suit_cap",
         "//unbound/common:suit",
