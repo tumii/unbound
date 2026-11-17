@@ -4695,8 +4695,8 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
 }
 
 // The tasset's chevrons: ends `2l/3` apart, `l` tall, so at every column (here the centre one,
-// `z = c.z`) each laps a third of its height over the next, the lower one's inner face outside
-// the upper one's outer face there.
+// `z = c.z`) each laps a third of its height over the next, the lower one's inner face at least
+// `t + 1` outside the upper one's inner surface along `x` there.
 TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTheLowerOutside) {
     ArmorLayout const lay = armorLayout(GetParam());
     std::size_t const m_count = lay.hip_tasset_chevrons;
@@ -4914,7 +4914,7 @@ TEST_P(BuildSuitMeshesTest, TheTassetChevronsRestOnTheirFloorAlongX) {
             ASSERT_TRUE(s.has_value()) << "the cast misses at y " << g.p[1] << " z " << g.p[2];
             double floor = *s + gs;
             EXPECT_GE(g.p[0], floor - slack) << "y " << g.p[1] << " z " << g.p[2];
-            if (previous && g.p[1] >= grid.lowestIn(k - 1, g.column) - 1e-3) {
+            if (previous && g.p[1] >= grid.lowestIn(k - 1, g.column) - 1e-6) {
                 floor = std::max(floor, onSurface(grid, k - 1, *previous, g.p) + t + 1.0);
             }
             closest = std::min(closest, g.p[0] - floor);
@@ -4936,7 +4936,7 @@ TEST_P(BuildSuitMeshesTest, EachLowerTassetChevronLiesOutsideTheOneAboveWhereThe
         RestingLine const upper = tassetSurface(grid, k - 1);
         std::size_t lapping = 0;
         for (TassetGridPoint const& g : grid.points(k)) {
-            if (g.p[1] < grid.lowestIn(k - 1, g.column) - 1e-3) continue;
+            if (g.p[1] < grid.lowestIn(k - 1, g.column) - 1e-6) continue;
             ++lapping;
             EXPECT_GE(g.p[0], onSurface(grid, k - 1, upper, g.p) + t + 1.0 - 1e-3)
                 << "y " << g.p[1] << " z " << g.p[2];
