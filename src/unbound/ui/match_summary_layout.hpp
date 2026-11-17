@@ -110,9 +110,9 @@ struct MatchSummaryLayout {
 [[nodiscard]] std::string_view summaryHeader(SummaryColumnId column);
 
 /// \brief The cell of `column` for `row`: integers in decimal (score a full
-///   int64, a negative value with its '-'); role "OFF" / "DEF" / "FLX";
-///   damage per kill = damage_dealt / kills (integer division), "-" when kills == 0; taken per
-///   death = damage_taken / max(deaths, 1) (integer division). Pure.
+///   int64, a negative value with its '-'); role playerRoleAbbreviation(row.role) ("FLX", "CAP",
+///   "OFF", "DEF", "FLG"); damage per kill = damage_dealt / kills (integer division), "-" when
+///   kills == 0; taken per death = damage_taken / max(deaths, 1) (integer division). Pure.
 /// \detail Sources: kills, deaths, damage dealt, damage taken, midairs, captures and returns read
 ///   `row.base`; assists, capture assists, grabs, carrier kills, carrier assists and spotted
 ///   (spotted_carriers) read `row.stats`; role reads `row.role`; score reads `row.score`.

@@ -196,6 +196,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:player_role",
         "//src/unbound/world:overview_terrain",
         "//unbound/common:suit",
         "//unbound/common:types",
