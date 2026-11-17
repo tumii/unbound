@@ -744,6 +744,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: light and dark triangles inside a plate; the lower plate cutting through the upper; a tasset inside a stowed gun; the forearm or a held gun passing through it in idle or aiming.
   - Over: the medium's tips reading as fins splayed off the thighs from behind or the front, or a dark sliver beside each thigh at 6 m; the heavy's waist flame visibly through the plate (a brush at the rear edge is accepted).
   - Judge: whether the medium's flare is wanted, and the lit lip from a quarter view (one arm of the V breaks into dashes, ISSUE 26-11-17-03).
+- P-REN-96 Root bundle. Heavy, each faction, `tools/scene_viewer/scenes/thruster_a_idle.sh` (stills `generated/sv/thruster-roots-stacked/`), then in game from behind, from the side and from above the shoulder, with and without a small-slot gun stowed, idle and jetting up.
+  - Correct: five trunks per side leave the back beside the ridge as one bundle, three on the back and two on top; the upper two turn back to the higher orbs first; the waist trunk leaves the bundle's outer edge and rises to the waist orb; nothing from the hip's corner; the stowed gun lies on the bundle. The medium and light look as before.
+  - Wrong: a trunk through a stowed gun; trunks cutting visibly through each other (also with nozzles swivelled); the waist trunk through the cheek.
+  - Over: the bundle so thick that the small-slot gun appears to float on it.
+  - Known: the upper trunks start as capped stubs and the upper main creases into its nozzle (ISSUE 26-11-16-01).
 - P-REN-92 Arm pads and tube bases. Scene viewer `tools/scene_viewer/scenes/arm_pad_a_roots.sh` (stills `generated/sv/arm-pad-round-tube-base/{before2,after2}/`), then CORE, DEEP and MERC agents of each suit in game, from behind and above the shoulders at 1 m.
   - Correct: on CORE and DEEP the utility arm (and the heavy's large arm) rises from a low flat round pad, soft-rimmed on CORE, crisp-edged on DEEP; no cup. CORE's gun-carrier tubes leave the back as flattened round tubes, also with guns stowed. MERC still has its cups.
   - Wrong: a gap between pad and arm, box edges on a CORE tube.
@@ -754,7 +759,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a box edge still shows at the pelvis's back; a trunk or plate sunk into a cheek; a cheek touching an orb.
   - Over-corrected: the cheeks read as a shelf or as two balls stuck on.
   - In motion: note at which poses a thigh visibly leaves or enters a cheek, and whether the trunks' bends leave the cheeks when the torso bends. Report; these feed the box-model step.
-  - Known: the heavy's waist trunks enter the cheek (ISSUE 26-11-16-14); on MERC and DEEP heavies the hip ball's crown stands a little above the cheek (ISSUE 26-11-16-15).
+  - Known: on MERC and DEEP heavies the hip ball's crown stands a little above the cheek (ISSUE 26-11-16-15).
 - P-ARM-53 Arm turns from where it is. 3D view, third person, each suit (stills `generated/sv/arm-pose-continuity/{before,after,b2}/`):
   1. Hold the arm key to wind up a grenade and release early (before the spin-up ends). Correct: the arm swings back down. Wrong: it jumps to the back in one frame. Over-corrected: it drifts down so slowly that it is still raised half a second later.
   2. Wind up a grenade while running through the enemy flag. Correct: the arm turns from the raised pose into the flag carry. Wrong: a jump, or the arm passes through the helmet.
