@@ -1008,6 +1008,7 @@ cc_library(
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//src/unbound/world:map_catalog",
         "//unbound/common:suit",
         "//unbound/common:types",
