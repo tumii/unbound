@@ -130,6 +130,11 @@ Checklist: STATUS touched (mesh-suit paragraph); issues touched (26-11-16-02 and
 **D20** P-ARM-57's heavy loadout corrected from the plan (`mortar` to `none`, slot indices from 0): with the mortar on the arm the step never shows the empty arm.
 **D21** Tasset: the medium's flared tips (about 6 cm off the thigh) and the dashed lit lip merged as the critic's should-fix and taste, not fixed; P-REN-95 asks the developer to judge them.
 
+### pack-box-prune
+The box model's undrawn backpack ends at the stow floor on the medium and heavy, so its old lower part no longer blocks the mains' exhaust; the tasset column bound rises from 8 to 14 mm. A contract-gap round (shipped-suit exhaust clearance, every pack lowered, pack bottom at the stow floor) did not count against the budget; `reviewer_low` and the art critic mergeable. Every drawn shot is pixel-identical to main; the medium's tasset against a main flame at small lean stays a playtest.
+MERGED e2265e1 (732 unit + 2 smoke).
+Checklist: STATUS unchanged (no bullet names the box backpack); issues touched (nit 26-11-17-05 pre-existing jet visuals); PLAYTEST touched (P-REN-97); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
 ## State at end of run
 
 - `.git/config.lock` (empty, read-only) still blocks git config writes; branch deletes warn but succeed.
