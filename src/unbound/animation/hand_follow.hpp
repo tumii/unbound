@@ -140,6 +140,7 @@ using HandFollowHold = std::unordered_map<std::uint64_t, HandFollowHoldEntry>;
 ///   Cost: one `humanArmPoses` evaluation, plus one per sub-step and one for the hand compared
 ///   from; the sub-steps span at most `k_hand_follow_window_ns` after a new stamp and `pose_ns -
 ///   last_ns <= k_hand_follow_snap_ns` otherwise, whatever the stamp's age.
+/// \todo ISSUE 26-11-17-14 Hand follower leftovers: stale-stamp pop, unset stamp, out-of-reach
 [[nodiscard]] std::optional<HandOffsets> resolveHandFollow(
     HandFollowHold& hold, PlayerState const& state, WeaponAim const& aim, TickPoint now,
     BodyMotion const& motion, AgentPresentation const& presentation, std::int64_t pose_ns);
