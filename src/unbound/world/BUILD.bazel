@@ -32,8 +32,16 @@ cc_library(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+        ":map_callout",
         ":terrain_paint",
     ],
+)
+
+# Named callout areas of a map: the data.
+cc_library(
+    name = "map_callout",
+    hdrs = ["map_callout.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Terrain paint data: the outline vertices, the paint and its per-layer caps.
@@ -1157,6 +1165,44 @@ cc_test(
         ":map_data",
         "//unbound/common:units",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The place name of a plan point on a map: authored callout areas, else the nine compass cells.
+cc_library(
+    name = "callout_area",
+    srcs = ["callout_area.cpp"],
+    hdrs = ["callout_area.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":map_callout",
+        ":map_data",
+    ],
+)
+
+cc_test(
+    name = "callout_area_test",
+    srcs = ["callout_area_test.cc"],
+    deps = [
+        ":callout_area",
+        ":map_callout",
+        ":map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Callouts through the map pipeline: parse, bake validation, orientation, round trips, smoke.
+cc_test(
+    name = "map_callout_test",
+    srcs = ["map_callout_test.cc"],
+    deps = [
+        ":callout_area",
+        ":map_callout",
+        ":map_compile_lib",
+        ":map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
