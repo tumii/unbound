@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ISSUE 26-11-17-05 Jet visuals: flame through the stowed gun, ground-wash dome, one exhaust hue for every faction
 # Shot B: jet straight up. Every orb whose field allows straight down fires exactly down
 # (thrusterFiring); the others stay dark, their dishes turned the same way. Run `bazel build
 # //tools/scene_viewer` first.
