@@ -809,8 +809,8 @@ TEST(ExhaustClearsBodyTest, AnExhaustAtTheChestCentreDoesNotClear) {
     }
 }
 
-// Each suit's right mains fire straight down, and tilted forward by 2 and 4 degrees, past the
-// body and the pack.
+// On every shipped suit the right mains clear the body straight down and tilted forward (+y) by
+// 2 and 4 degrees, for a 3000 mm flame.
 TEST(ExhaustClearsBodyTest, TheRightMainsClearTheBodyDownAndTiltedSlightlyForward) {
     std::size_t mains = 0;
     for (suit::SuitType const suit : k_suits) {
