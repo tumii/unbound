@@ -6608,6 +6608,23 @@ TEST(GameHostRoleTest, AnIdLessJoinersRoleIsAppliedAtItsFirstSpawn) {
     EXPECT_EQ(f.rowRole(*joiner), PlayerRole::k_capper);
 }
 
+TEST(GameHostRoleTest, AnIdLessJoinersAutoTeamRoleIsAppliedAtItsFirstSpawn) {
+    CtfHost f;
+    f.link.client().send(encodeHello());
+    for (int t = 0; t < 10; ++t) f.pump();
+    f.sendReliable(encodeTeamRequest({TeamRequestKind::k_auto_team, 0, PlayerRole::k_on_flag}));
+
+    f.link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 20; ++t) f.pump();
+    std::optional<std::uint64_t> joiner;
+    for (PlayerState const& a : f.host.state().agents) {
+        if (a.spawn.agent_id != k_ego_agent_id) joiner = a.spawn.agent_id;
+    }
+    ASSERT_TRUE(joiner.has_value()) << "test setup: the joiner must spawn";
+    EXPECT_EQ(f.rowRole(*joiner), PlayerRole::k_on_flag);
+}
+
 TEST(GameHostRoleTest, ASpectateRequestWithARoleLeavesFlex) {
     CtfHost f;
     std::uint64_t const id = handshakeWithTeamPick(f.host, f.link, f.link.client(), f.stream, 1);
