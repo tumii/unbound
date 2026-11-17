@@ -228,6 +228,7 @@ Sequence twoSwitches(SuitType suit, InventorySlot start, InventorySlot first, In
 struct SubSteps {
     double capped_mm = 0.0;
     double authored_mm = 0.0;
+    double capped_rad = 0.0;
     bool palm_jump = false;
     bool turn_jump = false;
 };
@@ -244,11 +245,20 @@ SubSteps subSteps(Rig const& r, WeaponAim const& aim, std::int64_t from_ns, std:
         out.capped_mm += std::min(d, k_hand_follow_jump_mm_per_ms * h);
         out.authored_mm += d;
         if (d > k_hand_follow_jump_mm_per_ms * h) out.palm_jump = true;
-        if (turnAngle(a, b) > k_hand_follow_jump_rad_per_ms * h) out.turn_jump = true;
+        double const w = turnAngle(a, b);
+        out.capped_rad += std::min(w, k_hand_follow_jump_rad_per_ms * h);
+        if (w > k_hand_follow_jump_rad_per_ms * h) out.turn_jump = true;
         a = b;
         t = end;
     }
     return out;
+}
+
+// The drawn hand: the authored axes turned by the offset's rotation (chest frame).
+ChestHand drawnHand(ChestHand const& a, HandOffset const& o) {
+    ChestHand d{a.palm + o.palm, {}};
+    for (std::size_t k = 0; k < 3; ++k) d.axes[k] = rotated(a.axes[k], o.turn);
+    return d;
 }
 
 std::vector<InventorySlot> slotsOf(Rig const& r) {
@@ -580,7 +590,8 @@ TEST(ResolveHandFollowTest, APlainSwitchOfEachSuitNeverOffsetsTheHandsAt240Hz) {
 // --- resolveHandFollow: interrupted switches ---
 
 struct RunStats {
-    int frames_beyond_bound = 0;  // authored palm moved further than the drawn bound
+    int frames_beyond_bound = 0;       // authored palm moved further than the drawn bound
+    int frames_beyond_turn_bound = 0;  // authored hand turned further than the drawn bound
     int frames_with_offset = 0;
     int jump_frames_without_stamp = 0;  // a right-palm jump inside a path, no new stamp
 };
@@ -588,9 +599,10 @@ struct RunStats {
 // Resolves `q` at `frame_ns` from 100 ms before the first stamp to `end_ns` and checks on every
 // frame the documented bound of the drawn palm and the floor rule wherever nothing jumps.
 RunStats runSequence(Sequence const& q, std::int64_t frame_ns, std::int64_t end_ns,
-                     std::int64_t start_ns = k_t0 - 100 * k_ms) {
+                     std::int64_t start_ns = k_t0 - 100 * k_ms, HandFollowHold* held = nullptr) {
     RunStats stats;
-    HandFollowHold hold;
+    HandFollowHold local;
+    HandFollowHold& hold = held != nullptr ? *held : local;
     std::int64_t t = start_ns;
     (void)resolve(hold, q.at(t), t);
     for (t += frame_ns; t <= end_ns; t += frame_ns) {
@@ -622,6 +634,15 @@ RunStats runSequence(Sequence const& q, std::int64_t frame_ns, std::int64_t end_
             if (magnitude(after.authored[i].palm - before.authored[i].palm) > bound + 1.0) {
                 ++stats.frames_beyond_bound;
             }
+            // The turn mirrors the palm: the drawn axes turn by at most the capped sub-step turns
+            // plus the floor.
+            double const turn_bound = s.capped_rad + k_hand_follow_floor_rad_per_ms * dt;
+            EXPECT_LE(
+                turnAngle(drawnHand(before.authored[i], o0), drawnHand(after.authored[i], o1)),
+                turn_bound + 1e-6);
+            if (turnAngle(before.authored[i], after.authored[i]) > turn_bound + 0.01) {
+                ++stats.frames_beyond_turn_bound;
+            }
             if (i == 1 && s.palm_jump && !new_stamp) ++stats.jump_frames_without_stamp;
             if (!new_stamp && !s.palm_jump) {
                 // Nothing absorbed: the floor rule alone, direction kept.
@@ -652,6 +673,7 @@ TEST(ResolveHandFollowTest, InterruptedSwitchesOfTheMediumKeepTheDrawnPalmWithin
     std::vector<InventorySlot> const slots = slotsOf(layoutRig(suit));
     ASSERT_EQ(slots.size(), 3U) << "test setup: side arm, small and medium gun";
     int beyond = 0;
+    int beyond_turn = 0;
     for (InventorySlot const start : slots) {
         for (InventorySlot const first : slots) {
             if (first == start) continue;
@@ -663,11 +685,14 @@ TEST(ResolveHandFollowTest, InterruptedSwitchesOfTheMediumKeepTheDrawnPalmWithin
                                  std::to_string(gap) + " ms");
                     Sequence const q = twoSwitches(suit, start, first, second, gap * k_ms);
                     std::int64_t const end = k_t0 + gap * k_ms + k_hand_follow_window_ns;
-                    beyond += runSequence(q, k_frame_60, end).frames_beyond_bound;
-                    // At the end both hands are on their authored targets.
                     HandFollowHold hold;
-                    (void)resolve(hold, q.at(end), end);
-                    EXPECT_FALSE(resolve(hold, q.at(end), end + k_frame_60).has_value());
+                    RunStats const st = runSequence(q, k_frame_60, end, k_t0 - 100 * k_ms, &hold);
+                    beyond += st.frames_beyond_bound;
+                    beyond_turn += st.frames_beyond_turn_bound;
+                    // At the end both hands of the advanced hold are on their authored targets.
+                    ASSERT_TRUE(hold.contains(k_id));
+                    EXPECT_EQ(hold.at(k_id).offsets, HandOffsets{});
+                    EXPECT_FALSE(heldHandFollow(hold, k_id).has_value());
                 }
             }
         }
@@ -675,6 +700,7 @@ TEST(ResolveHandFollowTest, InterruptedSwitchesOfTheMediumKeepTheDrawnPalmWithin
     // The follower is not idle on these sequences: somewhere the authored palm jumps further
     // than the drawn one may move.
     EXPECT_GT(beyond, 0);
+    EXPECT_GT(beyond_turn, 0);
 }
 
 TEST(ResolveHandFollowTest, ResolvedThroughTheEndOfAnInterruptedSwitchTheHandsReturnOnTarget) {
@@ -716,6 +742,7 @@ TEST(ResolveHandFollowTest, AtASecondStampTheDrawnPalmContinuesFromThePreviousRe
     SuitType const suit = SuitType::k_medium;
     Rig const base = layoutRig(suit);
     int stamps_beyond = 0;
+    int stamps_turned_beyond = 0;
     for (InventorySlot const first : slotsOf(base)) {
         for (InventorySlot const second : slotsOf(base)) {
             if (first == base.small || second == first) continue;
@@ -746,11 +773,129 @@ TEST(ResolveHandFollowTest, AtASecondStampTheDrawnPalmContinuesFromThePreviousRe
                     if (magnitude(after.authored[i].palm - before.authored[i].palm) > bound + 1.0) {
                         ++stamps_beyond;
                     }
+                    // The drawn axes continue from the previous resolve's likewise.
+                    double const turn_bound = subSteps(r, aimOf(r.state), s2, t, i).capped_rad +
+                                              k_hand_follow_floor_rad_per_ms * dt;
+                    EXPECT_LE(turnAngle(drawnHand(before.authored[i], handOf(before.offsets, i)),
+                                        drawnHand(after.authored[i], handOf(after.offsets, i))),
+                              turn_bound + 1e-6);
+                    if (turnAngle(before.authored[i], after.authored[i]) > turn_bound + 0.01) {
+                        ++stamps_turned_beyond;
+                    }
                 }
             }
         }
     }
     EXPECT_GT(stamps_beyond, 0);
+    EXPECT_GT(stamps_turned_beyond, 0);
+}
+
+// Acceptance: a view turn and a body lean or yaw between frames inside the window of a stamp (the
+// sub-step path runs) leave zero offsets zero.
+TEST(ResolveHandFollowTest, TurningTheViewOrMovingTheBodyInsideTheWindowKeepsZeroOffsetsZero) {
+    for (SuitType const suit : k_suits) {
+        Rig const base = layoutRig(suit);
+        for (InventorySlot const to : {base.side, base.small}) {
+            InventorySlot const from = to == base.side ? base.small : base.side;
+            SCOPED_TRACE(std::string(suit::name(suit)) + " to " + std::to_string(idx(to)));
+            Rig const settled = settledOn(suit, from);
+            Rig switched = settled;
+            select(switched, to, k_t0);
+            HandFollowHold hold;
+            int frame = 0;
+            for (std::int64_t t = k_t0 - 100 * k_ms; t <= k_t0 + k_hand_follow_window_ns;
+                 t += k_frame_60, ++frame) {
+                Rig const& r = t < k_t0 ? settled : switched;
+                double const f = static_cast<double>(frame);
+                // The view sweeps in yaw and swings in pitch; the body leans, bends and rolls.
+                WeaponAim const aim = aimOf(r.state, 0.05 * f, 0.3 * std::sin(0.1 * f));
+                BodyMotion motion;
+                motion.root_pitch = 0.004 * f;
+                motion.root_roll = 0.1 * std::sin(0.05 * f);
+                motion.torso_pitch = 0.002 * f;
+                EXPECT_FALSE(resolve(hold, r, t, aim, motion).has_value())
+                    << "at " << t - k_t0 << " ns";
+            }
+        }
+    }
+}
+
+// --- resolveHandFollow: a stale stamp ---
+
+TEST(ResolveHandFollowTest, AStaleStampWithZeroOffsetsResolvesAsIdle) {
+    for (SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Rig const settled = settledOn(suit, layoutRig(suit).small);
+        Rig stale = settledOn(suit, layoutRig(suit).side);
+        select(stale, layoutRig(suit).small, k_t0 - k_hand_follow_window_ns - 1);
+        HandFollowHold hold;
+        (void)resolve(hold, settled, k_t0 - k_frame_60);
+        ASSERT_NE(hold.at(k_id).switched_at, stale.state.live.slots.switched_at);
+        EXPECT_FALSE(resolve(hold, stale, k_t0).has_value());
+        HandFollowHoldEntry const& e = hold.at(k_id);
+        EXPECT_EQ(e.offsets, HandOffsets{});
+        EXPECT_EQ(e.switched_at, stale.state.live.slots.switched_at);
+        expectSameChestHands(authored(stale, k_t0, aimOf(stale.state)), e.authored, 0.0);
+        EXPECT_EQ(e.last_ns, k_t0);
+        EXPECT_TRUE(e.valid);
+    }
+}
+
+// With offsets, a stale stamp carries nothing across (the entry's authored hands are far from the
+// stamp's) and sub-steps nothing: only the floor runs.
+TEST(ResolveHandFollowTest, AStaleStampWithOffsetsOnlyDecaysThem) {
+    for (SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Rig stale = settledOn(suit, layoutRig(suit).side);
+        select(stale, layoutRig(suit).small, k_t0 - k_hand_follow_window_ns - 1);
+        HandFollowHoldEntry e = entryOf(stale, k_t0 - k_frame_60, k_some_offsets);
+        e.switched_at.reset();
+        for (ChestHand& h : e.authored) h.palm = h.palm + Vec3<double>{200.0, -150.0, 100.0};
+        HandFollowHold hold;
+        hold[k_id] = e;
+        std::optional<HandOffsets> const out = resolve(hold, stale, k_t0);
+        ASSERT_TRUE(out.has_value());
+        double const dt = static_cast<double>(k_frame_60) * 1e-6;
+        for (std::size_t i = 0; i < 2; ++i) {
+            HandOffset const& a = handOf(k_some_offsets, i);
+            HandOffset const& b = handOf(*out, i);
+            double const palm = magnitude(a.palm) - k_hand_follow_floor_mm_per_ms * dt;
+            double const turn = magnitude(a.turn) - k_hand_follow_floor_rad_per_ms * dt;
+            ASSERT_GT(palm, 0.0) << "test setup";
+            ASSERT_GT(turn, 0.0) << "test setup";
+            expectVecNear(a.palm * (palm / magnitude(a.palm)), b.palm, 1e-9, "palm");
+            expectVecNear(a.turn * (turn / magnitude(a.turn)), b.turn, 1e-12, "turn");
+        }
+        expectSameChestHands(authored(stale, k_t0, aimOf(stale.state)), hold.at(k_id).authored,
+                             0.0);
+        EXPECT_EQ(hold.at(k_id).switched_at, stale.state.live.slots.switched_at);
+    }
+}
+
+// --- resolveHandFollow: the snap edge ---
+
+TEST(ResolveHandFollowTest, AGapOfExactlyTheSnapTimeContinuesAndOneNanosecondMoreSnaps) {
+    double const snap_ms = static_cast<double>(k_hand_follow_snap_ns) * 1e-6;
+    double const reach = k_hand_follow_floor_mm_per_ms * snap_ms;
+    Vec3<double> const dir{0.6, -0.8, 0.0};
+    HandOffsets big{};
+    big.right.palm = dir * (reach + 50.0);
+    for (SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Rig const r = settledOn(suit, layoutRig(suit).small);
+
+        HandFollowHold at_edge;
+        at_edge[k_id] = entryOf(r, k_t0 - k_hand_follow_snap_ns, big);
+        std::optional<HandOffsets> const out = resolve(at_edge, r, k_t0);
+        ASSERT_TRUE(out.has_value()) << "a gap of exactly the snap time continues";
+        expectVecNear(dir * 50.0, out->right.palm, 1e-6, "decayed by floor x snap time");
+        EXPECT_EQ(out->left, HandOffset{});
+
+        HandFollowHold past;
+        past[k_id] = entryOf(r, k_t0 - k_hand_follow_snap_ns - 1, big);
+        EXPECT_FALSE(resolve(past, r, k_t0).has_value()) << "one ns more snaps";
+        expectSnapped(past, r, k_t0);
+    }
 }
 
 // --- resolveHandFollow: decay ---
