@@ -4,9 +4,12 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "unbound/game/player_role.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -249,7 +252,7 @@ TEST(FunnelPanelsTest, ColumnLayoutStacksWithoutOverlapAndFits720p) {
     float previous_team_height = 0.0F;
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_LE(l.team.y + l.team.h, l.loadout.y);
         EXPECT_LE(l.loadout.y + l.loadout.h, l.spawn.y);
         EXPECT_LE(l.spawn.y + l.spawn.h, l.settings.y);
@@ -453,7 +456,7 @@ TEST(FunnelPanelsTest, ColumnLayoutStartsAtTheFrameTopAndKeepsTheGapBetweenItsPa
     ColumnFrame const frame{900.0F, 40.0F, 250.0F, 11.0F};
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_FLOAT_EQ(l.team.y, frame.top_px);
         EXPECT_FLOAT_EQ(l.team.y + l.team.h + frame.gap_px, l.loadout.y);
         EXPECT_FLOAT_EQ(l.loadout.y + l.loadout.h + frame.gap_px, l.spawn.y);
@@ -465,7 +468,7 @@ TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsBut
     ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
     for (std::uint8_t teams = 0; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_LE(l.team.y + l.team.h, l.scoreboard.y);
         EXPECT_LE(l.scoreboard.y + l.scoreboard.h, l.settings.y);
     }
@@ -473,12 +476,12 @@ TEST(FunnelPanelsTest, ColumnLayoutScoreboardClearsTheTeamPanelAndTheSettingsBut
 
 TEST(FunnelPanelsTest, ColumnLayoutGrowsOnlyTheTeamPanelByOneEqualStepPerTeam) {
     ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
-    FunnelColumnLayout const one = funnelColumnLayout(frame, 1);
-    float const step = funnelColumnLayout(frame, 2).team.h - one.team.h;
+    FunnelColumnLayout const one = funnelColumnLayout(frame, 1, false);
+    float const step = funnelColumnLayout(frame, 2, false).team.h - one.team.h;
     EXPECT_GT(step, 0.0F);
     for (std::uint8_t teams = 2; teams <= 4; ++teams) {
         SCOPED_TRACE(static_cast<int>(teams));
-        FunnelColumnLayout const l = funnelColumnLayout(frame, teams);
+        FunnelColumnLayout const l = funnelColumnLayout(frame, teams, false);
         EXPECT_FLOAT_EQ(l.team.h - one.team.h, step * static_cast<float>(teams - 1));
         EXPECT_FLOAT_EQ(l.loadout.h, one.loadout.h);
         EXPECT_FLOAT_EQ(l.spawn.h, one.spawn.h);
@@ -573,6 +576,88 @@ TEST(FunnelPanelsTest, LoadoutRowColumnsAbutAtZeroSpacing) {
 TEST(FunnelPanelsTest, LoadoutRowColumnsAreAConstantExpression) {
     static constexpr LoadoutRowColumns k_c = loadoutRowColumns(300.0F, 4.0F);
     EXPECT_GT(k_c.button_w, 0.0F);
+}
+
+// --- the role step ---
+
+TEST(FunnelPanelsRoleTest, TeamOwedWithRolesIsTheTeamStateWithoutTheRoleStep) {
+    JoinFunnel funnel = funnelWith(false, false, false, false, false);
+    funnel.roles = true;
+    FunnelPanels const p = funnelPanels({funnel, false, true});
+    EXPECT_EQ(p.team, PanelState::k_active);
+    EXPECT_FALSE(p.role_step);
+    EXPECT_EQ(p.loadout, PanelState::k_locked);
+    EXPECT_EQ(p.spawn, PanelState::k_locked);
+    EXPECT_TRUE(p.scoreboard_over_lower);
+
+    FunnelPanels const reopened =
+        funnelPanels({funnelWith(true, false, false, false, false), true, true});
+    EXPECT_FALSE(reopened.role_step);
+}
+
+TEST(FunnelPanelsRoleTest, RoleOwedIsTheRoleStepState) {
+    JoinFunnel funnel = funnelWith(true, true, false, false, false);
+    funnel.roles = true;
+    FunnelPanels const p = funnelPanels({funnel, false, true});
+    EXPECT_EQ(p.team, PanelState::k_active);
+    EXPECT_TRUE(p.role_step);
+    EXPECT_EQ(p.loadout, PanelState::k_locked);
+    EXPECT_EQ(p.spawn, PanelState::k_locked);
+    EXPECT_FALSE(p.map_active);
+    EXPECT_TRUE(p.scoreboard_over_lower);
+}
+
+TEST(FunnelPanelsRoleTest, RolePickedGivesTheStatesOfAModeWithoutRoles) {
+    for (bool const loadout : {false, true}) {
+        SCOPED_TRACE(loadout);
+        JoinFunnel const plain = funnelWith(true, loadout, false, false, false);
+        JoinFunnel picked = plain;
+        picked.roles = true;
+        picked.role = PlayerRole::k_capper;
+        FunnelPanels const want = funnelPanels({plain, false, true});
+        FunnelPanels const got = funnelPanels({picked, false, true});
+        EXPECT_EQ(got.team, want.team);
+        EXPECT_EQ(got.loadout, want.loadout);
+        EXPECT_EQ(got.spawn, want.spawn);
+        EXPECT_EQ(got.map_active, want.map_active);
+        EXPECT_EQ(got.scoreboard_over_lower, want.scoreboard_over_lower);
+        EXPECT_FALSE(got.role_step);
+    }
+}
+
+TEST(FunnelPanelsRoleTest, NoTeamChoiceNeverShowsTheRoleStep) {
+    JoinFunnel funnel = funnelWith(true, false, false, false, false);
+    funnel.roles = true;
+    FunnelPanels const p = funnelPanels({funnel, false, false});
+    EXPECT_FALSE(p.role_step);
+    EXPECT_EQ(p.team, PanelState::k_locked);
+    EXPECT_EQ(p.loadout, PanelState::k_active);
+}
+
+TEST(FunnelPanelsRoleTest, ColumnLayoutWithRolesEqualsWithoutForTwoToFourTeams) {
+    ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
+    for (std::uint8_t teams = 2; teams <= 4; ++teams) {
+        SCOPED_TRACE(static_cast<int>(teams));
+        FunnelColumnLayout const a = funnelColumnLayout(frame, teams, false);
+        FunnelColumnLayout const b = funnelColumnLayout(frame, teams, true);
+        for (auto const& [ra, rb] : {std::pair{a.team, b.team}, std::pair{a.loadout, b.loadout},
+                                     std::pair{a.spawn, b.spawn}, std::pair{a.settings, b.settings},
+                                     std::pair{a.scoreboard, b.scoreboard}}) {
+            EXPECT_FLOAT_EQ(ra.x, rb.x);
+            EXPECT_FLOAT_EQ(ra.y, rb.y);
+            EXPECT_FLOAT_EQ(ra.w, rb.w);
+            EXPECT_FLOAT_EQ(ra.h, rb.h);
+        }
+    }
+}
+
+TEST(FunnelPanelsRoleTest, ColumnLayoutWithRolesGivesOneTeamTheTwoTeamPanelHeight) {
+    ColumnFrame const frame{1264.0F, 16.0F, 320.0F, 16.0F};
+    float const two = funnelColumnLayout(frame, 2, false).team.h;
+    EXPECT_FLOAT_EQ(funnelColumnLayout(frame, 1, true).team.h, two);
+    EXPECT_GT(two, funnelColumnLayout(frame, 1, false).team.h);
+    FunnelColumnLayout const l = funnelColumnLayout(frame, 1, true);
+    EXPECT_FLOAT_EQ(l.team.y + l.team.h + frame.gap_px, l.loadout.y);
 }
 
 }  // namespace

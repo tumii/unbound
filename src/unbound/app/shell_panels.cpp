@@ -307,6 +307,27 @@ void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& 
     }
 }
 
+/// \brief The role step's contents in the active team panel: two rows of two half-width role
+///   buttons, then AUTO/FLEX at full width; a click calls request_role.
+void drawRolePanelBody(FunnelColumnActions const& actions) {
+    float const inner_w = ImGui::GetContentRegionAvail().x;
+    float const half_w = (inner_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    auto const role_button = [&](PlayerRole role, float width, float height) {
+        std::string const label(playerRoleLabel(role));
+        ImGui::PushID(static_cast<int>(role));
+        bool const clicked = glowButton(label.c_str(), ImVec2(width, height), std::nullopt);
+        ImGui::PopID();
+        if (clicked && actions.request_role) actions.request_role(role);
+    };
+    role_button(PlayerRole::k_capper, half_w, ui::k_funnel_team_button_height_px);
+    ImGui::SameLine();
+    role_button(PlayerRole::k_offense, half_w, ui::k_funnel_team_button_height_px);
+    role_button(PlayerRole::k_defense, half_w, ui::k_funnel_team_button_height_px);
+    ImGui::SameLine();
+    role_button(PlayerRole::k_on_flag, half_w, ui::k_funnel_team_button_height_px);
+    role_button(PlayerRole::k_flex, inner_w, ui::k_funnel_auto_spectate_height_px);
+}
+
 /// \brief The active loadout panel's contents: nine rows and EDIT LOADOUTS.
 void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions const& actions) {
     float const inner_w = ImGui::GetContentRegionAvail().x;
@@ -427,8 +448,13 @@ void drawFunnelColumn(FunnelColumnView const& view, FunnelColumnActions const& a
 
     std::optional<std::uint8_t> hovered;
     drawColumnPanel("##funnel_team", ui::k_team_panel_title, view.layout.team, view.panels.team,
-                    nagging(ui::FunnelPanelId::k_team), actions,
-                    [&] { drawTeamPanelBody(view, actions, &hovered); });
+                    nagging(ui::FunnelPanelId::k_team), actions, [&] {
+                        if (view.panels.role_step) {
+                            drawRolePanelBody(actions);
+                        } else {
+                            drawTeamPanelBody(view, actions, &hovered);
+                        }
+                    });
     if (actions.hovered_team) actions.hovered_team(hovered);
 
     if (!view.panels.scoreboard_over_lower) {
