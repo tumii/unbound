@@ -147,17 +147,23 @@ struct ThrusterTuckedBody {
 /// \pre `suit` valid; `tuck_step < k_thruster_tuck_steps`; `length >= 0`.
 /// \detail As `buildThrusterClearance(suit, length)` with `thrusterTuckedBody(suit, tuck_step *
 ///   k_thruster_tuck_step)`'s parts and pods in place of `suitBody(suit)` and
-///   `suitThrusters(suit)` for the body and orb tests and for the leg rule of the foot pods; the
-///   pack test is the rest one. `tuck_step == 0` equals `buildThrusterClearance(suit, length)`
-///   bit for bit. For a chest-borne pod a cell clear at step `n` is clear at every later step
-///   wherever only the legs blocked it (the legs only move away from the pods behind the body):
-///   measured, not promised.
+///   `suitThrusters(suit)` for the body and orb tests and for the leg rule of the foot pods. The
+///   pack test is the rest pack's at every step (`exhaustClearsPack`, the pack body carved for
+///   the cells clear at rest), so a cell the rest pack blocks stays blocked at every tuck.
+///   `tuck_step == 0` equals `buildThrusterClearance(suit, length)` bit for bit. At every step,
+///   for every main pod (`k_main_lower`, `k_main_lower_outer`, `k_main_upper`, `k_main_rear`),
+///   the cell of the straight-down direction in the pod's axes `(0, 0, -1)` is clear. Nothing else
+///   is promised across steps: which other cells a step clears or blocks depends on the tucked
+///   legs.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, std::size_t tuck_step,
                                                        MilliMeterF64 length);
 
 /// \brief The tuck table step for a drawn tuck of `phi` radians: `min(k_thruster_tuck_steps - 1,
 ///   floor(max(phi, 0) / k_thruster_tuck_step + 1e-9))`. Rounded down, so the table's legs are
-///   never further out of the way than the drawn ones. Pure.
+///   not further out of the way than the drawn ones, except inside the `1e-9` band: a `phi`
+///   within `1e-9` steps (about 9e-11 radians) below a whole step takes that step, so a whole
+///   step computed with rounding error (e.g. `flightTuck` of a lean that should land on it)
+///   still selects it; there the table's tuck exceeds the drawn one by at most that band. Pure.
 [[nodiscard]] constexpr std::size_t thrusterTuckStep(double phi) {
     double const steps = (std::max(phi, 0.0) / k_thruster_tuck_step) + 1e-9;
     if (steps >= static_cast<double>(k_thruster_tuck_steps - 1)) return k_thruster_tuck_steps - 1;
@@ -237,9 +243,11 @@ struct ThrusterFire {
                                      Vec3<double> const& v, MilliMeterF64 length);
 
 /// \brief Every orb's axis and firing for the wanted world exhaust `exhaust`.
-/// \pre `suit` valid; `clearance` is `buildThrusterClearance(suit, length)`; `pods.size() ==
-///   suitThrusters(suit).size()`; each pod's axes orthonormal; `heading_forward` unit with zero z;
-///   `exhaust` unit; `length >= 0`. Entries at or past `pods.size()` are value-initialised.
+/// \pre `suit` valid; `clearance` is `buildThrusterClearance(suit, length)` or
+///   `buildThrusterClearance(suit, step, length)` for some `step < k_thruster_tuck_steps`;
+///   `pods.size() == suitThrusters(suit).size()`; each pod's axes orthonormal; `heading_forward`
+///   unit with zero z; `exhaust` unit; `length >= 0`. Entries at or past `pods.size()` are
+///   value-initialised.
 /// \detail With `ok_i(v) = thrusterPodAllows(suit, clearance, pods, i, v, length)`:
 ///   1. `!lit`: every orb `{F_i(k_thruster_idle_axis), false}` (`F_i(a) = a.x right_i + a.y
 ///      forward_i + a.z up_i`).

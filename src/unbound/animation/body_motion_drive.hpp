@@ -706,12 +706,15 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief One agent's motion memory: its smoothed motion, its gait, how much of the gait is
-///   applied (`gait_share`, in [0, 1]), the lagged velocity, the pose time it was last resolved
-///   at, and whether it was resolved since the last prune.
+///   applied (`gait_share`, in [0, 1]), the smoothed flight foot step, the lagged velocity, the
+///   pose time it was last resolved at, and whether it was resolved since the last prune.
 struct BodyMotionHoldEntry {
     BodyMotion motion{};
     GaitState gait{};
     double gait_share = 0.0;
+    /// The flight rule's seated foot step (`flightTuckStep`), smoothed like the motion; zero on
+    /// foot, locked and preparing.
+    FootStep flight_feet{};
     /// The horizontal velocity (mm/s, z 0) lagged by `k_ground_lean_lag_ns`, the on-foot lean's
     /// push reference.
     Vec3<double> lagged_velocity_mm_s{};
@@ -730,15 +733,22 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///   - no entry, `pose_ns < last_ns` or a gap above `k_body_motion_snap_ns`: `gait =
 ///     settledGait(suit, S, 0)`, `lagged_velocity_mm_s = v` (the horizontal velocity of
 ///     `body.velocity`, z 0), the motion is `bodyMotionTarget(state, aim, presentation, 0,
-///     lagged_velocity_mm_s)`, `gait_share` is `k` when `walksOnFoot(state)` else 0.
+///     lagged_velocity_mm_s)`, `gait_share` is `k` when `walksOnFoot(state)` else 0, and
+///     `flight_feet` is `F(target)` of that motion (below), so its feet are the target's.
 ///   - otherwise: `gait = advanceGait(gait, suit, S, elapsed)`; first `lagged_velocity_mm_s`
 ///     moves toward `v` by `1 - exp(-elapsed / k_ground_lean_lag_ns)`; with `w` = on foot and the
 ///     gait's lagged speed above `k_walk_min_speed`, `target = bodyMotionTarget(state, aim,
 ///     presentation, gait.phase, lagged_velocity_mm_s)` with its `drop` set to `walkDrop(suit) *
 ///     k` when `w` and the suit is not preparing to ski; `motion = approachBodyMotion(motion,
 ///     target, elapsed)`; `gait_share` moves toward `w ? k : 0` by the same share as
-///     `approachBodyMotion`; then each foot of the motion is `scaledFootStep(gaitFootStep(gait,
-///     foot, suit, S), gait_share)`.
+///     `approachBodyMotion`; `flight_feet` moves toward `F(target)` by that share too, `F(t)`
+///     being the zero step when `walksOnFoot(state)` and `k > 0` (the target's feet are then the
+///     stride) and `t.right_foot` otherwise (the flight rule's `flightTuckStep`, equal on both
+///     feet, zero without a forward flight lean); then each foot of the motion is `flight_feet`
+///     plus `scaledFootStep(gaitFootStep(gait, foot, suit, S), gait_share)`, field by field. So
+///     the seated legs come and go with the lean's smoothing, the stride fades in and out on top
+///     of them, and neither a snap nor the hand-over between walking and flight jumps: on foot
+///     `F` is zero and in flight `gait_share` falls to 0, each continuously.
 ///     After the approach, `feet_level` below `k_feet_level_snap` becomes 0 and above `1 -
 ///     k_feet_level_snap` becomes 1.
 ///   - Last, in both cases, after the feet are set: when `motion.feet_level > 0`, `motion.drop =
@@ -778,6 +788,8 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
         entry.lagged_velocity_mm_s = sample.velocity_mm_s;
         entry.motion = bodyMotionTarget(state, aim, presentation, 0.0, entry.lagged_velocity_mm_s);
         entry.gait_share = walksOnFoot(state) ? look_scale : 0.0;
+        entry.flight_feet =
+            walksOnFoot(state) && look_scale > 0.0 ? FootStep{} : entry.motion.right_foot;
     } else {
         std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
         entry.gait = advanceGait(entry.gait, suit, sample, elapsed_ns);
@@ -801,10 +813,21 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
                                              static_cast<double>(k_body_motion_time_constant_ns));
             entry.gait_share += ((stepping ? look_scale : 0.0) - entry.gait_share) * share;
         }
-        entry.motion.left_foot = scaledFootStep(
-            gaitFootStep(entry.gait, GaitFoot::k_left, suit, sample), entry.gait_share);
-        entry.motion.right_foot = scaledFootStep(
-            gaitFootStep(entry.gait, GaitFoot::k_right, suit, sample), entry.gait_share);
+        FootStep const flight_target =
+            walksOnFoot(state) && look_scale > 0.0 ? FootStep{} : target.right_foot;
+        entry.flight_feet = approachBodyMotion(BodyMotion{.right_foot = entry.flight_feet},
+                                               BodyMotion{.right_foot = flight_target}, elapsed_ns)
+                                .right_foot;
+        auto const with_flight = [&](FootStep const& stride) {
+            return FootStep{.right = entry.flight_feet.right + stride.right,
+                            .forward = entry.flight_feet.forward + stride.forward,
+                            .lift = entry.flight_feet.lift + stride.lift,
+                            .pitch = entry.flight_feet.pitch + stride.pitch};
+        };
+        entry.motion.left_foot = with_flight(scaledFootStep(
+            gaitFootStep(entry.gait, GaitFoot::k_left, suit, sample), entry.gait_share));
+        entry.motion.right_foot = with_flight(scaledFootStep(
+            gaitFootStep(entry.gait, GaitFoot::k_right, suit, sample), entry.gait_share));
     }
     if (entry.motion.feet_level > 0.0) {
         entry.motion.drop =
