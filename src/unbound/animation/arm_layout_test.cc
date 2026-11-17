@@ -184,6 +184,26 @@ TEST(ArmLayoutStateTest, IsAtTheOriginFacingPlusYAtTheGivenPitch) {
     }
 }
 
+// End to end through the model's own entry points: the body posed by applyLookPose (torso, head,
+// neck and hips) carries the rest eye onto the sim's eye for the look, at every whole degree.
+TEST(ArmLayoutStateTest, TheLookPosedHeadCarriesTheRestEyeOntoTheSimEye) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+            double const p = pitch_deg * std::numbers::pi / 180.0;
+            PlayerState const state = armLayoutState(suit, pitch_deg);
+            SkeletonPose const pose = torsoSkeletonPose(
+                state, Vec3<double>{0.0, std::cos(p), std::sin(p)}, applyLookPose(BodyMotion{}, p));
+            Vec3<Length> const drawn = restPointOn(suit, pose, Bone::k_head, eye);
+            Vec3<Length> const sim = eyePointForLook(state, std::numbers::pi / 2.0, p);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            EXPECT_QUANTITY_NEAR(sim.x, drawn.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(sim.y, drawn.y, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(sim.z, drawn.z, 1e-6 * mm);
+        }
+    }
+}
+
 TEST(SuitArmLayoutTest, IsTheTablesOwnLayout) {
     for (suit::SuitType const suit : k_suits) {
         SuitGeometry const& g = suitGeometry(suit);
