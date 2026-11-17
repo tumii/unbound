@@ -543,7 +543,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     when airborne, else 0 (also against a structure: the body does not lean onto a face; on
 ///     foot the on-foot lean below takes this 0's place); `root_roll` the same with `h.right`.
 ///     Vertical velocity has no effect. This is the rule when none of the three cases below
-///     applies; then `foot_pitch = foot_roll = board_roll = 0`.
+///     applies; then `foot_pitch = foot_roll = board_roll = 0`. With that `root_pitch` (the flight
+///     rule only: not locked, not preparing, not on foot) both feet are
+///     `flightTuckStep(suit, flightTuck(root_pitch))`: the legs come forward into a seated pose
+///     with a forward lean; a backward or sideways lean leaves them straight.
 ///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)`, `l = skiLockLeanUp(state,
 ///     k_ski_lock_foot_lean)` and `b = skiLockBoardUp(state)` have values): `root_roll =
 ///     asin(clamp(dot(u, h.right), -1, 1))`, `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with
@@ -582,8 +585,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     the unit horizontal velocity, `s` its speed and `t = (dot(d, h.right), dot(d,
 ///     h.horizontal))`: `drop = walkDrop(suit) * k` and each foot is
 ///     `scaledFootStep(steadyFootStep(suit, foot, t, s, stride_phase, theta), k)`. Otherwise both
-///     feet are zero. `stride_phase` has no other effect. The feet stay within
-///     `legSweepRadius(suit)` of their rest places, the disc `walkDrop` is searched against.
+///     feet are the flight rule's (zero without a forward flight lean). `stride_phase` has no other
+///     effect. The feet stay within `legSweepRadius(suit)` of their rest places, the disc
+///     `walkDrop` is searched against.
 ///   `foot_lift` is always 0 and `utility_arm` unset (the renderer sets both). A level aim standing
 ///   still on the ground without skis still gives the zero motion but for `feet_level == 1`.
 ///   Depends on `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
@@ -634,6 +638,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     } else if (!presentation.ski_preparing) {
         motion.root_pitch = lean(heading.horizontal);
         motion.root_roll = lean(heading.right);
+        FootStep const seated =
+            flightTuckStep(state.spawn.suit_type, flightTuck(motion.root_pitch));
+        motion.left_foot = seated;
+        motion.right_foot = seated;
     }
     motion.drop = state.live.body.skiing || presentation.ski_preparing
                       ? crouchDrop(state.spawn.suit_type)
