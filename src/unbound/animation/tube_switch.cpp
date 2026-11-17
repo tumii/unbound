@@ -361,6 +361,8 @@ double tubeOutgoingProgress(PlayerState const& state, TickPoint now) {
 TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
                           AgentPresentation const& presentation) {
     TubeGunPaths paths;
+    std::array<std::optional<TubeGunPath>, k_stow_slot_count> stowing{};
+    std::size_t stowing_count = 0;
     std::optional<InventorySlot> const kept = carriedHandSlot(state, presentation);
     std::optional<InventorySlot> const put_away = carryPutAwaySlot(state, presentation);
     bool const raised = drawnFromCarry(state, presentation);
@@ -374,12 +376,12 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
         if (put_away == slot) {
             double const q = handPutAwayProgress(state, now);
             if (q < 1.0) {
-                paths.outgoing = TubeGunPath{.slot = slot,
-                                             .stow = *stow,
-                                             .kind = SlotPathKind::k_stow,
-                                             .p = q,
-                                             .reversed = false,
-                                             .from_carry = true};
+                stowing[stowing_count++] = TubeGunPath{.slot = slot,
+                                                       .stow = *stow,
+                                                       .kind = SlotPathKind::k_stow,
+                                                       .p = q,
+                                                       .reversed = false,
+                                                       .from_carry = true};
                 continue;
             }
         }
@@ -394,12 +396,21 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
                                .reversed = point->reversed,
                                .from_carry = false};
         if (point->kind == SlotPathKind::k_stow) {
-            paths.outgoing = path;
+            stowing[stowing_count++] = path;
         } else if (current) {
             paths.incoming = path;
         } else {
             paths.returning[toUnderlying(*stow)] = path;
         }
+    }
+    if (stowing_count == 1) {
+        paths.outgoing = stowing[0];
+    } else if (stowing_count == 2) {
+        TubeGunPath const& earlier = *stowing[0];
+        TubeGunPath const& later = *stowing[1];
+        bool const earlier_followed = earlier.reversed || (!later.reversed && earlier.p < later.p);
+        paths.outgoing = earlier_followed ? earlier : later;
+        paths.outgoing_other = earlier_followed ? later : earlier;
     }
     return paths;
 }
@@ -507,12 +518,17 @@ TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim, 
         TubeGunPath const& g = *paths.returning[s];
         result.returning[s] = tubeIncomingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion);
     }
-    if (paths.outgoing.has_value()) {
-        TubeGunPath const& g = *paths.outgoing;
+    auto const stow_pose = [&](std::optional<TubeGunPath> const& path) {
+        std::optional<SwitchGunPose> pose;
+        if (!path.has_value()) return pose;
+        TubeGunPath const& g = *path;
         std::optional<WeaponBoxPose> start;
         if (g.from_carry) start = handCarryPose(state, aim, g.slot, motion);
-        result.outgoing = tubeOutgoingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion, start);
-    }
+        pose = tubeOutgoingPoseOn(state, aim, g.slot, keys_of(g), g.p, motion, start);
+        return pose;
+    };
+    result.outgoing = stow_pose(paths.outgoing);
+    result.outgoing_other = stow_pose(paths.outgoing_other);
     return result;
 }
 
@@ -535,6 +551,7 @@ double tubeLiftWeight(PlayerState const& state, TickPoint now,
     };
     lift(paths.incoming);
     lift(paths.outgoing);
+    lift(paths.outgoing_other);
     for (std::optional<TubeGunPath> const& g : paths.returning) lift(g);
     return weight;
 }
@@ -598,8 +615,13 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                            poses.returning[s]->slot == *gun_slot) {
                     drawing = poses.returning[s];
                 }
-                bool const outgoing =
-                    poses.outgoing.has_value() && poses.outgoing->slot == *gun_slot;
+                std::optional<SwitchGunPose> outgoing;
+                if (poses.outgoing.has_value() && poses.outgoing->slot == *gun_slot) {
+                    outgoing = poses.outgoing;
+                } else if (poses.outgoing_other.has_value() &&
+                           poses.outgoing_other->slot == *gun_slot) {
+                    outgoing = poses.outgoing_other;
+                }
                 if (drawing.has_value()) {
                     double const p_in = drawing->p;
                     if (side == TubeSide::k_right) {
@@ -619,11 +641,11 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                         end = moving(on(tubeKeyPose(state, aim, *gun_slot, keys.stow, motion)),
                                      rest, shareOf(p_in, 0.0, k_tube_in_end));
                     }
-                } else if (outgoing) {
-                    double const p_out = poses.outgoing->p;
+                } else if (outgoing.has_value()) {
+                    double const p_out = outgoing->p;
                     if (side == TubeSide::k_left) {
                         if (p_out >= k_hand_back_end) {
-                            end = on(poses.outgoing->box);
+                            end = on(outgoing->box);
                         } else {
                             end = moving(
                                 rest,
@@ -631,8 +653,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                                 shareOf(p_out, k_hand_back_end - k_tube_in_end, k_hand_back_end));
                         }
                     } else {
-                        end = moving(rest, on(poses.outgoing->box),
-                                     shareOf(p_out, k_hand_back_end, 1.0));
+                        end = moving(rest, on(outgoing->box), shareOf(p_out, k_hand_back_end, 1.0));
                     }
                 } else if (*gun_slot != current && gun_slot != kept) {
                     end = on(tubeStowPose(state, aim, *gun_slot, motion));
