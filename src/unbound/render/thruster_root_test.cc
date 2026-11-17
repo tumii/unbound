@@ -622,5 +622,127 @@ TEST(ThrusterRootsTest, AMainKneeBelowTheGlutesTopStandsOffAGluteByTheStandOff) 
     EXPECT_GT(below, 0);
 }
 
+TEST(ThrusterRootsTest, IsRidgeThrusterNamesTheMainsAndTheWaist) {
+    for (ThrusterRole const role :
+         {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+          ThrusterRole::k_main_rear, ThrusterRole::k_waist}) {
+        EXPECT_TRUE(isRidgeThruster(role));
+    }
+    for (ThrusterRole const role :
+         {ThrusterRole::k_shoulder, ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
+        EXPECT_FALSE(isRidgeThruster(role));
+    }
+}
+
+// The ridge pods of one side of `suit`, by rank: `|c.right|`, ties by index.
+std::vector<std::size_t> ridgeRanks(suit::SuitType suit, ThrusterSide side) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::vector<std::size_t> order;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (isRidge(pods[i]) && pods[i].side == side) order.push_back(i);
+    }
+    std::ranges::stable_sort(order, {},
+                             [&](std::size_t i) { return std::abs(whole(pods[i].center.right)); });
+    return order;
+}
+
+TEST(ThrusterRootsTest, TheMediumIsFlatAndTheHeavyStackedOnEachSide) {
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        EXPECT_EQ(ridgeRanks(suit::SuitType::k_medium, side).size(), 2U);
+        EXPECT_EQ(ridgeRanks(suit::SuitType::k_heavy, side).size(), 5U);
+    }
+}
+
+// A ridge root is cast at lane `x_0 + k step` and height `u_r`, then moved `|lift -
+// k_root_sink_mm|` along a normal and rounded; its knee is cast in the same lane and moved
+// `k_root_knee_stand_mm + lift`. So each lies within that distance (plus rounding) of its lane and
+// the root of its height.
+TEST(ThrusterRootsTest, EachRidgeRootAndKneeLieInTheLaneTheirRankAndSideChoose) {
+    int stacked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        TubeArmGeometry const& tube = k_tube_rows[static_cast<std::size_t>(suit)]
+                                          .slots[static_cast<std::size_t>(StowSlot::k_small)]
+                                          ->right_tube;
+        double const u_r = whole(tube.base.up - tube.radius) - k_root_tube_drop_mm;
+        double const x_0 = render3d::spineRidgeHalfWidthMm(suit, u_r) + k_root_flank_gap_mm;
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            std::vector<std::size_t> const order = ridgeRanks(suit, side);
+            double const step = order.size() > 2 ? k_root_pitch_mm / 2.0 : k_root_pitch_mm;
+            if (order.size() > 2) ++stacked;
+            for (std::size_t k = 0; k < order.size(); ++k) {
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " rank " << k);
+                ThrusterGeometry const& pod = pods[order[k]];
+                ThrusterRoot const& root = roots[order[k]];
+                double const lane = x_0 + (static_cast<double>(k) * step);
+                double const lift = liftMm(suit, pod);
+                double const moved = std::abs(lift - k_root_sink_mm) + 1.0;
+                EXPECT_NEAR(std::abs(whole(root.point.right)), lane, moved);
+                EXPECT_NEAR(whole(root.point.up), u_r, moved);
+                if (!root.knee.has_value()) continue;
+                EXPECT_NEAR(std::abs(whole(root.knee->right)), lane,
+                            k_root_knee_stand_mm + lift + 1.0);
+            }
+        }
+    }
+    EXPECT_GT(stacked, 0);
+}
+
+TEST(ThrusterRootsTest, OnAStackedSideEveryUpperKneeLiesAboveEveryLowerKnee) {
+    int stacked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            std::vector<std::size_t> const order = ridgeRanks(suit, side);
+            if (order.size() <= 2) continue;
+            ++stacked;
+            for (std::size_t lower = 0; lower < order.size(); lower += 2) {
+                for (std::size_t upper = 1; upper < order.size(); upper += 2) {
+                    std::optional<FrameOffsetMm> const& lk = roots[order[lower]].knee;
+                    std::optional<FrameOffsetMm> const& uk = roots[order[upper]].knee;
+                    if (!isMain(pods[order[lower]]) || !isMain(pods[order[upper]])) continue;
+                    ASSERT_TRUE(lk.has_value());
+                    ASSERT_TRUE(uk.has_value());
+                    EXPECT_GT(uk->up, lk->up)
+                        << "suit " << static_cast<int>(suit) << " ranks " << lower << " " << upper;
+                }
+            }
+        }
+    }
+    EXPECT_GT(stacked, 0);
+}
+
+// The knee is cast at its layer's height and moved `k_root_knee_stand_mm + lift` along a normal,
+// so its height stays within that distance of the cast height (plus rounding).
+TEST(ThrusterRootsTest, EachMainKneeSitsNearTheHeightItsLayerChooses) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ASSERT_TRUE(root.knee.has_value());
+        bool const stacked = ridgeRanks(suit, pod.side).size() > 2;
+        double const lift = liftMm(suit, pod);
+        double const drop =
+            stacked && lift == 0.0 ? k_root_lower_knee_drop_mm : k_root_knee_drop_mm;
+        double const cast = whole(suitGeometry(suit).stow_floor_up) - drop;
+        EXPECT_NEAR(whole(root.knee->up), cast, k_root_knee_stand_mm + lift + 1.0);
+    });
+}
+
+// The knee stands `k_root_knee_stand_mm + lift` off the surface it was cast onto: the drawn parts
+// or the seat form, whichever is nearer; the form's distance is read from its surface samples.
+TEST(ThrusterRootsTest, EachMainKneeStandsOffTheBackByItsLayersStandOff) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ASSERT_TRUE(root.knee.has_value());
+        V const knee = mmOf(*root.knee);
+        double seat = std::numeric_limits<double>::infinity();
+        for (V const& x : seatSurface(suit)) seat = std::min(seat, magnitude(x - knee));
+        double const off = std::min(outsideMm(castParts(suit, pod), knee), seat);
+        EXPECT_NEAR(off, k_root_knee_stand_mm + liftMm(suit, pod), 1.5);
+    });
+}
+
 }  // namespace
 }  // namespace unbound::render
