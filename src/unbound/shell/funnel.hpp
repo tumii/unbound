@@ -49,9 +49,13 @@ namespace unbound::shell {
 ///   not watching -- every frame, without issuing a TeamRequest: the tutorial director owns the
 ///   ego's team, so the funnel never walks team -> loadout there, and canRequestSpawn holds
 ///   whether or not the ego has a body. An unplayable server team leaves the funnel as it is.
-///   After the team count sync, ui::syncModeRoles(join_funnel, view.match.mode_announced &&
-///   modeHasRoles(view.match.mode) && !session.tutorial_active): the role step is owed only in an
-///   announced mode with roles outside a tutorial.
+///   After the team count sync, while view.match.mode_announced or in a tutorial session,
+///   ui::syncModeRoles(join_funnel, view.match.mode_announced && modeHasRoles(view.match.mode) &&
+///   !session.tutorial_active): the role step is owed only in an announced mode with roles
+///   outside a tutorial. An unannounced mode outside a tutorial (the window after a map load
+///   until the next match state) leaves join_funnel.roles and join_funnel.role as they were, so
+///   a map change keeps the picked role; only a mode change (resetFunnelForMode) or an announced
+///   mode without roles drops it.
 ///   When join_funnel.team ends this call different from how it began (a mode change, a team the
 ///   count lacks), remembered_spawn and reopen_with_spot reset; the tutorial's write of an
 ///   unchanged team resets nothing.

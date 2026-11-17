@@ -49,7 +49,8 @@ struct JoinFunnel {
     /// \brief The announced mode has roles and the session is no tutorial (syncModeRoles).
     bool roles = false;
     /// \brief The role picked for the current team; unset until one is (and after every reset
-    ///   listed at pickRole).
+    ///   listed at pickRole). A map change alone, also the shell's window before the new map's
+    ///   mode is announced, keeps it.
     std::optional<PlayerRole> role;
 };
 

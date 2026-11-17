@@ -106,9 +106,11 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
         death.had_real_spawn = false;
     }
     ui::syncTeamCount(&state.join_funnel, view.team_count);
-    ui::syncModeRoles(&state.join_funnel, view.match.mode_announced &&
-                                              modeHasRoles(view.match.mode) &&
-                                              !session.tutorial_active);
+    if (view.match.mode_announced || session.tutorial_active) {
+        ui::syncModeRoles(&state.join_funnel, view.match.mode_announced &&
+                                                  modeHasRoles(view.match.mode) &&
+                                                  !session.tutorial_active);
+    }
     if (session.tutorial_active && ui::teamPlayable(view.local.server_team, view.team_count)) {
         state.join_funnel.team = view.local.server_team;
         state.join_funnel.loadout_confirmed = true;
