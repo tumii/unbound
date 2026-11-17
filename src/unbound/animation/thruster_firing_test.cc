@@ -1202,5 +1202,35 @@ TEST(ThrusterFiringTest, MirroringTheExhaustSwapsMirrorPairs) {
     }
 }
 
+// At rest on the medium and the heavy, no main's straight-down exhaust, tilted forward by 0 to 3
+// degrees, is stopped by a foot orb at the full flame length.
+TEST(FlameClearsOrbTest, NoMainsDownExhaustTiltedSlightlyForwardMeetsAFootOrb) {
+    auto const is_main = [](ThrusterRole r) {
+        return r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_lower_outer ||
+               r == ThrusterRole::k_main_upper || r == ThrusterRole::k_main_rear;
+    };
+    auto const is_foot = [](ThrusterRole r) {
+        return r == ThrusterRole::k_foot_rear || r == ThrusterRole::k_foot_outer;
+    };
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (ThrusterGeometry const& main : pods) {
+            if (!is_main(main.role)) continue;
+            for (double deg = 0.0; deg <= 3.0; deg += 0.5) {
+                double const a = deg * std::numbers::pi / 180.0;
+                Vec3<double> const axis{0.0, std::sin(a), -std::cos(a)};
+                for (ThrusterGeometry const& foot : pods) {
+                    if (!is_foot(foot.role)) continue;
+                    EXPECT_TRUE(flameClearsOrb(centreOf(main), main.radius, axis, length,
+                                               centreOf(foot), foot.radius))
+                        << suit::name(suit) << " main " << static_cast<int>(main.role) << " " << deg
+                        << " deg foot " << static_cast<int>(foot.role);
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
