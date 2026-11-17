@@ -940,5 +940,26 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
     }
 }
 
+TEST(TubeLayoutTest, LiftArmInsideSamplesCountWithinTheSwitchAndNeverOnTheLight) {
+    for (suit::SuitType const suit : k_suits) {
+        double const d_ms = static_cast<double>(switchNs(suit)) * 1e-6;
+        for (StowSlot const slot : k_slots) {
+            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+                if (!layout) continue;
+                LiftArmClearance const lift =
+                    measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
+                EXPECT_GE(lift.inside_ms, 0.0);
+                EXPECT_LE(lift.inside_ms, d_ms + 1.0) << "one count per 1 ms sample";
+                EXPECT_EQ(lift.inside_ms, std::round(lift.inside_ms)) << "a sample count";
+                EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
+                EXPECT_GE(lift.return_mm, 0.0);
+                if (suit == suit::SuitType::k_light) EXPECT_EQ(lift.inside_ms, 0.0);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
