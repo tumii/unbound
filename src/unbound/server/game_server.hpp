@@ -19,6 +19,7 @@
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/match_stats.hpp"
 #include "src/unbound/rules/spawn_gate.hpp"
+#include "src/unbound/rules/spotting.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -813,6 +814,20 @@ class GameServer {
         return m_match_summaries;
     }
 
+    /// \brief The spot lines the most recent tick() produced, in foldSpots order; empty on most
+    ///   ticks and always in a mode without teams (modeRules().team_count == 0).
+    /// \detail Per tick, when team_count > 0: foldSpots(memory, the stepped world, match() as it
+    ///   was before the tick's stepMatch); each Spot whose target is in the stepped world gives
+    ///   ChatLine{spotter, ChatScope::k_team, spotLineText(facts)} with facts read from the
+    ///   target's stepped state: speed llround of |velocity| in mm/s, vitals.armor,
+    ///   spawn.suit_type, agentRole(target), and calloutAt(map(), position x, position y) (mm). A
+    ///   Spot whose target left the world in that step gives no line. The lines never enter
+    ///   recentChat(). resetWorld and setModeRules empty the spot memory.
+    [[nodiscard]] std::vector<ChatLine> const& spotLines() const { return m_spot_lines; }
+
+    /// \brief The spots behind spotLines() (same order, one per line): who spotted whom.
+    [[nodiscard]] std::vector<Spot> const& spots() const { return m_spots; }
+
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
 
@@ -864,6 +879,14 @@ class GameServer {
     EventOrigins m_event_origins;
     // The summaries the most recent tick() built; see matchSummaries().
     std::vector<MatchSummary> m_match_summaries;
+    // Marks and cooldown stamps foldSpots carries across ticks; see spotLines().
+    SpotMemory m_spot_memory;
+    // The spots and their chat lines the most recent tick() produced; see spots(), spotLines().
+    std::vector<Spot> m_spots;
+    std::vector<ChatLine> m_spot_lines;
+    /// \brief Refills m_spots and m_spot_lines from foldSpots over the stepped world `next`, as
+    ///   spotLines() describes; leaves both empty when modeRules().team_count == 0.
+    void collectSpotLines(WorldState const& next);
     // Moves `from`'s rows of both match stats tables into `into`'s and erases `from`'s.
     void foldMatchStatsRows(std::uint64_t into, std::uint64_t from);
     // The top scorer of the match table's base columns under the mode's score weights, 0 when
