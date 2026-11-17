@@ -485,6 +485,9 @@ cc_test(
     srcs = ["match_stats_test.cc"],
     deps = [
         ":match_stats",
+        ":role_points",
+        ":speed_class",
+        ":spotting",
         ":stats",
         "//unbound/common:units",
         "//unbound/common:weapon",
