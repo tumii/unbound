@@ -1181,3 +1181,29 @@ cc_library(
         ":map_data",
     ],
 )
+
+cc_test(
+    name = "callout_area_test",
+    srcs = ["callout_area_test.cc"],
+    deps = [
+        ":callout_area",
+        ":map_callout",
+        ":map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Callouts through the map pipeline: parse, bake validation, orientation, round trips, smoke.
+cc_test(
+    name = "map_callout_test",
+    srcs = ["map_callout_test.cc"],
+    deps = [
+        ":callout_area",
+        ":map_callout",
+        ":map_compile_lib",
+        ":map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
