@@ -1150,6 +1150,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 m_server.assignSpectator(*joiner->agent_id);
             } else {
                 (void)m_server.assignTeam(*joiner->agent_id, request.team_id);
+                // ISSUE 26-11-17-07 Decide: a refused team part still sets the role
                 std::ignore = m_server.setAgentRole(*joiner->agent_id, request.role);
             }
             break;
