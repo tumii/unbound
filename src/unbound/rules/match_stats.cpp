@@ -10,9 +10,12 @@
 #include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/rules/enemy.hpp"
 #include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/role_points.hpp"
+#include "src/unbound/rules/speed_class.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
@@ -27,6 +30,32 @@ namespace {
 /// \brief Both tables of a tracker, the order every rule updates them in.
 std::array<MatchStatsTable*, 2> tablesOf(MatchStatsTracker& tracker) {
     return {&tracker.match, &tracker.map};
+}
+
+/// \brief role(id) of foldMatchStatsStep: `id`'s entry of `in.roles`, k_flex when missing or
+///   when `in.roles` is null.
+PlayerRole roleOf(StatsStepInputs const& in, std::uint64_t id) {
+    if (in.roles == nullptr) return PlayerRole::k_flex;
+    auto const found = in.roles->find(id);
+    return found == in.roles->end() ? PlayerRole::k_flex : found->second;
+}
+
+/// \brief credit(id, milli) of foldMatchStatsStep: adds `milli` to `id`'s extra_points_milli in
+///   both tables; nothing when `in.roles` is null or `milli` is 0.
+void credit(MatchStatsTracker& tracker, StatsStepInputs const& in, std::uint64_t id,
+            std::int64_t milli) {
+    if (in.roles == nullptr || milli == 0) return;
+    for (MatchStatsTable* table : tablesOf(tracker)) table->rows[id].extra_points_milli += milli;
+}
+
+/// \brief Step 0b of foldMatchStatsStep: remembers who holds an enemy flag in `world` now.
+void foldCarry(StatsMemory& memory, StatsStepInputs const& in, WorldState const& world,
+               TickPoint now) {
+    for (FlagState const& flag : world.flags) {
+        if (flag.live.phase != FlagPhase::k_carried) continue;
+        if (flag.spawn.team_id == teamOf(in.match, flag.live.holder)) continue;
+        memory.last_carry[flag.live.holder] = now;
+    }
 }
 
 /// \brief The agent with `id` in `world`, or empty.
@@ -170,6 +199,15 @@ void foldDamage(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
                 if (defense) row.damage_on_defense += event.amount;
                 if (offense) row.damage_on_offense += event.amount;
             }
+            PlayerRole const role = roleOf(in, event.source_owner);
+            if (defense) {
+                credit(tracker, in, event.source_owner,
+                       rolePointsMilli(RoleAction::k_damage_near_enemy_flag, event.amount, role));
+            }
+            if (offense) {
+                credit(tracker, in, event.source_owner,
+                       rolePointsMilli(RoleAction::k_damage_near_own_flag, event.amount, role));
+            }
         }
         if (event.midair && known) {
             std::int64_t const distance = midairDistance(round->second, event.position);
@@ -241,6 +279,22 @@ void foldGrab(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent c
         keepLarger(row.fastest_grab, speed, now, 0);
         keepSmaller(row.slowest_grab, speed, now, 0);
     }
+    credit(tracker, in, grabber,
+           rolePointsMilli(RoleAction::k_stand_grab, grabSpeedMultiplier(speedClassOf(speed)),
+                           roleOf(in, grabber)));
+    for (KillRecord& kill : memory.recent_kills) {
+        if (now - kill.tick > k_grab_window) continue;
+        if (kill.killer_team == grabber_team && !kill.credited_own_grab) {
+            credit(tracker, in, kill.killer,
+                   rolePointsMilli(RoleAction::k_kill_around_own_grab, 1, kill.killer_role));
+            kill.credited_own_grab = true;
+        }
+        if (kill.killer_team == event.flag_team && !kill.credited_enemy_grab) {
+            credit(tracker, in, kill.killer,
+                   rolePointsMilli(RoleAction::k_kill_around_enemy_grab, 1, kill.killer_role));
+            kill.credited_enemy_grab = true;
+        }
+    }
     if (grabber_team < memory.last_grab_by_team.size()) {
         memory.last_grab_by_team[grabber_team] = now;
     }
@@ -275,6 +329,9 @@ void foldCapture(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEven
         for (MatchStatsTable* table : tablesOf(tracker)) {
             table->rows[carrier].capture_assists += 1;
         }
+        credit(tracker, in, carrier,
+               k_base_actions[static_cast<std::size_t>(BaseAction::k_capture_assist)] +
+                   rolePointsMilli(RoleAction::k_capture_assist, 1, roleOf(in, carrier)));
     }
     run = FlagRun{};
 }
@@ -334,6 +391,61 @@ bool withinGrabWindow(std::optional<TickPoint> const& grab, TickPoint now) {
     return grab.has_value() && now - *grab <= k_grab_window;
 }
 
+/// \brief Step 5c of foldMatchStatsStep: the points of one enemy kill, then its recent_kills
+///   entry. The flags are 5b's near-flag and after-grab tests for this kill.
+void foldDeathPoints(MatchStatsTracker& tracker, StatsStepInputs const& in, DeathEvent const& death,
+                     TickPoint now, bool near_enemy, bool near_own, bool after_own,
+                     bool after_enemy) {
+    StatsMemory& memory = tracker.memory;
+    std::uint64_t const victim = death.victim;
+    std::uint64_t const killer = death.killer;
+    PlayerRole const killer_role = roleOf(in, killer);
+    PlayerRole const victim_role = roleOf(in, victim);
+    std::vector<std::uint64_t> assisters;
+    if (auto const life = memory.lives.find(victim); life != memory.lives.end()) {
+        for (std::uint64_t const damager : life->second.damagers) {
+            if (damager != killer && damager != victim) assisters.push_back(damager);
+        }
+    }
+    auto const carry = memory.last_carry.find(victim);
+    if (carry != memory.last_carry.end() && now - carry->second <= k_carrier_window) {
+        credit(tracker, in, killer,
+               k_base_actions[static_cast<std::size_t>(BaseAction::k_carrier_kill)]);
+        for (std::uint64_t const assister : assisters) {
+            credit(tracker, in, assister,
+                   k_base_actions[static_cast<std::size_t>(BaseAction::k_carrier_assist)]);
+        }
+    }
+    auto const credit_killer = [&](RoleAction action) {
+        credit(tracker, in, killer, rolePointsMilli(action, 1, killer_role));
+    };
+    if (near_enemy) credit_killer(RoleAction::k_kill_near_enemy_flag);
+    if (near_own) credit_killer(RoleAction::k_kill_near_own_flag);
+    if (victim_role == PlayerRole::k_defense) credit_killer(RoleAction::k_kill_enemy_defense);
+    if (victim_role == PlayerRole::k_offense) credit_killer(RoleAction::k_kill_enemy_offense);
+    if (victim_role == PlayerRole::k_capper) {
+        credit_killer(RoleAction::k_kill_enemy_capper);
+        for (std::uint64_t const assister : assisters) {
+            credit(tracker, in, assister,
+                   rolePointsMilli(RoleAction::k_assist_enemy_capper, 1, roleOf(in, assister)));
+        }
+    }
+    if (after_own) credit_killer(RoleAction::k_kill_around_own_grab);
+    if (after_enemy) credit_killer(RoleAction::k_kill_around_enemy_grab);
+    memory.recent_kills.push_back(
+        KillRecord{now, killer, teamOf(in.match, killer), killer_role, after_own, after_enemy});
+}
+
+/// \brief Step 3b of foldMatchStatsStep: the points of this step's spots.
+void foldSpotPoints(MatchStatsTracker& tracker, StatsStepInputs const& in) {
+    for (Spot const& spot : in.spots) {
+        BaseAction const action = roleOf(in, spot.target) == PlayerRole::k_capper
+                                      ? BaseAction::k_spot_capper
+                                      : BaseAction::k_spot_other;
+        credit(tracker, in, spot.spotter, k_base_actions[static_cast<std::size_t>(action)]);
+    }
+}
+
 /// \brief Step 5 of foldMatchStatsStep: every death.
 void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
     StatsMemory& memory = tracker.memory;
@@ -390,6 +502,7 @@ void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
                 keepLarger(row.longest_midair_kill, *midair_distance, now, victim);
             }
         }
+        foldDeathPoints(tracker, in, death, now, near_enemy, near_own, after_own, after_enemy);
     }
 }
 
@@ -406,6 +519,11 @@ void pruneMemory(StatsMemory& memory, StatsStepInputs const& in) {
     memory.flag_runs.resize(in.after.flags.size());
     memory.flag_throws.resize(in.after.flags.size());
     std::erase_if(memory.damage_windows, [](auto const& entry) { return entry.second.empty(); });
+    TickPoint const now = in.after.tick;
+    std::erase_if(memory.recent_kills,
+                  [now](KillRecord const& kill) { return now - kill.tick > k_grab_window; });
+    std::erase_if(memory.last_carry,
+                  [now](auto const& entry) { return now - entry.second > k_carrier_window; });
 }
 
 }  // namespace
@@ -439,6 +557,8 @@ void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
     if (tracker.memory.flag_throws.size() < in.after.flags.size()) {
         tracker.memory.flag_throws.resize(in.after.flags.size());
     }
+    foldCarry(tracker.memory, in, in.before, now);
+    foldCarry(tracker.memory, in, in.after, now);
     for (FireEvent const& fire : in.events.fires) {
         tracker.memory.rounds[fire.projectile_id] =
             RoundOrigin{fire.owner, fire.weapon, fire.position, false};
@@ -449,6 +569,7 @@ void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
     }
     foldDamage(tracker, in, now);
     foldSpotting(tracker.memory, in);
+    foldSpotPoints(tracker, in);
     foldFlags(tracker, in, now);
     foldDeaths(tracker, in, now);
     pruneMemory(tracker.memory, in);
