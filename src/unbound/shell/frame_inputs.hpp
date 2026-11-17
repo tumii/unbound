@@ -25,6 +25,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/knowledge.hpp"
 
@@ -129,6 +130,7 @@ struct PanelActions {
     std::optional<PanelLoadoutPick> loadout_screen_select;  ///< the loadout screen's Select
     std::optional<std::uint8_t> pick_team;                  ///< a team button of the funnel panel
     bool auto_team = false;                                 ///< the funnel panel's Auto button
+    std::optional<PlayerRole> pick_role;                    ///< a role button of the funnel panel
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
     bool open_team_panel = false;                           ///< a click on the done SELECT TEAM

@@ -3,12 +3,14 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/render/session_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/suit_cap.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -581,6 +583,227 @@ TEST(SuitAllowedForTeamTest, AnUnplayedTeamAllowsEveryClosedSuit) {
         EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_light, 0));
         EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_heavy, 0));
     }
+}
+
+// --- the role step ---
+
+// Team 1 picked in a mode with roles, no role yet.
+JoinFunnel roleFunnel() {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    syncModeRoles(&funnel, true);
+    EXPECT_TRUE(pickTeam(&funnel, 1));
+    return funnel;
+}
+
+PlayerRole const k_all_roles[] = {PlayerRole::k_flex, PlayerRole::k_capper, PlayerRole::k_offense,
+                                  PlayerRole::k_defense, PlayerRole::k_on_flag};
+
+TEST(JoinFlowRoleTest, EveryStageIsReachableAndTheRoleStepOnlyWithRoles) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+    funnel.roles = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+    funnel.team = 1;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_role);
+    EXPECT_FALSE(canRequestSpawn(funnel));
+    funnel.role = PlayerRole::k_defense;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+    funnel.loadout_confirmed = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_spawn);
+    funnel.has_body = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_playing);
+    funnel.watching = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_watching);
+}
+
+TEST(JoinFlowRoleTest, WithoutRolesATeamWithNoRoleIsAtTheLoadoutStep) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    funnel.team = 1;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(JoinFlowRoleTest, WatchingAndHasBodyOutrankTheRoleStep) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    funnel.roles = true;
+    funnel.team = 1;
+    funnel.has_body = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_playing);
+    funnel.watching = true;
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_watching);
+}
+
+TEST(JoinFlowRoleTest, PickRoleAcceptsEveryRoleAndAdvances) {
+    for (PlayerRole const role : k_all_roles) {
+        SCOPED_TRACE(static_cast<int>(role));
+        JoinFunnel funnel = roleFunnel();
+        ASSERT_EQ(joinStage(funnel), JoinStage::k_pick_role);
+        EXPECT_TRUE(pickRole(&funnel, role));
+        EXPECT_EQ(funnel.role, std::optional<PlayerRole>{role});
+        EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+    }
+}
+
+TEST(JoinFlowRoleTest, PickRoleWithAConfirmedLoadoutReachesTheSpawnStep) {
+    JoinFunnel funnel = roleFunnel();
+    confirmLoadout(&funnel);
+    ASSERT_TRUE(pickRole(&funnel, PlayerRole::k_capper));
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_spawn);
+    EXPECT_TRUE(canRequestSpawn(funnel));
+}
+
+void expectRefusedUnchanged(JoinFunnel funnel) {
+    JoinFunnel const before = funnel;
+    EXPECT_FALSE(pickRole(&funnel, PlayerRole::k_defense));
+    EXPECT_EQ(funnel.role, before.role);
+    EXPECT_EQ(funnel.team, before.team);
+    EXPECT_EQ(funnel.watching, before.watching);
+    EXPECT_EQ(funnel.auto_pending, before.auto_pending);
+    EXPECT_EQ(funnel.roles, before.roles);
+    EXPECT_EQ(joinStage(funnel), joinStage(before));
+}
+
+TEST(JoinFlowRoleTest, PickRoleIsRefusedWithoutRoles) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    ASSERT_TRUE(pickTeam(&funnel, 1));
+    expectRefusedUnchanged(funnel);
+}
+
+TEST(JoinFlowRoleTest, PickRoleIsRefusedWithoutATeam) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    syncModeRoles(&funnel, true);
+    expectRefusedUnchanged(funnel);
+}
+
+TEST(JoinFlowRoleTest, PickRoleIsRefusedWhileWatching) {
+    JoinFunnel funnel = roleFunnel();
+    pickWatch(&funnel);
+    expectRefusedUnchanged(funnel);
+}
+
+TEST(JoinFlowRoleTest, PickRoleIsRefusedWhileAutoPending) {
+    JoinFunnel funnel = roleFunnel();
+    requestAutoTeam(&funnel);
+    expectRefusedUnchanged(funnel);
+}
+
+// A funnel with roles, team 1 and a picked role.
+JoinFunnel rolePicked() {
+    JoinFunnel funnel = roleFunnel();
+    EXPECT_TRUE(pickRole(&funnel, PlayerRole::k_offense));
+    return funnel;
+}
+
+TEST(JoinFlowRoleTest, PickingTheSameTeamAgainUnsetsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    ASSERT_TRUE(pickTeam(&funnel, 1));
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_role);
+}
+
+TEST(JoinFlowRoleTest, PickingAnotherTeamUnsetsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    ASSERT_TRUE(pickTeam(&funnel, 2));
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_role);
+}
+
+TEST(JoinFlowRoleTest, ARefusedTeamPickKeepsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    ASSERT_FALSE(pickTeam(&funnel, 3));
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+}
+
+TEST(JoinFlowRoleTest, AForcedMoveOntoAnotherTeamUnsetsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    EXPECT_TRUE(adoptForcedTeam(&funnel, 2));
+    EXPECT_FALSE(funnel.role.has_value());
+}
+
+TEST(JoinFlowRoleTest, AForcedMoveToSpectatorsUnsetsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    EXPECT_TRUE(adoptForcedTeam(&funnel, k_spectator_team));
+    EXPECT_FALSE(funnel.role.has_value());
+}
+
+TEST(JoinFlowRoleTest, AForcedMoveOntoTheSameTeamKeepsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    (void)adoptForcedTeam(&funnel, 1);
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+}
+
+TEST(JoinFlowRoleTest, PickWatchUnsetsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    pickWatch(&funnel);
+    EXPECT_FALSE(funnel.role.has_value());
+}
+
+TEST(JoinFlowRoleTest, AModeResetUnsetsTheRoleAndLeavesRolesAlone) {
+    JoinFunnel funnel = rolePicked();
+    resetFunnelForMode(&funnel, 2);
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_TRUE(funnel.roles);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+}
+
+TEST(JoinFlowRoleTest, ATeamCountThatDropsTheTeamUnsetsTheRole) {
+    JoinFunnel funnel = roleFunnel();
+    ASSERT_TRUE(pickTeam(&funnel, 2));
+    ASSERT_TRUE(pickRole(&funnel, PlayerRole::k_on_flag));
+    syncTeamCount(&funnel, 1);
+    EXPECT_FALSE(funnel.team.has_value());
+    EXPECT_FALSE(funnel.role.has_value());
+}
+
+TEST(JoinFlowRoleTest, ATeamCountThatKeepsTheTeamKeepsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    syncTeamCount(&funnel, 4);
+    EXPECT_EQ(funnel.team, std::optional<std::uint8_t>{1});
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+}
+
+TEST(JoinFlowRoleTest, SyncModeRolesFalseClearsRolesAndTheRole) {
+    JoinFunnel funnel = rolePicked();
+    syncModeRoles(&funnel, false);
+    EXPECT_FALSE(funnel.roles);
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(JoinFlowRoleTest, SyncModeRolesTrueWhenAlreadyTrueKeepsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    syncModeRoles(&funnel, true);
+    EXPECT_TRUE(funnel.roles);
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+}
+
+TEST(JoinFlowRoleTest, TheRoleSurvivesADeath) {
+    JoinFunnel funnel = rolePicked();
+    funnel.has_body = true;
+    funnel.has_body = false;
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+    EXPECT_NE(joinStage(funnel), JoinStage::k_pick_role);
+}
+
+TEST(JoinFlowRoleTest, ConfirmLoadoutKeepsTheRole) {
+    JoinFunnel funnel = rolePicked();
+    confirmLoadout(&funnel);
+    EXPECT_EQ(funnel.role, std::optional<PlayerRole>{PlayerRole::k_offense});
+}
+
+TEST(JoinFlowRoleTest, AnAutoJoinAnswerLeavesTheRoleOwed) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    syncModeRoles(&funnel, true);
+    requestAutoTeam(&funnel);
+    ASSERT_TRUE(adoptServerTeam(&funnel, 2));
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_role);
 }
 
 }  // namespace

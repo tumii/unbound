@@ -1,6 +1,6 @@
 # Spotting and roles series (2026-11-17)
 
-Next: D2, O3
+Next: D2, O4
 
 Lane: the spotting-and-roles plans, run one after another; runs alongside the visual-fidelity lane (docs/reports/2026-11-17-visual-fidelity-series-3.md).
 
@@ -9,6 +9,8 @@ Lane: the spotting-and-roles plans, run one after another; runs alongside the vi
 - D1: PLAN-role-pick-server's plan file is left on main undeleted after its merge, because it carries your uncommitted edit (scope moved between the funnel and scoreboard plans); delete it or let me once you have committed that wording where it belongs.
 
 ## Open points (for the developer)
+
+- O3: pressing your own team's F key on the spawn screen clears the picked role and shows the role step again (plan's API sketch wording; the Design sentence only named the reopened panel). Confirm intended.
 
 - O2: ISSUE 26-11-17-07 Decide: a refused team switch still sets the requested role on the old team (keep, or apply only on success). Best settled before PLAN-role-pick-funnel.
 
@@ -30,3 +32,8 @@ Update: STATUS touched (match summary bullet); issues touched (26-11-17-06 filed
 The server records each player's chosen CTF role (reset on team change, removal or mode-kind change, kept across maps), the role rides team requests and stats rows, and the summary shows it; `roleOf` is gone. One header-only round closed a confirmed contract gap (setModeRules keeps teams), not counted against the budget; also closed ISSUE 26-11-17-06.
 MERGED bd7d4a9, 735 unit + 2 smoke.
 Update: STATUS touched (match summary bullet, roles); issues touched (26-11-17-06 closed by the coder, 26-11-17-07 Decide filed with code link); PLAYTEST unchanged (no client sends a role yet); KEYS unchanged; MAP touched (rules: awards no longer has roleOf); plan left (D1); worktree removed; journals none.
+
+### PLAN-role-pick-funnel
+In CTF the spawn funnel has a role step after the team, in the SELECT TEAM rectangle; the picked role rides the team request (not yet forwarded by the sessions). Round 1 fixed a --connect map change clearing the role. Unphotographed (the scene viewer cannot reach the role step): P-FUNNEL-18. Reviewer nits left: `JoinFunnel::roles` Doxygen still says "the announced mode" (now the last announced one); one test comment covers only half its test; the scene viewer was a second `funnelColumnLayout` caller the plan missed.
+MERGED d8fe13f, 735 unit + 2 smoke.
+Update: STATUS touched (join funnel bullet); issues unchanged; PLAYTEST touched (P-FUNNEL-18); KEYS unchanged (mouse-only buttons); MAP unchanged (no new header); plan deleted; worktree removed; journals none.

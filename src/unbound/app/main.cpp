@@ -1672,7 +1672,7 @@ int main(int argc, char** argv) {
             column.layout = unbound::ui::funnelColumnLayout(
                 {static_cast<float>(ui_w) - k_loadout_panel_margin_px, k_loadout_panel_margin_px,
                  k_funnel_dialog_width_px, k_loadout_panel_margin_px},
-                view->team_count);
+                view->team_count, funnel.join_funnel.roles);
             column.funnel = funnel.join_funnel;
             column.match = &view->match;
             column.config = &config;
@@ -1705,6 +1705,8 @@ int main(int argc, char** argv) {
                 .request_team = [&](std::uint8_t team) { next_panel_actions.pick_team = team; },
                 .request_auto_team = [&] { next_panel_actions.auto_team = true; },
                 .request_spectate = [&] { next_panel_actions.spectate = true; },
+                .request_role =
+                    [&](unbound::PlayerRole role) { next_panel_actions.pick_role = role; },
                 .choose_loadout =
                     [&](int index, unbound::Loadout const&) {
                         next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{

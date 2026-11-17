@@ -67,15 +67,19 @@ struct FunnelPanels {
     PanelState spawn = PanelState::k_locked;
     bool map_active = false;             ///< map presses pick spawns; no inactive veil
     bool scoreboard_over_lower = false;  ///< the compact scoreboard covers loadout and spawn
+    bool role_step = false;  ///< the active team panel shows the role buttons, not the team ones
 };
 
 /// \brief The panel states of the spawn screen.
 /// \detail "Team owed" is: team_choice and (no team picked, or watching, or auto_pending, or
 ///   team_panel_open). Team owed -> team k_active, loadout and spawn k_locked, map inactive,
-///   scoreboard_over_lower true. Otherwise team is k_done when team_choice, k_locked when not;
-///   loadout is k_active iff a team is picked and not watching, else k_locked; spawn is k_active
-///   iff loadout is k_active and funnel.loadout_confirmed, else k_locked; map_active == (spawn ==
-///   k_active); scoreboard_over_lower false. has_body does not change the result. Pure.
+///   scoreboard_over_lower true, role_step false. Otherwise "role owed" is: team_choice,
+///   funnel.roles, a team picked and no funnel.role -> team k_active, role_step true, loadout and
+///   spawn k_locked, map inactive, scoreboard_over_lower true. Otherwise team is k_done when
+///   team_choice, k_locked when not; loadout is k_active iff a team is picked and not watching,
+///   else k_locked; spawn is k_active iff loadout is k_active and funnel.loadout_confirmed, else
+///   k_locked; map_active == (spawn == k_active); scoreboard_over_lower false. has_body does not
+///   change the result. Pure.
 [[nodiscard]] constexpr FunnelPanels funnelPanels(FunnelPanelInputs const& in) {
     JoinFunnel const& funnel = in.funnel;
     bool const team_owed = in.team_choice && (!funnel.team.has_value() || funnel.watching ||
@@ -83,6 +87,12 @@ struct FunnelPanels {
     FunnelPanels panels;
     if (team_owed) {
         panels.team = PanelState::k_active;
+        panels.scoreboard_over_lower = true;
+        return panels;
+    }
+    if (in.team_choice && funnel.roles && funnel.team.has_value() && !funnel.role.has_value()) {
+        panels.team = PanelState::k_active;
+        panels.role_step = true;
         panels.scoreboard_over_lower = true;
         return panels;
     }
@@ -304,19 +314,21 @@ struct LoadoutRowColumns {
     return columns;
 }
 
-/// \brief The column for a mode with `team_count` teams (0 = teamless).
+/// \brief The column for a mode with `team_count` teams (0 = teamless); `roles` is whether the
+///   mode has a role step (its role buttons fill the team panel).
 /// \pre frame.width_px > 0; team_count <= 4.
 /// \detail Every rect has x = frame.right_px - frame.width_px and w = frame.width_px. team.y =
-///   frame.top_px, team.h = 2*8 + rows*36 + rows*4 + 28 with rows = max(team_count, 1);
+///   frame.top_px, team.h = 2*8 + rows*36 + rows*4 + 28 with rows = max(team_count, roles ? 2 : 1);
 ///   loadout.y = team.y + team.h + gap, loadout.h = 2*8 + 9*26 + 9*4 + 28; spawn.y = loadout.y +
 ///   loadout.h + gap, spawn.h = 56; settings.y = spawn.y + spawn.h + gap, settings.h = 28;
 ///   scoreboard = {x, loadout.y, w, spawn.y + spawn.h - loadout.y}. The rects never overlap and
 ///   keep their order. The geometry does not depend on panel states. Pure.
 [[nodiscard]] constexpr FunnelColumnLayout funnelColumnLayout(ColumnFrame const& frame,
-                                                              std::uint8_t team_count) {
+                                                              std::uint8_t team_count, bool roles) {
     float const x = frame.right_px - frame.width_px;
     float const w = frame.width_px;
-    float const team_rows = static_cast<float>(std::max<std::uint8_t>(team_count, 1));
+    std::uint8_t const min_rows = roles ? 2 : 1;
+    float const team_rows = static_cast<float>(std::max<std::uint8_t>(team_count, min_rows));
     FunnelColumnLayout layout;
     layout.team = {x, frame.top_px, w,
                    2.0F * k_funnel_panel_padding_px + team_rows * k_funnel_team_button_height_px +

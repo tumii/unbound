@@ -88,6 +88,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/profile:data",
@@ -111,6 +112,7 @@ cc_library(
     hdrs = ["frame_inputs.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":keys",
         ":session_datums",
         ":time_scale",
@@ -318,6 +320,7 @@ cc_library(
     hdrs = ["routing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":frame_inputs",
         ":keys",
         ":killcam",
@@ -719,6 +722,7 @@ cc_library(
     hdrs = ["funnel.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":death",
         ":frame_inputs",
         ":funnel_state",
@@ -798,6 +802,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:player_role",
         "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1222,6 +1227,7 @@ cc_test(
     srcs = ["shell_smoke_test.cc"],
     deps = [
         ":frame_inputs",
+        ":funnel",
         ":keys",
         ":routing",
         ":session_datums",
@@ -1242,6 +1248,9 @@ cc_test(
         "//src/unbound/input:keymap",
         "//unbound/state:agent",
         "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:join_flow",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//unbound/game:match_phase",
         "//unbound/game:poll_state",
         "//src/unbound/ui:voice_menu",
