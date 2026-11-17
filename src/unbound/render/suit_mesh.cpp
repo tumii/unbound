@@ -781,7 +781,8 @@ constexpr double k_tasset_below_crotch_mm = 60.0;
 /// \brief The largest step (mm) in drop (height) between a hip tasset chevron's grid rows below its
 ///   lip band: the rows at which the plate is fitted onto the cast set.
 constexpr double k_tasset_row_gap_mm = 20.0;
-/// \brief The hip tasset's half depth, as a share of the pelvis' half depth at the row's height.
+/// \brief The hip tasset's half depth ahead of (and at) the centre line, as a share of the pelvis'
+///   half depth at the row's height; behind it the layout's `hip_tasset_rear_percent` applies.
 constexpr double k_tasset_half_depth_share = 0.7;
 /// \brief The share of a chevron's length its down-pointing stack's successor starts below it, and
 ///   its full extent in chevron lengths (`l` tall, its point `l / 2` below its ends).
@@ -813,7 +814,8 @@ struct TassetSurface {
 ///   hip_tasset_chevrons` down-pointing rigid chevrons over `[y_0, y_1] = [hy - t, -hy -
 ///   k_tasset_below_crotch_mm]` relative to the pelvis' centre, `l = (y_0 - y_1) / (3/2 + (m - 1)
 ///   2/3)`, chevron `k` with its ends at `y_0 - k 2l/3`, its point `l / 2` lower, `l` tall; column
-///   `j` at depth `c.z + k_tasset_half_depth_share hz(y) (j - K) / K` (`hz(y)` the pelvis' half
+///   `j` at depth `c.z + w_j hz(y) (j - K) / K`, `w_j = k_tasset_half_depth_share` for `j >= K` and
+///   `layout.hip_tasset_rear_percent / 100` for `j < K` (`hz(y)` the pelvis' half
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
 ///   face's); rows at drop 0, `band = min(k_chevron_lip_band_mm, l / 3)`, then the fewest equal
 ///   steps of at most `k_tasset_row_gap_mm` down to `l`. The inner face of chevron `k` is the
@@ -868,7 +870,9 @@ EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
                 double const clamped = std::clamp(y, -box.half.y, box.half.y);
                 double const half_z = half_z_bottom + ((box.half.z - half_z_bottom) *
                                                        (clamped + box.half.y) / (2.0 * box.half.y));
-                double const z = k_tasset_half_depth_share * half_z * share;
+                double const depth_share = share < 0.0 ? layout.hip_tasset_rear_percent / 100.0
+                                                       : k_tasset_half_depth_share;
+                double const z = depth_share * half_z * share;
                 std::optional<SeatedPoint> const hit =
                     seat(frame, box.center + P3{k_cast_distance_mm, y, z}, P3{-1.0, 0.0, 0.0}, 0.0);
                 if (!hit.has_value()) return {};

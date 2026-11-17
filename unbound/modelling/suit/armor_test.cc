@@ -119,6 +119,34 @@ TEST(ArmorLayoutTest, PelvisChevronsAreValidOnlyWithAnAbdomenCascadeToContinue) 
     EXPECT_TRUE(detail::armorLayoutValid(a));
 }
 
+TEST(ArmorLayoutTest, ATassetRearShareIsValidFromOneToAHundred) {
+    ArmorLayout a = armorLayout(suit::SuitType::k_medium);
+    a.hip_tasset_chevrons = 2;
+    a.hip_tasset_rear_percent = 0;
+    EXPECT_FALSE(detail::armorLayoutValid(a)) << "0 with a tasset";
+    a.hip_tasset_rear_percent = 1;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.hip_tasset_rear_percent = 100;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.hip_tasset_rear_percent = 101;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+}
+
+TEST(ArmorLayoutTest, ARearShareOfZeroIsValidOnlyWithoutATasset) {
+    ArmorLayout a = armorLayout(suit::SuitType::k_medium);
+    a.hip_tasset_chevrons = 0;
+    a.hip_tasset_rear_percent = 0;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.hip_tasset_rear_percent = 101;
+    EXPECT_FALSE(detail::armorLayoutValid(a)) << "the upper bound holds without a tasset";
+}
+
+TEST(ArmorLayoutTest, TheMediumsTassetReachesLessFarBehindThanAhead) {
+    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
+    ASSERT_GT(medium.hip_tasset_chevrons, 0);
+    EXPECT_LT(medium.hip_tasset_rear_percent, 70) << "the front half is 70 %";
+}
+
 TEST(ArmorLayoutTest, TheLightWearsNoScaleMailNoTorsoChevronsAndFewerShoulderChevrons) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
     EXPECT_FALSE(light.scale_mail);
