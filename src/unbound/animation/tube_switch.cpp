@@ -376,6 +376,7 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
         if (put_away == slot) {
             double const q = handPutAwayProgress(state, now);
             if (q < 1.0) {
+                if (stowing_count == k_stow_slot_count) continue;
                 stowing[stowing_count++] = TubeGunPath{.slot = slot,
                                                        .stow = *stow,
                                                        .kind = SlotPathKind::k_stow,
@@ -396,7 +397,7 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
                                .reversed = point->reversed,
                                .from_carry = false};
         if (point->kind == SlotPathKind::k_stow) {
-            stowing[stowing_count++] = path;
+            if (stowing_count < k_stow_slot_count) stowing[stowing_count++] = path;
         } else if (current) {
             paths.incoming = path;
         } else {

@@ -168,7 +168,9 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 ///   `outgoing_other`: one gun is `outgoing`; of two, `outgoing` is the reversed one (the current
 ///   slot's) when there is one, else the one with the smaller `p`, on equal `p` the one in the
 ///   later slot; the other is `outgoing_other`. `outgoing_other` is never engaged without
-///   `outgoing`, and the two never name one slot.
+///   `outgoing`, and the two never name one slot. A loadout with more than two stow-path guns
+///   (only one that breaks the stow capacity) keeps the first two in slot order; every later one is
+///   on no path.
 ///   So with every `slot_paths` record `k_none`: `incoming` is the current slot's gun with `p =
 ///   tubeIncomingProgress` while that is below 1, `outgoing` the previous slot's with `p =
 ///   tubeOutgoingProgress` (or the gun put away from the carry), `returning` empty. `incoming` is
