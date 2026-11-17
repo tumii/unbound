@@ -103,8 +103,10 @@ struct ThrusterRoot {
 ///     normal, rounded to whole mm. The waist: `tangent` by the knee-less rule below. So `floor <
 ///     point.up < T.base.up - T.radius` on a lower-layer or flat root (an upper-layer root within
 ///     `k_root_layer_mm` of that band), `knee.up < floor`, a main's `tangent.z < 0`, per side the
-///     roots' `|right|` rise strictly with rank, and on a stacked side every upper-layer knee lies
-///     above every lower-layer knee;
+///     lanes `x` rise strictly with rank, and on a stacked side every upper-layer knee lies above
+///     every lower-layer knee. The move along `n` has a sideways part the rule does not bound, so
+///     the rule alone does not order the root points: that per side the roots' `|point.right|`
+///     rise strictly with rank holds on the shipped suits, as found, not as a consequence;
 ///   - `k_shoulder`: `bone == k_chest`, `knee` nullopt. Cast from `c` toward
 ///     `(k_root_shoulder_share |J.right|, Y.forward, Y.up)` on its side, `J` the drawn shoulder
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;
