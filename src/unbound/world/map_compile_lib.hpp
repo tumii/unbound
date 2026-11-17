@@ -157,6 +157,7 @@ struct ManifestSpec {
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
     std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<TerrainPaint> terrain_paints;  // "terrain_paints": manifest order, never mirrored
+    std::vector<MapCallout> callouts;          // "callouts": manifest order, never mirror-expanded
     std::vector<RegionPoint> region_points;    // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;        // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
@@ -209,7 +210,14 @@ struct LayerImage {
 /// not a two-element array fails `manifest.terrain_paints[<i>].points_mm: expected [x, y] pairs`,
 /// a non-numeric coordinate `manifest.terrain_paints[<i>].points_mm: expected a number`; a
 /// non-object entry `manifest.terrain_paints[<i>]: expected an object`); the outline geometry and
-/// the layers' existence are checked by bakeMap. A top-level "skybox" object (optional; absent
+/// the layers' existence are checked by bakeMap. An optional top-level "callouts" array (else
+/// `manifest.callouts must be an array`) fills `spec.callouts` in order. Each entry is an object
+/// with exactly the keys "name" (a string) and "points_mm" (`[x, y]` pairs) and no others.
+/// Failures, `manifest.callouts[<i>]: <reason>`: "expected an object", "unknown field \"<key>\"",
+/// "name must be a string"; a missing key fails as requireMember does;
+/// `manifest.callouts[<i>].points_mm: expected [x, y] pairs` for a non-array or an entry not a
+/// two-element array, `... expected a number` for a non-numeric coordinate. Name and vertex-count
+/// rules are bakeMap's. A top-level "skybox" object (optional; absent
 /// leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0>, "stars": <bool, default true>, "sun": <optional object> }`; a
@@ -396,7 +404,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
 ///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
 ///   with std::remainder(yaw, 2*pi) into [-pi, pi]), terrain paints (vertices like points; a
-///   flip negates every sweep_deg, order kept), play_bounds (when set: a
+///   flip negates every sweep_deg, order kept), callouts (vertices like points, order kept),
+///   play_bounds (when set: a
 ///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
 ///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
 ///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
@@ -494,7 +503,12 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// k_max_terrain_paints_per_layer paints hold layer k; <i> is the first paint over the cap);
 /// "layer <k> has more than 96 paint edges" (the outline sizes of the paints holding layer k sum
 /// past k_max_terrain_paint_edges_per_layer; <i> is the first paint to cross it). The cap numbers
-/// are spelled from the constants. `map.structure_style` is copied
+/// are spelled from the constants. `map.callouts = spec.callouts` (never mirror-expanded, no
+/// extent check), each validated in map order before transformMapOrientation, failing
+/// `manifest.callouts[<i>]: <reason>` with the first that applies: "name is empty"; "name holds a
+/// character outside printable ASCII"; "name is longer than 32 bytes"; "needs at least 3 points";
+/// "has more than 64 points"; "duplicate name \"<name>\"" (byte-equal to an earlier entry's
+/// name). The numbers are spelled from the constants. `map.structure_style` is copied
 /// from `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
 /// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
 /// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
@@ -758,8 +772,10 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   layer writes nothing for it. A non-empty `spec.terrain_paints` writes `"terrain_paints"`:
 ///   per paint `"layers"` ascending, `"points_mm"`, `"arc_deg"` only when some sweep is nonzero,
 ///   `"fill_color"` and `"grid_color"`; the sweeps are written in degrees as stored, so the paints
-///   survive parseManifest(serializeManifest(spec)) equal. Writes `refine` when it is not 1, so
-///   `parseManifest(serializeManifest(spec))` keeps it.
+///   survive parseManifest(serializeManifest(spec)) equal. A non-empty `spec.callouts` writes
+///   `"callouts"`: per callout `"name"` and `"points_mm"`, so
+///   `parseManifest(serializeManifest(spec))` keeps them equal. Writes `refine` when it is not 1,
+///   so `parseManifest(serializeManifest(spec))` keeps it.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -791,7 +807,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// degrees), "color" and "max_distance_mm"); re-baking the export gives back the same signs, the
 /// yaw within floating-point rounding of the degree conversion. Terrain paints export 1:1 in map
 /// order as `terrain_paints` entries (serializeManifest's rule); re-baking the export gives back
-/// equal paints. Each layer's `pair_bounded`
+/// equal paints. Callouts export 1:1 in map order (serializeManifest's rule); re-baking the export
+/// gives back equal callouts. Each layer's `pair_bounded`
 /// becomes its entry's `bounded`. The exported spec has `refine` 1 and the baked grid's cell: a
 /// refined map exports as its fine grid.
 /// \throws std::runtime_error on failure.
