@@ -196,6 +196,7 @@ std::optional<HandOffsets> resolveHandFollow(HandFollowHold& hold, PlayerState c
     if (entry.offsets == HandOffsets{} && (stamp == entry.switched_at || stale) &&
         (!stamp.has_value() || toNanos(now - *stamp) > k_hand_follow_window_ns)) {
         entry.authored = target;
+        entry.switched_at = stamp;
         return std::nullopt;
     }
 

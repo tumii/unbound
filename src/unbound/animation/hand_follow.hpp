@@ -130,8 +130,11 @@ using HandFollowHold = std::unordered_map<std::uint64_t, HandFollowHoldEntry>;
 ///   (authored palm plus offset, chest frame) moves by at most the sum over the sub-steps of
 ///   `min(|d|, k_hand_follow_jump_mm_per_ms h)` plus `k_hand_follow_floor_mm_per_ms dt`; across a
 ///   new stamp `s` the same bound holds from the drawn palm of the last resolve, with the sub-steps
-///   from `s`; with the authored hand free of jumps from some time on, the offset is zero after at
-///   most `|palm| / k_hand_follow_floor_mm_per_ms` ms (the turn likewise with
+///   from `s`; likewise the drawn hand's axes (`Q` times the authored axes) turn between two
+///   resolves by at most the sum over the sub-steps of `min(w, k_hand_follow_jump_rad_per_ms h)`
+///   plus `k_hand_follow_floor_rad_per_ms dt` (radians), and across a new stamp from the drawn
+///   axes of the last resolve; with the authored hand free of jumps from some time on, the offset
+///   is zero after at most `|palm| / k_hand_follow_floor_mm_per_ms` ms (the turn likewise with
 ///   `k_hand_follow_floor_rad_per_ms`); a second call with the same `pose_ns` and arguments
 ///   changes nothing and returns the same value. Entries of different agents are independent.
 ///   Cost: one `humanArmPoses` evaluation, plus one per sub-step and one for the hand compared
