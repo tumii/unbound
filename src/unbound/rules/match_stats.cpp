@@ -407,6 +407,7 @@ void foldDeathPoints(MatchStatsTracker& tracker, StatsStepInputs const& in, Deat
             if (damager != killer && damager != victim) assisters.push_back(damager);
         }
     }
+    // ISSUE 26-11-17-10 Decide: last_carry survives the victim's death
     auto const carry = memory.last_carry.find(victim);
     if (carry != memory.last_carry.end() && now - carry->second <= k_carrier_window) {
         credit(tracker, in, killer,
