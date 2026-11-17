@@ -575,7 +575,7 @@ std::array<StatHighlight*, 8> highlightsOf(MatchStatsRow& row) {
 }
 
 /// \brief The twelve counts of a MatchStatsRow, in declaration order.
-std::array<std::int64_t*, 12> countsOf(MatchStatsRow& row) {
+std::array<std::int64_t*, 13> countsOf(MatchStatsRow& row) {
     return {&row.assists,
             &row.grabs,
             &row.capture_assists,
@@ -587,7 +587,8 @@ std::array<std::int64_t*, 12> countsOf(MatchStatsRow& row) {
             &row.kills_near_enemy_flag,
             &row.kills_near_own_flag,
             &row.kills_after_own_grab,
-            &row.kills_after_enemy_grab};
+            &row.kills_after_enemy_grab,
+            &row.extra_points_milli};
 }
 
 }  // namespace

@@ -467,6 +467,7 @@ void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from) {
     into.kills_near_own_flag += from.kills_near_own_flag;
     into.kills_after_own_grab += from.kills_after_own_grab;
     into.kills_after_enemy_grab += from.kills_after_enemy_grab;
+    into.extra_points_milli += from.extra_points_milli;
     mergeHighlight(into.fastest_grab, from.fastest_grab, true);
     mergeHighlight(into.slowest_grab, from.slowest_grab, false);
     mergeHighlight(into.quickest_conversion, from.quickest_conversion, false);
@@ -493,6 +494,8 @@ void clearStatsLivesAndWindows(StatsMemory& memory) {
     memory.last_grab_by_team.fill(std::nullopt);
     memory.last_grab_of_team.fill(std::nullopt);
     std::ranges::fill(memory.flag_throws, std::nullopt);
+    memory.last_carry.clear();
+    memory.recent_kills.clear();
 }
 
 std::vector<SummaryRow> buildSummaryRows(MatchStatsTable const& table, std::size_t max_rows,
