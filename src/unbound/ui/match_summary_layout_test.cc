@@ -13,6 +13,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/accuracy.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -160,6 +161,10 @@ TEST(MatchSummaryLayoutTest, RoleCellNamesEachRole) {
     EXPECT_EQ(summaryCell(SummaryColumnId::k_role, row), "DEF");
     row.role = PlayerRole::k_flex;
     EXPECT_EQ(summaryCell(SummaryColumnId::k_role, row), "FLX");
+    row.role = PlayerRole::k_capper;
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_role, row), "CAP");
+    row.role = PlayerRole::k_on_flag;
+    EXPECT_EQ(summaryCell(SummaryColumnId::k_role, row), "FLG");
 }
 
 // ---- accuracyRanking ----
