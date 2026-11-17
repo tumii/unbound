@@ -2248,7 +2248,8 @@ TEST(MatchSummaryCodecTest, RejectsOutOfRangeKindModeRoleWeaponAndAwardBytes) {
               static_cast<std::uint8_t>(k_all_mode_kinds.size()));
     other = base;
     other.rows[0].role = PlayerRole::k_flex;
-    expectBad(dg, differingByte(dg, encodeMatchSummary(other)), 3);
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
+              static_cast<std::uint8_t>(k_player_role_count));
     other = base;
     other.rows[0].stats.accuracy = {{weapon::WeaponType::k_shotgun, WeaponAccuracy{2, 1}}};
     expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
