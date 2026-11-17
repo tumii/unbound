@@ -2521,3 +2521,34 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# hand_follow.hpp: authoredChestHands, the follow hold (snap, idle, sub-steps, floor, not
+# followed), heldHandFollow and the prune; and humanArmPoses' Hand follow rule.
+cc_test(
+    name = "hand_follow_test",
+    size = "medium",
+    srcs = ["hand_follow_test.cc"],
+    deps = [
+        ":body_motion",
+        ":hand_follow",
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
