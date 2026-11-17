@@ -12,6 +12,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/baton_parts.hpp"
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/buckler_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
@@ -527,9 +528,12 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                   unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
+    std::size_t const tuck_step =
+        unbound::thrusterTuckStep(unbound::flightTuckOf(state.spawn.suit_type, motion));
     ThrusterPodPoses const poses = slewedThrusterPodPoses(
         aim_hold, state,
-        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index]), pose_ns);
+        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index][tuck_step]),
+        pose_ns);
 
     std::array<SDL_FColor, 4> const base_palette =
         model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)
