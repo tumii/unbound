@@ -28,6 +28,7 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/match_stats.hpp"
@@ -107,6 +108,27 @@ TEST(ApplyViewMessageTest, StatsLandAsScoreRows) {
     EXPECT_EQ(stats[0].kills, 7);
     EXPECT_EQ(stats[0].deaths, 2);
     EXPECT_EQ(stats[0].team_id, 1);
+}
+
+TEST(ToPlayerScoreTest, CopiesEachRole) {
+    for (std::size_t i = 0; i < k_player_role_count; ++i) {
+        ScoreEntryData entry;
+        entry.agent_id = 3;
+        entry.role = static_cast<PlayerRole>(i);
+        EXPECT_EQ(toPlayerScore(entry).role, entry.role) << i;
+    }
+}
+
+TEST(ApplyViewMessageTest, StatsCarryTheirRoleThroughTheWire) {
+    Fixture f;
+    ScoreEntryData row;
+    row.agent_id = 4;
+    row.team_id = 1;
+    row.role = PlayerRole::k_on_flag;
+    f.apply(encodeStats({row}));
+    auto const& stats = *f.view.current().stats;
+    ASSERT_EQ(stats.size(), 1u);
+    EXPECT_EQ(stats[0].role, PlayerRole::k_on_flag);
 }
 
 TEST(ApplyViewMessageTest, SpawnMarkersLandInMillimetresWithAUnitDirection) {
