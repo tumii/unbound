@@ -543,10 +543,6 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor player_color);
 
-/// \brief The projector shell's palette: four copies of `effect`'s rgb at
-///   `k_buckler_projector_alpha`. Pure.
-[[nodiscard]] std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect);
-
 /// \brief The dome's palette seen from outside: four copies of `effect`'s rgb at alpha
 ///   `std::lerp(k_buckler_dome_alpha * open, k_buckler_flash_dome_alpha, flash)`.
 /// \pre `open` and `flash` in [0, 1].
@@ -619,13 +615,12 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   a third of the largest step between two anchors.
 [[nodiscard]] float bucklerViewDomeBandAlpha(std::array<SDL_FColor, 4> const& palette, int band);
 
-/// \brief `state`'s projector shell over its raised left fist: with `S =
-///   bucklerProjectorShell(state, humanArmPoses(state, aim, now, motion, presentation).left,
-///   now)` (animation/buckler_pose.hpp), nothing when it is `nullopt`, else
-///   `addTranslucentHemisphere(S.center, S.pole, S.radius (mm),
-///   bucklerProjectorPalette(effect_color))`, without glow: a tinted bubble the fist shows
-///   through. Grows over the setup with the shell's radius. From state alone, so a joined client
-///   draws a remote buckler identically.
+/// \brief `state`'s buckler emitter on its raised left fist: with `E = bucklerEmitter(state,
+///   humanArmPoses(state, aim, now, motion, presentation).left, now)` (animation/buckler_pose.hpp),
+///   nothing when it is `nullopt`, else one `addSphere(E.center (mm), E.radius (mm), effect_color
+///   with alpha 1, glowForAlpha(k_glow_buckler_emitter, 1))`: an opaque lens in the shell's colour
+///   that grows over the setup and blooms. From state alone, so a joined client draws a remote
+///   buckler identically.
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::PlayerState const& state,
                          unbound::AgentPresentation const& presentation, unbound::TickPoint now,
@@ -646,7 +641,6 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
 ///   - otherwise nothing.
 /// \detail The drawn half is the block's: the capsule centre is `bucklerCentreMm` and the pole
 ///   `aimDirFromViewAngles` (committed look; the ego is passed on the frame's look).
-// ISSUE 26-11-14-10 Decide: buckler projector and weapon outside the capsule shell
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::TickPoint now,

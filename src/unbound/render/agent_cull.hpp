@@ -11,7 +11,7 @@ namespace unbound::render3d {
 
 /// \brief How far from its capsule centre anything drawn as part of an agent can reach, in mm:
 ///   the body in any pose and lean, its hands, guns, carrier arms, thruster pods and flames, the
-///   speed lance, the buckler's projector and dome, the ski disc, the shield, overcharge and
+///   speed lance, the buckler's emitter and dome, the ski disc, the shield, overcharge and
 ///   spawn shells, held items and the melee trail. Not covered: the grapple line (it runs to the
 ///   hook) and the contact shadow (up to `k_contact_shadow_range_mm` below the feet).
 inline constexpr double k_agent_draw_reach_mm = 7000.0;
