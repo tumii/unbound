@@ -1453,6 +1453,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     }
     MatchPhase const phase_before = m_server.match().phase;
     m_server.tick(timing_out, debug_out);
+    for (ChatLine const& line : m_server.spotLines()) deliverChat(line);
     ++m_ticks_since_start;
     settleVote();
     advanceMapSwitch();
