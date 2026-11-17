@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -89,8 +90,15 @@ inline constexpr double k_tube_release_retreat_mm = 150.0;
 /// \brief Share of the switch over which the utility arm lifts at its start and lowers at its
 ///   end (`tubeLiftWeight`): 3 %, 4.5 ms of the 150 ms switch (engineering: the hand segment is
 ///   up before the incoming gun's swing about its right end reaches the hanging hand, and down
-///   only once the outgoing gun is back on its stow; checked by `measureLiftArmClearance`).
+///   only once the outgoing gun is back on its stow); the drawn arm follows this target at
+///   `k_switch_lift_turn_rad_s`.
 inline constexpr double k_switch_lift_blend = 0.03;
+
+/// \brief The rate (radians per second; 1000 degrees per second) at which the drawn utility arm
+///   may turn while a tube switch lifts it (`resolveArmFollow`): a quarter turn of the hand
+///   segment in 90 ms, slow enough to read as a movement, fast enough that a switching gun is
+///   inside the arm for less than a frame (`measureLiftArmClearance`). Engineering.
+inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 180.0;
 
 /// \brief The stow slot the gun in `slot` is stowed in by tubes: `tubeStowSlot(carrierClass(suit,
 ///   weapons, slot))`, nullopt unless `slot` is occupied and carried by the small or medium
@@ -284,7 +292,6 @@ inline constexpr double k_switch_lift_blend = 0.03;
 [[nodiscard]] Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                            TubeSide side);
 
-// ISSUE 26-11-08-05 The empty utility arm lifts straight back behind the head
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
 /// \detail The largest, over the guns `g` of `tubeGunPaths(state, now, presentation)` (incoming,
 ///   outgoing and every returning gun), of `min(1, g.p / k_switch_lift_blend, (1 - g.p) /
