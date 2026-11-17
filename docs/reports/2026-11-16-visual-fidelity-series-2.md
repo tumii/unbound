@@ -1,6 +1,6 @@
 # Visual fidelity series, run 2 (2026-11-16)
 
-Next: D20, O10
+Next: D22, O10
 
 ## Decisions (taken without the developer)
 
@@ -112,10 +112,28 @@ Checklist: STATUS touched (presentation bullet, scene viewer bullet; trimmed); i
 
 **O9** ISSUE 26-11-17-01 (two tube guns both outgoing on the heavy) needs a design decision: which gun wins, or a second stow role.
 
+### tasset-rigid-plate (second unattended stretch)
+Each hip tasset chevron of the DEEP medium and heavy is one rigid plate resting on the hip (`render/rigid_plate`), the lower lapping the upper; the facet patch is gone. One Doxygen-only fix round (a false lap sentence, the `armorReach` doc); `art-critic-ultra` mergeable after two batches with no blockers.
+MERGED cf034ed (731 unit + 2 smoke).
+Checklist: STATUS touched (mesh-suit paragraph); issues touched (26-11-16-08 closed by the branch, nit 26-11-17-03 lip and inner face); PLAYTEST touched (P-REN-95 added, P-REN-27 and P-REN-91 notes dropped); KEYS unchanged; MAP touched (`rigid_plate` leaf); plan deleted; worktree and branch removed; journals none.
+
+### arm-lift-turn
+The empty utility arm turns into a tube switch's lift at up to 1000 deg/s and back at the floor rate instead of jumping. An allowlist line from the tester and a contract-gap round (the idle-to-lift sweep is never blocked, now pinned) did not count against the budget; reviewer and art critic mergeable (the heavy needed a second batch without the mortar).
+MERGED 80c3343 (732 unit + 2 smoke).
+Checklist: STATUS touched (pose-rules bullet); issues touched (26-11-08-05 closed, nit 26-11-17-04 heavy large-gun swing, pre-existing); PLAYTEST touched (P-ARM-57, an old 26-11-08-05 note dropped); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree and branch removed; journals none.
+
+### thruster-roots-stacked
+The heavy's four mains and its waist trunk root beside the ridge in two stacked layers; light and medium unchanged. A contract-gap round restated two order claims (root points, knees) as shipped-suit facts; reviewer and `art-critic-ultra` mergeable after a second batch that showed the roots.
+MERGED 7e7c93d (732 unit + 2 smoke).
+Checklist: STATUS touched (mesh-suit paragraph); issues touched (26-11-16-02 and 26-11-16-14 closed by the branch, 26-11-16-01 narrowed to the transition and taste points); PLAYTEST touched (P-REN-96, a stale 26-11-16-14 note dropped); KEYS unchanged; MAP unchanged; plan deleted; worktree and branch removed; journals none.
+
+**D20** P-ARM-57's heavy loadout corrected from the plan (`mortar` to `none`, slot indices from 0): with the mortar on the arm the step never shows the empty arm.
+**D21** Tasset: the medium's flared tips (about 6 cm off the thigh) and the dashed lit lip merged as the critic's should-fix and taste, not fixed; P-REN-95 asks the developer to judge them.
+
 ## State at end of run
 
 - `.git/config.lock` (empty, read-only) still blocks git config writes; branch deletes warn but succeed.
-- Uncommitted developer files: `PLAN-slot-path-memory.md`, `PLAN-core-head-ultra-socket.md`, backlog edits.
+- Uncommitted developer files: `PLAN-core-head-ultra-socket.md`, `PLAN-RUNWAY-visual-fidelity.md`, backlog edits.
 
 ## Points of attention (unattended stretch)
 
@@ -123,4 +141,6 @@ Checklist: STATUS touched (presentation bullet, scene viewer bullet; trimmed); i
 - Agent files: the tester's smoke bounds ("per-tick step + slack") cannot see a one-tick jump; ask for an equality-at-the-stamp test when a plan is about continuity.
 - Orchestrator slips: `reviewer_low` ran on a `Pair: normal` plan (D18); a `cd` into `generated/` moved the shell once (no agent was building).
 - Tools: `.git/config.lock` still blocks git config writes; branch deletes warn but succeed.
-- Planner: idle with four held items (O8) and firing groundwork for the developer; no ready plan left.
+- Planner: after the first close it released three more plans (tasset, arm lift, stacked roots), all merged.
+- Art batches: the first batch of every visible plan this stretch missed the decisive view (empty close shots inside the hide radius, a heavy whose arm held the mortar, roots hidden behind the tube); a shot list in the plan naming the camera that shows the change would save a critic round each.
+- Contract gaps: reviewers confirmed one header overclaim per plan; each closed in a header-only round without counting against the budget.
