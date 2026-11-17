@@ -620,6 +620,29 @@ TerrainPaint parseTerrainPaint(json const& j, std::size_t index) {
     return out;
 }
 
+// One "callouts" entry: exactly "name" (a string) and "points_mm" ([x, y] pairs). Name and vertex
+// count rules are bakeMap's checks.
+MapCallout parseCallout(json const& j, std::size_t index) {
+    std::string const ctx = "manifest.callouts[" + std::to_string(index) + "]";
+    if (!j.is_object()) fail(ctx + ": expected an object");
+    for (auto const& [key, value] : j.items()) {
+        if (key != "name" && key != "points_mm") fail(ctx + ": unknown field \"" + key + "\"");
+    }
+    MapCallout out;
+    json const& name = requireMember(j, "name", ctx.c_str());
+    if (!name.is_string()) fail(ctx + ": name must be a string");
+    out.name = name.get<std::string>();
+    std::string const points_ctx = ctx + ".points_mm";
+    json const& points = requireMember(j, "points_mm", ctx.c_str());
+    if (!points.is_array()) fail(points_ctx + ": expected [x, y] pairs");
+    for (json const& p : points) {
+        if (!p.is_array() || p.size() != 2) fail(points_ctx + ": expected [x, y] pairs");
+        out.outline.push_back(CalloutVertex{.x_mm = readNumber(p[0], points_ctx.c_str()),
+                                            .y_mm = readNumber(p[1], points_ctx.c_str())});
+    }
+    return out;
+}
+
 bool isPowerOfTwoInRange(std::int64_t value, std::int64_t lo, std::int64_t hi) {
     return value >= lo && value <= hi && (value & (value - 1)) == 0;
 }
@@ -2014,6 +2037,35 @@ void validateTerrainPaints(GameMap const& map) {
     }
 }
 
+// Callouts, in map order: a printable-ASCII name of 1 to k_max_callout_name_bytes bytes, distinct
+// from every earlier name, and k_min_callout_vertices to k_max_callout_vertices outline vertices.
+void validateCallouts(GameMap const& map) {
+    for (std::size_t i = 0; i < map.callouts.size(); ++i) {
+        MapCallout const& callout = map.callouts[i];
+        std::string const prefix = "manifest.callouts[" + std::to_string(i) + "]: ";
+        if (callout.name.empty()) fail(prefix + "name is empty");
+        for (char const c : callout.name) {
+            if (c < 0x20 || c > 0x7E)
+                fail(prefix + "name holds a character outside printable ASCII");
+        }
+        if (callout.name.size() > k_max_callout_name_bytes) {
+            fail(prefix + "name is longer than " + std::to_string(k_max_callout_name_bytes) +
+                 " bytes");
+        }
+        if (callout.outline.size() < k_min_callout_vertices) {
+            fail(prefix + "needs at least " + std::to_string(k_min_callout_vertices) + " points");
+        }
+        if (callout.outline.size() > k_max_callout_vertices) {
+            fail(prefix + "has more than " + std::to_string(k_max_callout_vertices) + " points");
+        }
+        for (std::size_t k = 0; k < i; ++k) {
+            if (map.callouts[k].name == callout.name) {
+                fail(prefix + "duplicate name \"" + callout.name + "\"");
+            }
+        }
+    }
+}
+
 // The play area (optional): its bounding rectangle must lie within the (mirror-expanded) map
 // extent, and every spawn-zone anchor and objective must lie inside the area itself, so a
 // placement never sits somewhere a suit cannot reach. Runs in the authored (pre-flip/rotate)
@@ -2167,6 +2219,16 @@ json terrainPaintToJson(TerrainPaint const& paint) {
     if (any_arc) j["arc_deg"] = arcs;
     j["fill_color"] = layerRgbaToJson(paint.fill_color);
     j["grid_color"] = layerRgbaToJson(paint.grid_color);
+    return j;
+}
+
+// One callout as a "callouts" entry: name, then points_mm.
+json calloutToJson(MapCallout const& callout) {
+    json points = json::array();
+    for (CalloutVertex const& v : callout.outline) points.push_back(json::array({v.x_mm, v.y_mm}));
+    json j;
+    j["name"] = callout.name;
+    j["points_mm"] = points;
     return j;
 }
 
@@ -2530,6 +2592,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
         if (!paints.is_array()) fail("manifest.terrain_paints must be an array");
         for (std::size_t i = 0; i < paints.size(); ++i) {
             spec.terrain_paints.push_back(parseTerrainPaint(paints[i], i));
+        }
+    }
+
+    if (doc.contains("callouts")) {
+        json const& callouts = doc.at("callouts");
+        if (!callouts.is_array()) fail("manifest.callouts must be an array");
+        for (std::size_t i = 0; i < callouts.size(); ++i) {
+            spec.callouts.push_back(parseCallout(callouts[i], i));
         }
     }
 
@@ -2899,6 +2969,15 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
             v.y_mm = p.y_mm;
         }
     }
+    for (MapCallout& callout : map.callouts) {
+        for (CalloutVertex& v : callout.outline) {
+            RegionPoint p{v.x_mm, v.y_mm};
+            if (flip_x) p.x_mm = -p.x_mm;
+            p = rotatePointQuarterTurns(p, quarter_turns);
+            v.x_mm = p.x_mm;
+            v.y_mm = p.y_mm;
+        }
+    }
 
     if (map.play_bounds.has_value() && map.play_bounds->shape == PlayBoundsShape::k_circle) {
         PlayBoundsMm const& b = *map.play_bounds;
@@ -3224,6 +3303,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validateSigns(map);
     map.terrain_paints = spec.terrain_paints;
     validateTerrainPaints(map);
+    map.callouts = spec.callouts;
+    validateCallouts(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
     map.structure_style = spec.structure_style;
@@ -3421,6 +3502,12 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["terrain_paints"] = paints;
     }
 
+    if (!spec.callouts.empty()) {
+        json callouts = json::array();
+        for (MapCallout const& callout : spec.callouts) callouts.push_back(calloutToJson(callout));
+        doc["callouts"] = callouts;
+    }
+
     if (spec.skybox.has_value()) {
         json sb;
         sb["equirect"] = spec.skybox->equirect_path;
@@ -3488,6 +3575,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.objectives = map.objectives;
     spec.signs = map.signs;
     spec.terrain_paints = map.terrain_paints;
+    spec.callouts = map.callouts;
     spec.region_points = map.region_points;
     spec.play_bounds = map.play_bounds;
     spec.bounds_style = map.bounds_style;
