@@ -569,6 +569,31 @@ cc_test(
     ],
 )
 
+# GameHost's delivery of spot lines to the spotter's team and not the target.
+cc_test(
+    name = "game_host_spot_test",
+    srcs = ["game_host_spot_test.cc"],
+    deps = [
+        ":game_host",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a held wrist laser on an enemy posts one team spot line naming its area.
 cc_test(
     name = "spot_line_smoke_test",
