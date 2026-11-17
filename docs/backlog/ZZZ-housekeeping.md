@@ -10,10 +10,13 @@ THIS IS NOT A BACKLOG ITEM BUT RATHER THE HUMAN SCRATCHPAD TO PERSIST FINDINGS/I
 * minor: 
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
-  * maps should be automatically copyied to bazel-bin/maps on building `//...`
+  * maps should be automatically copyied to bazel-bin/maps on building `//...` (cp -f bazel-bin/maps/*.fpsmap maps/ ?)
+  * spawn zones are too bright -> see if we can merge the gray-scale heightmap/buildings with the overlay, it totally overwrites them, see (screenshot_20261116_083516.png)
+  * rabbit hole
+    * screenshot_20261116_083310.png should be round, has cuts to the sides
+    * screenshot_20261116_083321.png has clipping issue on ground in front of the tunnel AND cuts straight down rather than having an oval entry => this must be possible
 
 * features:
-  * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons; these do not need to involve the other hand but can also be "passive" like the one for the impaler variants.
   * wall attach and acceleration
     -> if you approach a wall and attach at low speeds, you gain speed through locomotion (steadied sideways by thrust, e-cost apply) until you are at ski speed
