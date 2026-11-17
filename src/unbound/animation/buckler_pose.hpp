@@ -19,14 +19,18 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 
-// The raised buckler as drawn: how far its setup has run, the projector's half-orb over the left
-// fist, the dome in front of the body (the half the block covers) and their cut in the 2D slice
-// view. Presentation only; pure functions of the state.
+// The raised buckler as drawn: how far its setup has run, the emitter lens on the left fist's
+// knuckles, the projector's half-orb over the left fist (the 2D view's), the dome in front of the
+// body (the half the block covers) and their cut in the 2D slice view. Presentation only; pure
+// functions of the state.
 namespace unbound {
 
 /// \brief The projector shell's reach beyond the palm's rear face in halves of the palm's length
 ///   (`palm_half.forward`): 3.
 inline constexpr int k_buckler_projector_radius_palm_halves = 3;
+
+/// \brief The emitter lens's full radius over the palm's half-length (`palm_half.forward`): 0.5.
+inline constexpr double k_buckler_emitter_palm_share = 0.5;
 
 /// \brief The dome's radius over half the suit capsule's height: 1.1.
 inline constexpr double k_buckler_dome_margin_scale = 1.1;
@@ -39,6 +43,14 @@ inline constexpr double k_buckler_dome_margin_scale = 1.1;
 struct BucklerShell {
     Vec3<Length> center;
     Vec3<double> pole;  ///< unit
+    Length radius;
+    double open = 0.0;  ///< in (0, 1]
+};
+
+/// \brief The raised buckler's emitter: a ball on the left fist's knuckles. `open` is the setup
+///   share it was built at.
+struct BucklerEmitter {
+    Vec3<Length> center;
     Length radius;
     double open = 0.0;  ///< in (0, 1]
 };
@@ -104,6 +116,34 @@ struct BucklerShell {
                         .pole = left_arm.hand_forward,
                         .radius = bucklerProjectorRadius(suit) * s,
                         .open = s};
+}
+
+/// \brief The emitter on the left fist of `left_arm` (the caller's `humanArmPoses(state, aim, now,
+///   motion, presentation).left`): `nullopt` when `s = bucklerOpenShare(state, now)` is 0; else,
+///   with `H = suitHand(state.spawn.suit_type)`, `center = left_arm.wrist + left_arm.hand_forward *
+///   (H.wrist_to_palm + H.palm_half.forward)`, `radius = H.palm_half.forward *
+///   k_buckler_emitter_palm_share * s`, `open = s`.
+/// \pre `left_arm.hand_forward` unit; `state.spawn.suit_type` valid.
+/// \detail The centre does not depend on `s`; the radius is linear in `s` (half the full radius at
+///   `s == 1/2`). At `s == 1` the radius is below a quarter of `bucklerProjectorRadius(suit)`, and
+///   the centre lies in the closed half-ball of `bucklerProjectorShell(state, left_arm, now)`, for
+///   every suit. Full radius grows with the suit (light < medium < heavy). Reads only `left_arm`'s
+///   wrist and hand forward, so translating `left_arm` translates `center` by the same vector.
+///   Pure.
+[[nodiscard]] inline std::optional<BucklerEmitter> bucklerEmitter(PlayerState const& state,
+                                                                  HumanArmPose const& left_arm,
+                                                                  TickPoint now) {
+    double const s = bucklerOpenShare(state, now);
+    if (s <= 0.0) return std::nullopt;
+    auto const& hand = suitHand(state.spawn.suit_type);
+    Length const reach = MilliMeterF64{hand.wrist_to_palm + hand.palm_half.forward};
+    Length const full_radius = k_buckler_emitter_palm_share * MilliMeterF64{hand.palm_half.forward};
+    Vec3<double> const& forward = left_arm.hand_forward;
+    return BucklerEmitter{.center = Vec3<Length>{left_arm.wrist.x + (forward.x * reach),
+                                                 left_arm.wrist.y + (forward.y * reach),
+                                                 left_arm.wrist.z + (forward.z * reach)},
+                          .radius = full_radius * s,
+                          .open = s};
 }
 
 /// \brief The dome in front of `state`'s body at full setup, whether or not the buckler is up:
