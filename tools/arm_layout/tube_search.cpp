@@ -183,9 +183,10 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
             lines.emplace_back(buffer);
             LiftArmClearance const lift =
                 measureLiftArmClearance(*layout, tubeSwitchKeysOf(row, suit, slot, gun));
-            std::snprintf(buffer, sizeof(buffer), "%s %-20.*s lift arm %.1f (%.0f ms, lift %.2f)",
-                          slot == StowSlot::k_small ? "small " : "medium",
-                          static_cast<int>(name.size()), name.data(), lift.mm, lift.ms, lift.lift);
+            std::snprintf(
+                buffer, sizeof(buffer), "%s %-20.*s lift arm inside %.0f ms, return %.1f mm",
+                slot == StowSlot::k_small ? "small " : "medium", static_cast<int>(name.size()),
+                name.data(), lift.inside_ms, lift.return_mm);
             lines.emplace_back(buffer);
         }
     }

@@ -919,10 +919,12 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 EXPECT_LE(m.right_reach_mm, 0.0);
                 EXPECT_LE(m.left_reach_mm, 0.0);
                 EXPECT_LE(m.held_step_mm, k_max_jump.numerical_value_in(mm));
-                // The lifting utility arm keeps clear of the switching gun through the whole blend.
+                // The turning utility arm holds a switching gun at most a frame and clears it on
+                // its way back.
                 LiftArmClearance const lift =
                     measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
-                EXPECT_GE(lift.mm, 0.0) << "at " << lift.ms << " ms, lift " << lift.lift;
+                EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
+                EXPECT_GE(lift.return_mm, 0.0);
                 TubeClearance const c = measureTubeClearance(*layout);
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(

@@ -14,6 +14,7 @@
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/enum.hpp"
@@ -485,40 +486,45 @@ LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
     Vec3<Length> const root = detail::weaponArmRootOn(state, torso, 1.0);
-    std::array<Vec3<Length>, 4> const idle =
-        armForward(root, chest, armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0), lengths, 3);
-    std::array<Vec3<Length>, 4> const lifted = armForward(
-        root, chest, armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, 1.0), lengths, 3);
+    ArmDirections const idle = armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0);
+    Vec3<double> const h0 = idle.segment[2];
+    Vec3<double> const h1 = armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, 1.0).segment[2];
     double const radius =
         static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
     double const duration_ms =
         static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
     std::int64_t const steps = std::llround(duration_ms);
-    LiftArmClearance least{.mm = std::numeric_limits<double>::infinity(), .ms = 0.0, .lift = 0.0};
-    for (std::int64_t k = 0; k <= steps; ++k) {
-        double const p = static_cast<double>(k) / static_cast<double>(steps);
-        double const lift = std::clamp(
-            std::min({1.0, p / k_switch_lift_blend, (1.0 - p) / k_switch_lift_blend}), 0.0, 1.0);
-        std::array<Vec3<Length>, 4> const joints =
-            blendArmJoints(idle, lifted, lengths, 3, lift, chest);
-        std::vector<Vec3<double>> samples;
-        for (std::size_t s = 0; s < 3; ++s) {
-            for (int j = 0; j <= 40; ++j) {
-                Vec3<Length> const q = joints[s] + (joints[s + 1] - joints[s]) * (j / 40.0);
-                samples.push_back({q.x.numerical_value_in(mm), q.y.numerical_value_in(mm),
-                                   q.z.numerical_value_in(mm)});
-            }
-        }
+    auto const distance = [&](Vec3<double> const& hand, double p) {
+        ArmDirections directions = idle;
+        directions.segment[2] = hand;
+        std::array<Vec3<Length>, 4> const joints = armForward(root, chest, directions, lengths, 3);
+        double least = std::numeric_limits<double>::infinity();
         for (WeaponBoxPose const& box :
              {tubeIncomingPoseOn(state, aim, layout.slot, keys, p).box,
               tubeOutgoingPoseOn(state, aim, layout.slot, keys, p).box}) {
-            for (Vec3<double> const& q : samples) {
-                double const d = liftBoxDistanceMm(box, q) - radius;
-                if (d < least.mm) least = {.mm = d, .ms = p * duration_ms, .lift = lift};
+            for (std::size_t s = 0; s < 3; ++s) {
+                for (int j = 0; j <= 40; ++j) {
+                    Vec3<Length> const q = joints[s] + (joints[s + 1] - joints[s]) * (j / 40.0);
+                    Vec3<double> const point{q.x.numerical_value_in(mm), q.y.numerical_value_in(mm),
+                                             q.z.numerical_value_in(mm)};
+                    least = std::min(least, liftBoxDistanceMm(box, point) - radius);
+                }
             }
         }
+        return least;
+    };
+    LiftArmClearance result{.inside_ms = 0.0, .return_mm = std::numeric_limits<double>::infinity()};
+    for (std::int64_t k = 0; k <= steps; ++k) {
+        double const t = static_cast<double>(k);
+        Vec3<double> const hand = slewedAxis(h0, h1, k_switch_lift_turn_rad_s * t / 1000.0);
+        if (distance(hand, t / static_cast<double>(steps)) < 0.0) result.inside_ms += 1.0;
     }
-    return least;
+    double const angle = std::atan2(magnitude(cross(h0, h1)), dot(h0, h1));
+    for (int i = 0; i <= 40; ++i) {
+        Vec3<double> const hand = slewedAxis(h1, h0, (i / 40.0) * angle);
+        result.return_mm = std::min(result.return_mm, distance(hand, 1.0));
+    }
+    return result;
 }
 
 }  // namespace unbound
