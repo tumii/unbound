@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
@@ -746,6 +747,99 @@ TEST(ThrusterPodPosesTest, JettingUpTurnsThePodsButNotTheirRestDirections) {
             turned = turned || dot(jet.pods[i].axis, jet.pods[i].idle_axis) < 1.0 - 1e-6;
         }
         EXPECT_TRUE(turned);
+    }
+}
+
+// --- the flight tuck frees the mains ---
+
+bool isMainRole(ThrusterRole r) {
+    return r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_upper ||
+           r == ThrusterRole::k_main_lower_outer || r == ThrusterRole::k_main_rear;
+}
+
+// The mains of `suit` (pod indices) that do not allow straight world-down when the body leans
+// forward by `lean` with `motion`'s feet, posed by `thrusterPodPoses` with `table`.
+std::vector<std::size_t> mainsBlockedDown(suit::SuitType suit, BodyMotion const& motion,
+                                          ThrusterClearance const& table) {
+    PlayerState const state = jettingUpState(suit);
+    ThrusterPodPoses const poses =
+        thrusterPodPoses(state, AgentPresentation{}, aimAt(90, 0), motion, table);
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    std::vector<ThrusterPodInput> inputs;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        BoneFrame const& f = poses.torso.bones[toUnderlying(thrusterBone(specs[i]))];
+        inputs.push_back({.center_mm = poses.pods[i].center_mm,
+                          .right = f.right,
+                          .forward = f.forward,
+                          .up = f.up});
+    }
+    std::vector<std::size_t> blocked;
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        if (!isMainRole(specs[i].role)) continue;
+        if (!thrusterPodAllows(suit, table, inputs, i, Vec3<double>{0.0, 0.0, -1.0},
+                               k_thruster_flame_length_mm * mm)) {
+            blocked.push_back(i);
+        }
+    }
+    return blocked;
+}
+
+BodyMotion flightPose(suit::SuitType suit, double lean) {
+    BodyMotion m;
+    m.root_pitch = lean;
+    m.left_foot = flightTuckStep(suit, flightTuck(lean));
+    m.right_foot = m.left_foot;
+    return m;
+}
+
+// Every lean from level to the largest in half degrees, the feet seated at its tuck and the table
+// of that tuck's step: every main may fire straight down.
+TEST(FlightTuckFiringTest, AtEveryForwardLeanEveryMainFiresStraightDown) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        std::vector<ThrusterClearance> tables;
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+            tables.push_back(buildThrusterClearance(suit, n, k_thruster_flame_length_mm * mm));
+        }
+        double const max_deg = k_air_lean_max / (std::numbers::pi / 180.0);
+        for (double deg = 0.0; deg <= max_deg + 1e-9; deg += 0.5) {
+            double const lean = deg * std::numbers::pi / 180.0;
+            BodyMotion const motion = flightPose(suit, lean);
+            std::size_t const step = thrusterTuckStep(flightTuck(lean));
+            ASSERT_EQ(step, thrusterTuckStep(flightTuckOf(suit, motion)));
+            std::vector<std::size_t> const blocked = mainsBlockedDown(suit, motion, tables[step]);
+            EXPECT_TRUE(blocked.empty())
+                << suit::name(suit) << " lean " << deg << " deg: " << blocked.size()
+                << " mains blocked, first pod " << (blocked.empty() ? 0 : blocked.front());
+        }
+    }
+}
+
+// With straight legs at a moderate lean some main is blocked: the tuck is what frees them.
+TEST(FlightTuckFiringTest, WithStraightLegsAtEightDegreesSomeMainIsBlocked) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        BodyMotion straight;
+        straight.root_pitch = 8.0 * std::numbers::pi / 180.0;
+        ThrusterClearance const rest =
+            buildThrusterClearance(suit, 0, k_thruster_flame_length_mm * mm);
+        EXPECT_FALSE(mainsBlockedDown(suit, straight, rest).empty()) << suit::name(suit);
+    }
+}
+
+// The firing rule over the posed pods agrees: jetting straight up at the full lean, seated, every
+// main fires.
+TEST(FlightTuckFiringTest, ThrusterPodPosesFiresEveryMainAtTheFullLeanSeated) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        BodyMotion const motion = flightPose(suit, k_air_lean_max);
+        ThrusterClearance const table = buildThrusterClearance(
+            suit, thrusterTuckStep(flightTuckOf(suit, motion)), k_thruster_flame_length_mm * mm);
+        ThrusterPodPoses const poses = thrusterPodPoses(jettingUpState(suit), AgentPresentation{},
+                                                        aimAt(90, 0), motion, table);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (isMainRole(specs[i].role)) {
+                EXPECT_TRUE(poses.pods[i].firing) << suit::name(suit) << " pod " << i;
+            }
+        }
     }
 }
 
