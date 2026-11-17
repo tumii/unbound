@@ -1227,6 +1227,7 @@ cc_test(
     srcs = ["shell_smoke_test.cc"],
     deps = [
         ":frame_inputs",
+        ":funnel",
         ":keys",
         ":routing",
         ":session_datums",
@@ -1247,6 +1248,9 @@ cc_test(
         "//src/unbound/input:keymap",
         "//unbound/state:agent",
         "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/ui:join_flow",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//unbound/game:match_phase",
         "//unbound/game:poll_state",
         "//src/unbound/ui:voice_menu",

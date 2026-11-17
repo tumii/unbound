@@ -16,12 +16,14 @@
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -30,8 +32,10 @@
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -166,6 +170,32 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// In an announced CTF mode a team pick owes the role step; the role button's pick sends the
+// team with the role and moves the funnel on to the loadout step.
+TEST_F(ShellSmokeTest, CtfTeamThenRolePickReachesTheLoadoutStep) {
+    auto ctf = [this] {
+        auto v = view(false);
+        v->match.mode = ModeKind::k_ctf;
+        v->match.mode_announced = true;
+        return v;
+    };
+    (void)frame(ctf());
+
+    m_panels.pick_team = 1;
+    (void)frame(ctf());
+    (void)frame(ctf());
+    EXPECT_TRUE(funnelPanelsOf(m_state.funnel, m_session).role_step);
+    EXPECT_EQ(ui::joinStage(m_state.funnel.join_funnel), ui::JoinStage::k_pick_role);
+
+    m_panels.pick_role = PlayerRole::k_defense;
+    ShellOutputs const role = frame(ctf());
+    ASSERT_TRUE(role.requests.team.has_value());
+    EXPECT_EQ(role.requests.team->team_id, 1);
+    EXPECT_EQ(role.requests.team->role, PlayerRole::k_defense);
+    EXPECT_FALSE(funnelPanelsOf(m_state.funnel, m_session).role_step);
+    EXPECT_EQ(ui::joinStage(m_state.funnel.join_funnel), ui::JoinStage::k_pick_loadout);
 }
 
 // A press outside every zone of the picked team veils the map at full strength; the veil is gone
