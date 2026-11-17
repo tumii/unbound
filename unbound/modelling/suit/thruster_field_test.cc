@@ -54,9 +54,10 @@ bool documentedForbidden(suit::SuitType suit, ThrusterRole role, JetDirection d)
         case ThrusterRole::k_waist:
             return o == -1 || u == 1 || (f == 1 && u == -1);
         case ThrusterRole::k_foot_rear:
-            return f == 1 || (f == 0 && o == -1) || (o == 0 && f == 0 && u == 1);
+            return f == 1 || (o == -1 && (f == 0 || hasRole(suit, ThrusterRole::k_foot_outer))) ||
+                   (o == 0 && f == 0 && u == 1);
         case ThrusterRole::k_foot_outer:
-            return o == -1 || u == 1;
+            return o == -1 || u == 1 || (o == 0 && f == -1 && u == 0);
     }
     return false;
 }
@@ -198,10 +199,10 @@ TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
                     expected = 15;
                     break;
                 case ThrusterRole::k_foot_rear:
-                    expected = 13;
+                    expected = hasRole(suit, ThrusterRole::k_foot_outer) ? 10 : 13;
                     break;
                 case ThrusterRole::k_foot_outer:
-                    expected = 11;
+                    expected = 10;
                     break;
             }
             EXPECT_EQ(allowedCount(thrusterForbiddenMask(suit, role)), expected)
@@ -217,7 +218,7 @@ TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
             for (std::size_t q = 0; q < count; ++q) {
                 ThrusterRole const role = roles[q];
                 if (!hasRole(b, role) || role == ThrusterRole::k_main_lower ||
-                    role == ThrusterRole::k_main_lower_outer) {
+                    role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_foot_rear) {
                     continue;
                 }
                 EXPECT_EQ(thrusterForbiddenMask(a, role), thrusterForbiddenMask(b, role))
@@ -227,6 +228,8 @@ TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
     }
     EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_light, ThrusterRole::k_main_lower),
               thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_main_lower));
+    EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_foot_rear),
+              thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear));
 }
 
 TEST(ThrusterForbiddenMaskTest, StraightOutIsAllowedForTheOutermostBottomRowAndTheUpperOnly) {
