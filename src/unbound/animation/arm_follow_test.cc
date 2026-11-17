@@ -20,6 +20,7 @@
 #include "src/unbound/animation/thruster_slew.hpp"
 #include "src/unbound/animation/tube_layout.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -481,6 +482,36 @@ TEST(ArmSweepBlockedTest, IdleToFlingReadyOnOneSideOfTheBodyIsClearBothWays) {
     }
 }
 
+TEST(ArmSweepBlockedTest, IdleAndTheSwitchLiftDifferOnlyInTheHandSegment) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
+        Dirs const lift = keyDirs(ArmKeyframe::k_switch_lift, suit);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(idle[i].x, lift[i].x) << "segment " << i;
+            EXPECT_EQ(idle[i].y, lift[i].y) << "segment " << i;
+            EXPECT_EQ(idle[i].z, lift[i].z) << "segment " << i;
+        }
+        EXPECT_GT(angleBetween(idle[2], lift[2]), 0.0) << "the hand segment turns";
+    }
+}
+
+TEST(ArmSweepBlockedTest, IdleToTheSwitchLiftIsClearBothWaysAtEveryMeasuredPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        Dirs const idle = keyDirs(ArmKeyframe::k_idle, suit);
+        Dirs const lift = keyDirs(ArmKeyframe::k_switch_lift, suit);
+        for (double const deg : {-89.0, -60.0, -30.0, 0.0, 30.0, 60.0, 89.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << deg);
+            PlayerState state = thrower(suit).state;
+            state.live.look.view_pitch = pitchToQuantum(deg * std::numbers::pi / 180.0);
+            WeaponAim const aim = weaponAimOf(state);
+            SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+            EXPECT_FALSE(armSweepBlocked(state, torso, idle, lift));
+            EXPECT_FALSE(armSweepBlocked(state, torso, lift, idle));
+        }
+    }
+}
+
 TEST(ArmSweepBlockedTest, ASweepAcrossTheHelmetIsBlockedBothWays) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = thrower(suit).state;
@@ -569,34 +600,218 @@ TEST(ResolveArmFollowTest, AnUnfollowedFrameDropsTheMemoryOfTheDrawnArm) {
     }
 }
 
-TEST(ResolveArmFollowTest, ATubeLiftIsNotFollowedAndTheNextFollowedFrameSnaps) {
+// --- resolveArmFollow through a tube switch's lift ---
+
+/// \brief A thrower of `suit` on the first tube layout state of the suit, its current slot the
+///   tube slot, with no switch yet.
+std::optional<Scene> tubeThrower(suit::SuitType suit) {
+    for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
+        for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+            std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+            if (!layout) continue;
+            Scene s{layout->state};
+            s.state.spawn.agent_id = 7;
+            s.state.live.arm.item = ArmItem::k_grenade;
+            s.state.spawn.arm_weapon = weapon::k_default_arm_throw;
+            s.state.live.slots.current = static_cast<std::uint8_t>(layout->slot);
+            return s;
+        }
+    }
+    return std::nullopt;
+}
+
+/// \brief `s` with a fresh switch from melee to its current slot started at `start_ns`.
+Scene switchingAt(Scene s, std::int64_t start_ns) {
+    s.state.live.slots.switched_at = at(start_ns);
+    s.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    return s;
+}
+
+bool lifting(Scene const& s, std::int64_t ns) {
+    return tubeLiftWeight(s.state, at(ns), s.presentation) > 0.0;
+}
+
+/// \brief `resolveArmFollow`'s `allowed` with the lift term, for a step from `prev_ns` to `ns`.
+double allowedLiftStep(Scene const& prev, std::int64_t prev_ns, Scene const& next,
+                       std::int64_t ns) {
+    double const dt = static_cast<double>(ns - prev_ns) * 1e-9;
+    double const follow =
+        std::max(rateOf(prev, prev_ns), rateOf(next, ns)) + k_arm_follow_floor_rad_s;
+    return dt * std::max(follow, lifting(next, ns) ? k_switch_lift_turn_rad_s : 0.0);
+}
+
+constexpr double k_eps = 1e-9;
+
+TEST(ResolveArmFollowLiftTest, TheHandTurnsIntoTheLiftAtTheLiftRateAndHoldsItThere) {
+    constexpr std::int64_t k_step = 5'000'000;
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
-        std::optional<TubeLayoutState> layout;
-        for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
-            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
-                if (!layout) layout = tubeLayoutState(suit, slot, gun);
-            }
-        }
-        ASSERT_TRUE(layout.has_value());
-        Scene idle{layout->state};
-        idle.state.spawn.agent_id = 7;
-        idle.state.live.arm.item = ArmItem::k_grenade;
-        idle.state.spawn.arm_weapon = weapon::k_default_arm_throw;
-        Scene const raised = charged(idle, nanos(k_arm_spinup_ns));
-
+        std::optional<Scene> const idle = tubeThrower(suit);
+        ASSERT_TRUE(idle.has_value());
+        Scene const sw = switchingAt(*idle, k_t0);
         ArmFollowHold hold;
-        std::int64_t ns = driveOff(hold, idle, raised);
-        ns += k_frame_60;
-        Scene lifting = idle;
-        lifting.state.live.slots.current = static_cast<std::uint8_t>(layout->slot);
-        lifting.state.live.slots.switched_at = at(ns - 100'000'000);
-        lifting.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
-        ASSERT_GT(tubeLiftWeight(lifting.state, at(ns), lifting.presentation), 0.0);
-        EXPECT_FALSE(resolve(hold, lifting, ns).has_value());
+        EXPECT_FALSE(resolve(hold, *idle, k_t0).has_value());
+        Dirs drawn = targetOf(*idle, k_t0);
+        std::int64_t prev_ns = k_t0;
+        bool reached = false;
+        int engaged = 0;
+        for (std::int64_t ns = k_t0 + k_step; lifting(sw, ns); ns += k_step) {
+            Dirs const target = targetOf(sw, ns);
+            double const allowed = allowedLiftStep(sw, prev_ns, sw, ns);
+            std::optional<Dirs> const r = resolve(hold, sw, ns);
+            if (!reached) {
+                double const remaining = angleBetween(drawn[2], target[2]);
+                if (!r) {
+                    EXPECT_LE(remaining, allowed + k_eps) << "on target only within one step";
+                    reached = true;
+                } else {
+                    ++engaged;
+                    double const turned = angleBetween(drawn[2], (*r)[2]);
+                    EXPECT_LE(turned, allowed + k_eps) << "at " << (ns - k_t0) << " ns";
+                    if (remaining > allowed) EXPECT_NEAR(turned, allowed, k_eps);
+                    for (std::size_t i = 0; i < 2; ++i) {
+                        EXPECT_NEAR(angleBetween((*r)[i], target[i]), 0.0, 1e-6) << "segment " << i;
+                    }
+                    drawn = *r;
+                }
+            } else if (tubeLiftWeight(sw.state, at(ns), sw.presentation) >= 1.0) {
+                EXPECT_FALSE(r.has_value()) << "held at " << (ns - k_t0) << " ns";
+            }
+            prev_ns = ns;
+        }
+        EXPECT_TRUE(reached) << "the hand reaches the lift while it lasts";
+        EXPECT_GT(engaged, 1) << "a turn, not a snap";
+    }
+}
+
+TEST(ResolveArmFollowLiftTest, AfterTheLiftTheHandTurnsBackAtTheFloorRateOntoTheIdlePose) {
+    constexpr std::int64_t k_step = 5'000'000;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::optional<Scene> const idle = tubeThrower(suit);
+        ASSERT_TRUE(idle.has_value());
+        Scene const sw = switchingAt(*idle, k_t0);
+        ArmFollowHold hold;
+        (void)resolve(hold, sw, k_t0);
+        Dirs drawn = targetOf(sw, k_t0);
+        std::int64_t prev_ns = k_t0;
+        std::int64_t ns = k_t0 + k_step;
+        for (; lifting(sw, ns); ns += k_step) {
+            std::optional<Dirs> const r = resolve(hold, sw, ns);
+            drawn = r ? *r : targetOf(sw, ns);
+            prev_ns = ns;
+        }
+        int back_steps = 0;
+        std::optional<Dirs> r;
+        for (std::int64_t const end = ns + 1'000'000'000; ns < end; ns += k_step) {
+            ASSERT_FALSE(lifting(sw, ns));
+            Dirs const target = targetOf(sw, ns);
+            double const allowed =
+                static_cast<double>(ns - prev_ns) * 1e-9 *
+                (std::max(rateOf(sw, prev_ns), rateOf(sw, ns)) + k_arm_follow_floor_rad_s);
+            r = resolve(hold, sw, ns);
+            Dirs const next = r ? *r : target;
+            double const turned = angleBetween(drawn[2], next[2]);
+            EXPECT_LE(turned, allowed + k_eps);
+            if (r && angleBetween(drawn[2], target[2]) > allowed) {
+                EXPECT_NEAR(turned, allowed, k_eps);
+                ++back_steps;
+            }
+            drawn = next;
+            prev_ns = ns;
+        }
+        EXPECT_GT(back_steps, 0) << "the arm turns back, it does not snap";
+        EXPECT_FALSE(r.has_value());
+        EXPECT_NEAR(largestAngle(drawn, targetOf(*idle, ns)), 0.0, 1e-9) << "on the idle pose";
+    }
+}
+
+TEST(ResolveArmFollowLiftTest, ALiftShorterThanTheTurnTurnsBackFromWhereTheArmIsWithoutASnap) {
+    constexpr std::int64_t k_step = 5'000'000;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::optional<Scene> const idle = tubeThrower(suit);
+        ASSERT_TRUE(idle.has_value());
+        Scene const sw = switchingAt(*idle, k_t0);
+        ArmFollowHold hold;
+        (void)resolve(hold, sw, k_t0);
+        std::int64_t ns = k_t0;
+        std::optional<Dirs> r;
+        for (int k = 0; k < 4; ++k) {
+            ns += k_step;
+            ASSERT_TRUE(lifting(sw, ns));
+            r = resolve(hold, sw, ns);
+            ASSERT_TRUE(r.has_value()) << "still turning into the lift";
+        }
+        Dirs const lifted = targetOf(sw, ns);
+        Dirs drawn = *r;
+        // The switch is called off: no gun on a path, so the lift weight is 0 at once.
+        Scene const& off = *idle;
+        double const lift_angle = angleBetween(targetOf(off, ns)[2], lifted[2]);
+        std::int64_t const prev_ns = ns;
+        ns += k_step;
+        ASSERT_FALSE(lifting(off, ns));
+        r = resolve(hold, off, ns);
+        ASSERT_TRUE(r.has_value()) << "no snap back";
+        double const allowed =
+            static_cast<double>(ns - prev_ns) * 1e-9 *
+            (std::max(rateOf(sw, prev_ns), rateOf(off, ns)) + k_arm_follow_floor_rad_s);
+        EXPECT_LE(largestAngle(drawn, *r), allowed + k_eps);
+        EXPECT_LT(angleBetween((*r)[2], targetOf(off, ns)[2]),
+                  angleBetween(drawn[2], targetOf(off, ns)[2]))
+            << "turning back toward idle";
+        drawn = *r;
+        for (std::int64_t const end = ns + 1'000'000'000; ns < end; ns += k_step) {
+            r = resolve(hold, off, ns);
+            if (r) drawn = *r;
+            EXPECT_LT(angleBetween(targetOf(off, ns)[2], drawn[2]), lift_angle - k_eps)
+                << "never reaches the lifted pose";
+        }
+        EXPECT_FALSE(r.has_value()) << "ends on the idle pose";
+    }
+}
+
+TEST(ResolveArmFollowLiftTest, EveryStepOfASwitchStaysWithinAllowedAtTwoAndSixteenMsFrames) {
+    for (std::int64_t const step : {std::int64_t{2'000'000}, std::int64_t{16'000'000}}) {
+        for (suit::SuitType const suit : k_suits) {
+            SCOPED_TRACE(suit::name(suit));
+            std::optional<Scene> const idle = tubeThrower(suit);
+            ASSERT_TRUE(idle.has_value());
+            Scene const sw = switchingAt(*idle, k_t0);
+            ArmFollowHold hold;
+            (void)resolve(hold, sw, k_t0);
+            Dirs drawn = targetOf(sw, k_t0);
+            std::int64_t prev_ns = k_t0;
+            int followed = 0;
+            for (std::int64_t ns = k_t0 + step; ns < k_t0 + 700'000'000; ns += step) {
+                std::optional<Dirs> const r = resolve(hold, sw, ns);
+                Dirs const next = r ? *r : targetOf(sw, ns);
+                if (r) ++followed;
+                EXPECT_LE(largestAngle(drawn, next), allowedLiftStep(sw, prev_ns, sw, ns) + k_eps)
+                    << step << " ns frames, at " << (ns - k_t0) << " ns";
+                drawn = next;
+                prev_ns = ns;
+            }
+            EXPECT_GT(followed, 0) << step << " ns frames";
+        }
+    }
+}
+
+TEST(ResolveArmFollowLiftTest, TheTwoSegmentArmIsNotFollowedDuringALift) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::optional<Scene> const idle = tubeThrower(suit);
+        ASSERT_TRUE(idle.has_value());
+        Scene gun = switchingAt(*idle, k_t0);
+        gun.state.live.arm.item = ArmItem::k_weapon;
+        gun.state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        ArmFollowHold hold;
+        (void)resolve(hold, *idle, k_t0 - k_frame_60);
+        std::int64_t const ns = k_t0 + 20'000'000;
+        ASSERT_TRUE(lifting(gun, ns));
+        EXPECT_FALSE(resolve(hold, gun, ns).has_value());
         EXPECT_FALSE(heldArmFollow(hold, 7).has_value());
-        ns += k_frame_60;
-        EXPECT_FALSE(resolve(hold, raised, ns).has_value()) << "snaps after the lift";
     }
 }
 

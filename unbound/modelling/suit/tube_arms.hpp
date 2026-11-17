@@ -127,10 +127,10 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of its
 ///   arm's reach, and the driven point (rear face; muzzle face on the outgoing left-hand and tube
 ///   legs) at most 18.6 mm per ms (pitches -60, 0, 60). The tubes stretch at most 3.14 times
-///   their rest length. Asserted: the utility arm, blended from `k_idle` toward `k_switch_lift` by
-///   the lift weight at every 1 ms, keeps clear of the gun box on both paths
-///   (`measureLiftArmClearance`); least per suit and slot: light 205.0 mm, medium small 194.6,
-///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 73.8 (149 ms, lift 0.22).
+///   their rest length. Asserted: a switching gun is inside the utility arm, which turns into
+///   `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
+///   samples of a switch, and the arm's turn back clears the gun (`measureLiftArmClearance`);
+///   measured: light 0 ms, medium 3 ms, heavy 11 ms.
 ///   The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{

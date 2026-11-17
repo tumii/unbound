@@ -919,10 +919,12 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 EXPECT_LE(m.right_reach_mm, 0.0);
                 EXPECT_LE(m.left_reach_mm, 0.0);
                 EXPECT_LE(m.held_step_mm, k_max_jump.numerical_value_in(mm));
-                // The lifting utility arm keeps clear of the switching gun through the whole blend.
+                // The turning utility arm holds a switching gun at most a frame and clears it on
+                // its way back.
                 LiftArmClearance const lift =
                     measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
-                EXPECT_GE(lift.mm, 0.0) << "at " << lift.ms << " ms, lift " << lift.lift;
+                EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
+                EXPECT_GE(lift.return_mm, 0.0);
                 TubeClearance const c = measureTubeClearance(*layout);
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(
@@ -933,6 +935,27 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 }
                 std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
                             tubeMaxStretch(*layout));
+            }
+        }
+    }
+}
+
+TEST(TubeLayoutTest, LiftArmInsideSamplesCountWithinTheSwitchAndNeverOnTheLight) {
+    for (suit::SuitType const suit : k_suits) {
+        double const d_ms = static_cast<double>(switchNs(suit)) * 1e-6;
+        for (StowSlot const slot : k_slots) {
+            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+                if (!layout) continue;
+                LiftArmClearance const lift =
+                    measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
+                EXPECT_GE(lift.inside_ms, 0.0);
+                EXPECT_LE(lift.inside_ms, d_ms + 1.0) << "one count per 1 ms sample";
+                EXPECT_EQ(lift.inside_ms, std::round(lift.inside_ms)) << "a sample count";
+                EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
+                EXPECT_GE(lift.return_mm, 0.0);
+                if (suit == suit::SuitType::k_light) EXPECT_EQ(lift.inside_ms, 0.0);
             }
         }
     }

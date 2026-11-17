@@ -99,27 +99,35 @@ using ArmFollowHold = std::unordered_map<std::uint64_t, ArmFollowHoldEntry>;
 ///   aim.frame, motion)`, `Q` its chest bone, `target[i]` the components of `unit(P.joint[i + 1] -
 ///   P.joint[i])` along `Q.right`, `Q.forward`, `Q.up`, `rate = armAuthoredRate(state, now, flags,
 ///   flag_presentation)`:
-///   - Not followed: `P.segment_count != 3` or `tubeLiftWeight(state, now, presentation) > 0`.
-///     The entry becomes invalid; nullopt.
+///   - Not followed: `P.segment_count != 3`. The entry becomes invalid; nullopt.
 ///   - Snap: no entry, an invalid entry, `pose_ns < last_ns` or `pose_ns - last_ns >
 ///     k_arm_follow_snap_ns`. `directions = target`; nullopt.
-///   - Otherwise, with `allowed = (pose_ns - last_ns) * 1e-9 * (max(entry.rate_rad_s, rate) +
-///     k_arm_follow_floor_rad_s)`: when `slewedAxis(directions[i], target[i], allowed)` equals
-///     `target[i]` component for component on all three segments, `directions = target`;
-///     nullopt. Else the goal is `target`, unless `armSweepBlocked(state, torso, directions,
-///     target)`: then the first `W` of `armKeyframeDirections(k_flag_carry, suit, 1.0).segment`,
-///     `armKeyframeDirections(k_fling_ready, suit, 1.0).segment` for which neither
-///     `armSweepBlocked(directions, W)` nor `armSweepBlocked(W, target)` holds (`target` when
-///     there is none). `directions[i] = slewedAxis(directions[i], goal[i], allowed)` (left as
+///   - Otherwise, with `lifting = tubeLiftWeight(state, now, presentation) > 0` and `allowed =
+///     (pose_ns - last_ns) * 1e-9 * max(max(entry.rate_rad_s, rate) + k_arm_follow_floor_rad_s,
+///     lifting ? k_switch_lift_turn_rad_s : 0)`: when `slewedAxis(directions[i], target[i],
+///     allowed)` equals `target[i]` component for component on all three segments, `directions =
+///     target`; nullopt. Else the goal is `target`, unless `armSweepBlocked(state, torso,
+///     directions, target)`: then the first `W` of `armKeyframeDirections(k_flag_carry,
+///     suit, 1.0).segment`, `armKeyframeDirections(k_fling_ready, suit, 1.0).segment` for which
+///     neither `armSweepBlocked(directions, W)` nor `armSweepBlocked(W, target)` holds (`target`
+///     when there is none). `directions[i] = slewedAxis(directions[i], goal[i], allowed)` (left as
 ///     they are when `pose_ns == last_ns`); the result is `directions`.
 ///   In every case `rate_rad_s = rate`, `last_ns = pose_ns`, `seen = true`; `valid` is false only
 ///   when not followed, `on_target` is false only in the last case. Consequences: no segment
 ///   turns by more than `allowed` in a followed, unsnapped step; while the authored pose moves
-///   only by its own timed motion (one branch of `armPose`, fixed ends) the result stays nullopt
-///   at any frame rate; a second call with the same `pose_ns` and arguments changes nothing and
-///   returns the same value. With the target fixed and no waypoint taken, the arm is on target
-///   after at most `g / k_arm_follow_floor_rad_s` seconds, `g` the largest segment angle. Entries
-///   of different agents are independent.
+///   only by its own timed motion (one branch of `armPose`, fixed ends) and no tube switch lifts
+///   the arm, the result stays nullopt at any frame rate; through a tube switch's lift the
+///   authored idle arm jumps by its hand segment's quarter turn (`k_switch_lift_blend`) and the
+///   drawn arm turns after it: toward the lift at up to `k_switch_lift_turn_rad_s` while
+///   `lifting`, back at the floor rate after it, so a lift shorter than the turn never reaches
+///   the lifted pose. `k_idle` and `k_switch_lift` differ only in the hand segment and
+///   `armSweepBlocked` is false between them in both orders on every suit (view pitches -89, -60,
+///   -30, 0, 30, 60, 89 measured), so through a lift from or back to the idle pose no waypoint is
+///   taken, only the hand segment turns and the first two segments stay on target; a blocked sweep
+///   would take the waypoint rule above, at the same `allowed`. A second call with the same
+///   `pose_ns` and arguments changes nothing and returns the same value. With the target fixed and
+///   no waypoint taken, the arm is on target after at most `g / k_arm_follow_floor_rad_s` seconds,
+///   `g` the largest segment angle. Entries of different agents are independent.
 [[nodiscard]] std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
     ArmFollowHold& hold, PlayerState const& state, WeaponAim const& aim, TickPoint now,
     std::span<FlagState const> flags, BodyMotion const& motion,

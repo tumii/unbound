@@ -2004,6 +2004,41 @@ cc_test(
     ],
 )
 
+# A heavy draws a tube gun through stepWorld with the arm follower resolved at 60 Hz: the drawn
+# utility arm's hand turns at most `allowed` per frame and is on the idle pose 400 ms later.
+cc_test(
+    name = "arm_lift_turn_smoke_test",
+    size = "medium",
+    srcs = ["arm_lift_turn_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:arm_follow",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:pose",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:tube_layout",
+        "//src/unbound/animation:tube_switch",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:arm",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A medium selects its other tube gun, back, and the side arm a few ticks apart through stepWorld
 # and foldWorldPresentation; no tube gun steps further per tick than on an uninterrupted switch.
 cc_test(
