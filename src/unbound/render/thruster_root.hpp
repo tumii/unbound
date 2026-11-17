@@ -102,11 +102,15 @@ struct ThrusterRoot {
 ///     k_root_lean n)`, `knee` the knee hit moved `k_root_knee_stand_mm + lift` outward along its
 ///     normal, rounded to whole mm. The waist: `tangent` by the knee-less rule below. So `floor <
 ///     point.up < T.base.up - T.radius` on a lower-layer or flat root (an upper-layer root within
-///     `k_root_layer_mm` of that band), `knee.up < floor`, a main's `tangent.z < 0`, per side the
-///     lanes `x` rise strictly with rank, and on a stacked side every upper-layer knee lies above
-///     every lower-layer knee. The move along `n` has a sideways part the rule does not bound, so
-///     the rule alone does not order the root points: that per side the roots' `|point.right|`
-///     rise strictly with rank holds on the shipped suits, as found, not as a consequence;
+///     `k_root_layer_mm` of that band), `knee.up < floor` on a flat or lower-layer knee (its
+///     move is shorter than its drop), a main's `tangent.z < 0`, per side the lanes `x` rise
+///     strictly with rank, and on a stacked side the upper layer's knee cast height `u_k` lies
+///     `k_root_lower_knee_drop_mm - k_root_knee_drop_mm` above the lower layer's. The moves along
+///     the normals have sideways and vertical parts the rule does not bound, so the rule alone
+///     orders neither the root points nor the knees: that per side the roots' `|point.right|`
+///     rise strictly with rank, that an upper-layer `knee.up < floor`, and that on a stacked side
+///     every upper-layer knee lies above every lower-layer knee hold on the shipped suits, as
+///     found, not as consequences;
 ///   - `k_shoulder`: `bone == k_chest`, `knee` nullopt. Cast from `c` toward
 ///     `(k_root_shoulder_share |J.right|, Y.forward, Y.up)` on its side, `J` the drawn shoulder
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;
