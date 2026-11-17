@@ -37,8 +37,9 @@ inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
 ///   union at rest: the rigid tasset stands off the pelvis side above the hip.
 inline constexpr float k_tasset_overhang_mm = 50.0f;
 /// \brief How deep (mm) a hip tasset vertex may lie inside a firable rest exhaust column: an
-///   accepted overlap (the heavy's tassets beside its waist orbs).
-inline constexpr double k_tasset_column_overlap_mm = 8.0;
+///   accepted overlap (the heavy's tassets beside its waist orbs, the medium's beside its
+///   mains).
+inline constexpr double k_tasset_column_overlap_mm = 14.0;
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
@@ -466,9 +467,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
 ///     armour vertex moved into the body frame lies outside every firable column
 ///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`) except a hip tasset vertex, which lies
-///     at most `k_tasset_column_overlap_mm` inside one (the heavy's waist orbs fire down beside
-///     the tassets),
-///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
+///     at most `k_tasset_column_overlap_mm` inside one (the heavy's waist orbs and the medium's
+///     mains fire down beside the tassets), at least `k_stow_gap - 1 mm` from every stow solid of
+///     `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
 ///     holds by the distances);

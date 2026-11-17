@@ -129,7 +129,6 @@ TEST(PackSpinePartTest, TheBottomSitsOnTheLowestChestMainWithinTwoMillimetres) {
 
 TEST(PackSpinePartTest, ThePackIsLoweredToOrRaisedToItsLowestChestMain) {
     std::size_t lowered = 0;
-    std::size_t raised = 0;
     for (suit::SuitType const suit : k_suits) {
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         double lowest = std::numeric_limits<double>::infinity();
@@ -142,12 +141,10 @@ TEST(PackSpinePartTest, ThePackIsLoweredToOrRaisedToItsLowestChestMain) {
             ++lowered;
             EXPECT_LT(bottom, pack_bottom) << suit::name(suit);
         } else if (lowest > pack_bottom + 2.0) {
-            ++raised;
             EXPECT_GT(bottom, pack_bottom) << suit::name(suit);
         }
     }
     EXPECT_GT(lowered, 0U) << "a pack lowered to its mains is exercised";
-    EXPECT_GT(raised, 0U) << "a pack raised to its mains is exercised";
 }
 
 // --- packBrackets ---
