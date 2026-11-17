@@ -1705,6 +1705,8 @@ int main(int argc, char** argv) {
                 .request_team = [&](std::uint8_t team) { next_panel_actions.pick_team = team; },
                 .request_auto_team = [&] { next_panel_actions.auto_team = true; },
                 .request_spectate = [&] { next_panel_actions.spectate = true; },
+                .request_role =
+                    [&](unbound::PlayerRole role) { next_panel_actions.pick_role = role; },
                 .choose_loadout =
                     [&](int index, unbound::Loadout const&) {
                         next_panel_actions.funnel_loadout = unbound::shell::PanelLoadoutPick{
