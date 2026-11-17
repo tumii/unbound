@@ -1166,7 +1166,7 @@ TEST(BodyMotionHoldFeetTest, TheSamePoseTimeTwiceLeavesTheFeet) {
 // Off its feet the gait stands still, so the stride shrinks by the gait share alone, and that
 // share moves as `approachBodyMotion` moves every other field; the feet settle on the flight
 // rule's seated step (zero on skis, the seated step airborne with a forward lean).
-TEST(BodyMotionHoldFeetTest, LeavingTheGroundTheFeetGoToZeroAtTheRateOfTheOtherFields) {
+TEST(BodyMotionHoldFeetTest, LeavingTheGroundTheStrideFadesAtTheRateOfTheOtherFields) {
     for (bool const skis : {false, true}) {
         PlayerState const run = walker(3, 8000.0);
         PlayerState off = run;
@@ -1186,12 +1186,11 @@ TEST(BodyMotionHoldFeetTest, LeavingTheGroundTheFeetGoToZeroAtTheRateOfTheOtherF
         FootStep const seated =
             skis ? FootStep{}
                  : flightTuckStep(suit::SuitType::k_medium, flightTuck(settled.root_pitch));
+        if (!skis) EXPECT_GT(seated.forward, 0.0 * mm);
         for (FootStep const& foot : {settled.left_foot, settled.right_foot}) {
-            EXPECT_NEAR(foot.right.numerical_value_in(mm), seated.right.numerical_value_in(mm),
-                        1.0);
-            EXPECT_NEAR(foot.forward.numerical_value_in(mm), seated.forward.numerical_value_in(mm),
-                        1.0);
-            EXPECT_NEAR(foot.lift.numerical_value_in(mm), seated.lift.numerical_value_in(mm), 1.0);
+            EXPECT_QUANTITY_NEAR(foot.right, seated.right, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(foot.forward, seated.forward, 1.0 * mm);
+            EXPECT_QUANTITY_NEAR(foot.lift, seated.lift, 1.0 * mm);
         }
     }
 }
@@ -2295,6 +2294,95 @@ TEST(BodyMotionTargetFlightTuckTest, OnTheGroundSkiingOrLockedTheFeetAreNotSeate
         BodyMotion const lock = bodyMotionTarget(locked, aimAt(0.0));
         expectNoStride(lock);
         EXPECT_EQ(lock.feet_level, 0.0);
+    }
+}
+
+// --- resolveBodyMotion: the flight feet ---
+
+// The largest change of any foot field between two motions.
+Length footJump(BodyMotion const& a, BodyMotion const& b) {
+    Length worst{};
+    for (auto const& [p, q] :
+         {std::pair{a.left_foot, b.left_foot}, std::pair{a.right_foot, b.right_foot}}) {
+        worst = std::max<Length>(
+            {worst, abs(p.right - q.right), abs(p.forward - q.forward), abs(p.lift - q.lift)});
+    }
+    return worst;
+}
+
+PlayerState flier(std::uint64_t id, suit::SuitType suit, double vx_mm_s) {
+    PlayerState state = airborne(suit, vx_mm_s, 0.0);
+    state.spawn.agent_id = id;
+    return state;
+}
+
+// Held in a forward flight, the drawn feet settle on the seated step of the drawn lean.
+TEST(BodyMotionHoldFlightTest, TheFlightFeetReachTheDrawnMotion) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const still = flier(7, suit, 0.0);
+        PlayerState const fast = flier(7, suit, full);
+        BodyMotionHold hold;
+        static_cast<void>(resolveBodyMotion(hold, still, aimAt(0.0), k_t0));
+        BodyMotion m{};
+        for (int t = 1; t < 300; ++t)
+            m = resolveBodyMotion(hold, fast, aimAt(0.0), k_t0 + t * k_frame);
+        EXPECT_NEAR(m.root_pitch, k_air_lean_max, 1e-6);
+        EXPECT_NEAR(flightTuckOf(suit, m), flightTuck(m.root_pitch), 1e-6);
+        EXPECT_EQ(m.left_foot, m.right_foot);
+    }
+}
+
+// A first call (a snap) in flight draws the target's seated feet, and the next frame keeps them.
+TEST(BodyMotionHoldFlightTest, ASnapInFlightDrawsTheSeatedFeetWithoutAPop) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const fast = flier(8, suit, full);
+        BodyMotion const target = bodyMotionTarget(fast, aimAt(0.0));
+        BodyMotionHold hold;
+        BodyMotion const first = resolveBodyMotion(hold, fast, aimAt(0.0), k_t0);
+        expectSameFoot(target.left_foot, first.left_foot);
+        expectSameFoot(target.right_foot, first.right_foot);
+        BodyMotion const next = resolveBodyMotion(hold, fast, aimAt(0.0), k_t0 + k_frame);
+        EXPECT_QUANTITY_NEAR(footJump(first, next), 0.0 * mm, 1e-6 * mm);
+    }
+}
+
+// From a run into a forward flight and back no foot jumps: quartering the frame time at least
+// halves the largest change between frames (a jump would not shrink with the frame). The flight
+// ends seated and the run ends with the seat gone.
+TEST(BodyMotionHoldFlightTest, WalkToFlightAndBackDoesNotJump) {
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::array<Length, 2> largest{};
+        std::array<std::int64_t, 2> const frames_ns = {1'000'000, 250'000};
+        for (std::size_t k = 0; k < 2; ++k) {
+            PlayerState run = walking(suit, briskRunMmS(), 0.0);
+            run.spawn.agent_id = 9;
+            PlayerState const fly = flier(9, suit, full);
+            BodyMotionHold hold;
+            std::int64_t t = k_t0;
+            BodyMotion prev = resolveBodyMotion(hold, run, aimAt(0.0), t);
+            auto const go = [&](PlayerState const& state, std::int64_t span_ns) {
+                for (std::int64_t const end = t + span_ns; t < end;) {
+                    t += frames_ns[k];
+                    BodyMotion const m = resolveBodyMotion(hold, state, aimAt(0.0), t);
+                    largest[k] = std::max(largest[k], footJump(prev, m));
+                    prev = m;
+                }
+            };
+            go(run, 1'000'000'000);
+            go(fly, 3'000'000'000);
+            EXPECT_NEAR(flightTuckOf(suit, prev), flightTuck(prev.root_pitch), 1e-3);
+            EXPECT_GT(prev.right_foot.forward, 0.0 * mm);
+            go(run, 3'000'000'000);
+            EXPECT_QUANTITY_NEAR(hold.at(9).flight_feet.forward, 0.0 * mm, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(hold.at(9).flight_feet.lift, 0.0 * mm, 1e-6 * mm);
+        }
+        EXPECT_LT(largest[1], largest[0] / 2.0);
     }
 }
 
