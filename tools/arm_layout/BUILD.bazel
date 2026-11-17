@@ -46,6 +46,7 @@ cc_library(
 # The hold search: measures a suit's hold curves against the hold rules (reach, joint limits, no
 # clip, view cover and visibility, aim error) and refines them locally within a time budget.
 # Tool only; nothing in the game links it.
+# ISSUE 26-11-17-15 Hold search ends with hard failures on main's medium medium
 cc_library(
     name = "hold_search",
     srcs = ["hold_search.cpp"],
