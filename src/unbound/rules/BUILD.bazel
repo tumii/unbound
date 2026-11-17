@@ -329,6 +329,7 @@ cc_library(
     srcs = ["match_stats.cpp"],
     hdrs = ["match_stats.hpp"],
     deps = [
+        ":enemy",
         ":match",
         ":stats",
         "//unbound/common:units",
@@ -342,6 +343,52 @@ cc_library(
         "//unbound/state:flag",
         "//unbound/state:match",
         "//unbound/state:match_stats",
+        "//unbound/state:world",
+    ],
+)
+
+# The enemy predicate the stats fold and the spot rule share.
+cc_library(
+    name = "enemy",
+    srcs = ["enemy.cpp"],
+    hdrs = ["enemy.hpp"],
+    deps = [
+        ":match",
+        "//unbound/state:match",
+    ],
+)
+
+# The speed words of the spot line and the grab score.
+cc_library(
+    name = "speed_class",
+    hdrs = ["speed_class.hpp"],
+)
+
+# The text of a spot chat line.
+cc_library(
+    name = "spot_report",
+    srcs = ["spot_report.cpp"],
+    hdrs = ["spot_report.hpp"],
+    deps = [
+        ":speed_class",
+        "//unbound/common:suit",
+        "//unbound/game:player_role",
+    ],
+)
+
+# The spot rule: new enemy marks through the per-target team and per-spotter cooldowns.
+cc_library(
+    name = "spotting",
+    srcs = ["spotting.cpp"],
+    hdrs = ["spotting.hpp"],
+    deps = [
+        ":enemy",
+        ":match",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:match",
         "//unbound/state:world",
     ],
 )
