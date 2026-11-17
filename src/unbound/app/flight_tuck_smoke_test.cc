@@ -1,7 +1,8 @@
 // The flight tuck end to end: an agent of each suit jets straight up through stepWorld while it
 // moves forward at the flight lean's full speed; its body motion is resolved per 10 ms frame as a
 // renderer resolves it. The drawn motion reaches the full tuck of the largest lean, and
-// thrusterPodPoses with the table of the drawn tuck's step fires every main thruster.
+// thrusterPodPoses with the table of the drawn tuck's step fires every main the tuck gain's claim
+// covers at that lean.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -38,9 +39,12 @@ constexpr std::int64_t k_frame_ns = 10'000'000;
 constexpr std::int64_t k_run_ns = 1'500'000'000;
 constexpr std::uint64_t k_agent = 1;
 
-bool isMain(ThrusterRole r) {
-    return r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_upper ||
-           r == ThrusterRole::k_main_lower_outer || r == ThrusterRole::k_main_rear;
+// Whether `k_flight_tuck_gain`'s claim covers a main of role `r` at forward lean `lean`: every
+// main, but the upper mains only up to 12.5 degrees (the rest pack blocks them above).
+bool promisedDown(ThrusterRole r, double lean) {
+    if (r == ThrusterRole::k_main_upper) return lean <= 12.5 * std::numbers::pi / 180.0 + 1e-9;
+    return r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_lower_outer ||
+           r == ThrusterRole::k_main_rear;
 }
 
 PlayerState flyer(suit::SuitType suit) {
@@ -106,7 +110,8 @@ TEST(FlightTuckSmokeTest, JettingUpAtFullForwardSpeedTheDrawnLegsTuckAndEveryMai
             render::thrusterPodPoses(last, AgentPresentation{}, weaponAimOf(last), motion, table);
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
         for (std::size_t i = 0; i < poses.count; ++i) {
-            if (isMain(specs[i].role)) EXPECT_TRUE(poses.pods[i].firing) << "pod " << i;
+            if (promisedDown(specs[i].role, motion.root_pitch))
+                EXPECT_TRUE(poses.pods[i].firing) << "pod " << i;
         }
     }
 }
