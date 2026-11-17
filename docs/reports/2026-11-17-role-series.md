@@ -42,3 +42,8 @@ Update: STATUS touched (join funnel bullet); issues unchanged; PLAYTEST touched 
 The funnel's picked role now reaches the server in local play, on a listen host and from a joining client, and every CTF scoreboard row tags the player cell ("DEF  name"); no new column. Unphotographed (scene rows carry no role): P-HUD-46. Reviewer nits: the CTF host test fixture now exists twice (server and session tests), "CAP" literal from the plan, one `///` among `//` comments in `PlayerScore`.
 MERGED 6dd3436, 736 unit + 2 smoke.
 Update: STATUS touched (roles and join funnel bullets); issues unchanged; PLAYTEST touched (P-HUD-46, P-FUNNEL-18 note); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; journals none.
+
+### PLAN-spot-callout-chat
+A newly spotted enemy (wrist laser or owned marker turret) posts a generated team chat line with speed, damage, suit, role (CTF) and map area, with per-target and per-spotter cooldowns, in team modes only. One comment-only round fixed a false `isEnemy` Doxygen (spectators are 255, not team 0), tester re-pinned it. Unphotographed: P-MOD-72. Reviewer notes: spots fire in every match phase (warmup too); the laser-aim test helper now exists in four test files.
+MERGED faee23e, 743 unit + 2 smoke.
+Update: STATUS touched (spot callouts bullet); issues unchanged; PLAYTEST touched (P-MOD-72); KEYS unchanged; MAP touched (rules: enemy, speed_class, spot_report, spotting); plan deleted; worktree removed; journals none.
