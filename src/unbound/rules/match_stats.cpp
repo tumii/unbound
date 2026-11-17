@@ -11,6 +11,7 @@
 #include <set>
 #include <utility>
 
+#include "src/unbound/rules/enemy.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -26,14 +27,6 @@ namespace {
 /// \brief Both tables of a tracker, the order every rule updates them in.
 std::array<MatchStatsTable*, 2> tablesOf(MatchStatsTracker& tracker) {
     return {&tracker.match, &tracker.map};
-}
-
-/// \brief Whether `b` is an enemy of `a` on `match`: not self, and different teams or both team 0.
-bool isEnemy(MatchState const& match, std::uint64_t a, std::uint64_t b) {
-    if (a == b) return false;
-    std::uint8_t const team_a = teamOf(match, a);
-    std::uint8_t const team_b = teamOf(match, b);
-    return team_a != team_b || team_a == 0;
 }
 
 /// \brief The agent with `id` in `world`, or empty.

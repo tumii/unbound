@@ -1,0 +1,194 @@
+// GameHost's delivery of GameServer::spotLines() over the loopback link (game_host.hpp class
+// Doxygen): in TDM the host's ego (team 1) holds its wrist laser on joiner B (team 2); joiner A
+// (team 1) hears the spot line, B never does, and the ego's own queue has it. Positions are setup
+// only: B stands in the ego's line of sight, A off to the side.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/world.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr double k_ego_x_mm = 20'000.0;
+constexpr double k_target_x_mm = 26'000.0;
+constexpr double k_mate_y_mm = 8'000.0;
+constexpr int k_tick_budget = 1'000;
+
+struct Peer {
+    Channel* link = nullptr;
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::uint64_t agent_id = k_unspawned_agent_id;
+    bool wants_body = true;
+    std::vector<ChatLine> chat;
+};
+
+// The joiners' spawns in join order: the teammate off the line of sight, then the target on it.
+PlayerState joinerSpawn(int index) {
+    PlayerState p = makeAgent(index == 0 ? k_ego_x_mm : k_target_x_mm, 0.0);
+    if (index == 0) {
+        p.live.body.position.y = exactLengthFromMm(static_cast<std::int64_t>(k_mate_y_mm));
+        p.live.body.prev_position = p.live.body.position;
+    }
+    return p;
+}
+
+struct Rig {
+    LoopbackLink link;
+    std::shared_ptr<int> spawned = std::make_shared<int>(0);
+    GameHost host;
+    std::vector<ChatLine> ego_chat;
+
+    Rig()
+        : host(
+              makeFlatMap(), WorldState{}, &link.server(),
+              [n = spawned](Loadout const&, double, double) { return joinerSpawn((*n)++); }, 256,
+              5) {}
+
+    void receive(Peer& peer) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : peer.link->receive()) {
+            try {
+                peer.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_chat_line) {
+                peer.chat.push_back(decodeChatLine(dg));
+            } else if (messageType(dg) == MessageType::k_welcome) {
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (id != k_unspawned_agent_id) {
+                    peer.agent_id = id;
+                } else if (peer.wants_body) {
+                    peer.link->send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                }
+            }
+        }
+    }
+
+    void pump(std::vector<Peer*> const& peers) {
+        for (Peer* peer : peers) {
+            for (std::vector<std::byte>& out : peer->stream.drainOutgoing(++peer->now_ticks)) {
+                peer->link->send(std::move(out));
+            }
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        for (Peer* peer : peers) receive(*peer);
+        std::vector<ChatLine> local = host.takeLocalChat();
+        ego_chat.insert(ego_chat.end(), local.begin(), local.end());
+    }
+
+    void join(Peer& peer, std::vector<Peer*> const& everyone, std::uint8_t team) {
+        peer.link->send(encodeHello());
+        peer.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team}));
+        for (int t = 0; t < 200 && peer.agent_id == k_unspawned_agent_id; ++t) pump(everyone);
+        peer.wants_body = false;
+        for (int t = 0; t < 6; ++t) pump(everyone);
+    }
+};
+
+PlayerState const* bodyOf(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& p : world.agents) {
+        if (p.spawn.agent_id == id) return &p;
+    }
+    return nullptr;
+}
+
+// Holds the laser key with the view from `from`'s eye to the middle of `to`'s capsule.
+PlayerInputState laserOn(PlayerState from, PlayerState const& to) {
+    Vec3<Length> target{to.live.body.position.x, to.live.body.position.y, to.live.body.position.z};
+    target.z = target.z + suitCapsule(to.spawn.suit_type).heightMm() / 2.0;
+    for (int i = 0; i < 4; ++i) {
+        Vec3<Length> const d = target - eyePoint(from);
+        double const dx = d.x.numerical_value_in(mm);
+        double const dy = d.y.numerical_value_in(mm);
+        double const dz = d.z.numerical_value_in(mm);
+        from.live.look.view_yaw = yawToQuantum(std::atan2(dy, dx));
+        from.live.look.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+    }
+    PlayerInputState in;
+    in.controls.view_yaw = from.live.look.view_yaw;
+    in.controls.view_pitch = from.live.look.view_pitch;
+    in.controls.laser_held = true;
+    return in;
+}
+
+bool isSpotFrom(ChatLine const& l, std::uint64_t from) {
+    return l.from_agent == from && l.text.starts_with("Spotted ");
+}
+
+TEST(GameHostSpotTest, ASpotLineReachesTheSpottersTeamAndNotTheTarget) {
+    Rig rig;
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    rules.score_limit = 0;
+    rig.host.setModeRules(rules);
+    ASSERT_TRUE(rig.host.requestLocalTeam(1));
+    rig.host.respawnLocal(makeAgent(k_ego_x_mm, 0.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                          /*reserve_only=*/false);
+
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    rig.join(a, {&a, &b}, 1);
+    rig.join(b, {&a, &b}, 2);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+
+    bool marked = false;
+    for (int t = 0; t < k_tick_budget && !marked; ++t) {
+        PlayerState const* ego = bodyOf(rig.host.state(), k_ego_agent_id);
+        PlayerState const* target = bodyOf(rig.host.state(), b.agent_id);
+        ASSERT_NE(ego, nullptr);
+        ASSERT_NE(target, nullptr);
+        rig.host.setLocalInput(laserOn(*ego, *target));
+        rig.pump({&a, &b});
+        marked = bodyOf(rig.host.state(), k_ego_agent_id)->live.look.laser_mark ==
+                 std::optional<std::uint64_t>{b.agent_id};
+    }
+    ASSERT_TRUE(marked) << "test setup: stepWorld must write the laser mark";
+    for (int t = 0; t < 6; ++t) rig.pump({&a, &b});
+
+    auto const spotted = [](std::vector<ChatLine> const& chat) {
+        return std::count_if(chat.begin(), chat.end(),
+                             [](ChatLine const& l) { return isSpotFrom(l, k_ego_agent_id); });
+    };
+    EXPECT_EQ(spotted(a.chat), 1) << "the spotter's teammate hears the line once";
+    EXPECT_EQ(spotted(b.chat), 0) << "the spotted enemy never hears it";
+    EXPECT_EQ(spotted(rig.ego_chat), 1) << "the spotter's own queue has it";
+    for (ChatLine const& l : a.chat) {
+        if (isSpotFrom(l, k_ego_agent_id)) EXPECT_EQ(l.scope, ChatScope::k_team);
+    }
+}
+
+}  // namespace
+}  // namespace unbound

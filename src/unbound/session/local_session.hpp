@@ -105,6 +105,8 @@ namespace unbound {
 ///   nothing.
 ///   `poll_buffer` (nullable: no poll actions) carries the player's PollActionRequests; a new one
 ///   is taken and dropped, and the published `SessionView::poll` stays empty.
+///   After each server tick, the spot lines (GameServer::spotLines) chatVisibleTo the ego are
+///   published to the chat overlay through publishChatLine.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
