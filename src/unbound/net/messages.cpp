@@ -683,7 +683,7 @@ MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram) {
             row.stats.accuracy[static_cast<weapon::WeaponType>(weapon)] = accuracy;
         }
         std::uint8_t const role = in.u8();
-        requireSummary(role < 3);
+        requireSummary(role < k_player_role_count);
         row.role = static_cast<PlayerRole>(role);
         row.score = in.i64();
         summary.rows.push_back(std::move(row));

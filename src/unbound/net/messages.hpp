@@ -646,10 +646,10 @@ std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
 /// \detail Throws std::runtime_error on a datagram of another type, a truncated one ("net
 ///   message: truncated match summary"), a kind byte >= 2, a mode byte >= k_all_mode_kinds.size(),
 ///   a row count > k_max_summary_rows, a weapon byte >= weapon::WeaponType::k_count, a role byte
-///   >= 3, an award kind >= k_award_kind_count, a name length > k_max_player_name_bytes, or
-///   hit > fired ("net message: bad match summary"). A non-zero `present` or highlight `set` byte
-///   reads as true. A datagram that ends inside a row's score is truncated; every i64 score
-///   decodes.
+///   >= k_player_role_count, an award kind >= k_award_kind_count, a name length >
+///   k_max_player_name_bytes, or hit > fired ("net message: bad match summary"). A non-zero
+///   `present` or highlight `set` byte reads as true. A datagram that ends inside a row's score is
+///   truncated; every i64 score decodes.
 MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_session_info datagram encoded by `encodeSessionInfo`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including a
