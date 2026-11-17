@@ -5,8 +5,9 @@
 # Output: <out>/<faction>/<shot>/.
 # Correct: CORE striped trunks and DEEP ringed antennae from a root on the body to a nozzle: a main
 # thruster's from beside the spine ridge under the gun-carrier tube, straight down the back and
-# bending to its nozzle only below the stowed gun, every other in one bow from the lower back,
-# shoulder or shin; the trunk's end turned along the jet, every flame starting
+# bending to its nozzle only below the stowed gun (the heavy's in two stacked layers, the upper
+# layer bending first), the heavy's waist thruster's in one bow from the outer edge of that bundle,
+# every other in one bow from shoulder or shin; the trunk's end turned along the jet, every flame starting
 # exactly where the MERC orb's flame starts; stripes and rings unbroken, in the effect colour's hue;
 # MERC draws orbs on stilts from the same roots, a main's stilt bent once below the stowed gun.
 # Wrong: flames starting anywhere else than in the
