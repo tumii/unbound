@@ -749,6 +749,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a trunk through a stowed gun; trunks cutting visibly through each other (also with nozzles swivelled); the waist trunk through the cheek.
   - Over: the bundle so thick that the small-slot gun appears to float on it.
   - Known: the upper trunks start as capped stubs and the upper main creases into its nozzle (ISSUE 26-11-16-01).
+- P-REN-97 Medium tasset and mains. DEEP medium, `tools/scene_viewer/scenes/thruster_b_jet_up.sh`, then in game jetting straight up while standing and at the start of a forward run (small lean), from behind and from the side (stills `generated/sv/pack-box-prune/jet/`, identical to before in every pose shot).
+  - Correct: the mains' flames run down behind the hips as before; at most a brush of a main's flame along the rear edge of the hip tasset.
+  - Wrong: a flame visibly through the middle of a tasset plate; a pack or ridge drawn lower or shorter than before.
+  - Known: the mains still go dark as soon as the body leans forward further.
 - P-REN-92 Arm pads and tube bases. Scene viewer `tools/scene_viewer/scenes/arm_pad_a_roots.sh` (stills `generated/sv/arm-pad-round-tube-base/{before2,after2}/`), then CORE, DEEP and MERC agents of each suit in game, from behind and above the shoulders at 1 m.
   - Correct: on CORE and DEEP the utility arm (and the heavy's large arm) rises from a low flat round pad, soft-rimmed on CORE, crisp-edged on DEEP; no cup. CORE's gun-carrier tubes leave the back as flattened round tubes, also with guns stowed. MERC still has its cups.
   - Wrong: a gap between pad and arm, box edges on a CORE tube.
