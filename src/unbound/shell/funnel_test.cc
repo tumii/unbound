@@ -32,6 +32,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -1875,6 +1876,107 @@ TEST_F(FunnelTest, OtherCommandsAreIgnored) {
     EXPECT_FALSE(m_requests.team.has_value());
     EXPECT_FALSE(m_requests.respawn.has_value());
     EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+// --- the role step ---
+
+class FunnelRoleTest : public FunnelTest {
+   protected:
+    FunnelRoleTest() { m_funnel.join_funnel.roles = true; }
+};
+
+TEST_F(FunnelRoleTest, PickRoleIssuesTheRequestWithTheFunnelsTeamAndTheRole) {
+    m_funnel.join_funnel.team = 2;
+    command(PickRole{PlayerRole::k_defense});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_EQ(m_requests.team->team_id, 2);
+    EXPECT_EQ(m_requests.team->role, PlayerRole::k_defense);
+    EXPECT_FALSE(m_requests.team->spectate);
+    EXPECT_FALSE(m_requests.team->auto_pick);
+    EXPECT_EQ(m_funnel.join_funnel.role, std::optional<PlayerRole>{PlayerRole::k_defense});
+}
+
+TEST_F(FunnelRoleTest, PickRoleBeforeATeamIssuesNothing) {
+    command(PickRole{PlayerRole::k_capper});
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+}
+
+TEST_F(FunnelRoleTest, PickingAnotherTeamRequestsFlexAndUnsetsTheRole) {
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.role = PlayerRole::k_offense;
+    command(PickTeam{2});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_EQ(m_requests.team->team_id, 2);
+    EXPECT_EQ(m_requests.team->role, PlayerRole::k_flex);
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_role);
+}
+
+TEST_F(FunnelRoleTest, AutoTeamRequestsFlex) {
+    command(AutoTeam{});
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_TRUE(m_requests.team->auto_pick);
+    EXPECT_EQ(m_requests.team->role, PlayerRole::k_flex);
+}
+
+TEST_F(FunnelRoleTest, PickingTheOwnTeamUnsetsTheRoleWithoutARequest) {
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.role = PlayerRole::k_on_flag;
+    m_funnel.team_panel_open = true;
+    command(PickTeam{1});
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+    EXPECT_FALSE(m_funnel.team_panel_open);
+    EXPECT_TRUE(funnelPanelsOf(m_funnel, m_session).role_step);
+}
+
+TEST_F(FunnelRoleTest, PanelRoleButtonActsAsPickRole) {
+    m_funnel.join_funnel.team = 1;
+    m_in.panel_actions.pick_role = PlayerRole::k_capper;
+    panels();
+    ASSERT_TRUE(m_requests.team.has_value());
+    EXPECT_EQ(m_requests.team->team_id, 1);
+    EXPECT_EQ(m_requests.team->role, PlayerRole::k_capper);
+}
+
+TEST_F(FunnelRoleTest, PanelRoleButtonIsDroppedInATutorial) {
+    m_session.tutorial_active = true;
+    m_funnel.join_funnel.team = 1;
+    m_in.panel_actions.pick_role = PlayerRole::k_capper;
+    panels();
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+}
+
+TEST_F(FunnelTest, AnAnnouncedCtfViewOwesTheRoleStepAndTdmClearsIt) {
+    auto view = freshView();
+    view->match.mode = ModeKind::k_ctf;
+    view->match.mode_announced = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_TRUE(m_funnel.join_funnel.roles);
+
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.role = PlayerRole::k_defense;
+    view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->match.mode_announced = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.roles);
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+}
+
+TEST_F(FunnelTest, AnUnannouncedOrTutorialCtfViewOwesNoRoleStep) {
+    auto view = freshView();
+    view->match.mode = ModeKind::k_ctf;
+    view->match.mode_announced = false;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.roles);
+
+    view->match.mode_announced = true;
+    m_session.tutorial_active = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.roles);
 }
 
 }  // namespace
