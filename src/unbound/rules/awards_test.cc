@@ -12,7 +12,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/match_stats.hpp"
 
-// roleOf and pickAwards over hand-built summary rows, from the header's rules.
+// pickAwards over hand-built summary rows, from the header's rules.
 namespace unbound {
 namespace {
 
@@ -34,35 +34,6 @@ std::optional<Award> awardOf(std::vector<Award> const& awards, AwardKind kind) {
     if (it == awards.end()) return std::nullopt;
     return *it;
 }
-
-// --- roleOf -------------------------------------------------------------------------
-
-TEST(RoleOfTest, ThreeOffensePairsReadOffense) {
-    MatchStatsRow r;
-    r.damage_on_defense = 5;
-    r.kills_near_enemy_flag = 2;
-    r.kills_after_own_grab = 1;
-    EXPECT_EQ(roleOf(r), PlayerRole::k_offense);
-}
-
-TEST(RoleOfTest, TwoDefensePairsAgainstOneOffenseReadDefense) {
-    MatchStatsRow r;
-    r.damage_on_offense = 5;
-    r.kills_near_own_flag = 2;
-    r.kills_after_own_grab = 1;
-    EXPECT_EQ(roleOf(r), PlayerRole::k_defense);
-}
-
-TEST(RoleOfTest, OneOfEachWithATieReadsFlex) {
-    MatchStatsRow r;
-    r.damage_on_defense = 5;
-    r.kills_near_own_flag = 2;
-    r.kills_after_own_grab = 1;
-    r.kills_after_enemy_grab = 1;
-    EXPECT_EQ(roleOf(r), PlayerRole::k_flex);
-}
-
-TEST(RoleOfTest, AnEmptyRowReadsFlex) { EXPECT_EQ(roleOf(MatchStatsRow{}), PlayerRole::k_flex); }
 
 // --- pickAwards -----------------------------------------------------------------------
 

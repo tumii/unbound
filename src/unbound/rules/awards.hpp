@@ -8,15 +8,8 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/match_stats.hpp"
 
-// Roles and awards read from summary rows.
+// Awards read from summary rows.
 namespace unbound {
-
-/// \brief The role a row reads as, from three pairs: (damage_on_defense, damage_on_offense),
-///   (kills_near_enemy_flag, kills_near_own_flag), (kills_after_own_grab,
-///   kills_after_enemy_grab). The first of a pair larger -> an offense pair, the second larger
-///   -> a defense pair, equal -> neither. More offense pairs -> k_offense, more defense pairs ->
-///   k_defense, else k_flex. Pure.
-[[nodiscard]] PlayerRole roleOf(MatchStatsRow const& row);
 
 /// \brief The awards of a map summary for `mode`, from `rows`, in AwardKind order.
 /// \pre Every row's base and stats are from the same table.
