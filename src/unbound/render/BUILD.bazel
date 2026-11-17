@@ -2044,6 +2044,14 @@ cc_test(
     ],
 )
 
+# The resting-line fit of a rigid plate onto a body. Pure leaf.
+cc_library(
+    name = "rigid_plate",
+    srcs = ["rigid_plate.cpp"],
+    hdrs = ["rigid_plate.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
