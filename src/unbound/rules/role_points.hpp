@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "src/unbound/rules/speed_class.hpp"
 #include "unbound/game/player_role.hpp"
-#include "unbound/rules/speed_class.hpp"
 
 // The CTF role points table: which role owns which action, what it is worth, and the share another
 // role earns of it.
