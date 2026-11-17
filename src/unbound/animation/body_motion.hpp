@@ -54,6 +54,26 @@ struct UtilityArmDirections {
     }
 };
 
+/// \brief One drawn hand's offset from its authored target, in the chest bone's frame: `palm` the
+///   palm centre's displacement (mm, components along the chest's `right`, `forward`, `up`),
+///   `turn` the rotation vector (axis times angle, radians, chest components) the hand's axes are
+///   turned by. Zero: the hand is on its target. Compared component for component, exactly.
+struct HandOffset {
+    Vec3<double> palm{};
+    Vec3<double> turn{};
+    constexpr bool operator==(HandOffset const& other) const {
+        return palm.x == other.palm.x && palm.y == other.palm.y && palm.z == other.palm.z &&
+               turn.x == other.turn.x && turn.y == other.turn.y && turn.z == other.turn.z;
+    }
+};
+
+/// \brief Both hands' offsets.
+struct HandOffsets {
+    HandOffset left{};
+    HandOffset right{};
+    constexpr bool operator==(HandOffsets const&) const = default;
+};
+
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
 ///   `root_pitch`: the whole body about the shoulder point (the capsule axis at `shoulder_up`)
 ///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
@@ -107,6 +127,12 @@ struct BodyMotion {
     /// `bodyMotionTarget`, `approachBodyMotion` or `resolveBodyMotion` (their results leave it
     /// unset).
     std::optional<UtilityArmDirections> utility_arm{};
+    /// The hands' offsets from their authored targets while a hand is catching up after a jump
+    /// of its target; unset draws the authored hands. Read only by `humanArmPoses`'s hold
+    /// targets; `torsoSkeletonPose` ignores it. Set by the renderer from `heldHandFollow`, never
+    /// by `bodyMotionTarget`, `approachBodyMotion` or `resolveBodyMotion` (their results leave it
+    /// unset).
+    std::optional<HandOffsets> hand_follow{};
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
