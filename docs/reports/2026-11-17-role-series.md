@@ -1,6 +1,6 @@
 # Spotting and roles series (2026-11-17)
 
-Next: D2, O4
+Next: D2, O5
 
 Lane: the spotting-and-roles plans, run one after another; runs alongside the visual-fidelity lane (docs/reports/2026-11-17-visual-fidelity-series-3.md).
 
@@ -9,6 +9,8 @@ Lane: the spotting-and-roles plans, run one after another; runs alongside the vi
 - D1: PLAN-role-pick-server's plan file is left on main undeleted after its merge, because it carries your uncommitted edit (scope moved between the funnel and scoreboard plans); delete it or let me once you have committed that wording where it belongs.
 
 ## Open points (for the developer)
+
+- O4: ISSUE 26-11-17-10 Decide: carrier-kill points still pay within 5 s after the carrier died and respawned (plan wording allows it).
 
 - O3: pressing your own team's F key on the spawn screen clears the picked role and shows the role step again (plan's API sketch wording; the Design sentence only named the reopened panel). Confirm intended.
 
@@ -47,3 +49,15 @@ Update: STATUS touched (roles and join funnel bullets); issues unchanged; PLAYTE
 A newly spotted enemy (wrist laser or owned marker turret) posts a generated team chat line with speed, damage, suit, role (CTF) and map area, with per-target and per-spotter cooldowns, in team modes only. One comment-only round fixed a false `isEnemy` Doxygen (spectators are 255, not team 0), tester re-pinned it. Unphotographed: P-MOD-72. Reviewer notes: spots fire in every match phase (warmup too); the laser-aim test helper now exists in four test files.
 MERGED faee23e, 743 unit + 2 smoke.
 Update: STATUS touched (spot callouts bullet); issues unchanged; PLAYTEST touched (P-MOD-72); KEYS unchanged; MAP touched (rules: enemy, speed_class, spot_report, spotting); plan deleted; worktree removed; journals none.
+
+### PLAN-role-scoring
+CTF scores now credit role and base points (grab speed, near-flag damage and kills, role-target kills, carrier and capture assists, kill windows around grabs, spots) with 100/60/30 shares by picked role; other modes unchanged. Reviewer mergeable; the carrier window surviving a respawn went to a Decide issue, doc leftovers to a nit issue. Older replay summaries no longer decode (no back-compat reader, as the plan says).
+MERGED df48e5c, 747 unit + 2 smoke.
+Update: STATUS touched (match summary bullet: role points); issues touched (26-11-17-10 Decide, 26-11-17-11 nit, code links); PLAYTEST touched (P-MOD-73); KEYS unchanged; MAP touched (rules: role_points); plan deleted; worktree removed; journals none.
+
+## Points of attention
+
+- Plans that touch a scene the viewer cannot reach (funnel role step, scoreboard tags, chat lines) ran without an art critic; a viewer flag for score-row roles and for funnel stages would let the next role-facing plan get pictures.
+- Plans should name every caller of a changed signature (the funnel plan missed the scene viewer) and every frame path that rewrites a value they set.
+- `joint_limits_rigor_test` shard flake (ISSUE 26-09-19-08) cost several coders a rerun each; worth fixing before the next long series.
+- Bazel in the main checkout died once during a gate run ("Socket closed"); a retry passed. Running Bazel in the main checkout while the orchestrator gates can cause it.
