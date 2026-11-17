@@ -1,10 +1,12 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D4, O2
+Next: D5, O3
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
 ## Decisions (taken without the developer)
+
+- D4: on the instruction to run ready plans unattended, I opened a second lane beside the visual one for ready plans outside the role lane: look-neck-hip-mechanism (then joint-limits-neck), blast-yield-rename, then spawn-zone-tint and buckler-emitter (both `art-ultra`). The blast-yield coder's final report was refused by the harness; I briefed the tester from its branch (one commit, clean tree) instead of resuming it.
 
 - D3: PLAN-hand-follow merged with the reviewer's cost fix done my way: a switch stamp older than the follower's window is not followed across (bounds the catch-up cost whatever the stamp's age). The reviewer showed this pops the hand on that rare path (a refused predicted switch reconciled to an old stamp); filed as ISSUE 26-11-17-14 (a) rather than spending a third round. The critic's "hand does not chase the gun's jump behind the hip" was read as the plan intends (the hand goes to its next hold).
 
@@ -14,6 +16,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 
 ## Open points (for the developer)
 
+- O2: the rename is done; the item in `docs/backlog/ZZZ-housekeeping.md` (line 11) that asked for it is yours to remove.
 - O1: `docs/STATUS.md` is at about 48.8 KB, over the 45 KB cap (it was over before this run); it needs a trim pass, which I did not do mid-series.
 
 ## Plans
@@ -42,3 +45,8 @@ Update: STATUS touched (pose rules: drawn hand follower; over cap, O1); issues t
 The medium's hip tasset reaches 50 % behind the pelvis centre (light and heavy keep 70 %), so the mains' flames pass behind its rear edge; the column overlap bound is back to 8 mm. No fix rounds; reviewer_low mergeable (nits: one depth test restates another, a literal 70); art critic mergeable on 9 shots (`generated/sv/tasset-rear-trim/`), flames clear of the plate from the side, no kink, hip ball covered; low-confidence notes not filed (team-2 colours on DEEP, a far-side object at a frame edge).
 MERGED dab4183, 750 unit + 2 smoke.
 Update: STATUS unchanged (no bullet states the tasset depth); issues unchanged (none filed or closed); PLAYTEST touched (P-REN-99); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; journals none.
+
+### PLAN-blast-yield-rename
+`Explosion::explosive_damage` and its derived names are `blast_yield` throughout (13 files, Doxygen and static_assert texts included); no behaviour, data or hash change. No fix rounds; tester audit: the six test files changed by the rename only, three TEST names renamed, none deleted, no new tests (the plan adds no behaviour); reviewer_low mergeable, no stale name left in code or knowledge docs. No art critic (nothing visible).
+MERGED 2b10a12, 750 unit + 2 smoke.
+Update: STATUS unchanged (names no explosion field); issues unchanged; PLAYTEST unchanged (nothing to confirm); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; journals none.
