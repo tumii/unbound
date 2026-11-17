@@ -775,14 +775,18 @@ class GameServer {
     ///   ScoringKind::k_kills) it is the agent's entry in match().agent_kills, the tally the
     ///   score limit is checked against, or 0 without an entry. In every other mode it is
     ///   scoreFor(kills, damage_dealt, captures, returns, scoreWeightsFor(modeRules().scoring))
-    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one.
-    ///   Agent 0 is a valid id.
+    ///   over the agent's stats() entry (world/score_rules.hpp), or 0 for an id without one. In a
+    ///   mode with roles (modeHasRoles) the value then adds
+    ///   matchStats().map.rows[agent_id].extra_points_milli / 1000 (truncating; 0 without a row),
+    ///   also for an id without a stats() entry. Agent 0 is a valid id.
     [[nodiscard]] std::int64_t scoreboardScore(std::uint64_t agent_id) const;
 
     /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
     ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
-    ///   is not k_roam. setAgentUid / removeAgent fold a departed same-uid row into the survivor
+    ///   is not k_roam; the fold's StatsStepInputs carry roles = the role record (each recorded
+    ///   agent's agentRole) when modeHasRoles(modeRules().kind), else null, and spots = spots()
+    ///   of the same tick. setAgentUid / removeAgent fold a departed same-uid row into the survivor
     ///   in both tables (foldMatchStatsRow, and foldStats for `base`) exactly when they fold
     ///   stats(), and erase the departed row. setModeRules and resetWorld empty the whole tracker
     ///   (both tables and the memory). Whenever a live phase begins (the phase before the tick's
@@ -807,7 +811,8 @@ class GameServer {
     ///   ScoringKind::k_kills, the row id's entry in match().agent_kills after the tick's stepMatch
     ///   (0 without an entry); in every other mode scoreFor(base.kills, base.damage_dealt,
     ///   base.captures, base.returns, scoreWeightsFor(modeRules().scoring)) over the row's own
-    ///   `base` (world/score_rules.hpp). Agent 0 is a valid id. After a k_map summary the map table
+    ///   `base` (world/score_rules.hpp), plus row.stats.extra_points_milli / 1000 (truncating) in a
+    ///   mode with roles (modeHasRoles). Agent 0 is a valid id. After a k_map summary the map table
     ///   is emptied. The teamless top scorer rule applies to a continuous k_match_end only, never
     ///   to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
