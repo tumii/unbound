@@ -147,3 +147,4 @@
 //src/unbound/app:interrupted_switch_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/app:arm_lift_turn_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/app:flight_tuck_smoke_test -> //src/unbound/physics:sim  # link: stepWorld
+//src/unbound/app:second_stow_gun_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test

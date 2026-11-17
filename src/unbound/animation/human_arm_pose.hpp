@@ -390,8 +390,10 @@ struct HoldTargets {
 ///     holds `F(O)` until `k_hand_back_end`, then returns: `turn(F(O(k_hand_back_end)), T_left,
 ///     share(t_out, k_hand_back_end, 1))` (`k_grip` while its own hold is `k_ready`). `O(p)` is the
 ///     outgoing gun's box at `t_out = p` (`tubeOutgoingPoseOn`, the carry start when it is put
-///     away from the carry). The left hand's part applies whatever the incoming slot (the side
-///     arm, a large or an arm-slot gun included). These rules hold for `t_out` running either way.
+///     away from the carry). A second gun on a stow path (`P.outgoing_other`) is followed by no
+///     hand; its left tube takes it at `k_hand_back_end` of its path. The left hand's part applies
+///     whatever the incoming slot (the side arm, a large or an arm-slot gun included). These rules
+///     hold for `t_out` running either way.
 ///   - Switch back (`P.outgoing.slot` the current slot: the current slot's gun runs its stow path
 ///     back to the aim): before the returning and outgoing rules both hands' targets of the rules
 ///     above become the ready targets (`ready_T`, hold `k_ready`, not easing); the outgoing rules
