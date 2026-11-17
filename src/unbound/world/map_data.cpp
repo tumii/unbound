@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include "src/unbound/world/plan_shape.hpp"
 #include "src/unbound/world/terrain_square.hpp"
@@ -383,6 +384,17 @@ void saveMap(GameMap const& map, std::string const& path) {
         }
     }
 
+    writeRaw(out, static_cast<std::uint32_t>(map.callouts.size()));
+    for (MapCallout const& callout : map.callouts) {
+        writeRaw(out, static_cast<std::uint32_t>(callout.name.size()));
+        out.write(callout.name.data(), static_cast<std::streamsize>(callout.name.size()));
+        writeRaw(out, static_cast<std::uint32_t>(callout.outline.size()));
+        for (CalloutVertex const& v : callout.outline) {
+            writeRaw(out, v.x_mm);
+            writeRaw(out, v.y_mm);
+        }
+    }
+
     writeRaw(out, map.skybox.face_size);
     if (map.skybox.face_size > 0) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
@@ -717,6 +729,30 @@ GameMap loadMap(std::string const& path) {
             readRaw(in, c->b);
             readRaw(in, c->a);
         }
+    }
+
+    std::uint32_t callout_count = 0;
+    readRaw(in, callout_count);
+    for (std::uint32_t i = 0; i < callout_count; ++i) {
+        MapCallout callout;
+        std::uint32_t name_len = 0;
+        readRaw(in, name_len);
+        if (name_len > k_max_callout_name_bytes) {
+            throw std::runtime_error("LoadMap: bad callout in " + path);
+        }
+        callout.name.resize(name_len);
+        if (name_len > 0) in.read(callout.name.data(), static_cast<std::streamsize>(name_len));
+        std::uint32_t vertex_count = 0;
+        readRaw(in, vertex_count);
+        if (vertex_count > k_max_callout_vertices) {
+            throw std::runtime_error("LoadMap: bad callout in " + path);
+        }
+        callout.outline.resize(vertex_count);
+        for (CalloutVertex& v : callout.outline) {
+            readRaw(in, v.x_mm);
+            readRaw(in, v.y_mm);
+        }
+        map.callouts.push_back(std::move(callout));
     }
 
     readRaw(in, map.skybox.face_size);

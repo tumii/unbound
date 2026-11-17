@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/world/map_callout.hpp"
 #include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
@@ -126,6 +127,10 @@ struct GameMap {
     // Terrain paints the 3D terrain pass draws, in manifest order; render-only, never in the sim.
     std::vector<TerrainPaint> terrain_paints;
 
+    // Named callout areas in manifest order (world/map_callout.hpp); empty = the nine default
+    // compass cells (world/callout_area.hpp). Never read by the sim or render.
+    std::vector<MapCallout> callouts;
+
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
     // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
@@ -191,7 +196,8 @@ void buildRegionIndex(GameMap* map);
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
 ///   bit for bit (a non-finite height included). A file written by a build with a different
 ///   layout fails to load or yields a wrong map.
-/// \throws std::runtime_error on any read/format error.
+/// \throws std::runtime_error on any read/format error. Throws when a callout's name count exceeds
+///   k_max_callout_name_bytes or its vertex count exceeds k_max_callout_vertices.
 /// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
@@ -200,7 +206,8 @@ GameMap loadMap(std::string const& path);
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
 ///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
-///   every TerrainPaint field (paints follow the signs). A layer round-trips as its grid size,
+///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
+///   follow the terrain paints). A layer round-trips as its grid size,
 ///   heights, normals, style and `pair_bounded`, each bit for bit (a non-finite height included).
 void saveMap(GameMap const& map, std::string const& path);
 
