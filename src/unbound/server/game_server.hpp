@@ -393,6 +393,10 @@ class GameServer {
     ///   (the round start's protector, the live capture check, the round end's front move, see
     ///   rules/match.hpp stepMatch) engage;
     ///   on any other map `k_slice_wars` runs exactly like `k_duel` over the authored owners.
+    ///   Team assignments are kept: every id's teamOf reads the same after the call, also when
+    ///   `rules.team_count` is lower than before (an agent on a team above the new count stays
+    ///   on it). A call whose `rules.kind` differs from the kind before it erases every role
+    ///   record (setAgentRole); a call with the same kind keeps them.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
@@ -458,8 +462,7 @@ class GameServer {
     [[nodiscard]] bool setAgentRole(std::uint64_t agent_id, PlayerRole role);
 
     /// \brief The role `agent_id` plays: std::nullopt when !modeHasRoles(modeRules().kind); else
-    /// its
-    ///   recorded role, or k_flex without a record (no pick yet, a bot, an unknown id).
+    ///   its recorded role, or k_flex without a record (no pick yet, a bot, an unknown id).
     [[nodiscard]] std::optional<PlayerRole> agentRole(std::uint64_t agent_id) const;
 
     /// \brief spawnRefusal(match(), state(), agent_id, team_id, suit) (rules/spawn_gate.hpp):
