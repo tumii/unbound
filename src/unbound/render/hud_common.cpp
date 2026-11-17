@@ -361,7 +361,7 @@ void drawScoreboardBody(std::vector<unbound::ScoreRow> const& rows,
                         bool const departed = !s.present;
                         if (departed)
                             ImGui::PushStyleColor(ImGuiCol_Text, k_scoreboard_absent_text_color);
-                        ImGui::TextUnformatted(s.name.c_str());
+                        ImGui::TextUnformatted(ui::scoreboardPlayerText(s).c_str());
                         drawScoreboardStatCells(columns, s, stretch);
                         if (departed) ImGui::PopStyleColor();
                         break;

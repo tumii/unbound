@@ -227,6 +227,7 @@ cc_library(
     deps = [
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
     ],
 )
 
@@ -414,6 +415,8 @@ cc_library(
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
     ],
