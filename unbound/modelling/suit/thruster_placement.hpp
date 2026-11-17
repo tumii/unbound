@@ -170,6 +170,17 @@ inline namespace modelling {
     return 4 * k_thruster_pod_radius;
 }
 
+/// \brief How far out and how far back of the shin axis a lone rear foot orb sits: on the
+///   back-outward diagonal, clear of the boot and outside the lane the mains fire down through
+///   (engineering).
+inline constexpr MilliMeterI32 k_foot_diagonal_offset = 105 * mm;
+/// \brief How far a foot pair sits further out than the outer foot rule's offset (engineering).
+inline constexpr MilliMeterI32 k_foot_pair_outset = 20 * mm;
+/// \brief How far ahead of the shin axis the rear orb of a foot pair sits (engineering).
+inline constexpr MilliMeterI32 k_foot_pair_lead = 15 * mm;
+/// \brief How far ahead of the pair's rear orb its front orb sits (engineering).
+inline constexpr MilliMeterI32 k_foot_pair_pitch = 130 * mm;
+
 /// \brief How far the shoulder orbs sit behind the depth the shoulder rule's capsule bound gives:
 /// \todo ISSUE 26-10-12-02 Suit back and up-jet read after the pack was removed
 ///   one orb diameter.
@@ -205,14 +216,14 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward = s0 -
 ///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
 ///     the largest multiple of 5 such that `q² + right² <= (describe(type).radius - R)²`.
-///   - `k_foot_rear = (hip_half_width, ⌊min(-(shin_radius.end + inflation / 2 + R), foot_forward -
-///     foot_half.forward - inflation - c)⌋₅, ankle_up)` (the orb's centre at the ankle joint's
-///     height).
-///   - `k_foot_outer = (x, f, ankle_up)` with `x = hip_half_width + ⌈max(shin_radius.end +
-///     inflation / 2 + R, foot_half.right + inflation + c)⌉₅` and `f` the largest multiple of 5
-///     that is `<= 0` with `(w.right - x)² + (f - w.forward)² >= K²`, `w` the `k_waist` twin (`f =
-///     0` on a suit without one): back just far enough that the waist's straight-down column
-///     clears it.
+///   - `k_foot_rear` on a suit without `k_foot_outer`: `(hip_half_width + k_foot_diagonal_offset,
+///     -k_foot_diagonal_offset, ankle_up)`: behind and outside the shin, the orb's centre at the
+///     ankle joint's height.
+///   - On a suit with `k_foot_outer` the two foot orbs are a pair on the boot's outer side, ahead
+///     of the ankle: with `x = hip_half_width + ⌈max(shin_radius.end + inflation / 2 + R,
+///     foot_half.right + inflation + c)⌉₅ + k_foot_pair_outset`, `k_foot_rear = (x,
+///     k_foot_pair_lead, ankle_up)` and `k_foot_outer = (x, k_foot_pair_lead + k_foot_pair_pitch,
+///     ankle_up)`.
 ///   Rules a role lacks on `type` are skipped; the waist and the shoulder are evaluated after the
 ///   mains. `inflation / 2` truncates. So every `right` and `forward` is a multiple of 5 except the
 ///   foot pods' `right` (the skeleton's `hip_half_width` plus a multiple of 5), and every `up`
@@ -315,23 +326,17 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 
     I64 const shin = wholeMm(p.shin_radius.end) + half_inflation + r;
     I64 const foot_up = wholeMm(p.ankle_up);
-    I64 const heel =
-        wholeMm(p.foot_forward) - wholeMm(p.foot_half.forward) - wholeMm(p.inflation) - c;
-    FrameOffsetMm const foot_rear =
-        offsetMm(wholeMm(p.hip_half_width), floorToFive(std::min(-shin, heel)), foot_up);
     I64 const outer_off =
         ceilToFive(std::max(shin, wholeMm(p.foot_half.right) + wholeMm(p.inflation) + c));
-    I64 const outer_right = wholeMm(p.hip_half_width) + outer_off;
-    I64 outer_forward = 0;
-    if (has(ThrusterRole::k_waist)) {
-        I64 const dx = wholeMm(waist.right) - outer_right;
-        I64 const waist_forward = wholeMm(waist.forward);
-        auto const clear = [&](I64 f) {
-            return (dx * dx) + ((f - waist_forward) * (f - waist_forward)) >= k * k;
-        };
-        while (!clear(outer_forward)) outer_forward -= 5;
-    }
-    FrameOffsetMm const foot_outer = offsetMm(outer_right, outer_forward, foot_up);
+    I64 const hip = wholeMm(p.hip_half_width);
+    I64 const diagonal = wholeMm(k_foot_diagonal_offset);
+    bool const paired = has(ThrusterRole::k_foot_outer);
+    I64 const pair_right = hip + outer_off + wholeMm(k_foot_pair_outset);
+    I64 const pair_lead = wholeMm(k_foot_pair_lead);
+    FrameOffsetMm const foot_rear = paired ? offsetMm(pair_right, pair_lead, foot_up)
+                                           : offsetMm(hip + diagonal, -diagonal, foot_up);
+    FrameOffsetMm const foot_outer =
+        offsetMm(pair_right, pair_lead + wholeMm(k_foot_pair_pitch), foot_up);
 
     ThrusterLayout layout{
         .pod_radius = k_thruster_pod_radius, .right = {}, .pair_count = static_cast<U8>(count)};

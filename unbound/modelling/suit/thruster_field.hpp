@@ -53,10 +53,12 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
 ///   `k_main_rear`: `u == 1 || f == 1 || (f == 0 && u == 0)` (9 allowed); `k_main_upper`:
 ///   `u == 1 || f == 1 || o == -1` (7 allowed: down, back, outward, never inward);
 ///   `k_shoulder`: `o == -1 || (f == 1 && u == -1)` (15 allowed); `k_waist`: `o == -1 || u == 1 ||
-///   (f == 1 && u == -1)` (9 allowed); `k_foot_rear`: `f == 1 || (f == 0 && o == -1) ||
-///   (o, f, u) == (0, 0, 1)` (13 allowed: every backward direction, down, and the three outward
-///   ones); `k_foot_outer`: `o == -1 || u == 1` (11 allowed). Only the bottom-row roles depend
-///   on `suit`. Bits 26..31 are zero. Pure.
+///   (f == 1 && u == -1)` (9 allowed); `k_foot_rear`: `f == 1 || (o == -1 && (f == 0 ||
+///   paired)) || (o, f, u) == (0, 0, 1)`, `paired` true when `thrusterRoles(suit)` has
+///   `k_foot_outer` (13 allowed unpaired: every backward direction, down, and the three outward
+///   ones; 10 paired: no inward one); `k_foot_outer`: `o == -1 || u == 1 || (o, f, u) == (0, -1,
+///   0)` (10 allowed). The bottom-row roles and `k_foot_rear` depend on `suit`. Bits 26..31 are
+///   zero. Pure.
 /// \pre `suit` valid. For a role outside `thrusterRoles(suit)` the result is still the role's rule
 ///   above with `outermost` as defined (always true for `k_main_lower_outer`), though no orb of
 ///   `suit` uses it.
@@ -66,9 +68,13 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
     for (std::size_t q = 0; q < count; ++q) {
         has_outer = has_outer || roles[q] == ThrusterRole::k_main_lower_outer;
     }
+    bool paired = false;
+    for (std::size_t q = 0; q < count; ++q) {
+        paired = paired || roles[q] == ThrusterRole::k_foot_outer;
+    }
     bool const outermost = role == ThrusterRole::k_main_lower_outer ||
                            (role == ThrusterRole::k_main_lower && !has_outer);
-    auto const forbidden = [role, outermost](JetDirection d) {
+    auto const forbidden = [role, outermost, paired](JetDirection d) {
         bool const level = d.forward == 0 && d.up == 0;
         switch (role) {
             case ThrusterRole::k_main_lower:
@@ -83,10 +89,10 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
             case ThrusterRole::k_waist:
                 return d.out == -1 || d.up == 1 || (d.forward == 1 && d.up == -1);
             case ThrusterRole::k_foot_rear:
-                return d.forward == 1 || (d.forward == 0 && d.out == -1) ||
+                return d.forward == 1 || (d.out == -1 && (d.forward == 0 || paired)) ||
                        (d.out == 0 && d.forward == 0 && d.up == 1);
             case ThrusterRole::k_foot_outer:
-                return d.out == -1 || d.up == 1;
+                return d.out == -1 || d.up == 1 || (d.out == 0 && d.forward == -1 && d.up == 0);
         }
         return false;
     };
