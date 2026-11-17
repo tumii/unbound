@@ -500,7 +500,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         screen.app_mode == AppMode::k_birds_eye_select_spawn && panels.scoreboard_over_lower;
     if (overlays.show_scoreboard || scoreboard_in_column) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory,
-                                                view.match.shootout_lines);
+                                                view.match.shootout_lines, view.match.mode);
         if (context.tutorial != nullptr && !context.tutorial->show_teams) {
             for (auto& row : overlays.scoreboard) row.team_id = 0;
         }

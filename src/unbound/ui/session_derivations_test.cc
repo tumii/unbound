@@ -57,7 +57,8 @@ TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOther
     bot_shaped.spawn.suit_type = suit::SuitType::k_medium;
     std::vector<PlayerState> const others = {bot_shaped};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {}, {});
+    std::vector<ScoreRow> const rows =
+        scoreRowsFrom(stats, roster, others, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "Alice");
@@ -77,7 +78,8 @@ TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
     std::vector<PlayerState> const others = {live_bot};
     std::unordered_map<std::uint64_t, suit::SuitType> const memory = {{3, suit::SuitType::k_heavy}};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, others, memory, {});
+    std::vector<ScoreRow> const rows =
+        scoreRowsFrom(stats, {}, others, memory, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 3u);
     std::vector<std::string> names;
@@ -100,7 +102,7 @@ TEST(ScoreRowsFromTest, RowsAreOrderedByScoreDescending) {
         PlayerScore{.agent_id = 2, .score = 20},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows[0].score, 20);
@@ -113,7 +115,7 @@ TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {
         PlayerScore{.agent_id = 2, .score = 1, .team_id = 1},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].score, 1);
@@ -127,7 +129,7 @@ TEST(ScoreRowsFromTest, ServerNameWinsOverARosterNameForTheSameId) {
     };
     std::vector<AgentIdentity> const roster = {AgentIdentity{.agent_id = 1, .name = "RosterName"}};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "ServerName");
@@ -139,7 +141,7 @@ TEST(ScoreRowsFromTest, PresentIsCopiedFromPlayerScore) {
         PlayerScore{.agent_id = 2, .score = 5, .present = false},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 2u);
     bool found_present = false;
@@ -176,7 +178,7 @@ TEST(ScoreRowsFromTest, LinePositionIsEachRowsPlaceInItsTeamsLine) {
     lines[1] = {1, 2};
     lines[2] = {3};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 3u);
     EXPECT_EQ(linePositionOf(rows, "agent 1"), 1);
@@ -194,7 +196,7 @@ TEST(ScoreRowsFromTest, RowNotInItsTeamsLineHasLinePositionZero) {
     lines[1] = {1};
     lines[2] = {5};  // agent 5 is on team 1, so team 2's line does not place it
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 3u);
     EXPECT_EQ(linePositionOf(rows, "agent 1"), 1);
@@ -208,7 +210,7 @@ TEST(ScoreRowsFromTest, EmptyLinesGiveEveryRowLinePositionZero) {
         PlayerScore{.agent_id = 2, .team_id = 2},
     };
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {});
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 2u);
     for (ScoreRow const& row : rows) EXPECT_EQ(row.line_position, 0) << row.name;
@@ -222,7 +224,7 @@ TEST(ScoreRowsFromTest, SpectatorRowIsDroppedEvenWhenListedInALine) {
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
     lines[1] = {1, 2};
 
-    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines);
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, lines, ModeKind::k_tdm);
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "agent 2");
@@ -238,8 +240,9 @@ TEST(ScoreRowsFromTest, LinesDoNotChangeTheRowOrder) {
     std::array<std::vector<std::uint64_t>, k_max_teams + 1> lines{};
     lines[1] = {1, 3, 2};
 
-    std::vector<ScoreRow> const with_lines = scoreRowsFrom(stats, {}, {}, {}, lines);
-    std::vector<ScoreRow> const without = scoreRowsFrom(stats, {}, {}, {}, {});
+    std::vector<ScoreRow> const with_lines =
+        scoreRowsFrom(stats, {}, {}, {}, lines, ModeKind::k_tdm);
+    std::vector<ScoreRow> const without = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
 
     ASSERT_EQ(with_lines.size(), without.size());
     for (std::size_t i = 0; i < with_lines.size(); ++i) {

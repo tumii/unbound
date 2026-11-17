@@ -64,12 +64,13 @@ struct ChatOverlayLine {
 ///   row's name is `PlayerScore::name` when non-empty, else the chain above; `ScoreRow::present`
 ///   is `PlayerScore::present`; `ScoreRow::line_position` is
 ///   shootoutLinePosition(shootout_lines, the row's team_id, the row's agent_id), 0 for a row
-///   not in its team's line (and for every row when the lines are empty).
+///   not in its team's line (and for every row when the lines are empty); `ScoreRow::role` is the
+///   row's PlayerScore::role when modeHasRoles(mode), else nullopt.
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines);
+    std::array<std::vector<std::uint64_t>, k_max_teams + 1> const& shootout_lines, ModeKind mode);
 
 /// \brief Chat overlay lines, oldest first (draw order), for every `chat` line whose age is not
 ///   yet fully faded: with `chat_input_open` true every line holds at alpha 1 regardless of age
