@@ -1337,6 +1337,7 @@ cc_test(
         ":thruster_slew",
         ":tube_layout",
         ":tube_switch",
+        "//unbound/common:angle",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
