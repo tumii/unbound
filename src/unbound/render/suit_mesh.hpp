@@ -810,7 +810,6 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
 /// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-/// \todo ISSUE 26-11-16-08 Hip tasset chevrons show light and dark facet wedges
 /// \todo ISSUE 26-11-16-10 Neck mail plates are about a third of their nominal size
 /// \todo ISSUE 26-11-16-11 DEEP hip and shoulder shots: small leftovers
 /// \todo ISSUE 26-11-16-13 Thruster firing positions redone with the seat form and the final roots
