@@ -120,6 +120,50 @@ struct FieldViolation {
 ///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
 
+/// \brief The tuck between two clearance tables, radians (5 degrees).
+inline constexpr double k_thruster_tuck_step = 5.0 * std::numbers::pi / 180.0;
+/// \brief How many tuck tables a suit has: steps 0 to 8, tucks 0 to 40 degrees.
+inline constexpr std::size_t k_thruster_tuck_steps = 9;
+
+/// \brief The body and orbs of `suit` at rest with the legs seated at tuck `phi`.
+struct ThrusterTuckedBody {
+    std::vector<BodyPart> parts;
+    std::vector<ThrusterGeometry> pods;
+};
+
+/// \brief `suitBody(suit)` and `suitThrusters(suit)`, same order and counts, with both legs at
+///   tuck `phi`.
+/// \pre `suit` valid; `phi` finite.
+/// \detail Per side, with `H` the `k_hip_joint` part's `a`, `K` the `k_knee_joint` part's `a`,
+///   `turn(p)` the point `p` turned by `phi` about the right axis through `H` (a point below `H`
+///   swings forward for `phi > 0`) and `s = turn(K) - K`: the `k_thigh` part's `a` and `b` and the
+///   `k_knee_joint` part's `a` and `b` become their `turn`; the `k_shin`, `k_ankle_joint` and
+///   `k_foot` parts' `a` and `b` and the centres of that side's foot-role pods (`k_foot_rear`,
+///   `k_foot_outer`) move by `s`; every coordinate rounded to whole mm. Every other part and pod
+///   is unchanged. `phi == 0` returns the rest body and pods exactly. Pure.
+[[nodiscard]] ThrusterTuckedBody thrusterTuckedBody(suit::SuitType suit, double phi);
+
+/// \brief The table of `suit` with the legs at tuck step `tuck_step`.
+/// \pre `suit` valid; `tuck_step < k_thruster_tuck_steps`; `length >= 0`.
+/// \detail As `buildThrusterClearance(suit, length)` with `thrusterTuckedBody(suit, tuck_step *
+///   k_thruster_tuck_step)`'s parts and pods in place of `suitBody(suit)` and
+///   `suitThrusters(suit)` for the body and orb tests and for the leg rule of the foot pods; the
+///   pack test is the rest one. `tuck_step == 0` equals `buildThrusterClearance(suit, length)`
+///   bit for bit. For a chest-borne pod a cell clear at step `n` is clear at every later step
+///   wherever only the legs blocked it (the legs only move away from the pods behind the body):
+///   measured, not promised.
+[[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, std::size_t tuck_step,
+                                                       MilliMeterF64 length);
+
+/// \brief The tuck table step for a drawn tuck of `phi` radians: `min(k_thruster_tuck_steps - 1,
+///   floor(max(phi, 0) / k_thruster_tuck_step + 1e-9))`. Rounded down, so the table's legs are
+///   never further out of the way than the drawn ones. Pure.
+[[nodiscard]] constexpr std::size_t thrusterTuckStep(double phi) {
+    double const steps = (std::max(phi, 0.0) / k_thruster_tuck_step) + 1e-9;
+    if (steps >= static_cast<double>(k_thruster_tuck_steps - 1)) return k_thruster_tuck_steps - 1;
+    return static_cast<std::size_t>(steps);
+}
+
 /// \brief Every rest exhaust column of `suit` the firing rule can fire (a foot orb's cells that
 ///   climb inward past the leg are not set in the table, so they give no column): with `T =
 ///   buildThrusterClearance(suit, k_thruster_flame_length)`, per orb `i` of `suitThrusters(suit)`
