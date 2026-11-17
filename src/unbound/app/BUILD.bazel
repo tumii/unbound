@@ -366,6 +366,7 @@ cc_library(
         "//src/unbound/world:color_palette",
         "//unbound/common:types",
         "//unbound/game:loadout",
+        "//unbound/game:player_role",
         "@imgui",
     ],
 )
