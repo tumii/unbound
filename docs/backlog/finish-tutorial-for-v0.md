@@ -25,6 +25,11 @@ Draft from the bookkeeping audit (docs/reports/2026-10-31-debt-critic.md); the d
 
 Also: PLAYTEST P-MOD-10 to -28, -38 to -41, P-MAP-25 to -27, -30, -31, -33.
 
+Also Human Backlog:
+* tutorial: move A leg wall-ski wall to the East end rather than the West end of the route.
+* tutorial: add text that you can zoom in 2d with mouse wheel.
+* tutorial: in the shooting booth, when first picking up a heavy weapon: remark popup regrading the targeting laser, and also hint at its availability at all times with [KEY] (middle mouse by default)
+
 ## Goal
 
 One end-to-end run from a fresh config dir with no blocker left; every leftover fixed or closed as accepted.
