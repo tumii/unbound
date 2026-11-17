@@ -10,6 +10,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/grip_point.hpp"
@@ -115,7 +116,8 @@ WeaponAim aimOf(PlayerState const& state) {
 
 TubeSwitchKeys keysOf(Rig const& r, InventorySlot slot) {
     std::optional<StowSlot> const stow = tubeSlotOf(r.state, slot);
-    std::optional<TubeSwitchKeys> const k = tubeSwitchKeys(k_suit, *stow, gunOf(r, slot));
+    std::optional<TubeSwitchKeys> const k =
+        tubeSwitchKeys(r.state.spawn.suit_type, *stow, gunOf(r, slot));
     EXPECT_TRUE(k.has_value());
     return *k;
 }
@@ -138,12 +140,12 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got, Length t
 }
 
 bool empty(TubeGunPaths const& g) {
-    return !g.incoming && !g.outgoing &&
+    return !g.incoming && !g.outgoing && !g.outgoing_other &&
            std::ranges::none_of(g.returning, [](auto const& x) { return x.has_value(); });
 }
 
 bool empty(TubeSwitchPoses const& g) {
-    return !g.incoming && !g.outgoing &&
+    return !g.incoming && !g.outgoing && !g.outgoing_other &&
            std::ranges::none_of(g.returning, [](auto const& x) { return x.has_value(); });
 }
 
@@ -154,6 +156,7 @@ std::vector<SwitchGunPose> allPoses(TubeSwitchPoses const& g) {
     std::vector<SwitchGunPose> out;
     if (g.incoming) out.push_back(*g.incoming);
     if (g.outgoing) out.push_back(*g.outgoing);
+    if (g.outgoing_other) out.push_back(*g.outgoing_other);
     for (auto const& x : g.returning) {
         if (x) out.push_back(*x);
     }
@@ -164,6 +167,7 @@ std::vector<TubeGunPath> allPaths(TubeGunPaths const& g) {
     std::vector<TubeGunPath> out;
     if (g.incoming) out.push_back(*g.incoming);
     if (g.outgoing) out.push_back(*g.outgoing);
+    if (g.outgoing_other) out.push_back(*g.outgoing_other);
     for (auto const& x : g.returning) {
         if (x) out.push_back(*x);
     }
@@ -385,6 +389,7 @@ void expectRolesArePathFunctions(Rig const& r, TickPoint now) {
     };
     check(g.incoming, p.incoming, true);
     check(g.outgoing, p.outgoing, false);
+    check(g.outgoing_other, p.outgoing_other, false);
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) check(g.returning[s], p.returning[s], true);
 }
 
@@ -922,6 +927,442 @@ TEST(TubeGunPathsSuitsTest, HeavyPutAwayFromTheCarryInterruptedIsAtItsStowFromTh
             .returning[si(StowSlot::k_medium)];
     ASSERT_TRUE(before && after);
     expectSameBox(before->box, after->box, k_same);
+}
+
+// --- two guns on a stow path at once (TubeGunPaths::outgoing_other) ---
+
+constexpr NanosecondI64 k_ms = std::int64_t{1000000} * ns;
+
+NanosecondI64 durOf(Rig const& r, InventorySlot slot, SlotPathKind kind) {
+    return slotPathDuration(r.state.spawn.suit_type, r.state.spawn.loadout.weapons, slot, kind);
+}
+
+NanosecondI64 shareFor(Rig const& r, double x) {
+    return static_cast<std::int64_t>(
+               x * static_cast<double>(toNanos(durOf(r, r.small, SlotPathKind::k_draw)))) *
+           ns;
+}
+
+// `r` with its small and medium tube guns exchanged between their slots.
+Rig swappedTubeSlots(Rig r) {
+    SlotWeapons& w = r.state.spawn.loadout.weapons;
+    std::swap(w[idx(r.small)], w[idx(r.medium)]);
+    EXPECT_TRUE(validateLoadout(Loadout{r.state.spawn.suit_type, w}));
+    std::swap(r.small, r.medium);
+    EXPECT_EQ(tubeSlotOf(r.state, r.small), StowSlot::k_small);
+    EXPECT_EQ(tubeSlotOf(r.state, r.medium), StowSlot::k_medium);
+    return r;
+}
+
+// The suits with two tube guns, each also with its tube guns in the other slot order.
+std::vector<std::pair<std::string, Rig>> twoGunRigs() {
+    std::vector<std::pair<std::string, Rig>> out;
+    out.emplace_back("medium", settledRig('s'));
+    out.emplace_back("heavy", suitRig(SuitType::k_heavy).rig);
+    out.emplace_back("medium swapped", swappedTubeSlots(settledRig('s')));
+    out.emplace_back("heavy swapped", swappedTubeSlots(suitRig(SuitType::k_heavy).rig));
+    return out;
+}
+
+// `r` at the switch stamp `k_t0` with both tube guns on their stow paths from `slot_paths`
+// records, `p_small` / `p_medium` of the way along, each reversed as given; `current` is the
+// current and the previous slot, so neither a fresh-switch rule nor a carry rule applies.
+Rig twoStowing(Rig r, InventorySlot current, double p_small, bool small_rev, double p_medium,
+               bool medium_rev) {
+    r.state.live.slots.current = idx(current);
+    r.state.live.slots.switched_at = k_t0;
+    r.presentation = {};
+    r.presentation.previous_slot = idx(current);
+    auto record = [&](InventorySlot slot, double p, bool rev) {
+        double const d = static_cast<double>(toNanos(durOf(r, slot, SlotPathKind::k_stow)));
+        r.presentation.slot_paths[idx(slot)] =
+            SlotPath{SlotPathKind::k_stow, rev, static_cast<std::int64_t>(p * d) * ns};
+    };
+    record(r.small, p_small, small_rev);
+    record(r.medium, p_medium, medium_rev);
+    return r;
+}
+
+// `r` with the slot_paths record of `slot` cleared.
+Rig without(Rig r, InventorySlot slot) {
+    r.presentation.slot_paths[idx(slot)] = SlotPath{};
+    return r;
+}
+
+double pathFraction(Rig const& r, InventorySlot slot, TickPoint now) {
+    std::optional<SlotPathPoint> const pt = slotPathAt(r.state, r.presentation, slot, now);
+    EXPECT_TRUE(pt.has_value());
+    if (!pt) return -1.0;
+    return frac(pt->time, durOf(r, slot, pt->kind));
+}
+
+// Both stow roles engaged on the two tube guns, nothing else on a path.
+void expectTwoStowRoles(Rig const& r, TubeGunPaths const& g, TickPoint now) {
+    ASSERT_TRUE(g.outgoing.has_value());
+    ASSERT_TRUE(g.outgoing_other.has_value());
+    EXPECT_NE(g.outgoing->slot, g.outgoing_other->slot);
+    EXPECT_NE(g.outgoing->stow, g.outgoing_other->stow);
+    EXPECT_EQ(g.outgoing->kind, SlotPathKind::k_stow);
+    EXPECT_EQ(g.outgoing_other->kind, SlotPathKind::k_stow);
+    EXPECT_FALSE(g.incoming.has_value());
+    EXPECT_FALSE(g.returning[0].has_value());
+    EXPECT_FALSE(g.returning[1].has_value());
+    for (TubeGunPath const* x : {&*g.outgoing, &*g.outgoing_other}) {
+        EXPECT_TRUE(x->slot == r.small || x->slot == r.medium);
+        if (!x->from_carry) EXPECT_DOUBLE_EQ(x->p, pathFraction(r, x->slot, now));
+    }
+}
+
+TEST(TubeGunPathsSecondStowTest, OneGunOnAStowPathLeavesOutgoingOtherEmpty) {
+    std::vector<std::pair<Rig, TickPoint>> cases;
+    Rig fresh = settledRig('s');
+    select(fresh, fresh.medium, k_t0);
+    cases.emplace_back(fresh, k_t0);
+    Rig side = settledRig('s');
+    select(side, side.side, k_t0);
+    cases.emplace_back(side, k_t0);
+    Rig carry = settledRig('s');
+    select(carry, InventorySlot::k_arm, k_t0);
+    select(carry, carry.medium, k_t0 + share(4.0));
+    cases.emplace_back(carry, k_t0 + share(4.0));
+    cases.emplace_back(switchBack(share(0.4)), k_t0 + share(0.4));
+    cases.emplace_back(thirdSlot(share(0.4)), k_t0 + share(0.4));
+    cases.emplace_back(twoReturning(), k_t0 + share(0.6));
+    for (std::size_t c = 0; c < cases.size(); ++c) {
+        SCOPED_TRACE(c);
+        auto const& [r, from] = cases[c];
+        int with_outgoing = 0;
+        for (NanosecondI64 e = k_zero; e <= share(1.0); e += k_ms) {
+            TubeGunPaths const g = tubeGunPaths(r.state, from + e, r.presentation);
+            EXPECT_FALSE(g.outgoing_other.has_value());
+            if (g.outgoing) ++with_outgoing;
+            EXPECT_FALSE(tubeSwitchPoses(r.state, aimOf(r.state), from + e, {}, r.presentation)
+                             .outgoing_other.has_value());
+        }
+        if (c < 5) EXPECT_GT(with_outgoing, 0) << "the case has a gun on a stow path";
+    }
+}
+
+TEST(TubeGunPathsSecondStowTest, TheReversedGunIsOutgoingWhateverItsFractionAndSlot) {
+    for (auto const& [name, base] : twoGunRigs()) {
+        for (bool const small_reversed : {true, false}) {
+            SCOPED_TRACE(name + (small_reversed ? " small reversed" : " medium reversed"));
+            InventorySlot const rev = small_reversed ? base.small : base.medium;
+            InventorySlot const fwd = small_reversed ? base.medium : base.small;
+            // The reversed gun further along: the fraction rule alone would pick the other.
+            Rig const r = twoStowing(base, rev, small_reversed ? 0.7 : 0.2, small_reversed,
+                                     small_reversed ? 0.2 : 0.7, !small_reversed);
+            for (NanosecondI64 const e : {k_zero, k_tick, shareFor(r, 0.1)}) {
+                TubeGunPaths const g = tubeGunPaths(r.state, k_t0 + e, r.presentation);
+                expectTwoStowRoles(r, g, k_t0 + e);
+                if (!g.outgoing || !g.outgoing_other) continue;
+                EXPECT_EQ(g.outgoing->slot, rev);
+                EXPECT_TRUE(g.outgoing->reversed);
+                EXPECT_EQ(g.outgoing_other->slot, fwd);
+                EXPECT_FALSE(g.outgoing_other->reversed);
+                EXPECT_GT(g.outgoing->p, g.outgoing_other->p);
+            }
+        }
+    }
+}
+
+TEST(TubeGunPathsSecondStowTest, OfTwoForwardGunsTheOneWithTheSmallerFractionIsOutgoing) {
+    for (auto const& [name, base] : twoGunRigs()) {
+        for (bool const small_behind : {true, false}) {
+            SCOPED_TRACE(name + (small_behind ? " small behind" : " medium behind"));
+            Rig const r = twoStowing(base, base.side, small_behind ? 0.2 : 0.6, false,
+                                     small_behind ? 0.6 : 0.2, false);
+            InventorySlot const behind = small_behind ? r.small : r.medium;
+            InventorySlot const ahead = small_behind ? r.medium : r.small;
+            for (NanosecondI64 const e : {k_zero, k_tick, shareFor(r, 0.3)}) {
+                TubeGunPaths const g = tubeGunPaths(r.state, k_t0 + e, r.presentation);
+                expectTwoStowRoles(r, g, k_t0 + e);
+                if (!g.outgoing || !g.outgoing_other) continue;
+                EXPECT_EQ(g.outgoing->slot, behind);
+                EXPECT_EQ(g.outgoing_other->slot, ahead);
+                EXPECT_LT(g.outgoing->p, g.outgoing_other->p);
+                EXPECT_FALSE(g.outgoing->reversed);
+                EXPECT_FALSE(g.outgoing_other->reversed);
+            }
+            // Once the ahead gun's path ends the other is alone, as `outgoing`.
+            NanosecondI64 const ahead_left =
+                durOf(r, ahead, SlotPathKind::k_stow) - r.presentation.slot_paths[idx(ahead)].at;
+            TubeGunPaths const later = tubeGunPaths(r.state, k_t0 + ahead_left, r.presentation);
+            ASSERT_TRUE(later.outgoing.has_value());
+            EXPECT_EQ(later.outgoing->slot, behind);
+            EXPECT_FALSE(later.outgoing_other.has_value());
+        }
+    }
+}
+
+TEST(TubeGunPathsSecondStowTest, OnEqualFractionsTheGunInTheLaterSlotIsOutgoing) {
+    std::array<int, 2> outgoing_stow{};  // how often each stow slot's gun won
+    for (auto const& [name, base] : twoGunRigs()) {
+        SCOPED_TRACE(name);
+        Rig const r = twoStowing(base, base.side, 0.5, false, 0.5, false);
+        TubeGunPaths const g = tubeGunPaths(r.state, k_t0, r.presentation);
+        expectTwoStowRoles(r, g, k_t0);
+        if (!g.outgoing || !g.outgoing_other) continue;
+        ASSERT_DOUBLE_EQ(g.outgoing->p, g.outgoing_other->p) << "test setup: equal fractions";
+        EXPECT_EQ(g.outgoing->slot, std::max(r.small, r.medium));
+        EXPECT_EQ(g.outgoing_other->slot, std::min(r.small, r.medium));
+        ++outgoing_stow[si(g.outgoing->stow)];
+    }
+    EXPECT_GT(outgoing_stow[0], 0);
+    EXPECT_GT(outgoing_stow[1], 0);
+}
+
+TEST(TubeGunPathsSecondStowTest, TheLightNeverHasASecondGunOnAStowPath) {
+    SuitRig const s = suitRig(SuitType::k_light);
+    Rig const& r = s.rig;
+    ASSERT_EQ(r.medium, InventorySlot::k_melee) << "the light has one tube gun";
+    NanosecondI64 const d = shareOf(SuitType::k_light, 1.0);
+    std::vector<std::pair<Rig, TickPoint>> cases;
+    Rig back = r;
+    select(back, r.side, k_t0);
+    select(back, r.small, k_t0 + shareOf(SuitType::k_light, 0.4));
+    cases.emplace_back(back, k_t0);
+    Rig carry = r;
+    select(carry, InventorySlot::k_arm, k_t0);
+    select(carry, r.side, k_t0 + shareOf(SuitType::k_light, 0.3));
+    cases.emplace_back(carry, k_t0);
+    for (auto const& [c, from] : cases) {
+        for (NanosecondI64 e = k_zero; e <= d + d; e += k_ms) {
+            EXPECT_FALSE(
+                tubeGunPaths(c.state, from + e, c.presentation).outgoing_other.has_value());
+        }
+    }
+}
+
+// The issue's sequence on `r` (the small gun current): small -> medium at `k_t0`, then the
+// robot-carried `carry_slot` (the medium gun kept in the right hand's carry) a quarter switch
+// later, then `last` at `t2`, half a switch after the first. `before` is the state up to the last
+// stamp, `after` from it.
+struct CarrySequence {
+    Rig before;
+    Rig after;
+    TickPoint t2;
+};
+
+CarrySequence carrySequence(Rig const& r, InventorySlot carry_slot, InventorySlot last) {
+    CarrySequence q{r, r, k_t0 + shareFor(r, 0.5)};
+    select(q.before, r.medium, k_t0);
+    select(q.before, carry_slot, k_t0 + shareFor(r, 0.25));
+    q.after = q.before;
+    select(q.after, last, q.t2);
+    return q;
+}
+
+// The sequences: medium and heavy, through the arm slot and (heavy) the large slot, ending on
+// the side arm or back on the small gun.
+std::vector<std::pair<std::string, CarrySequence>> carrySequences() {
+    std::vector<std::pair<std::string, CarrySequence>> out;
+    Rig const medium = settledRig('s');
+    SuitRig const heavy = suitRig(SuitType::k_heavy);
+    EXPECT_TRUE(heavy.large.has_value()) << "test setup: the heavy's large slot";
+    for (InventorySlot const last : {medium.side, medium.small}) {
+        std::string const tail = last == medium.small ? " -> small" : " -> side";
+        out.emplace_back("medium arm" + tail, carrySequence(medium, InventorySlot::k_arm, last));
+    }
+    for (InventorySlot const last : {heavy.rig.side, heavy.rig.small}) {
+        std::string const tail = last == heavy.rig.small ? " -> small" : " -> side";
+        out.emplace_back("heavy arm" + tail, carrySequence(heavy.rig, InventorySlot::k_arm, last));
+        if (heavy.large) {
+            out.emplace_back("heavy large" + tail, carrySequence(heavy.rig, *heavy.large, last));
+        }
+    }
+    return out;
+}
+
+TEST(TubeGunPathsSecondStowTest, TheIssueSequencePutsBothGunsOnTheirStowPaths) {
+    for (auto const& [name, q] : carrySequences()) {
+        SCOPED_TRACE(name);
+        Rig const& r = q.after;
+        bool const back_to_small = r.state.live.slots.current == idx(r.small);
+        ASSERT_TRUE(tubeGunPaths(q.before.state, q.t2, q.before.presentation).outgoing.has_value())
+            << "test setup: the small gun still stows at the last stamp";
+        TubeGunPaths const g = tubeGunPaths(r.state, q.t2 + k_tick, r.presentation);
+        expectTwoStowRoles(r, g, q.t2 + k_tick);
+        if (!g.outgoing || !g.outgoing_other) continue;
+        TubeGunPath const& small = g.outgoing->slot == r.small ? *g.outgoing : *g.outgoing_other;
+        TubeGunPath const& medium = g.outgoing->slot == r.small ? *g.outgoing_other : *g.outgoing;
+        EXPECT_TRUE(medium.from_carry) << "the medium gun is put away from the carry";
+        EXPECT_FALSE(medium.reversed);
+        EXPECT_DOUBLE_EQ(medium.p, handPutAwayProgress(r.state, q.t2 + k_tick));
+        EXPECT_FALSE(small.from_carry);
+        EXPECT_EQ(small.reversed, back_to_small);
+        // Back to the small gun: it is the reversed one; else the medium, just started, is behind.
+        EXPECT_EQ(g.outgoing->slot, back_to_small ? r.small : r.medium);
+    }
+}
+
+TEST(TubeSwitchPosesTest, TheSecondStowGunsBoxIsItsOutgoingPathAtItsFraction) {
+    std::vector<std::pair<Rig, TickPoint>> cases;
+    for (auto const& [name, base] : twoGunRigs()) {
+        cases.emplace_back(twoStowing(base, base.side, 0.1, false, 0.6, false), k_t0 + k_tick);
+        cases.emplace_back(twoStowing(base, base.medium, 0.1, false, 0.6, true), k_t0 + k_tick);
+    }
+    for (auto const& [name, q] : carrySequences()) {
+        for (double const x : {0.0, 0.1, 0.3}) {
+            cases.emplace_back(q.after, q.t2 + shareFor(q.after, x));
+        }
+    }
+    for (std::size_t c = 0; c < cases.size(); ++c) {
+        SCOPED_TRACE(c);
+        auto const& [r, now] = cases[c];
+        ASSERT_TRUE(tubeGunPaths(r.state, now, r.presentation).outgoing_other.has_value());
+        expectRolesArePathFunctions(r, now);
+    }
+}
+
+// The small gun, on its tube stow path at the last stamp, carries on from its box. The medium gun
+// leaves the hand carry, whose interrupted path restarts (ISSUE 26-10-19-00); not asserted.
+TEST(TubeSwitchPosesTest, TheStowingGunIsContinuousAcrossTheStampThatMakesTwoStowGuns) {
+    for (auto const& [name, q] : carrySequences()) {
+        SCOPED_TRACE(name);
+        expectContinuousAtStamp(q.before, q.after, q.t2);
+        WeaponAim const aim = aimOf(q.after.state);
+        auto const was = weaponBoxPoses(q.before.state, aim, q.t2, {}, q.before.presentation);
+        auto const now = weaponBoxPoses(q.after.state, aim, q.t2, {}, q.after.presentation);
+        ASSERT_TRUE(was[idx(q.after.small)].has_value() && now[idx(q.after.small)].has_value());
+        expectSameBox(*was[idx(q.after.small)], *now[idx(q.after.small)], k_same);
+    }
+}
+
+// --- per-gun readers: the same result in either stow role ---
+
+void expectSameCurve(TubeCurve const& want, TubeCurve const& got) {
+    EXPECT_EQ(want.attached, got.attached);
+    for (std::size_t i = 0; i < want.control_mm.size(); ++i) {
+        EXPECT_NEAR(want.control_mm[i].x, got.control_mm[i].x, 1e-6);
+        EXPECT_NEAR(want.control_mm[i].y, got.control_mm[i].y, 1e-6);
+        EXPECT_NEAR(want.control_mm[i].z, got.control_mm[i].z, 1e-6);
+    }
+}
+
+// Each gun of a two-gun stow state reads as it reads alone on its path (the other record
+// cleared), whether it holds the `outgoing` or the `outgoing_other` role.
+TEST(TubeSecondStowReadersTest, EachGunReadsAsAloneInEitherRole) {
+    for (auto const& [name, base] : twoGunRigs()) {
+        std::array<std::array<int, 2>, 2> roles{};  // [small, medium][outgoing, other]
+        for (bool const small_behind : {true, false}) {
+            SCOPED_TRACE(name + (small_behind ? " small behind" : " medium behind"));
+            Rig const two = twoStowing(base, base.side, small_behind ? 0.02 : 0.08, false,
+                                       small_behind ? 0.08 : 0.02, false);
+            WeaponAim const aim = aimOf(two.state);
+            for (NanosecondI64 e = k_zero; e <= shareFor(two, 1.0); e += 2 * k_ms) {
+                TickPoint const now = k_t0 + e;
+                TubeGunPaths const g = tubeGunPaths(two.state, now, two.presentation);
+                auto const boxes = weaponBoxPoses(two.state, aim, now, {}, two.presentation);
+                std::vector<TubeCurve> const curves =
+                    tubeCurves(two.state, aim, now, {}, two.presentation);
+                double lift_alone = 0.0;
+                for (InventorySlot const slot : {two.small, two.medium}) {
+                    SCOPED_TRACE(static_cast<int>(slot));
+                    Rig const alone = without(two, slot == two.small ? two.medium : two.small);
+                    lift_alone =
+                        std::max(lift_alone, tubeLiftWeight(alone.state, now, alone.presentation));
+                    if (g.outgoing_other) {
+                        ++roles[slot == two.small ? 0 : 1][g.outgoing->slot == slot ? 0 : 1];
+                    }
+                    EXPECT_NEAR(weaponOpenFraction(two.state, two.presentation, now, slot),
+                                weaponOpenFraction(alone.state, alone.presentation, now, slot),
+                                1e-12);
+                    auto const box_alone =
+                        weaponBoxPoses(alone.state, aim, now, {}, alone.presentation);
+                    ASSERT_TRUE(boxes[idx(slot)] && box_alone[idx(slot)]);
+                    expectSameBox(*box_alone[idx(slot)], *boxes[idx(slot)], k_same);
+                    StowSlot const stow = *tubeSlotOf(two.state, slot);
+                    std::vector<TubeCurve> const c_alone =
+                        tubeCurves(alone.state, aim, now, {}, alone.presentation);
+                    for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+                        expectSameCurve(curveOf(c_alone, stow, side), curveOf(curves, stow, side));
+                    }
+                }
+                EXPECT_NEAR(tubeLiftWeight(two.state, now, two.presentation), lift_alone, 1e-12);
+            }
+        }
+        for (auto const& gun : roles) {
+            EXPECT_GT(gun[0], 0) << name << ": each gun is sampled as outgoing";
+            EXPECT_GT(gun[1], 0) << name << ": each gun is sampled as outgoing_other";
+        }
+    }
+}
+
+TEST(WeaponOpenFractionTest, EachOfTwoStowGunsFoldsOnItsOwnFraction) {
+    for (auto const& [name, q] : carrySequences()) {
+        SCOPED_TRACE(name);
+        Rig const& r = q.after;
+        int two = 0;
+        for (NanosecondI64 e = k_zero; e <= shareFor(r, 1.0); e += k_ms) {
+            TickPoint const now = q.t2 + e;
+            TubeGunPaths const g = tubeGunPaths(r.state, now, r.presentation);
+            if (!g.outgoing_other) continue;
+            ++two;
+            for (TubeGunPath const* x : {&*g.outgoing, &*g.outgoing_other}) {
+                EXPECT_NEAR(weaponOpenFraction(r.state, r.presentation, now, x->slot), openOf(*x),
+                            1e-9)
+                    << "slot " << static_cast<int>(x->slot) << " p " << x->p;
+            }
+        }
+        EXPECT_GT(two, 0);
+    }
+}
+
+TEST(TubeLiftWeightTest, StaysUpWhileEitherOfTwoStowGunsIsMidPath) {
+    for (auto const& [name, q] : carrySequences()) {
+        SCOPED_TRACE(name);
+        Rig const& r = q.after;
+        int one_mid = 0;
+        for (NanosecondI64 e = k_zero; e <= shareFor(r, 1.0); e += k_ms) {
+            TickPoint const now = q.t2 + e;
+            TubeGunPaths const g = tubeGunPaths(r.state, now, r.presentation);
+            EXPECT_NEAR(tubeLiftWeight(r.state, now, r.presentation), liftOf(g), 1e-12);
+            if (!g.outgoing_other) continue;
+            auto mid = [](TubeGunPath const& x) {
+                return x.p > k_switch_lift_blend && x.p < 1.0 - k_switch_lift_blend;
+            };
+            if (mid(*g.outgoing) != mid(*g.outgoing_other)) {
+                ++one_mid;
+                EXPECT_EQ(tubeLiftWeight(r.state, now, r.presentation), 1.0);
+            }
+        }
+        EXPECT_GT(one_mid, 0) << "a sample with exactly one of the two guns mid-path";
+    }
+}
+
+TEST(HumanArmPosesInterruptTest, NoHandFollowsTheSecondStowGun) {
+    for (auto const& [name, q] : carrySequences()) {
+        SCOPED_TRACE(name);
+        Rig const& r = q.after;
+        if (r.state.live.slots.current == idx(r.small)) continue;  // the small gun is `outgoing`
+        // The small gun runs on its slot_paths record; cleared, it rests and the medium is alone.
+        Rig const alone = without(r, r.small);
+        WeaponAim const aim = aimOf(r.state);
+        int compared = 0;
+        for (NanosecondI64 e = k_zero; e <= shareFor(r, 1.0); e += k_ms) {
+            TickPoint const now = q.t2 + e;
+            TubeGunPaths const g = tubeGunPaths(r.state, now, r.presentation);
+            if (!g.outgoing_other) continue;
+            ASSERT_EQ(g.outgoing_other->slot, r.small);
+            TubeGunPaths const a = tubeGunPaths(alone.state, now, alone.presentation);
+            ASSERT_TRUE(a.outgoing.has_value());
+            ASSERT_EQ(a.outgoing->slot, g.outgoing->slot) << "test setup: the same followed gun";
+            ASSERT_FALSE(a.outgoing_other.has_value());
+            ++compared;
+            HumanArmPoses const two = humanArmPoses(r.state, aim, now, {}, r.presentation);
+            HumanArmPoses const one = humanArmPoses(alone.state, aim, now, {}, alone.presentation);
+            for (auto [w, o] : {std::pair{two.left, one.left}, std::pair{two.right, one.right}}) {
+                EXPECT_EQ(w.hold, o.hold);
+                expectNear(o.wrist, w.wrist, k_same);
+                expectNear(o.elbow, w.elbow, k_same);
+                EXPECT_NEAR(w.hand_forward.x, o.hand_forward.x, 1e-9);
+                EXPECT_NEAR(w.hand_forward.y, o.hand_forward.y, 1e-9);
+                EXPECT_NEAR(w.hand_forward.z, o.hand_forward.z, 1e-9);
+            }
+        }
+        EXPECT_GT(compared, 0);
+    }
 }
 }  // namespace
 }  // namespace unbound
