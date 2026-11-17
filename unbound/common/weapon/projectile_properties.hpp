@@ -22,14 +22,14 @@ inline namespace common {
 ///   explosion yield. A view onto the weapon's own data
 ///   (`yieldPropertiesForWeapon`), not a table of its own.
 /// \detail `lifetime` is `weapon::k_infinite_lifetime` for a body that stays until removed (a
-///   mine), see `isProjectileExpired`. `explosion_explosive_damage` is the explosion's
-///   `weapon::Explosion::explosive_damage` (hitpoints at the centre on top of the push's own).
+///   mine), see `isProjectileExpired`. `explosion_blast_yield` is the explosion's
+///   `weapon::Explosion::blast_yield` (hitpoints at the centre on top of the push's own).
 struct ProjectileYieldProperties {
     NanosecondI64 lifetime = 0 * ns;
     bool has_explosion = false;
     MilliMeterF64 explosion_radius_mm = 0.0 * mm;
     MomentumF64 explosion_peak_impulse = 0.0 * kg * mm / s;
-    double explosion_explosive_damage = 0.0;
+    double explosion_blast_yield = 0.0;
 };
 
 /// \brief The yield of a projectile fired by `w`: `w`'s lifetime and `weapon::Explosion` (none for
@@ -43,7 +43,7 @@ struct ProjectileYieldProperties {
         yield.has_explosion = true;
         yield.explosion_radius_mm = explosion->radius;
         yield.explosion_peak_impulse = explosion->peak_impulse;
-        yield.explosion_explosive_damage = explosion->explosive_damage;
+        yield.explosion_blast_yield = explosion->blast_yield;
     }
     return yield;
 }

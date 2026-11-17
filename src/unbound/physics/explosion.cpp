@@ -64,15 +64,15 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
 
 }  // namespace
 
-void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
-                         double explosive_damage, std::uint64_t source_owner,
-                         std::uint8_t source_team, std::vector<PlayerState>* agents,
+void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
+                         std::uint64_t source_owner, std::uint8_t source_team,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out,
                          std::vector<BucklerBlockEvent>* block_out) {
-    double const centre_hitpoints = bluntHitpoints(peak_impulse) + explosive_damage;
+    double const centre_hitpoints = bluntHitpoints(peak_impulse) + blast_yield;
     bool const shock = explosionPayload(explosion) == weapon::PayloadType::k_shock;
     for (PlayerState& agent : *agents) {
         KilogramF64 const agent_mass = suit::describe(agent.spawn.suit_type).mass;

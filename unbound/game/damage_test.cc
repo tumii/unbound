@@ -52,10 +52,10 @@ TEST(BlastCentreHitpointsTest, AWeaponWithoutAnExplosionGivesZero) {
     EXPECT_EQ(blastCentreHitpoints(WeaponType::k_none), 0.0);
 }
 
-TEST(BlastCentreHitpointsTest, EveryExplodingRowIsItsPushPlusItsExplosiveDamage) {
+TEST(BlastCentreHitpointsTest, EveryExplodingRowIsItsPushPlusItsBlastYield) {
     for (auto const& e : weapon::k_explosion_extensions) {
         EXPECT_DOUBLE_EQ(blastCentreHitpoints(e.key),
-                         bluntHitpoints(e.value.peak_impulse) + e.value.explosive_damage)
+                         bluntHitpoints(e.value.peak_impulse) + e.value.blast_yield)
             << static_cast<int>(e.key);
     }
 }
@@ -64,15 +64,15 @@ TEST(BlastCentreHitpointsTest, ImpulseAndShockRowsDealOnlyTheirPush) {
     for (auto const& e : weapon::k_explosion_extensions) {
         weapon::PayloadType const p = weapon::describe(e.key).payload;
         if (p != weapon::PayloadType::k_impulse && p != weapon::PayloadType::k_shock) continue;
-        EXPECT_EQ(e.value.explosive_damage, 0.0) << static_cast<int>(e.key);
+        EXPECT_EQ(e.value.blast_yield, 0.0) << static_cast<int>(e.key);
         EXPECT_DOUBLE_EQ(blastCentreHitpoints(e.key), bluntHitpoints(e.value.peak_impulse))
             << static_cast<int>(e.key);
     }
 }
 
-TEST(BlastCentreHitpointsTest, OnlyExplosivePayloadRowsCarryExplosiveDamage) {
+TEST(BlastCentreHitpointsTest, OnlyExplosivePayloadRowsCarryBlastYield) {
     for (auto const& e : weapon::k_explosion_extensions) {
-        if (e.value.explosive_damage > 0.0) {
+        if (e.value.blast_yield > 0.0) {
             EXPECT_EQ(weapon::describe(e.key).payload, weapon::PayloadType::k_explosive)
                 << static_cast<int>(e.key);
         }
@@ -133,7 +133,7 @@ double newtonSeconds(WeaponType w) {
     return e == nullptr ? -1.0 : e->peak_impulse.numerical_value_in(kg * m / s);
 }
 
-double yieldOf(WeaponType w) { return extension<weapon::Explosion>(w)->explosive_damage; }
+double yieldOf(WeaponType w) { return extension<weapon::Explosion>(w)->blast_yield; }
 
 constexpr std::array<WeaponType, 3> k_discs = {
     WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_l};
@@ -179,7 +179,7 @@ TEST(ExplosionTableTest, EveryImpulsePayloadRowHasNoYield) {
     for (auto const& e : weapon::k_explosion_extensions) {
         if (weapon::describe(e.key).payload != weapon::PayloadType::k_impulse) continue;
         ++rows;
-        EXPECT_EQ(e.value.explosive_damage, 0.0) << static_cast<int>(e.key);
+        EXPECT_EQ(e.value.blast_yield, 0.0) << static_cast<int>(e.key);
         EXPECT_GT(e.value.peak_impulse, 0.0 * kg * m / s) << static_cast<int>(e.key);
     }
     EXPECT_GT(rows, 0);
@@ -229,8 +229,8 @@ TEST(ExplosionTableTest, ArmExplosiveRowsKeepTheExTipRowsCentreDamage) {
 TEST(ExplosionTableTest, CornerstoneDiscSPushPartEqualsItsYield) {
     auto const* disc = extension<weapon::Explosion>(WeaponType::k_disc_launcher_s);
     ASSERT_NE(disc, nullptr);
-    ASSERT_GT(disc->explosive_damage, 0.0);
-    EXPECT_DOUBLE_EQ(bluntHitpoints(disc->peak_impulse), disc->explosive_damage);
+    ASSERT_GT(disc->blast_yield, 0.0);
+    EXPECT_DOUBLE_EQ(bluntHitpoints(disc->peak_impulse), disc->blast_yield);
 }
 
 TEST(ExplosionTableTest, CornerstoneImpulseGrenadeCentreDamageIsItsPushPart) {
