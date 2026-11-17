@@ -364,6 +364,16 @@ cc_library(
     hdrs = ["speed_class.hpp"],
 )
 
+# The CTF role points table and share rule.
+cc_library(
+    name = "role_points",
+    hdrs = ["role_points.hpp"],
+    deps = [
+        ":speed_class",
+        "//unbound/game:player_role",
+    ],
+)
+
 # The text of a spot chat line.
 cc_library(
     name = "spot_report",
