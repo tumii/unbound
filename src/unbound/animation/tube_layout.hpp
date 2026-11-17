@@ -117,22 +117,33 @@ struct TubeClearance {
     std::array<double, 2> end_step_mm;
 };
 
-/// \brief The least clearance of the utility arm against a switching gun: `mm` the distance, `ms`
-///   the switch time (ms) and `lift` the lift weight of the sample where it occurs.
+/// \brief The most 1 ms samples of a fresh tube switch a switching gun may be inside the turning
+///   utility arm: one frame at 60 Hz.
+inline constexpr double k_switch_lift_inside_max_ms = 17.0;
+
+/// \brief The turning utility arm against a switching gun: `inside_ms` how many 1 ms samples of
+///   the switch have the arm inside the gun box, `return_mm` the least distance over the arm's
+///   turn back after the switch.
 struct LiftArmClearance {
-    double mm;
-    double ms;
-    double lift;
+    double inside_ms;
+    double return_mm;
 };
 
-/// \brief The least distance (mm) between the utility arm's three segment axes, grown by the
-///   segment radius, and the folded gun box of `layout`'s gun on both switch paths of `keys`, at
-///   every 1 ms of the suit's switch duration (ends included), pitch 0, zero motion; negative means
-///   the arm enters the box (at most minus the segment radius: the depth inside is not measured).
-/// \detail At switch share `q` the arm is `blendArmJoints` of its `k_idle` and `k_switch_lift`
-///   forward kinematics from the utility root (`detail::weaponArmRootOn(state, torso, 1)`) by
-///   `min(1, q / k_switch_lift_blend, (1 - q) / k_switch_lift_blend)`, the weight `tubeLiftWeight`
-///   gives while a tube gun is switching, so the whole lift and lowering blend is covered. Pure.
+/// \brief The utility arm, turning into its switch lift as the arm follower draws it on a fresh
+///   switch, against the folded gun box of `layout`'s gun on both switch paths of `keys`, pitch
+///   0, zero motion.
+/// \detail The arm at hand direction `h` is `armForward` from the utility root
+///   (`detail::weaponArmRootOn(state, torso, 1)`) with the first two segment directions of
+///   `armKeyframeDirections(k_idle, suit, 1)` and `h` as the third; its distance to a box is the
+///   least `liftBoxDistance - segment_radius` over 41 evenly spaced points of each segment axis
+///   (negative: inside, at most minus the segment radius). With `h_0`, `h_1` the hand directions
+///   of `k_idle` and `k_switch_lift`, `D` the suit's switch duration in ms:
+///   - `inside_ms`: the number of `t` in `0, 1, ..., D` (ms) at which the arm at `h =
+///     slewedAxis(h_0, h_1, k_switch_lift_turn_rad_s * t / 1000)` has a negative distance to the
+///     incoming or the outgoing box at switch share `t / D`;
+///   - `return_mm`: the least distance, over `i = 0..40`, of the arm at `h = slewedAxis(h_1, h_0,
+///     (i / 40) * angle(h_0, h_1))` to both boxes at share 1.
+///   Pure.
 /// \pre `layout` from `tubeLayoutState`; `keys`' directions unit within 1/1000.
 [[nodiscard]] LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
                                                        TubeSwitchKeys const& keys);
