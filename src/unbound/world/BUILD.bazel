@@ -32,8 +32,16 @@ cc_library(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+        ":map_callout",
         ":terrain_paint",
     ],
+)
+
+# Named callout areas of a map: the data.
+cc_library(
+    name = "map_callout",
+    hdrs = ["map_callout.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Terrain paint data: the outline vertices, the paint and its per-layer caps.
