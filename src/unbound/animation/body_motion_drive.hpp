@@ -128,8 +128,10 @@ inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 inline constexpr Speed k_air_lean_full_speed = 20.0 * m / s;
 
 /// \brief How many radians the hips bend forward per radian of forward flight lean (engineering:
-///   the smallest of 2, 2.5, 3 at which every main thruster fires straight down at every lean up
-///   to `k_air_lean_max`).
+///   the smallest of 2, 2.5, 3 at which every main thruster except the medium's and the heavy's
+///   upper mains (`k_main_upper`) fires straight down at every lean up to `k_air_lean_max`).
+///   Those upper mains fire straight down up to a lean of 12.5 degrees; above it the rest pack
+///   body's lower-main cowl (`packBodyOutsideMm`), which the tuck does not move, blocks them.
 inline constexpr double k_flight_tuck_gain = 2.5;
 /// \brief The largest flight tuck, radians (40 degrees).
 inline constexpr double k_flight_tuck_max = 40.0 * k_body_motion_degree;
