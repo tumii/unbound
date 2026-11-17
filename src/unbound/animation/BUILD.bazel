@@ -215,7 +215,6 @@ cc_library(
         ":human_arm_types",
         ":skeleton_frame",
         "//unbound/common:enum",
-        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/kinematics:buckler",
