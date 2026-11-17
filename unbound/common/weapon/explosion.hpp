@@ -19,7 +19,7 @@ struct Explosion {
     MomentumF64 peak_impulse = 0.0 * kg * mm / s;
     /// @brief The yield: hitpoints at the centre on top of the push part (same falloff); > 0 only
     ///        for the explosive payload
-    double explosive_damage = 0.0;
+    double blast_yield = 0.0;
 };
 
 /// @brief \ref Explosion of every weapon whose payload explodes
@@ -41,37 +41,37 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_disc_launcher_s,
              .value = {.radius = 4'500.0 * mm,
                        .peak_impulse = 4'000'000.0 * kg * mm / s,
-                       .explosive_damage = 250.0}},
+                       .blast_yield = 250.0}},
             {//
              .key = WeaponType::k_disc_launcher_m,
              .value = {.radius = 4'500.0 * mm,
                        .peak_impulse = 5'000'000.0 * kg * mm / s,
-                       .explosive_damage = 312.5}},
+                       .blast_yield = 312.5}},
             {//
              .key = WeaponType::k_disc_launcher_l,
              .value = {.radius = 4'500.0 * mm,
                        .peak_impulse = 6'000'000.0 * kg * mm / s,
-                       .explosive_damage = 375.0}},
+                       .blast_yield = 375.0}},
             {//
              .key = WeaponType::k_wrist_crossbow_ex,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 268.75}},
+                       .blast_yield = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_s,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 268.75}},
+                       .blast_yield = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_m,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 268.75}},
+                       .blast_yield = 268.75}},
             {//
              .key = WeaponType::k_impaler_ex_l,
              .value = {.radius = 3'000.0 * mm,
                        .peak_impulse = 500'000.0 * kg * mm / s,
-                       .explosive_damage = 268.75}},
+                       .blast_yield = 268.75}},
             {//
              .key = WeaponType::k_grenade_launcher_s,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -85,12 +85,12 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_mortar,
              .value = {.radius = 12'000.0 * mm,
                        .peak_impulse = 9'600'000.0 * kg * mm / s,
-                       .explosive_damage = 600.0}},
+                       .blast_yield = 600.0}},
             {//
              .key = WeaponType::k_grenade_impact_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 1'000'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .blast_yield = 237.5}},
             {//
              .key = WeaponType::k_grenade_impact_impulse,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -104,7 +104,7 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_grenade_bouncy_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 1'000'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .blast_yield = 237.5}},
             {//
              .key = WeaponType::k_grenade_bouncy_impulse,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -118,7 +118,7 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_grenade_sticky_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 1'000'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .blast_yield = 237.5}},
             {//
              .key = WeaponType::k_grenade_sticky_impulse,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -132,7 +132,7 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 1'000'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .blast_yield = 237.5}},
             {//
              .key = WeaponType::k_mine_impulse,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -146,7 +146,7 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_ground_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 1'000'000.0 * kg * mm / s,
-                       .explosive_damage = 237.5}},
+                       .blast_yield = 237.5}},
             {//
              .key = WeaponType::k_ground_mine_impulse,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 2'000'000.0 * kg * mm / s}},
@@ -200,19 +200,18 @@ namespace detail {
 consteval bool everyExplosionPushesAndDamagesNonNegatively() {
     for (auto const& e : k_explosion_extensions) {
         bool const rubber = payload(e.key) == PayloadType::k_rubber;
-        if (rubber &&
-            (e.value.peak_impulse != 0.0 * kg * mm / s || e.value.explosive_damage != 0.0)) {
+        if (rubber && (e.value.peak_impulse != 0.0 * kg * mm / s || e.value.blast_yield != 0.0)) {
             return false;
         }
         if (!rubber && e.value.peak_impulse <= 0.0 * kg * mm / s) return false;
-        if (e.value.explosive_damage < 0.0) return false;
+        if (e.value.blast_yield < 0.0) return false;
     }
     return true;
 }
 
-consteval bool onlyExplosivePayloadsCarryExplosiveDamage() {
+consteval bool onlyExplosivePayloadsCarryBlastYield() {
     for (auto const& e : k_explosion_extensions) {
-        if (e.value.explosive_damage > 0.0 && payload(e.key) != PayloadType::k_explosive) {
+        if (e.value.blast_yield > 0.0 && payload(e.key) != PayloadType::k_explosive) {
             return false;
         }
     }
@@ -220,10 +219,10 @@ consteval bool onlyExplosivePayloadsCarryExplosiveDamage() {
 }
 }  // namespace detail
 static_assert(detail::everyExplosionPushesAndDamagesNonNegatively(),
-              "every non-rubber Explosion has peak_impulse > 0 and explosive_damage >= 0; "
+              "every non-rubber Explosion has peak_impulse > 0 and blast_yield >= 0; "
               "every rubber Explosion pushes and damages 0");
-static_assert(detail::onlyExplosivePayloadsCarryExplosiveDamage(),
-              "explosive_damage > 0 only on rows whose payload is k_explosive");
+static_assert(detail::onlyExplosivePayloadsCarryBlastYield(),
+              "blast_yield > 0 only on rows whose payload is k_explosive");
 
 namespace detail {
 /// \brief True when, among the rows that have an Explosion, `firing.hit_yield > 0` exactly on the
