@@ -20,6 +20,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -106,6 +107,8 @@ struct TeamRequest {
     bool spectate = false;     // a distinct request, never a team number
     /// \brief Let the server choose the team; exclusive with spectate.
     bool auto_pick = false;
+    /// \brief The role picked with the team (k_flex when none yet); ignored with spectate.
+    PlayerRole role = PlayerRole::k_flex;
 };
 
 /// \brief Sent from the main thread to the session thread when the player sends a chat

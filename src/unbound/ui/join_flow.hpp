@@ -12,6 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/round_roster.hpp"
 #include "unbound/game/suit_cap.hpp"
 #include "unbound/state/agent.hpp"
@@ -26,6 +27,7 @@ namespace unbound::ui {
 /// The join funnel's stage, in walk order.
 enum class JoinStage : std::uint8_t {
     k_pick_team,     ///< joined, nothing chosen yet -- the funnel's entry state
+    k_pick_role,     ///< team accepted in a mode with roles, no role picked for it yet
     k_pick_loadout,  ///< team accepted, no suit confirmed for it yet
     k_pick_spawn,    ///< loadout confirmed, waiting on a spawn point
     k_playing,       ///< has a body: the funnel is complete
@@ -44,6 +46,12 @@ struct JoinFunnel {
     bool watching = false;  // deliberate spectate, distinct from the entry state
     /// \brief An auto-join was requested and the server's team has not arrived yet.
     bool auto_pending = false;
+    /// \brief The announced mode has roles and the session is no tutorial (syncModeRoles).
+    bool roles = false;
+    /// \brief The role picked for the current team; unset until one is (and after every reset
+    ///   listed at pickRole). A map change alone, also the shell's window before the new map's
+    ///   mode is announced, keeps it.
+    std::optional<PlayerRole> role;
 };
 
 /// \brief Whether `team_id` is a team a player may actually be PLAYED on under this
@@ -57,11 +65,15 @@ struct JoinFunnel {
     return team_id >= 1 && team_id <= team_count;
 }
 
-/// The funnel's current stage, derived from `funnel`'s fields alone.
+/// \brief The funnel's current stage, derived from `funnel`'s fields alone.
+/// \detail k_watching when watching; else k_playing when has_body; else k_pick_team without a
+///   team; else k_pick_role when roles and no role; else k_pick_loadout without
+///   loadout_confirmed; else k_pick_spawn. Pure.
 [[nodiscard]] constexpr JoinStage joinStage(JoinFunnel const& funnel) {
     if (funnel.watching) return JoinStage::k_watching;
     if (funnel.has_body) return JoinStage::k_playing;
     if (!funnel.team) return JoinStage::k_pick_team;
+    if (funnel.roles && !funnel.role) return JoinStage::k_pick_role;
     if (!funnel.loadout_confirmed) return JoinStage::k_pick_loadout;
     return JoinStage::k_pick_spawn;
 }
@@ -78,12 +90,14 @@ struct JoinFunnel {
 ///   mode has not got.
 /// \detail Switching AWAY from the team already picked destroys the body -- the
 ///   server does the same, so a client cannot keep one by not cooperating -- and
-///   rewinds the funnel to the loadout step.
+///   rewinds the funnel to the loadout step. Every accepted pick (the current team included)
+///   unsets the role, so a mode with roles asks for it again.
 [[nodiscard]] inline bool pickTeam(JoinFunnel* funnel, std::uint8_t team_id) {
     if (!teamPlayable(team_id, funnel->team_count)) return false;
     bool const switching = funnel->team.has_value() && *funnel->team != team_id;
     funnel->team = team_id;
     funnel->watching = false;
+    funnel->role.reset();
     if (switching) {
         funnel->has_body = false;
         funnel->loadout_confirmed = false;
@@ -119,7 +133,8 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
 ///   and watching is cleared; whenever the team differs from the funnel's current one (including
 ///   an unset one) it lands on the loadout step (has_body false, loadout_confirmed false), and
 ///   the same team leaves has_body and loadout_confirmed as they were. To k_spectator_team:
-///   watching true, has_body false, team kept. Any other value (a team the funnel's count does
+///   watching true, has_body false, team kept. The role is unset when the team differs and on
+///   k_spectator_team; the same team keeps it. Any other value (a team the funnel's count does
 ///   not have) changes nothing and returns false. Clears auto_pending in both accepted cases.
 ///   Returns whether any field of the funnel changed.
 [[nodiscard]] inline bool adoptForcedTeam(JoinFunnel* funnel, std::uint8_t team) {
@@ -127,10 +142,12 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
     if (team == k_spectator_team) {
         funnel->watching = true;
         funnel->has_body = false;
+        funnel->role.reset();
     } else if (teamPlayable(team, funnel->team_count)) {
         if (funnel->team != team) {
             funnel->has_body = false;
             funnel->loadout_confirmed = false;
+            funnel->role.reset();
         }
         funnel->team = team;
         funnel->watching = false;
@@ -141,14 +158,16 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
     return before.team != funnel->team || before.watching != funnel->watching ||
            before.has_body != funnel->has_body ||
            before.loadout_confirmed != funnel->loadout_confirmed ||
-           before.auto_pending != funnel->auto_pending;
+           before.auto_pending != funnel->auto_pending || before.role != funnel->role;
 }
 
-/// \brief The mode changed: team_count = `team_count`; team unset; loadout_confirmed, has_body,
-///   watching and auto_pending false, so joinStage is k_pick_team.
+/// \brief The mode changed: team_count = `team_count`; team and role unset; loadout_confirmed,
+///   has_body, watching and auto_pending false, so joinStage is k_pick_team. `roles` is left to
+///   syncModeRoles.
 inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count) {
     funnel->team_count = team_count;
     funnel->team.reset();
+    funnel->role.reset();
     funnel->loadout_confirmed = false;
     funnel->has_body = false;
     funnel->watching = false;
@@ -157,10 +176,31 @@ inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count) {
 
 /// \brief Chooses to watch: bodiless by choice, funnel parked.
 /// \detail The team already picked is kept, so coming back needs only the
-///   loadout/spawn steps.
+///   loadout/spawn steps (and, in a mode with roles, the role step: the role is unset).
 inline void pickWatch(JoinFunnel* funnel) {
     funnel->watching = true;
     funnel->has_body = false;
+    funnel->role.reset();
+}
+
+/// \brief Applies a role pick for the funnel's current team.
+/// \detail Accepted (true) when funnel->roles, a team is picked, not watching and not
+///   auto_pending: sets funnel->role. Otherwise returns false and changes nothing. The role is
+///   unset again by: an accepted pickTeam (any team, the current one included), adoptForcedTeam
+///   onto another team or to k_spectator_team, pickWatch, resetFunnelForMode, syncTeamCount when
+///   it drops the team, and syncModeRoles(funnel, false).
+/// \pre role < k_player_role_count.
+[[nodiscard]] inline bool pickRole(JoinFunnel* funnel, PlayerRole role) {
+    if (!funnel->roles || !funnel->team || funnel->watching || funnel->auto_pending) return false;
+    funnel->role = role;
+    return true;
+}
+
+/// \brief Sets funnel->roles = `roles`; when `roles` is false the role is unset too. Pure state
+///   update; returns nothing.
+inline void syncModeRoles(JoinFunnel* funnel, bool roles) {
+    funnel->roles = roles;
+    if (!roles) funnel->role.reset();
 }
 
 /// The loadout step's confirmation. A no-op before a team is picked, so the
@@ -173,11 +213,13 @@ inline void confirmLoadout(JoinFunnel* funnel) {
 /// \brief Re-points the funnel at the server's announced team count.
 /// \detail A pick the mode turns out not to have (a stale count from local
 ///   config, or a server that changed modes) drops the player back to the team
-///   step rather than leaving a team the server would refuse.
+///   step rather than leaving a team the server would refuse; dropping the team unsets the role
+///   too, a kept team keeps it.
 inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     funnel->team_count = team_count;
     if (funnel->team && !teamPlayable(*funnel->team, team_count)) {
         funnel->team.reset();
+        funnel->role.reset();
         funnel->loadout_confirmed = false;
     }
 }

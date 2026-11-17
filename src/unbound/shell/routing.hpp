@@ -17,6 +17,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/game/player_role.hpp"
 
 // Input routing: which modal owner consumes each window event of a frame, whether ImGui sees it,
 // and which shell action (a ShellCommand) it asks for. The router only classifies; the code that
@@ -163,6 +164,10 @@ struct PickTeam {
 };
 /// \brief F5 on the funnel in a team mode: ask the server to pick a team.
 struct AutoTeam {};
+/// \brief A role button of the funnel panel: pick `role` for the current team.
+struct PickRole {
+    PlayerRole role = PlayerRole::k_flex;
+};
 /// \brief F8 on the funnel: ask to spectate.
 struct Spectate {};
 /// \brief Enter on the spawn screen: confirm the remembered spot.
@@ -224,7 +229,7 @@ using ShellCommand = std::variant<
     CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
     PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
     ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
-    ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
+    ChooseLoadout, PickTeam, AutoTeam, PickRole, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
     SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
     SayVoiceLine, SendPollAction, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
 

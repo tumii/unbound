@@ -21,6 +21,7 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/player_role.hpp"
 
 // The shell's own ImGui windows that are neither a HUD layout element nor a menu module of
 // their own: the modal dim backdrop, the connecting box and the spawn screen's funnel column,
@@ -109,6 +110,7 @@ struct FunnelColumnActions {
     std::function<void(std::uint8_t team)> request_team;
     std::function<void()> request_auto_team;
     std::function<void()> request_spectate;
+    std::function<void(PlayerRole role)> request_role;  ///< a role button of the role step
     std::function<void(int index, Loadout const&)> choose_loadout;  ///< index 1..9
     std::function<void()> open_team_panel;      ///< a click on the done SELECT TEAM panel
     std::function<void()> open_loadout_editor;  ///< EDIT LOADOUTS
@@ -124,10 +126,13 @@ struct FunnelColumnActions {
 ///   panel shows its title and is one click target (`open_team_panel`). The active team panel
 ///   shows a full-width button per team, labelled with the team's name and F key (teamless: one
 ///   MERC button for team 0), then AUTO and SPECTATE/FORFEIT at half width each (teamless:
-///   spectate at full width, no AUTO; FORFEIT while ui::isLocalDuelist). The active loadout panel
-///   shows nine rows (key cap with the row number, button with the loadout's name, suit letter,
-///   ui::suitCountText readout), by ui::loadoutRowColumns, a row disabled while its
-///   suit is closed or no team is picked, then EDIT LOADOUTS, disabled while
+///   spectate at full width, no AUTO; FORFEIT while ui::isLocalDuelist). While panels.role_step
+///   the active team panel shows the role buttons instead: CAPPER and OFFENSE, then DEFENSE and
+///   ON FLAG, at half width and the team button height, then AUTO/FLEX at full width and the AUTO
+///   button height (playerRoleLabel), none glowing; a click calls request_role. The active loadout
+///   panel shows nine rows (key cap with the row number, button with the loadout's name, suit
+///   letter, ui::suitCountText readout), by ui::loadoutRowColumns, a row disabled while its suit is
+///   closed or no team is picked, then EDIT LOADOUTS, disabled while
 ///   `!edit_loadouts_enabled`. The active spawn panel shows `spawn_text`. The chosen team (while
 ///   not watching), AUTO while pending, SPECTATE while watching and the confirmed loadout's row
 ///   glow: dark text on a bright fill, a team in its effect colour. The nag border shows on

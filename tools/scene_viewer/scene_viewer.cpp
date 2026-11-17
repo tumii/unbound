@@ -946,7 +946,7 @@ int main(int argc, char** argv) {
                      unbound::render::k_loadout_panel_margin_px,
                      unbound::render::k_funnel_dialog_width_px,
                      unbound::render::k_loadout_panel_margin_px},
-                    join_funnel.team_count);
+                    join_funnel.team_count, join_funnel.roles);
                 column.funnel = join_funnel;
                 unbound::MatchViewState const& match = match_state;
                 column.match = &match;
