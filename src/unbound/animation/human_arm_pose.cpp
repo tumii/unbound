@@ -2,6 +2,45 @@
 
 namespace unbound {
 
+namespace {
+
+/// \brief Whether both of `offset`'s vectors are exactly zero.
+bool isZeroOffset(HandOffset const& offset) {
+    return offset.palm.x == 0.0 && offset.palm.y == 0.0 && offset.palm.z == 0.0 &&
+           offset.turn.x == 0.0 && offset.turn.y == 0.0 && offset.turn.z == 0.0;
+}
+
+/// \brief `v` turned by the rotation vector `turn` (axis times angle, radians, components along
+///   `chest`'s `right`, `forward`, `up`; Rodrigues' formula); `v` itself when `turn` is zero.
+/// \pre `chest`'s axes unit and orthogonal.
+Vec3<double> turnedInChest(Vec3<double> const& v, Vec3<double> const& turn,
+                           BoneFrame const& chest) {
+    double const angle = magnitude(turn);
+    if (angle == 0.0) return v;
+    Vec3<double> const axis =
+        (chest.right * turn.x + chest.forward * turn.y + chest.up * turn.z) / angle;
+    double const c = std::cos(angle);
+    return v * c + cross(axis, v) * std::sin(angle) + axis * (dot(axis, v) * (1.0 - c));
+}
+
+/// \brief `target` moved by `offset` in `chest`'s frame: its palm by `chest.right * o.x +
+///   chest.forward * o.y + chest.up * o.z` mm (`o = offset.palm`), its `forward` and `up` turned
+///   by `offset.turn`; its grip unchanged. A zero vector changes nothing of its part.
+/// \pre `chest`'s axes unit and orthogonal.
+detail::HandTarget offsetHand(detail::HandTarget target, HandOffset const& offset,
+                              BoneFrame const& chest) {
+    Vec3<double> const o = offset.palm;
+    if (o.x != 0.0 || o.y != 0.0 || o.z != 0.0) {
+        target.palm = target.palm +
+                      (chest.right * o.x + chest.forward * o.y + chest.up * o.z) * Length{1.0 * mm};
+    }
+    target.forward = turnedInChest(target.forward, offset.turn, chest);
+    target.up = turnedInChest(target.up, offset.turn, chest);
+    return target;
+}
+
+}  // namespace
+
 namespace detail {
 
 HoldTargets settledHoldTargets(PlayerState const& state, WeaponAim const& aim,
@@ -442,8 +481,32 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             left.grip = HandGrip::k_fist;
         }
     }
+    std::optional<double> const swing = meleeSwingProgress(state);
+    std::optional<double> const stow = meleeStowProgress(state);
+    bool const swinging = swing.has_value() && *swing < 1.0;
+    bool const stowing = stow.has_value() && *stow < 1.0;
+    bool const follows =
+        motion.hand_follow.has_value() && !bucklerUp(state) && !swinging && !stowing;
+    bool const follow_left = follows && !isZeroOffset(motion.hand_follow->left);
+    bool const follow_right = follows && !isZeroOffset(motion.hand_follow->right);
+    bool const left_ready = left_hold == HandHold::k_ready && !targets.left_eased;
+    bool const right_ready = right_hold == HandHold::k_ready;
+    if (follow_left) left = offsetHand(left, motion.hand_follow->left, chest);
+    if (follow_right) right = offsetHand(right, motion.hand_follow->right, chest);
     HumanArmPoses arms =
         detail::solvedHoldArms(state, torso, targets, left_hint, ready_elbow_share);
+    if (follow_left && left_ready) {
+        arms.left = detail::solvedArmPose(
+            state, ready_left, left,
+            detail::readyElbowHint(ready_left, detail::defaultElbowHint(chest, BodySide::k_left)),
+            HandHold::k_ready, chest.right);
+    }
+    if (follow_right && right_ready) {
+        arms.right = detail::solvedArmPose(
+            state, ready_right, right,
+            detail::readyElbowHint(ready_right, detail::defaultElbowHint(chest, BodySide::k_right)),
+            HandHold::k_ready, chest.right);
+    }
     if (bucklerUp(state)) {
         arms.left = detail::solvedArmPose(
             state, ready_left,
@@ -453,10 +516,6 @@ HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim, Tick
             -chest.right - chest.up, HandHold::k_buckler, chest.right);
         return arms;
     }
-    std::optional<double> const swing = meleeSwingProgress(state);
-    std::optional<double> const stow = meleeStowProgress(state);
-    bool const swinging = swing.has_value() && *swing < 1.0;
-    bool const stowing = stow.has_value() && *stow < 1.0;
     if (!swinging && !stowing) return arms;
     HumanArmPose const hold = arms.left;
     HandAxes const grab_axes = meleeGrabHandAxes(suit, forearmBone(torso, hold, BodySide::k_left));
