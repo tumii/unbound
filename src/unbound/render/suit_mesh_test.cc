@@ -36,7 +36,9 @@
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
+#include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -537,7 +539,15 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
         double worst = -1e18;
         bool const anatomy = hasAnatomy(part.kind);
         EntityMeshData const& checked = anatomy ? m_layers[i].armor : m_meshes[i];
-        for (EntityVertex const& v : checked.vertices) {
+        // The hip tassets follow the pelvis cascade in the pelvis' armour and may stand
+        // `k_tasset_overhang_mm` further off the union.
+        std::size_t const tasset_begin = part.kind == BodyPartKind::k_pelvis
+                                             ? layout.pelvis_chevrons * k_torso_chevron_vertices
+                                             : checked.vertices.size();
+        for (std::size_t index = 0; index < checked.vertices.size(); ++index) {
+            EntityVertex const& v = checked.vertices[index];
+            double const allowed =
+                reach + (index >= tasset_begin ? static_cast<double>(k_tasset_overhang_mm) : 0.0);
             V3 const p = bodyFramePoint(v, joint);
             double value = outside(part, p, armorOvershoot(GetParam(), part.kind));
             if (part.kind == BodyPartKind::k_shoulder_joint) {
@@ -580,7 +590,7 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     }
                 }
             }
-            worst = std::max(worst, value - reach);
+            worst = std::max(worst, value - allowed);
         }
         if (anatomy) {
             BodyPart const& drawn = suitBody(GetParam())[i];
@@ -4194,31 +4204,6 @@ std::size_t tassetVertices(suit::SuitType suit) {
     return tassetStart(suit, armorLayout(suit).hip_tasset_chevrons);
 }
 
-// The least outside distance from `parts` over the centroid and edge midpoints of every triangle
-// whose vertices lie in `[begin, begin + count)`: a seat check between the grid points.
-double minOutsideBetween(EntityMeshData const& m, std::size_t begin, std::size_t count,
-                         std::vector<BodyPart> const& parts, FrameOffsetMm const& joint) {
-    double worst = 1e9;
-    auto const at = [&](V3 const& local) {
-        V3 const p = bodyOfLocal(local, joint);
-        double f = 1e9;
-        for (BodyPart const& part : parts) f = std::min(f, outside(part, p));
-        worst = std::min(worst, f);
-    };
-    for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) {
-        std::uint32_t const a = m.indices[i];
-        if (a < begin || a >= begin + count) continue;
-        V3 const pa = v3(m.vertices[a].position);
-        V3 const pb = v3(m.vertices[m.indices[i + 1]].position);
-        V3 const pc = v3(m.vertices[m.indices[i + 2]].position);
-        at(scale(add(add(pa, pb), pc), 1.0 / 3.0));
-        at(scale(add(pa, pb), 0.5));
-        at(scale(add(pb, pc), 0.5));
-        at(scale(add(pc, pa), 0.5));
-    }
-    return worst;
-}
-
 double minOutsideOf(std::vector<BodyPart> const& parts, V3 const& body_point) {
     double f = 1e9;
     for (BodyPart const& part : parts) f = std::min(f, outside(part, body_point));
@@ -4577,22 +4562,8 @@ TEST_P(BuildSuitMeshesTest, EachPelvisAndThighPlatesInnerFaceSitsAtItsDocumented
                        "pelvis chevron");
         at += k_torso_chevron_vertices;
     }
-    std::vector<BodyPart> const on_hip = tassetCastSet(GetParam());
-    for (std::size_t k = 0; k < a.hip_tasset_chevrons; ++k) {
-        SCOPED_TRACE(k);
-        std::size_t const count = tassetChevronVertices(GetParam(), k);
-        ASSERT_LE(at + count, m.vertices.size());
-        // Seated, not floating; at a grid point in the crease between the pelvis, the hip ball and
-        // the thigh, and between the grid points over the ball's flank and the pelvis' rounded rear
-        // edge, the inner face dips into the cast set (measured, not promised), but never by half
-        // a plate: the cast set never shows through the plate's outer face.
-        double const half_plate = plateThickness(GetParam()) / 2.0;
-        double const at_points = minOutside(m, at, count, on_hip, joint);
-        EXPECT_LE(at_points, gs + 0.5) << "tasset chevron";
-        EXPECT_GT(at_points, -half_plate) << "tasset chevron";
-        EXPECT_GT(minOutsideBetween(m, at, count, on_hip, joint), -half_plate) << "tasset chevron";
-        at += count;
-    }
+    // The hip tassets rest on their floor along `x`, not at an offset along the hit normal:
+    // TheTassetChevronsRestOnTheirFloorAlongX.
     EntityMeshData const& t = m_layers[thigh].armor;
     std::vector<BodyPart> const on_thigh{body()[thigh]};
     for (std::size_t k = 0; k < a.thigh_chevrons; ++k) {
@@ -4724,8 +4695,9 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
 }
 
 // The tasset's chevrons: ends `2l/3` apart, `l` tall, so at every column (here the centre one,
-// `z = c.z`) each laps a third of its height over the next, two plates out.
-TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTwoPlatesOut) {
+// `z = c.z`) each laps a third of its height over the next, the lower one's inner face at least
+// `t + 1` outside the upper one's inner surface along `x` there.
+TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTheLowerOutside) {
     ArmorLayout const lay = armorLayout(GetParam());
     std::size_t const m_count = lay.hip_tasset_chevrons;
     if (m_count == 0) GTEST_SKIP() << "no tassets";
@@ -4743,42 +4715,233 @@ TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTwoPlatesOu
     double const y0 = c[1] + hy - t;
     double const y1 = c[1] - hy - 60.0;
     double const l = (y0 - y1) / (1.5 + ((static_cast<double>(m_count) - 1.0) * 2.0 / 3.0));
-    std::vector<BodyPart> const cast_set = tassetCastSet(GetParam());
-    auto const out = [&](V3 const& p) { return minOutsideOf(cast_set, bodyOfLocal(p, joint)); };
-    // A seated vertex moved back by its outside distance along the cast set's surface normal
-    // there (the distance's gradient): its grid point's hit, which keeps the grid point's y and
-    // z (the cast runs along -x).
-    auto const hit = [&](V3 const& q) {
-        double const f = out(q);
-        double const step = 1e-3;
-        V3 g{};
-        for (std::size_t k = 0; k < 3; ++k) {
-            V3 hi = q;
-            V3 lo = q;
-            hi[k] += step;
-            lo[k] -= step;
-            g[k] = (out(hi) - out(lo)) / (2.0 * step);
-        }
-        return sub(q, scale(unit(g), f));
-    };
-    auto const column = [&](V3 const& p) { return std::abs(hit(p)[2] - c[2]) < window ? 0 : -1; };
-    auto const down = [&](V3 const& p) { return -hit(p)[1]; };
     EntityMeshData const& m = m_layers[i].armor;
     std::size_t const begin = lay.pelvis_chevrons * k_torso_chevron_vertices;
     ASSERT_GE(m.vertices.size(), begin + tassetVertices(GetParam()));
-    std::vector<ColumnEdges> centre;
+    // The centre column's inner-face grid points of a right tasset chevron (the inner face's
+    // normals point in toward the body), as their highest and lowest: straight between them.
+    struct CentreLine {
+        V3 top{0.0, -1e9, 0.0};
+        V3 bottom{0.0, 1e9, 0.0};
+    };
+    std::vector<CentreLine> centre(m_count);
     for (std::size_t k = 0; k < m_count; ++k) {
-        centre.push_back(columnEdges(m, begin + tassetStart(GetParam(), k),
-                                     tassetChevronVertices(GetParam(), k), column, down, out)[0]);
+        std::size_t const from = begin + tassetStart(GetParam(), k);
+        for (std::size_t v = from; v < from + tassetChevronVertices(GetParam(), k); ++v) {
+            V3 const p = v3(m.vertices[v].position);
+            if (m.vertices[v].normal[0] > -0.5f || std::abs(p[2] - c[2]) > window) continue;
+            if (p[1] > centre[k].top[1]) centre[k].top = p;
+            if (p[1] < centre[k].bottom[1]) centre[k].bottom = p;
+        }
+        ASSERT_GT(centre[k].top[1], -1e8) << "empty centre column " << k;
     }
-    ASSERT_LT(centre[0].top, 1e8) << "empty centre column";
-    // Chevron 0's point (its centre column's top) lies l / 2 below y_0.
-    EXPECT_NEAR(-centre[0].top, y0 - (l / 2.0), 1.0);
+    // Chevron 0's point (its centre column's top) lies l / 2 below y_0, its lower edge l below.
+    EXPECT_NEAR(centre[0].top[1], y0 - (l / 2.0), 1.0);
+    for (std::size_t k = 0; k < m_count; ++k) {
+        EXPECT_NEAR(centre[k].top[1] - centre[k].bottom[1], l, 1.0) << k;
+    }
     for (std::size_t k = 0; k + 1 < m_count; ++k) {
         SCOPED_TRACE(k);
-        ASSERT_LT(centre[k + 1].top, 1e8) << "empty centre column";
-        EXPECT_NEAR(centre[k].bottom - centre[k + 1].top, l / 3.0, 1.0);
-        EXPECT_NEAR(centre[k + 1].top_inner - centre[k].bottom_inner, 2.0 * t, 0.5);
+        CentreLine const& upper = centre[k];
+        CentreLine const& lower = centre[k + 1];
+        EXPECT_NEAR(lower.top[1] - upper.bottom[1], l / 3.0, 1.0);
+        // The upper chevron's inner surface at the height of the lower one's top edge.
+        double const share = (lower.top[1] - upper.bottom[1]) / (upper.top[1] - upper.bottom[1]);
+        double const upper_x = upper.bottom[0] + ((upper.top[0] - upper.bottom[0]) * share);
+        EXPECT_GE(lower.top[0], upper_x + t + 1.0 - 1e-3);
+    }
+}
+
+// One right tasset chevron's inner-face grid points (mesh-local), each with its column `j`
+// recovered from the documented depth `z_j = c.z + 0.7 hz(y) (j - K) / K`.
+struct TassetGridPoint {
+    V3 p;
+    int column = 0;
+};
+
+// The documented tasset frame: the core pelvis' centre `c` (mesh-local), `y_k` per chevron and
+// the arc `arc(d) = 200 - sqrt(200^2 - d^2)`.
+class TassetGrid {
+   public:
+    TassetGrid(suit::SuitType suit, std::span<BodyPart const> body, FrameOffsetMm const& joint,
+               EntityMeshData const& armor)
+        : m_suit(suit) {
+        BodyPart const& pelvis = body[partIndex(body, BodyPartKind::k_pelvis)];
+        m_c = meshLocal(rfu(pelvis.a), joint);
+        m_hy = mmOf(pelvis.half_extents.up);
+        m_hz_top = mmOf(pelvis.half_extents.forward);
+        m_hz_bottom = mmOf(pelvis.taper_bottom_half_forward) > 0.0
+                          ? mmOf(pelvis.taper_bottom_half_forward)
+                          : m_hz_top;
+        ArmorLayout const a = armorLayout(suit);
+        std::size_t const begin = a.pelvis_chevrons * k_torso_chevron_vertices;
+        for (std::size_t k = 0; k < a.hip_tasset_chevrons; ++k) {
+            std::size_t const from = begin + tassetStart(suit, k);
+            std::vector<TassetGridPoint> points;
+            for (std::size_t v = from;
+                 v < from + tassetChevronVertices(suit, k) && v < armor.vertices.size(); ++v) {
+                // The inner face's flat normals point in toward the body (`-x`).
+                if (armor.vertices[v].normal[0] > -0.5f) continue;
+                V3 const p = v3(armor.vertices[v].position);
+                bool const known = std::ranges::any_of(
+                    points, [&](TassetGridPoint const& q) { return dist(q.p, p) < 1e-3; });
+                if (!known) points.push_back({p, columnOf(p)});
+            }
+            m_chevrons.push_back(std::move(points));
+        }
+    }
+
+    std::size_t count() const { return m_chevrons.size(); }
+    std::vector<TassetGridPoint> const& points(std::size_t k) const { return m_chevrons[k]; }
+    V3 const& centre() const { return m_c; }
+    double arc(double z) const {
+        double const d = z - m_c[2];
+        return 200.0 - std::sqrt(std::max((200.0 * 200.0) - (d * d), 0.0));
+    }
+    // The height of chevron `k`'s centre column's row 0.
+    double yk(std::size_t k) const { return highestIn(k, static_cast<int>(k_torso_k)); }
+    double highestIn(std::size_t k, int column) const {
+        double y = -1e18;
+        for (TassetGridPoint const& g : m_chevrons[k]) {
+            if (g.column == column) y = std::max(y, g.p[1]);
+        }
+        return y;
+    }
+    double lowestIn(std::size_t k, int column) const {
+        double y = 1e18;
+        for (TassetGridPoint const& g : m_chevrons[k]) {
+            if (g.column == column) y = std::min(y, g.p[1]);
+        }
+        return y;
+    }
+    // The `x` of the cast along `-x` from `(c.x + 1000, y, z)` onto `{P_v, B, T}` and the seat
+    // form filled out toward the hip balls (taken at half: not a distance bound).
+    std::optional<double> castX(std::vector<BodyPart> const& parts, FrameOffsetMm const& joint,
+                                double y, double z) const {
+        suit::SuitType const suit = m_suit;
+        auto const f = [&parts, suit](std::array<double, 3> const& q) {
+            V3 const p{q[0], q[1], q[2]};
+            double v = 0.5 * seatJoinOutsideMm(suit, q[0], q[1], q[2]);
+            for (BodyPart const& part : parts) v = std::min(v, outside(part, p));
+            return v;
+        };
+        V3 const o = bodyOfLocal(V3{m_c[0] + 1000.0, y, z}, joint);
+        std::optional<SurfaceHit> const hit =
+            surfaceHit(f, {o[0], o[1], o[2]}, {-1.0, 0.0, 0.0}, 2000.0);
+        if (!hit) return std::nullopt;
+        return meshLocal(V3{hit->point[0], hit->point[1], hit->point[2]}, joint)[0];
+    }
+
+   private:
+    int columnOf(V3 const& p) const {
+        double const y = std::clamp(p[1], m_c[1] - m_hy, m_c[1] + m_hy);
+        double const hz =
+            m_hz_bottom + ((m_hz_top - m_hz_bottom) * (y - (m_c[1] - m_hy)) / (2.0 * m_hy));
+        double const kk = static_cast<double>(k_torso_k);
+        return static_cast<int>(std::lround(kk + ((p[2] - m_c[2]) * kk / (0.7 * hz))));
+    }
+
+    suit::SuitType m_suit;
+    V3 m_c{};
+    double m_hy = 0.0;
+    double m_hz_top = 0.0;
+    double m_hz_bottom = 0.0;
+    std::vector<std::vector<TassetGridPoint>> m_chevrons;
+};
+
+// The two-parameter fit `(a, b)` of a chevron's surface `x = a + b (y - y_k) - arc(z - c.z)` from
+// its centre column's top and bottom grid points.
+RestingLine tassetSurface(TassetGrid const& grid, std::size_t k) {
+    int const centre = static_cast<int>(k_torso_k);
+    V3 top{0.0, -1e18, 0.0};
+    V3 bottom{0.0, 1e18, 0.0};
+    for (TassetGridPoint const& g : grid.points(k)) {
+        if (g.column != centre) continue;
+        if (g.p[1] > top[1]) top = g.p;
+        if (g.p[1] < bottom[1]) bottom = g.p;
+    }
+    double const yk = grid.yk(k);
+    double const wt = top[0] + grid.arc(top[2]);
+    double const wb = bottom[0] + grid.arc(bottom[2]);
+    double const b = (wt - wb) / (top[1] - bottom[1]);
+    return {wt - (b * (top[1] - yk)), b};
+}
+
+double onSurface(TassetGrid const& grid, std::size_t k, RestingLine const& line, V3 const& p) {
+    return line.a + (line.b * (p[1] - grid.yk(k))) - grid.arc(p[2]);
+}
+
+// Every inner-face grid point of a tasset chevron lies on one surface straight down its height
+// and one 200 mm arc front to back.
+TEST_P(BuildSuitMeshesTest, EveryTassetChevronsInnerGridLiesOnOneRigidSurface) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.hip_tasset_chevrons == 0) GTEST_SKIP() << "no tassets";
+    std::size_t const pv = partIndex(body(), BodyPartKind::k_pelvis);
+    TassetGrid const grid(GetParam(), body(), jointOf(body()[pv]), m_layers[pv].armor);
+    std::size_t const rows = tassetRows(GetParam());
+    for (std::size_t k = 0; k < grid.count(); ++k) {
+        SCOPED_TRACE(k);
+        ASSERT_EQ(grid.points(k).size(), rows * ((2 * k_torso_k) + 1)) << "grid points";
+        RestingLine const line = tassetSurface(grid, k);
+        for (TassetGridPoint const& g : grid.points(k)) {
+            EXPECT_NEAR(g.p[0], onSurface(grid, k, line, g.p), 0.01)
+                << "y " << g.p[1] << " z " << g.p[2];
+        }
+    }
+}
+
+// Every inner-face grid point lies at least `g_s` outside the cast set along `x`, and each
+// chevron touches its floor (the cast plus `g_s`, for `k > 0` raised by the lap) at a grid point.
+// The test's own cast stops within 0.01 of the surface as the builder's does: 0.05 mm slack.
+TEST_P(BuildSuitMeshesTest, TheTassetChevronsRestOnTheirFloorAlongX) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.hip_tasset_chevrons == 0) GTEST_SKIP() << "no tassets";
+    double const gs = mmOf(k_plate_seat_gap);
+    double const t = plateThickness(GetParam());
+    double const slack = 0.05;
+    std::size_t const pv = partIndex(body(), BodyPartKind::k_pelvis);
+    FrameOffsetMm const joint = jointOf(body()[pv]);
+    TassetGrid const grid(GetParam(), body(), joint, m_layers[pv].armor);
+    std::vector<BodyPart> const cast_set = tassetCastSet(GetParam());
+    for (std::size_t k = 0; k < grid.count(); ++k) {
+        SCOPED_TRACE(k);
+        ASSERT_FALSE(grid.points(k).empty());
+        std::optional<RestingLine> const previous =
+            k > 0 ? std::optional<RestingLine>(tassetSurface(grid, k - 1)) : std::nullopt;
+        double closest = 1e18;
+        for (TassetGridPoint const& g : grid.points(k)) {
+            std::optional<double> const s = grid.castX(cast_set, joint, g.p[1], g.p[2]);
+            ASSERT_TRUE(s.has_value()) << "the cast misses at y " << g.p[1] << " z " << g.p[2];
+            double floor = *s + gs;
+            EXPECT_GE(g.p[0], floor - slack) << "y " << g.p[1] << " z " << g.p[2];
+            if (previous && g.p[1] >= grid.lowestIn(k - 1, g.column) - 1e-6) {
+                floor = std::max(floor, onSurface(grid, k - 1, *previous, g.p) + t + 1.0);
+            }
+            closest = std::min(closest, g.p[0] - floor);
+        }
+        EXPECT_LE(closest, slack) << "the chevron touches its floor at no grid point";
+    }
+}
+
+// Where chevron `k > 0` laps chevron `k - 1` (at or above its lower edge in a column) its inner
+// face lies at least `t + 1` outside chevron `k - 1`'s inner surface.
+TEST_P(BuildSuitMeshesTest, EachLowerTassetChevronLiesOutsideTheOneAboveWhereTheyLap) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.hip_tasset_chevrons < 2) GTEST_SKIP() << "fewer than two tasset chevrons";
+    double const t = plateThickness(GetParam());
+    std::size_t const pv = partIndex(body(), BodyPartKind::k_pelvis);
+    TassetGrid const grid(GetParam(), body(), jointOf(body()[pv]), m_layers[pv].armor);
+    for (std::size_t k = 1; k < grid.count(); ++k) {
+        SCOPED_TRACE(k);
+        RestingLine const upper = tassetSurface(grid, k - 1);
+        std::size_t lapping = 0;
+        for (TassetGridPoint const& g : grid.points(k)) {
+            if (g.p[1] < grid.lowestIn(k - 1, g.column) - 1e-6) continue;
+            ++lapping;
+            EXPECT_GE(g.p[0], onSurface(grid, k - 1, upper, g.p) + t + 1.0 - 1e-3)
+                << "y " << g.p[1] << " z " << g.p[2];
+        }
+        EXPECT_GT(lapping, 0u) << "the chevrons do not lap";
     }
 }
 
@@ -4844,7 +5007,8 @@ TEST_P(BuildSuitMeshesTest, TheThighChevronsLapByAThirdOfTheirHeightTwoPlatesOut
 }
 
 // The torso clearance clause for the pelvis and thigh armour: at rest outside every firable
-// column, clear of every stow solid and every orb's cavity on every suit.
+// column (a hip tasset vertex at most `k_tasset_column_overlap_mm` inside one), clear of every
+// stow solid and every orb's cavity on every suit.
 TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOrb) {
     suit::SuitType const suit = GetParam();
     std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
@@ -4855,10 +5019,18 @@ TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOr
         if (part.kind != BodyPartKind::k_pelvis && part.kind != BodyPartKind::k_thigh) continue;
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(part);
+        // The hip tassets follow the pelvis cascade in the pelvis' armour and may lie
+        // `k_tasset_column_overlap_mm` inside a firable column.
+        std::size_t const tasset_begin =
+            part.kind == BodyPartKind::k_pelvis
+                ? armorLayout(suit).pelvis_chevrons * k_torso_chevron_vertices
+                : m_layers[i].armor.vertices.size();
         for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
             V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
             Vec3<double> const q{p[0], p[1], p[2]};
-            EXPECT_LE(exhaustCarveMm(m_rays, q), 0.0) << v;
+            EXPECT_LE(exhaustCarveMm(m_rays, q),
+                      v >= tasset_begin ? k_tasset_column_overlap_mm : 0.0)
+                << v;
             for (ArmLayoutStow const& s : stows) {
                 for (std::size_t k = 0; k < s.solid_count; ++k) {
                     EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;

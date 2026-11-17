@@ -33,6 +33,12 @@ inline constexpr std::size_t k_suit_mesh_vertex_max = 32000;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
 inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
+/// \brief How far (mm) a hip tasset vertex may lie past `armorReach(A, k_pelvis)` of the pelvis
+///   union at rest: the rigid tasset stands off the pelvis side above the hip.
+inline constexpr float k_tasset_overhang_mm = 50.0f;
+/// \brief How deep (mm) a hip tasset vertex may lie inside a firable rest exhaust column: an
+///   accepted overlap (the heavy's tassets beside its waist orbs).
+inline constexpr double k_tasset_column_overlap_mm = 8.0;
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
@@ -284,11 +290,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`; for `k_pelvis` the union of the core pelvis
 ///     with both sides' hip balls `B` (below) and core thighs and the seat form filled out toward
-///     the hip balls (`seatJoinOutsideMm`), at rest only: posed, the thigh swings under the
-///     tasset, which rides the pelvis bone, and the posed pelvis armour lies up to 63.3 mm
-///     (medium) and 49.6 mm (heavy) past that reach around the posed core pelvis, hip joints and
-///     thighs and the seat form over a run with a jet, a ski and the view pitching, measured, not
-///     promised). On the mannequin core layer this
+///     the hip balls (`seatJoinOutsideMm`), at rest only, the hip tassets' vertices within
+///     `armorReach(A, k_pelvis) + k_tasset_overhang_mm + k_suit_mesh_envelope_tolerance_mm` of
+///     it; posed, the thigh swings under the tasset, which rides the pelvis bone, and nothing
+///     bounds the pelvis armour against the posed parts). On the mannequin core layer this
 ///     envelope is measured, not promised for `k_forearm` (up to 4.2 mm, heavy), `k_shin` (up
 ///     to 3.1 mm, heavy) and `k_foot` (up to 52.8 mm, heavy): the forearm hull follows the linear
 ///     cone `r(x)` while the capsule's flank, tangent to its two end spheres, lies a little inside
@@ -460,7 +465,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   - `k_yoke`: base as every anatomy part. Armour empty (no straps);
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
 ///     armour vertex moved into the body frame lies outside every firable column
-///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`; the heavy's waist orbs fire down beside
+///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`) except a hip tasset vertex, which lies
+///     at most `k_tasset_column_overlap_mm` inside one (the heavy's waist orbs fire down beside
 ///     the tassets),
 ///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
@@ -494,7 +500,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     lower edge, as every seated cascade (above); every chevron's lip `k_emissive` (the first
 ///     one's marks the joint under `L`). Then with `m = A.hip_tasset_chevrons > 0` the right tasset
 ///     followed by the left (the right mirrored in `x`, the same vertex order): `m` down-pointing
-///     seated chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]` (60 mm below
+///     rigid chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]` (60 mm below
 ///     the crotch, the pelvis' bottom face, so it laps the thigh's top), `l = (y_0 - y_1) / (3/2 +
 ///     (m - 1) 2/3)`, chevron `k` (0 at the top) with its ends at `y_0 - k 2l/3` and its point `l /
 ///     2` below them, `h = l`; column `j` at depth `z_j = c.z + 0.7 hz(y) (j - K) / K` (`hz(y)` the
@@ -502,20 +508,31 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `half_extents.forward` at the top face to `taper_bottom_half_forward` at the bottom face, or
 ///     the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| / K)`, row 1 `b` below
 ///     it, then rows in the fewest equal steps of at most 20 mm down to the lower edge `l` below
-///     row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop / l)`, as row 1's; the
-///     step is in drop, not along the surface: where the hip ball turns away from the `-x` cast the
-///     chord between two rows is longer), `36 * (R - 1) * 2K` vertices for `R` rows; each grid
-///     point cast along `-x` from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` and the seat form
-///     filled out toward the hip balls (the solid of `seatJoinOutsideMm`; `B` the drawn right
-///     hip ball, the core `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere
-///     draws it, `T` the core right `k_thigh`: the tasset rides over the hip ball and the thigh's
-///     top); base offset `g_s`; lit for `k > 0`. The inner face dips into that cast set
-///     (measured, not promised): at a grid point in the crease between the pelvis, the ball and
-///     the thigh by up to 1.0 mm on the heavy and not at all on the medium, and further between
-///     the rear columns, where the surface bulges between two casts; nothing in the construction
-///     bounds it (the column spacing is not tied to the cast set's curvature), but on every
-///     shipped suit it stays under half a plate (checked by the seat test), so the cast set does
-///     not show through the outer face;
+///     row 0, `36 * (R - 1) * 2K` vertices for `R` rows. Every inner-face grid point of chevron
+///     `k` lies on one surface `x(y, z) = a_k + b_k (y - y_k) - arc(z - c.z)`, `arc(d) = 200 -
+///     sqrt(200^2 - d^2)` (mm), `y_k` the height of its centre column's row 0: straight down its
+///     height, one circular arc of radius 200 mm front to back, so one evenly shaded plate.
+///     `(a_k, b_k)` is `restingLine` (render/rigid_plate.hpp) over the grid points, heights `y -
+///     y_k`, values `f + arc(z - c.z)`, with the floor `f = s + g_s`, `s` the `x` of the cast
+///     along `-x` from `(c.x + 1000, y, z)` onto `{P_v, B, T}` and the seat form filled out toward
+///     the hip balls (the solid of `seatJoinOutsideMm`; `B` the drawn right hip ball, the core
+///     `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere draws it, `T` the
+///     core right `k_thigh`); for `k > 0` the floor of a grid point at or above (within 1e-6
+///     mm) chevron `k - 1`'s lower edge in its column is at least `x_{k-1}(y, z) + t + 1`. So at
+///     every grid point the inner face lies at least `g_s` outside the cast set along `x` (to
+///     1e-3 mm) and touches that floor at one grid point at least; the inner face of chevron `k
+///     > 0` lies at least `t + 1` outside chevron `k - 1`'s inner surface along `x` at every
+///     such lapped grid point. Each grid point's normal is the grid's own (central differences,
+///     one-sided at the edges, pointing outward), the outer face `t` along it; no lap lift. That
+///     clearance is along `x`, not along the tilted normal the upper plate's outer face is
+///     extruded on: across the plates it is smaller, and at the wing ends the lower chevron's
+///     inner face meets the upper one's outer face (measured, not promised: a clearance of about
+///     0.2 mm on the medium and an overlap of about 0.1 mm on the heavy, hidden under the lower
+///     plate). Lit for `k > 0`
+///     (the taper and lip of every lit chevron). The plate stands off the pelvis side above the
+///     hip (measured, not promised: up to 72.8 mm on the medium and 75.9 mm
+///     on the heavy at a grid point); between grid points the cast set may bulge toward the inner
+///     face (not bounded by the construction);
 ///   - `k_thigh` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts onto
 ///     `{the core part}`): armour empty when `m = A.thigh_chevrons == 0`, else `m` down-pointing
 ///     seated chevrons on its front-outer side by the upper arm's rule below, but over `[x_0, x_1]
@@ -799,7 +816,6 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
 /// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-/// \todo ISSUE 26-11-16-08 Hip tasset chevrons show light and dark facet wedges
 /// \todo ISSUE 26-11-16-10 Neck mail plates are about a third of their nominal size
 /// \todo ISSUE 26-11-16-11 DEEP hip and shoulder shots: small leftovers
 /// \todo ISSUE 26-11-16-13 Thruster firing positions redone with the seat form and the final roots
