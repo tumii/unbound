@@ -32,14 +32,14 @@ inline constexpr double k_hitpoints_per_newton_second = 0.0625;
 }
 
 /// \brief Unrounded hitpoints at the centre of `w`'s blast (falloff 1): the push part
-///   `bluntHitpoints(explosion.peak_impulse)` plus the yield `explosion.explosive_damage` of `w`'s
+///   `bluntHitpoints(explosion.peak_impulse)` plus the yield `explosion.blast_yield` of `w`'s
 ///   `weapon::Explosion`; 0 for a weapon without one.
 /// \detail For a shock-payload weapon this is the push part only; the energy-dependent shock term
 ///   (`shockHitpoints`) comes on top in `applyExplosionForce` and is not included. Pure, constexpr.
 [[nodiscard]] constexpr double blastCentreHitpoints(weapon::WeaponType w) {
     weapon::Explosion const* const explosion = extension<weapon::Explosion>(w);
     if (explosion == nullptr) return 0.0;
-    return bluntHitpoints(explosion->peak_impulse) + explosion->explosive_damage;
+    return bluntHitpoints(explosion->peak_impulse) + explosion->blast_yield;
 }
 
 /// \brief Unrounded armor hitpoints one landing hit of melee weapon `t` demands, before the
