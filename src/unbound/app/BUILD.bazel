@@ -1259,6 +1259,37 @@ cc_test(
     ],
 )
 
+# Jetting up at full forward speed through stepWorld, resolveBodyMotion and thrusterPodPoses:
+# the drawn flight tuck and the mains firing.
+cc_test(
+    name = "flight_tuck_smoke_test",
+    srcs = ["flight_tuck_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Running and reversing through stepWorld and resolveBodyMotion: the on-foot lean and level feet.
 cc_test(
     name = "ground_lean_smoke_test",
