@@ -4753,7 +4753,8 @@ TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTheLowerOut
 }
 
 // One right tasset chevron's inner-face grid points (mesh-local), each with its column `j`
-// recovered from the documented depth `z_j = c.z + 0.7 hz(y) (j - K) / K`.
+// recovered from the documented depth `z_j = c.z + w_j hz(y) (j - K) / K`, `w_j = 0.7` for `j >= K`
+// and `hip_tasset_rear_percent / 100` for `j < K`.
 struct TassetGridPoint {
     V3 p;
     int column = 0;
@@ -4774,6 +4775,7 @@ class TassetGrid {
                           ? mmOf(pelvis.taper_bottom_half_forward)
                           : m_hz_top;
         ArmorLayout const a = armorLayout(suit);
+        m_rear = static_cast<double>(a.hip_tasset_rear_percent) / 100.0;
         std::size_t const begin = a.pelvis_chevrons * k_torso_chevron_vertices;
         for (std::size_t k = 0; k < a.hip_tasset_chevrons; ++k) {
             std::size_t const from = begin + tassetStart(suit, k);
@@ -4832,13 +4834,23 @@ class TassetGrid {
         return meshLocal(V3{hit->point[0], hit->point[1], hit->point[2]}, joint)[0];
     }
 
+    // The pelvis' half depth `hz(y)` at the height `y` clamped to the pelvis.
+    double hz(double y) const {
+        double const yc = std::clamp(y, m_c[1] - m_hy, m_c[1] + m_hy);
+        return m_hz_bottom + ((m_hz_top - m_hz_bottom) * (yc - (m_c[1] - m_hy)) / (2.0 * m_hy));
+    }
+    // The documented depth `z_j` of column `j` at height `y`.
+    double columnDepth(int j, double y) const {
+        double const kk = static_cast<double>(k_torso_k);
+        double const w = j >= static_cast<int>(k_torso_k) ? 0.7 : m_rear;
+        return m_c[2] + (w * hz(y) * (static_cast<double>(j) - kk) / kk);
+    }
+
    private:
     int columnOf(V3 const& p) const {
-        double const y = std::clamp(p[1], m_c[1] - m_hy, m_c[1] + m_hy);
-        double const hz =
-            m_hz_bottom + ((m_hz_top - m_hz_bottom) * (y - (m_c[1] - m_hy)) / (2.0 * m_hy));
         double const kk = static_cast<double>(k_torso_k);
-        return static_cast<int>(std::lround(kk + ((p[2] - m_c[2]) * kk / (0.7 * hz))));
+        double const w = p[2] >= m_c[2] ? 0.7 : m_rear;
+        return static_cast<int>(std::lround(kk + ((p[2] - m_c[2]) * kk / (w * hz(p[1])))));
     }
 
     suit::SuitType m_suit;
@@ -4846,8 +4858,57 @@ class TassetGrid {
     double m_hy = 0.0;
     double m_hz_top = 0.0;
     double m_hz_bottom = 0.0;
+    double m_rear = 0.7;
     std::vector<std::vector<TassetGridPoint>> m_chevrons;
 };
+
+// Every inner-face grid point of a tasset chevron lies at its column's documented depth: `0.7 hz(y)
+// (j - K) / K` from the centre for `j >= K`, `hip_tasset_rear_percent / 100` in place of 0.7 for
+// `j < K`; every column `0 .. 2K` is present, those below `K` behind the centre, above it ahead.
+TEST_P(BuildSuitMeshesTest, EveryTassetGridPointLiesAtItsColumnsDocumentedDepth) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.hip_tasset_chevrons == 0) GTEST_SKIP() << "no tassets";
+    std::size_t const i = partIndex(body(), BodyPartKind::k_pelvis);
+    ASSERT_LT(i, k_body_part_max);
+    TassetGrid const grid(GetParam(), body(), jointOf(body()[i]), m_layers[i].armor);
+    ASSERT_EQ(grid.count(), a.hip_tasset_chevrons);
+    int const kk = static_cast<int>(k_torso_k);
+    for (std::size_t k = 0; k < grid.count(); ++k) {
+        SCOPED_TRACE(k);
+        std::vector<bool> seen(static_cast<std::size_t>((2 * kk) + 1), false);
+        for (TassetGridPoint const& g : grid.points(k)) {
+            ASSERT_GE(g.column, 0);
+            ASSERT_LE(g.column, 2 * kk);
+            seen[static_cast<std::size_t>(g.column)] = true;
+            EXPECT_NEAR(g.p[2], grid.columnDepth(g.column, g.p[1]), 1e-2) << "column " << g.column;
+            if (g.column < kk) EXPECT_LT(g.p[2], grid.centre()[2]) << "column " << g.column;
+            if (g.column > kk) EXPECT_GT(g.p[2], grid.centre()[2]) << "column " << g.column;
+        }
+        for (std::size_t j = 0; j < seen.size(); ++j) EXPECT_TRUE(seen[j]) << "column " << j;
+    }
+}
+
+// The rearmost column reaches `hip_tasset_rear_percent / 70` as far behind the centre line as the
+// foremost reaches ahead of it at the same height.
+TEST_P(BuildSuitMeshesTest, TheTassetsRearReachIsItsRearShareOfTheFrontReach) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.hip_tasset_chevrons == 0) GTEST_SKIP() << "no tassets";
+    std::size_t const i = partIndex(body(), BodyPartKind::k_pelvis);
+    ASSERT_LT(i, k_body_part_max);
+    TassetGrid const grid(GetParam(), body(), jointOf(body()[i]), m_layers[i].armor);
+    double const share = static_cast<double>(a.hip_tasset_rear_percent) / 70.0;
+    int const kk = static_cast<int>(k_torso_k);
+    std::size_t checked = 0;
+    for (std::size_t k = 0; k < grid.count(); ++k) {
+        for (TassetGridPoint const& g : grid.points(k)) {
+            if (g.column != 0) continue;
+            double const front = grid.columnDepth(2 * kk, g.p[1]) - grid.centre()[2];
+            EXPECT_NEAR(grid.centre()[2] - g.p[2], front * share, 1e-2) << k;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0u);
+}
 
 // The two-parameter fit `(a, b)` of a chevron's surface `x = a + b (y - y_k) - arc(z - c.z)` from
 // its centre column's top and bottom grid points.

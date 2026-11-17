@@ -27,7 +27,8 @@ inline namespace modelling {
 ///   shoulder cap.
 ///   `pelvis_chevrons`: the front cascade's continuation on the pelvis, to the crotch;
 ///   `hip_tasset_chevrons`: the chevron stack on each hip's outer side; `thigh_chevrons`: the
-///   chevron stack on each thigh's front-outer side.
+///   chevron stack on each thigh's front-outer side; `hip_tasset_rear_percent`: how far the tasset
+///   reaches behind the hip's centre line.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     bool scale_mail;
@@ -43,6 +44,10 @@ struct ArmorLayout {
     U8 shin_chevrons;
     U8 pelvis_chevrons;
     U8 hip_tasset_chevrons;
+    /// The hip tasset's half depth behind the pelvis' centre line, as a percentage of the pelvis'
+    /// half depth at the row's height (its front half is 70 %). Read only with
+    /// `hip_tasset_chevrons > 0`.
+    U8 hip_tasset_rear_percent;
     U8 thigh_chevrons;
     U8 eyes_per_side;
     bool shin_shell;
@@ -80,6 +85,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_chevrons = 3,
                     .pelvis_chevrons = 0,
                     .hip_tasset_chevrons = 0,
+                    .hip_tasset_rear_percent = 70,
                     .thigh_chevrons = 0,
                     .eyes_per_side = 3,
                     .shin_shell = false,
@@ -100,6 +106,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_chevrons = 4,
                     .pelvis_chevrons = 2,
                     .hip_tasset_chevrons = 2,
+                    .hip_tasset_rear_percent = 50,
                     .thigh_chevrons = 3,
                     .eyes_per_side = 4,
                     .shin_shell = false,
@@ -120,6 +127,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_chevrons = 4,
                     .pelvis_chevrons = 2,
                     .hip_tasset_chevrons = 2,
+                    .hip_tasset_rear_percent = 70,
                     .thigh_chevrons = 3,
                     .eyes_per_side = 5,
                     .shin_shell = true,
@@ -135,7 +143,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span;
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
 ///   `upper_arm_chevrons <= 4`; `shin_chevrons >= 1`; `pelvis_chevrons`, `hip_tasset_chevrons` and
-///   `thigh_chevrons` each `<= 4`; `pelvis_chevrons > 0` only with `abdomen_chevrons > 0` (it
+///   `thigh_chevrons` each `<= 4`; `hip_tasset_rear_percent <= 100`, and `> 0` when
+///   `hip_tasset_chevrons > 0`; `pelvis_chevrons > 0` only with `abdomen_chevrons > 0` (it
 ///   continues that cascade); `eyes_per_side` in [3, 5]. Across
 ///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
 ///   than the medium; the medium has `scale_mail`, more shin chevrons and more eyes per side than
@@ -266,6 +275,8 @@ namespace detail {
            layout.shoulder_chevrons >= 1 && layout.upper_arm_chevrons <= 4 &&
            layout.shin_chevrons >= 1 && layout.pelvis_chevrons <= 4 &&
            layout.hip_tasset_chevrons <= 4 && layout.thigh_chevrons <= 4 &&
+           layout.hip_tasset_rear_percent <= 100 &&
+           (layout.hip_tasset_chevrons == 0 || layout.hip_tasset_rear_percent > 0) &&
            (layout.pelvis_chevrons == 0 || layout.abdomen_chevrons > 0) &&
            layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
 }
