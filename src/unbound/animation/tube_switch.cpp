@@ -377,6 +377,7 @@ TubeGunPaths tubeGunPaths(PlayerState const& state, TickPoint now,
             double const q = handPutAwayProgress(state, now);
             if (q < 1.0) {
                 if (stowing_count == k_stow_slot_count) continue;
+                // ISSUE 26-11-17-12 Guns on a switch path ignore the other guns' boxes
                 stowing[stowing_count++] = TubeGunPath{.slot = slot,
                                                        .stow = *stow,
                                                        .kind = SlotPathKind::k_stow,

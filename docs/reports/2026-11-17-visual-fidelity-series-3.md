@@ -1,10 +1,12 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D2, O1
+Next: D3, O1
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
 ## Decisions (taken without the developer)
+
+- D2: PLAN-second-stow-gun merged with the art critic's one blocker filed, not fixed: the two stowing guns interpenetrate for about 20 ms just after the third switch (ISSUE 26-11-17-12 a). It replaces the old pop onto the stow, and avoiding it needs new geometry the plan excludes. Reopen if you want it held.
 
 - D1: the visual lane runs the ready plans in the runway's listed order: flight-seated-pose, second-stow-gun, hand-follow, tasset-rear-trim.
 
@@ -21,3 +23,8 @@ Update: STATUS unchanged (no bullet places foot thrusters); issues touched (26-1
 In flight with a forward lean both legs seat and the thruster firing reads one clearance table per 5 degrees of drawn tuck. Round 1 fixed the drawn motion never taking the tuck (gait blend overwrote the flight feet); the plan's premise that every main fires at every lean failed for the medium's and heavy's upper mains above 12.5 degrees (the drawn pack's lower-main cowl; the box-model pack fix was already in), and the developer accepted that (round 2 records it; ISSUE 26-11-17-09). Art critic mergeable after an extra batch (31 shots); the dark frames after an input change are the existing thruster slew, filed under ISSUE 26-11-14-17.
 MERGED b7b5ab9, 744 unit + 2 smoke.
 Update: STATUS touched (pose rules: flight tuck); issues touched (26-11-17-09 filed with code link, 26-11-14-17 gained the slew blackout); PLAYTEST touched (P-MOV-28 with the exception); KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; journals none.
+
+### PLAN-second-stow-gun
+A second tube gun on a stow path keeps its own path (`outgoing_other`) instead of popping onto its stow; the hands follow one by the documented rule; closes ISSUE 26-11-17-01. Round 1 bounded the stow-gun collection for over-capacity loadouts (reviewer defect). Art critic mergeable after a corrected batch (my first scene had the slots off by one); the 20 ms overlap went to ISSUE 26-11-17-12 with the pre-existing clipping (D2).
+MERGED d37c950, 748 unit + 2 smoke.
+Update: STATUS unchanged (no bullet named the single-stow rule or the closed issue); issues touched (26-11-17-01 closed by the coder, 26-11-17-12 filed with code link); PLAYTEST touched (P-ARM-58); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
