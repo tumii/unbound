@@ -331,6 +331,9 @@ cc_library(
     deps = [
         ":enemy",
         ":match",
+        ":role_points",
+        ":speed_class",
+        ":spotting",
         ":stats",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -362,6 +365,16 @@ cc_library(
 cc_library(
     name = "speed_class",
     hdrs = ["speed_class.hpp"],
+)
+
+# The CTF role points table and share rule.
+cc_library(
+    name = "role_points",
+    hdrs = ["role_points.hpp"],
+    deps = [
+        ":speed_class",
+        "//unbound/game:player_role",
+    ],
 )
 
 # The text of a spot chat line.
@@ -400,6 +413,18 @@ cc_test(
         ":enemy",
         "//unbound/game:game_mode",
         "//unbound/state:match",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "role_points_test",
+    srcs = ["role_points_test.cc"],
+    deps = [
+        ":role_points",
+        ":speed_class",
+        "//unbound/game:player_role",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -460,6 +485,9 @@ cc_test(
     srcs = ["match_stats_test.cc"],
     deps = [
         ":match_stats",
+        ":role_points",
+        ":speed_class",
+        ":spotting",
         ":stats",
         "//unbound/common:units",
         "//unbound/common:weapon",

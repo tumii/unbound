@@ -56,6 +56,11 @@ struct MatchStatsRow {
     std::int64_t kills_near_own_flag = 0;
     std::int64_t kills_after_own_grab = 0;
     std::int64_t kills_after_enemy_grab = 0;
+    /// CTF points beyond scoreFor's kills, damage, captures and returns, in thousandths of a
+    ///   point: the role points and the base extras (capture assists, carrier kills and assists,
+    ///   spots). Credited by foldMatchStatsStep only while StatsStepInputs::roles is set; the last
+    ///   of the counts, so the summary codec's counts in declaration order include it.
+    std::int64_t extra_points_milli = 0;
     StatHighlight fastest_grab;
     StatHighlight slowest_grab;
     StatHighlight quickest_conversion;
@@ -118,6 +123,18 @@ struct DamageSample {
     std::int64_t amount = 0;
 };
 
+/// \brief A kill foldMatchStatsStep remembers for k_grab_window, so a stand grab right after it
+///   can still credit it.
+struct KillRecord {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t killer = 0;
+    std::uint8_t killer_team = 0;
+    PlayerRole killer_role = PlayerRole::k_flex;  ///< the killer's role on the kill's tick
+    bool credited_own_grab = false;    ///< RoleAction::k_kill_around_own_grab already credited
+    bool credited_enemy_grab = false;  ///< RoleAction::k_kill_around_enemy_grab already credited
+    [[nodiscard]] bool operator==(KillRecord const&) const = default;
+};
+
 /// \brief The cross-tick memory both tables read.
 struct StatsMemory {
     std::map<std::uint64_t, RoundOrigin> rounds;        ///< by projectile id
@@ -129,6 +146,8 @@ struct StatsMemory {
     std::array<std::optional<TickPoint>, k_max_teams + 1>
         last_grab_of_team{};                                           ///< team's stand was grabbed
     std::map<std::uint64_t, std::deque<DamageSample>> damage_windows;  ///< by attacker
+    std::map<std::uint64_t, TickPoint> last_carry;  ///< by agent: last tick it held an enemy flag
+    std::deque<KillRecord> recent_kills;  ///< kills of the last k_grab_window, oldest first
 };
 
 /// \brief The server's stats: the memory, the current match's table and the current map's table.

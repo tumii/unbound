@@ -3,9 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <vector>
 
+#include "src/unbound/rules/spotting.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/knowledge.hpp"
@@ -21,6 +23,7 @@ namespace unbound {
 
 inline constexpr MilliMeterF64 k_near_flag_radius = k_flag_stand_detection.full_range;
 inline constexpr NanosecondI64 k_grab_window = 5'000'000'000 * ns;
+inline constexpr NanosecondI64 k_carrier_window = 5'000'000'000 * ns;
 inline constexpr NanosecondI64 k_damage_window = 3'000'000'000 * ns;
 
 /// \brief Whether `weapon`'s fired or thrown rounds count for accuracy: the weapon puts a round
@@ -34,12 +37,18 @@ inline constexpr NanosecondI64 k_damage_window = 3'000'000'000 * ns;
 [[nodiscard]] bool countsForAccuracy(weapon::WeaponType weapon);
 
 /// \brief What one fold reads: the world before and after the step, the step's events, and the
-///   match as it was before this tick's stepMatch (for teamOf).
+///   match as it was before this tick's stepMatch (for teamOf), and for the CTF points the chosen
+///   roles and this step's spots.
 struct StatsStepInputs {
     WorldState const& before;
     WorldState const& after;
     WorldStepEvents const& events;
     MatchState const& match;
+    /// \brief The chosen roles by agent (GameServer's record; a missing id is k_flex); null =
+    ///   no extra points this step (every mode without roles).
+    std::map<std::uint64_t, PlayerRole> const* roles = nullptr;
+    /// \brief This step's spots (GameServer::spots()).
+    std::span<Spot const> spots = {};
 };
 
 /// \brief Folds one world step into `tracker`: both tables and the memory, in place.
@@ -51,8 +60,13 @@ struct StatsStepInputs {
 ///   `in.before` (falling back to `in.after` for an agent absent from `before`; an agent in
 ///   neither is skipped by positional rules). "Near flag F" = 3D distance from a position to
 ///   `F.live.position` <= k_near_flag_radius; a team's own flag is a flag with
-///   `spawn.team_id == team`. The current tick is `in.after.tick`. In this order:
+///   `spawn.team_id == team`. The current tick is `in.after.tick`. "role(x)" = `(*in.roles)[x]`,
+///   k_flex when x is missing; "credit(x, m)" = `extra_points_milli += m` on x's row of both
+///   tables. Credits (steps 2g, 3b, 4a+, 4b+, 5c) happen only while `in.roles` is set, and a credit
+///   of 0 creates no row; every memory rule applies either way. In this order:
 ///   0. `foldStepStats(table.base, in.events, in.after.agents)` for each table.
+///   0b. Carry: for each flag i, when `in.before.flags[i]` is k_carried and its spawn.team_id !=
+///      teamOf(holder), `last_carry[holder] = current`; the same for `in.after.flags[i]`.
 ///   1. Fires: each FireEvent adds `rounds[projectile_id] = {owner, weapon, position, false}`;
 ///      when countsForAccuracy(weapon), the owner's `accuracy[weapon].fired += 1`.
 ///   2. Damage, per DamageEvent with amount > 0, source != target and the target an enemy of the
@@ -69,6 +83,10 @@ struct StatsStepInputs {
 ///         mm; it replaces the source's longest_midair_hit when unset or larger (tick, other =
 ///         target).
 ///      e. The amount joins `damage_windows[source]` at the current tick.
+///   2g. Damage points, per DamageEvent passing 2's enemy test: target near its own team's flag ->
+///      credit(source, rolePointsMilli(k_damage_near_enemy_flag, amount, role(source))); target
+///      near the source's team's flag -> credit(source, rolePointsMilli(k_damage_near_own_flag,
+///      amount, role(source))) (both can apply, as in 2c).
 ///   2f. Damage windows: for every attacker with a sample this tick, samples with
 ///      `tick <= current - k_damage_window` are dropped and the remaining sum replaces that
 ///      attacker's best_damage_window when unset or larger (tick = current, other = 0).
@@ -76,6 +94,8 @@ struct StatsStepInputs {
 ///      agent of `in.after` with `live.look.laser_mark` set adds itself, to
 ///      `lives[marked].spotters` when that spotter is an enemy of the marked agent. A turret mark
 ///      and a laser mark by the same agent on the same life are one spotter.
+///   3b. Spot points, per Spot in `in.spots`: credit(spotter, k_base_actions[k_spot_capper] when
+///      role(target) == k_capper, else k_base_actions[k_spot_other]).
 ///   4. Flags, per FlagEvent in order. The event's flag is the lowest index i with
 ///      `spawn.team_id == flag_team` whose state matches (grabbed: `after` holder == agent;
 ///      captured/dropped/thrown: `before` holder == agent; returned: `after` k_home), else the
@@ -89,10 +109,19 @@ struct StatsStepInputs {
 ///         `lives[g].spotters` whose team == flag_team and not in spotters_credited gets
 ///         spotted_carriers += 1 and is credited. A grab of a flag of g's own team (a return by
 ///         touch reports k_returned, not this) changes nothing.
+///      a+. Stand grab points, on that stand grab by g (team T) of a flag of team U: credit(g,
+///         rolePointsMilli(k_stand_grab, grabSpeedMultiplier(speedClassOf(speed)), role(g))).
+///         Then each `recent_kills` entry with current - tick <= k_grab_window: killer_team == T
+///         and not credited_own_grab -> credit(killer, rolePointsMilli(k_kill_around_own_grab, 1,
+///         killer_role)), credited_own_grab = true; killer_team == U and not credited_enemy_grab
+///         -> credit(killer, rolePointsMilli(k_kill_around_enemy_grab, 1, killer_role)),
+///         credited_enemy_grab = true.
 ///      b. k_captured by agent c: with stand_grab_tick set, conversion = current -
 ///         stand_grab_tick (ns) replaces c's quickest_conversion when unset or smaller and
 ///         longest_conversion when unset or larger (tick, other 0); every carrier of the run
-///         other than c whose team equals c's gets capture_assists += 1. The run is cleared.
+///         other than c whose team equals c's gets capture_assists += 1 and (4b+)
+///         credit(carrier, k_base_actions[k_capture_assist] + rolePointsMilli(k_capture_assist, 1,
+///         role(carrier))). The run is cleared.
 ///      c. k_returned: the run is cleared. k_dropped / k_thrown: nothing.
 ///      d. Passes, per event of flag i, after a-c: k_thrown by t sets `flag_throws[i] =
 ///         {t, current, in.after.flags[i].live.launches}`. A k_grabbed by g with origin k_air,
@@ -115,14 +144,31 @@ struct StatsStepInputs {
 ///         DamageEvent (the last of the tick on v with amount > 0) with a known round gives
 ///         distance = llround(|its position - muzzle|) mm, which replaces k's longest_midair_kill
 ///         when unset or larger (tick, other = v).
+///      c. Death points, for the same enemy kills; "carrier" = `last_carry[v]` exists and
+///         current - it <= k_carrier_window; "assisters" = `lives[v].damagers` other than k and v:
+///         carrier -> credit(k, k_base_actions[k_carrier_kill]) and each assister credit(a,
+///         k_base_actions[k_carrier_assist]); v near a flag of a team other than k's ->
+///         credit(k, rolePointsMilli(k_kill_near_enemy_flag, 1, role(k))); v near k's team's flag
+///         -> credit(k, rolePointsMilli(k_kill_near_own_flag, 1, role(k))); role(v) == k_defense
+///         -> credit(k, rolePointsMilli(k_kill_enemy_defense, 1, role(k))); role(v) == k_offense
+///         -> credit(k, rolePointsMilli(k_kill_enemy_offense, 1, role(k))); role(v) == k_capper
+///         -> credit(k, rolePointsMilli(k_kill_enemy_capper, 1, role(k))) and each assister
+///         credit(a, rolePointsMilli(k_assist_enemy_capper, 1, role(a))); the after-grab windows
+///         of 5b -> credit(k, rolePointsMilli(k_kill_around_own_grab, 1, role(k))) and credit(k,
+///         rolePointsMilli(k_kill_around_enemy_grab, 1, role(k))) respectively. The kill is then
+///         appended to `recent_kills` with killer_role = role(k) and each credited_* flag set
+///         when its after-window applied. A grab and a kill on the same tick: step 4 runs first,
+///         so 5c's after-window credits that kill, never twice.
 ///   6. Memory pruning: `rounds` entries whose id is not in `in.after.projectiles`; `lives`
 ///      entries whose agent is not in `in.after.agents` (a death or a removed body ends the
 ///      life); `flag_runs` and `flag_throws` resized to `in.after.flags.size()` (new entries
-///      empty); empty damage windows.
+///      empty); empty damage windows; `recent_kills` entries with current - tick > k_grab_window
+///      and `last_carry` entries with current - tick > k_carrier_window.
 ///   Deterministic (ordered containers only).
 void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in);
 
-/// \brief Adds `from` into `into`: every count adds; each StatHighlight keeps the better one
+/// \brief Adds `from` into `into`: every count adds (extra_points_milli included); each
+/// StatHighlight keeps the better one
 ///   (larger for fastest_grab, longest_conversion, longest_pass, longest_midair_hit,
 ///   longest_midair_kill, best_damage_window; smaller for slowest_grab, quickest_conversion; an
 ///   unset one never wins; equal values keep `into`'s); accuracy adds per weapon. Pure.
@@ -133,7 +179,8 @@ void resetMatchStatsTable(MatchStatsTable& table);
 
 /// \brief Empties the life records (`lives`: damagers, spotters, carried flag), every damage
 ///   window, the grab ticks (`last_grab_by_team`, `last_grab_of_team`) and every remembered flag
-///   throw (each `flag_throws` entry reset to empty); rounds and flag runs are kept. GameServer
+///   throw (each `flag_throws` entry reset to empty), and empties last_carry and recent_kills;
+///   rounds and flag runs are kept. GameServer
 ///   calls it whenever a live phase begins, so nothing done or suffered outside a folded phase
 ///   credits anyone later.
 void clearStatsLivesAndWindows(StatsMemory& memory);
