@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
-# The raised buckler's two shells, per suit. The ego carries the buckler in its melee slot and holds
-# the melee key from 100 ms to 700 ms (`melee_hold`). Shots at 50, 200, 400 and 800 ms in first
-# person, first person at `--self-view none`, third person, front, side and the 2D view: 50 ms
-# nothing; 200 ms the projector (a small effect-coloured half-orb over the left fist) half grown and
-# the shell (an effect-coloured half capsule hugging the body, slightly larger than the suit, on
-# the look side, cut by the plane through the capsule centre across the look) at half strength;
-# 400 ms both full, the projector covering the whole closed fist, the shell's edge glowing faintly
-# from outside; 800 ms both gone. In first person (every self-view, `none` included) a faint tint,
-# nearly clear around the image centre and a little stronger toward the edges, no rim in view. In
-# 2D a translucent half stadium (the capsule outline grown a little, cut through its centre) on the
-# facing side of the capsule and a small half disc at the left fist. `look60` / `look-60` (front
-# and first, 400 ms, view pitch +-60 degrees): the shell's cut tilts with the look, its clear
-# centre stays on the image centre in first person. Wrong: no dome in first person at self-view
+# The raised buckler's emitter and shell, per suit. The ego carries the buckler in its melee slot
+# and holds the melee key from 100 ms to 700 ms (`melee_hold`). Shots at 50, 200, 400 and 800 ms in
+# first person, first person at `--self-view none`, third person, front, side and the 2D view:
+# 50 ms nothing; 200 ms the emitter (a small opaque effect-coloured lens on the left fist's
+# knuckles) half grown and the shell (an effect-coloured half capsule hugging the body, slightly
+# larger than the suit, on the look side, cut by the plane through the capsule centre across the
+# look) at half strength; 400 ms both full, the emitter glowing on the knuckles with a small halo,
+# the fist and the grip plain around it, the shell's edge glowing faintly from outside; 800 ms both
+# gone. In first person (every self-view, `none` included) a faint tint, nearly clear around the
+# image centre and a little stronger toward the edges, no rim in view; with the self-view on, the
+# lens sits on the left fist. In 2D a translucent half stadium (the capsule outline grown a
+# little, cut through its centre) on the facing side of the capsule and a small half disc at the
+# left fist. `look60` / `look-60` (front and first, 400 ms, view pitch +-60 degrees): the shell's
+# cut tilts with the look, its clear centre stays on the image centre in first person, and only
+# the lens shows at the fist above or below the shell. Wrong: no dome in first person at self-view
 # none; a large half sphere reaching well beyond the body; the shell on the back side; the clear
-# spot off the image centre; the projector not covering the fist (a hand stub poking out); a shell
-# at 800 ms; the outside shell hiding the suit's colours. Run `bazel build //tools/scene_viewer` first; this only
-# runs the already-built binary (run it outside the sandbox).
+# spot off the image centre; a tinted bubble or a second dome around the fist; the lens hidden
+# inside the fist, detached from it, or its halo washing out the shell or the left of the first
+# person view; a shell or a lens at 800 ms; the outside shell hiding the suit's colours. Run
+# `bazel build //tools/scene_viewer` first; this only runs the already-built binary (run it
+# outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
