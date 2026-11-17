@@ -132,7 +132,8 @@ struct HoldTargets {
 ///   `k_large`, `k_arm`, `k_melee` or `k_none` carrier `held` and `right_pole` are ignored (both
 ///   arms ready, or the laser arm). With `held = firingWeaponPose(state, aim, current)` and
 ///   `right_pole = holdElbowPole(state, aim.frame, holdClassForSlot(...))` (the overloads below)
-///   this is `humanArmPoses(state, aim, now, motion)` bit for bit at every `now` with
+///   this is `humanArmPoses(state, aim, now, motion)` (with `motion.hand_follow` unset or zero;
+///   `settledHoldArms` itself ignores `hand_follow`) bit for bit at every `now` with
 ///   `slotSwitchProgress(state, now) == 1`, no reload engaged, no melee swing in flight and no
 ///   put-back running (`meleeStowProgress(state)` a value `< 1`), except the right arm while
 ///   `carriedHandSlot(state, {})` is engaged (`humanArmPoses`' Carry rule: the right
@@ -249,7 +250,8 @@ struct HoldTargets {
 ///     bones (with the zero motion the `k_elbow_joint` centres and forearm ends of
 ///     `bodyPartPoses(state, aim.frame)`), with those axes and grip -- except a left arm whose
 ///     steady is easing out with weight `0 < w < 1/2` (`settledHoldArms`), which keeps hold
-///     `k_ready` but is solved toward its blended target.
+///     `k_ready` but is solved toward its blended target, and a hand with a non-zero
+///     `motion.hand_follow` offset (the Hand follow rule).
 ///   - `k_grip` on a gun pose `X` of weapon `w` (the firing pose `B`, a hand-over key, a blend, an
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
 ///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
@@ -321,7 +323,8 @@ struct HoldTargets {
 ///   `outgoing` or `returning` pose; so also after a switch back once every tube gun rests while
 ///   `slotSwitchProgress < 1`), no
 ///   reload is engaged, no melee swing is in flight and
-///   no put-back runs (`meleeStowProgress(state)` a value `< 1`), the result equals
+///   no put-back runs (`meleeStowProgress(state)` a value `< 1`), with `motion.hand_follow` unset
+///   or zero, the result equals
 ///   `settledHoldArms(state, aim, firingWeaponPose(state, aim, current), motion)` bit for bit,
 ///   except the right arm while `carriedHandSlot(state, presentation)` is engaged (the Carry
 ///   rule). The
@@ -510,6 +513,23 @@ struct HoldTargets {
 ///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
 ///   the grip follows the blend. The right arm is unchanged by a reload.
 ///
+///   Hand follow. With `motion.hand_follow` set (animation/hand_follow.hpp's offsets), outside
+///   the buckler and the melee rules (neither `bucklerUp(state)` nor a swing in flight nor a
+///   put-back running), each hand whose offset `h` is not zero has its target moved last, after
+///   every rule above: its palm by `K.right o.x + K.forward o.y + K.up o.z` mm (`o = h.palm`), its
+///   `forward` and `up` turned by the rotation of `h.turn` taken in `K`'s axes (axis `K.right
+///   r.x + K.forward r.y + K.up r.z` normalised, angle `|r|`, `r = h.turn`); grip, hold, hints and
+///   open share are unchanged, and the arm is solved to the moved target. A hand whose hold is
+///   `k_ready` (and for the left hand not an easing steady) is then not the ready pose but
+///   `detail::solvedArmPose` toward the moved target with hint `detail::readyElbowHint(ready arm,
+///   detail::defaultElbowHint(K, side))` (the elbow on the ready elbow's side), hold `k_ready`,
+///   `open_share` 0; its elbow differs from the ready elbow by the ready pose's own offset from a
+///   two-bone solve, so it steps by
+///   that much where such an offset becomes or stops being zero. A zero offset changes nothing (bit
+///   for bit the result without it), and so does an unset `hand_follow`. The speed lance, the
+///   raised buckler and the melee rules ignore it: while one of them runs the result is that with
+///   `hand_follow` unset.
+///
 ///   Melee. The arms are first solved by every rule above with no melee rule; the left arm is
 ///   then overridden. Let `L_h` be that left arm (the hold arm, with its hold and grip), `Fb =
 ///   forearmBone(T, L_h, k_left)`, `X = meleeGrabHandAxes(suit, Fb)`, `q =
@@ -606,7 +626,8 @@ struct HoldTargets {
 ///   every reach and clearance statement above is for the zero
 ///   motion. For every `motion`: the shoulders are `T`'s upper-arm origins; a `k_ready` arm is
 ///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins), except
-///   an easing steady (`0 < w < 1/2`), solved toward its blend; every
+///   an easing steady (`0 < w < 1/2`), solved toward its blend, and a hand moved by the Hand
+///   follow rule; every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady margin
 ///   and weight, the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the
 ///   laser wrist target `W` are measured from `T`'s left shoulder and so follow it; the switch
