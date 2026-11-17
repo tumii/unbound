@@ -848,14 +848,14 @@ TEST(ResolveHandFollowTest, AStaleStampWithOffsetsOnlyDecaysThem) {
         SCOPED_TRACE(suit::name(suit));
         Rig stale = settledOn(suit, layoutRig(suit).side);
         select(stale, layoutRig(suit).small, k_t0 - k_hand_follow_window_ns - 1);
-        HandFollowHoldEntry e = entryOf(stale, k_t0 - k_frame_60, k_some_offsets);
+        HandFollowHoldEntry e = entryOf(stale, k_t0 - k_ms, k_some_offsets);
         e.switched_at.reset();
         for (ChestHand& h : e.authored) h.palm = h.palm + Vec3<double>{200.0, -150.0, 100.0};
         HandFollowHold hold;
         hold[k_id] = e;
         std::optional<HandOffsets> const out = resolve(hold, stale, k_t0);
         ASSERT_TRUE(out.has_value());
-        double const dt = static_cast<double>(k_frame_60) * 1e-6;
+        double const dt = static_cast<double>(k_ms) * 1e-6;
         for (std::size_t i = 0; i < 2; ++i) {
             HandOffset const& a = handOf(k_some_offsets, i);
             HandOffset const& b = handOf(*out, i);
