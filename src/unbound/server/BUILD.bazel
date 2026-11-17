@@ -617,6 +617,55 @@ cc_test(
     ],
 )
 
+# GameServer's scores with CTF role points.
+cc_test(
+    name = "game_server_role_points_test",
+    srcs = ["game_server_role_points_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/rules:role_points",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:score_rules",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/game:player_role",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:match_stats",
+        "//unbound/state:stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: a defense kill of a capper adds the capper-kill row to the scoreboard score.
+cc_test(
+    name = "role_scoring_smoke_test",
+    srcs = ["role_scoring_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/rules:role_points",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:score_rules",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:match_phase",
+        "//unbound/game:player_role",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameServer's voice-line admission, rate limit and recipients.
 cc_test(
     name = "game_server_voice_test",

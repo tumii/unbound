@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <optional>
 #include <tuple>
 #include <type_traits>
@@ -899,7 +900,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     collectSpotLines(next);
     if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
-        foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match});
+        std::map<std::uint64_t, PlayerRole> roles;
+        for (auto const& [id, record] : m_roles) roles[id] = record.role;
+        bool const with_roles = modeHasRoles(m_match.rules.kind);
+        foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match,
+                                                          with_roles ? &roles : nullptr, m_spots});
     }
     m_world = std::move(next);
     for (FireEvent const& fire : events.fires) {
@@ -1026,11 +1031,17 @@ std::int64_t GameServer::scoreboardScore(std::uint64_t agent_id) const {
         auto const it = m_match.agent_kills.find(agent_id);
         return it == m_match.agent_kills.end() ? 0 : it->second;
     }
-    auto const it = m_stats.find(agent_id);
-    if (it == m_stats.end()) return 0;
-    auto const& s = it->second;
-    return scoreFor(s.kills, s.damage_dealt, s.captures, s.returns,
-                    scoreWeightsFor(m_match.rules.scoring));
+    std::int64_t score = 0;
+    if (auto const it = m_stats.find(agent_id); it != m_stats.end()) {
+        auto const& s = it->second;
+        score = scoreFor(s.kills, s.damage_dealt, s.captures, s.returns,
+                         scoreWeightsFor(m_match.rules.scoring));
+    }
+    if (modeHasRoles(m_match.rules.kind)) {
+        auto const row = m_match_stats.map.rows.find(agent_id);
+        if (row != m_match_stats.map.rows.end()) score += row->second.extra_points_milli / 1000;
+    }
+    return score;
 }
 
 std::uint64_t GameServer::matchTopScorer() const {
@@ -1088,6 +1099,7 @@ MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
             row.score = scoreFor(row.base.kills, row.base.damage_dealt, row.base.captures,
                                  row.base.returns, weights);
         }
+        if (modeHasRoles(m_match.rules.kind)) row.score += row.stats.extra_points_milli / 1000;
     }
     if (summary.kind == MatchSummaryKind::k_map) {
         summary.awards = pickAwards(summary.mode, summary.rows);
