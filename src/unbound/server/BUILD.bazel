@@ -178,6 +178,7 @@ cc_library(
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",

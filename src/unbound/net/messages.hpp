@@ -15,6 +15,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -156,6 +157,9 @@ struct ScoreEntryData {
     // The team the server has this agent on (0 = no team) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;
+    /// \brief GameServer::agentRole(agent_id).value_or(PlayerRole::k_flex): the role the
+    ///   scoreboard shows in a mode with roles.
+    PlayerRole role = PlayerRole::k_flex;
     /// \brief The server's `GameServer::nameOf` for this row, at most k_max_player_name_bytes
     ///   bytes; may be empty (the client then derives a name as before).
     std::string name;
@@ -290,6 +294,9 @@ enum class TeamRequestKind : std::uint8_t {
 struct TeamRequestData {
     TeamRequestKind kind = TeamRequestKind::k_join_team;
     std::uint8_t team_id = 0;  // meaningful only for k_join_team; 0 = no team (FFA)
+    /// \brief The role chosen with the team (k_flex when none was chosen); the server applies it
+    ///   after the team (GameServer::setAgentRole), ignores it for k_spectate.
+    PlayerRole role = PlayerRole::k_flex;
 };
 
 /// \brief The team the server put a joiner on. `forced` is false for the answer to its own
@@ -391,8 +398,8 @@ std::vector<std::byte> encodePlayerInfo(AgentIdentity const& identity);
 std::vector<std::byte> encodeRoster(std::vector<AgentIdentity> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
-/// \brief Encodes a k_stats datagram: each row is its numeric fields, then `present` (u8, 0 or
-///   1), then `name` as a u8 length + that many bytes.
+/// \brief Encodes a k_stats datagram: each row is its numeric fields, then `role` (u8), then
+///   `present` (u8, 0 or 1), then `name` as a u8 length + that many bytes.
 /// \pre Every row's `name.size() <= k_max_player_name_bytes`.
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 
@@ -503,9 +510,11 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 /// \brief A client's team pick; send it through net/reliable_stream (see
 ///   TeamRequestData).
-/// \detail Decode rejects an unknown kind byte or a team outside
-///   [0, k_max_teams] outright -- the mode's own team_count is checked
-///   server-side.
+/// \detail Payload: kind byte, team byte, role byte. Decode rejects an unknown kind byte ("net
+///   message: bad team request kind"), a team outside [0, k_max_teams] ("net message: bad team
+///   id"), a role byte >= k_player_role_count ("net message: bad team request role"), and a
+///   payload under 3 bytes ("net message: truncated team request") -- the mode's own team_count
+///   is checked server-side.
 std::vector<std::byte> encodeTeamRequest(TeamRequestData const& request);
 /// \brief Encodes a k_team_assigned datagram.
 /// \detail Send it through net/reliable_stream (see TeamAssignedData) -- the
@@ -624,8 +633,9 @@ std::vector<AgentIdentity> decodeRoster(std::vector<std::byte> const& datagram);
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_stats datagram encoded by `encodeStats`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a
-///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, or
-///   a `present` byte other than 0/1.
+///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, a
+///   role byte >= k_player_role_count ("net message: stats: bad role"), or a `present` byte other
+///   than 0/1.
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 
 /// \brief A k_match_summary datagram: the type byte, then every MatchSummary field in declaration

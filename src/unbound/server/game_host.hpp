@@ -30,6 +30,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -177,6 +178,12 @@ struct PendingMapSwitch {
 ///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
 ///     the next tick's promotion spectates it. Refused: that joiner alone gets
 ///     k_forfeit_refused_line privately; its slot, team and body are kept.
+///   - Team request role: a k_team_request's `role` is applied after its team part: for a joiner
+///     with an id, after a k_join_team or k_auto_team request, GameServer::setAgentRole(id, role)
+///     (a refusal is silent); a k_spectate request ignores it. A joiner without an id keeps the
+///     role beside its pending team (k_spectate resets it to k_flex), and when addAgent mints its
+///     id, setAgentRole(id, pending role) runs right after the pending team's assignTeam.
+///     resetTeamsForNewMode resets every joiner's pending role to k_flex with its pending team.
 ///   - Shootout fighters: in k_shootout every fighter, at a round start and as a mid-round
 ///     replacement (a k_up_next), stands in a fresh body that replaces any body it has: full
 ///     armor, shield and energy and a full pouch, at selectSpawn of its last requested spot, with
@@ -369,6 +376,13 @@ class GameHost {
     ///   Never rate limited.
     /// \pre Between ticks.
     void localPollAction(PollAction action);
+
+    /// \brief The host's own role pick: GameServer::setAgentRole(k_ego_agent_id, role); returns its
+    ///   result.
+    /// \pre Between ticks.
+    [[nodiscard]] bool requestLocalRole(PlayerRole role) {
+        return m_server.setAgentRole(k_ego_agent_id, role);
+    }
 
     /// \brief The host's own auto-join, through the same GameServer rule a
     ///   joiner's k_auto_team request uses; returns the team it lands on.
@@ -648,7 +662,8 @@ class GameHost {
     /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer, one per id
     ///   `GameServer::stats()` has an entry for -- what the k_stats broadcast carries.
     /// \detail Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for that row's own
-    ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
+    ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise). Each row's `role`
+    ///   is GameServer::agentRole(id).value_or(PlayerRole::k_flex).
     ///   Every connected joiner that has spawned owns exactly one row, under its current agent id,
     ///   with `present == true`. Two live connections announcing the same non-zero uid each own
     ///   their own present row. Once every earlier connection with that uid has been released
@@ -755,6 +770,8 @@ class GameHost {
         // picks a team first, so the pick lands here and is applied (and used
         // to place the spawn) the moment addAgent mints the id.
         std::optional<std::uint8_t> pending_team;
+        // The role picked with pending_team, applied right after it (see setAgentRole).
+        PlayerRole pending_role = PlayerRole::k_flex;
         // This joiner's most recently requested spawn (suit + raw, pre-clamp
         // x/y) -- what a ladder promotion (see tick()'s k_up_next handling)
         // replays on its behalf, since a promotion out of k_spectator_team

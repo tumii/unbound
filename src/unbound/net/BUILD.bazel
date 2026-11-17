@@ -127,6 +127,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:player_role",
         "//unbound/game:poll_state",
         "//unbound/game:voice_line",
         "//src/unbound/world:overview_terrain",
