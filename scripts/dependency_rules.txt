@@ -1000,6 +1000,9 @@ render:anatomy_mesh -> render:seat_form
 render:core_muscle -> render:seat_form
 render:suit_mesh -> render:seat_form
 render:thruster_root -> render:seat_form
+# The resting-line fit of a rigid plate: a leaf over the standard library; the hip tassets are
+# fitted onto the body with it.
+render:suit_mesh -> render:rigid_plate
 # The CORE chin beard: strands cast on the helmet's chin and draped over the drawn torso skin,
 # over the head's pitch range, placed on the posed skeleton.
 render:core_beard -> animation
