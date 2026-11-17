@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/accuracy.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/match_stats.hpp"
 
 namespace unbound::ui {
