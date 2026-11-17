@@ -25,6 +25,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -2258,6 +2259,36 @@ TEST(MatchSummaryCodecTest, RejectsOutOfRangeKindModeRoleWeaponAndAwardBytes) {
     other.awards[0].kind = AwardKind::k_slowest_grab;
     expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
               static_cast<std::uint8_t>(k_award_kind_count));
+}
+
+TEST(MatchSummaryCodecTest, EveryRoleRoundTrips) {
+    for (std::size_t r = 0; r < k_player_role_count; ++r) {
+        MatchSummary s = fullSummary(2, "pilot");
+        for (auto& row : s.rows) {
+            row.role = static_cast<PlayerRole>(r);
+        }
+        EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(s)), s) << r;
+    }
+}
+
+TEST(MatchSummaryCodecTest, RoleByteBelowTheCountDecodesAndTheCountIsBad) {
+    MatchSummary base = fullSummary(1, "a");
+    base.rows[0].role = PlayerRole::k_capper;
+    std::vector<std::byte> dg = encodeMatchSummary(base);
+    MatchSummary other = base;
+    other.rows[0].role = PlayerRole::k_flex;
+    std::size_t const at = differingByte(dg, encodeMatchSummary(other));
+
+    dg[at] = std::byte{static_cast<std::uint8_t>(PlayerRole::k_on_flag)};
+    EXPECT_EQ(decodeMatchSummary(dg).rows[0].role, PlayerRole::k_on_flag);
+
+    dg[at] = std::byte{static_cast<std::uint8_t>(k_player_role_count)};
+    try {
+        (void)decodeMatchSummary(dg);
+        ADD_FAILURE() << "role byte k_player_role_count decoded";
+    } catch (std::runtime_error const& e) {
+        EXPECT_STREQ(e.what(), "net message: bad match summary");
+    }
 }
 
 TEST(MatchSummaryCodecTest, RejectsMoreHitsThanFiredTooManyRowsAndALongName) {
