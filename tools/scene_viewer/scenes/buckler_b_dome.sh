@@ -5,7 +5,9 @@
 # 50 ms nothing; 200 ms the emitter (a small opaque effect-coloured lens on the left fist's
 # knuckles) half grown and the shell (an effect-coloured half capsule hugging the body, slightly
 # larger than the suit, on the look side, cut by the plane through the capsule centre across the
-# look) at half strength; 400 ms both full, the emitter glowing on the knuckles with a small halo,
+# look) at half strength; 400 ms both full, the emitter a round dome on the front of the folded
+# fingers, its top level with the back of the hand and clear of the laser stud, glowing with a
+# small halo,
 # the fist and the grip plain around it, the shell's edge glowing faintly from outside; 800 ms both
 # gone. In first person (every self-view, `none` included) a faint tint, nearly clear around the
 # image centre and a little stronger toward the edges, no rim in view; with the self-view on, the
@@ -16,7 +18,8 @@
 # the lens shows at the fist above or below the shell. Wrong: no dome in first person at self-view
 # none; a large half sphere reaching well beyond the body; the shell on the back side; the clear
 # spot off the image centre; a tinted bubble or a second dome around the fist; the lens hidden
-# inside the fist, detached from it, or its halo washing out the shell or the left of the first
+# inside the fist, detached from it, touching or swallowing the laser stud on the back of the
+# hand, or its halo washing out the shell or the left of the first
 # person view; a shell or a lens at 800 ms; the outside shell hiding the suit's colours. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary (run it
 # outside the sandbox).

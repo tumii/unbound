@@ -339,9 +339,14 @@ TickPoint atShare(double s) {
     return s == 1.0 ? k_deploy + k_buckler_setup : k_deploy + k_buckler_setup / 2;
 }
 
-Length emitterReach(suit::SuitType suit) {
+// Where the closed fist's foremost plane meets the back of the hand, on the hand's middle line.
+Vec3<Length> emitterCrease(suit::SuitType suit, HumanArmPose const& arm) {
     auto const& hand = suitHand(suit);
-    return MilliMeterF64{hand.wrist_to_palm + hand.palm_half.forward};
+    Length const ahead =
+        MilliMeterF64{hand.wrist_to_palm + hand.palm_half.forward +
+                      hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness};
+    Length const above = MilliMeterF64{hand.palm_half.up};
+    return arm.wrist + arm.hand_forward * ahead + arm.hand_up * above;
 }
 
 // A left arm built by hand, away from any pose function: the wrist off the origin, the hand
@@ -383,7 +388,7 @@ TEST(BucklerEmitter, NoneWhenDownUnstampedOrAtTheCommit) {
     });
 }
 
-TEST(BucklerEmitter, RadiusIsLinearInTheShareAndTheCentreFixed) {
+TEST(BucklerEmitter, RadiusAndCentreOffsetAreLinearInTheShare) {
     forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
         std::optional<BucklerEmitter> const full = bucklerEmitter(state, arm, atShare(1.0));
         ASSERT_TRUE(full.has_value());
@@ -397,7 +402,8 @@ TEST(BucklerEmitter, RadiusIsLinearInTheShareAndTheCentreFixed) {
             ASSERT_TRUE(e.has_value());
             EXPECT_DOUBLE_EQ(e->open, s);
             EXPECT_QUANTITY_NEAR(e->radius, full->radius * s, 1e-9 * mm);
-            expectSamePoint(e->center, full->center);
+            Vec3<Length> const crease = emitterCrease(state.spawn.suit_type, arm);
+            expectSamePoint(e->center - crease, (full->center - crease) * s, 1e-9 * mm);
         }
     });
 }
@@ -427,14 +433,19 @@ TEST(BucklerEmitter, FullRadiusGrowsWithTheSuit) {
     EXPECT_LT(full(suit::SuitType::k_medium), full(suit::SuitType::k_heavy));
 }
 
-TEST(BucklerEmitter, OnTheHandAxisAtTheKnuckles) {
+TEST(BucklerEmitter, SeatedOnTheFistFrontUnderTheBackOfTheHand) {
     forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
-        Length const reach = emitterReach(state.spawn.suit_type);
+        Vec3<Length> const crease = emitterCrease(state.spawn.suit_type, arm);
         for (double s : {0.5, 1.0}) {
             std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, atShare(s));
             ASSERT_TRUE(e.has_value());
-            expectSamePoint(e->center, arm.wrist + arm.hand_forward * reach);
-            EXPECT_QUANTITY_NEAR(magnitude(e->center - arm.wrist), reach, k_exact);
+            Vec3<Length> const offset = e->center - crease;
+            EXPECT_QUANTITY_NEAR(dot(offset, arm.hand_up), -e->radius, k_exact);
+            EXPECT_GT(dot(offset, arm.hand_forward), 0.0 * mm);
+            EXPECT_LT(dot(offset, arm.hand_forward), e->radius);
+            EXPECT_QUANTITY_NEAR(dot(offset, cross(arm.hand_forward, arm.hand_up)), 0.0 * mm,
+                                 k_exact);
+            EXPECT_GT(magnitude(offset), e->radius);
         }
     });
 }

@@ -2342,14 +2342,16 @@ cc_test(
     ],
 )
 
-# The raised buckler as drawn: setup share, the projector's half-orb over the left fist, the dome
-# in front of the body and their cut in the 2D slice view.
+# The raised buckler as drawn: setup share, the emitter lens on the left fist's knuckles, the
+# projector's half-orb over the left fist (the 2D view's), the dome in front of the body and their
+# cut in the 2D slice view.
 cc_library(
     name = "buckler_pose",
     hdrs = ["buckler_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":human_arm",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
