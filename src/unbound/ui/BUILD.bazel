@@ -289,6 +289,8 @@ cc_test(
     name = "scoreboard_layout_test",
     srcs = ["scoreboard_layout_test.cc"],
     deps = [
+        "//src/unbound/render:api",
+        "//unbound/game:player_role",
         ":scoreboard_layout",
         "//unbound/game:game_mode",
         "@googletest//:gtest",
@@ -431,6 +433,7 @@ cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
     deps = [
+        "//unbound/game:player_role",
         ":event_log",
         ":feed_timing",
         ":flag_announcement",

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -27,6 +28,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -62,6 +64,84 @@ TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOther
 
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "Alice");
+}
+
+// -- scoreRowsFrom: roles ---------------------------------------------------------------------
+
+// One team-assigned stats row per PlayerRole, each named so a row is found whatever the order.
+std::vector<PlayerScore> oneRowPerRole() {
+    std::vector<PlayerScore> stats;
+    for (std::size_t i = 0; i < k_player_role_count; ++i) {
+        auto const n = static_cast<std::int64_t>(i);
+        PlayerScore s;
+        s.agent_id = 10 + i;
+        s.team_id = static_cast<std::uint8_t>(1 + i % 2);
+        s.kills = n + 1;
+        s.deaths = 2;
+        s.damage_dealt = 300 + n;
+        s.damage_taken = 40;
+        s.top_speed_mm_s = 5000;
+        s.captures = n;
+        s.returns = 1;
+        s.score = 7 * n;
+        s.name = "p" + std::to_string(i);
+        s.role = static_cast<PlayerRole>(i);
+        stats.push_back(s);
+    }
+    return stats;
+}
+
+ScoreRow const* rowNamed(std::vector<ScoreRow> const& rows, std::string const& name) {
+    for (ScoreRow const& row : rows) {
+        if (row.name == name) return &row;
+    }
+    return nullptr;
+}
+
+TEST(ScoreRowsFromRoleTest, CtfCopiesEachRowsRole) {
+    std::vector<PlayerScore> const stats = oneRowPerRole();
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_ctf);
+    ASSERT_EQ(rows.size(), stats.size());
+    for (PlayerScore const& s : stats) {
+        ScoreRow const* row = rowNamed(rows, s.name);
+        ASSERT_NE(row, nullptr) << s.name;
+        EXPECT_EQ(row->role, std::optional<PlayerRole>{s.role}) << s.name;
+    }
+}
+
+TEST(ScoreRowsFromRoleTest, ModesWithoutRolesLeaveTheRoleUnset) {
+    std::vector<PlayerScore> const stats = oneRowPerRole();
+    for (ModeKind const mode : {ModeKind::k_tdm, ModeKind::k_roam}) {
+        ASSERT_FALSE(modeHasRoles(mode));
+        std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {}, {}, mode);
+        ASSERT_EQ(rows.size(), stats.size());
+        for (ScoreRow const& row : rows) EXPECT_EQ(row.role, std::nullopt) << row.name;
+    }
+}
+
+TEST(ScoreRowsFromRoleTest, TheModeChangesNoFieldButTheRole) {
+    std::vector<PlayerScore> const stats = oneRowPerRole();
+    std::vector<ScoreRow> const ctf = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_ctf);
+    std::vector<ScoreRow> const tdm = scoreRowsFrom(stats, {}, {}, {}, {}, ModeKind::k_tdm);
+    ASSERT_EQ(ctf.size(), tdm.size());
+    for (std::size_t i = 0; i < ctf.size(); ++i) EXPECT_EQ(ctf[i].name, tdm[i].name) << "order";
+    for (PlayerScore const& s : stats) {
+        ScoreRow const* a = rowNamed(ctf, s.name);
+        ScoreRow const* b = rowNamed(tdm, s.name);
+        ASSERT_NE(a, nullptr);
+        ASSERT_NE(b, nullptr);
+        EXPECT_EQ(a->team_id, b->team_id);
+        EXPECT_EQ(a->kills, b->kills);
+        EXPECT_EQ(a->deaths, b->deaths);
+        EXPECT_EQ(a->damage_dealt, b->damage_dealt);
+        EXPECT_EQ(a->damage_taken, b->damage_taken);
+        EXPECT_EQ(a->top_speed_mm_s, b->top_speed_mm_s);
+        EXPECT_EQ(a->captures, b->captures);
+        EXPECT_EQ(a->returns, b->returns);
+        EXPECT_EQ(a->score, b->score);
+        EXPECT_EQ(a->present, b->present);
+        EXPECT_EQ(a->line_position, b->line_position);
+    }
 }
 
 // The fallback order the doc names: a live bot in `others` first, then `bot_suit_memory` for one

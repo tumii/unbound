@@ -246,6 +246,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        "//unbound/game:player_role",
         ":session_view",
         "//unbound/state:match_stats",
         "//src/unbound/shell:killcam",
@@ -1487,6 +1488,31 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: a CTF GameHost loopback joiner's Capper pick reaches its scoreboard player cell as CAP.
+cc_test(
+    name = "role_scoreboard_smoke_test",
+    srcs = ["role_scoreboard_smoke_test.cc"],
+    deps = [
+        ":session_feed",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/render:api",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:scoreboard_layout",
+        "//src/unbound/ui:session_derivations",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/game:player_role",
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
