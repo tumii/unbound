@@ -15,6 +15,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -441,6 +442,9 @@ struct ScoreRow {
     // front. 0 = not in the shown line (eliminated, waiting for the next round, warmup, every
     // other mode).
     std::int64_t line_position = 0;
+    /// \brief The row's role in a mode with roles (modeHasRoles), nullopt in every other mode;
+    ///   set by ui::scoreRowsFrom.
+    std::optional<PlayerRole> role;
 };
 
 }  // namespace unbound
