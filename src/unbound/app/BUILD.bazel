@@ -2133,3 +2133,37 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# animation/hand_follow.hpp end to end: a medium switching small -> medium -> side arm through
+# stepWorld, the hand follower resolved at 60 Hz and fed back as motion.hand_follow.
+cc_test(
+    name = "hand_follow_smoke_test",
+    srcs = ["hand_follow_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand_follow",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:tube_layout",
+        "//src/unbound/animation:tube_switch",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
