@@ -22,9 +22,9 @@ namespace unbound {
 ///   (`explosionFalloff`).
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move).
-///   `peak_impulse` and `explosive_damage` are parameters (the caller passes
+///   `peak_impulse` and `blast_yield` are parameters (the caller passes
 ///   `yieldPropertiesForWeapon(source_weapon)`'s `explosion_peak_impulse` and
-///   `explosion_explosive_damage`), keeping this a pure, independently testable function.
+///   `explosion_blast_yield`), keeping this a pure, independently testable function.
 /// \detail Agents (`agents`, every dynamic capsule): f is measured from `explosion.position` to
 ///   `AgentLive::body.position` (the feet point). Each agent's velocity changes by
 ///   `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along the unit vector from the
@@ -35,7 +35,7 @@ namespace unbound {
 ///   `toward_source` = `explosion.position - bucklerCentreMm(agent)`, at
 ///   `explosion.spawn_timestamp`; one's own splash counts like anyone's (a blast at the feet while
 ///   looking down is the buckler's), and the push is the same with or without it:
-///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
+///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + blast_yield))`;
 ///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
 ///     shockHitpoints(agent.live.vitals.energy, f))` (unbound/game/shock.hpp), and raises
 ///     `agent.live.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every
@@ -61,7 +61,7 @@ namespace unbound {
 ///   point of the deployable's solid to the centre (`nearestStructureSurface` over
 ///   `{deployableSolid(d)}` with `max_distance = explosionRadius(explosion)`; none found = no
 ///   damage). With f_nearest the falloff at that point, the deployable takes
-///   `llround(f_nearest·(bluntHitpoints(peak_impulse) + explosive_damage))` through
+///   `llround(f_nearest·(bluntHitpoints(peak_impulse) + blast_yield))` through
 ///   `applyDeployableDamage` for every payload, shock included, and is never pushed.
 ///   `damageLands(source_team, deployable.spawn.team_id, friendly_fire)` decides. A deployable
 ///   already at `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
@@ -79,9 +79,9 @@ namespace unbound {
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero
 ///   `ProjectileSpawn::owner_team`.
-void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
-                         double explosive_damage, std::uint64_t source_owner,
-                         std::uint8_t source_team, std::vector<PlayerState>* agents,
+void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double blast_yield,
+                         std::uint64_t source_owner, std::uint8_t source_team,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
                          std::vector<DeployableState>* deployables = nullptr,

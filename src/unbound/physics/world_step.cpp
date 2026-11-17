@@ -633,10 +633,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::uint64_t const owner = p.spawn.owner;
         std::uint8_t const owner_team = p.spawn.owner_team;
         weapon::WeaponType const fired_by = p.spawn.weapon;
-        applyExplosionForce(
-            explosion, yield_props.explosion_peak_impulse, yield_props.explosion_explosive_damage,
-            p.spawn.owner, p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
-            next.rules.friendly_fire, &next.deployables, deployable_damage_out, &local_blocks);
+        applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
+                            yield_props.explosion_blast_yield, p.spawn.owner, p.spawn.owner_team,
+                            &next.agents, &next.projectiles, damage_out, next.rules.friendly_fire,
+                            &next.deployables, deployable_damage_out, &local_blocks);
         if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
             next.rubber_patches.push_back(
                 RubberPatch{explosion.position, explosion.source_weapon, next.tick});
@@ -689,7 +689,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(
-                explosion, mine_yield.explosion_peak_impulse, mine_yield.explosion_explosive_damage,
+                explosion, mine_yield.explosion_peak_impulse, mine_yield.explosion_blast_yield,
                 mine.spawn.owner, mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
                 next.rules.friendly_fire, &next.deployables, deployable_damage_out, &local_blocks);
             if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {

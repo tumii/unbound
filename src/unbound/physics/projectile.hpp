@@ -59,9 +59,9 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     static constexpr bool hasExplosion() { return false; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return 0.0 * kg * mm / s; }
-    // Hitpoints at the blast centre on top of the push's own (weapon::Explosion::explosive_damage),
+    // Hitpoints at the blast centre on top of the push's own (weapon::Explosion::blast_yield),
     // with the same falloff (see explosion.hpp). Defaults to 0 for non-exploding kinds.
-    static constexpr double explosionExplosiveDamage() { return 0.0; }
+    static constexpr double explosionBlastYield() { return 0.0; }
 };
 
 /// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
@@ -152,7 +152,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
+    static constexpr double explosionBlastYield() { return explosionRow().blast_yield; }
 
    private:
     static constexpr MilliMeterF64 k_radius_mm = 160.0 * mm;
@@ -183,7 +183,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
+    static constexpr double explosionBlastYield() { return explosionRow().blast_yield; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
@@ -217,7 +217,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return explosionRow().peak_impulse; }
-    static constexpr double explosionExplosiveDamage() { return explosionRow().explosive_damage; }
+    static constexpr double explosionBlastYield() { return explosionRow().blast_yield; }
 
    private:
     static constexpr KilogramF64 k_mass =
