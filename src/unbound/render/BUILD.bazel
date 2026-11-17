@@ -2204,6 +2204,7 @@ cc_library(
         ":mesh_quality",
         ":mount_mesh",
         ":pack_ridge",
+        ":rigid_plate",
         ":seat_form",
         ":plate_mesh",
         ":surface_hit",
