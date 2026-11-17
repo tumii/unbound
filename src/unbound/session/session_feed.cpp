@@ -229,7 +229,8 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
 PlayerScore toPlayerScore(ScoreEntryData const& entry) {
     return PlayerScore{entry.agent_id,     entry.kills,          entry.deaths,   entry.damage_dealt,
                        entry.damage_taken, entry.top_speed_mm_s, entry.captures, entry.returns,
-                       entry.score,        entry.team_id,        entry.name,     entry.present};
+                       entry.score,        entry.team_id,        entry.name,     entry.present,
+                       entry.role};
 }
 
 SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& entry) {

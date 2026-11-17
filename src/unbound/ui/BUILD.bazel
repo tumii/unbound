@@ -227,6 +227,7 @@ cc_library(
     deps = [
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
     ],
 )
 
@@ -288,6 +289,8 @@ cc_test(
     name = "scoreboard_layout_test",
     srcs = ["scoreboard_layout_test.cc"],
     deps = [
+        "//src/unbound/render:api",
+        "//unbound/game:player_role",
         ":scoreboard_layout",
         "//unbound/game:game_mode",
         "@googletest//:gtest",
@@ -414,6 +417,8 @@ cc_library(
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
     ],
@@ -428,6 +433,7 @@ cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
     deps = [
+        "//unbound/game:player_role",
         ":event_log",
         ":feed_timing",
         ":flag_announcement",

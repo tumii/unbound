@@ -286,10 +286,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             watching_by_choice = team_request->spectate;
             if (team_request->spectate) {
                 watching_by_choice = host.requestLocalSpectate();
-            } else if (team_request->auto_pick) {
-                (void)host.requestLocalAutoTeam();
             } else {
-                (void)host.requestLocalTeam(team_request->team_id);
+                if (team_request->auto_pick) {
+                    (void)host.requestLocalAutoTeam();
+                } else {
+                    (void)host.requestLocalTeam(team_request->team_id);
+                }
+                (void)host.requestLocalRole(team_request->role);
             }
         }
 
