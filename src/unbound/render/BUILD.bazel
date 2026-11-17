@@ -2052,6 +2052,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "rigid_plate_test",
+    srcs = ["rigid_plate_test.cc"],
+    deps = [
+        ":rigid_plate",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
