@@ -39,7 +39,7 @@ inline constexpr float k_tasset_overhang_mm = 50.0f;
 /// \brief How deep (mm) a hip tasset vertex may lie inside a firable rest exhaust column: an
 ///   accepted overlap (the heavy's tassets beside its waist orbs, the medium's beside its
 ///   mains).
-inline constexpr double k_tasset_column_overlap_mm = 14.0;
+inline constexpr double k_tasset_column_overlap_mm = 8.0;
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
@@ -504,15 +504,17 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     rigid chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]` (60 mm below
 ///     the crotch, the pelvis' bottom face, so it laps the thigh's top), `l = (y_0 - y_1) / (3/2 +
 ///     (m - 1) 2/3)`, chevron `k` (0 at the top) with its ends at `y_0 - k 2l/3` and its point `l /
-///     2` below them, `h = l`; column `j` at depth `z_j = c.z + 0.7 hz(y) (j - K) / K` (`hz(y)` the
-///     pelvis' half depth at the row's height `y` clamped to `[c.y - hy, c.y + hy]`, linear from
-///     `half_extents.forward` at the top face to `taper_bottom_half_forward` at the bottom face, or
-///     the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| / K)`, row 1 `b` below
-///     it, then rows in the fewest equal steps of at most 20 mm down to the lower edge `l` below
-///     row 0, `36 * (R - 1) * 2K` vertices for `R` rows. Every inner-face grid point of chevron
-///     `k` lies on one surface `x(y, z) = a_k + b_k (y - y_k) - arc(z - c.z)`, `arc(d) = 200 -
-///     sqrt(200^2 - d^2)` (mm), `y_k` the height of its centre column's row 0: straight down its
-///     height, one circular arc of radius 200 mm front to back, so one evenly shaded plate.
+///     2` below them, `h = l`; column `j` at depth `z_j = c.z + w_j hz(y) (j - K) / K`, `w_j = 0.7`
+///     for `j >= K` (the centre column and those ahead of it) and `A.hip_tasset_rear_percent / 100`
+///     for `j < K` (`hz(y)` the pelvis' half depth at the row's height `y` clamped to `[c.y - hy,
+///     c.y + hy]`, linear from `half_extents.forward` at the top face to
+///     `taper_bottom_half_forward` at the bottom face, or the top's when 0), row 0 at `y = y_0 - k
+///     2l/3 - (l / 2)(1 - |j - K| / K)`, row 1 `b` below it, then rows in the fewest equal steps of
+///     at most 20 mm down to the lower edge `l` below row 0, `36 * (R - 1) * 2K` vertices for `R`
+///     rows. Every inner-face grid point of chevron `k` lies on one surface `x(y, z) = a_k + b_k (y
+///     - y_k) - arc(z - c.z)`, `arc(d) = 200 - sqrt(200^2 - d^2)` (mm), `y_k` the height of its
+///     centre column's row 0: straight down its height, one circular arc of radius 200 mm front to
+///     back, so one evenly shaded plate.
 ///     `(a_k, b_k)` is `restingLine` (render/rigid_plate.hpp) over the grid points, heights `y -
 ///     y_k`, values `f + arc(z - c.z)`, with the floor `f = s + g_s`, `s` the `x` of the cast
 ///     along `-x` from `(c.x + 1000, y, z)` onto `{P_v, B, T}` and the seat form filled out toward
