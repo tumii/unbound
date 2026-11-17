@@ -120,10 +120,14 @@ using ArmFollowHold = std::unordered_map<std::uint64_t, ArmFollowHoldEntry>;
 ///   authored idle arm jumps by its hand segment's quarter turn (`k_switch_lift_blend`) and the
 ///   drawn arm turns after it: toward the lift at up to `k_switch_lift_turn_rad_s` while
 ///   `lifting`, back at the floor rate after it, so a lift shorter than the turn never reaches
-///   the lifted pose; a second call with the same `pose_ns` and arguments changes nothing and
-///   returns the same value. With the target fixed and no waypoint taken, the arm is on target
-///   after at most `g / k_arm_follow_floor_rad_s` seconds, `g` the largest segment angle. Entries
-///   of different agents are independent.
+///   the lifted pose. `k_idle` and `k_switch_lift` differ only in the hand segment and
+///   `armSweepBlocked` is false between them in both orders on every suit (view pitches -89, -60,
+///   -30, 0, 30, 60, 89 measured), so through a lift from or back to the idle pose no waypoint is
+///   taken, only the hand segment turns and the first two segments stay on target; a blocked sweep
+///   would take the waypoint rule above, at the same `allowed`. A second call with the same
+///   `pose_ns` and arguments changes nothing and returns the same value. With the target fixed and
+///   no waypoint taken, the arm is on target after at most `g / k_arm_follow_floor_rad_s` seconds,
+///   `g` the largest segment angle. Entries of different agents are independent.
 [[nodiscard]] std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
     ArmFollowHold& hold, PlayerState const& state, WeaponAim const& aim, TickPoint now,
     std::span<FlagState const> flags, BodyMotion const& motion,
