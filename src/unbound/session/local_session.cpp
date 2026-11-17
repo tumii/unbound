@@ -635,6 +635,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
         }
+        for (ChatLine const& line : server.spotLines()) {
+            if (server.chatVisibleTo(line, k_ego_agent_id)) {
+                publishChatLine(line, nowNs(), &chat_ring, &session_view);
+            }
+        }
 
         if (tutorial.director != nullptr) {
             tutorial.director->afterTick(server, server.events());

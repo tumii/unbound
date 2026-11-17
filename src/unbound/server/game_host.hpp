@@ -227,6 +227,8 @@ struct PendingMapSwitch {
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
 ///   unit-testable over a real UdpChannel.
+///   After every GameServer::tick each spotLines() entry goes through deliverChat (the local ego
+///   when chatVisibleTo admits it, every admitted joiner, the record feed).
 class GameHost {
    public:
     /// \brief Builds a spawn PlayerState for a validated loadout at (x, y) mm on the plane -- the
