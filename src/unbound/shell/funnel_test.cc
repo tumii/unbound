@@ -1966,6 +1966,28 @@ TEST_F(FunnelTest, AnAnnouncedCtfViewOwesTheRoleStepAndTdmClearsIt) {
     EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
 }
 
+TEST_F(FunnelTest, AnUnannouncedFrameKeepsTheRolesAndThePickedRole) {
+    auto view = freshView();
+    view->match.mode = ModeKind::k_ctf;
+    view->match.mode_announced = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    ASSERT_TRUE(m_funnel.join_funnel.roles);
+    ASSERT_TRUE(ui::pickTeam(&m_funnel.join_funnel, 1));
+    ASSERT_TRUE(ui::pickRole(&m_funnel.join_funnel, PlayerRole::k_defense));
+
+    view->match.mode_announced = false;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_TRUE(m_funnel.join_funnel.roles);
+    EXPECT_EQ(m_funnel.join_funnel.role, std::optional<PlayerRole>{PlayerRole::k_defense});
+
+    view->match.mode_announced = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_funnel.join_funnel.role, std::optional<PlayerRole>{PlayerRole::k_defense});
+    EXPECT_NE(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_role);
+    EXPECT_FALSE(funnelPanelsOf(m_funnel, m_session).role_step);
+}
+
+// A fresh funnel (roles false) stays without roles through an unannounced frame.
 TEST_F(FunnelTest, AnUnannouncedOrTutorialCtfViewOwesNoRoleStep) {
     auto view = freshView();
     view->match.mode = ModeKind::k_ctf;
