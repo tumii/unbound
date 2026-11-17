@@ -1859,6 +1859,7 @@ cc_test(
 
 # The asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
 # and limb kind), sharded.
+# ISSUE 26-09-19-08 a shard intermittently fails the sharding-support check
 cc_test(
     name = "joint_limits_rigor_test",
     size = "large",
