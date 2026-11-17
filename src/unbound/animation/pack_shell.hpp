@@ -36,8 +36,9 @@ namespace unbound {
 ///   `integratedPackPart(suit)`'s. So its top face, depth, rear face (`L.backpack_rear`), front
 ///   face, top half width (`half_extents.right`) and bottom half width (`taper_bottom_half_right`)
 ///   are the integrated pack's, and its bottom face lies at or below every chest main's centre,
-///   less than 2 mm below the lowest: lowered where the mains hang below the pack (every shipped
-///   suit), raised where a pack reaches below them. Pure.
+///   less than 2 mm below the lowest: every shipped suit's pack is lowered to its lowest chest main
+///   (its mains hang below the pack bottom); a pack reaching below its mains would be raised to
+///   them. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] BodyPart packSpinePart(suit::SuitType suit);
 
