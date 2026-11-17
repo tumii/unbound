@@ -2100,3 +2100,36 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Smoke: the heavy's small -> medium -> large -> pistol within one switch time keeps both tube guns
+# on their stow paths.
+cc_test(
+    name = "second_stow_gun_smoke_test",
+    size = "medium",
+    srcs = ["second_stow_gun_smoke_test.cc"],
+    deps = [
+        "//src/unbound/animation:hand_carry",
+        "//src/unbound/animation:tube_switch",
+        "//src/unbound/animation:weapon",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:hand_slot",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:tube_arms",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
