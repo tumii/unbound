@@ -7119,9 +7119,13 @@ TEST(AgentRoleTest, AModeWithoutRolesRefusesAndReadsNullopt) {
 TEST(AgentRoleTest, AnAgentThatNeverPickedAndABotReadFlex) {
     GameServer server(ctfMap(), Slice{}, 64);
     server.setModeRules(ctfRules());
-    PlayerState bot = makeAgent(8000.0, 1000.0);
-    bot.spawn.team_id = 2;
-    std::uint64_t const bot_id = server.addAgent(bot);
+    // A bot is a body the host composes into the world with its own team (resetWorld records it).
+    std::uint64_t const bot_id = 50;
+    WorldState world;
+    world.agents = {makeAgent(8000.0, 1000.0, bot_id)};
+    world.agents.back().spawn.team_id = 2;
+    server.resetWorld(ctfMap(), world);
+    ASSERT_EQ(server.teamOf(bot_id), 2) << "test setup: the bot is on a numbered team";
     std::uint64_t const player = server.addAgent(makeAgent(5000.0, 1000.0));
     ASSERT_TRUE(server.assignTeam(player, 1));
     EXPECT_EQ(server.agentRole(player), PlayerRole::k_flex);
@@ -7246,8 +7250,29 @@ TEST(AgentRoleTest, SwitchingToTdmAndBackErasesTheRole) {
     server.setModeRules(rulesFor(ModeKind::k_tdm));
     EXPECT_EQ(server.agentRole(id), std::nullopt);
     server.setModeRules(ctfRules());
-    if (server.teamOf(id) == 0) ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_EQ(server.teamOf(id), 1);
     EXPECT_EQ(server.agentRole(id), PlayerRole::k_flex);
+}
+
+TEST(AgentRoleTest, SetModeRulesKeepsTeamsEvenWhenTheTeamCountDrops) {
+    GameServer server(ctfMap(), Slice{}, 64);
+    ModeRules four = rulesFor(ModeKind::k_tdm);
+    four.team_count = 4;
+    server.setModeRules(four);
+    std::uint64_t const low = server.addAgent(makeAgent(3000.0, 1000.0));
+    std::uint64_t const high = server.addAgent(makeAgent(5000.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(low, 1));
+    ASSERT_TRUE(server.assignTeam(high, 4));
+
+    ModeRules two = four;
+    two.team_count = 2;
+    server.setModeRules(two);
+    EXPECT_EQ(server.teamOf(low), 1);
+    EXPECT_EQ(server.teamOf(high), 4) << "a team above the new count is kept";
+
+    server.setModeRules(ctfRules());
+    EXPECT_EQ(server.teamOf(low), 1) << "a kind change keeps teams too";
+    EXPECT_EQ(server.teamOf(high), 4);
 }
 
 }  // namespace
