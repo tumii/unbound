@@ -49,6 +49,9 @@ namespace unbound::shell {
 ///   not watching -- every frame, without issuing a TeamRequest: the tutorial director owns the
 ///   ego's team, so the funnel never walks team -> loadout there, and canRequestSpawn holds
 ///   whether or not the ego has a body. An unplayable server team leaves the funnel as it is.
+///   After the team count sync, ui::syncModeRoles(join_funnel, view.match.mode_announced &&
+///   modeHasRoles(view.match.mode) && !session.tutorial_active): the role step is owed only in an
+///   announced mode with roles outside a tutorial.
 ///   When join_funnel.team ends this call different from how it began (a mode change, a team the
 ///   count lacks), remembered_spawn and reopen_with_spot reset; the tutorial's write of an
 ///   unchanged team resets nothing.
@@ -106,11 +109,15 @@ void chooseSavedLoadout(FunnelState& state, ScreenState& screen, DeathState& dea
 /// \detail "Held" is heldForRelease of the view; "waiting" is held or
 ///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
 ///   Every confirm below passes AfterPick::k_close, except MapRelease.
-///   - PickTeam: the funnel's own team, not watching and no auto_pending -> only team_panel_open
-///     clears, no TeamRequest. Otherwise ui::pickTeam; an accepted pick issues TeamRequest{team}
+///   - PickTeam: the funnel's own team, not watching and no auto_pending -> team_panel_open
+///     clears and, when join_funnel.roles, join_funnel.role is unset (the role step follows); no
+///     TeamRequest. Otherwise ui::pickTeam; an accepted pick issues TeamRequest{team, role k_flex}
 ///     and clears team_panel_open; one that changes the team resets remembered_spawn and
 ///     reopen_with_spot.
-///   - AutoTeam: ui::requestAutoTeam and a TeamRequest with auto_pick; team_panel_open clears.
+///   - AutoTeam: ui::requestAutoTeam and a TeamRequest with auto_pick and role k_flex;
+///     team_panel_open clears.
+///   - PickRole: ui::pickRole; an accepted pick issues TeamRequest{*join_funnel.team, role}. A
+///     refused one changes nothing.
 ///   - Spectate: a TeamRequest with spectate, after ui::pickWatch unless
 ///     ui::isLocalDuelist(view.match) (a duelist's request is a forfeit: the funnel does not
 ///     park watching; the server's promotion moves the player to spectators); team_panel_open
@@ -150,9 +157,9 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 /// \detail hovered_team is copied to the funnel on every call; open_team_panel sets
 ///   team_panel_open when funnelPanelsOf's team is k_done and is ignored otherwise.
 ///   loadout_screen_select is chooseLoadout with its row and never leaves the screen; pick_team,
-///   auto_team and spectate act as PickTeam, AutoTeam and Spectate, except in a tutorial session
-///   (in.session->tutorial_active), where they are dropped (no TeamRequest); funnel_loadout is
-///   chooseSavedLoadout at in.now_ns with in.config->auto_close_spawn_screen and
+///   auto_team, pick_role and spectate act as PickTeam, AutoTeam, PickRole and Spectate, except in
+///   a tutorial session (in.session->tutorial_active), where they are dropped (no TeamRequest);
+///   funnel_loadout is chooseSavedLoadout at in.now_ns with in.config->auto_close_spawn_screen and
 ///   in.session->tutorial_active.
 ///   Frame order (shell::stepShell): this runs before the frame's events and before this frame's
 ///   syncFunnelFromView, so it reads has_body and server_team as last frame's sync
