@@ -162,7 +162,7 @@ std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
     entry.seen = true;
 
     ArmPose const pose = armPose(state, aim, now, flags, authored, presentation, flag_presentation);
-    if (pose.segment_count != 3 || tubeLiftWeight(state, now, presentation) > 0.0) {
+    if (pose.segment_count != 3) {
         entry.valid = false;
         entry.on_target = true;
         return std::nullopt;
@@ -181,8 +181,10 @@ std::optional<std::array<Vec3<double>, 3>> resolveArmFollow(
         entry.on_target = true;
         return std::nullopt;
     }
+    bool const lifting = tubeLiftWeight(state, now, presentation) > 0.0;
     double const allowed = static_cast<double>(elapsed_ns) * 1e-9 *
-                           (std::max(previous_rate, rate) + k_arm_follow_floor_rad_s);
+                           std::max(std::max(previous_rate, rate) + k_arm_follow_floor_rad_s,
+                                    lifting ? k_switch_lift_turn_rad_s : 0.0);
     bool on_target = true;
     for (std::size_t i = 0; i < 3; ++i) {
         Vec3<double> const turned = slewedAxis(entry.directions[i], target[i], allowed);

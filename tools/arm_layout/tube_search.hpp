@@ -71,8 +71,9 @@ struct TubeSearchResult {
 ///   excesses, the leg lengths, the tubes' maximum stretch (`tubeMaxStretch`), the largest
 ///   held-point move per 1 ms (`held_step_mm`) and the tube clearance per path
 ///   (`measureTubeClearance`); the last two tube measures read the shipped table. Then one line per
-///   gun: the least distance between the utility arm's segments at `k_switch_lift` and the gun box
-///   over both paths (measured, not promised).
+///   gun: `measureLiftArmClearance`, how many 1 ms samples of the switch the utility arm turning
+///   into `k_switch_lift` is inside the gun box and the least distance of its turn back
+///   (measured, not promised).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row);
 
