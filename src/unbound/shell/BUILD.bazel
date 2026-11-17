@@ -112,6 +112,7 @@ cc_library(
     hdrs = ["frame_inputs.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":keys",
         ":session_datums",
         ":time_scale",
@@ -319,6 +320,7 @@ cc_library(
     hdrs = ["routing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":frame_inputs",
         ":keys",
         ":killcam",
@@ -720,6 +722,7 @@ cc_library(
     hdrs = ["funnel.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/game:player_role",
         ":death",
         ":frame_inputs",
         ":funnel_state",
