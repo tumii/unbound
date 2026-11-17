@@ -13,6 +13,7 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/player_role.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -31,13 +32,22 @@ void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellReq
     ui::JoinFunnel const& funnel = state.join_funnel;
     if (funnel.team == team && !funnel.watching && !funnel.auto_pending) {
         state.team_panel_open = false;
+        if (funnel.roles) state.join_funnel.role.reset();
         return;
     }
     std::optional<std::uint8_t> const team_before = funnel.team;
     if (!ui::pickTeam(&state.join_funnel, team)) return;
     state.team_panel_open = false;
     forgetSpotOnTeamChange(state, team_before);
-    issue(ids, requests, TeamRequest{0, team, /*spectate=*/false});
+    issue(ids, requests,
+          TeamRequest{0, team, /*spectate=*/false, /*auto_pick=*/false, PlayerRole::k_flex});
+}
+
+/// \brief A role pick for the funnel's team: an accepted one issues the team with the role.
+void pickRole(FunnelState& state, PlayerRole role, RequestState& ids, ShellRequests& requests) {
+    if (!ui::pickRole(&state.join_funnel, role)) return;
+    issue(ids, requests,
+          TeamRequest{0, *state.join_funnel.team, /*spectate=*/false, /*auto_pick=*/false, role});
 }
 
 /// \brief An auto-team request: the funnel waits for the server's answer.
@@ -45,7 +55,8 @@ void pickTeam(FunnelState& state, std::uint8_t team, RequestState& ids, ShellReq
 void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& requests) {
     ui::requestAutoTeam(&state.join_funnel);
     state.team_panel_open = false;
-    issue(ids, requests, TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
+    issue(ids, requests,
+          TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true, PlayerRole::k_flex});
 }
 
 /// \brief A spectate request: the funnel parks watching, except for a current duelist, whose
@@ -95,6 +106,11 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
         death.had_real_spawn = false;
     }
     ui::syncTeamCount(&state.join_funnel, view.team_count);
+    if (view.match.mode_announced || session.tutorial_active) {
+        ui::syncModeRoles(&state.join_funnel, view.match.mode_announced &&
+                                                  modeHasRoles(view.match.mode) &&
+                                                  !session.tutorial_active);
+    }
     if (session.tutorial_active && ui::teamPlayable(view.local.server_team, view.team_count)) {
         state.join_funnel.team = view.local.server_team;
         state.join_funnel.loadout_confirmed = true;
@@ -188,6 +204,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 pickTeam(state, c.team, ids, requests);
             } else if constexpr (std::is_same_v<T, AutoTeam>) {
                 requestAutoTeam(state, ids, requests);
+            } else if constexpr (std::is_same_v<T, PickRole>) {
+                pickRole(state, c.role, ids, requests);
             } else if constexpr (std::is_same_v<T, Spectate>) {
                 requestSpectate(state, screen, *in.view, ids, requests);
             } else if constexpr (std::is_same_v<T, RespawnKey>) {
@@ -287,6 +305,7 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
     if (!in.session->tutorial_active) {
         if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
         if (actions.auto_team) requestAutoTeam(state, ids, requests);
+        if (actions.pick_role.has_value()) pickRole(state, *actions.pick_role, ids, requests);
         if (actions.spectate) requestSpectate(state, screen, *in.view, ids, requests);
     }
     if (actions.funnel_loadout.has_value()) {
