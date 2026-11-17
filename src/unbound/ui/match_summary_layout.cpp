@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/accuracy.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/match_stats.hpp"
 
 namespace unbound::ui {
@@ -159,15 +160,7 @@ std::string_view summaryHeader(SummaryColumnId column) {
 std::string summaryCell(SummaryColumnId column, SummaryRow const& row) {
     switch (column) {
         case SummaryColumnId::k_role:
-            switch (row.role) {
-                case PlayerRole::k_offense:
-                    return "OFF";
-                case PlayerRole::k_defense:
-                    return "DEF";
-                case PlayerRole::k_flex:
-                    return "FLX";
-            }
-            return "FLX";
+            return std::string(playerRoleAbbreviation(row.role));
         case SummaryColumnId::k_kills:
             return std::to_string(row.base.kills);
         case SummaryColumnId::k_deaths:

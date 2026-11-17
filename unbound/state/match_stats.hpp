@@ -14,6 +14,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/state/stats.hpp"
 
 // Server-recorded match and map stats, awards and the match summary as pure data.
@@ -138,9 +139,6 @@ struct MatchStatsTracker {
     MatchStatsTable match;
     MatchStatsTable map;
 };
-
-/// \brief A player's role read from its role stats (rules/awards.hpp roleOf).
-enum class PlayerRole : std::uint8_t { k_flex, k_offense, k_defense };
 
 /// \brief Every award pickAwards can give, in display order.
 enum class AwardKind : std::uint8_t {

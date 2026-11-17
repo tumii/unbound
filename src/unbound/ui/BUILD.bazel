@@ -261,6 +261,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:accuracy",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "//unbound/state:match_stats",
     ],
 )
@@ -274,6 +275,7 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:accuracy",
         "//unbound/game:game_mode",
+        "//unbound/game:player_role",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
