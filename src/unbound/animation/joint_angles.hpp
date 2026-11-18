@@ -128,15 +128,21 @@ struct LimbBones {
 ///   abdomen's pitch relative to the pelvis (`atan2(dot(A.up, P.forward), dot(A.up, P.up))`) is
 ///   `torso_pitch * k_waist_abdomen_share`, `|A.right - P.right|`, `|C.right - A.right|` and
 ///   `|H.right - C.right|` are at most 1e-6 (the abdomen-pelvis, chest-abdomen and head-chest
-///   relative rotations are pure rotations about the parent's `right`: no yaw or roll), and each
-///   of the neck's three axes is within 1e-6 of the chest's. Limbs: with `B = limbBones(limb)`,
+///   relative rotations are pure rotations about the parent's `right`: no yaw or roll), and the
+///   neck is the chest's frame pitched about the chest's `right` by
+///   `lookNeckPitch(head_pitch)` (kinematics/look_rig.hpp): `|N.right - C.right| <= 1e-6` and
+///   `|atan2(dot(N.forward, C.up), dot(N.forward, C.forward)) - lookNeckPitch(head_pitch)| <=
+///   1e-6`, with `head_pitch` the value extracted above. Limbs: with `B = limbBones(limb)`,
 ///   `u = unit(origin(B.second) - origin(B.first))` and `v = unit(origin(B.end) -
 ///   origin(B.second))`, each expressed in the parent bone's axes (`(dot(d, right), dot(d,
 ///   forward), dot(d, up))`, the first component negated for a left limb) and converted by
 ///   `lateralCoordinates`. Only directions are read: the shoulder's or hip's place on its parent
-///   and the segment lengths do not enter. For every pose `torsoSkeletonPose` or `posedSkeleton`
-///   returns, `trunk_consistent` is true and `trunk` equals the motion's `torso_pitch` and
-///   `head_pitch` within 1e-9. Rotating or translating the whole
+///   and the segment lengths do not enter.
+///   For every pose `torsoSkeletonPose` or `posedSkeleton` returns for a motion whose
+///   `neck_pitch` is `lookNeckPitch` of its `head_pitch` (every motion `applyLookPose` and
+///   `approachBodyMotion` produce), `trunk_consistent` is true and `trunk` equals the motion's
+///   `torso_pitch` and `head_pitch` within 1e-9; for a `neck_pitch` further than 1e-6 from that
+///   rule it is false and `trunk` is still those two values. Rotating or translating the whole
 ///   pose rigidly changes nothing (within rounding). The result does not depend on `suit`. Pure.
 [[nodiscard]] JointAngles jointAngles(suit::SuitType suit, SkeletonPose const& pose);
 
