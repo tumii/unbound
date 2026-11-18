@@ -80,6 +80,7 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
 
 /// \brief The domains, in allConfigSections() order, whose fields differ between `config` and
 ///   `saved` (domainDiffers). Pure.
+/// \todo ISSUE 26-11-18-03 Settings tabs: false unsaved dots, clipped last tab, stale comments
 [[nodiscard]] std::vector<ConfigSection> unsavedDomains(GameConfig const& config,
                                                         GameConfig const& saved);
 
