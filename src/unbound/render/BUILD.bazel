@@ -3382,7 +3382,7 @@ cc_library(
     deps = [":glow_tuning"],
 )
 
-# Entity shaders (item 2b): per-draw MVP + model transform, flat RGBA color lit by the same
+# Entity shaders: per-draw MVP + model transform, flat RGBA color lit by the same
 # directional key light as the terrain (alpha feeds the translucent pass).
 glsl_shader(
     name = "entity_vert",
