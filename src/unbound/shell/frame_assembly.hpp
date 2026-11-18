@@ -145,6 +145,7 @@ struct SceneOverlays {
     bool body_motion = true;
     bool death_debris = true;
     int glow_percent = 0;
+    int local_lights = 0;
     int first_person_tilt_percent = 0;
     bool have_live_pick = false;
     Vec3d live_pick_point{};
