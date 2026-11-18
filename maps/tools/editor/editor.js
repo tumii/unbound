@@ -1414,6 +1414,7 @@
           return Object.assign({}, model, { skybox: Object.assign({}, model.skybox, { yaw_deg: v }) });
         });
       });
+      // ISSUE 26-11-18-13 Map editor: the skybox stars checkbox drops a stars level
       addCheckboxField("skybox stars", state.model.skybox.stars !== false, function (v) {
         commitChange(function (model) {
           var skybox = Object.assign({}, model.skybox);
