@@ -75,9 +75,10 @@ inline constexpr double k_wing_web_half_mm = 8.0;
 ///   x_e, foot.forward, min(c.up, u_arm))` with `u_arm` the smallest `root.up - (a + r_s +
 ///   k_pack_clear_mm)` over those roots. So the level arm leaves the orb straight inward at its
 ///   height (a forbidden direction of the `k_shoulder` field), the elbow stays `k_pack_clear_mm`
-///   beyond the orb's silhouette where no arm root lies on that side (light, medium: `|c.right| -
-///   |elbow.right| = R + r_s + k_pack_clear_mm`, a straight post to the foot) and `a + r_s +
-///   k_pack_clear_mm` outboard of the arm root on that side where that is further out (heavy).
+///   beyond the orb's silhouette where no arm root lies on that side (then `|c.right| -
+///   |elbow.right| = R + r_s + k_pack_clear_mm`) and `a + r_s +
+///   k_pack_clear_mm` outboard of the arm root on that side where that is further out.
+///   On a suit with an arm root on that side the bracket still drops by the knee rule.
 ///   There the drop stays in the vertical plane `right = σ x_e`, outboard of every arm that lies
 ///   in the vertical plane through its root (the resting and hanging arms) by `k_pack_clear_mm`
 ///   beyond both radii, and comes forward to the foot's depth (in front of the stows that lie
