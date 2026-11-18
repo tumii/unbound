@@ -2939,6 +2939,7 @@ cc_test(
     srcs = ["structure_renderer_test.cc"],
     deps = [
         ":scene_light",
+        ":shadow_fit",
         ":structure_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
