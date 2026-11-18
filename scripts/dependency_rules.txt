@@ -1072,3 +1072,8 @@ render:structure_renderer -> render:local_light
 
 # The sun shadow fit reads the map's sun and skybox (GameMap in //world:map_data).
 render:shadow_fit -> world
+
+# The sun shadow map on the GPU: its binding carries shadow_fit's uniform block; it uses the
+# scene's depth format and clear.
+render:shadow_map -> render:shadow_fit
+render:shadow_map -> render:gpu_context
