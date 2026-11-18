@@ -5179,6 +5179,13 @@ TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
     }
 }
 
+TEST(MapCompileQuantize, ALayerWithoutSamplesIsZeroOriginUnitStepAndEmpty) {
+    QuantizedLayer const q = quantizeLayer(MapLayer{});
+    EXPECT_EQ(q.z_zero_mm, 0.0);
+    EXPECT_EQ(q.z_step_mm, 1.0);
+    EXPECT_TRUE(q.image.samples.empty());
+}
+
 TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOnly) {
     std::uint32_t const w = 4, h = 3;
     std::vector<std::uint16_t> floor(w * h), ceiling(w * h), top(w * h);
