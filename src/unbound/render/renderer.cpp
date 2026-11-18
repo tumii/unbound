@@ -2319,12 +2319,15 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
         return SDL_FPoint{p.x, p.y};
     };
 
+    SDL_BlendMode previous_blend_mode = SDL_BLENDMODE_NONE;
+    SDL_GetRenderDrawBlendMode(renderer, &previous_blend_mode);
+
     for (render3d::SpawnZoneFill const& fill : fills) {
         std::uint8_t const dim_team =
             render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
         bool const serves_viewer = !own_dimmed && zoneTeamServes(dim_team, viewer_team);
         SDL_FColor const zone_effect = opaqueSdlColor(paletteTeam(palette, dim_team).effect);
-        SDL_FColor const color = spawnZoneColor(zone_effect, serves_viewer);
+        SDL_FColor const color = spawnZoneTint(zone_effect, serves_viewer);
 
         // The 3D path's own draped triangles, flattened: the fill's z is the
         // ground it lies on, which a top-down view has no room for.
@@ -2341,9 +2344,11 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
         indices.reserve(fill.indices.size());
         for (std::uint32_t const i : fill.indices) indices.push_back(static_cast<int>(i));
         if (!vertices.empty() && !indices.empty()) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_MUL);
             SDL_RenderGeometry(renderer, nullptr, vertices.data(),
                                static_cast<int>(vertices.size()), indices.data(),
                                static_cast<int>(indices.size()));
+            SDL_SetRenderDrawBlendMode(renderer, previous_blend_mode);
         }
 
         SDL_FColor const outline = spawnZoneOutlineColor(zone_effect, serves_viewer);
