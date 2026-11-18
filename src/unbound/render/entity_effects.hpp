@@ -302,8 +302,13 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   stripes `stripe_color` glowing `stripe_glow`; at `k_far` the stripe sides take `body_color`
 ///   and no glow, so a stripe is switched off once it is narrower than about half a pixel (its
 ///   width `2π r k_tube_skin_stripe_sides / k_tube_skin_sides = π r / 6` at a radius below
-///   `k_tube_mid_radius_px`). A sphere of its radius at the first and at the last sample of `Q` in
-///   `body_color` closes the ends. Lighting unchanged.
+///   `k_tube_mid_radius_px`). A sphere on the first and on the last sample of `Q` in `body_color`
+///   closes the ends. Its radius is that of the largest sphere inside the skin's end piece: with
+///   `E` the end sample, `N` its neighbour in `Q` and `d = |N.center_mm - E.center_mm|`,
+///   `E.radius_mm cos(π / k_tube_skin_sides) d / hypot(d, N.radius_mm - E.radius_mm)` (the last
+///   factor 1 for `d <= 1e-9`): the first factor is the flat sides' distance from the axis, the
+///   second the taper's. So on a straight end piece the sphere touches the skin from inside and
+///   never shows through a side or over a stripe. Lighting unchanged.
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow);
@@ -477,7 +482,8 @@ struct ThrusterPodPoses {
 ///     socket sphere of `k_thruster_root_share T.radius_mm` at `root_mm` in `armor_color`; the
 ///     stalk along the whole of `Q`, which ends on `T.bell_mm`, body `armor_color`
 ///     (`k_tentacle_stalk`: `addStripedTube(Q)` with stripes `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_tentacle_stripe`, whose end sphere lies on `T.bell_mm`; `k_antenna_stalk`:
+///     `k_glow_peak_tentacle_stripe`, whose end sphere lies on `T.bell_mm`, just inside the skin,
+///     so every stripe runs unbroken to the bell's back; `k_antenna_stalk`:
 ///     `addTelescopingTube(thrusterAntenna(Q))` with rings `eyeOrbColor(effect_color)` at
 ///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue; on a pod
 ///     with a knee, `K` the sample of `Q` on the knee (index `k_thruster_stalk_samples`), instead
@@ -488,8 +494,8 @@ struct ThrusterPodPoses {
 ///     radius to `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on
 ///     `T.nozzle_mm` about `T.axis` of the flame's base radius and half thickness
 ///     `k_thruster_disc_half_thickness_mm` in the dish colour, at the dish glow. The sphere on
-///     `T.bell_mm` reaches the disc's plane and no further, so the disc shows whole whichever way
-///     the trunk arrives.
+///     `T.bell_mm` reaches at most the disc's plane, so the disc shows whole whichever way the
+///     trunk arrives.
 ///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
 ///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
