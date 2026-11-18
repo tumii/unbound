@@ -4,31 +4,34 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/shadow_fit.hpp"
 
 namespace unbound::render3d {
 namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 128u);
+TEST(MakeStructureFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 8 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
 TEST(MakeStructureFragUniformsTest, OverviewFlagLandsInCameraPosW) {
     StructureStyle const style;
     StructureFragUniforms const on = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
     StructureFragUniforms const off = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
     EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
     EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
 }
 
 TEST(MakeStructureFragUniformsTest, PacksCameraPositionAndHeightRange) {
     HeightRangeMm const range{-500.0f, 1500.0f};
-    StructureFragUniforms const u =
-        makeStructureFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, StructureStyle{},
-                                  unbound::render::k_neutral_scene_light);
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        1000.0f, -2000.0f, 3000.0f, false, range, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow());
     EXPECT_FLOAT_EQ(u.camera_pos_mm[0], 1000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -2000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 3000.0f);
@@ -42,7 +45,8 @@ TEST(MakeStructureFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
     StructureFragUniforms const u = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
 
     EXPECT_FLOAT_EQ(u.fill_color[0], 1.0f);
     EXPECT_FLOAT_EQ(u.fill_color[1], 2.0f);
@@ -63,7 +67,8 @@ TEST(MakeStructureFragUniformsTest, OverviewZeroesGridAlphaButLeavesOutlineAlpha
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
     StructureFragUniforms const u = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
     EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
     EXPECT_FLOAT_EQ(u.grid_color[3], 0.0f);
     EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
@@ -77,7 +82,8 @@ TEST(MakeStructureFragUniformsTest, OverviewSubstitutesAFillDerivedRimWhenNoOutl
     style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
     style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
     StructureFragUniforms const u = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
     EXPECT_NEAR(u.outline_color[0], 0.80f * unbound::k_overview_structure_rim_darken, 1e-6);
     EXPECT_NEAR(u.outline_color[1], 0.60f * unbound::k_overview_structure_rim_darken, 1e-6);
     EXPECT_NEAR(u.outline_color[2], 0.40f * unbound::k_overview_structure_rim_darken, 1e-6);
@@ -91,7 +97,8 @@ TEST(MakeStructureFragUniformsTest, NonOverviewLeavesAZeroAlphaOutlineAlone) {
     style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
     style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
     StructureFragUniforms const u = makeStructureFragUniforms(
-        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
+        unbound::render::noShadow());
     EXPECT_FLOAT_EQ(u.outline_color[3], 0.0f);
 }
 
@@ -104,8 +111,9 @@ void expectVec4(float const (&got)[4], std::array<float, 3> const& rgb, char con
 
 TEST(MakeStructureFragUniformsTest, PacksTheSceneLightWithWZeroInAndOutOfOverview) {
     for (bool const overview : {false, true}) {
-        StructureFragUniforms const u = makeStructureFragUniforms(
-            1.0f, 2.0f, 3.0f, overview, HeightRangeMm{}, StructureStyle{}, k_odd_light);
+        StructureFragUniforms const u =
+            makeStructureFragUniforms(1.0f, 2.0f, 3.0f, overview, HeightRangeMm{}, StructureStyle{},
+                                      k_odd_light, render::noShadow());
         expectVec4(u.light_dir, k_odd_light.direction, "light_dir");
         expectVec4(u.light_key, k_odd_light.key, "light_key");
         expectVec4(u.light_ambient, k_odd_light.ambient, "light_ambient");
@@ -121,15 +129,69 @@ TEST(MakeStructureFragUniformsTest, TheLightLeavesEveryOtherMemberUnchanged) {
         for (bool const overview : {false, true}) {
             StructureFragUniforms const a =
                 makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
-                                          style, render::k_neutral_scene_light);
-            StructureFragUniforms const b = makeStructureFragUniforms(
-                10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f}, style, k_odd_light);
+                                          style, render::k_neutral_scene_light, render::noShadow());
+            StructureFragUniforms const b =
+                makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                          style, k_odd_light, render::noShadow());
             for (int i = 0; i < 4; ++i) {
                 EXPECT_EQ(a.camera_pos_mm[i], b.camera_pos_mm[i]) << i;
                 EXPECT_EQ(a.height_range_mm[i], b.height_range_mm[i]) << i;
                 EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
                 EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
                 EXPECT_EQ(a.outline_color[i], b.outline_color[i]) << i;
+            }
+        }
+    }
+}
+
+// --- makeStructureFragUniforms: the shadow block -----------------------------------------------
+
+void expectShadowEq(render::ShadowFragUniforms const& got, render::ShadowFragUniforms const& want,
+                    char const* what) {
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(got.matrix[i], want.matrix[i]) << what << " m" << i;
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(got.params[i], want.params[i]) << what << " p" << i;
+}
+
+render::ShadowFragUniforms fittedShadow() {
+    render::ShadowBounds const bounds{{-10000.0f, -20000.0f, -500.0f},
+                                      {30000.0f, 15000.0f, 8000.0f}};
+    return render::packShadow(render::shadowFit(bounds, {0.36f, 0.48f, 0.8f}));
+}
+
+TEST(MakeStructureFragUniformsTest, ShadowIsCopiedUnchangedInAndOutOfOverview) {
+    StructureStyle style;
+    style.outline_color = LayerRgba{};
+    for (render::ShadowFragUniforms const& shadow : {render::noShadow(), fittedShadow()}) {
+        for (bool const overview : {false, true}) {
+            StructureFragUniforms const u = makeStructureFragUniforms(
+                1.0f, 2.0f, 3.0f, overview, HeightRangeMm{-1.0f, 2.0f}, style, k_odd_light, shadow);
+            expectShadowEq(u.shadow, shadow, overview ? "overview" : "play");
+        }
+    }
+}
+
+TEST(MakeStructureFragUniformsTest, TheShadowLeavesEveryOtherMemberUnchanged) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.8f, 0.6f, 0.4f, 1.0f};
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    for (LayerRgba const outline : {LayerRgba{9.0f, 10.0f, 11.0f, 12.0f}, LayerRgba{}}) {
+        style.outline_color = outline;
+        for (bool const overview : {false, true}) {
+            StructureFragUniforms const a =
+                makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                          style, k_odd_light, render::noShadow());
+            StructureFragUniforms const b =
+                makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                          style, k_odd_light, fittedShadow());
+            for (int i = 0; i < 4; ++i) {
+                EXPECT_EQ(a.camera_pos_mm[i], b.camera_pos_mm[i]) << i;
+                EXPECT_EQ(a.height_range_mm[i], b.height_range_mm[i]) << i;
+                EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
+                EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
+                EXPECT_EQ(a.outline_color[i], b.outline_color[i]) << i;
+                EXPECT_EQ(a.light_dir[i], b.light_dir[i]) << i;
+                EXPECT_EQ(a.light_key[i], b.light_key[i]) << i;
+                EXPECT_EQ(a.light_ambient[i], b.light_ambient[i]) << i;
             }
         }
     }
