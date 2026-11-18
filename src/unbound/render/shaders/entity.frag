@@ -25,10 +25,10 @@
 // highlight). A draw whose exposure.z is 1 takes the scene light's colours: its key colour
 // multiplies the Lambert term and the highlight, its ambient colour the ambient term; a draw whose
 // exposure.z is 0 takes only the scene light's direction. The lit colour before the highlight is
-// multiplied by exposure.x; with exposure.y > 0 it is then scaled by one factor on all three channels, (1 + p / white^2) / (1 + p) with p its
-// peak channel, an extended Reinhard soft cap that maps p == white to 1 and keeps the hue. The
-// highlight is added after the cap. The lit colour is capped at 1 before the emissive term, so only
-// emissive faces bloom.
+// multiplied by exposure.x; with exposure.y > 0 it is then scaled by one factor on all three
+// channels, (1 + p / white^2) / (1 + p) with p its peak channel, an extended Reinhard soft cap
+// that maps p == white to 1 and keeps the hue. The highlight is added after the cap. The lit
+// colour is capped at 1 before the emissive term, so only emissive faces bloom.
 // render/entity_lighting.hpp entityLitColor is the written definition of this formula. With the
 // flat set (0.65, 0.65, 0.35, 1) and no highlight the output equals the unlit-plus-key-light
 // shader's for every colour within [0, 1], under the neutral scene light or with exposure.z 0.
@@ -95,7 +95,8 @@ struct EntityFragBlock {
     vec4 tone_specular;  // highlight strength per tone
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
     vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
-    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); z: 1 when the draw takes the scene light's colours; w: 0
+    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap);
+                         // z: 1 when the draw takes the scene light's colours; w: 0
 };
 
 struct EntityInstance {

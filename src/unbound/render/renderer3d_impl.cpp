@@ -1457,6 +1457,19 @@ class Renderer3d final : public Renderer {
                                                                  : render3d::k_lit_entity_lighting);
     }
 
+    /// \brief Lights the entity draws recorded from now on as a suit-owned effect that keeps its
+    ///   brightness in every scene light (the buckler's projector and dome): `k_suit_lighting`
+    ///   with `scene_lit` false when `model` is `k_mesh`, `k_flat_entity_lighting` for `k_body`
+    ///   and `k_capsule`.
+    void beginSuitEffectLighting(render::SuitModel model) {
+        render3d::EntityLighting effect_lighting = render3d::k_flat_entity_lighting;
+        if (model == render::SuitModel::k_mesh) {
+            effect_lighting = render3d::k_suit_lighting;
+            effect_lighting.scene_lit = false;
+        }
+        m_entity->setLighting(effect_lighting);
+    }
+
     /// \brief Lights the entity draws recorded from now on as a prop standing in the scene
     ///   (`k_lit_entity_lighting`): deployable models, flag stands, flag poles and course props.
     void beginPropLighting() { m_entity->setLighting(render3d::k_lit_entity_lighting); }
@@ -1803,12 +1816,14 @@ class Renderer3d final : public Renderer {
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, weaponColor, motion);
                 render::addSpeedLance(*m_entity, agent.state, color);
+                beginSuitEffectLighting(s.suit_model);
                 render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
                                             remote_aim, effect, motion);
                 if (!hide_body) {
                     render::addBucklerDome(*m_entity, agent.state, agent.presentation, frame_tick,
                                            effect);
                 }
+                beginSuitLighting(s.suit_model);
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
