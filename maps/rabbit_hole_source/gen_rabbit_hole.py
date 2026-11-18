@@ -2,7 +2,8 @@
 """Generates the Rabbit Hole map: a 600 m square play bowl of rolling hills around a long, flat
 central hill, under which a W-E tunnel runs through a round cavern holding a MERC flag stand, with a
 3 m shaft from the hilltop down into the cavern and two N-S cross tunnels at x = +-50 m. Every
-tunnel opens onto the hillside through a sloped trench (a void region on layer 1). Four skate
+tunnel opens onto the hillside through an oval mouth (a void region on layer 1) between banked
+terrain. Four skate
 squares sit sunk in pits at the hill's corners, a floating wall stands over each of two pads north
 and south, and four grapple spheres float inside the bounds.
 
@@ -20,17 +21,27 @@ Map contract:
   37.5 m (y), 30 m high.
 - Along y = 0 for 12 < |x| < 64 m and along x = +-50 m for 5 < |y| < 19.5 m the column holds a
   void under a slab at least 1 m thick; at the origin the column above the cavern floor is open.
-- Main tunnel |x| 8..100 m, half-width 5 m, rise 5 m; axis floor -6 m at |x| = 24 m rising to 0 at
-  100 m; depth 3.5 m to |x| = 64 m, 0 at 92 m. Cross tunnels at x = +-50 m to |y| = 37.5 m,
+- Main tunnel |x| 8..100 m, half-width 5 m, rise 5 m; axis floor -6 m for |x| <= 24 m (level
+  with the cavern floor), rising linearly to 0 at 100 m; depth 3.5 m to |x| = 64 m, 0 at 92 m. Cross tunnels at x = +-50 m to |y| = 37.5 m,
   half-width 3 m, rise 3 m, depth 2 m to |y| = 19.5 m, 0 at 33 m. Cavern radius 12 m, shaft
   radius 3 m.
-- Trenches: main x 64..100 m (portal x = 64), |y| <= 5 m, brown; cross x 47..53 m, y 19.5..37.5 m
-  (portal y = 19.5), each in its quadrant's hue; all mirrored.
+- Mouths: with a the distance along a tunnel outward and d across it, a mouth spans the tunnel's
+  band |d| <= w (main w = 5 m to a = 100 m, cross w = 3 m to a = 37.5 m). Its inner edge is the
+  lip: at each d from -w to w in LIP_STEP_M steps, the outermost a (scanned inward in 0.05 m
+  steps) where the surface stands at least T_LIP_M (1 m) above the arch; its outer edge lies
+  MOUTH_END_MARGIN_M (1 m) past the band's end. Main mouths brown, cross mouths in their
+  quadrant's hue; all mirrored.
+- Groove: every non-tunnel sample within 40 m beside a mouth's band (w < |d| <= w + 40 m) and
+  with a_lip_edge - 40 m <= a <= a_end + 40 m is lowered to at most
+  edge_floor(a) + BANK_SLOPE (|d| - w) + BANK_SLOPE max(0, a_lip_edge - a), with edge_floor(a)
+  the band's edge height c0 at a clamped to the band and a_lip_edge the larger lip a of the two
+  band edges; BANK_SLOPE is 1, so the banks rise 1:1 from the tunnel's edge to the hill.
 - Layers 1 and 2 are a bounded pair that exists only inside ROOF, the octagon (102, +-15),
   (60, +-39) and mirrors around the central hill. Every tunnel sample lies inside ROOF at least 1 m
   from its border; along the border all three layers are equal and flat at the apron's height, so
   the border has no wall.
-- Exactly 12 regions: the six trenches (styled void layer_gap rectangles on base_layer 1), the
+- Exactly 12 regions: the six mouths (styled void layer_gap polygons on base_layer 1 bounded
+  inward by the 1 m slab contour, in the order main +x, main -x, NE, NW, SE, SW), the
   shaft (a styled void layer_gap circle of radius 3000 mm at the origin), the four skate pits (void
   z_span on base_layer 0, z from LIFT_M - 3.3 m to LIFT_M + 10 m), then ROOF last (unstyled solid
   layer_gap polygon on base_layer 1). A pit's outline is the four corner arcs of radius 7.81 m
@@ -45,7 +56,7 @@ Map contract:
   apron height LIFT_M. The spheres are at (+-255, +-255) m, 35 m over the surface, radius 8 m, in
   the quadrant hues; each lies inside the play bounds with its radius.
 - 6 terrain paints, all on layers 0 and 1 (see paints()): the four cross tunnels in their
-  trench hues, the W-E tunnel with its trenches and the cavern in brown. Every 1 m terrain cell
+  mouth hues, the W-E tunnel with its mouths and the cavern in brown. Every 1 m terrain cell
   with a corner sample where layer 0 lies below layer 1 lies inside a paint.
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
   y <= -180000 mm, team 2 in y >= 180000 mm.
@@ -59,21 +70,25 @@ tunnel_void gives:
 | Sample | L0 | L1 | L2 |
 |---|---|---|---|
 | tunnel_void gives (f, c) | f | min(c, s) | s |
-| no tunnel, inside ROOF | 0 | 0 | s |
-| no tunnel, outside ROOF | s | s | s |
-Inside a trench the ceiling formula can rise above the surface, hence the min; the trench's void
-region removes the slab there in any case. Inside ROOF s >= 0, since ROOF lies inside the ellipse
+| no tunnel, inside ROOF | min(0, s') | min(0, s') | s' |
+| no tunnel, outside ROOF | s' | s' | s' |
+with s' the surface lowered by the groove (s' = s away from the mouths). Outward of a lip the
+ceiling formula can rise above the surface, hence the min; the mouth's void region removes the
+slab there in any case. Inside ROOF s >= 0, since ROOF lies inside the ellipse
 where the outer terrain is 0; layers 0 and 1 meet there with zero gap and layer 2 is the visible
 surface, its normals taken from its own heights.
 
 Every layer is then lifted by LIFT_M (1 m), as is every absolute z (structures, flag stand).
 
 The generator exits 1 without writing when a sample breaks the layer order, a height does not fit
-the 16-bit quantisation, the thinnest covered slab is under 1 m, a sample within 1.5 m of ROOF's
+the 16-bit quantisation, the thinnest slab over a tunnel sample outside every mouth polygon is
+under 1 m, a lip is not found down to the band's inner end, a sample within 1.5 m of ROOF's
 border does not have all three layers at the apron's height (roof_border_faults), a tunnel
 sample is not inside ROOF at least 1 m from its border (roof_cover_faults), a skate pit vertex
 lies in ROOF or nearer than 2 m to its border (pit guard), or a sphere leaves the play bounds
-(sphere guard). It prints one PIT line per skate pit.
+(sphere guard). It prints one MOUTH line per mouth (lip a at the axis and at the band edges,
+polygon vertices, lip wall range, opening height at the lip axis, thickest slab along the band
+edges outward of the lip, groove-lowered samples) and one PIT line per skate pit.
 
 Outputs (next to this script): rabbit_hole.json and rabbit_hole_layer0..2.png. Run from anywhere:
 python3 maps/rabbit_hole_source/gen_rabbit_hole.py [--check]
@@ -168,9 +183,8 @@ def rag_m(x, y):
     return 0.25 * c(TAU * x / 3.7) * c(TAU * y / 2.9) + 0.15 * c(TAU * x / 2.3) * c(TAU * y / 4.1)
 
 
-# ISSUE 26-11-14-05 the floor drops about 0.95 m below the cavern floor at the join
 def main_axis_floor_m(ax):
-    return min(0.0, -6.0 + 6.0 * (ax - 24.0) / 76.0)
+    return min(0.0, max(-6.0, -6.0 + 6.0 * (ax - 24.0) / 76.0))
 
 
 def main_depth_m(ax):
@@ -231,30 +245,123 @@ def tunnel_void(x, y):
     return min(v[0] for v in vs), max(v[1] for v in vs)
 
 
-# (x0, x1, y0, y1, portal axis 'x' or 'y', portal value, colour)
 BROWN = [0.45, 0.30, 0.16, 1.0]
 HUES = {"NW": [0.86, 0.16, 0.16, 1.0], "NE": [0.18, 0.38, 0.96, 1.0],
         "SE": [0.86, 0.22, 0.84, 1.0], "SW": [0.10, 0.82, 0.92, 1.0]}
 YELLOW = [0.95, 0.85, 0.10, 1.0]
-RECTS = [
-    (64.0, 100.0, -5.0, 5.0, "x", 64.0, BROWN),
-    (-100.0, -64.0, -5.0, 5.0, "x", -64.0, BROWN),
-    (47.0, 53.0, 19.5, 37.5, "y", 19.5, HUES["NE"]),
-    (-53.0, -47.0, 19.5, 37.5, "y", 19.5, HUES["NW"]),
-    (47.0, 53.0, -37.5, -19.5, "y", -19.5, HUES["SE"]),
-    (-53.0, -47.0, -37.5, -19.5, "y", -19.5, HUES["SW"]),
-]
+# Mouth colours: main +x, main -x, NE, NW, SE, SW.
+RECTS = [BROWN, BROWN, HUES["NE"], HUES["NW"], HUES["SE"], HUES["SW"]]
 
 
-def rect_of(x, y):
-    for r in RECTS:
-        if r[0] <= x <= r[1] and r[2] <= y <= r[3]:
-            return r
-    return None
+T_LIP_M = 1.0
+BANK_SLOPE = 1.0
+LIP_STEP_M = 0.25
+MOUTH_END_MARGIN_M = 1.0
+# (axis, sign, centre, half_width, a_end, a_min), in RECTS order: main +x, main -x, NE, NW, SE, SW.
+MOUTHS = [("x", 1.0, 0.0, 5.0, 100.0, 8.0), ("x", -1.0, 0.0, 5.0, 100.0, 8.0),
+          ("y", 1.0, 50.0, 3.0, 37.5, 5.5), ("y", 1.0, -50.0, 3.0, 37.5, 5.5),
+          ("y", -1.0, 50.0, 3.0, 37.5, 5.5), ("y", -1.0, -50.0, 3.0, 37.5, 5.5)]
 
 
-def on_portal(r, x, y):
-    return (x == r[5]) if r[4] == "x" else (y == r[5])
+def world(m, a, d):
+    """The world (x, y) of mouth m's local point a along the tunnel outward, d across it."""
+    axis, sign, centre, w, a_end, a_min = m
+    if axis == "x":
+        return sign * a, centre + d
+    return centre + d, sign * a
+
+
+def local(m, x, y):
+    """Mouth m's local (a, d) of the world point (x, y); the inverse of world."""
+    axis, sign, centre, w, a_end, a_min = m
+    if axis == "x":
+        return sign * x, y - centre
+    return sign * y, x - centre
+
+
+def lip_ds(m):
+    """The across offsets d of mouth m's lip points: -w to w in LIP_STEP_M steps."""
+    w = m[3]
+    n = int(round(2.0 * w / LIP_STEP_M))
+    return [-w + i * LIP_STEP_M for i in range(n + 1)]
+
+
+def lip_a(m, d):
+    """Scanning inward from a_end in 0.05 m steps, the first a at offset d where the surface
+    stands at least T_LIP_M above the tunnel's ceiling; exits the generator when none is found
+    down to a_min."""
+    axis, sign, centre, w, a_end, a_min = m
+    a = a_end
+    while a >= a_min:
+        x, y = world(m, a, d)
+        v = tunnel_void(x, y)
+        if v is not None and surface_m(x, y) - v[1] >= T_LIP_M:
+            return a
+        a -= 0.05
+    raise SystemExit("lip not found for mouth {} at d={}".format(m, d))
+
+
+def edge_floor_m(m, a):
+    """The height c0 of mouth m's band edge at a, with a clamped to [a_min, a_end]."""
+    axis, sign, centre, w, a_end, a_min = m
+    a = min(max(a, a_min), a_end)
+    if axis == "x":
+        return main_axis_floor_m(a) + main_depth_m(a)
+    return F25 * (1.0 - a / 37.5) + cross_depth_m(a)
+
+
+def mouth_polygon_m(m):
+    """Mouth m's outline in metres, counter-clockwise: the lip points (lip_a(d), d) for every d
+    of lip_ds, then the two outer corners MOUTH_END_MARGIN_M past the band's end."""
+    axis, sign, centre, w, a_end, a_min = m
+    pts = [world(m, lip_a(m, d), d) for d in lip_ds(m)]
+    pts += [world(m, a_end + MOUTH_END_MARGIN_M, w), world(m, a_end + MOUTH_END_MARGIN_M, -w)]
+    area = 0.0
+    for i in range(len(pts)):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % len(pts)]
+        area += x1 * y2 - x2 * y1
+    if area < 0.0:
+        pts.reverse()
+    return pts
+
+
+def point_in_poly(x, y, pts):
+    """True when (x, y) lies inside the polygon pts (even-odd crossing rule)."""
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            if x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+MOUTH_POLYS = [mouth_polygon_m(m) for m in MOUTHS]
+MOUTH_BOXES = [(min(p[0] for p in ps), max(p[0] for p in ps), min(p[1] for p in ps),
+                max(p[1] for p in ps)) for ps in MOUTH_POLYS]
+LIP_EDGE_A = [max(lip_a(m, m[3]), lip_a(m, -m[3])) for m in MOUTHS]
+
+
+def in_any_mouth(x, y):
+    """True when (x, y) lies inside any mouth polygon."""
+    for pts, (x0, x1, y0, y1) in zip(MOUTH_POLYS, MOUTH_BOXES):
+        if x0 <= x <= x1 and y0 <= y <= y1 and point_in_poly(x, y, pts):
+            return True
+    return False
+
+
+def groove_m(m, a_lip_edge, x, y):
+    """The groove ceiling of mouth m at (x, y): edge_floor(a) + BANK_SLOPE (|d| - w)
+    + BANK_SLOPE max(0, a_lip_edge - a) for w < |d| <= w + 40 and
+    a_lip_edge - 40 <= a <= a_end + 40, otherwise infinity (no lowering)."""
+    axis, sign, centre, w, a_end, a_min = m
+    a, d = local(m, x, y)
+    if abs(d) <= w or abs(d) > w + 40.0 or a < a_lip_edge - 40.0 or a > a_end + 40.0:
+        return float("inf")
+    return edge_floor_m(m, a) + BANK_SLOPE * (abs(d) - w) + BANK_SLOPE * max(0.0, a_lip_edge - a)
 
 
 def coord(i):
@@ -282,29 +389,35 @@ def in_roof(x, y):
 def grid():
     """The three layers as [layer][iy][ix] heights in metres, lifted by LIFT_M, and the stats.
     With s = surface_m(x, y): a tunnel sample (tunnel_void gives (f, c)) is f, min(c, s), s;
-    any other sample inside ROOF is 0, 0, s; every other sample is s, s, s.
-    Stats: min_slab_m and slab_samples over the tunnel samples outside every trench rectangle or
-    on a trench's portal line with c > f (s - c each); order_violations (a sample not
+    any other sample, with s' = min(s, groove_m over the mouths), is min(0, s'), min(0, s'), s'
+    inside ROOF and s', s', s' outside.
+    Stats: min_slab_m and slab_samples over the tunnel samples outside every mouth polygon with
+    c > f (s - c each); lowered (per mouth, the samples its groove lowers); order_violations (a sample not
     l0 <= l1 <= l2); roof_border_faults (samples within 1.5 m of ROOF's border whose three
     unlifted heights are not all 0.0); roof_cover_faults (tunnel samples not inside ROOF at
     least 1 m from its border)."""
     layers = [[[0.0] * N for _ in range(N)] for _ in range(3)]
     stats = {"min_slab_m": float("inf"), "slab_samples": 0, "order_violations": 0,
-             "roof_border_faults": 0, "roof_cover_faults": 0}
+             "roof_border_faults": 0, "roof_cover_faults": 0, "lowered": [0] * len(MOUTHS)}
     for iy in range(N):
         y = coord(iy)
         for ix in range(N):
             x = coord(ix)
             s = surface_m(x, y)
             v = tunnel_void(x, y)
-            r = rect_of(x, y)
             if v is None:
-                l2 = s
-                l0 = l1 = 0.0 if in_roof(x, y) else s
+                g = s
+                for k, m in enumerate(MOUTHS):
+                    gk = groove_m(m, LIP_EDGE_A[k], x, y)
+                    if gk < s - 1e-9:
+                        stats["lowered"][k] += 1
+                    g = min(g, gk)
+                l2 = g
+                l0 = l1 = min(0.0, g) if in_roof(x, y) else g
             else:
                 f, c = v
                 l0, l1, l2 = f, min(c, s), s
-                if (r is None or on_portal(r, x, y)) and c > f + 1e-9:
+                if not in_any_mouth(x, y) and c > f + 1e-9:
                     stats["slab_samples"] += 1
                     stats["min_slab_m"] = min(stats["min_slab_m"], s - c)
             d = roof_border_dist(x, y)
@@ -342,12 +455,6 @@ def mm(v):
 
 def darker(rgba):
     return [round(rgba[0] * 0.8, 3), round(rgba[1] * 0.8, 3), round(rgba[2] * 0.8, 3), 1.0]
-
-
-def trench_points_mm(r):
-    """The trench rectangle r as its four corners, counter-clockwise from (x0, y0)."""
-    x0, x1, y0, y1 = r[0], r[1], r[2], r[3]
-    return [[mm(x), mm(y)] for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]]
 
 
 def roof():
@@ -441,14 +548,14 @@ def paints():
 
 
 def regions():
-    """The six trenches (void layer_gap polygons on base_layer 1, each with its colours), the
+    """The six mouth polygons (void layer_gap on base_layer 1, each with its colours), the
     shaft circle, the four skate pits (void z_span polygons on base_layer 0 from LIFT_M - 3.3 m to
     LIFT_M + 10 m), then roof(): twelve regions."""
     out = []
-    for r in RECTS:
-        out.append({"shape": "polygon", "points_mm": trench_points_mm(r),
+    for k, r in enumerate(RECTS):
+        out.append({"shape": "polygon", "points_mm": [[mm(x), mm(y)] for x, y in MOUTH_POLYS[k]],
                     "sign": "void", "extent": "layer_gap", "base_layer": 1,
-                    "fill_color": r[6], "grid_color": darker(r[6])})
+                    "fill_color": r, "grid_color": darker(r)})
     out.append({"shape": "circle", "center_mm": [0, 0], "radius_mm": 3000, "sign": "void",
                 "extent": "layer_gap", "base_layer": 1, "fill_color": YELLOW, "grid_color": darker(YELLOW)})
     for c in SKATE_CS:
@@ -529,8 +636,9 @@ MIN_SLAB_M = 1.0
 def build():
     """The outputs as {file name: bytes} (the manifest and the three layer heightmaps) and the
     grid stats (min_slab_m, slab_samples, order_violations, quantise_clamps, roof_border_faults,
-    roof_cover_faults)."""
+    roof_cover_faults, lowered, and _layers holding the lifted layers)."""
     layers, stats = grid()
+    stats["_layers"] = layers
     clamps = [0]
     outputs = {NAME + ".json": (json.dumps(manifest(), indent=2) + "\n").encode()}
     for i in range(3):
@@ -540,9 +648,34 @@ def build():
     return outputs, stats
 
 
+def mouth_report(stats):
+    """One MOUTH line per mouth, from the lifted layers in stats["_layers"]."""
+    for k, m in enumerate(MOUTHS):
+        walls = []
+        for d in lip_ds(m):
+            a = lip_a(m, d)
+            x, y = world(m, a, d)
+            walls.append(surface_m(x, y) - tunnel_void(x, y)[1])
+        a0 = lip_a(m, 0.0)
+        x, y = world(m, a0, 0.0)
+        f, c = tunnel_void(x, y)
+        edge_wall = 0.0
+        layers = stats["_layers"]
+        for iy in range(N):
+            for ix in range(N):
+                a, d = local(m, coord(ix), coord(iy))
+                if abs(abs(d) - m[3]) < 1e-9 and LIP_EDGE_A[k] < a <= m[4]:
+                    edge_wall = max(edge_wall, layers[2][iy][ix] - layers[1][iy][ix])
+        print("MOUTH k={} a_lip_axis={:.2f} a_lip_edge={:.2f} points={} lip_wall_min={:.3f} "
+              "lip_wall_max={:.3f} opening_h_axis={:.3f} band_edge_slab_outward_max={:.3f} lowered={}".format(
+                  k, a0, LIP_EDGE_A[k], len(MOUTH_POLYS[k]), min(walls), max(walls), c - f,
+                  edge_wall, stats["lowered"][k]))
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     outputs, stats = build()
+    mouth_report(stats)
     pit_report()
     print("rabbit_hole: min_slab_m={:.3f} slab_samples={} order_violations={} quantise_clamps={} roof_border_faults={} roof_cover_faults={}".format(
         stats["min_slab_m"], stats["slab_samples"], stats["order_violations"], stats["quantise_clamps"],
