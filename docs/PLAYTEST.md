@@ -1828,6 +1828,12 @@ Build first: `bazel build //...`.
   - Note `render.agents` and `render.passes` facing the 16 CORE heavies at about 5 m, 15 m and 40 m.
   - Correct: at every distance both are clearly below the facing figures of P-PERF-10 (iGPU, at about 10 m, before tube skins: 3.1 ms and 4.5 ms).
   - Wrong: `render.passes` is unchanged or higher (the uniform pushes cost more than the draws they replace); report the figures.
+- P-PERF-12 Entity draws batched (target machine and the iGPU machine, 1920x1080, server cfg as P-REN-70, `suit_model = mesh`; chat `/force bot spawn 1 16 h`; F3 Profile window):
+  - Note `render.passes`, `render.agents`, `render.acquire` and the `main` frame time, facing the 16 CORE heavies at about 10 m, on a build without instanced entity draws and on the current one.
+  - Correct: `render.passes` falls by most of the per-draw recording time (about 1.9 ms on the RX 7700 XT for the scene's 12,640 entity draws; more on the iGPU machine); `render.agents` about unchanged; suits, glow, clay and wireframe views and the map-select spawn zones, veil and outlines look the same.
+  - Wrong: `render.passes` unchanged; any suit part missing, black or in the wrong colour; spawn zones missing on the map-select screen.
+  - Over-corrected: not applicable.
+  - Report all eight figures per machine.
 
 ## VGS Voice commands
 Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.
