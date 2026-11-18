@@ -125,7 +125,8 @@ TEST(LookPoseTest, OnTheFollowRangeTheHeadsWorldPitchIsTheLook) {
 }
 
 TEST(LookPoseTest, BelowTheFollowRangeTheHeadsWorldPitchHoldsItsLowest) {
-    double const low = -(k_look_neck_down_limit + k_look_bend_down_max);
+    double const low =
+        std::max(-(k_look_neck_down_limit + k_look_bend_down_max), -k_aim_frame_max_elevation);
     for (double const d : degrees(-95.0, -75.0, 0.5)) {
         if (d * k_deg >= low) continue;
         LookPose const pose = lookPose(d * k_deg);
