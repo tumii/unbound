@@ -11,3 +11,5 @@ Where: `src/unbound/render/entity_effects.cpp` `addThrusters`, `src/unbound/rend
 - [ ] (f) [CORE and DEEP, side, close] The cyan stripe ends on thruster stalks are ragged and torn; on DEEP the stripe end forms a hard-edged arrow (`generated/sv/round-primitive-levels/after/close/{core,deep}/side/250.png`). The stripe mesh, not the round primitives.
 
 Done when each item is changed or accepted.
+
+The socket sphere drawn by `addThrusterStalkEnds` and the trunk's first samples now share one radius, so a saw-tooth seam ring shows under every trunk cap in clay, and on CORE as the torn stripe end of (f) with stray teal pixels (`generated/sv/thruster-root-thick/extra/after/core/light_arm_gap_back`, `after/core/heavy_quarter`); DEEP shows it too.

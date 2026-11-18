@@ -482,18 +482,16 @@ ThrusterStalk thrusterPodStalk(ThrusterPodPose const& pod, unbound::Vec3<double>
 
 /// \brief The sampled path of `pod`'s trunk ending in `stalk`: the drop span from the root to the
 ///   knee first when the pod has a knee, then `stalk.curve`; `k_thruster_stalk_samples` pieces per
-///   span, tapering over the whole path from `k_thruster_root_share` of the stalk radius at the
-///   root to the stalk radius at the tip.
+///   span, one radius, the stalk's, over the whole path.
 std::vector<TubeSample> thrusterStalkPath(ThrusterPodPose const& pod, ThrusterStalk const& stalk) {
     if (!pod.knee_mm.has_value()) {
         return sampleTube(std::span<CubicSpan const>(&stalk.curve, 1), k_thruster_stalk_samples,
-                          k_thruster_root_share * stalk.radius_mm, stalk.radius_mm);
+                          stalk.radius_mm, stalk.radius_mm);
     }
     std::array<CubicSpan, 2> const spans{
         thrusterDropSpan(pod.root_mm, pod.root_tangent, *pod.knee_mm, pod.knee_tangent),
         stalk.curve};
-    return sampleTube(spans, k_thruster_stalk_samples, k_thruster_root_share * stalk.radius_mm,
-                      stalk.radius_mm);
+    return sampleTube(spans, k_thruster_stalk_samples, stalk.radius_mm, stalk.radius_mm);
 }
 
 /// \brief The two ends of a trunk ending in `stalk` as `addThrusters` documents: the socket sphere
@@ -503,8 +501,7 @@ void addThrusterStalkEnds(unbound::render3d::EntityRenderer& entity_renderer,
                           ThrusterStalk const& stalk, unbound::Vec3<double> const& socket_mm,
                           double disc_radius_mm, SDL_FColor armor_color, SDL_FColor dish_color,
                           float dish_glow) {
-    entity_renderer.addSphere(toRenderVec3(socket_mm), k_thruster_root_share * stalk.radius_mm,
-                              armor_color);
+    entity_renderer.addSphere(toRenderVec3(socket_mm), stalk.radius_mm, armor_color);
     entity_renderer.addOrientedFrustum(
         toRenderVec3(stalk.bell_mm), toRenderVec3(stalk.nozzle_mm), stalk.radius_mm,
         k_thruster_nozzle_mouth_share * stalk.radius_mm, armor_color);
