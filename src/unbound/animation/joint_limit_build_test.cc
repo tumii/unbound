@@ -27,6 +27,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -217,18 +218,30 @@ bool contains(std::span<BodyPartKind const> parts, BodyPartKind k) {
     return std::find(parts.begin(), parts.end(), k) != parts.end();
 }
 
-TEST(TrunkPartsTest, TheStaticAndMovingListsAreTheDocumentedParts) {
+TEST(TrunkPartsTest, TheListsFollowTheNeckShareAndTheDocumentedParts) {
     using K = BodyPartKind;
     auto const same = [](std::span<BodyPartKind const> got, std::vector<K> want) {
         EXPECT_EQ(got.size(), want.size());
         for (K const k : want) EXPECT_TRUE(contains(got, k)) << static_cast<int>(k);
     };
-    same(staticTrunkParts(LimbKind::k_arm), {K::k_yoke, K::k_chest, K::k_neck});
+    bool const neck_moves = k_look_neck_share > 0.0;
+    std::span<BodyPartKind const> const arm_static = staticTrunkParts(LimbKind::k_arm);
+    std::span<BodyPartKind const> const arm_moving = movingTrunkParts(LimbKind::k_arm);
+    EXPECT_EQ(contains(arm_moving, K::k_neck), neck_moves);
+    EXPECT_EQ(contains(arm_static, K::k_neck), !neck_moves);
+    std::vector<K> arm_static_want{K::k_yoke, K::k_chest};
+    std::vector<K> arm_moving_want{K::k_head, K::k_jaw, K::k_abdomen, K::k_pelvis};
+    (neck_moves ? arm_moving_want : arm_static_want).push_back(K::k_neck);
+    same(arm_static, arm_static_want);
+    same(arm_moving, arm_moving_want);
     same(staticTrunkParts(LimbKind::k_leg), {K::k_pelvis});
-    same(movingTrunkParts(LimbKind::k_arm), {K::k_head, K::k_jaw, K::k_abdomen, K::k_pelvis});
     same(movingTrunkParts(LimbKind::k_leg),
          {K::k_abdomen, K::k_chest, K::k_yoke, K::k_neck, K::k_head, K::k_jaw});
     for (LimbKind const kind : k_kinds) {
+        for (K const k : staticTrunkParts(kind)) {
+            EXPECT_FALSE(contains(movingTrunkParts(kind), k))
+                << static_cast<int>(kind) << " " << static_cast<int>(k);
+        }
         EXPECT_FALSE(contains(staticTrunkParts(kind), K::k_backpack));
         EXPECT_FALSE(contains(movingTrunkParts(kind), K::k_backpack));
     }
@@ -317,7 +330,7 @@ TEST(LimbLengthSlackTest, TheArmSlackIsTheProportionsDifferenceAndTheLegHasNone)
     }
 }
 
-// --- envelope field, falsification ---
+// --- envelope field, falsification (the trunk posed by the neck rule) ---
 
 PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
@@ -386,9 +399,11 @@ TEST(EnvelopeFieldTest, TheLowerBoundNeverExceedsTheDistanceToTheMovingTrunkPart
                     (k_torso_pitch_range.max - k_torso_pitch_range.min) * unit(rng);
                 double const head = k_head_pitch_range.min +
                                     (k_head_pitch_range.max - k_head_pitch_range.min) * unit(rng);
-                SkeletonPose const pose = torsoSkeletonPose(
-                    state, Vec3<double>{1.0, 0.0, 0.0},
-                    BodyMotion{.torso_pitch = torso * k_deg, .head_pitch = head * k_deg});
+                SkeletonPose const pose =
+                    torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0},
+                                      BodyMotion{.torso_pitch = torso * k_deg,
+                                                 .head_pitch = head * k_deg,
+                                                 .neck_pitch = lookNeckPitch(head * k_deg)});
                 BoneFrame const& parent = pose.bones[toUnderlying(parent_bone)];
                 BodyPartPoses const parts = bodyPartPosesOn(state, pose, BodyLayer::k_core);
                 for (int n = 0; n < 1000; ++n) {
