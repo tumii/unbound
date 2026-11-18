@@ -298,6 +298,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "self_view") continue;
         if (field.key == "vsync") continue;
         if (field.key == "max_render_fps") continue;
+        if (field.key == "screenshot_dir") continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
 }
@@ -330,29 +331,18 @@ TEST(ConfigMenuFieldAppliesLiveTest, WholeSoundAndRecordingDomainsAreLive) {
     EXPECT_GT(recording, 0);
 }
 
-// The game domain splits by key: colours, speed unit, kill-cam, auto-close of the spawn screen,
-// tilt and FOV are live; view mode, third-person cameras and spectator flight need a relaunch.
-TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewModeThirdAndSpectatorKeys) {
+// The game domain is live except view_mode, the view the game starts in.
+TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewMode) {
     bool saw_live = false;
     bool saw_restart = false;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_game) continue;
-        bool const restart = field.key == "view_mode" || field.key.starts_with("third_") ||
-                             field.key.starts_with("spectator_");
+        bool const restart = field.key == "view_mode";
         EXPECT_EQ(fieldAppliesLive(field), !restart) << field.key;
         (restart ? saw_restart : saw_live) = true;
     }
     EXPECT_TRUE(saw_live);
     EXPECT_TRUE(saw_restart);
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key == "view_mode" || field.key == "third_2_side_m" ||
-            field.key == "spectator_fly_boost") {
-            EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
-        }
-        if (field.key == "speed_unit" || field.key == "kill_cam" || field.key == "color_scheme") {
-            EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
-        }
-    }
 }
 
 // respawn_delay_s is a `server` domain live exception, same shape as window_mode's
@@ -657,61 +647,6 @@ TEST(ConfigMenuStateTest, AdvancedTickDefaultsOffAndSurvivesReopen) {
     EXPECT_TRUE(menu.show_advanced);
 }
 
-// -- The default guard ---------------------------------------------
-
-TEST(DomainSaveVerdictTest, NonProtectedNameAlwaysWrites) {
-    GameConfig const defaults;
-    GameConfig changed;
-    changed.window_width = defaults.window_width + 64;
-    EXPECT_EQ(domainSaveVerdict("myset", ConfigSection::k_graphics, changed, defaults),
-              DomainSaveVerdict::k_write);
-    EXPECT_EQ(domainSaveVerdict("myset", ConfigSection::k_graphics, defaults, defaults),
-              DomainSaveVerdict::k_write);
-}
-
-TEST(DomainSaveVerdictTest, ProtectedNameUnchangedIsSkipped) {
-    GameConfig const defaults;
-    GameConfig changed;
-    changed.window_width = defaults.window_width + 64;  // another domain: ignored for input
-    EXPECT_EQ(domainSaveVerdict("default", ConfigSection::k_input, changed, defaults),
-              DomainSaveVerdict::k_skip_unchanged);
-}
-
-TEST(DomainSaveVerdictTest, ProtectedNameChangedNeedsAName) {
-    GameConfig const defaults;
-    GameConfig changed;
-    changed.window_width = defaults.window_width + 64;
-    EXPECT_EQ(domainSaveVerdict("default", ConfigSection::k_graphics, changed, defaults),
-              DomainSaveVerdict::k_needs_name);
-}
-
-TEST(ChangedProtectedDomainsTest, ListsChangedDomainsOnDefaultInSectionOrder) {
-    GameConfig const defaults;
-    GameConfig changed;
-    changed.player_name = "Changed";
-    changed.window_width = defaults.window_width + 64;
-    changed.hud_element_4 = "type=fps anchor=top-left offset=8,28";
-    std::map<ConfigSection, std::string> selection;
-    for (ConfigSection const domain : allConfigSections()) selection[domain] = "default";
-    selection[ConfigSection::k_player] = "mine";  // changed, but not protected
-    std::vector<ConfigSection> const expected = {ConfigSection::k_graphics, ConfigSection::k_hud};
-    EXPECT_EQ(changedProtectedDomains(selection, changed, defaults), expected);
-}
-
-TEST(ChangedProtectedDomainsTest, AMissingDomainCountsAsDefault) {
-    GameConfig const defaults;
-    GameConfig changed;
-    changed.window_width = defaults.window_width + 64;
-    std::map<ConfigSection, std::string> const empty;
-    std::vector<ConfigSection> const expected = {ConfigSection::k_graphics};
-    EXPECT_EQ(changedProtectedDomains(empty, changed, defaults), expected);
-}
-
-TEST(ChangedProtectedDomainsTest, NothingChangedIsEmpty) {
-    GameConfig const defaults;
-    EXPECT_TRUE(changedProtectedDomains({}, defaults, defaults).empty());
-}
-
 std::map<std::string, std::string> snapshotConfigDir(std::string const& dir) {
     std::map<std::string, std::string> files;
     for (auto const& entry : std::filesystem::directory_iterator(dir)) {
@@ -744,55 +679,48 @@ TEST(CommitSaveAsPromptTest, RejectsProtectedAndInvalidNamesWritingNothing) {
 
     for (char const* bad : {"default", "Bad Name!", ""}) {
         menu.save_prompt = SaveAsPrompt{{ConfigSection::k_graphics}, bad, ""};
-        EXPECT_FALSE(commitSaveAsPrompt(&menu, changed, defaults)) << bad;
+        EXPECT_FALSE(commitSaveAsPrompt(&menu, changed)) << bad;
         ASSERT_TRUE(menu.save_prompt.has_value()) << bad;
         EXPECT_FALSE(menu.save_prompt->error.empty()) << bad;
         EXPECT_EQ(snapshotConfigDir(dir), before) << bad;
     }
 }
 
-TEST(CommitSaveAsPromptTest, ValidNameWritesPromptAndWriteDomainsOnly) {
+TEST(CommitSaveAsPromptTest, ValidNameWritesThePromptDomainsOnly) {
     std::string const dir = tempConfigMenuDir("config_menu_commit_valid");
     GameConfig const defaults;
     ConfigMenuState menu = defaultGuardMenu(dir, defaults);
-    menu.active_selection[ConfigSection::k_player] = "mine";  // a k_write domain
+    menu.active_selection[ConfigSection::k_player] = "mine";
 
     GameConfig changed;
     changed.window_width = defaults.window_width + 64;               // prompt domain
-    changed.player_name = "Mine Holder";                             // k_write domain
-    changed.hud_element_4 = "type=fps anchor=top-left offset=8,28";  // k_needs_name, not in prompt
+    changed.player_name = "Mine Holder";                             // not in prompt
+    changed.hud_element_4 = "type=fps anchor=top-left offset=8,28";  // not in prompt
     menu.save_prompt = SaveAsPrompt{{ConfigSection::k_graphics}, "foo", ""};
     auto const before = snapshotConfigDir(dir);
 
-    EXPECT_TRUE(commitSaveAsPrompt(&menu, changed, defaults));
+    EXPECT_TRUE(commitSaveAsPrompt(&menu, changed));
     EXPECT_FALSE(menu.save_prompt.has_value());
 
     auto const after = snapshotConfigDir(dir);
-    // The prompt domain is written under the new name and becomes active.
     std::string const foo_graphics = domainFileName("foo", ConfigSection::k_graphics);
     ASSERT_TRUE(after.contains(foo_graphics));
     EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, after.at(foo_graphics))
                   .config.window_width,
               changed.window_width);
-    // The non-protected active domain is written to its active file.
-    std::string const mine_player = domainFileName("mine", ConfigSection::k_player);
-    ASSERT_TRUE(after.contains(mine_player));
-    EXPECT_EQ(
-        parseGameConfigDomain(ConfigSection::k_player, after.at(mine_player)).config.player_name,
-        "Mine Holder");
-    // No default file changes; the un-prompted hud change goes nowhere.
+    EXPECT_FALSE(after.contains(domainFileName("mine", ConfigSection::k_player)));
+    EXPECT_FALSE(after.contains(domainFileName("foo", ConfigSection::k_hud)));
     for (ConfigSection const domain : allConfigSections()) {
         std::string const file = domainFileName("default", domain);
         EXPECT_EQ(after.at(file), before.at(file)) << file;
     }
-    EXPECT_FALSE(after.contains(domainFileName("foo", ConfigSection::k_hud)));
 
     std::map<ConfigSection, std::string> const active = readActiveSelection(dir);
     EXPECT_EQ(active.at(ConfigSection::k_graphics), "foo");
     EXPECT_EQ(active.at(ConfigSection::k_player), "mine");
-    EXPECT_EQ(active.at(ConfigSection::k_hud), "default");
-    EXPECT_EQ(active.at(ConfigSection::k_input), "default");
     EXPECT_EQ(menu.active_selection.at(ConfigSection::k_graphics), "foo");
+    std::vector<ConfigSection> const unsaved = unsavedDomains(changed, menu.saved);
+    EXPECT_EQ(std::ranges::find(unsaved, ConfigSection::k_graphics), unsaved.end());
 
     auto const& names = menu.discovered_names[ConfigSection::k_graphics];
     EXPECT_NE(std::find(names.begin(), names.end(), "foo"), names.end());
@@ -801,12 +729,12 @@ TEST(CommitSaveAsPromptTest, ValidNameWritesPromptAndWriteDomainsOnly) {
 // -- The quit confirm ------------------------------------------------
 
 TEST(QuitConfirmTextTest, NotHostingAsksOnly) {
-    EXPECT_EQ(quitConfirmText(false), "Quit the game?");
+    EXPECT_EQ(quitConfirmText(false, {}), "Quit the game?");
 }
 
 TEST(QuitConfirmTextTest, HostingAlsoWarnsAboutDroppedPlayers) {
-    EXPECT_EQ(quitConfirmText(true), "Quit the game?\nPlayers connected to you will be dropped.");
-    EXPECT_EQ(quitConfirmText(true).rfind(quitConfirmText(false), 0), 0u);
+    EXPECT_EQ(quitConfirmText(true, {}),
+              "Quit the game?\nPlayers connected to you will be dropped.");
 }
 
 TEST(OpenConfigMenuTest, ClosesTheQuitConfirmAndKeepsHosting) {
@@ -859,6 +787,223 @@ TEST(MeshQualityTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
         return;
     }
     FAIL() << "mesh_quality missing from the descriptor table";
+}
+
+// -- The live rule: every restart-only field is in the documented restart set --
+
+TEST(ConfigMenuFieldAppliesLiveTest, EveryRestartFieldIsInTheDocumentedSet) {
+    std::set<std::string_view> const restart = {"view_mode",        "window_width", "window_height",
+                                                "ui_scale_percent", "render_mode",  "mesh_quality"};
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        bool const server_restart = field.section == ConfigSection::k_server &&
+                                    field.key != "respawn_delay_s" &&
+                                    field.key != "spawn_reservation_distance_m";
+        bool const expected_live = !restart.contains(field.key) && !server_restart;
+        EXPECT_EQ(fieldAppliesLive(field), expected_live) << field.key;
+    }
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, NamedLiveFieldsOfMixedDomainsAreLive) {
+    for (std::string_view const key : {"third_2_side_m", "spectator_fly_boost", "screenshot_dir",
+                                       "window_mode", "respawn_delay_s"}) {
+        EXPECT_TRUE(fieldAppliesLive(descriptorFor(key))) << key;
+    }
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, NamedRestartFieldsAreNotLive) {
+    for (std::string_view const key :
+         {"view_mode", "window_width", "window_height", "ui_scale_percent", "render_mode",
+          "mesh_quality", "game_mode"}) {
+        EXPECT_FALSE(fieldAppliesLive(descriptorFor(key))) << key;
+    }
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, EveryFieldOfTheWhollyLiveDomainsIsLive) {
+    std::set<ConfigSection> const live = {ConfigSection::k_input,     ConfigSection::k_player,
+                                          ConfigSection::k_hud,       ConfigSection::k_sound,
+                                          ConfigSection::k_recording, ConfigSection::k_loadouts};
+    std::set<ConfigSection> seen;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!live.contains(field.section)) continue;
+        seen.insert(field.section);
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(seen, live);
+}
+
+// -- unsavedDomains --------------------------------------------------
+
+TEST(UnsavedDomainsTest, EqualConfigsHaveNoUnsavedDomain) {
+    GameConfig const config;
+    EXPECT_TRUE(unsavedDomains(config, config).empty());
+}
+
+TEST(UnsavedDomainsTest, OneGraphicsChangeListsOnlyGraphics) {
+    GameConfig const saved;
+    GameConfig config = saved;
+    config.window_width = saved.window_width + 64;
+    EXPECT_EQ(unsavedDomains(config, saved), std::vector<ConfigSection>{ConfigSection::k_graphics});
+}
+
+TEST(UnsavedDomainsTest, SeveralChangedDomainsFollowAllConfigSectionsOrder) {
+    GameConfig const saved;
+    GameConfig config = saved;
+    config.bind_open_menu.primary = saved.bind_open_menu.primary == "F9" ? "F8" : "F9";  // input
+    config.respawn_delay_s = saved.respawn_delay_s + 1.0;                                // server
+    std::vector<ConfigSection> expected;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_input || domain == ConfigSection::k_server)
+            expected.push_back(domain);
+    }
+    EXPECT_EQ(unsavedDomains(config, saved), expected);
+    EXPECT_EQ(unsavedDomains(saved, config), expected);
+}
+
+// A value read back from its own serialization serializes the same (domainDiffers compares
+// serializations), so a bit-level difference that does not survive serialization is not unsaved.
+TEST(UnsavedDomainsTest, AChangeThatSerializesTheSameIsNotUnsaved) {
+    GameConfig config;
+    config.respawn_delay_s = 1.23456789012345678;
+    DomainParseResult const parsed = parseGameConfigDomain(
+        ConfigSection::k_server, serializeGameConfigDomain(ConfigSection::k_server, config));
+    ASSERT_TRUE(parsed.ok());
+    GameConfig round_trip = config;
+    round_trip.respawn_delay_s = parsed.config.respawn_delay_s;
+    EXPECT_TRUE(unsavedDomains(config, round_trip).empty());
+}
+
+// -- quitConfirmText with unsaved domains ----------------------------
+
+TEST(QuitConfirmTextTest, UnsavedDomainsAreNamedInSpanOrder) {
+    std::vector<ConfigSection> const unsaved = {ConfigSection::k_server, ConfigSection::k_graphics};
+    EXPECT_EQ(quitConfirmText(false, unsaved),
+              "Quit the game?\nUnsaved changes in: " +
+                  std::string(configSectionName(ConfigSection::k_server)) + ", " +
+                  std::string(configSectionName(ConfigSection::k_graphics)) +
+                  ". Save them in their tabs first.");
+}
+
+TEST(QuitConfirmTextTest, HostingWithUnsavedHasAllThreeLines) {
+    std::vector<ConfigSection> const unsaved = {ConfigSection::k_graphics};
+    EXPECT_EQ(quitConfirmText(true, unsaved),
+              "Quit the game?\nPlayers connected to you will be dropped.\nUnsaved changes in: " +
+                  std::string(configSectionName(ConfigSection::k_graphics)) +
+                  ". Save them in their tabs first.");
+}
+
+// -- openConfigMenu fills `saved` from the active files ---------------
+
+// A named set "mine" for every domain with a non-default graphics and player value, active.cfg
+// naming it for every domain.
+void seedNamedSet(std::string const& dir) {
+    std::filesystem::create_directories(dir);
+    GameConfig config;
+    config.window_width = GameConfig{}.window_width + 64;
+    config.player_name = "Mine Holder";
+    std::map<ConfigSection, std::string> selection;
+    for (ConfigSection const domain : allConfigSections()) {
+        saveConfigDomain(dir, domain, "mine", config);
+        selection[domain] = "mine";
+    }
+    writeActiveSelection(dir, selection);
+}
+
+TEST(OpenConfigMenuTest, SavedMatchesTheActiveFiles) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_fills_saved");
+    seedNamedSet(dir);
+    GameConfig const loaded = loadGameConfigFromDomains(dir);
+    ConfigMenuState menu;
+    openConfigMenu(&menu, dir);
+    EXPECT_TRUE(unsavedDomains(loaded, menu.saved).empty());
+    EXPECT_EQ(menu.saved.player_name, "Mine Holder");
+}
+
+TEST(OpenConfigMenuTest, AnEditAfterOpenListsItsDomain) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_then_edit");
+    seedNamedSet(dir);
+    GameConfig config = loadGameConfigFromDomains(dir);
+    ConfigMenuState menu;
+    openConfigMenu(&menu, dir);
+    config.player_name = "Someone Else";
+    EXPECT_EQ(unsavedDomains(config, menu.saved),
+              std::vector<ConfigSection>{ConfigSection::k_player});
+}
+
+TEST(OpenConfigMenuTest, ADomainActiveCfgDoesNotNameReadsDefault) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_missing_domain");
+    seedNamedSet(dir);
+    // default.graphics.cfg holds a third width; active.cfg loses its graphics line.
+    GameConfig default_graphics;
+    default_graphics.window_width = GameConfig{}.window_width + 128;
+    std::ofstream(dir + "/" + domainFileName("default", ConfigSection::k_graphics))
+        << serializeGameConfigDomain(ConfigSection::k_graphics, default_graphics);
+    std::string const active_path = dir + "/active.cfg";
+    std::istringstream lines(readFile(active_path));
+    std::string kept;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.find(configSectionName(ConfigSection::k_graphics)) == std::string::npos)
+            kept += line + "\n";
+    }
+    std::ofstream(active_path) << kept;
+    ASSERT_EQ(readActiveSelection(dir).at(ConfigSection::k_graphics), "default");
+    ASSERT_EQ(readActiveSelection(dir).at(ConfigSection::k_player), "mine");
+
+    ConfigMenuState menu;
+    openConfigMenu(&menu, dir);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, menu.saved, default_graphics));
+    EXPECT_EQ(menu.saved.player_name, "Mine Holder");
+}
+
+TEST(OpenConfigMenuTest, AMissingActiveFileGivesSchemaDefaults) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_missing_file");
+    std::filesystem::create_directories(dir);
+    ConfigMenuState menu;
+    menu.saved.window_width = GameConfig{}.window_width + 64;
+    openConfigMenu(&menu, dir);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, menu.saved, GameConfig{}));
+}
+
+TEST(OpenConfigMenuTest, KeepsSelectTab) {
+    std::string const dir = tempConfigMenuDir("config_menu_open_keeps_select_tab");
+    std::filesystem::create_directories(dir);
+    ConfigMenuState menu;
+    menu.select_tab = "graphics";
+    openConfigMenu(&menu, dir);
+    EXPECT_EQ(menu.select_tab, "graphics");
+}
+
+// -- commitSaveAsPrompt leaves other domains' files and saved state alone --
+
+TEST(CommitSaveAsPromptTest, OtherDomainsFilesActiveNamesAndSavedAreUntouched) {
+    std::string const dir = tempConfigMenuDir("config_menu_commit_other_domains");
+    seedNamedSet(dir);
+    ConfigMenuState menu;
+    openConfigMenu(&menu, dir);
+    GameConfig config = loadGameConfigFromDomains(dir);
+    config.window_width += 8;        // prompt domain
+    config.player_name = "Unsaved";  // not in the prompt
+    auto const before = snapshotConfigDir(dir);
+    menu.save_prompt = SaveAsPrompt{{ConfigSection::k_graphics}, "fresh", ""};
+
+    ASSERT_TRUE(commitSaveAsPrompt(&menu, config));
+
+    auto const after = snapshotConfigDir(dir);
+    for (auto const& [file, text] : before) {
+        if (file == "active.cfg") continue;
+        ASSERT_TRUE(after.contains(file)) << file;
+        EXPECT_EQ(after.at(file), text) << file;
+    }
+    for (auto const& [file, text] : after) {
+        if (before.contains(file)) continue;
+        EXPECT_EQ(file, domainFileName("fresh", ConfigSection::k_graphics));
+    }
+    std::map<ConfigSection, std::string> const active = readActiveSelection(dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(active.at(domain), domain == ConfigSection::k_graphics ? "fresh" : "mine")
+            << configSectionName(domain);
+    }
+    EXPECT_EQ(unsavedDomains(config, menu.saved),
+              std::vector<ConfigSection>{ConfigSection::k_player});
 }
 
 TEST(MeshQualityTokensTest, TheConfigDefaultIsTheHighToken) {

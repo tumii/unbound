@@ -821,6 +821,31 @@ TEST(ParseSceneArgsTest, MenuValueIsCaseSensitive) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --menu 'Config'");
 }
 
+TEST(ParseSceneArgsTest, MenuTabWithMenuConfigParsesTheName) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "config", "--menu-tab", "graphics"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).menu_tab, "graphics");
+}
+
+TEST(ParseSceneArgsTest, MenuTabAbsentIsNullopt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu", "config"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).menu_tab.has_value());
+}
+
+TEST(ParseSceneArgsTest, MenuTabWithoutMenuConfigIsRejected) {
+    for (std::vector<std::string_view> const& argv :
+         {std::vector<std::string_view>{"--out", "/tmp/s", "--menu-tab", "graphics"},
+          std::vector<std::string_view>{"--out", "/tmp/s", "--menu", "loadout", "--menu-tab",
+                                        "graphics"}}) {
+        std::variant<SceneScript, std::string> const result = parseSceneArgs(argv);
+        ASSERT_TRUE(std::holds_alternative<std::string>(result));
+        EXPECT_EQ(std::get<std::string>(result), "--menu-tab needs --menu config");
+    }
+}
+
 TEST(ParseSceneArgsTest, MenuAsTheLastTokenIsAMissingValueError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--menu"});

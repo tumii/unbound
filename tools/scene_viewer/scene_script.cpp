@@ -855,6 +855,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return "invalid --funnel-hover '" + std::string(value) + "'";
             }
             script.funnel_hover = static_cast<std::uint8_t>(*team);
+        } else if (flag == "--menu-tab") {
+            script.menu_tab = std::string(value);
         } else if (flag == "--menu-focus") {
             if (value == "melee") {
                 script.menu_focus = InventorySlot::k_melee;
@@ -1018,6 +1020,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
     if (script.menu_advanced && script.menu != SceneMenu::k_config) {
         return std::string("--menu-advanced needs --menu config");
+    }
+    if (script.menu_tab.has_value() && script.menu != SceneMenu::k_config) {
+        return std::string("--menu-tab needs --menu config");
     }
     if (funnel_stage_given && script.menu != SceneMenu::k_map_select) {
         return std::string("--funnel-stage needs --menu map-select");

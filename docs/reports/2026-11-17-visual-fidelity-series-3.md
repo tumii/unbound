@@ -1,12 +1,14 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D6, O6
+Next: D8, O7
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
 ## Decisions (taken without the developer)
 
 - D5: PLAN-buckler-emitter's lens moved off the plan's placement. At the plan's knuckle centre the full lens intersected the wrist-laser stud on every suit (art critic blocker), and neither plan lever (share 0.75, `k_faint`) fixed it; I chose to keep it on the knuckles but seat it on the fist front, top level with the back of the hand, about 3 mm clear of the stud, still seen by the owner. The centre now grows out of the crease instead of staying fixed. Reopen if you want a flatter lens or the plan's original spot.
+- D6: PLAN-settings-menu-tabs merged with the selected last tab ("development") clipped by ImGui's scroll arrows at 720p (the critic's first-batch blocker was the viewer shooting ImGui's second frame; settled shots show arrows and no false dots). Clip and the real-game false-dot cases filed as ISSUE 26-11-18-03 instead of a fix round.
+- D7: PLAN-look-down-numbers stopped on four unlisted failing test targets; I authorized the coder to set `neck_pitch` from the head pitch in the tests that build motions (as the plan's table allows for its listed rows) and to clamp the hip shift in `lookPose`, which rounded above its documented share.
 
 - D4: on the instruction to run ready plans unattended, I opened a second lane beside the visual one for ready plans outside the role lane: look-neck-hip-mechanism (then joint-limits-neck), blast-yield-rename, then spawn-zone-tint and buckler-emitter (both `art-ultra`). The blast-yield coder's final report was refused by the harness; I briefed the tester from its branch (one commit, clean tree) instead of resuming it.
 
@@ -19,6 +21,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 ## Open points (for the developer)
 
 - O5: spawn zones now multiply the overview, so a zone's legibility follows its effect colour: a dark override turns it back into a dark block, a pale one leaves only the outline (ISSUE 26-11-18-02 (b)). This belongs to the colour-handling backlog item; yours to note there.
+- O6: settings tab bar scrolls at 720p (ISSUE 26-11-18-03 (d)): a wider default window or shorter labels would show all ten tabs; your taste call.
 - O3: `PLAN-look-neck-hip-mechanism.md` and `PLAN-joint-limits-neck.md` are merged but not deleted: it carries your uncommitted edit (the look-down-numbers follow-up line). Delete it once that edit has moved where you want it.
 - O4: the buckler's 2D view still draws the half-disc projector while 3D draws the lens (out of the plan's scope); `docs/backlog/ZZZ-housekeeping.md` line 18 still lists the closed buckler decision (ISSUE 26-11-14-10). Both are yours to put in the backlog.
 - O2: the rename is done; the item in `docs/backlog/ZZZ-housekeeping.md` (line 11) that asked for it is yours to remove.
@@ -80,6 +83,18 @@ Update: STATUS touched (flags: conc knock-loose rule); issues unchanged; PLAYTES
 `jointAngles`, `clampToJointLimits` and the table generator take the neck pitched by `lookNeckPitch`; the arm's field treats the neck as a moving part when the share is positive; at share 0 the three .jlt tables are byte-identical (checksums in the commit). One coder fix before testing: a `look_rig` dep landed on `body_overlap` and failed the unused-deps gate. Tester added neck-rule tests in three test files and replaced one list test pinned to today's share with a relation test; reviewer_low mergeable (nits filed as ISSUE 26-11-18-00 (d): the generator's moving-neck path is untested at share 0, the neck check's 1e-6 boundary). No art critic (nothing visible). PLAN-look-down-numbers is now unblocked.
 MERGED faab52d, 751 unit + 2 smoke.
 Update: STATUS unchanged (behaviour unchanged at share 0); issues touched (26-11-18-00 gained (d)); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan kept (O3, your uncommitted edit); worktree removed; journals none.
+
+### PLAN-settings-menu-tabs
+
+Settings menu in tabs with a save per tab, unsaved dots and a quit line naming unsaved domains; "(restart)" tags in their own column. Reviewer mergeable (nits), art critic blocker resolved by settled shots (D6); playtest P-CFG-42.
+MERGED 491f925, 751 unit + 2 smoke.
+Update checklist: STATUS touched (Menus); issues touched (26-11-18-03 filed, 26-09-20-17 reworded, 26-10-25-00 closed by the coder, no dangling link); PLAYTEST touched (P-CFG-42 added, P-HUD-27 reworded); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
+
+### PLAN-rabbit-hole-mouths
+
+Rabbit Hole tunnel mouths are rounded ovals with banked grooves; the main tunnel floor no longer drops below the cavern. Reviewer mergeable (its one must-fix, issue 26-11-09-12's text, done by me on main), art critic mergeable with the lip face and the cross-mouth end strip filed as ISSUE 26-11-18-04; playtest P-MAP-58.
+MERGED 2b6ebea, 751 unit + 2 smoke.
+Update checklist: STATUS unchanged (no Rabbit Hole bullet describes the mouths); issues touched (26-11-18-04 filed, 26-11-09-12 gains rabbit_hole, 26-11-14-05 closed by the coder, no dangling link); PLAYTEST touched (P-MAP-58 added, P-MAP-54 drops the closed issue); KEYS unchanged (no binding); MAP unchanged (no header); plan deleted; worktree removed; no journals.
 
 ## Points of attention
 
