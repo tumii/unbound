@@ -158,7 +158,9 @@
     "stars": false,
     "sun": {
       "azimuth_deg": -90,
-      "elevation_deg": 40
+      "elevation_deg": 40,
+      "intensity": 1.35,
+      "ambient": 0.8
     }
   },
   "rotate_quarter_turns": 1

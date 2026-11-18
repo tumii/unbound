@@ -615,7 +615,8 @@ def manifest():
     return {
         "name": NAME,
         "skybox": {"equirect": "skybox/rabbit_hole_sky.png", "face_size": 512, "stars": False,
-                   "sun": {"azimuth_deg": 20, "elevation_deg": 50}},
+                   "sun": {"azimuth_deg": 20, "elevation_deg": 50,
+                           "intensity": 1.35, "ambient": 0.8}},
         "cell_size_mm": mm(CELL_M),
         "layers": layers,
         "regions": regions(),
