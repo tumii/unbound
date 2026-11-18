@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -1015,25 +1016,66 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     for (PendingDraw const& draw : m_opaque) list_meshes.push_back(draw.mesh);
     std::vector<std::uint32_t> const opaque_order = opaqueRecordOrder(list_meshes);
 
-    std::vector<EntityInstance> records;
-    records.reserve(m_opaque.size() + m_tubes.size() + m_translucent.size() + m_outline.size() +
-                    m_ghost_shell.size());
+    std::size_t const needed_records = m_opaque.size() + m_tubes.size() + m_translucent.size() +
+                                       m_outline.size() + m_ghost_shell.size();
+    void* mapped = nullptr;
+    if (needed_records > 0) {
+        auto const needed = static_cast<std::uint32_t>(needed_records);
+        std::uint32_t const capacity = entityInstanceCapacity(needed, m_instance_capacity);
+        if (capacity != m_instance_capacity) {
+            if (static_cast<std::uint64_t>(capacity) * sizeof(EntityInstance) >
+                std::numeric_limits<std::uint32_t>::max()) {
+                fail("entity record buffer size exceeds 32 bits");
+            }
+            if (m_instance_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_instance_buffer);
+            if (m_instance_upload != nullptr) {
+                SDL_ReleaseGPUTransferBuffer(m_device, m_instance_upload);
+            }
+            m_instance_buffer = nullptr;
+            m_instance_upload = nullptr;
+            m_instance_capacity = 0;
+            auto const capacity_bytes =
+                static_cast<std::uint32_t>(capacity * sizeof(EntityInstance));
+            SDL_GPUBufferCreateInfo buffer_info = {};
+            buffer_info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+            buffer_info.size = capacity_bytes;
+            m_instance_buffer = SDL_CreateGPUBuffer(m_device, &buffer_info);
+            if (m_instance_buffer == nullptr) fail("SDL_CreateGPUBuffer (entity records) failed");
+            SDL_GPUTransferBufferCreateInfo upload_info = {};
+            upload_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            upload_info.size = capacity_bytes;
+            m_instance_upload = SDL_CreateGPUTransferBuffer(m_device, &upload_info);
+            if (m_instance_upload == nullptr) {
+                fail("SDL_CreateGPUTransferBuffer (entity records) failed");
+            }
+            m_instance_capacity = capacity;
+        }
+        mapped = SDL_MapGPUTransferBuffer(m_device, m_instance_upload, /*cycle=*/true);
+        if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer (entity records) failed");
+    }
+
+    std::size_t written = 0;
+    auto const put = [&](EntityInstance const& record) {
+        std::memcpy(static_cast<std::byte*>(mapped) + written * sizeof(EntityInstance), &record,
+                    sizeof(EntityInstance));
+        ++written;
+    };
 
     list_meshes.clear();
     for (std::uint32_t const index : opaque_order) {
-        records.push_back(drawRecord(m_opaque[index]));
+        put(drawRecord(m_opaque[index]));
         list_meshes.push_back(m_opaque[index].mesh);
     }
     m_opaque_batches = runBatches(list_meshes, 0);
 
-    m_tube_first_record = static_cast<std::uint32_t>(records.size());
-    for (TubeDraw const& draw : m_tubes) records.push_back(tubeRecord(draw));
+    m_tube_first_record = static_cast<std::uint32_t>(written);
+    for (TubeDraw const& draw : m_tubes) put(tubeRecord(draw));
 
     auto const pack = [&](std::vector<PendingDraw> const& draws) {
-        auto const first_record = static_cast<std::uint32_t>(records.size());
+        auto const first_record = static_cast<std::uint32_t>(written);
         list_meshes.clear();
         for (PendingDraw const& draw : draws) {
-            records.push_back(drawRecord(draw));
+            put(drawRecord(draw));
             list_meshes.push_back(draw.mesh);
         }
         return runBatches(list_meshes, first_record);
@@ -1043,38 +1085,9 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     m_ghost_shell_batches = pack(m_ghost_shell);
     m_prepared = true;
 
-    if (records.empty()) return;
-    auto const needed = static_cast<std::uint32_t>(records.size());
-    std::uint32_t const capacity = entityInstanceCapacity(needed, m_instance_capacity);
-    if (capacity != m_instance_capacity) {
-        if (m_instance_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_instance_buffer);
-        if (m_instance_upload != nullptr) {
-            SDL_ReleaseGPUTransferBuffer(m_device, m_instance_upload);
-        }
-        m_instance_buffer = nullptr;
-        m_instance_upload = nullptr;
-        m_instance_capacity = 0;
-        auto const capacity_bytes = static_cast<std::uint32_t>(capacity * sizeof(EntityInstance));
-        SDL_GPUBufferCreateInfo buffer_info = {};
-        buffer_info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-        buffer_info.size = capacity_bytes;
-        m_instance_buffer = SDL_CreateGPUBuffer(m_device, &buffer_info);
-        if (m_instance_buffer == nullptr) fail("SDL_CreateGPUBuffer (entity records) failed");
-        SDL_GPUTransferBufferCreateInfo upload_info = {};
-        upload_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        upload_info.size = capacity_bytes;
-        m_instance_upload = SDL_CreateGPUTransferBuffer(m_device, &upload_info);
-        if (m_instance_upload == nullptr) {
-            fail("SDL_CreateGPUTransferBuffer (entity records) failed");
-        }
-        m_instance_capacity = capacity;
-    }
-
-    auto const record_bytes = static_cast<std::uint32_t>(records.size() * sizeof(EntityInstance));
-    void* mapped = SDL_MapGPUTransferBuffer(m_device, m_instance_upload, /*cycle=*/true);
-    if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer (entity records) failed");
-    std::memcpy(mapped, records.data(), record_bytes);
+    if (needed_records == 0) return;
     SDL_UnmapGPUTransferBuffer(m_device, m_instance_upload);
+    auto const record_bytes = static_cast<std::uint32_t>(written * sizeof(EntityInstance));
 
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
     SDL_GPUTransferBufferLocation source = {};

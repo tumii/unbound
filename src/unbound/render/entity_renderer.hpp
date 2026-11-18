@@ -543,7 +543,7 @@ class EntityRenderer {
     ///   glow, lighting, view direction and skin, clip, then `applyMeshView` of the current mesh
     ///   view), grows the record
     ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
-    ///   is recorded).
+    ///   is recorded). The records are written straight into the mapped transfer buffer.
     /// \pre Called once per frame after the last add* and before `render`, on the frame's command
     ///   buffer outside any render pass.
     /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
@@ -552,8 +552,10 @@ class EntityRenderer {
     ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim,
     ///   skin or clip.
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
-    ///   or mapped.
-    /// \todo ISSUE 26-11-18-07 Entity record upload: size wrap, extra copy, leftover comments
+    ///   or mapped, or when the grown buffer would exceed 2^32 - 1 bytes (nothing is recorded or
+    ///   uploaded then).
+    /// \todo ISSUE 26-11-18-07 Entity shaders: trailing field comments against the inline-comment
+    /// rule
     void prepare(SDL_GPUCommandBuffer* cmd);
 
     /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer
