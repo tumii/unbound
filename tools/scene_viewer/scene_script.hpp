@@ -601,6 +601,11 @@ struct SceneScript {
     /// `--menu-advanced`: the config menu's advanced tick. Needs `--menu config`, else
     ///   `"--menu-advanced needs --menu config"`.
     bool menu_advanced = false;
+    /// `--menu-tab <name>`: with `--menu config`, the settings tab to show (a configSectionName or
+    ///   "development"; the viewer rejects any other name with "unknown --menu-tab '<v>'", exit
+    ///   2). Without `--menu config` the parse fails with "--menu-tab needs --menu config". Absent:
+    ///   the first tab.
+    std::optional<std::string> menu_tab;
     /// `--funnel-stage team|loadout|spawn|reopen`: see SceneFunnelStage. Both funnel flags' "needs"
     ///   checks run after the whole argv, so flag order does not matter. Needs `--menu map-select`,
     ///   else `"--funnel-stage needs --menu map-select"`; another value is
@@ -639,7 +644,8 @@ struct SceneScript {
 ///   (`agents[0]`'s x/y and, with a third value, its exact feet z as `--agent z=`, which wins over
 ///   `--spawn`; two or three finite numbers, else `"invalid --spawn-xy '<v>'"`), `--slot`,
 ///   `--structure`, `--backend`, `--scoreboard`, `--connect-seconds`, `--menu-advanced`,
-///   `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`, `--death-prompt`,
+///   `--menu-tab`, `--funnel-stage`, `--funnel-hover`, `--debug-tab`, `--profile-fixture`,
+///   `--death-prompt`,
 ///   `--death-prompt-blink`, `--name`, `--match-mode`, `--match-phase`, `--match-banner` (the three
 ///   match flags each need `--match`, checked after the whole argv in the order mode, phase,
 ///   banner, so flag order does not matter),
