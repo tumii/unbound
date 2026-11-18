@@ -35,6 +35,12 @@ layout(set = 3, binding = 1) uniform RubberParams {
     vec4 color;              // rgb: payload colour
     vec4 params;             // x: count, y: rim width (mm), z: fill strength
 } rubber;
+// Local point lights, pushed at slot 3 (render/local_light.hpp LocalLightFragUniforms). No
+// count: 128 lights of two vec4 fill the 4096-byte section, and the first radius <= 0 ends the list.
+layout(set = 3, binding = 3) uniform LocalLights {
+    vec4 position_radius[128];  // xyz: position (mm); w: radius (mm), <= 0 ends the list
+    vec4 color[128];            // rgb: colour times intensity
+} lights;
 // Terrain paints of this layer, pushed at slot 2. Paint k replaces the layer's fill and grid colour
 // inside its outline (even-odd: chord crossing parity, flipped by every arc's circular segment that
 // holds the point, as world/paint_outline.hpp pointInPaintOutline), with a 1-pixel anti-aliased
@@ -171,6 +177,26 @@ float paintCoverage(int k, vec2 p, vec2 dpx, vec2 dpy) {
     return clamp(0.5 + 0.5 * (inside ? dist : -dist) / w, 0.0, 1.0);
 }
 
+// The frame's local lights (render/local_lights.hpp localLightAt is the written definition): a
+// point light without shadow adds colour * (1 - (d/r)^2)^2 * facing within its radius r, facing a
+// half Lambert towards the side the camera sees, so a light lying in the surface still gives half.
+vec3 localLight(vec3 p, vec3 n, vec3 camera) {
+    vec3 m = dot(n, camera - p) < 0.0 ? -n : n;
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 128; ++i) {
+        float r = lights.position_radius[i].w;
+        if (r <= 0.0) break;
+        vec3 to = lights.position_radius[i].xyz - p;
+        float d = length(to);
+        if (d >= r) continue;
+        float q = d / r;
+        float falloff = (1.0 - q * q) * (1.0 - q * q);
+        float facing = d > 0.0 ? 0.5 + 0.5 * dot(m, to / d) : 1.0;
+        sum += lights.color[i].rgb * (falloff * facing);
+    }
+    return sum;
+}
+
 void main() {
     bool overview = u.camera_pos_mm.w > 0.5;
 
@@ -212,7 +238,7 @@ void main() {
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
     float light = ambient + diffuse * lambert;
-    vec3 lit = base * light;
+    vec3 lit = base * (vec3(light) + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
 
     if (overview) {
         float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;

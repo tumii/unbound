@@ -38,10 +38,11 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds three
-    // (slot 0 fog/palette params, slot 1 rubber patches, slot 2 terrain paints). SDL infers the set
-    // from the stage; num_uniform_buffers is the count within that stage's uniform set.
-    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 3 : 1;
+    // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds four (slot 0
+    // fog/palette params, slot 1 rubber patches, slot 2 terrain paints, slot 3 local lights): all
+    // four uniform slots SDL allows per stage. SDL infers the set from the stage;
+    // num_uniform_buffers is the count within that stage's uniform set.
+    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 4 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -299,7 +300,8 @@ TerrainRenderer::~TerrainRenderer() {
 void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float const mvp[16], ViewFrustum const& frustum, float camera_x_mm,
                              float camera_y_mm, float camera_z_mm, bool overview,
-                             render::RubberPatchFragUniforms const& rubber) {
+                             render::RubberPatchFragUniforms const& rubber,
+                             render::LocalLightFragUniforms const& lights) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -350,6 +352,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // across the pipeline switch within this render pass.
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (chunk.biased || chunk.wall) continue;
@@ -360,6 +363,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_walls);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     TerrainPaintFragUniforms const no_paints = makeTerrainPaintFragUniforms({}, 0, overview);
     SDL_PushGPUFragmentUniformData(cmd, 2, &no_paints, sizeof(no_paints));
     std::optional<std::size_t> last_wall_layer;
@@ -371,6 +375,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_ceiling);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_ceiling_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.ceiling) continue;
@@ -382,6 +387,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // ISSUE 26-11-10-13 a slab of no thickness shows this pass's underside from below
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+    SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_biased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.biased || chunk.ceiling) continue;
