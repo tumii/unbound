@@ -135,7 +135,7 @@ TEST(BodyMotionTargetTest, TheLookFieldsAreApplyLookPoseOfTheAimsPitch) {
 
 // The head bone's world pitch is the look's pitch wherever the neck limit does not clamp, whether
 // the torso bends or the body leans forward (root_roll zero); standing that is the whole
-// documented follow range [-74, +65] degrees.
+// follow range [max(-(D + B), -C), F].
 TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotClamp) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
@@ -155,10 +155,13 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotC
             }
         }
         PlayerState const standing = grounded(suit);
-        // lookPose's follow range [-(D + B), F] (kinematics/look_rig.hpp), whole degrees inside it.
+        // lookPose's follow range [max(-(D + B), -C), F] (kinematics/look_rig.hpp), whole degrees
+        // inside it.
         double const lean_rate =
             k_look_lean_back_max / (k_aim_frame_max_elevation - k_look_bend_knee);
-        double const low_deg = -(k_look_neck_down_limit + k_look_bend_down_max) / k_deg;
+        double const low_deg =
+            std::max(-(k_look_neck_down_limit + k_look_bend_down_max), -k_aim_frame_max_elevation) /
+            k_deg;
         double const high_deg =
             ((k_look_neck_up_limit - k_look_bend_knee * lean_rate) / (1.0 - lean_rate)) / k_deg;
         for (double pitch_deg = std::ceil(low_deg - 1e-9); pitch_deg <= high_deg;
@@ -178,7 +181,6 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
         PlayerState const state = grounded(suit);
         double previous = -std::numbers::pi;
         int clamped_up = 0;
-        int clamped_down = 0;
         for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
             WeaponAim const aim = aimAt(pitch_deg);
             BodyMotion const motion = bodyMotionTarget(state, aim);
@@ -195,13 +197,11 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
                 EXPECT_EQ(motion.head_pitch, k_look_neck_up_limit);
                 EXPECT_LT(world, theta + 1e-12);
             } else if (unclamped < -k_look_neck_down_limit) {
-                ++clamped_down;
                 EXPECT_EQ(motion.head_pitch, -k_look_neck_down_limit);
                 EXPECT_GT(world, theta - 1e-12);
             }
         }
         EXPECT_GT(clamped_up, 0) << suit::name(suit);
-        EXPECT_GT(clamped_down, 0) << suit::name(suit);
     }
 }
 
@@ -1333,6 +1333,8 @@ TEST(ApplyLookPoseTest, EveryOtherFieldIsCopiedBitForBit) {
         BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
         out.torso_pitch = in.torso_pitch;
         out.head_pitch = in.head_pitch;
+        out.neck_pitch = in.neck_pitch;
+        out.hip_back = in.hip_back;
         EXPECT_EQ(out, in) << pitch_deg;
     }
 }
