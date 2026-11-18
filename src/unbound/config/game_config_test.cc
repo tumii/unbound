@@ -822,6 +822,63 @@ TEST(GameConfigTest, GlowPercentRoundTripsThroughSerializeGameConfig) {
     }
 }
 
+// local_lights is an integer in [0, 128] in the graphics section; out-of-range or non-integer
+// values keep the default and warn.
+TEST(GameConfigTest, LocalLightsParsesItsBoundsAndAValueBetween) {
+    for (int const value : {0, 7, 128}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("local_lights = " + std::to_string(value) + "\n", &warnings)
+                      .local_lights,
+                  value);
+        EXPECT_TRUE(warnings.empty()) << value;
+    }
+}
+
+TEST(GameConfigTest, LocalLightsOutOfRangeNonIntegerOrEmptyWarnsAndKeepsTheDefault) {
+    for (std::string const bad : {"-1", "129", "1.5", "abc", ""}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("local_lights = " + bad + "\n", &warnings).local_lights,
+                  GameConfig{}.local_lights)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
+TEST(GameConfigTest, LocalLightsRoundTripsThroughSerializeGameConfig) {
+    GameConfig custom;
+    custom.local_lights = GameConfig{}.local_lights == 5 ? 6 : 5;
+    std::vector<std::string> warnings;
+    GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+    EXPECT_EQ(round.local_lights, custom.local_lights);
+}
+
+TEST(GameConfigTest, LocalLightsIsAcceptedInAndRoundTripsThroughTheGraphicsDomain) {
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "local_lights = 128\n");
+    EXPECT_TRUE(graphics.ok());
+    EXPECT_TRUE(graphics.warnings.empty());
+    EXPECT_EQ(graphics.config.local_lights, 128);
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_graphics, graphics.config);
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, text).config.local_lights, 128)
+        << text;
+}
+
+TEST(GameConfigTest, LocalLightsIsAPlainVisibleGraphicsIntFieldFromZeroTo128) {
+    FieldDescriptor const* found = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "local_lights") found = &field;
+    }
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->section, ConfigSection::k_graphics);
+    EXPECT_FALSE(found->advanced);
+    EXPECT_FALSE(found->hidden);
+    auto const* spec = std::get_if<IntField>(&found->spec);
+    ASSERT_NE(spec, nullptr);
+    EXPECT_EQ(spec->min, 0);
+    EXPECT_EQ(spec->max, 128);
+}
+
 // first_person_tilt_percent is an integer in [0, 100]; out-of-range or
 // non-integer values keep the default and warn.
 TEST(GameConfigTest, FirstPersonTiltPercentParsesItsBounds) {
@@ -1136,6 +1193,14 @@ TEST(GameConfigTest, ConfigSchemaJsonLeavesAPlainFieldWithoutAdvanced) {
     std::string const object = schemaObjectFor(configSchemaJson(), "mouse_dpi");
     ASSERT_FALSE(object.empty());
     EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonLocalLightsHasItsBoundsAndNoAdvancedMark) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "local_lights");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
+    EXPECT_NE(object.find("\"min\":0"), std::string::npos) << object;
+    EXPECT_NE(object.find("\"max\":128"), std::string::npos) << object;
 }
 
 TEST(GameConfigTest, ConfigSchemaJsonCarriesOneAdvancedMarkPerAdvancedField) {
