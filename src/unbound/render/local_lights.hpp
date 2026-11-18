@@ -107,13 +107,15 @@ inline constexpr char const* k_test_lights_env = "UNBOUND_TEST_LIGHTS";
 [[nodiscard]] int testLightCount(char const* value);
 
 /// \brief `count` test lights on a grid around `centre_mm`, for measuring and for pictures.
-/// \detail `count` is clamped to [0, k_max_local_lights]. Light `i` has column `i %
-///   k_test_light_side` and row `i / k_test_light_side`, position `centre_mm + ((column - 5.5) *
-///   k_test_light_spacing_mm, (row - 5.5) * k_test_light_spacing_mm, k_test_light_height_mm)`,
-///   radius `k_test_light_radius_mm` and colour red (1, 0.25, 0.1), green (0.2, 1, 0.3) or blue
-///   (0.2, 0.4, 1) for `i % 3` 0, 1, 2. So the first `n` lights of a larger grid are the grid of
-///   `n`, no two lights share a position, and every light passes `packLocalLights`' drop rule.
-///   Pure.
+/// \detail `count` is clamped to [0, k_max_local_lights], giving `n`. Light `i` has column `i %
+///   k_test_light_side` and row `i / k_test_light_side`; there are `rows = ceil(n /
+///   k_test_light_side)` rows, and a row holding `w` lights (`k_test_light_side`, or fewer for the
+///   last row) has position `centre_mm + ((column - (w - 1) / 2) * k_test_light_spacing_mm, (row -
+///   (rows - 1) / 2) * k_test_light_spacing_mm, k_test_light_height_mm)`, radius
+///   `k_test_light_radius_mm` and colour red (1, 0.25, 0.1), green (0.2, 1, 0.3) or blue (0.2, 0.4,
+///   1) for `i % 3` 0, 1, 2. So for every `n` the horizontal bounding box of the positions is
+///   centred on `centre_mm` (each row is centred in x, the rows are centred in y), no two lights
+///   share a position, and every light passes `packLocalLights`' drop rule. Pure.
 [[nodiscard]] std::vector<LocalLight> testLightGrid(int count, Vec3d const& centre_mm);
 
 }  // namespace unbound::render

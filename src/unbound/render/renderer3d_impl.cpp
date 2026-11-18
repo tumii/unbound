@@ -2003,6 +2003,7 @@ class Renderer3d final : public Renderer {
             drawProjectiles(s, palette, cam.position, grapple_line_viewport_px_per_radian);
             phase.emplace("render.explosions");
             drawExplosions(s);
+            phase.emplace("render.test_lights");
             if (m_test_light_count > 0) {
                 std::vector<render::LocalLight> const grid = render::testLightGrid(
                     m_test_light_count, Vec3d{bounds_focus.x, bounds_focus.y, bounds_focus.z});
