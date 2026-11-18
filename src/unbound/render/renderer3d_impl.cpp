@@ -62,6 +62,7 @@
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
+#include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/screen_edge_beam.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/shield_flash.hpp"
@@ -1525,6 +1526,7 @@ class Renderer3d final : public Renderer {
         render::RubberPatchFragUniforms const rubber = render::makeRubberPatchFragUniforms(
             s.rubber_patches, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.pose_ns,
             map_select);
+        render::SceneLight const scene_light = render::sceneLight(*m_map, map_select);
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body ? ego_pos
@@ -2049,9 +2051,9 @@ class Renderer3d final : public Renderer {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
-                                  rubber, lights, render::k_neutral_scene_light);
+                                  rubber, lights, scene_light);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
-                                    lights, render::k_neutral_scene_light);
+                                    lights, scene_light);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
