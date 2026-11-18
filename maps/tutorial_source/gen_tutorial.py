@@ -34,7 +34,6 @@ CELL_M = 2.0
 Z_ZERO_MM = -59999
 Z_STEP_MM = 3
 
-# ISSUE 26-10-29-05 Tutorial crater: flickering textures on NVIDIA under Windows
 CRATER_C = (-254.0, 224.0)
 CRATER_R = 15.0
 RIM_Z = 130.0
@@ -157,6 +156,7 @@ PIPE_SEGMENTS = 15
 PIPE_SWEEP_DEG = 270.0
 PIPE_GAP_SEED = 2610
 PIPE_HOLE_SEGMENTS = (7, 8)
+PIPE_GAP_HOURS_EARLY = (9, 10, 11, 12, 1, 2, 3)
 PIPE_HOLE_ZONE_SEGMENTS = (6, 9)
 PIPE_CATCH_SEGMENT = 9
 PIPE_CATCH_RAMP_LEN = 3.0
@@ -256,7 +256,6 @@ CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 12
 STOPPER_SWEEP_DEG = 180.0
-# ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 10, "to_clock": 4,
@@ -298,7 +297,7 @@ BALCONY_NORTH_Y = (15.0, 18.0)
 ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
-WALLS = [{"x": (147.5, 148.0), "y": (36.5, 68.0)}]
+WALLS = [{"x": (168.0, 168.5), "y": (36.5, 68.0)}]
 WALL_Z = (TOP_Z + 3.0, TOP_Z + 13.0)
 ORB_LARGE = (146.0, -46.0, TOP_Z + 18.0)
 ORB_LARGE_R = 2.5
@@ -479,7 +478,6 @@ def strip_z(x):
     return STRIP_PROFILE_M[int(round((x + (NX - 1) / 2 * CELL_M) / CELL_M))]
 
 
-# ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique (steps along y = -60)
 def valley_blend(x, y, z):
     """The valley over the surroundings `z` (metres) for |y| <= HILL_Y[0]: valley_z inside
     VALLEY_X; its west end eases outward and its east end inward over valley_end_blend(y), so
@@ -596,11 +594,11 @@ def river_nearest(x, y):
     return best
 
 
-# ISSUE 26-10-28-01 River, canyon and region push-out: leftovers from review
 def river_z(x, y, z):
     """z with the river cut in: min(z, lerp(floor, z, smoothstep((d - RIVER_FLAT_HALF) /
     RIVER_WALL))) for d < RIVER_FLAT_HALF + RIVER_WALL from the path and more than R_FLANK +
-    CELL_M from CRATER_C, floor = river_floor_m at the nearest point; z elsewhere. Never raises z."""
+    CELL_M from CRATER_C, floor = river_floor_m at the nearest point; z elsewhere. Never raises
+    z."""
     if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) <= R_FLANK + CELL_M:
         return z
     d, along = river_nearest(x, y)
@@ -809,7 +807,6 @@ def ring_piece(a_in0, a_in1, a_out0, a_out1):
     return pts
 
 
-# ISSUE 26-10-27-01 Tunnel and crater shaft: leftovers from review and art critique
 def crater_wall():
     """The shaft's wall as solid z_span regions over the annulus r CRATER_R..R_TOP about CRATER_C,
     up to RIM_Z - CRATER_WALL_TOP_DROP (just under the heightmap rim, so the rim draws once):
@@ -901,7 +898,8 @@ def sphere(cx, cy, cz, r):
 
 def leg_a_walls():
     """One box per WALLS entry over its x and y span, from WALL_Z[0] to WALL_Z[1]: the lower edge
-    above the tallest suit standing at TOP_Z, the top WALL_Z[1] - WALL_Z[0] above it."""
+    above the tallest suit standing at TOP_Z, the top WALL_Z[1] - WALL_Z[0] above it; east of
+    pillar A, ridden on its west face."""
     return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
 
 
@@ -1183,20 +1181,24 @@ def tunnel_floor():
 
 
 def pipe_gap_clocks():
-    """The clock hour of each pipe segment's open quarter: 12 for segment 0, then
-    1 + ((s >> 16) % 12) for segment i >= 1, with s_1 = PIPE_GAP_SEED and
-    s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD; the segments in PIPE_HOLE_SEGMENTS are 6
-    instead (open at the bottom), the sequence still advancing for them so every other segment
-    keeps its hour."""
+    """The clock hour of each pipe segment's open quarter: 12 for segment 0; for segment i >= 1
+    with s_1 = PIPE_GAP_SEED and s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD: 6 for the
+    segments in PIPE_HOLE_SEGMENTS (open at the bottom), PIPE_GAP_HOURS_EARLY[(s_i >> 16) % 7]
+    for the segments before the one ahead of the hole (their open quarter never reaches the
+    floor, so the hole is the first floor opening), 1 + ((s_i >> 16) % 12) for the rest."""
     out = [12]
     seed = PIPE_GAP_SEED
     for i in range(1, PIPE_SEGMENTS):
-        out.append(6 if i in PIPE_HOLE_SEGMENTS else 1 + ((seed >> 16) % 12))
+        if i in PIPE_HOLE_SEGMENTS:
+            out.append(6)
+        elif i < PIPE_HOLE_SEGMENTS[0] - 1:
+            out.append(PIPE_GAP_HOURS_EARLY[(seed >> 16) % len(PIPE_GAP_HOURS_EARLY)])
+        else:
+            out.append(1 + ((seed >> 16) % 12))
         seed = (LCG_MUL * seed + LCG_ADD) % LCG_MOD
     return out
 
 
-# ISSUE 26-10-26-22 SW building and leaky pipe: leftovers from review and art critique
 def leaky_pipe():
     """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
     steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from
@@ -1238,7 +1240,6 @@ def pipe_extension():
             "edge": "rounded"}
 
 
-# ISSUE 26-10-27-12 Pipe dash leftovers: hole legibility, the pipe's gaps, dash detection
 def pipe_catch_ramp():
     """A ramp in the hole's downhill end, under the axis: a box yawed with the pipe,
     PIPE_CATCH_RAMP_HALF_W to either side of the axis, PIPE_CATCH_RAMP_LEN long in plan ending at
@@ -1357,12 +1358,12 @@ def tag_y(cy):
 
 
 def signs():
-    """The map's signs: the course letters A-D over their pillars above the stoppers (A's
-    bottom at LETTER_A_BOTTOM, clear of leg A's walls on the sight line from the roof spawn), E over the
+    """The map's signs: the course letters A-D over their pillars above the stoppers (A's bottom at
+    LETTER_A_BOTTOM, clear of leg A's walls on the sight line from the roof spawn), E over the
     roof's south-east part, F over the leaky pipe's middle (LETTER_H, turning to the camera); per
-    booth with a facing a name tag TAG_Z above its floor TAG_BACK behind its zone and a stats
-    block STATS_FACE_GAP off its stand's face toward the booth, both facing the booth's way
-    (south: yaw SIGN_YAW_SOUTH; east: yaw 0)."""
+    booth with a facing a name tag TAG_Z above its floor TAG_BACK behind its zone and a stats block
+    STATS_FACE_GAP off its stand's face toward the booth, both facing the booth's way (south: yaw
+    SIGN_YAW_SOUTH; east: yaw 0)."""
     out = []
     for letter, p in zip("ABCD", PILLARS):
         cx, cy = p["center"]
@@ -1391,12 +1392,14 @@ def signs():
     return out
 
 
-# ISSUE 26-10-27-11 Tutorial course geometry leftovers: docstrings, weak tests, taste
 def clock_deg(hour):
+    """The direction of clock hour `hour` in plan, degrees counter-clockwise from +x: 12 is north
+    (90), 3 east (0), 6 south, 9 west."""
     return 90.0 - 30.0 * hour
 
 
 def top_radius(pillar):
+    """The pillar's top radius: R_CAP for a capped pillar, else R_A."""
     return R_CAP if pillar["cap"] else R_A
 
 
@@ -1407,6 +1410,8 @@ def pillar_ground(cx, cy):
 
 
 def pillars():
+    """Per PILLARS entry the column, then the stopper: STOPPER_SEGMENTS boxes sweeping
+    STOPPER_SWEEP_DEG clockwise from `from_clock` on the top's rim, stopper_h tall."""
     out = []
     for p in PILLARS:
         cx, cy = p["center"]
@@ -1432,12 +1437,13 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the niche, the leaky pipe, its catch ramp and its extension,
-    the booth stands, the tunnel's side walls, its half pipe and its walkways."""
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the niche, the leaky
+    pipe, its catch ramp and its extension, the booth stands, the tunnel's side walls, its half pipe
+    and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() + niche() +
-            leaky_pipe() + [pipe_catch_ramp()] + [pipe_extension()] + booth_stands() + tunnel_walls() + half_pipe()
-            + tunnel_floor())
+            leaky_pipe() + [pipe_catch_ramp()] + [pipe_extension()] + booth_stands() +
+            tunnel_walls() + half_pipe() + tunnel_floor())
 
 
 def rect(x0, x1, y0, y1):
@@ -1482,15 +1488,16 @@ def pipe_hole_zone():
 
 def zones():
     """Every course zone: the strip's old zones, gap, valley, the room entries and rooms,
-    grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
-    booth_<name> per booths() entry, a BOOTH_PAD square about its centre (span floor top to + BOOTH_ZONE_H), pipe_mouth on
-    the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor (the top
-    floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the tunnel
-    mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
-    span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
+    grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one booth_<name>
+    per booths() entry, a BOOTH_PAD square about its centre (span floor top to + BOOTH_ZONE_H),
+    pipe_mouth on the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor
+    (the top floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the
+    tunnel mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C,
+    same span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
     to + CRATER_GLOW_H), core_stand and deep_stand (STAND_RADIUS + 1 m about each flag stand of
-    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles on the hall floor at BOT_RANGE_Y (BOT_ZONE_Z), anchors of the
-    target bots without spawn zones, and pipe_hole (pipe_hole_zone)."""
+    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles on the hall floor at
+    BOT_RANGE_Y (BOT_ZONE_Z), anchors of the target bots without spawn zones, and pipe_hole
+    (pipe_hole_zone)."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -1554,10 +1561,10 @@ def spawn_zones(zone_list):
     """A team-0 spawn zone per anchor, linked by index to its course zone in `zone_list` and
     spanning its surface +- SPAWN_HALF_SPAN, in this order (roof_edge before roof, whose polygon
     holds it, so a pick on roof_edge's disc finds roof_edge first): start, step, bowl_exit,
-    building, gap, boss, room_4, roof_edge (at ROOF_EDGE_SPAWN) and top_floor (at TOP_FLOOR_SPAWN on the top floor slab) a
-    circle of SPAWN_RADIUS; roof the polygon of the roof inset by 1 m (ROOF_X, ROOF_HALF_Y);
-    volcano_bottom a circle of VOLCANO_BOTTOM_R - 1 m about CRATER_C on the crater floor; each
-    pillar top a circle of top_radius - 1 m about its centre."""
+    building, gap, boss, room_4, roof_edge (at ROOF_EDGE_SPAWN) and top_floor (at TOP_FLOOR_SPAWN on
+    the top floor slab) a circle of SPAWN_RADIUS; roof the polygon of the roof inset by 1 m (ROOF_X,
+    ROOF_HALF_Y); volcano_bottom a circle of VOLCANO_BOTTOM_R - 1 m about CRATER_C on the crater
+    floor; each pillar top a circle of top_radius - 1 m about its centre."""
     index = {z["name"]: i for i, z in enumerate(zone_list)}
     house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
     room_4 = ROOMS[3]["x"]

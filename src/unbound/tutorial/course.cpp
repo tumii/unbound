@@ -323,7 +323,6 @@ bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
         }
         case CompletionRule::k_in_zone_after_grapple:
             return ego.live.grapple.phase == GrapplePhase::k_attached;
-        // ISSUE 26-10-27-12 Pipe dash leftovers: hole legibility, the pipe's gaps, dash detection
         case CompletionRule::k_in_zone_after_dash:
             return prev.has_value() &&
                    ego.live.vitals.overcharge_remaining_ns >
