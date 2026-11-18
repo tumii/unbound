@@ -2087,7 +2087,7 @@ TEST(TutorialMapTunnelTest, TwoQuarterBendsFormTheSAtTheMiddle) {
     EXPECT_EQ(bends, 2);
 }
 
-/// \brief The bowls (bends of centreline radius 0) inside the tunnel, south to north.
+/// \brief The bowls (bends of centreline radius 0) inside the tunnel.
 std::vector<StructurePrimitive> tunnelBowls() {
     std::vector<StructurePrimitive> bowls;
     for (StructurePrimitive const& st : tutorialMap().structures) {
@@ -2097,68 +2097,103 @@ std::vector<StructurePrimitive> tunnelBowls() {
         if (y < k_tunnel_y0 || y > k_tunnel_y1) continue;
         bowls.push_back(st);
     }
-    std::sort(bowls.begin(), bowls.end(),
-              [](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return a.center_y_mm < b.center_y_mm;
-              });
     return bowls;
 }
 
-TEST(TutorialMapTunnelTest, EachHalfPipeLaneEndsInABowlAtItsTunnelEnd) {
-    std::vector<StructurePrimitive> const bowls = tunnelBowls();
-    ASSERT_EQ(bowls.size(), 2U);
-    // The south lane runs east of the axis, the north lane west of it.
-    EXPECT_GT(bowls[0].center_x_mm / 1000.0, k_tunnel_x);
-    EXPECT_LT(bowls[1].center_x_mm / 1000.0, k_tunnel_x);
-    EXPECT_LT(bowls[0].center_y_mm / 1000.0, k_y_mid);
-    EXPECT_GT(bowls[1].center_y_mm / 1000.0, k_y_mid);
-    // Each bowl's outer surface stays inside the tunnel's length.
-    for (StructurePrimitive const& b : bowls) {
-        double const r_out = (b.radius_mm + b.thickness_mm) / 1000.0;
-        EXPECT_GE(b.center_y_mm / 1000.0 - r_out, k_tunnel_y0 - 0.01);
-        EXPECT_LE(b.center_y_mm / 1000.0 + r_out, k_tunnel_y1 + 0.01);
+/// \brief A lane-end ramp: the lane's centre line x, its end line y, the direction toward the
+///   end (+1 north, -1 south) and the y of the ramp's foot (the box's edge away from the end).
+struct LaneEndRamp {
+    double lane_x = 0.0;
+    double end_y = 0.0;
+    double dir = 0.0;
+    double foot_y = 0.0;
+};
+
+/// \brief The tunnel's lane-end ramps (boxes inside the tunnel whose top is inset on a y side),
+///   south to north.
+std::vector<LaneEndRamp> laneEndRamps() {
+    std::vector<LaneEndRamp> ramps;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        if (st.top_inset_neg_y_mm == 0.0 && st.top_inset_pos_y_mm == 0.0) continue;
+        double const cx = st.center_x_mm / 1000.0;
+        double const cy = st.center_y_mm / 1000.0;
+        double const hy = st.half_y_mm / 1000.0;
+        if (std::abs(cx - k_tunnel_x) > k_tunnel_half_w) continue;
+        if (cy < k_tunnel_y0 - 1.0 || cy > k_tunnel_y1 + 1.0) continue;
+        double const dir = st.top_inset_neg_y_mm > 0.0 ? 1.0 : -1.0;  // inset away from the end
+        // The box is clipped to the tunnel's inner face, so its centre is off the lane; the lane
+        // whose centre line it straddles is the south (east) or north (west) one.
+        double const lane_x = cx > k_tunnel_x ? k_tunnel_x + k_lane_dx : k_tunnel_x - k_lane_dx;
+        EXPECT_LT(std::abs(cx - lane_x), st.half_x_mm / 1000.0) << "ramp off its lane";
+        ramps.push_back(
+            {.lane_x = lane_x, .end_y = cy + dir * hy, .dir = dir, .foot_y = cy - dir * hy});
+    }
+    std::sort(ramps.begin(), ramps.end(),
+              [](LaneEndRamp const& a, LaneEndRamp const& b) { return a.end_y < b.end_y; });
+    return ramps;
+}
+
+/// \brief The groove's floor height on a lane's centre line.
+constexpr double k_groove_floor_z = k_tunnel_floor_z - k_half_pipe_r;
+
+TEST(TutorialMapTunnelTest, NoBowlIsLeftInTheTunnel) { EXPECT_TRUE(tunnelBowls().empty()); }
+
+// On each lane's centre line the surface rises monotonically from the groove floor over the ramp
+// and reaches the tunnel floor within 0.05 m of the end line.
+TEST(TutorialMapTunnelTest, EachHalfPipeLaneEndsInARampAtItsTunnelEnd) {
+    std::vector<LaneEndRamp> const ramps = laneEndRamps();
+    ASSERT_EQ(ramps.size(), 2U);
+    // The south lane runs east of the axis and ends south, the north lane west and north.
+    EXPECT_EQ(ramps[0].dir, -1.0);
+    EXPECT_EQ(ramps[1].dir, 1.0);
+    EXPECT_GT(ramps[0].lane_x, k_tunnel_x);
+    EXPECT_LT(ramps[1].lane_x, k_tunnel_x);
+    EXPECT_LT(ramps[0].end_y, k_y_mid);
+    EXPECT_GT(ramps[1].end_y, k_y_mid);
+    double const from = k_ceiling_z - 0.5;
+    for (std::size_t i = 0; i < 2; ++i) {
+        LaneEndRamp const& r = ramps[i];
+        double const start = r.foot_y - r.dir * 1.0;
+        EXPECT_NEAR(surface(r.lane_x, start, from), k_groove_floor_z, 0.1) << i;
+        double prev = -1e9;
+        for (double y = start; (y - r.end_y) * r.dir < -0.01; y += r.dir * 0.05) {
+            double const s = surface(r.lane_x, y, from);
+            EXPECT_GE(s, prev - k_quantum) << "ramp " << i << " y=" << y;
+            EXPECT_LE(s, k_tunnel_floor_z + k_quantum) << "ramp " << i << " y=" << y;
+            prev = s;
+        }
+        EXPECT_NEAR(surface(r.lane_x, r.end_y - r.dir * 0.05, from), k_tunnel_floor_z, k_quantum)
+            << i;
     }
 }
 
-TEST(TutorialMapTunnelTest, TheFloorIsClosedAroundTheBowlsAndOpenAboveThem) {
-    std::vector<StructurePrimitive> const bowls = tunnelBowls();
-    ASSERT_EQ(bowls.size(), 2U);
-    std::array<std::pair<double, double>, 2> const ends = {
-        std::pair{k_tunnel_y0 + 0.05, bowls[0].center_y_mm / 1000.0 + 3.0},
-        std::pair{bowls[1].center_y_mm / 1000.0 - 3.0, k_tunnel_y1 - 0.5}};
+TEST(TutorialMapTunnelTest, TheFloorIsClosedAtTheLaneEnds) {
+    std::vector<LaneEndRamp> const ramps = laneEndRamps();
+    ASSERT_EQ(ramps.size(), 2U);
     for (std::size_t i = 0; i < 2; ++i) {
-        StructurePrimitive const& b = bowls[i];
-        double const bx = b.center_x_mm / 1000.0;
-        double const by = b.center_y_mm / 1000.0;
-        double const bz = b.center_z_mm / 1000.0;
-        double const r = b.radius_mm / 1000.0;
-        for (double y = ends[i].first; y <= ends[i].second; y += 0.25) {
-            if (surface(k_tunnel_x, y) <= k_ceiling_z + 2.0) continue;  // past the cavity's end
+        LaneEndRamp const& r = ramps[i];
+        double const lo = std::min(r.foot_y - r.dir * 3.0, r.end_y);
+        double const hi = std::max(r.foot_y - r.dir * 3.0, r.end_y);
+        for (double y = lo + 0.05; y <= hi - 0.05; y += 0.25) {
             for (double x = k_tunnel_x - 4.9; x <= k_tunnel_x + 4.9; x += 0.25) {
-                EXPECT_GE(surface(x, y, k_ceiling_z - 0.5), k_tunnel_floor_z - k_half_pipe_r - 0.4)
-                    << "bowl " << i << " at " << x << "," << y;
-                double const d = std::hypot(x - bx, y - by);
-                if (d >= r - 0.05) continue;
-                double const bowl_surface = bz - std::sqrt(r * r - d * d);
-                for (double z = bowl_surface + 0.1; z < k_ceiling_z - 0.5; z += 0.5) {
-                    EXPECT_FALSE(solidAt(x, y, z))
-                        << "bowl " << i << " at " << x << "," << y << "," << z;
-                }
+                EXPECT_GE(surface(x, y, k_ceiling_z - 0.5), k_groove_floor_z - 0.4)
+                    << "end " << i << " at " << x << "," << y;
             }
         }
     }
 }
 
-/// \brief Skis a rider of `suit` along a lane's axis into its end bowl from 20 m before the
-///   bowl's centre at 15 m/s with ski held, 3 s.
-std::vector<course_dims::Sample> skiIntoBowl(suit::SuitType suit, StructurePrimitive const& bowl,
-                                             double dir) {
-    double const r = bowl.radius_mm / 1000.0;
+/// \brief Skis a rider of `suit` along a lane's centre line toward its end from 20 m before the
+///   end line at 15 m/s, forward and ski held, 3 s.
+std::vector<course_dims::Sample> skiUpRamp(suit::SuitType suit, LaneEndRamp const& r) {
+    double const dir = r.dir;
+    double const y0 = r.end_y - dir * 20.0;
     course_dims::Maneuver m;
     m.suit = suit;
-    m.feet_x_mm = toMm(bowl.center_x_mm / 1000.0);
-    m.feet_y_mm = toMm(bowl.center_y_mm / 1000.0 - dir * 20.0);
-    m.feet_z_mm = toMm(bowl.center_z_mm / 1000.0 - r + 0.05);
+    m.feet_x_mm = toMm(r.lane_x);
+    m.feet_y_mm = toMm(y0);
+    m.feet_z_mm = toMm(surface(r.lane_x, y0, k_ceiling_z - 0.5) + 0.05);
     m.yaw = yawToQuantum(dir * std::numbers::pi / 2);
     m.airborne = true;
     m.start_vy_mm_s = std::llround(dir * 15000.0);
@@ -2173,32 +2208,49 @@ std::vector<course_dims::Sample> skiIntoBowl(suit::SuitType suit, StructurePrimi
                                     });
 }
 
-/// \brief The sample's speed, mm/s.
-double speedMmS(course_dims::Sample const& s) {
-    return std::hypot(static_cast<double>(s.vx_mm_s), static_cast<double>(s.vy_mm_s),
-                      static_cast<double>(s.vz_mm_s));
+/// \brief The sample's horizontal speed, mm/s.
+double horizontalSpeedMmS(course_dims::Sample const& s) {
+    return std::hypot(static_cast<double>(s.vx_mm_s), static_cast<double>(s.vy_mm_s));
 }
 
-// The bowl turns the ride upward: until the feet first rise above the tunnel floor no tick
-// loses two thirds of the rider's speed.
-// ISSUE 26-10-28-00 Half-pipe bowl exit goes vertical
-TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndBowlWithoutLosingItsSpeed) {
-    std::vector<StructurePrimitive> const bowls = tunnelBowls();
-    ASSERT_EQ(bowls.size(), 2U);
-    std::array<std::pair<StructurePrimitive, double>, 2> const runs = {std::pair{bowls[1], 1.0},
-                                                                       std::pair{bowls[0], -1.0}};
-    for (auto const& [bowl, dir] : runs) {
+// The ramp turns the ride up onto the floor: until the feet first rise above the tunnel floor no
+// tick keeps less than 0.8 of the previous tick's horizontal speed, the feet cross the end line
+// with at least half the speed they had 8 m before it, and the rider is grounded beyond the end
+// line still moving forward.
+TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndRampAndOutOfThePipe) {
+    std::vector<LaneEndRamp> const ramps = laneEndRamps();
+    ASSERT_EQ(ramps.size(), 2U);
+    for (LaneEndRamp const& r : ramps) {
         for (suit::SuitType suit : k_suits) {
-            std::vector<course_dims::Sample> const samples = skiIntoBowl(suit, bowl, dir);
+            std::vector<course_dims::Sample> const samples = skiUpRamp(suit, r);
             ASSERT_GT(samples.size(), 2U);
+            std::string const label =
+                "dir " + std::to_string(r.dir) + " suit " + std::to_string(static_cast<int>(suit));
+            auto const along = [&](course_dims::Sample const& s) {
+                return (static_cast<double>(s.y_mm) / 1000.0 - r.end_y) * r.dir;  // < 0 before
+            };
             bool rose = false;
-            for (std::size_t i = 1; i < samples.size() && !rose; ++i) {
-                rose = static_cast<double>(samples[i].z_mm) / 1000.0 > k_tunnel_floor_z;
-                EXPECT_GE(speedMmS(samples[i]), speedMmS(samples[i - 1]) / 3.0)
-                    << "dir " << dir << " suit " << static_cast<int>(suit) << " tick " << i
-                    << " y=" << samples[i].y_mm;
+            std::optional<double> speed_8m;
+            std::optional<double> speed_at_end;
+            bool grounded_beyond = false;
+            for (std::size_t i = 1; i < samples.size(); ++i) {
+                course_dims::Sample const& s = samples[i];
+                if (!rose) {
+                    rose = static_cast<double>(s.z_mm) / 1000.0 > k_tunnel_floor_z;
+                    EXPECT_GE(horizontalSpeedMmS(s), 0.8 * horizontalSpeedMmS(samples[i - 1]))
+                        << label << " tick " << i;
+                }
+                if (!speed_8m && along(s) >= -8.0) speed_8m = horizontalSpeedMmS(s);
+                if (!speed_at_end && along(s) >= 0.0) speed_at_end = horizontalSpeedMmS(s);
+                double const forward = static_cast<double>(s.vy_mm_s) * r.dir;
+                grounded_beyond =
+                    grounded_beyond || (s.grounded && along(s) > 0.0 && forward > 0.0);
             }
-            EXPECT_TRUE(rose) << "dir " << dir << " suit " << static_cast<int>(suit);
+            EXPECT_TRUE(rose) << label;
+            ASSERT_TRUE(speed_8m.has_value()) << label;
+            ASSERT_TRUE(speed_at_end.has_value()) << label;
+            EXPECT_GE(*speed_at_end, 0.5 * *speed_8m) << label;
+            EXPECT_TRUE(grounded_beyond) << label;
         }
     }
 }

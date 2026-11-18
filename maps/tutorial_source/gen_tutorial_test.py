@@ -511,9 +511,59 @@ class GenTutorialFinaleTest(unittest.TestCase):
         north = sorted((a["center_mm"][1], a["length_mm"]) for a in arcs
                        if a["center_mm"][1] > g.mm(g.Y_MID))
         self.assertAlmostEqual(sum(n for _, n in south),
-                               g.mm(g.Y_MID - g.BEND_R - g.TUNNEL_Y0 - g.R_OUT), delta=len(south))
+                               g.mm(g.Y_MID - g.BEND_R - g.TUNNEL_Y0), delta=len(south))
         self.assertAlmostEqual(sum(n for _, n in north),
-                               g.mm(g.Y_END - g.R_OUT - g.Y_MID - g.BEND_R), delta=len(north))
+                               g.mm(g.Y_END - g.Y_MID - g.BEND_R), delta=len(north))
+        # The lanes' outer ends lie on the tunnel's end lines.
+        self.assertAlmostEqual(min(c - n / 2 for c, n in south), g.mm(g.TUNNEL_Y0), delta=1)
+        self.assertAlmostEqual(max(c + n / 2 for c, n in north), g.mm(g.Y_END), delta=1)
+        self.assertFalse([p for p in parts if "bowl_ends" in p])
+
+    def test_lane_end_ramps_fill_each_lane_end_rising_toward_it(self):
+        g = gen_tutorial
+        ramps = g.lane_end_ramps()
+        self.assertEqual(len(ramps), 2)
+        run = g.PIPE_DEPTH / math.tan(math.radians(g.HALF_PIPE_RAMP_DEG))
+        lanes = ((g.TUNNEL_X + g.HALF_PIPE_LANE_DX, g.TUNNEL_Y0, -1),
+                 (g.TUNNEL_X - g.HALF_PIPE_LANE_DX, g.Y_END, 1))
+        for (lane_x, end_y, toward), r in zip(lanes, sorted(ramps, key=lambda b: b["center_mm"][1])):
+            self.assertEqual(r["kind"], "box")
+            for k, v in g.TUNNEL_STYLE.items():
+                self.assertEqual(r[k], v)
+            cx, cy, cz = r["center_mm"]
+            hx, hy, hz = r["half_mm"]
+            self.assertEqual(cz + hz, g.mm(g.TUNNEL_FLOOR_Z))
+            self.assertEqual(cz - hz, g.mm(g.TUNNEL_FLOOR_Z - g.PIPE_DEPTH))
+            x0 = max(lane_x - g.R_OUT, g.TUNNEL_X - g.TUNNEL_HALF_W)
+            x1 = min(lane_x + g.R_OUT, g.TUNNEL_X + g.TUNNEL_HALF_W)
+            self.assertAlmostEqual(cx - hx, g.mm(x0), delta=1)
+            self.assertAlmostEqual(cx + hx, g.mm(x1), delta=1)
+            # Its end edge lies on the tunnel's end line; the inset is on the far side.
+            self.assertAlmostEqual(cy + toward * hy, g.mm(end_y), delta=1)
+            self.assertGreater(2 * hy, g.mm(run))
+            inset = r["top_inset_mm"]
+            away = 2 if toward > 0 else 3
+            self.assertAlmostEqual(inset[away], g.mm(run), delta=1)
+            self.assertEqual([v for i, v in enumerate(inset) if i != away], [0, 0, 0])
+
+    def test_tunnel_floor_holds_no_box_inside_a_lane_end_ramp(self):
+        g = gen_tutorial
+
+        def span(b, i):
+            return b["center_mm"][i] - b["half_mm"][i], b["center_mm"][i] + b["half_mm"][i]
+
+        # Beside a ramp only the walkways remain, and they never reach inside HALF_PIPE_R of the
+        # lane's centre line: no bowl-floor box sits in the groove at the lane ends.
+        lanes = (g.TUNNEL_X + g.HALF_PIPE_LANE_DX, g.TUNNEL_X - g.HALF_PIPE_LANE_DX)
+        for lane_x, r in zip(lanes, sorted(g.lane_end_ramps(), key=lambda b: b["center_mm"][1])):
+            ry0, ry1 = span(r, 1)
+            gx0, gx1 = g.mm(lane_x - g.HALF_PIPE_R), g.mm(lane_x + g.HALF_PIPE_R)
+            for b in g.tunnel_floor():
+                (bx0, bx1), (by0, by1) = span(b, 0), span(b, 1)
+                if min(ry1, by1) - max(ry0, by0) <= 1:
+                    continue
+                self.assertLessEqual(min(gx1, bx1) - max(gx0, bx0), 1,
+                                     (r["center_mm"], b["center_mm"]))
 
     def test_bend_strip_edges_start_at_zero_end_at_the_wall_and_keep_the_slack(self):
         g = gen_tutorial
