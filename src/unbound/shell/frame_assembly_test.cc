@@ -845,7 +845,9 @@ TEST_F(FrameAssemblyTest, OverviewFlagsAreEmptyOnlyInATutorialWithShowFlagsFalse
     m_view->local.has_body = true;
     begin();
     (void)assemble();
-    EXPECT_EQ(m_state.overview_frame.flags.size(), 2U) << "outside a tutorial";
+    ASSERT_EQ(m_state.overview_frame.flags.size(), 2U) << "outside a tutorial";
+    EXPECT_EQ(m_state.overview_frame.flags[0].team_id, 0) << "the view's flags, in order";
+    EXPECT_EQ(m_state.overview_frame.flags[1].team_id, 1);
 
     ui::TutorialView tutorial;
     tutorial.active = true;
