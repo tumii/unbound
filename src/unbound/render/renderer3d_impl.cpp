@@ -1975,8 +1975,10 @@ class Renderer3d final : public Renderer {
                             ? s.ego
                             : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
                         player_color);
+                    beginSuitEffectLighting(s.suit_model);
                     render::addBucklerProjector(*m_entity, s.ego, s.ego_presentation, frame_tick,
                                                 ego_aim, player_effect_color, ego_motion);
+                    beginSuitLighting(s.suit_model);
                 }
                 if (view_first && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
