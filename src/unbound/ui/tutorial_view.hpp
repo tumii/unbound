@@ -228,7 +228,8 @@ struct TutorialView {
     /// \brief Whether HUD flag markers show: the k_flags unlock (from k_grab on; true once
     ///   completed). While false in a tutorial session the shell sets
     ///   FrameScene::show_flag_markers false, so the 3D view skips the flag highlights; the flags
-    ///   still draw as world objects.
+    ///   still draw as world objects. While false it also empties the minimap and map-screen
+    ///   flags (the assembled overview_frame.flags).
     bool show_flags = false;
     /// \brief The course's glowing discs, from the first view on at every phase and once
     ///   completed: one per glow zone (tutorial/course.hpp's crater_glow), centre = the zone
