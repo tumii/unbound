@@ -182,6 +182,7 @@ cc_library(
         "//unbound/kinematics:left_hand",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:rubber_patch",
+        "//unbound/kinematics:step_dip",
         "//unbound/kinematics:speed_lance",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
@@ -1688,6 +1689,31 @@ cc_test(
         "//unbound/state:events",
         "//unbound/state:rubber_patch",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: every suit runs onto a step-height box through stepWorld; the folded step dip is positive
+# at the step and recovers within k_step_dip_recover_ns.
+cc_test(
+    name = "step_dip_smoke_test",
+    srcs = ["step_dip_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:step_dip",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -1760,6 +1760,32 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "step_dip_view",
+    hdrs = ["step_dip_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:body_motion_drive",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
+# drawnStepDip clamps the presentation step dip to each suit's knee budget.
+cc_test(
+    name = "step_dip_view_test",
+    srcs = ["step_dip_view_test.cc"],
+    deps = [
+        ":step_dip_view",
+        "//src/unbound/animation:body_motion_drive",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "ski_dish_test",
     srcs = ["ski_dish_test.cc"],
@@ -2759,6 +2785,7 @@ cc_library(
         ":sky",
         ":skybox_renderer",
         ":spawn_zone_renderer",
+        ":step_dip_view",
         ":star_renderer",
         ":structure_renderer",
         ":suit_mesh",
@@ -2796,6 +2823,7 @@ cc_library(
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:step_dip",
         "//unbound/kinematics:tuning",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
