@@ -16,6 +16,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
+#include "src/unbound/animation/thruster_tuck.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1441,6 +1442,74 @@ TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
     for (suit::SuitType const suit : k_suits) {
         expectSameTable(buildThrusterClearance(suit, 5, length),
                         buildThrusterClearance(suit, 5, length));
+    }
+}
+
+// The pack is carved for a chest orb's open cells whose flame clears the rest body or the body
+// with the legs seated at some tuck step (packBodyOutsideMm), so those cells clear the pack.
+TEST(ExhaustClearsPackTest, EveryOpenRepresentativeAChestOrbClearsAtRestOrTuckedClearsThePack) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<ThrusterTuckedBody> tucked;
+        for (std::size_t n = 1; n < k_thruster_tuck_steps; ++n)
+            tucked.push_back(
+                thrusterTuckedBody(suit, static_cast<double>(n) * k_thruster_tuck_step));
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (thrusterBone(pods[i]) != Bone::k_chest) continue;
+            Vec3<double> const c = centreOf(pods[i]);
+            for (std::size_t cell = 0; cell < k_thruster_clearance_cells; ++cell) {
+                if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, cell)) continue;
+                Vec3<double> const e = thrusterClearanceCellRepresentative(cell);
+                bool const at_rest =
+                    !flameObstaclePart(suitBody(suit), c, pods[i].radius, e, length).has_value();
+                bool on_tucked = false;
+                for (ThrusterTuckedBody const& body : tucked) {
+                    if (!flameObstaclePart(body.parts, c, pods[i].radius, e, length).has_value()) {
+                        on_tucked = true;
+                        break;
+                    }
+                }
+                if (!at_rest && !on_tucked) continue;
+                EXPECT_TRUE(exhaustClearsPack(suit, i, e, length))
+                    << suit::name(suit) << " pod " << i << " cell " << cell
+                    << (at_rest ? " rest" : " tucked");
+            }
+        }
+    }
+}
+
+bool isMainRole(ThrusterRole r) {
+    return r == ThrusterRole::k_main_lower || r == ThrusterRole::k_main_upper ||
+           r == ThrusterRole::k_main_lower_outer || r == ThrusterRole::k_main_rear;
+}
+
+// The flight claim: at every forward lean up to k_air_lean_max (half degrees and the end), the
+// table of the flight tuck's step clears every main's straight-down-in-the-world cell.
+TEST(BuildThrusterClearanceTuckTest, EveryMainClearsWorldDownAtEveryFlightLean) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    std::vector<double> leans;
+    for (int k = 0; static_cast<double>(k) * 0.5 * k_tuck_deg < k_air_lean_max; ++k)
+        leans.push_back(static_cast<double>(k) * 0.5 * k_tuck_deg);
+    leans.push_back(k_air_lean_max);
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<ThrusterClearance> tables;
+        for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n)
+            tables.push_back(buildThrusterClearance(suit, n, length));
+        std::size_t mains = 0;
+        for (double const t : leans) {
+            ThrusterClearance const& table = tables[thrusterTuckStep(flightTuck(t))];
+            std::size_t const cell =
+                thrusterClearanceCell(Vec3<double>{0.0, std::sin(t), -std::cos(t)});
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                if (!isMainRole(pods[i].role)) continue;
+                ++mains;
+                EXPECT_TRUE(table.clear[i].test(cell))
+                    << suit::name(suit) << " pod " << i << " lean " << t / k_tuck_deg;
+            }
+        }
+        EXPECT_GT(mains, 0U) << suit::name(suit);
     }
 }
 
