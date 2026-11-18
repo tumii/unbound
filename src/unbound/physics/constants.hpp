@@ -67,6 +67,7 @@ inline constexpr PerSecondF64 k_ski_layer_damping = 20.0 / s;
 
 /// \brief A face can take a lock (the wall-run) only while `dot(normal, up)` is below this: steeper
 ///   than 60 deg.
+/// \todo ISSUE 26-11-18-09 Wall lock pops at the 60 degree contour
 inline constexpr double k_ski_lock_max_up_cos = 0.5;
 
 /// \brief How fast the ski heading chases its command, per radian of offset (seed).
