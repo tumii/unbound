@@ -125,8 +125,9 @@ TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
 
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
 
-TEST(MakeTerrainFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
-    EXPECT_EQ(sizeof(TerrainFragUniforms), 208u);
+TEST(MakeTerrainFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
+    EXPECT_EQ(sizeof(TerrainFragUniforms),
+              8 * sizeof(float[4]) + sizeof(render::ShadowFragUniforms));
 }
 
 TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
@@ -266,6 +267,74 @@ TEST(SceneLightSmokeTest, DimmerSunGroundIsDarkerAndSunFacingIsBrighter) {
         EXPECT_LT(dim_flat[c], sun_flat[c]) << c;
         EXPECT_GT(sun_facing[c], sun_flat[c]) << c;
     }
+}
+
+// --- makeTerrainFragUniforms: the shadow block is copied unchanged -----------------------------
+
+render::ShadowBounds const k_box{{{-4000.0f, -3000.0f, -200.0f}}, {{6000.0f, 5000.0f, 1800.0f}}};
+std::array<float, 3> const k_sun_dir{0.3f, 0.4f, 0.8660254f};
+
+void expectShadowEq(render::ShadowFragUniforms const& got, render::ShadowFragUniforms const& want) {
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(got.matrix[i], want.matrix[i]) << "matrix " << i;
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(got.params[i], want.params[i]) << "params " << i;
+}
+
+TEST(MakeTerrainFragUniformsTest, CopiesTheShadowBlockMemberByMemberInAndOutOfOverview) {
+    render::ShadowFragUniforms const on = render::packShadow(render::shadowFit(k_box, k_sun_dir));
+    for (render::ShadowFragUniforms const& shadow : {render::noShadow(), on}) {
+        for (bool const overview : {false, true}) {
+            TerrainFragUniforms const u = makeTerrainFragUniforms(
+                1.0f, 2.0f, 3.0f, overview, HeightRangeMm{}, LayerStyle{}, k_odd_light, shadow);
+            expectShadowEq(u.shadow, shadow);
+        }
+    }
+}
+
+TEST(MakeTerrainFragUniformsTest, TheShadowLeavesEveryOtherMemberUnchanged) {
+    LayerStyle style;
+    style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    render::ShadowFragUniforms const on = render::packShadow(render::shadowFit(k_box, k_sun_dir));
+    for (bool const overview : {false, true}) {
+        TerrainFragUniforms const a =
+            makeTerrainFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                    style, k_odd_light, render::noShadow());
+        TerrainFragUniforms const b = makeTerrainFragUniforms(
+            10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f}, style, k_odd_light, on);
+        for (int i = 0; i < 4; ++i) {
+            EXPECT_EQ(a.camera_pos_mm[i], b.camera_pos_mm[i]) << i;
+            EXPECT_EQ(a.height_range_mm[i], b.height_range_mm[i]) << i;
+            EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
+            EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
+            EXPECT_EQ(a.height_line_color[i], b.height_line_color[i]) << i;
+            EXPECT_EQ(a.light_dir[i], b.light_dir[i]) << i;
+            EXPECT_EQ(a.light_key[i], b.light_key[i]) << i;
+            EXPECT_EQ(a.light_ambient[i], b.light_ambient[i]) << i;
+        }
+    }
+}
+
+// --- Smoke: a map's sun through the shadow fit into the terrain uniform block -----------------
+
+TEST(SunShadowSmokeTest, TheBlockSwitchesShadowsOnAndMapsTheBoundsCentreInsideClip) {
+    constexpr double k_pi = 3.14159265358979323846;
+    SkySun const sun{1.0, 40.0 * k_pi / 180.0, 0.01};
+    TerrainFragUniforms const u = makeTerrainFragUniforms(
+        0.0f, 0.0f, 5000.0f, false, HeightRangeMm{}, LayerStyle{}, render::k_neutral_scene_light,
+        render::packShadow(render::shadowFit(k_box, render::sunDirection(sun))));
+    EXPECT_EQ(u.shadow.params[3], 1.0f);
+
+    std::array<float, 4> const centre{(k_box.min[0] + k_box.max[0]) / 2.0f,
+                                      (k_box.min[1] + k_box.max[1]) / 2.0f,
+                                      (k_box.min[2] + k_box.max[2]) / 2.0f, 1.0f};
+    std::array<float, 4> clip{};
+    for (int row = 0; row < 4; ++row)
+        for (int col = 0; col < 4; ++col) clip[row] += u.shadow.matrix[col * 4 + row] * centre[col];
+    EXPECT_GT(clip[0] / clip[3], -1.0f);
+    EXPECT_LT(clip[0] / clip[3], 1.0f);
+    EXPECT_GT(clip[1] / clip[3], -1.0f);
+    EXPECT_LT(clip[1] / clip[3], 1.0f);
 }
 
 }  // namespace
