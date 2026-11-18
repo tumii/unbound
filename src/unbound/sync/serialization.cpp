@@ -1257,6 +1257,7 @@ Explosion getExplosion(Reader& r) {
     return e;
 }
 
+// ISSUE 26-11-18-17 Replays lose the buckler block and break flashes
 void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation const& p) {
     putU64(b, agent_id);
     putNormal(b, p.ski_axis);
