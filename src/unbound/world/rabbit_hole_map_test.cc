@@ -119,21 +119,21 @@ Box boxOf(GameMap const& map, Region const& r) {
     return b;
 }
 
-// Every vertex on its bounding box's edges, the box with two distinct x and two distinct y, and
-// all four box corners among the vertices.
-bool isAxisAlignedRectangle(GameMap const& map, Region const& r) {
-    if (r.shape != RegionShape::k_polygon || r.point_count < 4u) return false;
-    Box const b = boxOf(map, r);
-    if (!(b.lo_x < b.hi_x && b.lo_y < b.hi_y)) return false;
-    int corners = 0;
-    for (std::uint32_t i = 0; i < r.point_count; ++i) {
-        RegionPoint const& v = map.region_points[r.first_point + i];
-        bool const on_x = v.x_mm == b.lo_x || v.x_mm == b.hi_x;
-        bool const on_y = v.y_mm == b.lo_y || v.y_mm == b.hi_y;
-        if (!on_x && !on_y) return false;
-        if (on_x && on_y) ++corners;
+// Every vertex of a, mirrored by (mx, my) in {-1, 1}, lies within 1 mm of a vertex of b, and
+// both have the same vertex count.
+bool isMirrorOf(GameMap const& map, Region const& a, Region const& b, double mx, double my) {
+    if (a.shape != RegionShape::k_polygon || b.shape != RegionShape::k_polygon) return false;
+    if (a.point_count != b.point_count) return false;
+    for (std::uint32_t i = 0; i < a.point_count; ++i) {
+        RegionPoint const& v = map.region_points[a.first_point + i];
+        bool found = false;
+        for (std::uint32_t j = 0; j < b.point_count && !found; ++j) {
+            RegionPoint const& u = map.region_points[b.first_point + j];
+            found = std::abs(mx * v.x_mm - u.x_mm) <= 1.0 && std::abs(my * v.y_mm - u.y_mm) <= 1.0;
+        }
+        if (!found) return false;
     }
-    return corners == 4;
+    return true;
 }
 
 /// \brief The footprint of the bounded pair: the last region. \pre The map has regions.
@@ -151,7 +151,7 @@ TEST(RabbitHoleMapTest, LayerOneAloneIsBounded) {
     EXPECT_FALSE(map.layers[2].pair_bounded);
 }
 
-TEST(RabbitHoleMapTest, SixTrenchesThenTheShaftThenFourSkatePitsThenTheUnstyledFootprintLast) {
+TEST(RabbitHoleMapTest, SixMouthsThenTheShaftThenFourSkatePitsThenTheUnstyledFootprintLast) {
     GameMap const& map = rabbitHole();
     ASSERT_EQ(map.regions.size(), 12u);
     for (std::size_t i = 0; i < 7; ++i) {
@@ -161,8 +161,22 @@ TEST(RabbitHoleMapTest, SixTrenchesThenTheShaftThenFourSkatePitsThenTheUnstyledF
         EXPECT_EQ(r.base_layer, 1u) << "region " << i;
         EXPECT_TRUE(r.style.has_value()) << "region " << i;
         EXPECT_FALSE(isBoundedPairFootprint(map, r)) << "region " << i;
-        if (i < 6) EXPECT_TRUE(isAxisAlignedRectangle(map, r)) << "region " << i;
+        if (i < 6) EXPECT_EQ(r.shape, RegionShape::k_polygon) << "region " << i;
     }
+    // Order main +x, main -x, NE, NW, SE, SW: the main pair shares one colour, each cross mouth
+    // has its own, and each mouth mirrors its partners.
+    ASSERT_TRUE(map.regions[0].style.has_value() && map.regions[2].style.has_value());
+    EXPECT_EQ(map.regions[0].style, map.regions[1].style);
+    for (std::size_t i = 2; i < 6; ++i) {
+        EXPECT_NE(map.regions[i].style, map.regions[0].style) << "region " << i;
+        for (std::size_t j = i + 1; j < 6; ++j)
+            EXPECT_NE(map.regions[i].style, map.regions[j].style) << i << " vs " << j;
+    }
+    EXPECT_TRUE(isMirrorOf(map, map.regions[0], map.regions[1], -1.0, 1.0));
+    EXPECT_TRUE(isMirrorOf(map, map.regions[2], map.regions[3], -1.0, 1.0));
+    EXPECT_TRUE(isMirrorOf(map, map.regions[4], map.regions[5], -1.0, 1.0));
+    EXPECT_TRUE(isMirrorOf(map, map.regions[2], map.regions[4], 1.0, -1.0));
+    EXPECT_TRUE(isMirrorOf(map, map.regions[3], map.regions[5], 1.0, -1.0));
     Region const& shaft = map.regions[6];
     ASSERT_EQ(shaft.shape, RegionShape::k_circle);
     EXPECT_DOUBLE_EQ(shaft.center_x_mm, 0.0);
@@ -205,24 +219,67 @@ bool inRoofWithMetreMargin(double x_mm, double y_mm) {
     return true;
 }
 
-// The outermost sample of each tunnel class, named by the map contract: the main tunnel's ends,
-// the cross tunnels' ends, and every trench rectangle's corners.
+// The outermost sample of each tunnel class, named by the map contract: the main tunnel's ends
+// and the cross tunnels' ends, each on the axis and at both band edges. The mouth polygons reach a
+// metre past the band's end, where no tunnel sample lies; their vertices lie inside the footprint.
 TEST(RabbitHoleMapTest, EveryTunnelClassAtItsOutermostSampleLiesInsideTheFootprint) {
     for (double const sx : {-1.0, 1.0}) {
-        EXPECT_TRUE(inRoofWithMetreMargin(sx * 100000.0, 0.0)) << "main tunnel end " << sx;
+        for (double const d : {-5000.0, 0.0, 5000.0}) {
+            EXPECT_TRUE(inRoofWithMetreMargin(sx * 100000.0, d)) << "main tunnel end " << sx;
+        }
         for (double const sy : {-1.0, 1.0}) {
-            EXPECT_TRUE(inRoofWithMetreMargin(sx * 50000.0, sy * 37500.0)) << "cross tunnel end";
+            for (double const d : {-3000.0, 0.0, 3000.0}) {
+                EXPECT_TRUE(inRoofWithMetreMargin(sx * 50000.0 + d, sy * 37500.0))
+                    << "cross tunnel end";
+            }
         }
     }
     GameMap const& map = rabbitHole();
     for (std::size_t i = 0; i < 6; ++i) {
-        Box const b = boxOf(map, map.regions[i]);
-        for (double const x : {b.lo_x, b.hi_x}) {
-            for (double const y : {b.lo_y, b.hi_y}) {
-                EXPECT_TRUE(inRoofWithMetreMargin(x, y))
-                    << "trench " << i << " at " << x << "," << y;
-            }
+        Region const& r = map.regions[i];
+        for (std::uint32_t k = 0; k < r.point_count; ++k) {
+            RegionPoint const& v = map.region_points[r.first_point + k];
+            EXPECT_TRUE(inRoof(v.x_mm, v.y_mm))
+                << "mouth " << i << " at " << v.x_mm << "," << v.y_mm;
         }
+    }
+}
+
+// Map contract "Mouths": a mouth spans its tunnel's band |d| <= w, its inner edge (the lip) lies
+// inward of the band's end and its outer edge lies past it. Order main +x, main -x, NE, NW, SE, SW.
+TEST(RabbitHoleMapTest, EachMouthSpansItsTunnelBandFromInsideToPastTheBandEnd) {
+    struct Band {
+        double sx, sy;    // the tunnel's outward direction: main along x, cross along y
+        bool along_x;     // a measured along x (main) or along y (cross)
+        double offset;    // the tunnel axis' fixed coordinate
+        double w, a_end;  // half-width and band end, mm
+    };
+    constexpr std::array<Band, 6> k_bands = {{
+        {1.0, 0.0, true, 0.0, 5000.0, 100000.0},
+        {-1.0, 0.0, true, 0.0, 5000.0, 100000.0},
+        {0.0, 1.0, false, 50000.0, 3000.0, 37500.0},
+        {0.0, 1.0, false, -50000.0, 3000.0, 37500.0},
+        {0.0, -1.0, false, 50000.0, 3000.0, 37500.0},
+        {0.0, -1.0, false, -50000.0, 3000.0, 37500.0},
+    }};
+    GameMap const& map = rabbitHole();
+    ASSERT_GE(map.regions.size(), 6u);
+    for (std::size_t i = 0; i < 6; ++i) {
+        Band const& b = k_bands[i];
+        Region const& r = map.regions[i];
+        ASSERT_EQ(r.shape, RegionShape::k_polygon) << "mouth " << i;
+        double a_min = 1e12, a_max = -1e12;
+        for (std::uint32_t k = 0; k < r.point_count; ++k) {
+            RegionPoint const& v = map.region_points[r.first_point + k];
+            double const a = b.along_x ? b.sx * v.x_mm : b.sy * v.y_mm;
+            double const d = b.along_x ? v.y_mm - b.offset : v.x_mm - b.offset;
+            EXPECT_LE(std::abs(d), b.w + 1.0) << "mouth " << i << " vertex " << k;
+            a_min = std::min(a_min, a);
+            a_max = std::max(a_max, a);
+        }
+        EXPECT_LT(a_min, b.a_end) << "mouth " << i << ": the lip lies inward of the band end";
+        EXPECT_GT(a_min, 0.0) << "mouth " << i << ": the lip lies on the outward side";
+        EXPECT_GT(a_max, b.a_end) << "mouth " << i << ": the outer edge lies past the band end";
     }
 }
 
