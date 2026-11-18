@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -177,6 +178,52 @@ TEST(SunDiscTest, ColourIsTheSunColourWithStarsOnOrOff) {
         ASSERT_TRUE(disc.has_value()) << stars;
         EXPECT_EQ(disc->color, k_sun_color);
     }
+}
+
+// --- sunDirection -------------------------------------------------------------------
+
+std::array<float, 3> sunDir(double azimuth, double elevation) {
+    return sunDirection(SkySun{azimuth, elevation, 0.01});
+}
+
+double lengthOf(std::array<float, 3> const& v) {
+    return std::sqrt(double{v[0]} * v[0] + double{v[1]} * v[1] + double{v[2]} * v[2]);
+}
+
+TEST(SunDirectionTest, ElevationZeroIsHorizontalAndUnit) {
+    for (double const azimuth : {0.0, 1.0, -2.5}) {
+        auto const d = sunDir(azimuth, 0.0);
+        EXPECT_NEAR(d[2], 0.0, 1e-6) << azimuth;
+        EXPECT_NEAR(lengthOf(d), 1.0, 1e-6) << azimuth;
+    }
+}
+
+TEST(SunDirectionTest, ElevationQuarterTurnPointsStraightUp) {
+    for (double const azimuth : {0.0, 1.0, -2.5}) {
+        auto const d = sunDir(azimuth, k_sun_pi / 2);
+        EXPECT_NEAR(d[0], 0.0, 1e-6) << azimuth;
+        EXPECT_NEAR(d[1], 0.0, 1e-6) << azimuth;
+        EXPECT_NEAR(d[2], 1.0, 1e-6) << azimuth;
+    }
+}
+
+TEST(SunDirectionTest, XAndYFollowCosAndSinOfTheAzimuthAtEveryElevation) {
+    for (double const e : {0.0, 0.7, k_sun_pi / 2}) {
+        for (double const a : {0.0, k_sun_pi / 2, k_sun_pi, -1.2}) {
+            auto const d = sunDir(a, e);
+            EXPECT_NEAR(d[0], std::cos(e) * std::cos(a), 1e-6) << a << " " << e;
+            EXPECT_NEAR(d[1], std::cos(e) * std::sin(a), 1e-6) << a << " " << e;
+            EXPECT_NEAR(d[2], std::sin(e), 1e-6) << a << " " << e;
+            EXPECT_NEAR(lengthOf(d), 1.0, 1e-6) << a << " " << e;
+        }
+    }
+}
+
+TEST(SunDirectionTest, EqualsTheSunDiscDirectionOfAMapWithFacesAndASun) {
+    SkySun const sun{2.3, 0.7, 0.02};
+    auto const disc = sunDisc(withSunAndFaces(sun));
+    ASSERT_TRUE(disc.has_value());
+    EXPECT_EQ(disc->direction, sunDirection(sun));
 }
 
 }  // namespace

@@ -7,7 +7,7 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame (once per layer
-// change) via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Five vec4s
+// change) via SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s
 // keep the std140 layout trivially aligned (no vec3-straddling scalars).
 // Terrain paints are pushed at slot 2 (PaintParams); its array sizes are
 // k_max_terrain_paints_per_layer (8) and k_max_terrain_paint_edges_per_layer (96)
@@ -24,6 +24,9 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 fill_color;          // straight rgba, blended over the height palette by its alpha
     vec4 grid_color;          // straight rgba, x/y grid line colour; alpha is line strength
     vec4 height_line_color;   // straight rgba, topographic height-line colour; alpha is strength
+    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_key;      // rgb: key light colour, times k_diffuse
+    vec4 light_ambient;  // rgb: ambient colour, times k_ambient
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -72,10 +75,10 @@ const float k_shade_base = 40.0 / 255.0;
 const float k_shade_span = 180.0 / 255.0;
 const float k_blue_attenuation = 0.9;
 
-// Slope/relief key light: a fixed directional light (pointing down-ish from
-// the +x/+y/+z octant) so hillsides read as 3D. Ambient keeps shadowed slopes
-// legible; diffuse is deliberately gentle so the height palette still leads.
-const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
+// Slope/relief key light: the direction, key colour and ambient colour come from
+// FragParams, the frame's scene light (render/scene_light.hpp worldLightAt is the
+// written definition). Ambient keeps shadowed slopes legible; diffuse is
+// deliberately gentle so the height palette still leads.
 // ISSUE 26-07-16-00 Improve scene lighting and shading contrast
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;
@@ -233,12 +236,11 @@ void main() {
 
     // Overview is shadeless (full ambient) so nothing reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D relief.
-    float ambient = overview ? 1.0 : k_ambient;
-    float diffuse = overview ? 0.0 : k_diffuse;
     vec3 n = normalize(v_normal);
-    float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
-    float light = ambient + diffuse * lambert;
-    vec3 lit = base * (vec3(light) + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
+    float lambert = max(dot(n, u.light_dir.xyz), 0.0);
+    vec3 light = overview ? vec3(1.0)
+                          : k_ambient * u.light_ambient.rgb + k_diffuse * lambert * u.light_key.rgb;
+    vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
 
     if (overview) {
         float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
