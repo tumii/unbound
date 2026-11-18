@@ -19,7 +19,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 ## Current versions
 
 - Snapshot format `k_snapshot_format_version` = 81 (`sync/serialization.hpp`). Bump on a layout or decode-range change; old files and peers fail.
-- Kernel identity `k_kernel_identity_hash` = `0x5071f2d30ab16399` and `k_ski_lock_identity_hash` = `0x4fd80c52c0dc2fda` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
+- Kernel identity `k_kernel_identity_hash` = `0xce9396c8d56bb1ff` and `k_ski_lock_identity_hash` = `0x4fd80c52c0dc2fda` (the second rides a ski lock on a stacked map; `physics/kernel_identity_test.cc`). Changes with sim behaviour, snapshot layout or any snapshot version bump (the version byte is in the hashed header).
 - Replay `k_replay_format_version` = 8 (`replay/replay_format.hpp`); the header stores the snapshot version, so a snapshot bump invalidates recordings.
 - `.fpsmap`: unversioned dev format; rebake all on change. Wire: no protocol version.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field is one descriptor edit plus the default file.
@@ -39,6 +39,7 @@ When behaviour changes, rewrite the affected bullet in place; a new number goes 
 ### Movement
 - Input is commands: `PlayerInputState` and `PlayerControls` (`state/controls.hpp`); edges and the dash window live in `input/keymap.hpp` `KeyMapper`, not in `step()`.
 - Jet with ground effect, dash, jump, air drag and overcharge: rules and numbers in the physics headers and the suit rows (MAP). A fresh jet press needs a minimum of energy; a running burn drains to 0. An overcharge that cancels a committed throw mid-swing refunds the item and clears the arm cooldown (`armThrowRefunded`); a round's direct-hit gates use its own `owner_team`, not the firer's current team.
+- Step-up (`physics/step_up.hpp`): a structure or deployable edge whose top is within `k_step_height_mm` (150, every suit) of the feet is a step: the body is lifted onto it vertically with horizontal speed kept, and support and the ski field read (0,0,1) there; a higher edge met by the hemisphere is a wall and pushes horizontally; faces (slopes, tops, cylinder sides) resolve along their normal as before. Region tops and low round solids (lying pipes, spheres, frustum sides) are not steps (ISSUE 26-11-18-15). A body standing still can perch past an edge within step height.
 - Ski field (`physics/ski_field.hpp`): hover over the nearest surface, edge modes by held keys. Wall lock on steep faces: ski + forward, opened only while the view looks near the face's level line, then held whatever the view does; plain ski is omni ski and skis straight down steep hills. The side keys tilt the line up or down the face (judged from the view's yaw); the climb tilt scales with speed along the line (a stopped rider rides level), the descent tilt does not; structure and region locks need board clearance.
 - Grapple (physics `grapple*`, kinematics `rope`): hook, elastic band, rope wrapping edges; damaging rounds and blasts cut it.
 - Flag carry adds the flag's mass share to the carrier's velocity change. Spawn hold pins a fresh body (`spawn_hold_remaining_ns`) until release.
