@@ -16142,7 +16142,19 @@
   "skybox": {
     "equirect": "skatepark_sky.png",
     "face_size": 128,
-    "yaw_deg": 0.0
+    "yaw_deg": 0.0,
+    "sun": {
+      "azimuth_deg": 135,
+      "elevation_deg": 40,
+      "diameter_deg": 1.06,
+      "color": [
+        0.8,
+        0.86,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 0.65
+    }
   },
   "spawn_zones": [
     {
