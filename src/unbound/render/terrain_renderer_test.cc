@@ -246,7 +246,8 @@ TEST(SceneLightSmokeTest, DimmerSunGroundIsDarkerAndSunFacingIsBrighter) {
     constexpr double k_pi = 3.14159265358979323846;
     GameMap sun_map;
     sun_map.skybox.stars = false;
-    sun_map.skybox.sun = SkySun{1.0, 40.0 * k_pi / 180.0, 0.01};
+    sun_map.skybox.sun =
+        SkySun{.azimuth_rad = 1.0, .elevation_rad = 40.0 * k_pi / 180.0, .diameter_rad = 0.01};
     GameMap dim_map = sun_map;
     dim_map.skybox.sun->intensity = 0.5f;
     dim_map.skybox.sun->ambient = 0.5f;
