@@ -2828,11 +2828,13 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":depth_only_frag",
         ":gpu_context",
         ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
         ":scene_light",
+        ":shadow_fit",
         ":terrain_chunk_cull",
         ":terrain_frag",
         ":terrain_mesh",
