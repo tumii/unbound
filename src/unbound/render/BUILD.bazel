@@ -1760,6 +1760,17 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "step_dip_view",
+    hdrs = ["step_dip_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:body_motion_drive",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
 cc_test(
     name = "ski_dish_test",
     srcs = ["ski_dish_test.cc"],
@@ -2757,6 +2768,7 @@ cc_library(
         ":sky",
         ":skybox_renderer",
         ":spawn_zone_renderer",
+        ":step_dip_view",
         ":star_renderer",
         ":structure_renderer",
         ":suit_mesh",
@@ -2794,6 +2806,7 @@ cc_library(
         "//unbound/kinematics:explosion",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:step_dip",
         "//unbound/kinematics:tuning",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
