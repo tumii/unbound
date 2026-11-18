@@ -52,7 +52,7 @@ Module `render` (three files), one scene script, one generated manifest. No new 
 | 4 | otherwise | default | (1, 1, 1) | (1, 1, 1) |
 
 Row 3 asks neither for baked faces nor for a positive diameter nor for the star level.
-Peak-channel light on open flat ground is `0.65 * ambient + 0.35 * intensity * sin(elevation)`: without a sun 0.916; a default-level sun at 35 / 40 / 50 degrees 0.851 / 0.875 / 0.918 (on `f17195f`: 0.791 / 0.824 / 0.882); the skatepark moon `0.3575 + 0.175 * 0.643` = 0.470.
+Peak-channel light on open flat ground is `0.65 * ambient + 0.35 * intensity * sin(elevation)`: without a sun 0.916; a default-level sun at 35 / 40 / 50 degrees 0.851 / 0.875 / 0.918 (on `f17195f`: 0.791 / 0.824 / 0.882); the skatepark moon `0.4225 + 0.21 * 0.643` = 0.558.
 A face reaches at most `0.65 * ambient + 0.35 * intensity`; nothing clamps it, so levels above that sum of 1 bloom. The header's file comment says so in place of the removed `static_assert`s.
 
 ### The skatepark moon
@@ -61,10 +61,10 @@ A face reaches at most `0.65 * ambient + 0.35 * intensity`; nothing clamps it, s
 
 ```python
 "sun": {"azimuth_deg": 135, "elevation_deg": 40, "diameter_deg": 1.06,
-        "color": [0.80, 0.86, 1.0], "intensity": 0.5, "ambient": 0.55}
+        "color": [0.80, 0.86, 1.0], "intensity": 0.6, "ambient": 0.65}
 ```
 
-1.06 is twice `k_default_sun_diameter_deg` (developer: twice the moon of Earth's night sky, whose apparent size equals the sun's). 0.5 and 0.55 are the developer's "medium night". Colour and position are the planner's choices.
+1.06 is twice `k_default_sun_diameter_deg` (developer: twice the moon of Earth's night sky, whose apparent size equals the sun's). 0.6 and 0.65 are the developer's moon levels for every map (raised from 0.5 and 0.55 after the art-critic found the derived moon too dark on structures). Colour and position are the planner's choices.
 
 ### Public API sketch
 
@@ -131,7 +131,7 @@ From `scene_light.hpp`, `sky.hpp` and `map_data.hpp` only.
 
 **P-REN-111 Terrain and structures lit by the authored sun or moon.**
 Settings: 3D view, default graphics config, 1280x720. Maps: `rabbit_hole` and `katabatic_ta` (sun), `skatepark` (moon), `drop` and `rolling_hills` (no sun), then map select.
-- Correct: on `skatepark`, looking south-east about 40 degrees up, one pale blue-white disc twice the width of `katabatic_ta`'s sun, with stars around it; the floor and pipes at about half their earlier brightness, and of two opposite pipe walls the one facing the disc is the brighter. On the sun maps the brighter side of a hill is the one facing the disc, from any side you walk round it; the suns keep their warm colour. `drop`, `rolling_hills` and map select look as they did before any scene light (`drop` is bright again).
+- Correct: on `skatepark`, looking south-east about 40 degrees up, one pale blue-white disc twice the width of `katabatic_ta`'s sun, with stars around it; the floor and pipes at about 0.6 of their earlier brightness, and of two opposite pipe walls the one facing the disc is the brighter. On the sun maps the brighter side of a hill is the one facing the disc, from any side you walk round it; the suns keep their warm colour. `drop`, `rolling_hills` and map select look as they did before any scene light (`drop` is bright again).
 - Wrong: the bright side does not face the disc; no disc or a warm one on `skatepark`; `skatepark` as bright as `rolling_hills`; `drop` still dim.
 - Over-corrected: `skatepark`'s lower floor so dark that pipes cannot be told from the floor at 30 m (then raise the moon's `ambient` in the generator).
 Suits are not part of this step: they are lit as before on every map.
