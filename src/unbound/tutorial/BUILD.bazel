@@ -246,6 +246,7 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:events",
+        "//unbound/state:flag",
     ],
 )
 
