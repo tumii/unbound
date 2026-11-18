@@ -2006,6 +2006,7 @@ cc_library(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":neck_form",
         ":pack_ridge",
         ":seat_form",
         ":surface_nets",

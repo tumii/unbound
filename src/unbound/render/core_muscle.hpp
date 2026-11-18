@@ -393,6 +393,9 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   On the `k_pelvis` part the value is `smin` of the above with `seatFormOutsideMm(suit, ·)`
 ///   (render/seat_form.hpp) by `k_seat_blend_mm`: the skin carries the glutes. Every point inside
 ///   a glute is inside.
+///   On the `k_yoke` part the value is `smin` of the above with `neckFormOutsideMm(suit, ·)`
+///   (render/neck_form.hpp) by `k_neck_fillet_blend_mm`: the skin carries the neck fillets. Every
+///   point inside the neck form is inside.
 /// \detail End planes: `M` is first windowed by `M = smax(M, k_core_muscle_blend_mm + t,
 ///   k_core_muscle_union_mm)` folded over the part's end planes, `t` the signed distance past the
 ///   plane (`k_upper_arm` and `k_thigh`: `b`; `k_forearm` and `k_shin`: `a` and `b`; `k_abdomen`:
@@ -407,7 +410,10 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   the largest `undersuitOutsideMm` over the kind's muscles' apexes and their ellipsoids' 26
 ///   points in the axis and diagonal directions, plus `k_core_muscle_blend_mm / 4 +
 ///   k_core_muscle_union_mm / 2`; for `k_pelvis` also over the 26 points of the seat form
-///   (`seatForm(suit)`) in the axis and diagonal directions; 0 for a kind with no muscle (`k_neck`,
+///   (`seatForm(suit)`) in the axis and diagonal directions; for `k_yoke` also
+///   `k_neck_fillet_radius_share * neck_radius + k_neck_fillet_blend_mm / 4`
+///   (render/neck_form.hpp), when larger: the neck form stands off the yoke by at most its radius,
+///   the union by a quarter of the blend; 0 for a kind with no muscle (`k_neck`,
 ///   every kind without anatomy). Strictly increasing from the light to the heavy for each kind
 ///   with a muscle; no apex lies further off the undersuit. Pure.
 /// \pre `suit` valid.
@@ -420,7 +426,8 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 
 /// \brief Part `part_index`'s CORE skin in its bone's rest frame (as `buildUndersuitPartMesh`):
 ///   surface nets of `coreSkinOutsideMm(suit, part_index, ·)` over the axis-aligned bounds of the
-///   drawn part and the muscles' ellipsoids (on `k_pelvis` also `seatFormBounds(suit)`), grown by
+///   drawn part and the muscles' ellipsoids (on `k_pelvis` also `seatFormBounds(suit)`, on
+///   `k_yoke` also `neckFormBounds(suit)`), grown by
 ///   `k_core_muscle_blend_mm / 4 + k_core_muscle_union_mm / 2` and two cells on every side (rounded
 ///   up to whole cells, centred on the bounds), cell `coreSkinCellMm(suit, part_index)`; on
 ///   `k_chest` the bounds also hold `spineRidgeBounds(suit)` with its low `up` set to the stow
