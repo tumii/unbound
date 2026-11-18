@@ -126,8 +126,8 @@ struct FieldViolation {
 /// \detail As `buildThrusterClearance(suit, length)` with `thrusterTuckedBody(suit, tuck_step *
 ///   k_thruster_tuck_step)`'s parts and pods in place of `suitBody(suit)` and
 ///   `suitThrusters(suit)` for the body and orb tests and for the leg rule of the foot pods. The
-///   pack test is the rest pack's at every step (`exhaustClearsPack`, the pack body carved for
-///   the cells clear at rest), so a cell the rest pack blocks stays blocked at every tuck.
+///   pack test is `exhaustClearsPack` at every step: the pack body does not move with the legs
+///   and is carved for every cell a chest orb's flame clears at rest or at some step.
 ///   `tuck_step == 0` equals `buildThrusterClearance(suit, length)` bit for bit. At every step,
 ///   for every main pod (`k_main_lower`, `k_main_lower_outer`, `k_main_upper`, `k_main_rear`),
 ///   the cell of the straight-down direction in the pod's axes `(0, 0, -1)` is clear. Nothing else
