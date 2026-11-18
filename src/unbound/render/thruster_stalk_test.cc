@@ -1,4 +1,4 @@
-// render/thruster_stalk.hpp against its Doxygen: the stalk's root, nozzle and curve for every
+// render/thruster_stalk.hpp against its Doxygen: the stalk's root, bell and curve for every
 // relation of the exhaust axis to the root's tangent, the drop span to a knee, and the DEEP
 // antenna's capped rings.
 #include "src/unbound/render/thruster_stalk.hpp"
@@ -62,9 +62,9 @@ void forEveryStalkClass(Check const& check) {
     }
 }
 
-// The direction the documented curve arrives at its nozzle.
+// The direction the documented curve arrives at its bell's back.
 V arrivalOf(ThrusterStalk const& stalk) {
-    V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+    V const chord = unit(minus(stalk.bell_mm, stalk.root_mm));
     double const c = (stalk.axis.x * chord.x) + (stalk.axis.y * chord.y) + (stalk.axis.z * chord.z);
     if (c >= 0.0) return stalk.axis;
     return unit(minus(stalk.axis, scaled(chord, c * (1.0 + k_thruster_arrival_lead))));
@@ -77,15 +77,17 @@ TEST(ThrusterStalkTest, TheNozzleIsTheOutletAlongTheCurrentAxis) {
     });
 }
 
-TEST(ThrusterStalkTest, TheCurveRunsFromRootToNozzleWithStiffnessHandles) {
+TEST(ThrusterStalkTest, TheCurveRunsFromRootToTheBellsBackWithStiffnessHandles) {
     forEveryStalkClass([](V const& axis, double, double depth) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
-        double const handle = k_thruster_stiffness * length(minus(stalk.nozzle_mm, stalk.root_mm));
+        double const handle = k_thruster_stiffness * length(minus(stalk.bell_mm, stalk.root_mm));
         expectNear(stalk.curve.control_mm[0], stalk.root_mm);
         expectNear(stalk.curve.control_mm[1], plus(stalk.root_mm, scaled(k_rest, handle)));
         expectNear(stalk.curve.control_mm[2],
-                   minus(stalk.nozzle_mm, scaled(arrivalOf(stalk), handle)));
-        expectNear(stalk.curve.control_mm[3], stalk.nozzle_mm);
+                   minus(stalk.bell_mm, scaled(arrivalOf(stalk), handle)));
+        expectNear(stalk.curve.control_mm[3], stalk.bell_mm);
+        expectNear(stalk.bell_mm,
+                   minus(stalk.nozzle_mm, scaled(axis, k_thruster_nozzle_length_mm)));
     });
 }
 
@@ -121,7 +123,7 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
         expectNear(unit(minus(control[1], control[0])), k_rest);
         V const arrival = unit(minus(control[3], control[2]));
         expectNear(arrival, arrivalOf(stalk));
-        V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+        V const chord = unit(minus(stalk.bell_mm, stalk.root_mm));
         double const c = (axis.x * chord.x) + (axis.y * chord.y) + (axis.z * chord.z);
         if (c >= 0.0) {
             expectNear(arrival, axis);
@@ -131,7 +133,7 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
     });
 }
 
-// A chord `u` from the root to a nozzle at outlet depth 0, and the unit `w` across it.
+// A chord `u` from the root to a bell's back, and the unit `w` across it.
 constexpr V k_chord{3.0 / 7.0, -2.0 / 7.0, 6.0 / 7.0};
 constexpr V k_across{6.0 / 7.0, 3.0 / 7.0, -2.0 / 7.0};
 
@@ -141,8 +143,10 @@ V axisAt(double angle) {
 }
 
 V arrivalAt(double angle) {
-    ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, plus(k_root, scaled(k_chord, 400.0)),
-                                              axisAt(angle), 0.0, 25.0);
+    V const axis = axisAt(angle);
+    V const center =
+        plus(plus(k_root, scaled(k_chord, 400.0)), scaled(axis, k_thruster_nozzle_length_mm));
+    ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, center, axis, 0.0, 25.0);
     return unit(minus(stalk.curve.control_mm[3], stalk.curve.control_mm[2]));
 }
 
@@ -189,10 +193,10 @@ TEST(ThrusterStalkTest, AnAxisAlongTheChordGivesAStraightCurve) {
     }
 }
 
-TEST(ThrusterStalkTest, ARootOnTheNozzleGivesFourEqualFinitePoints) {
+TEST(ThrusterStalkTest, ARootOnTheBellsBackGivesFourEqualFinitePoints) {
     for (V const& axis : exhaustAxes()) {
         double const depth = 22.0;
-        V const root = plus(k_center, scaled(axis, depth));
+        V const root = plus(k_center, scaled(axis, depth - k_thruster_nozzle_length_mm));
         ThrusterStalk const stalk = thrusterStalk(root, k_rest, k_center, axis, depth, 25.0);
         for (V const& control : stalk.curve.control_mm) {
             EXPECT_TRUE(std::isfinite(control.x));
