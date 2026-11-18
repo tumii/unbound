@@ -34,12 +34,32 @@ namespace unbound::render3d {
 ///   the cap. The result is `min(x + highlight, 1)` per channel. With `exposure == 1` and `white
 ///   <= 0` it is `min(color * (ambient + diffuse * lambert) + highlight, 1)`, so with
 ///   `k_flat_entity_lighting` it is `color * (0.65 + 0.35 * lambert)` for every normal, view and
-///   tone and every `color` within [0, 1]. Pure.
+///   tone and every `color` within [0, 1]. Equal to the overload below with `scene_key` and
+///   `scene_ambient` (1, 1, 1). Pure.
 /// \todo ISSUE 26-07-16-00 Improve scene lighting and shading contrast
 [[nodiscard]] std::array<float, 3> entityLitColor(EntityLighting const& lighting,
                                                   std::array<float, 3> const& color, int tone,
                                                   std::array<float, 3> const& normal,
                                                   std::array<float, 3> const& light_dir,
                                                   std::array<float, 3> const& view_dir);
+
+/// \brief The lit colour `shaders/entity.frag` computes before the emissive term under a scene
+///   light whose direction is `light_dir`, key colour `scene_key` and ambient colour
+///   `scene_ambient`.
+/// \pre As the overload above; `scene_key` and `scene_ambient` finite, no channel negative.
+/// \detail With `lighting.scene_lit` false the result is the overload above's for the same
+///   `light_dir`, whatever the two colours. With it true: `x = color * (ambient * scene_ambient +
+///   diffuse * lambert * scene_key) * exposure` per channel, `ambient` and `lambert` as above; the
+///   soft cap as above on `x`; the result is `min(x + highlight * scene_key, 1)` per channel,
+///   `highlight` as above. So with both colours (1, 1, 1) it equals the overload above; a key of
+///   (0, 0, 0) leaves the ambient part and no highlight; an ambient of (0, 0, 0) leaves a face
+///   turned away from the light black; no channel exceeds 1 for any colours. Pure.
+[[nodiscard]] std::array<float, 3> entityLitColor(EntityLighting const& lighting,
+                                                  std::array<float, 3> const& color, int tone,
+                                                  std::array<float, 3> const& normal,
+                                                  std::array<float, 3> const& light_dir,
+                                                  std::array<float, 3> const& view_dir,
+                                                  std::array<float, 3> const& scene_key,
+                                                  std::array<float, 3> const& scene_ambient);
 
 }  // namespace unbound::render3d
