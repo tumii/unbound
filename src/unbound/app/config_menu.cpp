@@ -60,9 +60,9 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_graphics:
             return field.key == "window_mode" || field.key == "suit_model" ||
                    field.key == "body_motion" || field.key == "death_debris" ||
-                   field.key == "glow_percent" || field.key == "self_view" ||
-                   field.key == "vsync" || field.key == "max_render_fps" ||
-                   field.key == "screenshot_dir";
+                   field.key == "glow_percent" || field.key == "local_lights" ||
+                   field.key == "self_view" || field.key == "vsync" ||
+                   field.key == "max_render_fps" || field.key == "screenshot_dir";
         case ConfigSection::k_server:
             return field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m";
     }

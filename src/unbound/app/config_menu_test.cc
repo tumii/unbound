@@ -295,6 +295,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "body_motion") continue;
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
+        if (field.key == "local_lights") continue;
         if (field.key == "self_view") continue;
         if (field.key == "vsync") continue;
         if (field.key == "max_render_fps") continue;
