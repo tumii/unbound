@@ -415,6 +415,8 @@ inline constexpr SDL_FColor k_spawn_veil_rgb{0.30f, 0.30f, 0.32f, 1.0f};
 
 /// \brief The footprint outline colour: `spawnZoneColor(zone_effect, serves_viewer)` lifted
 ///   `k_spawn_zone_outline_lift` of the way toward white, alpha 1.
+/// \todo ISSUE 26-11-18-02 Spawn zone tint leftovers: foreign outline on bright ground, dark
+/// ground, outline pixels
 [[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(SDL_FColor zone_effect,
                                                                 bool serves_viewer) {
     SDL_FColor const base = spawnZoneColor(zone_effect, serves_viewer);
