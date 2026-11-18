@@ -455,6 +455,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"body_motion", ConfigSection::k_graphics, BoolField{&GameConfig::body_motion}},
         {"death_debris", ConfigSection::k_graphics, BoolField{&GameConfig::death_debris}},
         {"glow_percent", ConfigSection::k_graphics, IntField{&GameConfig::glow_percent, 0, 200}},
+        {"local_lights", ConfigSection::k_graphics, IntField{&GameConfig::local_lights, 0, 128}},
         {"first_person_tilt_percent", ConfigSection::k_game,
          IntField{&GameConfig::first_person_tilt_percent, 0, 100}},
         {"self_view", ConfigSection::k_graphics,
