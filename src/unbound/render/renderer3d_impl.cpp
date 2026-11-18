@@ -2058,7 +2058,7 @@ class Renderer3d final : public Renderer {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
                 }
-                m_entity->render(cmd, pass);
+                m_entity->render(cmd, pass, scene_light);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
                                       bounds_focus_z, map_select, cam_x, cam_y, cam_z);
             },
