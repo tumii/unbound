@@ -172,6 +172,12 @@ SKY_SIZE = (256, 128)
 SKY_ZENITH = (0.30, 0.31, 0.33)
 SKY_HORIZON = (0.46, 0.46, 0.47)
 SKY_FACE_SIZE = 128
+SKY_MOON_AZIMUTH_DEG = 135
+SKY_MOON_ELEVATION_DEG = 40
+SKY_MOON_DIAMETER_DEG = 1.06
+SKY_MOON_COLOR = [0.80, 0.86, 1.0]
+SKY_MOON_INTENSITY = 0.6
+SKY_MOON_AMBIENT = 0.65
 
 STRUCTURE_STYLE = {
     "structure_fill_color": [0.22, 0.22, 0.24, 1.0],
@@ -773,7 +779,12 @@ def main():
     manifest["regions"] = pits() + stadium_walls() + [canyon()] + entrances()
     write_sky(os.path.join(here, "skatepark_sky.png"))
     manifest["skybox"] = {"equirect": "skatepark_sky.png", "face_size": SKY_FACE_SIZE,
-                          "yaw_deg": 0.0}
+                          "yaw_deg": 0.0,
+                          "sun": {"azimuth_deg": SKY_MOON_AZIMUTH_DEG,
+                                  "elevation_deg": SKY_MOON_ELEVATION_DEG,
+                                  "diameter_deg": SKY_MOON_DIAMETER_DEG,
+                                  "color": SKY_MOON_COLOR, "intensity": SKY_MOON_INTENSITY,
+                                  "ambient": SKY_MOON_AMBIENT}}
     manifest["spawn_zones"] = [spawn_zone(sx, sy) for sy in (-1, 1) for sx in (-1, 1)]
     manifest["objectives"] = [
         {"kind": "flag_stand", "team": 1 if sy < 0 else 2,
