@@ -2069,6 +2069,7 @@ class Renderer3d final : public Renderer {
         // drawMapSelectPreviewOverlay, alongside the other spawn markers) -- see that function's
         // comment for why.
 
+        float const star_level = render::starLevel(*m_map);
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
         m_screenshot_requested = false;
@@ -2079,8 +2080,8 @@ class Renderer3d final : public Renderer {
                 if (render::drawsSkybox(*m_map) && m_skybox) {
                     m_skybox->render(cmd, pass, skybox_view, proj, render::sunDisc(*m_map));
                 }
-                if (render::drawsStars(*m_map)) {
-                    m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
+                if (star_level > 0.0f) {
+                    m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, star_level);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
                                   rubber, lights, scene_light);

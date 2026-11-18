@@ -21,10 +21,14 @@ namespace unbound::render {
 ///   caller draws only when it holds a skybox renderer.
 [[nodiscard]] bool drawsSkybox(GameMap const& map);
 
-/// \brief Whether the 3D frame draws the star field for `map`: true iff `map.sky_color` is empty
-///   and `map.skybox.stars > 0`.
-/// \detail Independent of `map.skybox.face_size`: a map without a skybox and without a sky colour
-///   draws stars.
+/// \brief How strongly the 3D frame draws the star field for `map`, in [0, 1]: 0 when
+///   `map.sky_color` is set; otherwise `map.skybox.stars` clamped to [0, 1] (a NaN gives 0).
+/// \detail 0 draws no star; 1 draws each star as an opaque white point; between, each star is
+///   white blended over the sky by this weight. Independent of `map.skybox.face_size` and of the
+///   sun. Pure.
+[[nodiscard]] float starLevel(GameMap const& map);
+
+/// \brief Whether the 3D frame draws the star field for `map`: `starLevel(map) > 0`.
 [[nodiscard]] bool drawsStars(GameMap const& map);
 
 /// \brief What the skybox pass needs to draw a sun.
