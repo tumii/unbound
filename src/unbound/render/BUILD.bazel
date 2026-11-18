@@ -780,6 +780,7 @@ cc_test(
         ":glow_tuning",
         ":hemisphere_mesh",
         ":helmet_style_mesh",
+        ":jet_trail",
         ":mail_pattern",
         ":thruster_root",
         ":thruster_stalk",
