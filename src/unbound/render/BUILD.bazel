@@ -2083,6 +2083,24 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "neck_form_test",
+    srcs = ["neck_form_test.cc"],
+    deps = [
+        ":neck_form",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:look_rig",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
