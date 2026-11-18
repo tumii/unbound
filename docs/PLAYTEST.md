@@ -1249,6 +1249,7 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
   - Over-corrected: SCORE in `/force mode tdm` or `ctf` shows small tallies instead of the hundreds and thousands it showed before.
 - P-MOD-71 Points on the end screen (unphotographed: the scene viewer cannot stage the summary). `server = rabbit` in `configs/active.cfg`, `./play --host`, `/force bot spawn 0 3`, ready up, carry the flag until the match ends; 1280x720 and 1920x1080.
 - P-MOD-74 Tutorial command and F5 gates (`./play --tutorial`, any phase after the name dialog): in chat type `/team core <your name>`, `/spec <your name>`, `/mode tdm`, `/restart`, `/map drop`, `/force mode tdm` and `/vote drop`. Correct: each answers "not in the tutorial", nothing else changes, the course continues; `/help` and `/map` (no argument) still list; F5 in 3D does nothing. Wrong: a team change, spectating, a rebuilt world, every spawn spot opening on M, or the spectator HUD on F5. Over-corrected: outside the tutorial (`./play`, local) `/mode tdm` or F5 no longer work.
+- P-MOD-75 Tutorial course fixes (`./play --config-dir $(mktemp -d)`, the wizard's tutorial; 1280x720 and 1920x1080; unphotographed: the scene viewer cannot stage a tutorial phase): at the bowl the step text names the mouse wheel zoom and scrolling zooms the 2D view; room 1 says "Here is a pistol", the disc step at the shielded box says "box". Armory as heavy: take the mortar: a TARGETING LASER popup naming your laser key (Mouse Middle by default), dismissable after a second; the laser shows on the mortar; middle mouse switches it off and on; the boom blaster afterwards gives BOOM BLASTER only; on a fresh run the boom blaster first gives BOOM BLASTER, then TARGETING LASER. Wrong: no popup, a popup on every large booth, or a popup on a refused booth as light. Medium and light armour booths: the capsule stands on the pad with no gap. Before the grab step the minimap and M screen show no flags; from the grab step on they do. Reach the rim early (fly up from the crater floor during "Reach the volcano") and grab the CORE flag: once the grab step starts it completes at once and the capture step follows (Wrong: stuck on "Take the CORE flag").
   - Correct: MATCH OVER lists a last column "Score"; the winner's Score is at least 300 and its row is on top even when a bot has more kills; each Score equals what Tab showed for that player just before the end.
   - Wrong: no Score column; rows ordered by kills; Score showing hundreds per kill in ffa.
   - Over-corrected: `/force mode tdm` or `/force mode ctf` (on `skatepark`): rows inside a team no longer ordered by kills (tdm) or captures (ctf).
@@ -1273,12 +1274,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Large floor: heavy armour, then the mortar. Back to light: slots 3 and 4 empty.
   - Ground floor: grenades and mines go to the arm (F throws or places them); the grapple, railgun and marker too; the protector as light is refused.
   - Die on purpose: you respawn on the top floor with the suit and weapons you last took.
-  - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules float slightly above their pads (issue 26-10-26-23 (b)): say whether it matters.
+  - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules stand on their pads (P-MOD-75).
 - P-MOD-18 Tutorial range bots (after the first booth):
   - Three clusters in the hall: south, the heavy rises ~5 m, hovers, drops, waits, again; middle, two mediums climb in turn and land softly; north, three lights run a ring and dash now and then, sometimes upward (Wrong: two mediums in the air at once; lights dashing together or always the same way).
   - Shoot each down: each reappears about 5 s later at its spot, untouchable for a moment; the task completes after the sixth. Disc a medium off its spot: it walks back before flying again.
   - Step onto the protector booth (any suit): the heavy plants a turret next to itself (after landing if it is in the air), and the turret shoots at you.
-  - Bots never shoot at you. Does a dashing light or a landing bot hurt you by collision (issue 26-10-27-03 (a))? Do their kills in the kill feed bother you (b)?
+  - Bots never shoot at you. A dashing light or a landing bot can hurt you by collision and their kills show in the kill feed (kept for v0).
 - P-MOD-19 Tutorial loadout step (after the sixth bot):
   - Before it: Escape, Loadouts, "Open loadout screen" does nothing in the tutorial; L and the keypad loadout keys do nothing.
   - The loadout step appears; L opens the loadout screen, which owns the keyboard (dps numbers, better/worse arrows when changing a weapon). Close it: the step completes.
@@ -1287,7 +1288,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - 720p and 1080p: the step's message fits.
 - P-MOD-20 Tutorial finale (from the loadout step; any suit):
   - Target: the tunnel entrance on the armory's ground floor; the tunnel and its half pipe lead to the crater floor, which glows orange with a bloom halo at the default `glow_percent`.
-  - Climb the ledges; on the rim the CORE flag stands at the NW (in a corner pocket where the map edge clips the rim: is it easy to reach and leave?); the flag markers appear when the grab step starts, and not before (earlier steps show no flag markers in 3D; the minimap still shows flags, issue 26-10-27-05 (f)).
+  - Climb the ledges; on the rim the CORE flag stands at the NW (in a corner pocket where the map edge clips the rim: is it easy to reach and leave?); the flag markers appear when the grab step starts, and not before (earlier steps show no flag markers in 3D and no flags on the minimap or M screen).
   - With the grapple or an arm weapon in the arm at the grab step, the arm turns into the default throw with one tutor line, and you can grab.
   - Grab, then fly home south-east to your stand north-east of the start; die once on the way: the flag drops, you respawn at the volcano bottom, go back for it.
   - Capture: "Flag captured -- the tutorial is complete!", and the config's `tutorial_completed` becomes 1. In free play afterwards, respawn: you keep your last booth or loadout pick.
@@ -1316,7 +1317,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MOD-25 Tutorial pipe dash (tutorial from k_pipe, 3D, light suit, then redo with M in medium and heavy):
   - Ride the pipe: halfway down its floor is open over 10 m. Ski around the hole on the left wall to the top floor (steer back toward the middle after the hole): the tutor says to retry with a dash; the step stays open.
   - K, ride again, hold W and double-tap jet over the hole: you clear it and land on the ramp or the next segment; the step completes on the top floor (Wrong: completing without a dash, or a dash over the hole not counting; Over: the hole impossible for the heavy).
-  - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps (issue 26-10-27-12)?
+  - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps? (P-MAP-60)
 - P-MOD-26 Tutorial signs (tutorial from k_roof, 3D, 720p and 1080p):
   - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A turns black and B glows blue (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
   - The pipe: an F over its middle glows during the pipe steps.
@@ -1644,8 +1645,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-25 tutorial map geometry (`./play`, chat `/dev_test_map tutorial`, roam, light suit, 3D): walk the 2D strip west to east (no seam where it blends into the terrain).
   - From B's knoll, ski south into the valley without jetting: you drop about 75 m, shoot across the floor and climb most of the far side on speed; a short jet puts you on C (Wrong: stuck on the floor without energy after a clean run; a lip or ledge on either slope. Over: you reach C without any jet).
   - In 2D (the gap lesson): the kicker, the jump and the ledge read as before; undershoot on purpose: you land on the valley floor, cannot jet out, and the valley hint appears.
-  - From the start belt the volcano rises as one mountain: very steep upper part over a slope flattening into the belt; no cylinder, terrace ledge or facet seam. On the rim the crater is a round open pit about 80 m deep (it may draw jagged or covered: issue 26-10-26-16). Its north-east side runs out in long lazy slopes with no groove at the valley.
-  - B's column grows out of a rounded knoll with no cliff bank. Known steps beside C's mesa and at the East site's north edge (issue 26-10-26-17 (a)): say whether they matter in play.
+  - From the start belt the volcano rises as one mountain: very steep upper part over a slope flattening into the belt; no cylinder, terrace ledge or facet seam. On the rim the crater is a round open pit about 80 m deep (say if it draws jagged or covered). Its north-east side runs out in long lazy slopes with no groove at the valley.
+  - B's column grows out of a rounded knoll with no cliff bank. Known steps beside C's mesa and at the East site's north edge: say whether they matter in play.
   - Jet onto the roof: pillars A (NE) and D (SE) and the capped B and C across the valley; rooms walkable at y = 0.
 
 ## PERF Profiling and bench
@@ -1654,11 +1655,11 @@ Build first: `bazel build //...`.
 
 - P-MAP-26 SW building and leaky pipe (`/dev_test_map tutorial`, roam, light, 3D):
   - From the start belt the SW building is a closed block with a roof (four walls); you cannot get in except through the pipe (Wrong: a gap at a corner or under the roof).
-  - Ride the pipe from the East roof's SW corner: the open quarter jumps around, sometimes under you; falling out drops you into the valley; it ends on the top floor inside (Wrong: a seam you snag on between segments; the exit blocked by the wall). Can you see the gaps that face the ground in time (issue 26-10-26-22 (a))?
+  - Ride the pipe from the East roof's SW corner: the open quarter jumps around, sometimes under you; falling out drops you into the valley; it ends on the top floor inside (Wrong: a seam you snag on between segments; the exit blocked by the wall). Can you see the gaps that face the ground in time?
   - Inside: four floors open toward a large hall, amber pads in rows; fly down into the hall and back up onto each floor from its open side. Can you tell from the hall which floor holds what?
 - P-MAP-27 Tunnel and crater shaft (`/dev_test_map tutorial`, roam, 3D):
-  - From the armory's ground floor a 10 m tunnel mouth in the north wall shows the lit tunnel; walk in: earth ceiling, a groove on the right that swaps to the left halfway through an S; ski the groove (Wrong: a gap you fall through; a seam that stops you at the S or at either end). The groove ends against a 2 m face at both ends (issue 26-10-27-01 (c)).
-  - The tunnel opens onto the crater floor: orange ledges spiral up the round shaft wall; climb them to the rim in each suit. Look at the rim from above: its outer edge may look jagged (issue 26-10-27-01 (a)).
+  - From the armory's ground floor a 10 m tunnel mouth in the north wall shows the lit tunnel; walk in: earth ceiling, a groove on the right that swaps to the left halfway through an S; ski the groove (Wrong: a gap you fall through; a seam that stops you at the S or at either end). Both groove ends ride out over ramps (P-MAP-61).
+  - The tunnel opens onto the crater floor: orange ledges spiral up the round shaft wall; climb them to the rim in each suit. Look at the rim from above: its outer edge may look jagged (say if it matters).
   - In 2D (start of the tutorial), walk left from the start: a cave cross-section shows under the ground near the west edge, out of reach (accepted by the developer; say if it looks wrong).
   - Ski-lock onto the shaft wall or a ledge near the crater floor, in each suit: the lock forms with the board above the crater floor (Wrong: the board sinks into the floor, or no lock forms on the wall low down although the board has room above the floor).
 - P-MAP-28 2D slice ground (`./play` -> the tutorial, 2D phases, default zoom, at 1280x720 and 1920x1080):
