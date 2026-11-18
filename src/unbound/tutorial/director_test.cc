@@ -2771,8 +2771,8 @@ TEST(TutorialDirectorFinaleTest, AGrabOfTheOwnFlagAnotherAgentsGrabOrAnEgoReturn
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_grab);
 }
 
-// The entering tick's events are excluded: a grab seen on the tick k_volcano completes does not
-// also complete k_grab.
+// The entering tick's events are excluded: a synthetic grab event on the tick k_volcano
+// completes, with no flag actually carried, does not complete k_grab later.
 TEST(TutorialDirectorFinaleTest, AGrabOnTheTickTheGrabStepIsEnteredDoesNotCount) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_volcano);
