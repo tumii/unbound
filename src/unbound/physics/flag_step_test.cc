@@ -1096,57 +1096,106 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
     EXPECT_EQ(events.flags[0].flag_team, 2);
 }
 
-// (b) A grenade with no horizontal part (zero, or straight down) sends the flag along the
-// carrier's view heading.
-TEST(ApplyForcedFlagDropsTest, ConcDropWithoutHorizontalEventVelocityFollowsTheViewHeading) {
-    for (std::int64_t const down : {0, -4000}) {
-        WorldState next;
-        PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
-        carrier.live.arm.item = ArmItem::k_flag;
-        carrier.live.look.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
-        next.agents = {carrier};
-        next.rules.flag_return_ns = 20'000'000'000 * ns;
-        FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
-        flag.live.phase = FlagPhase::k_carried;
-        flag.live.holder = 5;
-        next.flags = {flag};
-
-        std::vector<DamageEvent> const damage_events = {
-            forcedDropEventAt(5, FlagDropKind::k_conc,
-                              Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), down * (mm / s)})};
-
-        applyForcedFlagDrops(&next, next.agents, damage_events, nullptr);
-
-        ASSERT_EQ(next.flags.size(), 1u);
-        double const vx = next.flags[0].live.velocity.x.numerical_value_in(mm / s);
-        double const vy = next.flags[0].live.velocity.y.numerical_value_in(mm / s);
-        double const vz = next.flags[0].live.velocity.z.numerical_value_in(mm / s);
-        EXPECT_NEAR(vx, 0.0, 2.0) << "down " << down;
-        EXPECT_GT(vy, 0.0) << "down " << down;
-        EXPECT_GT(vz, 0.0) << "down " << down;
-    }
+// Checks that `flag velocity - v0` has the documented conc speed and elevation and the unit
+// horizontal direction (hx, hy).
+void expectConcDelta(FlagState const& flag, Vec3<ExactSpeed> const& v0, double hx, double hy) {
+    double const dvx =
+        flag.live.velocity.x.numerical_value_in(mm / s) - v0.x.numerical_value_in(mm / s);
+    double const dvy =
+        flag.live.velocity.y.numerical_value_in(mm / s) - v0.y.numerical_value_in(mm / s);
+    double const dvz =
+        flag.live.velocity.z.numerical_value_in(mm / s) - v0.z.numerical_value_in(mm / s);
+    double const magnitude = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+    EXPECT_NEAR(magnitude, static_cast<double>(k_flag_conc_speed_mm_s), 2.0);
+    ASSERT_GT(magnitude, 0.0);
+    EXPECT_NEAR(std::asin(dvz / magnitude) * 180.0 / std::numbers::pi_v<double>,
+                k_flag_conc_elevation_deg, 0.1);
+    double const horizontal = std::sqrt(dvx * dvx + dvy * dvy);
+    ASSERT_GT(horizontal, 0.0);
+    EXPECT_NEAR(dvx / horizontal, hx, 1e-3);
+    EXPECT_NEAR(dvy / horizontal, hy, 1e-3);
 }
 
-// (b2) A carrier absent from prev_agents launches the flag from its velocity in *next.
-TEST(ApplyForcedFlagDropsTest, ConcDropOfACarrierMissingFromPrevAgentsUsesItsVelocityInNext) {
+// A carrier holding a carried flag of team 2, ready for a forced drop.
+WorldState concCarrierWorld(Vec3<ExactSpeed> const& velocity, double view_yaw_rad) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.live.arm.item = ArmItem::k_flag;
-    carrier.live.body.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    carrier.live.body.velocity = velocity;
+    carrier.live.look.view_yaw = yawToQuantum(view_yaw_rad);
     next.agents = {carrier};
     next.rules.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
     flag.live.holder = 5;
     next.flags = {flag};
+    return next;
+}
+
+// The vertical part of the grenade's velocity never matters: a horizontal, a descending and a
+// rising grenade with the same horizontal heading give the same flag velocity.
+TEST(ApplyForcedFlagDropsTest, ConcDropIgnoresTheVerticalPartOfTheGrenadeVelocity) {
+    Vec3<ExactSpeed> const v0{400 * (mm / s), 300 * (mm / s), -100 * (mm / s)};
+    std::optional<Vec3<ExactSpeed>> first;
+    for (std::int64_t const vz : {0, -3000, 3000}) {
+        WorldState next = concCarrierWorld(v0, 0.0);
+        std::vector<PlayerState> const prev_agents = next.agents;
+        std::vector<DamageEvent> const damage_events = {
+            forcedDropEventAt(5, FlagDropKind::k_conc,
+                              Vec3<ExactSpeed>{-4000 * (mm / s), 3000 * (mm / s), vz * (mm / s)})};
+        applyForcedFlagDrops(&next, prev_agents, damage_events, nullptr);
+        ASSERT_EQ(next.flags.size(), 1u);
+        SCOPED_TRACE(::testing::Message() << "grenade vz " << vz);
+        expectConcDelta(next.flags[0], v0, -0.8, 0.6);
+        if (!first) {
+            first = next.flags[0].live.velocity;
+        } else {
+            EXPECT_EQ(next.flags[0].live.velocity.x, first->x);
+            EXPECT_EQ(next.flags[0].live.velocity.y, first->y);
+            EXPECT_EQ(next.flags[0].live.velocity.z, first->z);
+        }
+    }
+}
+
+// (b) A grenade with no horizontal part (zero, or straight down) sends the flag along the
+// carrier's view heading (cos y, sin y), from the carrier's velocity at the start of the tick.
+TEST(ApplyForcedFlagDropsTest, ConcDropWithoutHorizontalEventVelocityFollowsTheViewHeading) {
+    Vec3<ExactSpeed> const v0{-300 * (mm / s), 200 * (mm / s), 0 * (mm / s)};
+    for (double const yaw_rad : {std::numbers::pi_v<double> / 2.0, 2.4}) {
+        for (std::int64_t const down : {0, -4000}) {
+            WorldState next = concCarrierWorld(v0, yaw_rad);
+            std::vector<PlayerState> const prev_agents = next.agents;
+            std::vector<DamageEvent> const damage_events = {
+                forcedDropEventAt(5, FlagDropKind::k_conc,
+                                  Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), down * (mm / s)})};
+
+            applyForcedFlagDrops(&next, prev_agents, damage_events, nullptr);
+
+            ASSERT_EQ(next.flags.size(), 1u);
+            SCOPED_TRACE(::testing::Message() << "yaw " << yaw_rad << " down " << down);
+            double const y = yawFromQuantum(next.agents[0].live.look.view_yaw);
+            expectConcDelta(next.flags[0], v0, std::cos(y), std::sin(y));
+        }
+    }
+}
+
+// (b2) A carrier absent from prev_agents launches the flag from its velocity in *next.
+TEST(ApplyForcedFlagDropsTest, ConcDropOfACarrierMissingFromPrevAgentsUsesItsVelocityInNext) {
+    Vec3<ExactSpeed> const v_next{1000 * (mm / s), -500 * (mm / s), 200 * (mm / s)};
+    WorldState next = concCarrierWorld(v_next, 0.0);
+    // prev_agents holds a different agent only.
+    PlayerState other = agentAt(7, 3000.0, 0.0, 0.0);
+    other.live.body.velocity = Vec3<ExactSpeed>{-4000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<PlayerState> const prev_agents = {other};
 
     std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
         5, FlagDropKind::k_conc, Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)})};
 
-    applyForcedFlagDrops(&next, std::span<PlayerState const>{}, damage_events, nullptr);
+    applyForcedFlagDrops(&next, prev_agents, damage_events, nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_NEAR(next.flags[0].live.velocity.x.numerical_value_in(mm / s), 1000.0, 2.0);
+    EXPECT_EQ(next.flags[0].live.phase, FlagPhase::k_flying);
+    expectConcDelta(next.flags[0], v_next, 0.0, 1.0);
 }
 
 // (c) k_in_place sets exactly zero velocity, regardless of the event's own velocity.
@@ -3092,6 +3141,74 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
     EXPECT_QUANTITY_NEAR(got.x, -conc_speed * std::cos(elevation) * (mm / s), 2.0 * (mm / s));
     EXPECT_QUANTITY_NEAR(got.y, 0.0 * (mm / s), 2.0 * (mm / s));
     EXPECT_QUANTITY_NEAR(got.z, conc_speed * std::sin(elevation) * (mm / s), 2.0 * (mm / s));
+}
+
+// Smoke: a resting carrier of each suit on a wide flat floor, hit directly by a thrown kinetic
+// grenade (horizontal and descending), has its flag land and plant about 5 m from the hit spot
+// along the grenade's heading, and nobody (the carrier included) takes it back for 400 ticks.
+TEST(StepWorldFlagIntegrationTest, ConcdFlagOfARestingCarrierPlantsAboutFiveMetresAlongTheHit) {
+    GameMap const map = wideFlatFloor();
+    GrenadeProjectile const grenade;
+    for (int suit_index = 0; suit_index < static_cast<int>(suit::SuitType::k_count); ++suit_index) {
+        suit::SuitType const suit = static_cast<suit::SuitType>(suit_index);
+        for (std::int64_t const grenade_vz : {0, -3000}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << suit_index << " grenade vz " << grenade_vz);
+            WorldState world;
+            world.rules.flag_return_ns = 60'000'000'000 * ns;
+            PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+            carrier.spawn.suit_type = suit;
+            carrier.live.vitals.energy = suit::describe(suit).energy;
+            carrier.live.vitals.armor = suit::describe(suit).armor;
+            carrier.live.arm.item = ArmItem::k_flag;
+            world.agents = {carrier};
+            FlagState flag = homeFlag(2, 20000.0, 0.0, 0.0);
+            flag.live.phase = FlagPhase::k_carried;
+            flag.live.holder = 5;
+            flag.live.position = pointAt(0.0, 0.0, 0.0);
+            world.flags = {flag};
+
+            ProjectileState round;
+            round.spawn.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact,
+                                                        weapon::PayloadType::k_impulse);
+            round.spawn.owner = 9;
+            round.spawn.spawn_timestamp = tickFromNanos(0);
+            round.live.position = pointAt(toMillimetersF64(suit::describe(suit).radius +
+                                                           grenade.collisionVolume().radius_mm) -
+                                              10.0,
+                                          0.0, toMillimetersF64(suit::describe(suit).height) / 2.0);
+            round.live.prev_position = round.live.position;
+            round.live.velocity =
+                Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), grenade_vz * (mm / s)};
+            world.projectiles = {round};
+
+            WorldStepEvents first_events;
+            world = stepWorld(world, WorldInput{}, map, nullptr, &first_events);
+            bool concd = false;
+            for (DamageEvent const& e : first_events.damage) {
+                if (e.target_agent == 5u && e.flag_drop == FlagDropKind::k_conc) concd = true;
+            }
+            ASSERT_TRUE(concd) << "setup: the thrown kinetic grenade must hit the carrier";
+            ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_flying);
+
+            bool regrabbed = false;
+            std::optional<Vec3Point<ExactLength>> planted_at;
+            for (int tick = 0; tick < 400; ++tick) {
+                world = stepWorld(world, WorldInput{}, map, nullptr, nullptr);
+                if (world.flags[0].live.phase == FlagPhase::k_carried) regrabbed = true;
+                if (!planted_at && world.flags[0].live.phase == FlagPhase::k_dropped) {
+                    planted_at = world.flags[0].live.position;
+                }
+            }
+            EXPECT_FALSE(regrabbed) << "the flag was taken back within 400 ticks";
+            ASSERT_TRUE(planted_at.has_value()) << "the flag never planted";
+            // The hit spot is the carrier's position (the origin); the grenade heads along -x.
+            double const along = -static_cast<double>(toMillimeters(planted_at->x));
+            double const sideways = static_cast<double>(toMillimeters(planted_at->y));
+            EXPECT_NEAR(along, 5000.0, 500.0);
+            EXPECT_LE(std::abs(sideways), 50.0);
+        }
+    }
 }
 
 // grapple_step.hpp applyGrappleTethers: a flag dragged along the ground by a taut rope
