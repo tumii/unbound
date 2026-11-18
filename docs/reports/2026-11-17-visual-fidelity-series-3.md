@@ -19,7 +19,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 ## Open points (for the developer)
 
 - O5: spawn zones now multiply the overview, so a zone's legibility follows its effect colour: a dark override turns it back into a dark block, a pale one leaves only the outline (ISSUE 26-11-18-02 (b)). This belongs to the colour-handling backlog item; yours to note there.
-- O3: `PLAN-look-neck-hip-mechanism.md` is merged but not deleted: it carries your uncommitted edit (the look-down-numbers follow-up line). Delete it once that edit has moved where you want it.
+- O3: `PLAN-look-neck-hip-mechanism.md` and `PLAN-joint-limits-neck.md` are merged but not deleted: it carries your uncommitted edit (the look-down-numbers follow-up line). Delete it once that edit has moved where you want it.
 - O4: the buckler's 2D view still draws the half-disc projector while 3D draws the lens (out of the plan's scope); `docs/backlog/ZZZ-housekeeping.md` line 18 still lists the closed buckler decision (ISSUE 26-11-14-10). Both are yours to put in the backlog.
 - O2: the rename is done; the item in `docs/backlog/ZZZ-housekeeping.md` (line 11) that asked for it is yours to remove.
 - O1: `docs/STATUS.md` is at about 48.8 KB, over the 45 KB cap (it was over before this run); it needs a trim pass, which I did not do mid-series.
@@ -75,3 +75,8 @@ Update: STATUS unchanged (no bullet described the fills or glow); issues touched
 A direct thrown-impulse hit knocks the flag loose at the carrier's pre-hit velocity plus 7.2 m/s at 45 degrees along the grenade's horizontal heading (view heading as fallback), so it lands about 5 m away on level ground; the launcher's catch grace is 1.1 s; kernel hashes unchanged. No fix rounds; tester replaced two of the coder's four rewritten tests with fuller ones and added a per-suit stepWorld smoke (plants 5000 ± 500 mm, no re-grab in 400 ticks); reviewer_low mergeable (nits: the smoke's 5 m pins a tuning outcome the plan asked for; a "5027 mm measured" figure in the Doxygen no test backs).
 MERGED c0a1f90, 751 unit + 2 smoke.
 Update: STATUS touched (flags: conc knock-loose rule); issues unchanged; PLAYTEST touched (P-WPN-80); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
+
+### PLAN-joint-limits-neck
+`jointAngles`, `clampToJointLimits` and the table generator take the neck pitched by `lookNeckPitch`; the arm's field treats the neck as a moving part when the share is positive; at share 0 the three .jlt tables are byte-identical (checksums in the commit). One coder fix before testing: a `look_rig` dep landed on `body_overlap` and failed the unused-deps gate. Tester added neck-rule tests in three test files and replaced one list test pinned to today's share with a relation test; reviewer_low mergeable (nits filed as ISSUE 26-11-18-00 (d): the generator's moving-neck path is untested at share 0, the neck check's 1e-6 boundary). No art critic (nothing visible). PLAN-look-down-numbers is now unblocked.
+MERGED faab52d, 751 unit + 2 smoke.
+Update: STATUS unchanged (behaviour unchanged at share 0); issues touched (26-11-18-00 gained (d)); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan kept (O3, your uncommitted edit); worktree removed; journals none.
