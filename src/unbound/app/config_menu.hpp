@@ -18,8 +18,8 @@
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
 // consumes, rendering one widget per field kind directly in-process -- no
-// localhost round-trip. Most graphics/server settings apply next launch
-// -- input, player identity and master_volume_percent re-apply live.
+// localhost round-trip. Edits apply live except the fields fieldAppliesLive
+// names, which take effect on the next start.
 namespace unbound::app {
 
 /// \brief The ImGui widget a FieldSpec alternative renders as.
@@ -141,53 +141,56 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config);
 ///   hosting, show_advanced and select_tab are kept.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
-/// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
-///   per-domain load/save-as bar and a top-level Save (see below; game_config.hpp's
-///   serializeGameConfigDomain). Edits write straight into
-///   `config` via the descriptor member pointers. No-op (returns false) while closed. Returns
-///   true when a domain LOAD replaced the input domain's bindings this frame, so the caller
-///   re-resolves live bindings (see main.cpp's apply_bindings).
-/// \detail `hud_errors` is the last hud-layout re-parse's errors (main.cpp), shown as the hud
-///   domain's status line (empty = the whole layout parsed cleanly) -- a broken line is reported
-///   here rather than blanking the HUD. `*out_open_hud_browser` is set true the frame the hud
-///   domain's "Edit in browser" button is clicked (left false otherwise); the caller (main.cpp)
-///   does the actual process spawn, since this module has no `platform` dependency of its own.
-///   A capture-widget rebind is reported separately by feedConfigMenuEvent, since it lands on a
-///   later frame's event, not during this render call. The hud domain also shows a staleness
-///   hint when the personal file looks older than render::defaultHudLines(): either
-///   `hud_element_14` is missing outright (a pre-crosshair-file layout), or one of the
-///   first 14 default-seeded lines' `type=`/`name=` token no longer matches the current default
-///   at the same index. Only `type`/`name` are compared, never the whole line or its
-///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
-///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
-///   The `loadouts` section shows `loadoutHintText(*config)` above its
-///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
-///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
-///   screen the same way the N key does (inert in a replay, and in a tutorial until its loadout
-///   gate is open or it is completed). After the config sections it draws a closed-by-default
-///   `development (this session only, not saved)` section: the time-scale
-///   slider over [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
+/// \brief Renders the modal window: every descriptor field in one tab per ConfigSection, each tab
+///   with its own load/save bar (game_config.hpp's serializeGameConfigDomain). Edits write
+///   straight into `config` via the descriptor member pointers. No-op (returns false) while
+///   closed. Returns true when a domain load replaced the input domain's bindings this frame, so
+///   the caller re-resolves live bindings (see main.cpp's apply_bindings).
+/// \detail Top row: the red "Quit game" button (opens the quit confirm), then on the same line the
+///   "advanced options" tick (edits `menu->show_advanced`; UI state only: never written to a
+///   config file, never reset by `openConfigMenu`). Below, a tab bar (scroll arrows when the tabs
+///   do not fit): one tab per ConfigSection in allConfigSections() order, labelled
+///   configSectionName, marked unsaved (ImGui's unsaved dot) while the domain is in
+///   unsavedDomains(*config, menu->saved), then a "development" tab. `menu->select_tab`, when
+///   set, selects the tab of that name on this frame and is cleared. There is no global Save.
+///
+///   A section tab shows its domain bar: a "config:" load combo (loading a name replaces that
+///   domain's fields, makes it active, records it in `saved` and writes active.cfg; loading
+///   "default" is allowed), a name field with the hint "new name (optional)" and a "save"
+///   button. The save writes the domain under resolveSaveAsName(field text, active name), makes
+///   it active, records the domain in `saved` and writes active.cfg; a protected result opens
+///   save_prompt for that one domain instead of writing. Then the extras: the hud tab shows
+///   `hud_errors` (the last hud-layout re-parse, main.cpp) as a status line, a staleness hint
+///   when the personal file looks older than render::defaultHudLines() (`hud_element_14`
+///   missing, or one of the first 14 lines' `type=`/`name=` token differs from the current
+///   default at the same index; only those two tokens are compared, so restyling or moving a
+///   default element never trips it), and an "Edit in browser" button that sets
+///   `*out_open_hud_browser` true the frame it is clicked (main.cpp spawns the process); the
+///   loadouts tab shows `loadoutHintText(*config)` and an "Open loadout screen" button that sets
+///   `*out_open_loadout_screen` true the frame it is clicked (main.cpp closes this menu and opens
+///   the loadout screen as the N key does). Both out flags are false on every other call. Then
+///   the line "(restart) fields take effect on the next start" when a shown field of the tab is
+///   not fieldAppliesLive, then the field rows in a scrolling child: label, value widget, and
+///   "(restart)" after the value for each field that is not fieldAppliesLive, in a column
+///   reserved on every row so it never overlaps the value. Rows follow `fieldShownInMenu`; a tab
+///   with non-hidden fields all hidden by the tick shows "(advanced fields hidden)", one with no
+///   non-hidden fields "(no fields yet)". A capture-widget rebind is reported by
+///   feedConfigMenuEvent, since it lands on a later frame's event.
+///
+///   The development tab (session only, not saved): the time-scale slider over
+///   [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
-///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,
-///   when `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes
-///   a change. `*time_scale` is untouched while the menu is closed. An "advanced options" checkbox
-///   after Save edits `menu->show_advanced` (UI state only: never written to a config file, never
-///   reset by `openConfigMenu`). Field rows follow `fieldShownInMenu`; the hud and loadouts
-///   sections' domain bar, status lines and buttons always show. A section that has non-hidden
-///   fields but whose rows are all hidden by the tick shows "(advanced fields hidden)"; a section
-///   with no non-hidden fields at all shows "(no fields yet)".
-///   Save: when changedProtectedDomains(...) against loadGameConfigNamedSet(config_dir,
-///   "default") is non-empty it opens save_prompt for them and writes nothing; otherwise it
-///   writes every k_write domain (k_skip_unchanged ones are not written) and active.cfg. A domain
-///   bar's "save as" whose resolveSaveAsName result is protected opens save_prompt for that one
-///   domain instead of writing; loading "default" from the combo stays allowed. The prompt is a
-///   modal "Save as new config" (the text "The default config is read-only. Name for your
-///   changes to: <domains>", a name field, OK -> commitSaveAsPrompt, Cancel -> close with nothing
-///   written, the in-memory edits kept); a rejection's error shows under it.
-///   Quit: a red "Quit game" button on its own row under the Save row opens a modal "Quit game"
-///   with quitConfirmText(menu->hosting), "Quit" and "Cancel". `*out_quit_game` is set true on
-///   the frame "Quit" is clicked and false on every other call (including while closed);
-///   "Cancel" closes the modal, nothing else changes.
+///   `reset (100 %)` button (`k_reset`), all disabled with the line `local sessions only` when
+///   `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes a
+///   change. `*time_scale` is untouched while the menu is closed.
+///
+///   The save prompt is a modal "Save as new config" (the text "The default config is
+///   read-only. Name for your changes to: <domains>", a name field, OK -> commitSaveAsPrompt,
+///   Cancel -> close with nothing written, the in-memory edits kept); a rejection's error shows
+///   under it. Quit confirm: a modal "Quit game" with quitConfirmText(menu->hosting,
+///   unsavedDomains(*config, menu->saved)), "Quit" and "Cancel". `*out_quit_game` is set true on
+///   the frame "Quit" is clicked, whatever is unsaved, and false on every other call (including
+///   while closed); "Cancel" closes the modal, nothing else changes.
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
 ///   time_scale != nullptr; out_quit_game != nullptr.
 /// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
