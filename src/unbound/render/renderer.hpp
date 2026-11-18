@@ -410,8 +410,10 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   multiplicative fill (`SDL_BLENDMODE_MUL`, vertex colour `spawnZoneTint(effect, serves)`, so
 ///   the overview pixel under the zone becomes that pixel times the tint per channel) plus its
 ///   `spawnZoneOutlineColor(effect, serves)` outline drawn with the caller's draw blend mode.
-///   `effect` is `paletteTeam(palette, team).effect`; `serves` is false for a zone `viewer_team`
-///   may not use, which tints weaker and outlines darker.
+///   Every fill is drawn before any outline, so no zone's fill tints another zone's outline.
+///   `effect` is `opaqueSdlColor(paletteTeam(palette, team).effect)`: each of r, g, b is the
+///   palette byte / 255, alpha 1 whatever the palette's alpha. `serves` is false for a zone
+///   `viewer_team` may not use, which tints weaker and outlines darker.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
 ///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's

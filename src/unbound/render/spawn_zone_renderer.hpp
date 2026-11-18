@@ -61,16 +61,17 @@ class SpawnZoneRenderer {
     ///   (unlit, no emissive; the target's alpha is kept), so ground and structures drawn before it
     ///   stay visible in the zone's hue. Outline: the fill's `boundary_xy_mm` as a 1 px line strip
     ///   in `spawnZoneOutlineColor(effect, serves)`, opaque, unlit, at the veil's height. `effect`
-    ///   is `paletteTeam(palette, t).effect` of `t = teamOfFill(zone team, effective_teams, zone
-    ///   index)`; `serves` is `!own_dimmed && zoneTeamServes(t, viewer_team)`. `effective_teams`
-    ///   (FrameScene::spawn_zone_effective_teams, empty = none) overrides each zone's authored
-    ///   team, one entry per `map.spawn_zones`. `own_dimmed` (FrameScene::spawn_zone_own_dimmed)
-    ///   draws the zones `viewer_team` may use like the rest. The veil
-    ///   (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 1 km on every side,
-    ///   at 1 m above the highest terrain sample or structure top, in k_spawn_veil_rgb at
-    ///   `veil_alpha`, alpha-blended; `veil_alpha` 0 draws none. Nothing carries an emissive term.
-    ///   Depth test and depth write are off for all three, which is why this pass is picker-only.
-    ///   A map without spawn zones draws nothing.
+    ///   is `opaqueSdlColor(paletteTeam(palette, t).effect)` (each of r, g, b the palette byte /
+    ///   255, alpha 1 whatever the palette's alpha) of `t = teamOfFill(zone team, effective_teams,
+    ///   zone index)`; `serves` is `!own_dimmed && zoneTeamServes(t, viewer_team)`.
+    ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
+    ///   zone's authored team, one entry per `map.spawn_zones`. `own_dimmed`
+    ///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use like the rest.
+    ///   The veil (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 1 km on
+    ///   every side, at 1 m above the highest terrain sample or structure top, in k_spawn_veil_rgb
+    ///   at `veil_alpha`, alpha-blended; `veil_alpha` 0 draws none. Nothing carries an emissive
+    ///   term. Depth test and depth write are off for all three, which is why this pass is
+    ///   picker-only. A map without spawn zones draws nothing.
     /// \pre `veil_alpha` in [0, 1].
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ColorPalette const& palette, std::uint8_t viewer_team,

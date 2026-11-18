@@ -392,8 +392,7 @@ inline constexpr float k_spawn_zone_foreign_tint = 0.40f;
 inline constexpr SDL_FColor k_spawn_veil_rgb{0.30f, 0.30f, 0.32f, 1.0f};
 
 /// \brief The multiplicative tint a spawn zone lays over the map overview: the overview colour
-/// under
-///   the zone is multiplied channel by channel with it.
+///   under the zone is multiplied channel by channel with it.
 /// \detail `serves_viewer` true: `zone_effect`'s RGB. False: each channel `1 - (1 - c) *
 ///   k_spawn_zone_foreign_tint` of `zone_effect`'s channel `c`, so the tint lies between the
 ///   serving tint and white per channel, and a white effect gives white either way. Alpha is 1 in

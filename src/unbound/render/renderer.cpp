@@ -2319,15 +2319,23 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
         return SDL_FPoint{p.x, p.y};
     };
 
-    SDL_BlendMode previous_blend_mode = SDL_BLENDMODE_NONE;
-    SDL_GetRenderDrawBlendMode(renderer, &previous_blend_mode);
-
-    for (render3d::SpawnZoneFill const& fill : fills) {
+    struct ZoneLook {
+        SDL_FColor effect;
+        bool serves_viewer;
+    };
+    auto const look_of = [&](render3d::SpawnZoneFill const& fill) {
         std::uint8_t const dim_team =
             render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
-        bool const serves_viewer = !own_dimmed && zoneTeamServes(dim_team, viewer_team);
-        SDL_FColor const zone_effect = opaqueSdlColor(paletteTeam(palette, dim_team).effect);
-        SDL_FColor const color = spawnZoneTint(zone_effect, serves_viewer);
+        return ZoneLook{opaqueSdlColor(paletteTeam(palette, dim_team).effect),
+                        !own_dimmed && zoneTeamServes(dim_team, viewer_team)};
+    };
+
+    SDL_BlendMode previous_blend_mode = SDL_BLENDMODE_NONE;
+    SDL_GetRenderDrawBlendMode(renderer, &previous_blend_mode);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_MUL);
+    for (render3d::SpawnZoneFill const& fill : fills) {
+        ZoneLook const look = look_of(fill);
+        SDL_FColor const color = spawnZoneTint(look.effect, look.serves_viewer);
 
         // The 3D path's own draped triangles, flattened: the fill's z is the
         // ground it lies on, which a top-down view has no room for.
@@ -2344,21 +2352,23 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
         indices.reserve(fill.indices.size());
         for (std::uint32_t const i : fill.indices) indices.push_back(static_cast<int>(i));
         if (!vertices.empty() && !indices.empty()) {
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_MUL);
             SDL_RenderGeometry(renderer, nullptr, vertices.data(),
                                static_cast<int>(vertices.size()), indices.data(),
                                static_cast<int>(indices.size()));
-            SDL_SetRenderDrawBlendMode(renderer, previous_blend_mode);
         }
+    }
+    SDL_SetRenderDrawBlendMode(renderer, previous_blend_mode);
 
-        SDL_FColor const outline = spawnZoneOutlineColor(zone_effect, serves_viewer);
+    for (render3d::SpawnZoneFill const& fill : fills) {
+        ZoneLook const look = look_of(fill);
+        SDL_FColor const outline = spawnZoneOutlineColor(look.effect, look.serves_viewer);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(outline.r * 255.0f),
                                static_cast<Uint8>(outline.g * 255.0f),
                                static_cast<Uint8>(outline.b * 255.0f), 255);
         std::vector<SDL_FPoint> boundary;
         boundary.reserve(fill.boundary_xy_mm.size());
-        for (std::array<double, 2> const& p : fill.boundary_xy_mm) {
-            boundary.push_back(to_screen(p[0], p[1]));
+        for (std::array<double, 2> const& point : fill.boundary_xy_mm) {
+            boundary.push_back(to_screen(point[0], point[1]));
         }
         if (boundary.size() >= 2) {
             SDL_RenderLines(renderer, boundary.data(), static_cast<int>(boundary.size()));
