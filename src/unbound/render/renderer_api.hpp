@@ -350,6 +350,10 @@ struct FrameScene {
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
     /// no emissive term.
     int glow_percent = 100;
+    /// The most local lights (render/local_light.hpp) the 3D view draws this frame, clamped to
+    /// [0, 128] by the renderer; 0 draws none, and terrain and structures then draw exactly as
+    /// they do without local lights. The default equals `render::k_local_lights_default`.
+    int local_lights = 32;
     /// How much of the ego's smoothed board roll of a ski lock its own first-person view rolls
     /// by, in percent (`graphics` config `first_person_tilt_percent`, applied live;
     /// render/view_cameras.hpp `firstPersonTiltRad`). Only the ego's own first-person camera

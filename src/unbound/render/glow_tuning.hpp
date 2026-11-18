@@ -10,8 +10,10 @@ namespace unbound::render {
 /// \brief How strongly a draw glows: none, a faint halo, a bright halo, or a short-lived flash.
 enum class GlowLevel : std::uint8_t { k_none, k_faint, k_bright, k_flash };
 
-/// The bright-pass threshold: the most any non-emissive scene pixel reaches (ambient plus diffuse
-/// of the key light is at most 1, every colour is in [0, 1]), so only emissive draws bloom.
+/// The bright-pass threshold: the most any non-emissive scene pixel reaches under the key light
+/// alone (ambient plus diffuse is at most 1, every colour is in [0, 1]). Terrain and structures
+/// under a local light (render/local_lights.hpp) may exceed it and bloom; everything else that
+/// blooms is emissive.
 inline constexpr float k_bloom_threshold = 1.0f;
 /// Emissive peak of `GlowLevel::k_faint`: a quarter unit over the threshold, a small halo
 /// ("slightly glowing").

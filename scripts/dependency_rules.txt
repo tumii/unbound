@@ -1047,3 +1047,11 @@ render:entity_renderer -> render:gpu_context
 render:star_renderer -> render:gpu_context
 render:structure_renderer -> render:gpu_context
 render:terrain_renderer -> render:gpu_context
+
+# Local lights: the light block (render:local_light) is pushed by the terrain and structure
+# renderers; the backend collects the frame's lights and packs them through render:local_lights.
+render:local_lights -> render:local_light
+render:backend_3d -> render:local_light
+render:backend_3d -> render:local_lights
+render:terrain_renderer -> render:local_light
+render:structure_renderer -> render:local_light

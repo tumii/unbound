@@ -42,7 +42,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 2 : 1;
+    // Fragment slots: 0 fog/palette params, 1 rubber patches, 2 local lights.
+    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 3 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -258,7 +259,8 @@ StructureRenderer::~StructureRenderer() {
 void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                float const mvp[16], float camera_x_mm, float camera_y_mm,
                                float camera_z_mm, bool overview,
-                               render::RubberPatchFragUniforms const& rubber) {
+                               render::RubberPatchFragUniforms const& rubber,
+                               render::LocalLightFragUniforms const& lights) {
     if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
     VertUniforms vert_uniforms;
@@ -283,6 +285,7 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         if (draws.empty()) return;
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
+        SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
             StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
                 camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style);
