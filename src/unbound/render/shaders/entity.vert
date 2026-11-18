@@ -5,9 +5,15 @@
 // shading.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
-// uniform buffers live in set = 1. Pushed per-draw via
-// SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- two std140 mat4s plus
-// one vec4: `mvp` is view_proj * model (upload-ready, column-major,
+// storage buffers live in set = 0, vertex uniform buffers in set = 1. The
+// draw's data is one record of the storage buffer `inst`
+// (render/entity_instances.hpp EntityInstance, std430, 320 bytes). Its index
+// is `first_record.x` of the DrawParams block, pushed once per batch via
+// SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) (EntityDrawParams), plus
+// the instance index, so the instances of one instanced draw read consecutive
+// records. The index goes on to the fragment stage as v_instance, which reads
+// the record's fragment part. The record starts with two mat4s plus one vec4:
+// `mvp` is view_proj * model (upload-ready, column-major,
 // camera3d.hpp), placing the vertex; `normal_matrix` is a SEPARATE matrix
 // used ONLY to rotate the normal; `radius_range` is a per-ring radial scale applied to
 // `in_position.xy` BEFORE `mvp`, in model space.
@@ -20,7 +26,7 @@
 // scaled independently by its own half extents) instead needs the
 // inverse-transpose of the model's upper 3x3 -- entity_renderer.cpp
 // precomputes that matrix on the CPU (right/half_extents.x, up/half_extents.y,
-// forward/half_extents.z as columns) and pushes it here instead, so this
+// forward/half_extents.z as columns) and writes it into the record instead, so this
 // shader never has to invert a matrix itself.
 //
 // `radius_range.x`/`.y` (entity_renderer.cpp's PendingDraw::radius_start_mm/
