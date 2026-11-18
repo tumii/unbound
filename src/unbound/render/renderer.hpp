@@ -406,9 +406,14 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false,
                       float veil_alpha = 0.0F);
 
-/// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
-///   OPAQUE fill in `spawnZoneColor(paletteTeam(palette, team).effect, serves)` (dimmed for a zone
-///   `viewer_team` may not use) plus its `spawnZoneOutlineColor` outline.
+/// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: a
+///   multiplicative fill (`SDL_BLENDMODE_MUL`, vertex colour `spawnZoneTint(effect, serves)`, so
+///   the overview pixel under the zone becomes that pixel times the tint per channel) plus its
+///   `spawnZoneOutlineColor(effect, serves)` outline drawn with the caller's draw blend mode.
+///   Every fill is drawn before any outline, so no zone's fill tints another zone's outline.
+///   `effect` is `opaqueSdlColor(paletteTeam(palette, team).effect)`: each of r, g, b is the
+///   palette byte / 255, alpha 1 whatever the palette's alpha. `serves` is false for a zone
+///   `viewer_team` may not use, which tints weaker and outlines darker.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
 ///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's
@@ -421,6 +426,7 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   drawBirdsEyeView's terrain, before the screen-space markers: this view has no depth buffer, so
 ///   draw ORDER is what makes the zones an always-on-top overlay (the 3D path's own pipeline turns
 ///   depth off for the same reason). Picker screen only, like that pass.
+///   The renderer's draw blend mode on return equals the one on entry.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             ColorPalette const& palette, std::uint8_t viewer_team,

@@ -2530,6 +2530,26 @@ cc_test(
     ],
 )
 
+# drawSpawnZonesBirdsEye through an SDL software renderer: the multiplicative fill and the
+# restored draw blend mode.
+cc_test(
+    name = "spawn_zone_birds_eye_test",
+    srcs = ["spawn_zone_birds_eye_test.cc"],
+    deps = [
+        ":backend_2d",
+        ":minimap_layout",
+        ":spawn_zone_mesh",
+        ":visuals",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:map_data",
+        "//third_party/sdl3",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The 3D render path's GPU device owner (item 0c): owns the SDL_GPUDevice, claims the window, and
 # drives the ImGui SDLGPU3 backend for a clear-color-plus-HUD frame.
 cc_library(
@@ -2853,8 +2873,9 @@ cc_test(
     ],
 )
 
-# Spawn-zone draw pass: uploads the zone fills once and records one flat-colour
-# indexed draw per zone (entity shaders), for the map-select camera only.
+# Spawn-zone draw pass: uploads the zone fills and outlines once and records one
+# multiplicative tint draw and one outline draw per zone (entity shaders), for the
+# map-select camera only.
 cc_library(
     name = "spawn_zone_renderer",
     srcs = ["spawn_zone_renderer.cpp"],
@@ -2865,8 +2886,6 @@ cc_library(
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
-        ":glow",
-        ":glow_tuning",
         ":spawn_zone_mesh",
         ":terrain_mesh",
         ":visuals",
