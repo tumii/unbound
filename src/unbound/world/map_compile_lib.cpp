@@ -1508,19 +1508,19 @@ std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axe
     return out;
 }
 
-// The highest finite height sample of any layer of `map` (heights_m times 1000), in mm; lowest()
+// The highest height sample of any layer of `map` (heights_m times 1000), in mm; lowest()
 // for a map without one.
 double highestLayerSampleMm(GameMap const& map) {
     double top = std::numeric_limits<double>::lowest();
     for (MapLayer const& layer : map.layers) {
         for (float const h_m : layer.heights_m) {
-            if (std::isfinite(h_m)) top = std::max(top, static_cast<double>(h_m) * 1000.0);
+            top = std::max(top, static_cast<double>(h_m) * 1000.0);
         }
     }
     return top;
 }
 
-// The lowest and highest finite layer sample heights (mm, any layer) over every grid cell the
+// The lowest and highest layer sample heights (mm, any layer) over every grid cell the
 // axis-aligned bounding rectangle of the bottom outline of `s` touches (a box's yaw-rotated bottom
 // rectangle, a frustum's bottom circle, a sphere's equator circle), corners of those cells
 // included and clamped to the grid; so the terrain interpolated anywhere under the outline lies
@@ -1555,7 +1555,6 @@ std::array<double, 2> terrainSpanUnderMm(GameMap const& map, StructurePrimitive 
             for (std::uint32_t ix = ix0; ix <= ix1; ++ix) {
                 double const h =
                     static_cast<double>(layer.heights_m[iy * layer.grid_width + ix]) * 1000.0;
-                if (!std::isfinite(h)) continue;
                 lo = std::min(lo, h);
                 hi = std::max(hi, h);
             }
@@ -1721,7 +1720,7 @@ constexpr double k_layer_cross_slack_m = 1e-4;
 /// \detail Present at a sample: layer 0, then each odd layer with the layer above it (a trailing
 ///   ceiling alone), except a bounded pair whose sample is not in use (pairSampleInUse).
 ///   Every sample of a cell a footprint touches is in use by its pair, so a footprint never rests
-///   on inverted samples, whose wall would have no solid behind it. Non-finite samples are skipped.
+///   on inverted samples, whose wall would have no solid behind it.
 ///   Layers of differing grid size are left to the dimension check.
 /// \pre buildRegionIndex has run on `map`.
 void validateLayerOrder(GameMap const& map) {
@@ -1751,7 +1750,6 @@ void validateLayerOrder(GameMap const& map) {
         for (std::size_t k = 1; k < present.size(); ++k) {
             float const lower = map.layers[present[k - 1]].heights_m[i];
             float const upper = map.layers[present[k]].heights_m[i];
-            if (!std::isfinite(lower) || !std::isfinite(upper)) continue;
             if (upper >= lower - k_layer_cross_slack_m) continue;
             fail("bake: layer " + std::to_string(present[k]) + " dips below layer " +
                  std::to_string(present[k - 1]) + " at pixel (" + std::to_string(ix) + ", " +
@@ -3397,13 +3395,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer) {
     double min_mm = std::numeric_limits<double>::infinity();
     double max_mm = -std::numeric_limits<double>::infinity();
     for (float h : layer.heights_m) {
-        if (std::isfinite(h)) {
-            double const mm = static_cast<double>(h) * 1000.0;
-            min_mm = std::min(min_mm, mm);
-            max_mm = std::max(max_mm, mm);
-        }
+        double const mm = static_cast<double>(h) * 1000.0;
+        min_mm = std::min(min_mm, mm);
+        max_mm = std::max(max_mm, mm);
     }
-    if (!std::isfinite(min_mm)) {  // degenerate: no finite height
+    if (layer.heights_m.empty()) {
         min_mm = 0.0;
         max_mm = 0.0;
     }
@@ -3420,10 +3416,6 @@ QuantizedLayer quantizeLayer(MapLayer const& layer) {
     q.image.samples.resize(layer.heights_m.size());
     for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
         float const h = layer.heights_m[i];
-        if (!std::isfinite(h)) {
-            q.image.samples[i] = 0;
-            continue;
-        }
         long long const level = std::llround((static_cast<double>(h) * 1000.0 - base) / z_step);
         q.image.samples[i] = static_cast<std::uint16_t>(std::clamp<long long>(level, 0, 65535));
     }
