@@ -515,19 +515,32 @@ void addThrusterStalkEnds(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
-                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
-                  SDL_FColor armor_color, SDL_FColor effect_color,
-                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
-                  unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
+ThrusterPodPoses drawnThrusterPodPoses(unbound::PlayerState const& state,
+                                       unbound::AgentPresentation const& presentation,
+                                       unbound::WeaponAim const& aim,
+                                       unbound::BodyMotion const& motion,
+                                       SuitMeshTable const& meshes,
+                                       unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
     std::size_t const tuck_step =
         unbound::thrusterTuckStep(unbound::flightTuckOf(state.spawn.suit_type, motion));
-    ThrusterPodPoses const poses = slewedThrusterPodPoses(
+    return slewedThrusterPodPoses(
         aim_hold, state,
         thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index][tuck_step]),
         pose_ns);
+}
+
+ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer,
+                              unbound::GameMap const& map, unbound::PlayerState const& state,
+                              unbound::AgentPresentation const& presentation,
+                              unbound::TickPoint now, unbound::WeaponAim const& aim,
+                              SDL_FColor body_color, SDL_FColor armor_color,
+                              SDL_FColor effect_color, unbound::BodyMotion const& motion,
+                              SuitModel model, SuitMeshTable const& meshes,
+                              unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns) {
+    ThrusterPodPoses const poses =
+        drawnThrusterPodPoses(state, presentation, aim, motion, meshes, aim_hold, pose_ns);
+    auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
 
     std::array<SDL_FColor, 4> const base_palette =
         model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)
@@ -644,6 +657,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         entity_renderer.addTranslucentSphere(toRenderVec3(backfire_center), backfire_radius_mm,
                                              withAlpha(effect_color, k_thruster_backfire_alpha));
     }
+    return poses;
 }
 
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
