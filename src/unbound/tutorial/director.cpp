@@ -452,7 +452,6 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
     }
 }
 
-// ISSUE 26-10-27-05 Tutorial finale: leftovers from review and art critique
 void TutorialDirector::ensureFlagArm(GameServer& server) {
     if (m_completed ||
         (m_phase != Phase::k_volcano && m_phase != Phase::k_grab && m_phase != Phase::k_capture)) {
@@ -495,7 +494,6 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     RegionAabbMm const box = planShapeAabbMm(m_map->zones[*face].footprint, m_map->region_points);
     double const dx = 0.5 * (box.min_x_mm + box.max_x_mm) - anchor.x_mm;
     double const dy = 0.5 * (box.min_y_mm + box.max_y_mm) - anchor.y_mm;
-    // ISSUE 26-10-27-09 Tutorial respawn facing: test coverage gaps
     if (std::hypot(dx, dy) >= k_respawn_face_min_mm) m_respawn_yaw = std::atan2(dy, dx);
 }
 
@@ -659,7 +657,6 @@ void TutorialDirector::advancePhase() {
     m_flag_arm_line_shown = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
-        // ISSUE 26-10-26-23 Armory booths: leftovers from review (anchor-move rule untested)
         if (!m_respawn_tools.has_value() || !m_respawn_tools->keep_on_anchor_move) {
             m_respawn_tools = std::nullopt;
         }

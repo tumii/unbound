@@ -85,7 +85,6 @@ Vec3Point<ExactLength> ringPoint(Vec3Point<ExactLength> ring_centre, std::uint8_
                                            exactLengthFromMm(0)};
 }
 
-// ISSUE 26-10-27-03 Range bots: leftovers from review
 PlayerInputState hoverInput(PlayerState const& bot, Vec3Point<ExactLength> anchor,
                             Vec3Point<ExactLength> protector_target, TickPoint now,
                             HoverScript* script) {
