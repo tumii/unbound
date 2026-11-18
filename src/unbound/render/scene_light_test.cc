@@ -125,7 +125,7 @@ TEST(SceneLightTest, SunTakesItsDirectionAndColoursFromTheSunTables) {
     for (bool const faces : {false, true}) {
         SceneLight const l = sceneLight(withSun(k_sun, true, faces), false);
         expectRgbNear(l.direction, sunDirection(k_sun), "direction");
-        expectRgbNear(l.key, scaled(k_sun_color, k_sun_key_level), "key");
+        expectRgbNear(l.key, scaled(k_default_sun_color, k_sun_key_level), "key");
         expectRgbNear(l.ambient, scaled(k_sun_ambient_tint, k_sun_ambient_level), "ambient");
     }
 }
