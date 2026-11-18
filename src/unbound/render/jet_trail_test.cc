@@ -54,6 +54,9 @@ void expectTrailInvariants(JetTrailField const& field) {
     for (JetTrail const& t : field.trails) {
         ASSERT_FALSE(t.points.empty());
         for (std::size_t i = 1; i < t.points.size(); ++i) {
+            EXPECT_GT(t.points[i].stamp_ns, t.points[i - 1].stamp_ns);
+            // A closed trail's last point (its head appended on closing) is exempt from spacing.
+            if (!t.head && i + 1 == t.points.size()) continue;
             EXPECT_GE(t.points[i].stamp_ns - t.points[i - 1].stamp_ns,
                       k_jet_trail_sample_interval_ns);
         }
@@ -264,6 +267,29 @@ TEST(JetTrailFieldTest, APodThatStopsFiringClosesAndFiringAgainStartsASecondTrai
     ASSERT_EQ(both.size(), 2u);
     EXPECT_EQ(std::count_if(both.begin(), both.end(), [](JetTrail const* t) { return t->head; }),
               1);
+    expectSegmentInvariants(field);
+}
+
+// Closing one frame after a stored sample: the head is appended as the last point though it is
+// closer than a sample interval to the point before it.
+TEST(JetTrailFieldTest, ClosingBetweenSamplesKeepsTheHeadAsTheLastPoint) {
+    JetTrailField field;
+    frame(field, k_t0, 7, {JetPodSample{0, along(0.0)}});
+    frame(field, k_t0 + k_jet_trail_sample_interval_ns, 7, {JetPodSample{0, along(100.0)}});
+    std::int64_t const head_ns = k_t0 + k_jet_trail_sample_interval_ns + k_frame_ns;
+    frame(field, head_ns, 7, {JetPodSample{0, along(120.0)}});
+    ASSERT_EQ(field.trails.size(), 1u);
+    std::size_t const stored = field.trails[0].points.size();
+    frame(field, head_ns + k_frame_ns, 7, {});
+    ASSERT_EQ(field.trails.size(), 1u);
+    JetTrail const& t = field.trails[0];
+    EXPECT_FALSE(t.head.has_value());
+    ASSERT_EQ(t.points.size(), stored + 1);
+    EXPECT_EQ(t.points.back().stamp_ns, head_ns);
+    EXPECT_TRUE(samePoint(t.points.back().position_mm, along(120.0)));
+    EXPECT_LT(t.points.back().stamp_ns - t.points[t.points.size() - 2].stamp_ns,
+              k_jet_trail_sample_interval_ns);
+    expectTrailInvariants(field);
     expectSegmentInvariants(field);
 }
 
