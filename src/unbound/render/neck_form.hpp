@@ -20,7 +20,7 @@ inline constexpr double k_neck_fillet_out_share = 1.05;
 /// \brief How far behind the neck's axis the fillet's neck end lies, in neck radii (engineering).
 inline constexpr double k_neck_fillet_back_share = 0.25;
 /// \brief How far below the yoke's top the fillet's neck end lies, in neck radii (engineering).
-inline constexpr double k_neck_fillet_sink_share = 0.15;
+inline constexpr double k_neck_fillet_sink_share = 0.3;
 /// \brief The `right` of the fillet's shoulder end as a share of `shoulder_half_width`
 ///   (engineering).
 inline constexpr double k_neck_fillet_reach_share = 0.6;
