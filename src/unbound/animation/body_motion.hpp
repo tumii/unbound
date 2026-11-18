@@ -540,6 +540,7 @@ namespace detail {
 ///   `torsoSkeletonPose` puts each foot on its target (1e-6 mm); with 2 mm less (when the result
 ///   is above 2 mm) at least one foot is off its target. 0 for `BodyMotion{}`. Does not depend on
 ///   `torso_pitch`, `head_pitch`, the foot angles or `board_roll`. Pure.
+/// \todo ISSUE 26-11-18-00 Look neck and hip leftovers: level stance ignores the hip shift
 [[nodiscard]] inline Length levelStanceDrop(PlayerState const& state, Vec3<double> const& aim_dir,
                                             BodyMotion const& motion) {
     BodyMotion lean_only;
