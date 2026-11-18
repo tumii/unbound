@@ -90,6 +90,78 @@ TEST(SkyTest, DrawsStarsAtEveryPositiveLevelAndNoneAtZero) {
     }
 }
 
+// --- starLevel ----------------------------------------------------------------------
+
+TEST(StarLevelTest, ALevelInsideTheRangeIsKept) {
+    EXPECT_FLOAT_EQ(starLevel(withStars(0.0f)), 0.0f);
+    EXPECT_FLOAT_EQ(starLevel(withStars(1.0f)), 1.0f);
+    EXPECT_FLOAT_EQ(starLevel(withStars(0.4f)), 0.4f);
+}
+
+TEST(StarLevelTest, ALevelJustAboveZeroIsKeptAndPositive) {
+    float const tiny = std::nextafter(0.0f, 1.0f);
+    EXPECT_EQ(starLevel(withStars(tiny)), tiny);
+    EXPECT_GT(starLevel(withStars(tiny)), 0.0f);
+}
+
+TEST(StarLevelTest, ALevelOutsideTheRangeIsClamped) {
+    EXPECT_FLOAT_EQ(starLevel(withStars(-0.5f)), 0.0f);
+    EXPECT_FLOAT_EQ(starLevel(withStars(2.5f)), 1.0f);
+}
+
+TEST(StarLevelTest, NaNGivesZero) { EXPECT_FLOAT_EQ(starLevel(withStars(std::nanf(""))), 0.0f); }
+
+TEST(StarLevelTest, ASkyColourGivesZeroWhateverTheStars) {
+    EXPECT_FLOAT_EQ(starLevel(withSkyAndStars(1.0f)), 0.0f);
+    EXPECT_FLOAT_EQ(starLevel(withSkyAndStars(0.4f)), 0.0f);
+}
+
+TEST(StarLevelTest, IndependentOfFacesAndSun) {
+    for (float const stars : {0.0f, 0.4f, 1.0f}) {
+        GameMap plain = withStars(stars);
+        plain.skybox.face_size = 0;
+        plain.skybox.sun.reset();
+        GameMap faces = withStars(stars);
+        faces.skybox.face_size = 4;
+        faces.skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
+        GameMap faces_and_sun = faces;
+        faces_and_sun.skybox.sun = SkySun{0.3, 0.4, 0.01};
+        GameMap sun_only = plain;
+        sun_only.skybox.sun = SkySun{0.3, 0.4, 0.01};
+        float const expected = starLevel(plain);
+        EXPECT_EQ(starLevel(faces), expected) << stars;
+        EXPECT_EQ(starLevel(faces_and_sun), expected) << stars;
+        EXPECT_EQ(starLevel(sun_only), expected) << stars;
+    }
+}
+
+TEST(StarLevelTest, DrawsStarsIsExactlyAPositiveLevel) {
+    std::array<GameMap, 9> maps{withStars(0.0f),          withStars(std::nextafter(0.0f, 1.0f)),
+                                withStars(0.4f),          withStars(1.0f),
+                                withStars(-0.5f),         withStars(2.5f),
+                                withStars(std::nanf("")), withSkyAndStars(1.0f),
+                                withSkyAndStars(0.4f)};
+    maps[3].skybox.face_size = 4;
+    maps[3].skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
+    maps[3].skybox.sun = SkySun{0.3, 0.4, 0.01};
+    for (GameMap const& map : maps) {
+        EXPECT_EQ(drawsStars(map), starLevel(map) > 0.0f) << map.skybox.stars;
+    }
+}
+
+// The path the 3D frame takes: a map as built, its stars level edited, then a sky colour set.
+TEST(StarLevelTest, SmokeDefaultMapThenDuskLevelThenSkyColour) {
+    GameMap map;
+    EXPECT_FLOAT_EQ(starLevel(map), 1.0f);
+    EXPECT_TRUE(drawsStars(map));
+    map.skybox.stars = 0.4f;
+    EXPECT_FLOAT_EQ(starLevel(map), 0.4f);
+    EXPECT_TRUE(drawsStars(map));
+    map.sky_color = LayerRgba{0.1f, 0.1f, 0.1f, 1.0f};
+    EXPECT_FLOAT_EQ(starLevel(map), 0.0f);
+    EXPECT_FALSE(drawsStars(map));
+}
+
 // Without a sky colour the clear colour is one fixed default, whatever else the map carries.
 TEST(SkyTest, AMapWithoutASkyColourKeepsOneDefaultClearColour) {
     GameMap other;
