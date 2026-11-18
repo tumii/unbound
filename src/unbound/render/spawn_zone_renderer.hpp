@@ -87,8 +87,10 @@ class SpawnZoneRenderer {
     /// \pre `pass` is begun by the caller with the matching colour and depth targets.
     /// \detail Each draw pushes its record index (render/entity_instances.hpp EntityDrawParams)
     ///   on vertex slot 0, with the record buffer bound as vertex and fragment storage buffer 0
-    ///   after every pipeline bind. Draws nothing when no `prepare` ran since the last `render`,
-    ///   or for a map without spawn zones.
+    ///   after every pipeline bind, and `packSceneLight(k_neutral_scene_light)`
+    ///   (render/scene_light.hpp) pushed on fragment uniform slot 0 after every pipeline bind (the
+    ///   shader's `SceneLight` block; the draws are unlit). Draws nothing when no `prepare` ran
+    ///   since the last `render`, or for a map without spawn zones.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:

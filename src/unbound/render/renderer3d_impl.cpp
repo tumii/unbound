@@ -1448,15 +1448,35 @@ class Renderer3d final : public Renderer {
         if (viewer != nullptr) draw_agent(*viewer);
     }
 
-    /// \brief Lights the entity draws recorded from now on as suit-owned: `k_suit_lighting` when
-    ///   `model` is `k_mesh`; nothing changes for `k_body` and `k_capsule`, whose suits stay flat.
+    /// \brief Lights the entity draws recorded from now on as suit-owned, in the frame's scene
+    ///   light: `k_suit_lighting` when `model` is `k_mesh`, `k_lit_entity_lighting` for `k_body`
+    ///   and `k_capsule`.
     /// \todo ISSUE 26-10-01-04 Fix thruster pod lighting and tone
     void beginSuitLighting(render::SuitModel model) {
-        if (model == render::SuitModel::k_mesh) m_entity->setLighting(render3d::k_suit_lighting);
+        m_entity->setLighting(model == render::SuitModel::k_mesh ? render3d::k_suit_lighting
+                                                                 : render3d::k_lit_entity_lighting);
     }
 
+    /// \brief Lights the entity draws recorded from now on as a suit-owned effect that keeps its
+    ///   brightness in every scene light (the buckler's projector and dome): `k_suit_lighting`
+    ///   with `scene_lit` false when `model` is `k_mesh`, `k_flat_entity_lighting` for `k_body`
+    ///   and `k_capsule`.
+    void beginSuitEffectLighting(render::SuitModel model) {
+        render3d::EntityLighting effect_lighting = render3d::k_flat_entity_lighting;
+        if (model == render::SuitModel::k_mesh) {
+            effect_lighting = render3d::k_suit_lighting;
+            effect_lighting.scene_lit = false;
+        }
+        m_entity->setLighting(effect_lighting);
+    }
+
+    /// \brief Lights the entity draws recorded from now on as a prop standing in the scene
+    ///   (`k_lit_entity_lighting`): deployable models, flag stands, flag poles and course props.
+    void beginPropLighting() { m_entity->setLighting(render3d::k_lit_entity_lighting); }
+
     /// \brief Lights the entity draws recorded from now on flat (`k_flat_entity_lighting`), as
-    ///   every draw that is not suit-owned.
+    ///   every draw that is neither suit-owned nor a prop; ends `beginSuitLighting` and
+    ///   `beginPropLighting`.
     void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
 
     /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp) when `model` is `k_mesh`:
@@ -1563,8 +1583,10 @@ class Renderer3d final : public Renderer {
                                           deployable.spawn.half_extents.z}};
                 RenderAgentColors const owner =
                     sceneAgentColors(s, palette, deployable.spawn.owner, deployable.spawn.team_id);
+                beginPropLighting();
                 render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns,
                                            toFColor(owner.team), toFColor(owner.player));
+                endSuitLighting();
                 render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
                 render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
                 render3d::Vec3 const up{0.0, 0.0, 1.0};
@@ -1601,6 +1623,7 @@ class Renderer3d final : public Renderer {
             for (MapObjective const& stand : s.flag_stands) {
                 Vec3 const base{stand.x_mm, stand.y_mm, stand.z_mm};
                 Vec3 const up{0.0, 0.0, 1.0};
+                beginPropLighting();
                 m_entity->addOrientedCylinder(Vec3{base.x, base.y, base.z + 25.0}, up,
                                               toMillimetersF64(k_flag_stand_radius_mm),
                                               toMillimetersF64(k_flag_stand_thickness_mm) * 0.5,
@@ -1609,6 +1632,7 @@ class Renderer3d final : public Renderer {
                                               toMillimetersF64(k_flag_socket_radius_mm),
                                               toMillimetersF64(k_flag_socket_height_mm) * 0.5,
                                               k_flag_stand_color);
+                endSuitLighting();
             }
             // ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
             // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
@@ -1639,12 +1663,14 @@ class Renderer3d final : public Renderer {
                 Vec3 const tbar_axis = toVec3(pose.tbar_axis);
                 ResolvedColors const team = paletteTeam(palette, flag.spawn.team_id);
                 render::Faction const faction = render::factionOfTeam(flag.spawn.team_id);
+                beginPropLighting();
                 m_entity->addRigidMesh(
                     m_flag_meshes[render::factionIndex(faction)], pole_bottom, tbar_axis, pole_axis,
                     toVec3(pose.patch_normal),
                     render::suitMeshPalette(opaqueSdlColor(team.team), opaqueSdlColor(team.player),
                                             opaqueSdlColor(team.effect)),
                     render3d::flagMarkGlow(faction), render3d::flagSkinPattern(faction));
+                endSuitLighting();
                 SDL_FColor const patch_color = opaqueSdlColor(team.effect);
                 // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
                 // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
@@ -1699,8 +1725,10 @@ class Renderer3d final : public Renderer {
                 }
             }
             for (CourseProp const& prop : s.course_props) {
+                beginPropLighting();
                 render::addCourseProp(*m_entity, prop, std::max<std::int64_t>(s.now_ns, 0),
                                       weaponColor);
+                endSuitLighting();
             }
             for (CourseGlow const& glow : s.course_glows) {
                 Vec3 const glow_center{glow.center_mm.x, glow.center_mm.y, glow.center_mm.z};
@@ -1788,12 +1816,14 @@ class Renderer3d final : public Renderer {
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
                                        frame_tick, weaponColor, motion);
                 render::addSpeedLance(*m_entity, agent.state, color);
+                beginSuitEffectLighting(s.suit_model);
                 render::addBucklerProjector(*m_entity, agent.state, agent.presentation, frame_tick,
                                             remote_aim, effect, motion);
                 if (!hide_body) {
                     render::addBucklerDome(*m_entity, agent.state, agent.presentation, frame_tick,
                                            effect);
                 }
+                beginSuitLighting(s.suit_model);
                 render::addArmWeaponBox(*m_entity, agent.state, agent.presentation, remote_aim,
                                         frame_tick, weaponColor, motion);
                 render::addArm(*m_entity, agent.state, agent.presentation, remote_aim, frame_tick,
@@ -1945,8 +1975,10 @@ class Renderer3d final : public Renderer {
                             ? s.ego
                             : stateWithLook(s.ego, s.look_heading_yaw, s.look_view_pitch),
                         player_color);
+                    beginSuitEffectLighting(s.suit_model);
                     render::addBucklerProjector(*m_entity, s.ego, s.ego_presentation, frame_tick,
                                                 ego_aim, player_effect_color, ego_motion);
+                    beginSuitLighting(s.suit_model);
                 }
                 if (view_first && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
@@ -2059,7 +2091,7 @@ class Renderer3d final : public Renderer {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
                 }
-                m_entity->render(cmd, pass);
+                m_entity->render(cmd, pass, scene_light);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
                                       bounds_focus_z, map_select, cam_x, cam_y, cam_z);
             },

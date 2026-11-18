@@ -11,8 +11,8 @@ namespace unbound::render3d {
 inline constexpr float k_wireframe_color[4]{0.9f, 0.9f, 0.9f, 1.0f};
 /// \brief The colour of every surface of the clay view.
 inline constexpr float k_clay_color[4]{0.7f, 0.7f, 0.7f, 1.0f};
-/// \brief The clay view's lighting: a sky ambient above the ground ambient, a key light, and the
-///   same positive highlight on all four tones, no exposure gain, no soft cap.
+/// \brief The clay view's lighting, not scene-lit: a sky ambient above the ground ambient, a key
+///   light, and the same positive highlight on all four tones, no exposure gain, no soft cap.
 inline constexpr EntityLighting k_clay_entity_lighting{
     0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.35f, 0.35f, 0.35f}};
 

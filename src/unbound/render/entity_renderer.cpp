@@ -18,6 +18,7 @@
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mesh_view_uniforms.hpp"
 #include "src/unbound/render/primitives.hpp"
+#include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/tube_skin.hpp"
@@ -326,7 +327,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv,
                                        k_entity_vert_spv_len, 1, 1);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,
-                                       k_entity_frag_spv_len, 0, 1);
+                                       k_entity_frag_spv_len, 1, 1);
     SDL_GPUShader* tube_vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_tube_vert_spv,
                                             k_tube_vert_spv_len, 2, 0);
 
@@ -1117,7 +1118,8 @@ void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
     SDL_EndGPUCopyPass(copy);
 }
 
-void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
+                            render::SceneLight const& light) {
     if (!m_prepared || m_instance_buffer == nullptr) return;
     if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty() && m_outline.empty() &&
         m_tubes.empty()) {
@@ -1133,10 +1135,12 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
+    render::SceneLightFragUniforms const scene_light = render::packSceneLight(light);
     auto const bind_pipeline = [&](SDL_GPUGraphicsPipeline* pipeline) {
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_BindGPUVertexStorageBuffers(pass, 0, &m_instance_buffer, 1);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, &m_instance_buffer, 1);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &scene_light, sizeof(scene_light));
     };
     auto const draw_batches = [&](std::vector<EntityDrawBatch> const& batches) {
         for (EntityDrawBatch const& batch : batches) {
