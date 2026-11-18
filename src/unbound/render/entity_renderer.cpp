@@ -815,6 +815,22 @@ void EntityRenderer::addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& en
             glow, start_radius_mm, end_radius_mm);
 }
 
+void EntityRenderer::addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm,
+                                               double start_radius_mm, double end_radius_mm,
+                                               SDL_FColor const& color, float glow) {
+    if (start_radius_mm <= 0.0 && end_radius_mm <= 0.0) return;
+    Vec3 const axis_vec = end_mm - start_mm;
+    double const length_mm = std::sqrt(dot(axis_vec, axis_vec));
+    if (length_mm <= 0.0) return;
+    Vec3 const axis = axis_vec * (1.0 / length_mm);
+    OrientedCylinderMatrices const matrices =
+        orientedCylinderMatrices((start_mm + end_mm) * 0.5, axis, 1.0, length_mm * 0.5);
+    std::size_t const level =
+        roundLevel((start_mm + end_mm) * 0.5, std::max(start_radius_mm, end_radius_mm));
+    addDraw(&m_translucent, m_cylinder_side_meshes[level], matrices.model, matrices.normal_matrix,
+            color, glow, start_radius_mm, end_radius_mm);
+}
+
 void EntityRenderer::addOrientedStripe(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                        double half_length_mm, SDL_FColor const& color, float glow) {
     if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
