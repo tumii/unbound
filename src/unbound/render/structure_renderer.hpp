@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -90,10 +91,12 @@ class StructureRenderer {
     ///   alpha) but the outline still draws -- substituted from the fill when the style authored
     ///   none, so overview structures always show a crease edge (see `makeStructureFragUniforms`).
     ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
-    ///   `RubberParams`).
+    ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
+    ///   (the shader's `LocalLights`).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
-                render::RubberPatchFragUniforms const& rubber);
+                render::RubberPatchFragUniforms const& rubber,
+                render::LocalLightFragUniforms const& lights);
 
    private:
     SDL_GPUDevice* m_device = nullptr;

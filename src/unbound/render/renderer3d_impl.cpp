@@ -53,6 +53,8 @@
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/jet_trail.hpp"
+#include "src/unbound/render/local_light.hpp"
+#include "src/unbound/render/local_lights.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -2005,6 +2007,8 @@ class Renderer3d final : public Renderer {
         // drawMapSelectPreviewOverlay, alongside the other spawn markers) -- see that function's
         // comment for why.
 
+        render::LocalLightFragUniforms const lights{};
+
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
         m_screenshot_requested = false;
@@ -2019,8 +2023,9 @@ class Renderer3d final : public Renderer {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
-                                  rubber);
-                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
+                                  rubber, lights);
+                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
+                                    lights);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);

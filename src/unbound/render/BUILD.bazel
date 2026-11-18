@@ -2714,6 +2714,8 @@ cc_library(
         ":hud_overlays_3d",
         ":imgui_ui_scale",
         ":jet_trail",
+        ":local_light",
+        ":local_lights",
         ":mannequin_mesh",
         ":mesh_quality",
         ":minimap_layout",
@@ -2798,6 +2800,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":gpu_context",
+        ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
         ":terrain_chunk_cull",
@@ -2875,6 +2878,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":gpu_context",
+        ":local_light",
         ":rubber_patch_visual",
         ":structure_frag",
         ":structure_mesh",
