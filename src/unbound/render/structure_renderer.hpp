@@ -9,14 +9,17 @@
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/shadow_fit.hpp"
+#include "src/unbound/render/shadow_map.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Structure draw pass for the 3D render path.
 //
-// Owns two structure graphics pipelines (structures drawn from both sides;
-// styled region walls after them with the back side culled) plus one vertex + one index GPU buffer
+// Owns three structure graphics pipelines (structures drawn from both sides;
+// styled region walls after them with the back side culled; a depth-only one for the sun shadow
+// map) plus one vertex + one index GPU buffer
 // holding the whole buildStructureMesh(map) followed by buildStyledRegionWallMesh(map)
 // (structures and styled regions are few -- no chunking), uploaded once at construction. render()
 // records one indexed draw per run of equal style (mergeStructureBatches) into a caller-provided
@@ -74,10 +77,11 @@ static_assert(sizeof(StructureFragUniforms) == 128);
 class StructureRenderer {
    public:
     /// \brief Builds the structure mesh and the styled region wall mesh from `map` (the walls'
-    ///   batches after the structures'), uploads them, and creates two pipelines matching
+    ///   batches after the structures'), uploads them, and creates three pipelines matching
     ///   `color_format`/`depth_format`: one drawing structures from both sides, one drawing the
-    ///   styled region walls and caps with their back side (the side in rock) culled. A map with no
-    ///   structures and no styled region yields an empty renderer whose render() is a no-op.
+    ///   styled region walls and caps with their back side (the side in rock) culled, and one
+    ///   depth-only pipeline for the sun shadow map. A map with no structures and no styled region
+    ///   yields an empty renderer whose render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
@@ -88,6 +92,17 @@ class StructureRenderer {
     StructureRenderer& operator=(StructureRenderer const&) = delete;
     StructureRenderer(StructureRenderer&&) = delete;
     StructureRenderer& operator=(StructureRenderer&&) = delete;
+
+    /// \brief The box of every vertex this renderer draws (structures and styled region walls),
+    ///   world mm; empty (`min > max`) for an empty renderer.
+    [[nodiscard]] render::ShadowBounds boundsMm() const { return m_bounds; }
+
+    /// \brief Records every structure and styled region wall into `pass` as depth only,
+    ///   transformed by `matrix` (16 floats, column-major, world mm to clip).
+    /// \pre `pass` has a depth target of `k_depth_format` and no colour target.
+    /// \detail No culling and no depth bias. Pushes `matrix` as vertex uniform slot 0 on `cmd`. A
+    ///   no-op for an empty renderer.
+    void renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const matrix[16]);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
     ///   structures first through the double-sided pipeline, then the styled region walls through
@@ -111,6 +126,8 @@ class StructureRenderer {
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;        // structures: both sides
     SDL_GPUGraphicsPipeline* m_pipeline_walls = nullptr;  // styled region walls: back culled
+    SDL_GPUGraphicsPipeline* m_pipeline_shadow =
+        nullptr;  // depth only, unculled, for the shadow map
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<StructureBatch> m_draws;       // mergeStructureBatches(structure batches)
@@ -119,6 +136,8 @@ class StructureRenderer {
     // Terrain height range in mm, for the shared height palette (from the map).
     float m_min_height_mm = 0.0f;
     float m_max_height_mm = 0.0f;
+
+    render::ShadowBounds m_bounds{};  // box of every uploaded vertex position
 };
 
 }  // namespace unbound::render3d
