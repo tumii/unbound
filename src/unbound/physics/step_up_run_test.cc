@@ -1,0 +1,263 @@
+// The step-up rule end to end through step(): every suit running onto a low box rises onto it with
+// no hop and keeps its speed; a taller box stops it like a wall; a skier is not launched by either;
+// an airborne body a little short of a ledge ends on it, one far short does not; a region pad is
+// still a wall. Every relation is against the same suit's run on the bare floor.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/step_up.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                      suit::SuitType::k_heavy};
+
+// Every box's near (-x) face; runs go along +x.
+constexpr double k_edge_x_mm = 0.0;
+constexpr std::int64_t k_run_mm_s = 8333;
+constexpr std::int64_t k_ski_mm_s = 30'000;
+
+StructurePrimitive boxOfTop(double top_mm) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.half_x_mm = 20'000.0;
+    s.half_y_mm = 5000.0;
+    s.half_z_mm = top_mm / 2.0;
+    s.center_x_mm = k_edge_x_mm + s.half_x_mm;
+    s.center_z_mm = top_mm / 2.0;
+    return s;
+}
+
+PlayerState agentAt(suit::SuitType type, double x_mm, double z_mm, std::int64_t vx_mm_s,
+                    bool grounded) {
+    PlayerState p;
+    p.spawn.agent_id = 1;
+    p.spawn.suit_type = type;
+    p.live.vitals.energy = suit::describe(type).energy;
+    p.live.vitals.armor = suit::describe(type).armor;
+    Vec3Point<ExactLength> const feet{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                      exactLengthFromMm(std::llround(z_mm))};
+    p.live.body.position = feet;
+    p.live.body.prev_position = feet;
+    p.live.body.velocity = Vec3<ExactSpeed>{vx_mm_s * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    p.live.body.grounded = grounded;
+    return p;
+}
+
+double xMm(PlayerState const& p) {
+    return static_cast<double>(toMillimeters(p.live.body.position.x));
+}
+double zMm(PlayerState const& p) {
+    return static_cast<double>(toMillimeters(p.live.body.position.z));
+}
+
+int ticksFor(double seconds) {
+    return static_cast<int>(seconds * 1e9 / static_cast<double>(k_physics_tick_ns));
+}
+
+enum class Drive : std::uint8_t { k_run, k_ski, k_none };
+
+AgentInput inputFor(Drive d) {
+    PlayerInputState in;
+    in.controls.view_yaw = 0;
+    in.controls.move_forward = d == Drive::k_run;
+    in.controls.ski_held = d == Drive::k_ski;
+    return AgentInput{in};
+}
+
+struct Trace {
+    PlayerState end;
+    double max_z_mm = -1e18;
+    ExactSpeed max_vz{};
+};
+
+Trace run(PlayerState p, Drive d, GameMap const& map, std::span<StructurePrimitive const> solids,
+          double seconds) {
+    Trace r;
+    r.max_vz = p.live.body.velocity.z;
+    AgentInput const in = inputFor(d);
+    for (int t = 0; t < ticksFor(seconds); ++t) {
+        TickPoint const now = tickFromNanos(k_physics_tick_ns * (t + 1));
+        p = step(p, in, now, map, freeHeading(), solids).state;
+        r.max_z_mm = std::max(r.max_z_mm, zMm(p));
+        r.max_vz = std::max(r.max_vz, p.live.body.velocity.z);
+    }
+    r.end = p;
+    return r;
+}
+
+constexpr double k_walk_start_mm = -6000.0;
+constexpr double k_walk_s = 2.0;
+constexpr double k_ski_start_mm = -8000.0;
+constexpr double k_ski_s = 0.8;
+
+std::vector<StructurePrimitive> const k_none;
+
+TEST(StepUpRunTest, EverySuitRunningOntoALowBoxEndsOnTopWithoutAHopAndKeepsItsSpeed) {
+    GameMap const map = wideFlatFloor();
+    for (double const top : {100.0, 150.0}) {
+        std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+        for (suit::SuitType const type : k_suits) {
+            PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+            Trace const flat = run(start, Drive::k_run, map, k_none, k_walk_s);
+            Trace const boxed = run(start, Drive::k_run, map, solids, k_walk_s);
+            ASSERT_GT(xMm(boxed.end), k_edge_x_mm + 2000.0)
+                << "setup: must end over the box " << static_cast<int>(type) << " " << top;
+            EXPECT_TRUE(boxed.end.live.body.grounded) << static_cast<int>(type) << " " << top;
+            EXPECT_NEAR(top, zMm(boxed.end), k_ground_epsilon_mm)
+                << static_cast<int>(type) << " " << top;
+            EXPECT_LE(boxed.max_z_mm, top) << static_cast<int>(type) << " " << top;
+            EXPECT_EQ(flat.end.live.body.velocity.x, boxed.end.live.body.velocity.x)
+                << static_cast<int>(type) << " " << top;
+        }
+    }
+}
+
+TEST(StepUpRunTest, EverySuitRunningIntoATallerBoxIsStoppedAtFloorHeight) {
+    GameMap const map = wideFlatFloor();
+    for (double const top : {300.0, 500.0}) {
+        std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+        for (suit::SuitType const type : k_suits) {
+            PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+            Trace const boxed = run(start, Drive::k_run, map, solids, k_walk_s);
+            EXPECT_LE(boxed.max_z_mm, 0.0) << static_cast<int>(type) << " " << top;
+            EXPECT_LT(xMm(boxed.end), k_edge_x_mm) << static_cast<int>(type) << " " << top;
+        }
+    }
+}
+
+TEST(StepUpRunTest, ASkierOverALowBoxRisesNoHigherThanOnTheFloorAndKeepsItsSpeed) {
+    GameMap const map = wideFlatFloor();
+    for (double const top : {100.0, 150.0}) {
+        std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+        for (suit::SuitType const type : k_suits) {
+            PlayerState const start = agentAt(type, k_ski_start_mm, 0.0, k_ski_mm_s, true);
+            Trace const flat = run(start, Drive::k_ski, map, k_none, k_ski_s);
+            Trace const boxed = run(start, Drive::k_ski, map, solids, k_ski_s);
+            ASSERT_GT(xMm(boxed.end), k_edge_x_mm + 2000.0)
+                << "setup: must end over the box " << static_cast<int>(type) << " " << top;
+            EXPECT_LE(boxed.max_z_mm - top, flat.max_z_mm) << static_cast<int>(type) << " " << top;
+            EXPECT_EQ(flat.end.live.body.velocity.x, boxed.end.live.body.velocity.x)
+                << static_cast<int>(type) << " " << top;
+        }
+    }
+}
+
+TEST(StepUpRunTest, ASkierIntoATallerBoxIsNotLaunched) {
+    GameMap const map = wideFlatFloor();
+    for (double const top : {300.0, 500.0}) {
+        std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+        for (suit::SuitType const type : k_suits) {
+            PlayerState const start = agentAt(type, k_ski_start_mm, 0.0, k_ski_mm_s, true);
+            Trace const flat = run(start, Drive::k_ski, map, k_none, k_ski_s);
+            Trace const boxed = run(start, Drive::k_ski, map, solids, k_ski_s);
+            EXPECT_LE(boxed.max_vz, flat.max_vz) << static_cast<int>(type) << " " << top;
+        }
+    }
+}
+
+// Feet `short_mm` below the top of a 2 m box, the hemisphere 5 mm short of its edge, drifting at
+// 4 m/s toward it with no input.
+PlayerState driftingShortOfLedge(suit::SuitType type, double top, double short_mm) {
+    double const r = suitCapsule(type).radiusMm().numerical_value_in(mm);
+    double const rise = r - short_mm;
+    double const dx = std::sqrt(r * r - rise * rise) + 5.0;
+    return agentAt(type, k_edge_x_mm - dx, top - short_mm, 4000, false);
+}
+
+TEST(StepUpRunTest, AnAirborneBodyALittleShortOfALedgeEndsOnIt) {
+    GameMap const map = wideFlatFloor();
+    double const top = 2000.0;
+    std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+    for (double const short_mm : {50.0, 100.0}) {
+        for (suit::SuitType const type : k_suits) {
+            Trace const r =
+                run(driftingShortOfLedge(type, top, short_mm), Drive::k_none, map, solids, 1.0);
+            EXPECT_TRUE(r.end.live.body.grounded) << static_cast<int>(type) << " " << short_mm;
+            EXPECT_LE(zMm(r.end), top) << static_cast<int>(type) << " " << short_mm;
+            EXPECT_GE(zMm(r.end), top - 2.0) << static_cast<int>(type) << " " << short_mm;
+        }
+    }
+}
+
+TEST(StepUpRunTest, AnAirborneBodyFarShortOfALedgeDoesNotEndOnIt) {
+    GameMap const map = wideFlatFloor();
+    double const top = 2000.0;
+    std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+    for (double const short_mm : {200.0, 300.0}) {
+        for (suit::SuitType const type : k_suits) {
+            Trace const r =
+                run(driftingShortOfLedge(type, top, short_mm), Drive::k_none, map, solids, 1.0);
+            EXPECT_LT(zMm(r.end), top - 2.0) << static_cast<int>(type) << " " << short_mm;
+        }
+    }
+}
+
+TEST(StepUpRunTest, ARegionPadAsHighAsTheStepHeightStillStopsAWalker) {
+    GameMap map = wideFlatFloor();
+    Region pad;
+    pad.shape = RegionShape::k_polygon;
+    pad.sign = RegionSign::k_solid;
+    pad.extent = RegionExtent::k_z_span;
+    pad.z_min_mm = -500.0;
+    pad.z_max_mm = k_step_height_mm;
+    pad.first_point = static_cast<std::uint32_t>(map.region_points.size());
+    pad.point_count = 4;
+    map.region_points.push_back({k_edge_x_mm, -5000.0});
+    map.region_points.push_back({k_edge_x_mm + 20'000.0, -5000.0});
+    map.region_points.push_back({k_edge_x_mm + 20'000.0, 5000.0});
+    map.region_points.push_back({k_edge_x_mm, 5000.0});
+    map.regions.push_back(pad);
+    buildRegionIndex(&map);
+    for (suit::SuitType const type : k_suits) {
+        PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+        Trace const r = run(start, Drive::k_run, map, k_none, k_walk_s);
+        EXPECT_LT(xMm(r.end), k_edge_x_mm) << static_cast<int>(type);
+    }
+}
+
+// The plan's smoke scenario: run onto a step-height box, then ski into a 300 mm box.
+TEST(StepUpRunSmoke, EverySuitStepsOntoALowBoxAndIsNotLaunchedByATallerOne) {
+    GameMap const map = wideFlatFloor();
+    std::vector<StructurePrimitive> const step_box{boxOfTop(k_step_height_mm)};
+    std::vector<StructurePrimitive> const wall_box{boxOfTop(300.0)};
+    for (suit::SuitType const type : k_suits) {
+        PlayerState const walker = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+        Trace const flat_walk = run(walker, Drive::k_run, map, k_none, k_walk_s);
+        Trace const walk = run(walker, Drive::k_run, map, step_box, k_walk_s);
+        EXPECT_TRUE(walk.end.live.body.grounded) << static_cast<int>(type);
+        EXPECT_NEAR(k_step_height_mm, zMm(walk.end), k_ground_epsilon_mm) << static_cast<int>(type);
+        EXPECT_LE(walk.max_z_mm, k_step_height_mm) << static_cast<int>(type);
+        EXPECT_EQ(flat_walk.end.live.body.velocity.x, walk.end.live.body.velocity.x)
+            << static_cast<int>(type);
+
+        PlayerState const skier = agentAt(type, k_ski_start_mm, 0.0, k_ski_mm_s, true);
+        Trace const flat_ski = run(skier, Drive::k_ski, map, k_none, k_ski_s);
+        Trace const ski = run(skier, Drive::k_ski, map, wall_box, k_ski_s);
+        EXPECT_LE(ski.max_vz, flat_ski.max_vz) << static_cast<int>(type);
+    }
+}
+
+}  // namespace
+}  // namespace unbound

@@ -59,9 +59,13 @@ struct StructureSupport {
 ///   roof, platform, crate or deployable top stood on).
 /// \detail A face supports when `faceSupportsBody(normal, gap_mm)` (volume_contact.hpp) holds for
 ///   the capsule-to-face gap: its outward normal is within `k_walk_support_cos` of +z and the
-///   capsule is within `k_ground_epsilon_mm` of it (or penetrating). When several faces qualify
-///   the deepest (greatest penetration) wins. The ski field is not support: it is
-///   ski_field.hpp's. Pure -- `solids` are static-for-the-tick data.
+///   capsule is within `k_ground_epsilon_mm` of it (or penetrating). The face test and the
+///   reported normal use `ledgeAwareNormal(s, contact, feet, radius, capsule_top.z + radius -
+///   feet.z)` (step_up.hpp) with feet = `capsule_bottom - radius * z`, where `contact` is the
+///   capsule's contact (radius inflated by `k_ground_epsilon_mm`) with the solid: a step edge
+///   supports with normal (0, 0, 1), a wall edge never supports, a face is judged on its own
+///   normal. When several faces qualify the deepest (greatest penetration) wins. The ski field is
+///   not support: it is ski_field.hpp's. Pure -- `solids` are static-for-the-tick data.
 StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
                                           Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius);

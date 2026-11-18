@@ -40,7 +40,9 @@ struct SkiSurface {
 ///   - terrain: the bearing column's ground (`classifyVolumeContact` at `feet` with the capsule's
 ///     radius as footprint), with distance `max(0, feet.z - ground height) * ground normal.z`;
 ///   - structures: `queryStructureContacts` against the capsule inflated by `k_ski_range`, with
-///     distance `k_ski_range - penetration` and that contact's normal;
+///     distance `k_ski_range - penetration` and the normal `ledgeAwareNormal(solids[i], contact,
+///     feet, radius, height)` (step_up.hpp) of the capsule `volume`: (0, 0, 1) at a step edge,
+///     the unit horizontal normal at a wall edge, the contact's own normal on a face;
 ///   - region boundaries: `boundaryPushOuts` of `bodyCylinder(feet, radius + k_ski_range,
 ///     height)`, with distance `k_ski_range - penetration`.
 ///   A candidate counts when `distance <= k_ski_range` and `dot(normal, up) >=
