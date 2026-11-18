@@ -549,6 +549,81 @@ TEST(ResolveBodyContactsStepTest, AWedgeSlopeKeepsTheContactRuleAlongItsNormal) 
     }
 }
 
+// --- BodyContacts::step_lift -------------------------------------------------------------------
+
+TEST(ResolveBodyContactsStepLiftTest, IsZeroWithNoSolids) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_suits) {
+        for (Vec3<Speed> const v : {ms(8.3, 1.0, 0.0), ms(3.0, 0.0, -5.0)}) {
+            BodyContacts const r = resolve(map, suitCapsule(t), at(0.0, 0.0, 20.0), v, {});
+            EXPECT_QUANTITY_EQ(0.0 * mm, r.step_lift) << static_cast<int>(t);
+        }
+    }
+}
+
+TEST(ResolveBodyContactsStepLiftTest, IsZeroOnAWallEdge) {
+    GameMap const map = flatFloor();
+    double const feet_z = 1000.0;
+    double const top = feet_z + 200.0;
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        std::vector<StructurePrimitive> const solids{box(1000.0, 0.0, top)};
+        Vec3<Length> const start = feetShortOfEdge(c, 1000.0, top, feet_z, 1.0);
+        BodyContacts const r = resolve(map, c, start, ms(8.3, 0.0, -1.0), solids);
+        ASSERT_GT(r.removed_normal_speed, 0.0 * m / s) << "setup: must hit the edge";
+        EXPECT_QUANTITY_EQ(0.0 * mm, r.step_lift) << static_cast<int>(t);
+    }
+}
+
+TEST(ResolveBodyContactsStepLiftTest, IsZeroOnAWedgeSlope) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t : k_suits) {
+        Capsule const c = suitCapsule(t);
+        for (double const deg : {15.0, 30.0, 45.0}) {
+            WedgeSetup const w = wedgeUnder(c, deg, -1.0);
+            std::vector<StructurePrimitive> const solids{w.solid};
+            BodyContacts const r = resolve(map, c, w.feet, ms(8.0, 0.0, -2.0), solids);
+            ASSERT_GT(r.removed_normal_speed, 0.0 * m / s) << "setup: must hit the slope";
+            EXPECT_QUANTITY_EQ(0.0 * mm, r.step_lift) << static_cast<int>(t) << " " << deg;
+        }
+    }
+}
+
+TEST(ResolveBodyContactsStepLiftTest, OnAStepEdgeIsPositiveAndAtMostTheStepHeightPlusTheTicksDip) {
+    GameMap const map = flatFloor();
+    for (double const top : {k_low_top_mm, k_step_height_mm - 1.0}) {
+        for (suit::SuitType const t : k_suits) {
+            Capsule const c = suitCapsule(t);
+            std::vector<StructurePrimitive> const solids{box(1000.0, 0.0, top)};
+            Vec3<Length> const start = feetShortOfEdge(c, 1000.0, top, 0.0, 1.0);
+            for (double const vz : {0.0, -1.0}) {
+                Vec3<Speed> const v = ms(8.3, 0.0, vz);
+                BodyContacts const r = resolve(map, c, start, v, solids);
+                Length const dip = -(v.z * k_physics_tick);
+                EXPECT_GT(r.step_lift, 0.0 * mm) << static_cast<int>(t) << " " << top << " " << vz;
+                EXPECT_LE(r.step_lift, k_step_height_mm * mm + dip)
+                    << static_cast<int>(t) << " " << top << " " << vz;
+            }
+        }
+    }
+}
+
+TEST(ResolveBodyContactsStepLiftTest, EqualsTheHeightGainedFromTheStepWhenNothingElseMovesZ) {
+    GameMap const map = flatFloor();
+    for (double const top : {k_low_top_mm, k_step_height_mm - 1.0}) {
+        for (suit::SuitType const t : k_suits) {
+            Capsule const c = suitCapsule(t);
+            std::vector<StructurePrimitive> const solids{box(1000.0, 0.0, top)};
+            // A level run along the floor: no vertical speed, so only the step changes z.
+            Vec3<Length> const start = feetShortOfEdge(c, 1000.0, top, 0.0, 1.0);
+            BodyContacts const r = resolve(map, c, start, ms(8.3, 0.0, 0.0), solids);
+            ASSERT_GT(r.feet.z, start.z) << "setup: the body must be lifted onto the step";
+            EXPECT_QUANTITY_NEAR(r.feet.z - start.z, r.step_lift, 1e-6 * mm)
+                << static_cast<int>(t) << " " << top;
+        }
+    }
+}
+
 // --- classifyStructureSupport ------------------------------------------------------------------
 
 StructureSupport supportAt(std::span<StructurePrimitive const> solids, Vec3<Length> const& feet,

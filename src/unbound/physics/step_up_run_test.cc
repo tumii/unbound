@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -234,6 +235,82 @@ TEST(StepUpRunTest, ARegionPadAsHighAsTheStepHeightStillStopsAWalker) {
         PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
         Trace const r = run(start, Drive::k_run, map, k_none, k_walk_s);
         EXPECT_LT(xMm(r.end), k_edge_x_mm) << static_cast<int>(type);
+    }
+}
+
+// Every tick's presentation step_rise of a run through step().
+std::vector<MilliMeterF64> stepRises(PlayerState p, Drive d, GameMap const& map,
+                                     std::span<StructurePrimitive const> solids, double seconds) {
+    std::vector<MilliMeterF64> rises;
+    AgentInput const in = inputFor(d);
+    for (int t = 0; t < ticksFor(seconds); ++t) {
+        TickPoint const now = tickFromNanos(k_physics_tick_ns * (t + 1));
+        AgentStep const out = step(p, in, now, map, freeHeading(), solids);
+        rises.push_back(out.presentation.step_rise);
+        p = out.state;
+    }
+    return rises;
+}
+
+TEST(StepRiseTest, IsZeroEveryTickOnAFlatFloor) {
+    GameMap const map = wideFlatFloor();
+    for (suit::SuitType const type : k_suits) {
+        for (Drive const d : {Drive::k_run, Drive::k_ski, Drive::k_none}) {
+            PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+            std::vector<MilliMeterF64> const rises = stepRises(start, d, map, k_none, k_walk_s);
+            for (std::size_t i = 0; i < rises.size(); ++i) {
+                EXPECT_EQ(0.0 * mm, rises[i]) << static_cast<int>(type) << " tick " << i;
+            }
+        }
+    }
+}
+
+TEST(StepRiseTest, EverySuitRunningOntoAStepBoxRisesByAboutTheBoxTop) {
+    GameMap const map = wideFlatFloor();
+    double const top = k_step_height_mm;
+    std::vector<StructurePrimitive> const solids{boxOfTop(top)};
+    for (suit::SuitType const type : k_suits) {
+        PlayerState const start = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+        std::vector<MilliMeterF64> const rises =
+            stepRises(start, Drive::k_run, map, solids, k_walk_s);
+        MilliMeterF64 sum = 0.0 * mm;
+        int lifted_ticks = 0;
+        for (MilliMeterF64 const r : rises) {
+            EXPECT_GE(r, 0.0 * mm) << static_cast<int>(type);
+            sum += r;
+            if (r > 0.0 * mm) ++lifted_ticks;
+        }
+        EXPECT_GE(lifted_ticks, 1) << static_cast<int>(type);
+        // The lifts carry the body up to the box top within the grounded tolerance: step_lift
+        // excludes the ground clamp (body_contacts.hpp), which may settle the last of it.
+        EXPECT_GE(sum, (top - k_ground_epsilon_mm) * mm) << static_cast<int>(type);
+        EXPECT_LE(sum, (top + 2.0 * lifted_ticks) * mm) << static_cast<int>(type);
+    }
+}
+
+// The pose one tick before a live run first reports a step rise; a spawn hold on that same pose
+// reports none (physics_world.hpp AgentStep: a held body's step_rise is 0).
+TEST(StepRiseTest, ASpawnHeldBodyReportsNoRiseWhereALiveOneIsLifted) {
+    GameMap const map = wideFlatFloor();
+    std::vector<StructurePrimitive> const solids{boxOfTop(k_step_height_mm)};
+    AgentInput const in = inputFor(Drive::k_run);
+    for (suit::SuitType const type : k_suits) {
+        PlayerState p = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+        bool found = false;
+        for (int t = 0; t < ticksFor(k_walk_s) && !found; ++t) {
+            TickPoint const now = tickFromNanos(k_physics_tick_ns * (t + 1));
+            AgentStep const live = step(p, in, now, map, freeHeading(), solids);
+            if (live.presentation.step_rise > 0.0 * mm) {
+                found = true;
+                PlayerState held = p;
+                held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+                AgentStep const out = step(held, in, now, map, freeHeading(), solids);
+                EXPECT_EQ(0.0 * mm, out.presentation.step_rise) << static_cast<int>(type);
+            }
+            p = live.state;
+        }
+        EXPECT_TRUE(found) << "setup: the live run must step onto the box "
+                           << static_cast<int>(type);
     }
 }
 

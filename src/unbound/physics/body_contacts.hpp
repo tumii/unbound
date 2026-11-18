@@ -38,6 +38,10 @@ struct BodyContacts {
     VolumeContact end_contact;
     /// `effectivePlayBounds(map)`.
     PlayBoundsMm bounds;
+    /// The sum of the upward lifts this tick's step contacts applied (resolveBodyContacts step
+    /// (4): the mid-sweep pass-through lift and the deferred step lift). 0 when no step contact
+    /// lifted the body. >= 0. Never includes the ground or ceiling clamps of step (6).
+    Length step_lift{};
 };
 
 /// \brief Moves a body from `start_feet` by `velocity` for one tick and resolves every surface it

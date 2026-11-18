@@ -29,6 +29,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     Vec3<Length> new_pos = start_feet + new_v * k_physics_tick;
     double impact_demand = 0.0;
     Speed removed_normal_speed{};
+    Length step_lift{};
     /// \brief Reflects `new_v` off `n` and returns true when the contact at the current `new_pos`
     ///   lies on an active rubber patch and is fast enough to bounce; false otherwise.
     auto const rubber_contact = [&](Vec3<double> const& n) {
@@ -216,6 +217,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
             // Every edge met mid-sweep is a step and the raised path is open: keep the whole
             // move and lift onto the top, removing only downward speed.
             new_pos.z += *pass_lift;
+            step_lift += *pass_lift;
             if (*pass_lift > Length{}) resolve_contact(up);
         } else if (!contacts.empty()) {
             new_pos = contact_pos;
@@ -250,6 +252,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
                     stepLift(solids, new_pos, volume, k_step_height_mm * mm + dip);
                 if (lift.has_value()) {
                     new_pos.z += *lift;
+                    step_lift += *lift;
                     if (*lift > Length{}) resolve_contact(up);
                 } else {
                     for (std::size_t i = 0; i < contacts.size(); ++i) {
@@ -334,7 +337,8 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
-    return BodyContacts{new_pos, new_v, impact_demand, removed_normal_speed, contact1, bounds};
+    return BodyContacts{new_pos,  new_v,  impact_demand, removed_normal_speed,
+                        contact1, bounds, step_lift};
 }
 
 }  // namespace unbound

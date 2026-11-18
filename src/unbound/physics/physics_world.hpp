@@ -83,8 +83,9 @@ struct AgentStepOutput {
 ///   `ski_lock_assisting` and `structure_supported` follow step()'s steps 12 and 14 below;
 ///   `dashed` = a dash impulse was applied this tick. For a spawn-held body the ski fields are
 ///   false/zero, `dashed` false and `structure_supported` = a walkable structure top in contact at
-///   the (unchanged) start-of-tick feet. step() never sets `shield_blocked` or `damage_yaw`;
-///   stepWorld fills those from this tick's damage.
+///   the (unchanged) start-of-tick feet. For a live body `step_rise` is the step's
+///   `BodyContacts::step_lift` (physics/body_contacts.hpp); for a held body it is 0. step() never
+///   sets `shield_blocked` or `damage_yaw`; stepWorld fills those from this tick's damage.
 struct AgentStep {
     PlayerState state;
     AgentStepOutput output;
