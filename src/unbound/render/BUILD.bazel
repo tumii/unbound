@@ -3584,6 +3584,18 @@ cc_library(
     ],
 )
 
+# Jet trails: contrail-like history behind firing thruster pods (pure data and functions).
+cc_library(
+    name = "jet_trail",
+    srcs = ["jet_trail.cpp"],
+    hdrs = ["jet_trail.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+    ],
+)
+
 # Whole-agent view cull: the reach bound around an agent's capsule centre and the outside test.
 cc_library(
     name = "agent_cull",
