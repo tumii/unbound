@@ -99,6 +99,11 @@ struct GameConfig {
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
     // it does without glow.
     int glow_percent = 100;
+    // The most local lights (explosions, rounds and thruster flames lighting terrain and
+    // structures) the 3D view draws per frame, 0 to 128; graphics section; applies live.
+    // Out-of-range or non-integer values keep the default and warn. 0 is fully off: terrain and
+    // structures draw exactly as they do without local lights.
+    int local_lights = 32;
     // How much of the board (feet) roll of a ski lock the ego's own first-person view rolls by,
     // in percent, 0 to 100 (default 33); graphics
     // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 is
