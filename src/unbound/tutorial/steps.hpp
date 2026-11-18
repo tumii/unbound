@@ -137,8 +137,8 @@ enum class CompletionRule : std::uint8_t {
     k_flag_captured,
     /// The ego's feet lie in the step's target zone AND the dash latch is set: a tick on which the
     /// ego dashed (techniqueUsed) with its feet inside the "pipe_hole" course zone, since the
-    /// step's entry or the last director (re)spawn. Unlike the other technique rules, grounding
-    /// outside the target does not clear the latch.
+    /// step's entry or the last director (re)spawn (every K respawn and death respawn is one).
+    /// Unlike the other technique rules, grounding outside the target does not clear the latch.
     k_in_zone_after_dash,
 };
 

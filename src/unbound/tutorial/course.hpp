@@ -162,8 +162,9 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 ///   GrapplePhase::k_attached (any target). k_in_zone_after_dash: `prev` is set, the ego's
 ///   live.vitals.overcharge_remaining_ns rose from prev's (a dash raises it, see state/agent.hpp),
 ///   and `damage` holds no event with target_agent == ego.spawn.agent_id (a shock hit raises it
-///   too); the zone condition is the director's (see TutorialDirector::afterTick). Every other
-///   rule: false. Pure.
+///   too and comes with a DamageEvent on the ego, unless it removes no hitpoints: such a fringe
+///   shock counts as a dash); the zone condition is the director's (see
+///   TutorialDirector::afterTick). Every other rule: false. Pure.
 /// \pre `prev`, when set, is the same agent's state one tick earlier.
 [[nodiscard]] bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
                                  PlayerState const& ego, std::span<DamageEvent const> damage,
