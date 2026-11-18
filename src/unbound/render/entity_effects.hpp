@@ -474,12 +474,12 @@ struct ThrusterPodPoses {
 ///   - `k_tentacle_stalk`, `k_antenna_stalk`: no orb mesh. On a pod without a knee `T =
 ///     thrusterStalk(root_mm, root_tangent, center_mm, axis, thrusterPodOutlet(spec.radius) depth,
 ///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
-///     k_thruster_root_share T.radius_mm, T.radius_mm)`; on a pod with a knee the trunk runs from
+///     T.radius_mm, T.radius_mm)`; on a pod with a knee the trunk runs from
 ///     the root to the knee and turns to the orb only there: `T = thrusterStalk(knee_mm,
 ///     knee_tangent, center_mm, axis, ...)` and `Q = sampleTube({thrusterDropSpan(root_mm,
 ///     root_tangent, knee_mm, knee_tangent), T.curve}, ...)` with the same arguments, so
-///     `k_thruster_stalk_samples` pieces per span and one taper over the whole trunk. Then: a
-///     socket sphere of `k_thruster_root_share T.radius_mm` at `root_mm` in `armor_color`; the
+///     `k_thruster_stalk_samples` pieces per span and one radius over the whole trunk. Then: a
+///     socket sphere of `T.radius_mm` at `root_mm` in `armor_color`; the
 ///     stalk along the whole of `Q`, which ends on `T.bell_mm`, body `armor_color`
 ///     (`k_tentacle_stalk`: `addStripedTube(Q)` with stripes `eyeOrbColor(effect_color)` at
 ///     `k_glow_peak_tentacle_stripe`, whose end sphere lies on `T.bell_mm`, just inside the skin,

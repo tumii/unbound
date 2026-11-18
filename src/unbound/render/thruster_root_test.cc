@@ -153,8 +153,7 @@ std::vector<TubeSample> trunkAlong(ThrusterGeometry const& pod, ThrusterRoot con
                                       k_thruster_stalk_radius_mm)
                             .curve);
     }
-    return sampleTube(spans, k_thruster_stalk_samples,
-                      k_thruster_root_share * k_thruster_stalk_radius_mm,
+    return sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
                       k_thruster_stalk_radius_mm);
 }
 

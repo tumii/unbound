@@ -11,7 +11,8 @@
 // flame starts. World millimetres throughout.
 namespace unbound::render {
 
-/// \brief A stalk's radius (mm): 1.25 times the flame's base radius of 20 mm.
+/// \brief A stalk's radius (mm), the same from its root to its nozzle: 1.25 times the flame's base
+///   radius of 20 mm.
 inline constexpr double k_thruster_stalk_radius_mm = 25.0;
 /// \brief How far a trunk's cubic handles reach, as a share of its span: small enough that a bow
 ///   goes away from its root, large enough to leave the root along its tangent (engineering).
@@ -20,9 +21,6 @@ inline constexpr double k_thruster_stiffness = 0.35;
 ///   forward along its chord, so it comes to the nozzle from the side and not over a hairpin
 ///   (engineering).
 inline constexpr double k_thruster_arrival_lead = 0.5;
-/// \brief A trunk's radius at its root as a share of its stalk radius (engineering).
-/// \todo ISSUE 26-11-02-12 Decide: thruster trunks narrow toward the root
-inline constexpr double k_thruster_root_share = 0.75;
 /// \brief Pieces per span of a trunk's sampled path: a trunk with a knee has two spans, any other
 ///   one (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 12;
