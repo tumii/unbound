@@ -35,6 +35,7 @@ Sizes and pairs below are estimates from reading the code, not measurements.
 20. **Thruster roots (2026-11-17, answers held item 7):** the roots come from the ridge. If two layers fit below the light stow (between it and the back of the model), use two layers. If the waist thrusters root here too: three roots in the lower row per side (the outermost is the waist thruster's) and two in the upper row, a stacked layout per side.
 21. **Thruster layout and firing (2026-11-17, answers held item 8, replaces the two-station model):** the foot thruster moves to the backward-outward diagonal (seen from above) so it frees the mains; check it against the shoulder thrusters' downward cone. The heavy's second foot thruster may go diagonally down-forward and a bit outward, so the two form a cluster that hinders no main at most leans. The mains of a side keep a zig-zag (bottom centre, above outward, below outward, above outward) lying in one plane, by default such that the upper row can fire downward too and the inner row outward. That whole plane may tilt and shift a bit with the wanted exhaust; the trunks keep the connection. Wanted: most directions at most leans; not firing straight into the opposite direction or upward is fine.
 22. **Arm lift (2026-11-17, answers held item 9):** the utility arm may rise and tilt during a switch as today; it gets a movement target instead of teleporting.
+23. **Local lights, VF-32 (2026-11-18):** thrusters, explosions and projectiles emit light, in the current renderer. Terrain and structures read a per-frame light list in the fragment shader; entities get the lights folded per draw on the CPU. A locally lit surface may exceed 1 and bloom (may be revoked once VF-30 lowers the general light). One merged light per agent for all its thrusters, for now. The limit is a normal (not advanced) graphics setting `local_lights`, 0 to 128, default 32 until measured; the default becomes the largest count that adds under 0.5 ms at 1920x1080 on the integrated GPU (P-PERF-13).
 
 ## What the code says today
 
@@ -185,7 +186,8 @@ A coarser draw of far terrain (the draft's low level) is a follow-up after VF-23
 | VF-31 | Sun shadow map: a depth pass before the scene pass, depth-only pipelines for terrain, structures, rigid and skinned entity draws, sampling in three fragment shaders; replaces the contact disc | 2 to 3 plans |
 | VF-32 | Local lights: a per-frame list of point lights from flames, explosions and glow, read by the three fragment shaders, no shadows | 1 to 2 plans |
 
-- Total: about five plans, all inside `render`. Shadows are the costly part: the renderer has one pass today, and large maps need cascades.
+- Total: about five plans, all inside `render`. Shadows are the costly part: the scene is drawn in one pass (into an `R16G16B16A16_FLOAT` target, followed by the bloom chain and a composite that clamps to 1; no depth pre-pass), and large maps need cascades.
+- VF-32 is planned (2026-11-18, decision 23) as four plans, see "Plans written". Terrain and structures read the light list per fragment; entities do not (`entity.frag` has no world position) and get the lights folded per draw on the CPU.
 - VF-01 is re-tuned once VF-30 lands.
 - ISSUE 26-07-16-00 (a) asks to weigh a Filament backend if lighting exceeds a couple of weeks; that call is the developer's and is open.
 
@@ -246,6 +248,11 @@ A coarser draw of far terrain (the draft's low level) is a follow-up after VF-23
   - Cut of the series, as it stands: (1) the mechanism with numbers that reproduce today (neck share 0, limit 49, hip-back share 0): no picture or data change; (2) the numbers, with the beard table, the hold tables and the steady intervals re-made in the same merge. (2) is only planned once `neck-3` shows the hold search succeeds.
 - Developer, 2026-11-16 evening (unattended from here): the planner uses its best judgement, marks each plan `ready` as it becomes so (the orchestrator picks them up), and holds back plans that need a design direction. Tasset: "Rigid plate now". Thruster roots: expected obvious after probing. Main thrusters: dynamic repositioning so most can fire in most situations (just not straight across). Neck: no draft; mimic a human looking down (head forward to 70 to 80 degrees, hip slightly back, so you can look between your feet). Beard swing and MERC plates (VF-09) are parked until the developer is back. Decisions taken unattended are listed under "Unattended decisions" at the end of this file.
 - Still to write after that: VF-12 parts 2b, 2c and 3; VF-10b (VF-08 has landed); the hip tasset facets (ISSUE 26-11-16-08); the beard swing; VF-09 last.
+- VF-32, local lights (2026-11-18, decision 23), four plans:
+  - `PLAN-local-lights-world.md` (ready, `Pair: normal`): the light list (one 4096-byte fragment block of 128 lights, SDL's section size, ended by the first zero radius), `terrain.frag` and `structure.frag`, explosion and round lights, `FrameScene::local_lights`, the test grid `UNBOUND_TEST_LIGHTS=N`. No probe.
+  - `PLAN-local-lights-thrusters.md` (ready, `Pair: low`, requires the world plan merged): one light per agent at the mean centre of its firing pods, through the call sites that feed the jet trails, so culled agents and the first-person ego emit too.
+  - `PLAN-local-lights-key.md` (ready, `Pair: low`, requires the world plan merged; parallel to the thruster plan): the graphics key through config, app, shell and serve; the measurement P-PERF-13. A viewer flag `--local-lights` is a named follow-up.
+  - `PLAN-local-lights-entities` (not written): suits lit per draw; waits for P-PERF-13 and the developer's look at the first three.
 - VF-11: `PLAN-ground-lean.md` (ready, `Pair: high`). Shoulder-pivot lean with level feet; 8 degrees forward and sideways, 3 backward (probes `generated/probe/ground-lean-1/`, `ground-lean-2/`). VF-12 must not start on `body_motion.hpp` before it lands.
 
 ## Handover (planner session of 2026-11-14)
@@ -374,7 +381,7 @@ State of the plan files, so a fresh planner session can continue without the con
   - ISSUE 26-11-16-01 (c) and the held items 7 and 8 under "Unattended decisions" (thruster root layout on the heavy; stations for swinging mains). Parts (a) and (b) of the issue (trunk-to-thruster transition) are plannable art work once (c) is decided.
   - The heavy's shoulder pod stopped by its waist pod at 2 degrees of lean: a layout decision.
   - `PLAN-core-head-ultra-socket.md`: a draft with five open questions.
-  - Lighting VF-30 to VF-32 and Filament; beard swing, MERC plates (VF-09), DEEP mandibles (VF-06): parked or skipped by the developer.
+  - Lighting VF-30 and VF-31 and Filament; beard swing, MERC plates (VF-09), DEEP mandibles (VF-06): parked or skipped by the developer. VF-32 is planned (decision 23).
   - A longer neck in the box model (the only way to a trapezius slope rising up the neck, `neck-form-2`), and the ridges flanking the helmet (offered with the fillet, not chosen).
   - After the numbers plan's playtest: whether to lower the head limit toward 70 (helmet against yoke) and whether to take the heavy's wider steady intervals.
 - Needs a probe, no decision:
@@ -419,7 +426,7 @@ State of the plan files, so a fresh planner session can continue without the con
 
 ## Open questions (for the detailed plans)
 
-None. Lighting stays in the current renderer (no Filament); after VF-01 lands the developer judges the picture and decides whether VF-30 to VF-32 become plans.
+None. Lighting stays in the current renderer (no Filament); VF-32 is planned (decision 23); whether VF-30 and VF-31 become plans is the developer's call after judging the picture.
 
 ## Unattended decisions (2026-11-16 evening, for the developer to read)
 
