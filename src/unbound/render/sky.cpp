@@ -16,7 +16,9 @@ SDL_FColor skyClearColor(GameMap const& map) {
 bool drawsSkybox(GameMap const& map) { return !map.sky_color.has_value(); }
 
 /// \brief True iff the map has no sky colour and its skybox keeps the stars.
-bool drawsStars(GameMap const& map) { return !map.sky_color.has_value() && map.skybox.stars; }
+bool drawsStars(GameMap const& map) {
+    return !map.sky_color.has_value() && map.skybox.stars > 0.0f;
+}
 
 /// \brief (cos(e) cos(a), cos(e) sin(a), sin(e)) of the sun's elevation e and azimuth a.
 std::array<float, 3> sunDirection(SkySun const& sun) {

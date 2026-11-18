@@ -22,7 +22,7 @@ namespace unbound::render {
 [[nodiscard]] bool drawsSkybox(GameMap const& map);
 
 /// \brief Whether the 3D frame draws the star field for `map`: true iff `map.sky_color` is empty
-///   and `map.skybox.stars` is true.
+///   and `map.skybox.stars > 0`.
 /// \detail Independent of `map.skybox.face_size`: a map without a skybox and without a sky colour
 ///   draws stars.
 [[nodiscard]] bool drawsStars(GameMap const& map);
