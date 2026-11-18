@@ -401,7 +401,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
                   static_cast<std::streamsize>(map.skybox.rgba.size()));
     }
-    writeRaw(out, static_cast<std::uint8_t>(map.skybox.stars ? 1 : 0));
+    writeRaw(out, static_cast<std::uint8_t>(map.skybox.stars > 0.0f ? 1 : 0));
     writeRaw(out, static_cast<std::uint8_t>(map.skybox.sun ? 1 : 0));
     if (map.skybox.sun) {
         writeRaw(out, map.skybox.sun->azimuth_rad);
@@ -772,7 +772,7 @@ GameMap loadMap(std::string const& path) {
     }
     std::uint8_t skybox_stars = 0;
     readRaw(in, skybox_stars);
-    map.skybox.stars = skybox_stars != 0;
+    map.skybox.stars = skybox_stars != 0 ? 1.0f : 0.0f;
     std::uint8_t skybox_has_sun = 0;
     readRaw(in, skybox_has_sun);
     if (skybox_has_sun != 0) {
