@@ -4,13 +4,14 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/shadow_fit.hpp"
 
 namespace unbound::render3d {
 namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
+TEST(MakeStructureFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
     EXPECT_EQ(sizeof(StructureFragUniforms), 8 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
@@ -138,6 +139,59 @@ TEST(MakeStructureFragUniformsTest, TheLightLeavesEveryOtherMemberUnchanged) {
                 EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
                 EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
                 EXPECT_EQ(a.outline_color[i], b.outline_color[i]) << i;
+            }
+        }
+    }
+}
+
+// --- makeStructureFragUniforms: the shadow block -----------------------------------------------
+
+void expectShadowEq(render::ShadowFragUniforms const& got, render::ShadowFragUniforms const& want,
+                    char const* what) {
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(got.matrix[i], want.matrix[i]) << what << " m" << i;
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(got.params[i], want.params[i]) << what << " p" << i;
+}
+
+render::ShadowFragUniforms fittedShadow() {
+    render::ShadowBounds const bounds{{-10000.0f, -20000.0f, -500.0f},
+                                      {30000.0f, 15000.0f, 8000.0f}};
+    return render::packShadow(render::shadowFit(bounds, {0.36f, 0.48f, 0.8f}));
+}
+
+TEST(MakeStructureFragUniformsTest, ShadowIsCopiedUnchangedInAndOutOfOverview) {
+    StructureStyle style;
+    style.outline_color = LayerRgba{};
+    for (render::ShadowFragUniforms const& shadow : {render::noShadow(), fittedShadow()}) {
+        for (bool const overview : {false, true}) {
+            StructureFragUniforms const u = makeStructureFragUniforms(
+                1.0f, 2.0f, 3.0f, overview, HeightRangeMm{-1.0f, 2.0f}, style, k_odd_light, shadow);
+            expectShadowEq(u.shadow, shadow, overview ? "overview" : "play");
+        }
+    }
+}
+
+TEST(MakeStructureFragUniformsTest, TheShadowLeavesEveryOtherMemberUnchanged) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.8f, 0.6f, 0.4f, 1.0f};
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    for (LayerRgba const outline : {LayerRgba{9.0f, 10.0f, 11.0f, 12.0f}, LayerRgba{}}) {
+        style.outline_color = outline;
+        for (bool const overview : {false, true}) {
+            StructureFragUniforms const a =
+                makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                          style, k_odd_light, render::noShadow());
+            StructureFragUniforms const b =
+                makeStructureFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                          style, k_odd_light, fittedShadow());
+            for (int i = 0; i < 4; ++i) {
+                EXPECT_EQ(a.camera_pos_mm[i], b.camera_pos_mm[i]) << i;
+                EXPECT_EQ(a.height_range_mm[i], b.height_range_mm[i]) << i;
+                EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
+                EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
+                EXPECT_EQ(a.outline_color[i], b.outline_color[i]) << i;
+                EXPECT_EQ(a.light_dir[i], b.light_dir[i]) << i;
+                EXPECT_EQ(a.light_key[i], b.light_key[i]) << i;
+                EXPECT_EQ(a.light_ambient[i], b.light_ambient[i]) << i;
             }
         }
     }
