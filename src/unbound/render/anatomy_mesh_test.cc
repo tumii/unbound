@@ -18,6 +18,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -175,6 +176,12 @@ TEST_P(UndersuitPartMeshTest, EveryVertexLiesWithinOneCellOfTheUndersuitSurface)
                 double const seat = seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]);
                 double const h = std::max(k_seat_blend_mm - std::fabs(value - seat), 0.0);
                 value = std::min(value, seat) - (h * h / (4.0 * k_seat_blend_mm));
+            }
+            if (core[i].kind == BodyPartKind::k_yoke) {
+                // The yoke carries the neck fillets: its solid is the smooth union with the form.
+                double const form = neckFormOutsideMm(GetParam(), p[0], p[1], p[2]);
+                double const h = std::max(k_neck_fillet_blend_mm - std::fabs(value - form), 0.0);
+                value = std::min(value, form) - (h * h / (4.0 * k_neck_fillet_blend_mm));
             }
             worst = std::max(worst, std::fabs(value));
         }

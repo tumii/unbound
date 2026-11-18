@@ -1000,6 +1000,13 @@ render:anatomy_mesh -> render:seat_form
 render:core_muscle -> render:seat_form
 render:suit_mesh -> render:seat_form
 render:thruster_root -> render:seat_form
+# The neck form (the fillets beside the neck): a leaf under the suit tables and the look rig,
+# whose head range bounds the helmet's sweep that cuts it. The yoke base meshes unite it.
+render:neck_form -> modelling
+render:neck_form -> common
+render:neck_form -> kinematics
+render:anatomy_mesh -> render:neck_form
+render:core_muscle -> render:neck_form
 # The resting-line fit of a rigid plate: a leaf over the standard library; the hip tassets are
 # fitted onto the body with it.
 render:suit_mesh -> render:rigid_plate

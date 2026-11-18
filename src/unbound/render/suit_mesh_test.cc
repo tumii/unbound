@@ -35,6 +35,7 @@
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
@@ -42,6 +43,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
@@ -602,6 +604,11 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     // The pelvis base carries the glutes, blended in.
                     value = std::min(value, seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]) -
                                                 (k_seat_blend_mm / 4.0));
+                }
+                if (part.kind == BodyPartKind::k_yoke) {
+                    // The yoke base carries the neck fillets, blended in.
+                    value = std::min(value, neckFormOutsideMm(GetParam(), p[0], p[1], p[2]) -
+                                                (k_neck_fillet_blend_mm / 4.0));
                 }
                 EXPECT_LE(value, cell) << "part " << i;
             }
@@ -7706,6 +7713,146 @@ TEST(SeatFormArmourTest, EveryMercPelvisVertexInsideAGluteLiesOnThePelvisCentreP
                 continue;
             }
             EXPECT_NEAR(p[1], rfu(part.a)[1], 0.5) << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
+}
+
+// --- the neck form on the yoke base, every suit and style ---
+
+using SuitAndFaction = std::tuple<suit::SuitType, render::Faction>;
+
+// Every suit's meshes at a faction's style, built once for the whole run.
+std::array<SuitPartMeshes, k_body_part_max> const& cachedFactionLayers(suit::SuitType suit,
+                                                                       render::Faction faction) {
+    static std::map<SuitAndFaction, std::array<SuitPartMeshes, k_body_part_max>> cache;
+    SuitAndFaction const key{suit, faction};
+    auto found = cache.find(key);
+    if (found == cache.end()) {
+        found = cache.emplace(key, buildSuitMeshes(suit, render::factionStyle(faction).mesh)).first;
+    }
+    return found->second;
+}
+
+class NeckFormSuitMeshTest : public ::testing::TestWithParam<SuitAndFaction> {
+   protected:
+    static suit::SuitType suitType() { return std::get<0>(GetParam()); }
+    static render::Faction faction() { return std::get<1>(GetParam()); }
+    static std::size_t yoke() { return partIndex(suitCoreBody(suitType()), BodyPartKind::k_yoke); }
+    // The yoke base's vertices in the body frame at rest.
+    static std::vector<V3> yokeBase() {
+        BodyPart const& part = suitCoreBody(suitType())[yoke()];
+        FrameOffsetMm const joint =
+            suitSkeleton(suitType())
+                .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+        std::vector<V3> out;
+        for (EntityVertex const& v :
+             cachedFactionLayers(suitType(), faction())[yoke()].base.vertices) {
+            out.push_back(bodyFramePoint(v, joint));
+        }
+        return out;
+    }
+    // The yoke base's vertices of the form, as suit_mesh.hpp names them.
+    static std::vector<V3> formVertices() {
+        std::vector<V3> out;
+        for (V3 const& p : yokeBase()) {
+            if (neckFormOutsideMm(suitType(), p[0], p[1], p[2]) <= k_neck_fillet_blend_mm / 4.0) {
+                out.push_back(p);
+            }
+        }
+        return out;
+    }
+    static double neckRadius() {
+        return mmOf(suitGeometry(suitType()).body_proportions.neck_radius);
+    }
+    static double yokeTop() {
+        auto const& p = suitGeometry(suitType()).body_proportions;
+        return mmOf(p.yoke_bottom_up) + (2.0 * mmOf(p.yoke_half.up));
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    EverySuitAndStyle, NeckFormSuitMeshTest,
+    ::testing::Combine(::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                         suit::SuitType::k_heavy),
+                       ::testing::Values(render::Faction::k_core, render::Faction::k_deep,
+                                         render::Faction::k_merc)));
+
+TEST_P(NeckFormSuitMeshTest, TheYokeBaseHasFormVertices) { EXPECT_FALSE(formVertices().empty()); }
+
+TEST_P(NeckFormSuitMeshTest, EveryYokeBaseVertexLiesOnTheDrawnPartOrTheGrownForm) {
+    // CORE's yoke base is the skin, held by the skin clause (muscle reach) instead.
+    if (faction() == render::Faction::k_core) GTEST_SKIP() << "the skin clause holds CORE";
+    BodyPart const& drawn = suitBody(suitType())[yoke()];
+    double const cell = undersuitCellMm(suitType(), yoke());
+    for (V3 const& p : yokeBase()) {
+        double const value =
+            std::min(outside(drawn, p), neckFormOutsideMm(suitType(), p[0], p[1], p[2]) -
+                                            (k_neck_fillet_blend_mm / 4.0));
+        ASSERT_LE(value, cell + k_tol) << p[0] << ", " << p[1] << ", " << p[2];
+    }
+}
+
+TEST_P(NeckFormSuitMeshTest, TheFilletRisesBesideTheNeck) {
+    double const r = neckRadius();
+    double highest = -std::numeric_limits<double>::infinity();
+    for (V3 const& p : yokeBase()) {
+        double const side = std::fabs(p[0]) / r;
+        if (side >= 1.0 && side <= 1.3) highest = std::max(highest, p[2] - yokeTop());
+    }
+    EXPECT_GT(highest, 8.0);
+}
+
+TEST_P(NeckFormSuitMeshTest, NothingIsAddedBehindTheNeck) {
+    // Behind the neck's axis near the mirror plane, no vertex the form can move by the margin
+    // stands more than 2 mm over the yoke's top outside the core neck capsule (2 mm margin). With
+    // `k` the blend width, the smooth union of the headers puts a surface point where the form's
+    // value is `F` at a base value of `(k - F + s)² / (4 k)`, `s` that value itself: under 0.09 k
+    // (1.8 mm) from `F = k / 2` on. So a vertex there is the base's own to within the margin
+    // (CORE's skin carries muscle behind the neck).
+    double const r = neckRadius();
+    std::span<BodyPart const> const core = suitCoreBody(suitType());
+    BodyPart const& neck = core[partIndex(core, BodyPartKind::k_neck)];
+    double const axis_forward = rfu(neck.a)[1];
+    for (V3 const& p : yokeBase()) {
+        if (std::fabs(p[0]) > 0.6 * r || p[1] >= axis_forward || p[2] <= yokeTop() + 2.0) continue;
+        if (neckFormOutsideMm(suitType(), p[0], p[1], p[2]) >= k_neck_fillet_blend_mm / 2.0)
+            continue;
+        EXPECT_LE(outside(neck, p), 2.0) << p[0] << ", " << p[1] << ", " << p[2];
+    }
+}
+
+// Smoke: every form vertex of the yoke base against the drawn helmet shell from the look-up to the
+// look-down limit in half-degree steps.
+TEST_P(NeckFormSuitMeshTest, EveryFormVertexKeepsTheClearanceToTheHelmetAtEveryHeadPitch) {
+    std::vector<V3> const form = formVertices();
+    ASSERT_FALSE(form.empty());
+    double const up = k_look_neck_up_limit_deg;
+    double const down = -k_look_neck_down_limit_deg;
+    int const steps = static_cast<int>(std::lround((up - down) * 2.0));
+    for (int i = 0; i <= steps; ++i) {
+        double const deg = up - (0.5 * i);
+        for (V3 const& p : form) {
+            std::array<double, 3> const q =
+                neckHeadRestPoint(suitType(), p[0], p[1], p[2], deg * k_look_degree);
+            ASSERT_GE(helmetShellOutsideMm(suitType(), q[0], q[1], q[2]),
+                      k_neck_fillet_clear_mm - k_tol)
+                << "pitch " << deg << " at " << p[0] << ", " << p[1] << ", " << p[2];
+        }
+    }
+}
+
+TEST_P(NeckFormSuitMeshTest, EveryFormVertexStaysOutOfColumnsSocketsAndOrbs) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suitType());
+    std::vector<ArmSocket> const sockets = armSockets(suitType());
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suitType());
+    for (V3 const& p : formVertices()) {
+        SCOPED_TRACE(::testing::Message() << p[0] << ", " << p[1] << ", " << p[2]);
+        EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}), 0.0);
+        for (ArmSocket const& s : sockets) {
+            EXPECT_GE(dist(p, s.root) - s.joint_radius_mm, 5.0 - k_tol);
+        }
+        for (ThrusterGeometry const& pod : pods) {
+            EXPECT_GE(dist(p, rfu(pod.center)) - mmOf(pod.radius), 15.0 - k_tol);
         }
     }
 }
