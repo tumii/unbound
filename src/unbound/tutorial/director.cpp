@@ -155,6 +155,15 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                 "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
             break;
         }
+        case ui::TutorialPopupKind::k_laser_aim:
+            title = "TARGETING LASER";
+            body =
+                "Large weapons carry a targeting laser that is on while you hold one. Once it has "
+                "warmed up, arcing rounds like mortar shells land on its dot, not on your "
+                "crosshair. Press {laser} to switch it off and fire at the crosshair; press it "
+                "again to switch it back on. With any other weapon in hand, {laser} works your "
+                "wrist laser: it marks enemies for your team.";
+            break;
         case ui::TutorialPopupKind::k_complete:
             title = "TUTORIAL COMPLETE";
             body =
