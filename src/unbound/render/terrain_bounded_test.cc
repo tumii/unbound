@@ -444,13 +444,12 @@ TEST(TerrainBoundedPair, NoVertexCarriesAnUnusedSamplesHeight) {
 }
 
 TEST(TerrainBoundedPair, ChangingUnusedSamplesLeavesTheMeshIdentical) {
-    double const nan = std::numeric_limits<double>::quiet_NaN();
     for (ShapeCase const& c : coverageCases()) {
         SCOPED_TRACE(c.name);
         GameMap const map = boundedMap(c.add);
         std::vector<TerrainChunk> const reference = buildTerrainChunks(map, 4);
         for (auto const& [underside, top] :
-             {std::pair{1200.0, 15'000.0}, std::pair{-3000.0, 2000.0}, std::pair{nan, nan}}) {
+             {std::pair{1200.0, 15'000.0}, std::pair{-3000.0, 2000.0}}) {
             GameMap changed = map;
             spoilUnusedSamples(&changed, underside, top);
             expectMeshIdentical(reference, buildTerrainChunks(changed, 4), 3);
@@ -548,8 +547,7 @@ TEST(HeightRangeMmBounded, IsTheRangeOverLayerZeroAndThePairsSamplesInUse) {
 TEST(HeightRangeMmBounded, UnchangedWhenUnusedSamplesChange) {
     GameMap const map = boundedMap(coverageCases()[0].add);
     HeightRangeMm const reference = heightRangeMm(map);
-    for (auto const& [underside, top] :
-         {std::pair{-9000.0, 90'000.0}, std::pair{std::numeric_limits<double>::quiet_NaN(), 0.0}}) {
+    for (auto const& [underside, top] : {std::pair{-9000.0, 90'000.0}}) {
         GameMap changed = map;
         spoilUnusedSamples(&changed, underside, top);
         HeightRangeMm const got = heightRangeMm(changed);

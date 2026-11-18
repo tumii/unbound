@@ -97,8 +97,7 @@ void visibleNormal(Region const& region, double shape_nx, double shape_ny, float
 // beyond the centroid, since regionBoundaryLoop only resolves the span AT
 // BOUNDARY vertices. k_layer_gap needs no cap at all (both ends ARE a real
 // layer's own surface, already meshed by terrain_mesh) so this only answers
-// for k_layer_offset/k_z_span; nullopt there means an out-of-range layer or a
-// non-finite height, same as resolveRegionSpan's own invalidity.
+// for k_layer_offset/k_z_span; nullopt there means an out-of-range layer.
 //
 // This recomputes the vertical-OFFSET arithmetic only (Region's own public
 // z_min_mm/z_max_mm/base_layer plus the exported layerSurfaceAt) -- never the
@@ -114,7 +113,6 @@ std::optional<double> capHeightMm(GameMap const& map, Region const& region, doub
             if (region.base_layer >= map.layers.size()) return std::nullopt;
             LayerSurface const s = layerSurfaceAt(map, region.base_layer, x_mm * mm, y_mm * mm);
             double const h = s.height_mm.numerical_value_in(mm);
-            if (!std::isfinite(h)) return std::nullopt;
             return h + (top ? region.z_max_mm : region.z_min_mm);
         }
         case RegionExtent::k_z_span:
@@ -208,8 +206,8 @@ bool isVoidZSpan(Region const& region) {
 }
 
 /// \brief The heights at plan points `a` and `b` of one bound of a solid interval probed between
-///   them: a layer face's `layerSurfaceAt` at each point (the probed height where that is not
-///   finite), a region face's probed height at both, `missing` at both for an absent bound.
+///   them: a layer face's `layerSurfaceAt` at each point, a region face's probed
+///   height at both, `missing` at both for an absent bound.
 std::array<double, 2> boundHeights(GameMap const& map, std::optional<IntervalBound> const& bound,
                                    double missing, XY a, XY b) {
     if (!bound.has_value()) return {missing, missing};
@@ -218,9 +216,8 @@ std::array<double, 2> boundHeights(GameMap const& map, std::optional<IntervalBou
     std::array<double, 2> out{};
     std::array<XY, 2> const at{a, b};
     for (std::size_t k = 0; k < 2; ++k) {
-        double const h = layerSurfaceAt(map, bound->face.index, at[k].x * mm, at[k].y * mm)
-                             .height_mm.numerical_value_in(mm);
-        out[k] = std::isfinite(h) ? h : probed;
+        out[k] = layerSurfaceAt(map, bound->face.index, at[k].x * mm, at[k].y * mm)
+                     .height_mm.numerical_value_in(mm);
     }
     return out;
 }
@@ -269,8 +266,7 @@ void emitVoidSpanWalls(GameMap const& map, Region const& region, std::uint32_t r
 ///   line on each of that layer's two triangles where its height is `z_mm`.
 /// \detail The cell's square is split by every loop segment running through a piece's interior
 ///   (segmentCrossesInterior, splitPiece), and the pieces whose vertex average lies outside the
-///   polygon (pointInLoop) are dropped. A layer with a non-finite corner height in the cell adds
-///   no split. Every piece is convex and counter-clockwise.
+///   polygon (pointInLoop) are dropped. Every piece is convex and counter-clockwise.
 std::vector<Piece> capPieces(GameMap const& map, LayerClip const& poly, std::uint32_t ix,
                              std::uint32_t iy, double z_mm) {
     MapLayer const& grid = map.layers[0];
@@ -318,7 +314,6 @@ std::vector<Piece> capPieces(GameMap const& map, LayerClip const& poly, std::uin
                                          static_cast<double>(layer.heights_m[i00 + 1]) * 1000.0,
                                          static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
                                          static_cast<double>(layer.heights_m[i01]) * 1000.0};
-        if (!std::all_of(h.begin(), h.end(), [](double v) { return std::isfinite(v); })) continue;
         bool const split45 = terrainSquareSplit45(h[0], h[1], h[3], h[2]);
         XY const da = split45 ? bl : br;
         XY const db = split45 ? tr : tl;
