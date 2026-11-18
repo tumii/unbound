@@ -1,6 +1,6 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D13, O8
+Next: D14, O8
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
@@ -14,6 +14,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 - D10: PLAN-look-down-numbers merged with its red WIP commit in the branch history (the plan asked for one green commit); no history rewriting, `--no-ff` keeps main's first-parent line green.
 - D11: PLAN-neck-fillet: `k_neck_fillet_sink_share` 0.3 instead of 0.15 after the look-down numbers landed; at 0.15 the heavy CORE beard's outermost strand froze against the fillet and failed the beard's clearance at -69 to -75 degrees. The rise beside the neck drops to 11 / 13 / 16 mm (criterion 8).
 - D12: PLAN-entity-instancing: no art critic run; main and branch rendered byte-identical PNGs for all eight shots (crowd of nine suits in shaded, clay, wireframe, 720p and 1080p; map-select spawn zones on two maps, two teams), which settles the plan's "image unchanged" claim. The tester was not rerun after the comment-only fix round (the touched header needs a GPU and has no unit tests).
+- D13: ISSUE 26-11-18-07 items (a) to (c) fixed by a direct `coder_low` run on the developer's word for small fixes, merged without tester or reviewer: three files, suite green, and the eight comparison shots byte-identical to main before instancing.
 
 - D4: on the instruction to run ready plans unattended, I opened a second lane beside the visual one for ready plans outside the role lane: look-neck-hip-mechanism (then joint-limits-neck), blast-yield-rename, then spawn-zone-tint and buckler-emitter (both `art-ultra`). The blast-yield coder's final report was refused by the harness; I briefed the tester from its branch (one commit, clean tree) instead of resuming it.
 
@@ -119,6 +120,12 @@ Update checklist: STATUS touched (mesh suit bullet); issues touched (26-11-18-06
 Entity draws (and the map-select spawn zones) now come from one per-frame record buffer, and runs of equal meshes draw as one instanced draw. Images are byte-identical to before; the frame-time gain needs P-PERF-12 on the target machines.
 MERGED 4c93fcd (753 unit + 2 smoke).
 Checklist: STATUS touched: render conventions bullet; issues touched: nit-26-11-18-07 filed (code link on `EntityRenderer::prepare`); PLAYTEST touched: P-PERF-12; KEYS unchanged: no bindings; MAP touched: `entity_instances`; plan deleted; worktree and branch removed; journals deleted.
+
+### Entity record nits (no plan)
+
+The record buffer's byte size can no longer wrap, records are written straight into the mapped transfer buffer, and the BUILD comment's plan reference is gone; only the shader-comment question (d) stays in ISSUE 26-11-18-07.
+MERGED 1a294d0 (753 unit + 2 smoke).
+Checklist: STATUS, PLAYTEST, KEYS, MAP unchanged: no behaviour or module change; issues touched by the coder (file renamed to the shader-comment item); worktree and branch removed.
 
 ## Points of attention
 
