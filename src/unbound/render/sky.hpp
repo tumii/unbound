@@ -41,9 +41,17 @@ struct SunDisc {
 /// \brief The sun the 3D frame draws for `map`, if any.
 /// \detail Empty when `map.sky_color` is set, when `map.skybox.sun` is empty, or when
 ///   `map.skybox.face_size == 0` (the disc is part of the skybox pass). Otherwise `direction` is
-///   (cos(e) cos(a), cos(e) sin(a), sin(e)) for azimuth a and elevation e, a unit vector;
+///   `sunDirection(*map.skybox.sun)`;
 ///   `sin_radius` is sin(diameter / 2); `color` is `k_sun_color`. Independent of
 ///   `map.skybox.stars`.
 [[nodiscard]] std::optional<SunDisc> sunDisc(GameMap const& map);
+
+/// \brief The unit direction from the ground to `sun`, world axes (z up):
+///   (cos(e) cos(a), cos(e) sin(a), sin(e)) for azimuth a and elevation e.
+/// \pre `sun.azimuth_rad` and `sun.elevation_rad` finite.
+/// \detail No clamp: an elevation of 0 gives a horizontal direction, pi / 2 gives (0, 0, 1) within
+///   float rounding. `sunDisc(map)->direction` equals `sunDirection(*map.skybox.sun)` whenever
+///   `sunDisc(map)` has a value. Pure.
+[[nodiscard]] std::array<float, 3> sunDirection(SkySun const& sun);
 
 }  // namespace unbound::render
