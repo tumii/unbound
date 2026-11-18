@@ -1587,6 +1587,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Change a graphics value, do not save: the graphics tab shows a dot; "Quit game" says "Unsaved changes in: graphics"; save in the tab and the dot and the line disappear.
   - Wrong: a global Save, tags overlapping values, a tab name cut with no scroll arrows, a dot that stays after saving.
   - Over-corrected: the quit confirm blocks quitting (it must still quit on "Quit").
+- P-CFG-43 Local lights setting: `./play`, Esc, graphics settings without "advanced options": `local_lights` is listed after the detail keys, drags from 0 to 128 and takes a typed value. Fire a mortar at the ground: with 32 the ground lights, with 0 it does not, changed without leaving the match. Wrong: the key only shows with "advanced options"; the change needs a restart.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
@@ -1855,6 +1856,10 @@ Build first: `bazel build //...`.
   - Wrong: `render.passes` unchanged; any suit part missing, black or in the wrong colour; spawn zones missing on the map-select screen.
   - Over-corrected: not applicable.
   - Report all eight figures per machine.
+- P-PERF-13 Local lights, measured (the iGPU machine, then the target machine; decides the `local_lights` default, now 32 unmeasured). `vsync` off, `max_render_fps` 360, `suit_model = mesh`, no bots; `UNBOUND_TEST_LIGHTS=128 ./play`, local play on `rolling_hills`, first person on open ground looking about 30 degrees down; F3 Profile window.
+  - For `local_lights` 0, 16, 32, 64 and 128 (set live in the menu), at 1920x1080 and 1280x720: note the `main` frame time, `render.passes` and `render.local_lights` once settled. The added frame time of a count is its `main` time minus that of 0 at the same size.
+  - Rule: the default becomes the largest count whose added frame time at 1920x1080 on the iGPU machine is under 0.5 ms; if even 16 is over, the default goes to 0 on that class of machine and the per-fragment loop needs a cheaper form before entities are lit.
+  - Correct: cost grows about linearly and `render.local_lights` stays far below 0.1 ms. Wrong: frame time flat from 0 to 128 while the pools show (capped or CPU-bound: check `vsync` and the cap), or `render.local_lights` a visible share. Report the table of both machines and both sizes.
 
 ## VGS Voice commands
 Settings: a fresh player set or `./play --config default` (personal input files keep their old keys; one that still binds V to the marker laser now also opens the voice menu on V). Default window 1920x1080 unless a step says otherwise.
