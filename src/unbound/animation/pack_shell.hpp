@@ -106,7 +106,10 @@ inline constexpr double k_wing_web_half_mm = 8.0;
 ///   `e` for every grid cell `c` with `thrusterCellOpen(suit, role_i, side_i, c)`
 ///   (animation/thruster_exhaust.hpp) whose representative `e =
 ///   thrusterClearanceCellRepresentative(c)` is not already a jet of `i`, along which the orb
-///   clears the body (`!flameObstaclePart(suitBody(suit), c_i, R_i, e, k_thruster_flame_length)`)
+///   clears the body at rest (`!flameObstaclePart(suitBody(suit), c_i, R_i, e,
+///   k_thruster_flame_length)`) or, for a chest orb, with the legs seated at some tuck step (the
+///   same test over `thrusterTuckedBody(suit, n k_thruster_tuck_step).parts` for some `n` in `1 ..
+///   k_thruster_tuck_steps - 1`, animation/thruster_tuck.hpp)
 ///   and the body built from the jets alone does not (`exhaustClearsSolid` over `packShellBounds`).
 ///   `U` is the left fold `smin_t` of
 ///   - the spine with its lower front relieved: `smax_t(bodyPartOutsideMm(packSpinePart(suit), p),
@@ -140,7 +143,10 @@ inline constexpr double k_wing_web_half_mm = 8.0;
 ///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
 ///   centre is outside; on every cut ray (the outlet included) the value is at least `ρc_i`, so
 ///   the exhaust of orb `i` along every cut ray clears this body (`exhaustClearsPack`,
-///   animation/thruster_firing.hpp); every cowl lies at or below
+///   animation/thruster_firing.hpp); for every chest main and every forward lean `t` in `[0,
+///   k_air_lean_max]`, the cell of `(0, sin t, -cos t)` is clear in `buildThrusterClearance(suit,
+///   thrusterTuckStep(flightTuck(t)), k_thruster_flame_length)` (animation/thruster_firing.hpp,
+///   animation/body_motion_drive.hpp) on every shipped suit; every cowl lies at or below
 ///   `suitGeometry(suit).stow_floor_up`; the cup
 ///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
 ///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.

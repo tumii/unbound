@@ -758,21 +758,10 @@ bool isMainRole(ThrusterRole r) {
            r == ThrusterRole::k_main_lower_outer || r == ThrusterRole::k_main_rear;
 }
 
-// The lean (radians) up to which `k_flight_tuck_gain`'s Doxygen promises the medium's and heavy's
-// upper mains fire straight down; above it the rest pack blocks them.
-constexpr double k_upper_mains_clear_lean = 12.5 * std::numbers::pi / 180.0;
-
-// Whether `k_flight_tuck_gain`'s claim covers a main of role `r` at forward lean `lean`.
-bool promisedDown(ThrusterRole r, double lean) {
-    if (!isMainRole(r)) return false;
-    return r != ThrusterRole::k_main_upper || lean <= k_upper_mains_clear_lean + 1e-9;
-}
-
 // The mains of `suit` (pod indices) that do not allow straight world-down when the body leans
-// forward by `motion.root_pitch` with `motion`'s feet, posed by `thrusterPodPoses` with `table`;
-// with `promised_only`, only the mains `promisedDown` covers at that lean.
+// forward by `motion.root_pitch` with `motion`'s feet, posed by `thrusterPodPoses` with `table`.
 std::vector<std::size_t> mainsBlockedDown(suit::SuitType suit, BodyMotion const& motion,
-                                          ThrusterClearance const& table, bool promised_only) {
+                                          ThrusterClearance const& table) {
     PlayerState const state = jettingUpState(suit);
     ThrusterPodPoses const poses =
         thrusterPodPoses(state, AgentPresentation{}, aimAt(90, 0), motion, table);
@@ -788,7 +777,6 @@ std::vector<std::size_t> mainsBlockedDown(suit::SuitType suit, BodyMotion const&
     std::vector<std::size_t> blocked;
     for (std::size_t i = 0; i < specs.size(); ++i) {
         if (!isMainRole(specs[i].role)) continue;
-        if (promised_only && !promisedDown(specs[i].role, motion.root_pitch)) continue;
         if (!thrusterPodAllows(suit, table, inputs, i, Vec3<double>{0.0, 0.0, -1.0},
                                k_thruster_flame_length_mm * mm)) {
             blocked.push_back(i);
@@ -806,9 +794,8 @@ BodyMotion flightPose(suit::SuitType suit, double lean) {
 }
 
 // Every lean from level to the largest in half degrees, the feet seated at its tuck and the table
-// of that tuck's step: every main may fire straight down, but for the medium's and heavy's upper
-// mains above 12.5 degrees.
-TEST(FlightTuckFiringTest, AtEveryForwardLeanEveryPromisedMainFiresStraightDown) {
+// of that tuck's step: every main may fire straight down (`k_flight_tuck_gain`).
+TEST(FlightTuckFiringTest, AtEveryForwardLeanEveryMainFiresStraightDown) {
     for (suit::SuitType const suit : k_pod_suits) {
         std::vector<ThrusterClearance> tables;
         for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
@@ -820,8 +807,7 @@ TEST(FlightTuckFiringTest, AtEveryForwardLeanEveryPromisedMainFiresStraightDown)
             BodyMotion const motion = flightPose(suit, lean);
             std::size_t const step = thrusterTuckStep(flightTuck(lean));
             ASSERT_EQ(step, thrusterTuckStep(flightTuckOf(suit, motion)));
-            std::vector<std::size_t> const blocked =
-                mainsBlockedDown(suit, motion, tables[step], true);
+            std::vector<std::size_t> const blocked = mainsBlockedDown(suit, motion, tables[step]);
             EXPECT_TRUE(blocked.empty())
                 << suit::name(suit) << " lean " << deg << " deg: " << blocked.size()
                 << " mains blocked, first pod " << (blocked.empty() ? 0 : blocked.front());
@@ -836,15 +822,15 @@ TEST(FlightTuckFiringTest, WithStraightLegsAtEightDegreesSomeMainIsBlocked) {
         straight.root_pitch = 8.0 * std::numbers::pi / 180.0;
         ThrusterClearance const rest =
             buildThrusterClearance(suit, 0, k_thruster_flame_length_mm * mm);
-        EXPECT_FALSE(mainsBlockedDown(suit, straight, rest, false).empty()) << suit::name(suit);
+        EXPECT_FALSE(mainsBlockedDown(suit, straight, rest).empty()) << suit::name(suit);
     }
 }
 
-// The firing rule over the posed pods agrees: jetting straight up seated, at the upper mains'
-// largest clear lean every main fires, and at the full lean every main the claim covers.
-TEST(FlightTuckFiringTest, ThrusterPodPosesFiresEveryPromisedMainSeated) {
+// The firing rule over the posed pods agrees: jetting straight up seated, level and at the full
+// lean, every main fires.
+TEST(FlightTuckFiringTest, ThrusterPodPosesFiresEveryMainSeated) {
     for (suit::SuitType const suit : k_pod_suits) {
-        for (double const lean : {k_upper_mains_clear_lean, k_air_lean_max}) {
+        for (double const lean : {0.0, k_air_lean_max}) {
             BodyMotion const motion = flightPose(suit, lean);
             ThrusterClearance const table =
                 buildThrusterClearance(suit, thrusterTuckStep(flightTuckOf(suit, motion)),
@@ -853,7 +839,7 @@ TEST(FlightTuckFiringTest, ThrusterPodPosesFiresEveryPromisedMainSeated) {
                 jettingUpState(suit), AgentPresentation{}, aimAt(90, 0), motion, table);
             std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
             for (std::size_t i = 0; i < poses.count; ++i) {
-                if (promisedDown(specs[i].role, lean)) {
+                if (isMainRole(specs[i].role)) {
                     EXPECT_TRUE(poses.pods[i].firing)
                         << suit::name(suit) << " lean " << lean << " pod " << i;
                 }

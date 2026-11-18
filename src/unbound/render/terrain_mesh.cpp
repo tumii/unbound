@@ -24,8 +24,8 @@ static_assert(sizeof(TerrainVertex) == 6 * sizeof(float),
               "TerrainVertex must be a tightly packed 6-float interleaved layout");
 static_assert(std::is_standard_layout_v<TerrainVertex>);
 
-/// \brief Marks a lattice point that emitted no vertex (a non-finite height); every
-///   cell touching it is dropped.
+/// \brief Marks a lattice point that emitted no vertex (a sample a bounded pair does not use,
+///   `pairSampleInUse`); every cell touching it is dropped.
 constexpr std::uint32_t k_no_vertex = std::numeric_limits<std::uint32_t>::max();
 
 /// \brief Height difference in metres below which a lattice point counts as shared with the
@@ -297,10 +297,9 @@ SpanCover spanCoverAt(std::vector<LayerClip> const& clips, double x, double y,
 ///   (0, 0) with its lower corner at (`origin_x`, `origin_y`), square of side `cell_mm`) the
 ///   segments of span clips of `clips` that spare the cell (spanSpares) on `layer`, and lists in
 ///   `*cell_points` the loop vertices the cell may carry on its edges.
-/// \detail A cell with a non-finite corner height keeps its list. So such a span loop neither
-///   marks the cell nor splits its terrain. An endpoint of a removed segment lying within
+/// \detail An endpoint of a removed segment lying within
 ///   k_clip_mark_margin_mm of one of the cell's four edges, between its two corners, is listed
-///   for the cell when the cell across that edge has finite corner heights and is not spared by
+///   for the cell when the cell across that edge is not spared by
 ///   the same clip: that neighbour is cut along the loop and has the vertex on the shared edge,
 ///   so when the weld gives it to the spared cell too, it is classed there as the same loop
 ///   vertex. Duplicates (within k_clip_snap_mm) are listed once.
@@ -320,9 +319,6 @@ void dropSparingSpanSegments(std::vector<LayerClip> const& clips, MapLayer const
                                      static_cast<double>(layer.heights_m[i01 + 1]) * 1000.0,
                                      static_cast<double>(layer.heights_m[i01]) * 1000.0};
     };
-    auto const finite = [](std::array<double, 4> const& z) {
-        return std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); });
-    };
     double const m = k_clip_mark_margin_mm;
     for (std::size_t cell = 0; cell < cell_segs->size(); ++cell) {
         std::vector<SegRef>& refs = (*cell_segs)[cell];
@@ -330,7 +326,6 @@ void dropSparingSpanSegments(std::vector<LayerClip> const& clips, MapLayer const
         std::uint32_t const ix = static_cast<std::uint32_t>(cell % cells_x);
         std::uint32_t const iy = static_cast<std::uint32_t>(cell / cells_x);
         std::array<double, 4> const z = corner_z(ix, iy);
-        if (!finite(z)) continue;
         double const x0 = origin_x + ix * cell_mm;
         double const y0 = origin_y + iy * cell_mm;
         double const x1 = x0 + cell_mm;
@@ -340,7 +335,7 @@ void dropSparingSpanSegments(std::vector<LayerClip> const& clips, MapLayer const
                                               std::uint32_t nx, std::uint32_t ny) {
             if (!in_grid) return;
             std::array<double, 4> const nz = corner_z(nx, ny);
-            if (!finite(nz) || spanSpares(clip, nz)) return;
+            if (spanSpares(clip, nz)) return;
             for (XY const& p : points) {
                 if (std::hypot(p.x - q.x, p.y - q.y) <= k_clip_snap_mm) return;
             }
@@ -718,10 +713,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                 std::size_t const idx = static_cast<std::size_t>(iy + dy) * gw0 + ix + dx;
                 float const ha = a.heights_m[idx];
                 float const hb = b.heights_m[idx];
-                if (!std::isfinite(ha) || !std::isfinite(hb) ||
-                    std::abs(hb - ha) > k_coincident_height_m) {
-                    return false;
-                }
+                if (std::abs(hb - ha) > k_coincident_height_m) return false;
             }
         }
         return true;
@@ -801,8 +793,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             if (below.grid_width != gw || below.grid_height != gh) return false;
             float const mine = layer.heights_m[cell];
             float const theirs = below.heights_m[cell];
-            return std::isfinite(mine) && std::isfinite(theirs) &&
-                   std::abs(mine - theirs) <= k_coincident_height_m;
+            return std::abs(mine - theirs) <= k_coincident_height_m;
         };
 
         std::vector<LayerClip> const& clips = layer_clips[li];
@@ -854,9 +845,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
             for (std::uint32_t ix = 0; ix < total_cells_x; ++ix) {
                 std::size_t const cell = static_cast<std::size_t>(iy) * total_cells_x + ix;
                 std::array<double, 4> const z = corner_mm_of(ix, iy);
-                if (!std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); })) {
-                    continue;
-                }
                 std::array<XY, 4> const xy = corner_xy_of(ix, iy);
                 double const mid_x = (xy[0].x + xy[2].x) * 0.5;
                 double const mid_y = (xy[0].y + xy[2].y) * 0.5;
@@ -906,7 +894,6 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                         std::size_t const idx = sample_index(ix, iy);
 
                         float const height_m = layer.heights_m[idx];
-                        if (!std::isfinite(height_m)) continue;
                         if (bounded && !pairSampleInUse(map, *pair_ceiling, ix, iy)) continue;
 
                         TerrainVertex v;
@@ -928,7 +915,7 @@ std::vector<TerrainChunk> buildTerrainChunks(GameMap const& map, int cells_per_c
                 // least-deviation diagonal (pushCellDiagonalTriangles): either
                 // (i00, i10, i11) + (i00, i11, i01) or (i00, i10, i01) +
                 // (i10, i11, i01), where i00 is the lower-x/lower-y corner.
-                // A cell with a non-finite corner emits nothing.
+                // A cell with a corner that emitted no vertex emits nothing.
                 for (std::uint32_t ly = 0; ly < cells_y_here; ++ly) {
                     for (std::uint32_t lx = 0; lx < cells_x_here; ++lx) {
                         std::size_t const c00 = static_cast<std::size_t>(ly) * verts_x + lx;
@@ -1052,7 +1039,6 @@ HeightRangeMm heightRangeMm(GameMap const& map) {
         std::optional<std::size_t> const pair_ceiling = boundedPairCeiling(map, li);
         for (std::size_t i = 0; i < layer.heights_m.size(); ++i) {
             float const h = layer.heights_m[i];
-            if (!std::isfinite(h)) continue;
             if (pair_ceiling.has_value() && layer.grid_width > 0 &&
                 !pairSampleInUse(map, *pair_ceiling,
                                  static_cast<std::uint32_t>(i % layer.grid_width),
@@ -1063,7 +1049,7 @@ HeightRangeMm heightRangeMm(GameMap const& map) {
             max_m = std::max(max_m, h);
         }
     }
-    if (min_m > max_m) return HeightRangeMm{};  // no finite sample: degenerate but safe
+    if (min_m > max_m) return HeightRangeMm{};
     return HeightRangeMm{min_m * 1000.0f, max_m * 1000.0f};
 }
 
