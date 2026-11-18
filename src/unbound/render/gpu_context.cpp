@@ -172,8 +172,8 @@ bool GpuContext::ensureSceneColorTexture(std::uint32_t width, std::uint32_t heig
 }
 
 void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
-                             SceneDraw const& scene_draw,
-                             std::vector<std::uint8_t>* screenshot_out) {
+                             SceneDraw const& scene_draw, std::vector<std::uint8_t>* screenshot_out,
+                             SceneUpload const& scene_upload) {
     ImDrawData* draw_data = ImGui::GetDrawData();
     bool const is_minimized = draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f;
 
@@ -219,6 +219,9 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
     std::optional<profile::Scope> phase;
     phase.emplace("render.passes");
     ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, command_buffer);
+    if (scene_draw && has_depth && scene_upload) {
+        scene_upload(command_buffer);
+    }
 
     SDL_GPUColorTargetInfo scene_target_info = {};
     scene_target_info.texture = m_scene_color_texture;
