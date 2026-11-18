@@ -2181,7 +2181,6 @@ double speedMmS(course_dims::Sample const& s) {
 
 // The bowl turns the ride upward: until the feet first rise above the tunnel floor no tick
 // loses two thirds of the rider's speed.
-// ISSUE 26-10-28-00 Half-pipe bowl exit goes vertical
 TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndBowlWithoutLosingItsSpeed) {
     std::vector<StructurePrimitive> const bowls = tunnelBowls();
     ASSERT_EQ(bowls.size(), 2U);
