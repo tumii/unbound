@@ -1282,5 +1282,36 @@ TEST_F(OwnSpawnMarkerTest, LocalPlayDrawsItsRememberedSpawn) {
     EXPECT_EQ(out.overlays.spawn_markers.front().exclusion_radius_mm, 0.0);
 }
 
+// -- local lights ---------------------------------------------------------------------------
+
+TEST(LocalLightsDefaultTest, ConfigDefaultEqualsTheSceneDefault) {
+    EXPECT_EQ(GameConfig{}.local_lights, FrameScene{}.local_lights);
+}
+
+TEST_F(FrameAssemblyTest, TheConfiguredLocalLightsReachTheOverlays) {
+    m_config.local_lights = GameConfig{}.local_lights == 5 ? 6 : 5;
+    begin();
+    EXPECT_EQ(assemble().overlays.local_lights, m_config.local_lights);
+}
+
+TEST_F(FrameAssemblyTest, BuildAssembledSceneCopiesTheLocalLightsOverlayUnchanged) {
+    begin();
+    FrameAssembly assembled = assemble();
+    for (int const value : {0, 7, 128}) {
+        assembled.overlays.local_lights = value;
+        EXPECT_EQ(buildAssembledScene(assembled, ColorPalette{}).local_lights, value);
+    }
+}
+
+// Smoke: a graphics file's local_lights reaches the drawn scene through the app's entry points.
+TEST_F(FrameAssemblyTest, SmokeGraphicsFileLocalLightsReachTheFrameScene) {
+    DomainParseResult const parsed =
+        parseGameConfigDomain(ConfigSection::k_graphics, "local_lights = 7\n");
+    ASSERT_TRUE(parsed.ok());
+    m_config = parsed.config;
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).local_lights, 7);
+}
+
 }  // namespace
 }  // namespace unbound::shell
