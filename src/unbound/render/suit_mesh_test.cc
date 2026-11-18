@@ -35,6 +35,7 @@
 #include "src/unbound/render/merc_armour_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
@@ -602,6 +603,11 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     // The pelvis base carries the glutes, blended in.
                     value = std::min(value, seatJoinOutsideMm(GetParam(), p[0], p[1], p[2]) -
                                                 (k_seat_blend_mm / 4.0));
+                }
+                if (part.kind == BodyPartKind::k_yoke) {
+                    // The yoke base carries the neck fillets, blended in.
+                    value = std::min(value, neckFormOutsideMm(GetParam(), p[0], p[1], p[2]) -
+                                                (k_neck_fillet_blend_mm / 4.0));
                 }
                 EXPECT_LE(value, cell) << "part " << i;
             }
