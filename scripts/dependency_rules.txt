@@ -233,12 +233,17 @@ render:entity_effects -> render:tube_skin
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
+# The entity shaders' draw record is built from the vertex and fragment parts.
+render:entity_instances -> render:entity_shader_uniforms
+
 # entityLitColor, the written definition of entity.frag's lighting.
 render:entity_lighting -> render:entity_shader_uniforms
 
 render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:detail_level
 render:entity_renderer -> render:entity_frag
+# The per-frame record buffer: record layout, batch rule, opaque order, capacity rule.
+render:entity_renderer -> render:entity_instances
 render:entity_renderer -> render:entity_shader_uniforms
 # The mesh inspection views: the view setting and its per-draw uniform override.
 render:entity_renderer -> render:mesh_view
@@ -394,6 +399,8 @@ render:backend_2d -> render:slice_ground
 render:spawn_zone_mesh -> world
 
 render:spawn_zone_renderer -> render:entity_frag
+# The spawn zones draw on the entity shaders, which read their data as EntityInstance records.
+render:spawn_zone_renderer -> render:entity_instances
 render:spawn_zone_renderer -> render:entity_shader_uniforms
 render:spawn_zone_renderer -> render:entity_vert
 render:spawn_zone_renderer -> render:entity_vertex

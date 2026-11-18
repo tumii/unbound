@@ -1,22 +1,22 @@
 #pragma once
 
-// The one std140 uniform layout every draw pass built on the ENTITY shaders (shaders/entity.vert /
-// entity.frag) pushes -- today entity_renderer.cpp (EntityRenderer::render) and
-// spawn_zone_renderer.cpp (SpawnZoneRenderer::render). Having one copy keeps the passes from
-// diverging (a stale 128-byte layout pushed into entity.vert's 144-byte `VertParams` block would
-// read `radius_range` as zero and collapse every zone vertex onto x=y=0). Header-only, no deps: a
-// leaf both render3d draw passes can depend on without pulling in either one's own translation
-// unit. The fragment block carries a four-tone palette plus per-tone emissive weights, the per-draw
-// lighting, the view direction and a model-space half-space clip. Both passes push it through this
-// one struct.
+// The one per-draw data layout of the ENTITY shaders (shaders/entity.vert / entity.frag): the two
+// halves of the draw record (render/entity_instances.hpp EntityInstance) every draw pass built on
+// them writes -- today entity_renderer.cpp (EntityRenderer::prepare) and spawn_zone_renderer.cpp
+// (SpawnZoneRenderer::prepare). Having one copy keeps the passes from diverging (a stale 128-byte
+// vertex part would shift the record and read `radius_range` as zero, collapsing every zone vertex
+// onto x=y=0). Header-only, no deps: a leaf both render3d draw passes can depend on without
+// pulling in either one's own translation unit. The fragment part carries a four-tone palette plus
+// per-tone emissive weights, the per-draw lighting, the view direction and a model-space
+// half-space clip. Both passes write it through this one struct.
 
 #include <array>
 
 namespace unbound::render3d {
 
-/// \brief Mirrors `shaders/entity.vert`'s `VertParams` uniform block byte-for-byte: two std140
-///   mat4s (`mvp`, `normal_matrix`) plus one vec4 (`radius_range`), no vec3-straddling scalars so
-///   no implicit padding.
+/// \brief Mirrors the vertex part of the entity shaders' `EntityInstance` record byte-for-byte
+///   (std430): two mat4s (`mvp`, `normal_matrix`) plus one vec4 (`radius_range`), no
+///   vec3-straddling scalars so no implicit padding.
 struct EntityVertUniforms {
     float mvp[16];
     float normal_matrix[16];
@@ -64,7 +64,7 @@ inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, 
 inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0},
                                                 2.0f,  2.0f};
 
-/// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
+/// \brief Mirrors `shaders/entity.frag`'s `EntityFragBlock` byte-for-byte (std430: a
 ///   `vec4[4]` and seven `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
 ///   vertex tone's palette index, `paletteToneOf(EntityVertex::tone)`), `glow` (x: emissive peak
 ///   before alpha, the value `glowForAlpha` returns; yzw: the rim falloff, the unit
@@ -183,7 +183,7 @@ constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting cons
     return uniforms;
 }
 
-/// \brief The no-op `radius_range` every entity-shader draw pushes except the chaingun tracer's
+/// \brief The no-op `radius_range` every entity-shader draw carries except the chaingun tracer's
 ///   truncated-cone segments (`EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload,
 ///   see `entity_renderer.hpp`): start and end ring both scale `in_position.xy` by 1, `z`/`w`
 ///   unused.

@@ -2923,6 +2923,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_frag",
+        ":entity_instances",
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
@@ -2935,9 +2936,9 @@ cc_library(
     ],
 )
 
-# The one std140 uniform layout every entity-shader draw pass pushes: header-only, no deps, so
+# The one per-draw data layout every entity-shader draw pass writes: header-only, no deps, so
 # entity_renderer.cpp and spawn_zone_renderer.cpp share it instead of each keeping its own private
-# copy (the divergence that caused the spawn-zone-collapse bug this plan fixed).
+# copy.
 cc_library(
     name = "entity_shader_uniforms",
     hdrs = ["entity_shader_uniforms.hpp"],
@@ -2994,6 +2995,16 @@ cc_library(
     hdrs = ["entity_lighting.hpp"],
     visibility = ["//visibility:public"],
     deps = [":entity_shader_uniforms"],
+)
+
+cc_test(
+    name = "entity_instances_test",
+    srcs = ["entity_instances_test.cc"],
+    deps = [
+        ":entity_instances",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # entityLitColor and the two lighting sets, relations only.
@@ -3405,7 +3416,17 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
-# Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
+# The entity shaders' per-frame record buffer: record layout, per-batch draw parameters, the batch
+# rule, the opaque record order and the capacity rule. Pure, no SDL.
+cc_library(
+    name = "entity_instances",
+    srcs = ["entity_instances.cpp"],
+    hdrs = ["entity_instances.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_shader_uniforms"],
+)
+
+# Entity draw pass: uploads the shared per-suit capsule + unit sphere meshes once, owns
 # the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
     name = "entity_renderer",
@@ -3417,6 +3438,7 @@ cc_library(
         ":camera3d",
         ":detail_level",
         ":entity_frag",
+        ":entity_instances",
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
