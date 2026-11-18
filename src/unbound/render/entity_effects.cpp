@@ -1342,6 +1342,22 @@ std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve, b
     return segments;
 }
 
+std::vector<unbound::render3d::TubeRing> tubeArmSkinRings(
+    std::span<TubeDrawSegment const> segments) {
+    std::vector<unbound::render3d::TubeRing> rings;
+    if (segments.empty()) return rings;
+    rings.reserve(segments.size() + 1);
+    for (TubeDrawSegment const& segment : segments) {
+        rings.push_back({toRenderVec3(segment.start),
+                         toRenderDir(segment.across) * segment.half_width_mm,
+                         toRenderDir(segment.normal) * segment.half_depth_mm});
+    }
+    TubeDrawSegment const& last = segments.back();
+    rings.push_back({toRenderVec3(last.end), toRenderDir(last.across) * last.half_width_mm,
+                     toRenderDir(last.normal) * last.half_depth_mm});
+    return rings;
+}
+
 void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now,

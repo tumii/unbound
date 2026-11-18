@@ -30,6 +30,7 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/tube_path.hpp"
+#include "src/unbound/render/tube_skin.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/vec3.hpp"
@@ -938,6 +939,19 @@ struct TubeDrawSegment {
 ///   piece is shorter than 1e-9 mm). Pure.
 [[nodiscard]] std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve,
                                                             bool flatten);
+
+/// \brief Half length of the flat disc that closes a mesh-model striped tube at its root.
+inline constexpr double k_tube_root_cap_half_length_mm = 1.0;
+
+/// \brief The skin rings of a tube cut into `segments` (as `tubeDrawSegments` returns them): one
+///   ring per piece start, `{start, across * half_width_mm, normal * half_depth_mm}` of that piece,
+///   then one ring at the last piece's end with the last piece's frame and section. `n` pieces give
+///   `n + 1` rings; no pieces give no ring. Pure.
+/// \detail Ring `j`'s `across_mm x normal_mm` is `-(half_width_j * half_depth_j) * axis_j` for the
+///   frames `tubeDrawSegments` builds, so the rings meet `EntityRenderer::addSkinnedTube`'s `\pre`.
+///   A zero-length piece gives two rings at one centre.
+[[nodiscard]] std::vector<unbound::render3d::TubeRing> tubeArmSkinRings(
+    std::span<TubeDrawSegment const> segments);
 
 /// \brief The CORE-style tubes of `state` (`tubeCurves(state, aim, now, motion, presentation)`,
 ///   animation/tube_switch.hpp), each as its `tubeDrawSegments`. `k_capsule` and `k_body`: a chain
