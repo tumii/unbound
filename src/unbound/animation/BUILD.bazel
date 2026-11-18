@@ -1565,6 +1565,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:look_rig",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/state:agent",

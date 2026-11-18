@@ -19,6 +19,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -1177,6 +1178,177 @@ TEST(LevelStanceDropTest, IgnoresTheTorsoTheHeadTheFootAnglesTheBoardRollAndTheD
             other.drop = 70.0 * mm;
             EXPECT_QUANTITY_EQ(reference, levelStanceDrop(state, k_aims[1], other))
                 << suit::name(suit);
+        }
+    }
+}
+
+// --- the neck pitch and the hip shift ---
+
+// The rest offset from `from`'s joint to `to`'s joint, as a body-frame offset.
+FrameOffsetMm jointOffset(suit::SuitType suit, Bone from, Bone to) {
+    FrameOffsetMm const a = suitSkeleton(suit).joint[toUnderlying(from)];
+    FrameOffsetMm const b = suitSkeleton(suit).joint[toUnderlying(to)];
+    return FrameOffsetMm{
+        .right = b.right - a.right, .forward = b.forward - a.forward, .up = b.up - a.up};
+}
+
+BodyMotion withNeck(BodyMotion m, double neck) {
+    m.neck_pitch = neck;
+    return m;
+}
+
+BodyMotion withHip(BodyMotion m, double hip) {
+    m.hip_back = hip;
+    return m;
+}
+
+std::array<BodyMotion, 3> const k_neck_bases = {
+    BodyMotion{.head_pitch = 0.3}, BodyMotion{.torso_pitch = 0.3, .head_pitch = -0.4},
+    BodyMotion{.root_pitch = -0.2, .root_roll = 0.25, .torso_pitch = 0.4, .head_pitch = 0.35}};
+
+TEST(TorsoSkeletonPoseNeckTest, NeckPitchTurnsTheNeckAxesAndCarriesTheHeadOriginOnly) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            for (BodyMotion const& base : k_neck_bases) {
+                SkeletonPose const plain = torsoSkeletonPose(state, aim, base);
+                for (double const neck : {-0.6, -0.2, 0.2}) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " neck " << neck);
+                    SkeletonPose const posed = torsoSkeletonPose(state, aim, withNeck(base, neck));
+                    for (std::size_t i = 0; i < k_bone_count; ++i) {
+                        if (i == toUnderlying(Bone::k_neck) || i == toUnderlying(Bone::k_head)) {
+                            continue;
+                        }
+                        EXPECT_TRUE(sameFrame(plain.bones[i], posed.bones[i])) << "bone " << i;
+                    }
+                    BoneFrame const& chest = bone(posed, Bone::k_chest);
+                    BoneFrame const& neck_bone = bone(posed, Bone::k_neck);
+                    expectVecEq(bone(plain, Bone::k_neck).origin, neck_bone.origin);
+                    double const c = std::cos(neck);
+                    double const s = std::sin(neck);
+                    expectDirNear(chest.right, neck_bone.right, 1e-12);
+                    expectDirNear(chest.forward * c + chest.up * s, neck_bone.forward, 1e-12);
+                    expectDirNear(chest.up * c - chest.forward * s, neck_bone.up, 1e-12);
+                    EXPECT_TRUE(sameAxes(bone(plain, Bone::k_head), bone(posed, Bone::k_head)));
+                    expectVecNear(
+                        bonePoint(neck_bone, jointOffset(suit, Bone::k_neck, Bone::k_head)),
+                        bone(posed, Bone::k_head).origin, 1e-9 * mm);
+                }
+            }
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseNeckTest, ADownwardNeckMovesTheHeadForwardAndDown) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            for (double const neck : {-0.6, -0.2}) {
+                SkeletonPose const posed =
+                    torsoSkeletonPose(state, aim, BodyMotion{.neck_pitch = neck});
+                Vec3<Length> const moved =
+                    bone(posed, Bone::k_head).origin - bone(rest, Bone::k_head).origin;
+                EXPECT_GT(dot(moved, bone(rest, Bone::k_pelvis).forward), 0.0 * mm)
+                    << suit::name(suit) << " " << neck;
+                EXPECT_LT(moved.z, 0.0 * mm) << suit::name(suit) << " " << neck;
+            }
+        }
+    }
+}
+
+constexpr std::array<Bone, 11> k_upper_bones = {
+    Bone::k_pelvis,        Bone::k_abdomen,   Bone::k_chest,
+    Bone::k_neck,          Bone::k_head,      Bone::k_left_upper_arm,
+    Bone::k_left_forearm,  Bone::k_left_hand, Bone::k_right_upper_arm,
+    Bone::k_right_forearm, Bone::k_right_hand};
+
+std::array<BodyMotion, 3> const k_hip_bases = {
+    BodyMotion{}, BodyMotion{.torso_pitch = 0.3, .head_pitch = -0.4},
+    BodyMotion{.torso_pitch = -0.1, .head_pitch = 0.5, .neck_pitch = -0.3}};
+
+// The vector the hip shift and drop rule moves every bone above the legs by, without root motion.
+Vec3<Length> hipShift(SkeletonPose const& rest, LookOffset const& o, Length drop) {
+    BoneFrame const& pelvis = rest.bones[toUnderlying(Bone::k_pelvis)];
+    Length const d = std::max(drop, -o.up);
+    return pelvis.forward * o.forward - pelvis.up * d;
+}
+
+TEST(TorsoSkeletonPoseHipTest, TheHipShiftPlantsTheFeetKeepsTheLegsAndMovesTheBodyBackAndDown) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            Vec3<double> const forward = bone(rest, Bone::k_pelvis).forward;
+            for (BodyMotion const& base : k_hip_bases) {
+                SkeletonPose const plain = torsoSkeletonPose(state, aim, base);
+                for (double const hip : {0.05, 0.19, 0.3}) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " hip " << hip);
+                    SkeletonPose const posed = torsoSkeletonPose(state, aim, withHip(base, hip));
+                    for (LegBones const& leg : k_legs) {
+                        expectVecEq(bone(rest, leg.foot).origin, bone(posed, leg.foot).origin);
+                        EXPECT_QUANTITY_NEAR(
+                            magnitude(bone(rest, leg.shin).origin - bone(rest, leg.thigh).origin),
+                            magnitude(bone(posed, leg.shin).origin - bone(posed, leg.thigh).origin),
+                            1e-6 * mm);
+                        EXPECT_QUANTITY_NEAR(
+                            magnitude(bone(rest, leg.foot).origin - bone(rest, leg.shin).origin),
+                            magnitude(bone(posed, leg.foot).origin - bone(posed, leg.shin).origin),
+                            1e-6 * mm);
+                    }
+                    Vec3<Length> const common =
+                        bone(posed, Bone::k_pelvis).origin - bone(plain, Bone::k_pelvis).origin;
+                    EXPECT_LT(dot(common, forward), 0.0 * mm);
+                    EXPECT_LE(common.z, 0.0 * mm);
+                    expectVecNear(hipShift(rest, lookHipOffset(suit, hip), 0.0 * mm), common,
+                                  1e-6 * mm);
+                    for (Bone const b : k_upper_bones) {
+                        expectVecNear(bone(plain, b).origin + common, bone(posed, b).origin,
+                                      1e-6 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// d = max(drop, -o.up): a drop smaller than the hip's own drop is absorbed, a larger one wins.
+TEST(TorsoSkeletonPoseHipTest, TheBodyDropsByTheLargerOfTheDropAndTheHipsDrop) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        SkeletonPose const rest = restSkeletonPose(state, k_aims[1]);
+        for (double const hip : {0.05, 0.19, 0.3}) {
+            LookOffset const o = lookHipOffset(suit, hip);
+            Length const hip_drop = -o.up;
+            for (Length const drop : std::array<Length, 2>{hip_drop * 0.5, hip_drop + 40.0 * mm}) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " hip " << hip);
+                SkeletonPose const posed =
+                    torsoSkeletonPose(state, k_aims[1], BodyMotion{.hip_back = hip, .drop = drop});
+                expectVecNear(bone(rest, Bone::k_pelvis).origin + hipShift(rest, o, drop),
+                              bone(posed, Bone::k_pelvis).origin, 1e-6 * mm);
+                expectVecNear(bone(rest, Bone::k_head).origin + hipShift(rest, o, drop),
+                              bone(posed, Bone::k_head).origin, 1e-6 * mm);
+                for (LegBones const& leg : k_legs) {
+                    expectVecNear(bone(rest, leg.foot).origin, bone(posed, leg.foot).origin,
+                                  1e-6 * mm);
+                }
+            }
+        }
+    }
+}
+
+TEST(TorsoSkeletonPoseHipTest, ZeroNeckAndHipSpelledOutChangeNoBone) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            for (BodyMotion const& m : k_motions) {
+                SkeletonPose const a = torsoSkeletonPose(state, aim, m);
+                SkeletonPose const b =
+                    torsoSkeletonPose(state, aim, withHip(withNeck(m, 0.0), 0.0));
+                for (std::size_t i = 0; i < k_bone_count; ++i) {
+                    EXPECT_TRUE(sameFrame(a.bones[i], b.bones[i])) << suit::name(suit) << " " << i;
+                }
+            }
         }
     }
 }
