@@ -400,15 +400,56 @@ TEST(TestLightGridTest, CountIsClamped) {
     EXPECT_EQ(testLightGrid(200, k_origin).size(), k_max_local_lights);
 }
 
-TEST(TestLightGridTest, SmallerGridIsAPrefixOfALargerOne) {
-    auto const small = testLightGrid(17, k_origin);
-    auto const large = testLightGrid(90, k_origin);
-    for (std::size_t i = 0; i < small.size(); ++i) {
-        EXPECT_DOUBLE_EQ(small[i].position_mm.x, large[i].position_mm.x);
-        EXPECT_DOUBLE_EQ(small[i].position_mm.y, large[i].position_mm.y);
-        EXPECT_DOUBLE_EQ(small[i].position_mm.z, large[i].position_mm.z);
-        EXPECT_DOUBLE_EQ(small[i].radius_mm, large[i].radius_mm);
-        EXPECT_EQ(small[i].color, large[i].color);
+TEST(TestLightGridTest, HorizontalBoundingBoxIsCentredOnTheCentreForEveryCount) {
+    Vec3d const centre{1000.0, -2000.0, 300.0};
+    for (int n : {1, 2, 13, 25, 32, 128}) {
+        auto const grid = testLightGrid(n, centre);
+        ASSERT_EQ(grid.size(), static_cast<std::size_t>(n));
+        double min_x = grid[0].position_mm.x, max_x = min_x;
+        double min_y = grid[0].position_mm.y, max_y = min_y;
+        for (auto const& l : grid) {
+            min_x = std::min(min_x, l.position_mm.x);
+            max_x = std::max(max_x, l.position_mm.x);
+            min_y = std::min(min_y, l.position_mm.y);
+            max_y = std::max(max_y, l.position_mm.y);
+        }
+        EXPECT_NEAR((min_x + max_x) / 2.0, centre.x, 1e-6) << n;
+        EXPECT_NEAR((min_y + max_y) / 2.0, centre.y, 1e-6) << n;
+    }
+}
+
+TEST(TestLightGridTest, RowsFillInOrderAndEachRowIsCentredAtTheSpacing) {
+    Vec3d const centre{0.0, 0.0, 0.0};
+    int const side = k_test_light_side;
+    for (int n : {1, 13, 32, 128}) {
+        auto const grid = testLightGrid(n, centre);
+        int const rows = (n + side - 1) / side;
+        std::set<double> row_ys;
+        for (int r = 0; r < rows; ++r) {
+            int const first = r * side;
+            int const w = std::min(side, n - first);
+            double sum_x = 0.0;
+            for (int c = 0; c < w; ++c) {
+                auto const& l = grid[static_cast<std::size_t>(first + c)];
+                sum_x += l.position_mm.x;
+                EXPECT_DOUBLE_EQ(l.position_mm.y,
+                                 grid[static_cast<std::size_t>(first)].position_mm.y);
+                EXPECT_DOUBLE_EQ(l.position_mm.z, centre.z + k_test_light_height_mm);
+                if (c > 0) {
+                    EXPECT_NEAR(l.position_mm.x -
+                                    grid[static_cast<std::size_t>(first + c - 1)].position_mm.x,
+                                k_test_light_spacing_mm, 1e-6);
+                }
+            }
+            EXPECT_NEAR(sum_x / w, centre.x, 1e-6) << "n " << n << " row " << r;
+            row_ys.insert(grid[static_cast<std::size_t>(first)].position_mm.y);
+            if (r > 0) {
+                EXPECT_NEAR(grid[static_cast<std::size_t>(first)].position_mm.y -
+                                grid[static_cast<std::size_t>(first - side)].position_mm.y,
+                            k_test_light_spacing_mm, 1e-6);
+            }
+        }
+        EXPECT_EQ(row_ys.size(), static_cast<std::size_t>(rows)) << n;
     }
 }
 
