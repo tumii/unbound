@@ -489,6 +489,23 @@ cc_test(
 )
 
 cc_test(
+    name = "step_dip_test",
+    srcs = ["step_dip_test.cc"],
+    deps = [
+        ":presentation_fold",
+        ":step_dip",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:events",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "rubber_patch_test",
     srcs = ["rubber_patch_test.cc"],
     deps = [
