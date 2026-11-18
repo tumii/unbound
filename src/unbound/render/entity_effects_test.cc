@@ -39,6 +39,7 @@
 #include "src/unbound/render/thruster_root.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
 #include "src/unbound/render/tube_path.hpp"
+#include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -1810,8 +1811,122 @@ TEST(TubeDrawSegmentsTest, TheRoundModelIsRoundAndTheMeshModelFlattensOnlyItsBas
     }
 }
 
-TEST(TubeDrawConstantsTest, ThreeStripesEachOneSideOfTheSectionWide) {
+TEST(TubeDrawConstantsTest, TheFlattenedBaseIsShorterThanTheTube) {
     EXPECT_LT(k_tube_flatten_segments, k_tube_draw_segments);
+}
+
+// --- tubeArmSkinRings (the skin rings of a mesh-model striped tube) ---
+
+Vec3<double> ringVec(render3d::Vec3 const& v) { return {v.x, v.y, v.z}; }
+
+// A curved tube with a flattened base, built by hand.
+TubeCurve curvedFlatTube() {
+    TubeCurve curve{};
+    curve.control_mm = {Vec3<double>{0.0, 0.0, 0.0}, Vec3<double>{60.0, 10.0, 40.0},
+                        Vec3<double>{140.0, -30.0, 90.0}, Vec3<double>{200.0, 50.0, 20.0}};
+    curve.radius_mm = 12.0;
+    curve.base_flatten = 0.5;
+    return curve;
+}
+
+// A single hand-built piece along +x.
+TubeDrawSegment handPiece() {
+    return TubeDrawSegment{.start = {1.0, 2.0, 3.0},
+                           .end = {11.0, 2.0, 3.0},
+                           .across = {0.0, -1.0, 0.0},
+                           .normal = {0.0, 0.0, 1.0},
+                           .half_width_mm = 7.0,
+                           .half_depth_mm = 3.0};
+}
+
+TEST(TubeArmSkinRingsTest, NoPiecesGiveNoRing) {
+    EXPECT_TRUE(tubeArmSkinRings(std::span<TubeDrawSegment const>{}).empty());
+}
+
+TEST(TubeArmSkinRingsTest, OnePieceGivesTwoRingsAtItsStartAndEnd) {
+    TubeDrawSegment const piece = handPiece();
+    std::array<TubeDrawSegment, 1> const pieces = {piece};
+    std::vector<render3d::TubeRing> const rings = tubeArmSkinRings(pieces);
+    ASSERT_EQ(rings.size(), 2U);
+    expectPointNear(piece.start, ringVec(rings[0].center_mm), 1e-12);
+    expectPointNear(piece.end, ringVec(rings[1].center_mm), 1e-12);
+    for (render3d::TubeRing const& ring : rings) {
+        expectPointNear(piece.across * piece.half_width_mm, ringVec(ring.across_mm), 1e-12);
+        expectPointNear(piece.normal * piece.half_depth_mm, ringVec(ring.normal_mm), 1e-12);
+    }
+}
+
+TEST(TubeArmSkinRingsTest, AFullTubeGivesOneRingPerPieceStartAndOneAtTheEnd) {
+    std::vector<TubeDrawSegment> const pieces = tubeDrawSegments(curvedFlatTube(), true);
+    std::size_t const n = pieces.size();
+    std::vector<render3d::TubeRing> const rings = tubeArmSkinRings(pieces);
+    ASSERT_EQ(rings.size(), k_tube_draw_segments + 1);
+    for (std::size_t j = 0; j <= n; ++j) {
+        SCOPED_TRACE(j);
+        TubeDrawSegment const& s = pieces[std::min(j, n - 1)];
+        expectPointNear(j < n ? s.start : s.end, ringVec(rings[j].center_mm), 1e-9);
+        expectPointNear(s.across * s.half_width_mm, ringVec(rings[j].across_mm), 1e-9);
+        expectPointNear(s.normal * s.half_depth_mm, ringVec(rings[j].normal_mm), 1e-9);
+        EXPECT_NEAR(magnitude(ringVec(rings[j].across_mm)), s.half_width_mm,
+                    1e-9 * s.half_width_mm);
+        EXPECT_NEAR(magnitude(ringVec(rings[j].normal_mm)), s.half_depth_mm,
+                    1e-9 * s.half_depth_mm);
+    }
+}
+
+TEST(TubeArmSkinRingsTest, RingsFaceAgainstTheNextRingAndHaveOrthogonalAxes) {
+    std::vector<render3d::TubeRing> const rings =
+        tubeArmSkinRings(tubeDrawSegments(curvedFlatTube(), true));
+    ASSERT_FALSE(rings.empty());
+    for (std::size_t j = 0; j < rings.size(); ++j) {
+        SCOPED_TRACE(j);
+        Vec3<double> const a = ringVec(rings[j].across_mm);
+        Vec3<double> const b = ringVec(rings[j].normal_mm);
+        EXPECT_NEAR(dot(a, b), 0.0, 1e-9 * magnitude(a) * magnitude(b));
+        if (j + 1 < rings.size()) {
+            Vec3<double> const step = ringVec(rings[j + 1].center_mm) - ringVec(rings[j].center_mm);
+            if (magnitude(step) > 1e-9) EXPECT_LT(dot(cross(a, b), step), 0.0);
+        }
+    }
+}
+
+TEST(TubeArmSkinRingsTest, AFlattenedBaseRoundsOutByTheFlattenPiece) {
+    std::vector<render3d::TubeRing> const rings =
+        tubeArmSkinRings(tubeDrawSegments(curvedFlatTube(), true));
+    ASSERT_EQ(rings.size(), k_tube_draw_segments + 1);
+    double const w0 = magnitude(ringVec(rings[0].across_mm));
+    double const d0 = magnitude(ringVec(rings[0].normal_mm));
+    EXPECT_GT(std::abs(w0 - d0), 1e-6 * d0);
+    for (std::size_t j = k_tube_flatten_segments; j < rings.size(); ++j) {
+        double const w = magnitude(ringVec(rings[j].across_mm));
+        double const d = magnitude(ringVec(rings[j].normal_mm));
+        EXPECT_NEAR(w, d, 1e-9 * d) << j;
+    }
+}
+
+TEST(TubeArmSkinRingsSmokeTest, MediumSuitTubesAtRestGiveFullRingsInsideTheirControlHull) {
+    std::vector<TubeCurve> const tubes = restTubes(suit::SuitType::k_medium);
+    ASSERT_FALSE(tubes.empty());
+    for (TubeCurve const& curve : tubes) {
+        std::vector<render3d::TubeRing> const rings =
+            tubeArmSkinRings(tubeDrawSegments(curve, true));
+        EXPECT_EQ(rings.size(), k_tube_draw_segments + 1);
+        Vec3<double> lo = curve.control_mm[0];
+        Vec3<double> hi = curve.control_mm[0];
+        for (Vec3<double> const& c : curve.control_mm) {
+            lo = {std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z)};
+            hi = {std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z)};
+        }
+        for (render3d::TubeRing const& ring : rings) {
+            Vec3<double> const p = ringVec(ring.center_mm);
+            EXPECT_GE(p.x, lo.x - 1e-9);
+            EXPECT_GE(p.y, lo.y - 1e-9);
+            EXPECT_GE(p.z, lo.z - 1e-9);
+            EXPECT_LE(p.x, hi.x + 1e-9);
+            EXPECT_LE(p.y, hi.y + 1e-9);
+            EXPECT_LE(p.z, hi.z + 1e-9);
+        }
+    }
 }
 
 // ---- roundedBoxSolids ------------------------------------------------------------------
