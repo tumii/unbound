@@ -38,9 +38,9 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s keep the
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, keep the
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
-// layout matches terrain.frag's own eight-vec4 block.
+// layout matches terrain.frag's own block.
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
@@ -57,6 +57,8 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
     vec4 light_key;      // rgb: key light colour, times k_diffuse
     vec4 light_ambient;  // rgb: ambient colour, times k_ambient
+    mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
+    vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -79,6 +81,11 @@ layout(set = 3, binding = 2) uniform LocalLights {
 // width. The band is the full lit payload colour, so it reads as a border even while its glow is
 // off.
 const float k_rubber_rim_min_px = 2.0;
+
+// The map's sun shadow map (render/shadow_fit.hpp is the written definition of its layout, the
+// lookup and the bias): depth is height, compared GREATER_OR_EQUAL, so a lookup returns 1 where
+// the fragment is at least as high as what the light sees first.
+layout(set = 2, binding = 0) uniform sampler2DShadow shadow_map;
 
 // Height palette (shared with terrain.frag / the 2D birds-eye view), in 0..1.
 const float k_shade_base = 40.0 / 255.0;
@@ -185,6 +192,29 @@ vec3 localLight(vec3 p, vec3 n, vec3 camera) {
     return sum;
 }
 
+const float k_shadow_bias_base_mm = 30.0;  // source: render/shadow_fit.hpp. Keep in sync.
+const float k_shadow_bias_texels = 1.5;
+const float k_shadow_min_facing = 0.1;
+
+// 1 where the key light reaches p, 0 where the map's geometry hides it, between at a shadow's
+// edge (four comparison lookups half a texel apart, each filtered over 2 x 2 texels).
+float sunShadow(vec3 p, vec3 n, vec3 l) {
+    if (u.shadow_params.w < 0.5) return 1.0;
+    float facing = dot(n, l);
+    if (facing <= 0.0) return 1.0;
+    vec4 c = u.shadow_matrix * vec4(p, 1.0);
+    vec2 uv = vec2(0.5 + 0.5 * c.x, 0.5 - 0.5 * c.y);
+    if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 1.0;
+    float bias_mm = k_shadow_bias_base_mm + k_shadow_bias_texels * u.shadow_params.y *
+                    length(n.xy) * l.z / max(facing, k_shadow_min_facing);
+    float ref = c.z + bias_mm / u.shadow_params.z;
+    float t = 0.5 * u.shadow_params.x;
+    return 0.25 * (texture(shadow_map, vec3(uv + vec2(-t, -t), ref)) +
+                   texture(shadow_map, vec3(uv + vec2(t, -t), ref)) +
+                   texture(shadow_map, vec3(uv + vec2(-t, t), ref)) +
+                   texture(shadow_map, vec3(uv + vec2(t, t), ref)));
+}
+
 void main() {
     bool overview = u.camera_pos_mm.w > 0.5;
 
@@ -225,7 +255,9 @@ void main() {
     // top-down angle; gameplay keeps the directional key light for 3D form.
     float lambert = max(dot(n, u.light_dir.xyz), 0.0);
     vec3 light = overview ? vec3(1.0)
-                          : k_ambient * u.light_ambient.rgb + k_diffuse * lambert * u.light_key.rgb;
+                          : k_ambient * u.light_ambient.rgb +
+                                k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) *
+                                    u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
 
     if (overview) {
