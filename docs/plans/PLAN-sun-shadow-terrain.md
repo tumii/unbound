@@ -40,7 +40,7 @@ Read at `947a6d7`; `render/shadow_fit` as `PLAN-sun-shadow-fit` leaves it.
 ## Design
 
 Module `render`, render thread. No sim, wire, map or config change.
-New targets `:shadow_map` and `:depth_only_frag`. New target edges, each needing its line in `scripts/dependency_rules.txt`: `render:shadow_map -> render:shadow_fit`, `render:terrain_renderer -> render:shadow_fit`, `render:terrain_renderer -> render:shadow_map`, `render:terrain_renderer -> render:depth_only_frag`, `render:backend_3d -> render:shadow_map`, `render:backend_3d -> render:shadow_fit`.
+New targets `:shadow_map` and `:depth_only_frag`. New target edges, each needing its line in `scripts/dependency_rules.txt`: `render:shadow_map -> render:shadow_fit`, `render:shadow_map -> render:gpu_context`, `render:terrain_renderer -> render:shadow_fit`, `render:terrain_renderer -> render:shadow_map`, `render:terrain_renderer -> render:depth_only_frag`, `render:backend_3d -> render:shadow_map`, `render:backend_3d -> render:shadow_fit`.
 
 ### Pieces
 
@@ -187,7 +187,7 @@ static_assert(sizeof(TerrainFragUniforms) == 208);
 | `//src/unbound/render:backend_3d` | 12 | `renderer3d_impl.cpp` |
 | `:shadow_map`, `:depth_only_frag` | new | leaves |
 
-Size: 9 source files (one an existing test file, call-site and size fixes only), two new and one regenerated `.spv`, `BUILD.bazel`, six rule lines; one module; about 120 coder turns.
+Size: 9 source files (one an existing test file, call-site and size fixes only), two new and one regenerated `.spv`, `BUILD.bazel`, seven rule lines; one module; about 120 coder turns.
 
 ### Derived data
 
@@ -202,7 +202,7 @@ Size: 9 source files (one an existing test file, call-site and size fixes only),
 - `sizeof(TerrainFragUniforms) == 208` is asserted; the terrain fragment shader is created with 4 uniform buffers and 1 sampler.
 - `TerrainRenderer::render` binds the shadow texture and sampler after each of its four pipeline binds.
 - `renderer3d_impl.cpp` draws the shadow map only in the constructor, only when `castsSunShadow(map, false)` holds and the environment switch is off, and passes `noShadow()` in map select.
-- `scripts/dependency_rules.txt` holds the six new lines and no other.
+- `scripts/dependency_rules.txt` holds the seven new lines and no other.
 - `structure.frag`, `entity.frag` and their `.spv` are unchanged.
 - `tools/shaders/recompile.sh --check`, `tools/run_tests.sh`, `scripts/dependency-graph.sh --check`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check` pass.
 
@@ -244,7 +244,7 @@ None.
 - [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
 - [x] The layout rests on probe `generated/probe/sun-shadow-1/` (BASE `947a6d7`), cited in `PLAN-sun-shadow-fit`. No GPU probe was possible (the prober has no video device).
 - [x] Playtest and issue IDs are free or exist (P-REN-115); no scene shots; no "with tests" in coder steps.
-- [x] The six new edges are inside `render` and named; no include cycle (`shadow_map` reads `shadow_fit` and `gpu_context` only).
+- [x] The seven new edges are inside `render` and named; no include cycle (`shadow_map` reads `shadow_fit` and `gpu_context` only).
 - [x] Blast radius filled in; the plan fits the size limit.
 - [x] Simulation invariants in GUIDELINES.md hold (render only).
 - [x] Acceptance criteria and test contract cover every "In" scope line.
