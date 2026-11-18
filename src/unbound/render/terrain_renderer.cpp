@@ -1,11 +1,14 @@
 #include "src/unbound/render/terrain_renderer.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
 
+#include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/region_wall_mesh.hpp"
 #include "src/unbound/render/terrain_chunk_cull.hpp"
@@ -19,7 +22,7 @@ namespace unbound::render3d {
 namespace {
 
 // std140 uniform blocks. Kept as trivially-aligned float arrays so the layout
-// matches the GLSL declarations (mat4 for the vertex block; eight vec4s for
+// matches the GLSL declarations (mat4 for the vertex block; thirteen vec4s for
 // the fragment block -- see TerrainFragUniforms -- no vec3-straddling
 // scalars, so no padding surprises).
 struct VertUniforms {
@@ -31,7 +34,9 @@ struct VertUniforms {
 }
 
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
-                            unsigned char const* code, std::size_t code_len) {
+                            unsigned char const* code, std::size_t code_len,
+                            Uint32 num_fragment_uniform_buffers = 4,
+                            Uint32 num_fragment_samplers = 1) {
     SDL_GPUShaderCreateInfo info = {};
     info.code = code;
     info.code_size = code_len;
@@ -41,8 +46,12 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds four (slot 0
     // fog/palette params, slot 1 rubber patches, slot 2 terrain paints, slot 3 local lights): all
     // four uniform slots SDL allows per stage. SDL infers the set from the stage;
-    // num_uniform_buffers is the count within that stage's uniform set.
-    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 4 : 1;
+    // num_uniform_buffers is the count within that stage's uniform set. The terrain fragment
+    // stage also reads one sampler (set = 2), the sun shadow map.
+    // The depth-only fragment stage reads nothing and is created with 0.
+    info.num_uniform_buffers =
+        stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_uniform_buffers : 1;
+    info.num_samplers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_samplers : 0;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -53,7 +62,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm, float camera_z_mm,
                                             bool overview, HeightRangeMm range,
                                             LayerStyle const& style,
-                                            render::SceneLight const& light) {
+                                            render::SceneLight const& light,
+                                            render::ShadowFragUniforms const& shadow) {
     TerrainFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -78,6 +88,7 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
         u.light_key[c] = light.key[c];
         u.light_ambient[c] = light.ambient[c];
     }
+    u.shadow = shadow;
     return u;
 }
 
@@ -133,6 +144,16 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
         m_chunks.push_back(draw);
         vertices.insert(vertices.end(), walls.vertices.begin(), walls.vertices.end());
         indices.insert(indices.end(), walls.indices.begin(), walls.indices.end());
+    }
+
+    constexpr float k_inf = std::numeric_limits<float>::infinity();
+    m_bounds.min = {k_inf, k_inf, k_inf};
+    m_bounds.max = {-k_inf, -k_inf, -k_inf};
+    for (TerrainVertex const& v : vertices) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            m_bounds.min[c] = std::min(m_bounds.min[c], v.position[c]);
+            m_bounds.max[c] = std::max(m_bounds.max[c], v.position[c]);
+        }
     }
 
     std::uint32_t const vertex_bytes =
@@ -284,13 +305,30 @@ TerrainRenderer::TerrainRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat col
     pipe_ceiling.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_FRONT;
     m_pipeline_ceiling = SDL_CreateGPUGraphicsPipeline(device, &pipe_ceiling);
 
+    // Shadow-map pipeline: the vertex stage and layout above with the empty depth-only fragment
+    // stage, no colour target, nothing culled and no bias, so both sides of every surface reach
+    // the sun shadow map (renderDepth).
+    SDL_GPUShader* depth_frag =
+        createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_depth_only_frag_spv,
+                     k_depth_only_frag_spv_len, 0, 0);
+    SDL_GPUGraphicsPipelineCreateInfo pipe_shadow = pipe;
+    pipe_shadow.fragment_shader = depth_frag;
+    pipe_shadow.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipe_shadow.rasterizer_state.enable_depth_bias = false;
+    pipe_shadow.target_info.color_target_descriptions = nullptr;
+    pipe_shadow.target_info.num_color_targets = 0;
+    pipe_shadow.target_info.depth_stencil_format = k_depth_format;
+    m_pipeline_shadow = SDL_CreateGPUGraphicsPipeline(device, &pipe_shadow);
+
     // Shaders are baked into every pipeline; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
+    SDL_ReleaseGPUShader(device, depth_frag);
     if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
     if (m_pipeline_walls == nullptr) fail("SDL_CreateGPUGraphicsPipeline (walls) failed");
     if (m_pipeline_biased == nullptr) fail("SDL_CreateGPUGraphicsPipeline (biased) failed");
     if (m_pipeline_ceiling == nullptr) fail("SDL_CreateGPUGraphicsPipeline (ceiling) failed");
+    if (m_pipeline_shadow == nullptr) fail("SDL_CreateGPUGraphicsPipeline (shadow) failed");
 }
 
 TerrainRenderer::~TerrainRenderer() {
@@ -299,6 +337,7 @@ TerrainRenderer::~TerrainRenderer() {
     if (m_pipeline_walls != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_walls);
     if (m_pipeline_biased != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_biased);
     if (m_pipeline_ceiling != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_ceiling);
+    if (m_pipeline_shadow != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline_shadow);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -308,7 +347,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float camera_y_mm, float camera_z_mm, bool overview,
                              render::RubberPatchFragUniforms const& rubber,
                              render::LocalLightFragUniforms const& lights,
-                             render::SceneLight const& light) {
+                             render::SceneLight const& light, ShadowBinding const& shadow) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -329,7 +368,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         LayerStyle const& style =
             layer < m_layer_styles.size() ? m_layer_styles[layer] : k_default_style;
         TerrainFragUniforms const frag_uniforms = makeTerrainFragUniforms(
-            camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style, light);
+            camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style, light, shadow.uniforms);
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
         if (paints) {
             TerrainPaintFragUniforms const paint_uniforms =
@@ -357,7 +396,11 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // pipeline (see header comment). Ties are decided by the biases and the
     // culls, not by this order. Vertex/index buffer bindings above persist
     // across the pipeline switch within this render pass.
+    SDL_GPUTextureSamplerBinding shadow_bind = {};
+    shadow_bind.texture = shadow.texture;
+    shadow_bind.sampler = shadow.sampler;
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_unbiased_layer;
@@ -369,6 +412,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                      chunk.vertex_offset, 0);
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_walls);
+    SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     TerrainPaintFragUniforms const no_paints = makeTerrainPaintFragUniforms({}, 0, overview);
@@ -381,6 +425,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                      chunk.vertex_offset, 0);
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_ceiling);
+    SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_ceiling_layer;
@@ -393,6 +438,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     }
     // ISSUE 26-11-10-13 a slab of no thickness shows this pass's underside from below
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
+    SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
     SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_PushGPUFragmentUniformData(cmd, 3, &lights, sizeof(lights));
     std::optional<std::size_t> last_biased_layer;
@@ -400,6 +446,25 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         if (!chunk.biased || chunk.ceiling) continue;
         if (sphereOutside(frustum, chunk.sphere.center_mm, chunk.sphere.radius_mm)) continue;
         push_for_layer(&last_biased_layer, chunk.layer, true);
+        SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
+                                     chunk.vertex_offset, 0);
+    }
+}
+
+void TerrainRenderer::renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
+                                  float const matrix[16]) {
+    if (m_pipeline_shadow == nullptr || m_chunks.empty()) return;
+    VertUniforms vert_uniforms;
+    std::memcpy(vert_uniforms.mvp, matrix, sizeof(vert_uniforms.mvp));
+    SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline_shadow);
+    SDL_GPUBufferBinding vbind = {};
+    vbind.buffer = m_vertex_buffer;
+    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+    SDL_GPUBufferBinding ibind = {};
+    ibind.buffer = m_index_buffer;
+    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    for (ChunkDraw const& chunk : m_chunks) {
         SDL_DrawGPUIndexedPrimitives(pass, chunk.num_indices, 1, chunk.first_index,
                                      chunk.vertex_offset, 0);
     }
