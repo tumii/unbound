@@ -1077,3 +1077,8 @@ render:shadow_fit -> world
 # scene's depth format and clear.
 render:shadow_map -> render:shadow_fit
 render:shadow_map -> render:gpu_context
+
+# The terrain draws itself into the sun shadow map (depth_only_frag) and reports its bounds and
+# reads its shadow uniforms through shadow_fit.
+render:terrain_renderer -> render:shadow_fit
+render:terrain_renderer -> render:depth_only_frag
