@@ -67,9 +67,11 @@ inline constexpr char const* k_setup_display_range_text =
 /// \detail Sets window_width = `width`, window_height = `height`, window_mode =
 ///   windowModeToken(`mode`) and ui_scale_percent = `ui_scale_percent`; for every level render_mode
 ///   = "3d"; view_mode is left as it was. Per level:
-///   - k_low: glow_percent 0, suit_model "capsule", death_debris false;
-///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris true;
-///   - k_high: glow_percent = GameConfig{}.glow_percent, suit_model "mesh", death_debris true.
+///   - k_low: glow_percent 0, local_lights 0, suit_model "capsule", death_debris false;
+///   - k_medium: glow_percent = GameConfig{}.glow_percent, local_lights =
+///     GameConfig{}.local_lights, suit_model "body", death_debris true;
+///   - k_high: glow_percent = GameConfig{}.glow_percent, local_lights =
+///     GameConfig{}.local_lights, suit_model "mesh", death_debris true.
 ///   The hud_element_1..64 fields are replaced by fitHudLines(their current values,
 ///   uiViewport(width, height, ui_scale_percent).width, uiViewport(width, height,
 ///   ui_scale_percent).height).lines (the logical viewport, render/ui_scale.hpp). Every other field
