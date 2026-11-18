@@ -106,6 +106,12 @@ Looking down, the neck bends forward and below about 45 degrees the hips move ba
 MERGED 5e23f39, 751 unit + 2 smoke.
 Update checklist: STATUS touched (version block hash, Pose rules look rig sentence); issues touched (26-11-18-05 filed, 26-10-05-04 drops (a) and (b), no dangling link); PLAYTEST touched (P-MOV-29, P-ARM-60); KEYS unchanged (no binding); MAP unchanged (no header added or moved); plan deleted; worktree removed; no journals.
 
+### PLAN-neck-fillet
+
+Every mesh suit's yoke carries neck fillets: ridges from the neck's sides fading onto the shoulders, cut clear of the helmet's sweep. Constants moved off the plan's numbers under D8, D11 and fix round 2 (gap 8, sink 0.3, out 1.15, back 0.6, reach 0.8, end radius 0.3); round 1 fixed the beard conflict that came with the look-down merge, round 2 the knob beside the neck; one contract-gap round (the tie-in test) outside the budget; I judged round 2's constants-only diff instead of rerunning the reviewer. Art critic (ultra) mergeable after round 2, the double ridge from behind filed as ISSUE 26-11-18-06; playtest P-REN-101.
+MERGED 076cc4a, 752 unit + 2 smoke.
+Update checklist: STATUS touched (mesh suit bullet); issues touched (26-11-18-06 filed, no dangling link); PLAYTEST touched (P-REN-101); KEYS unchanged (no binding); MAP touched (render `neck_form` leaf); plan deleted; worktree removed; no journals.
+
 ## Points of attention
 
 - Load: two or three coders building at once pushed the load average to 36; `suit_mesh_test` and joint-limit table builds timed out at 300 s and passed alone. Keep at most two coders, and rerun a TIMEOUT alone before acting on it.
