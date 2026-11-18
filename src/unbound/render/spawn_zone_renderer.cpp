@@ -15,6 +15,7 @@
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -202,7 +203,7 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv,
                                        k_entity_vert_spv_len, 1, 1);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,
-                                       k_entity_frag_spv_len, 0, 1);
+                                       k_entity_frag_spv_len, 1, 1);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
@@ -374,10 +375,13 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     ibind.buffer = m_index_buffer;
     ibind.offset = 0;
 
+    render::SceneLightFragUniforms const scene_light =
+        render::packSceneLight(render::k_neutral_scene_light);
     auto const bind_pipeline = [&](SDL_GPUGraphicsPipeline* pipeline) {
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_BindGPUVertexStorageBuffers(pass, 0, &m_instance_buffer, 1);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, &m_instance_buffer, 1);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &scene_light, sizeof(scene_light));
     };
     auto const push_record = [&](std::size_t record) {
         EntityDrawParams const params{static_cast<std::uint32_t>(record)};
