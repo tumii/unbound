@@ -833,6 +833,13 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
 - P-ARM-60 Held guns at a steep look down (same settings as P-MOV-29; each suit with a side arm, each tube gun size it carries, and a gun on the utility arm; first person, view between 60 degrees down and straight down).
   - Correct: the gun stays in the hands, aims where the crosshair is, and leaves most of the view free.
   - Wrong: the gun or the forearm covering the middle of the view (accepted cover residuals: 15 samples on the light and 19 on the arm slots), a hand off the grip, the left hand leaving and returning within a few degrees. Known: straight down the support hand lets go (ISSUE 26-11-18-05 (a)); say whether it shows.
+- P-REN-102 Tube arms as skins (target machine, 1920x1080, `suit_model = mesh`; chat `/force bot spawn 0 4 h` and `/force bot spawn 1 4 h`, MERC and CORE heavies):
+  - Look at the tube arms from 2 m, 5 m and 20 m, at rest and through a weapon switch.
+  - Correct: smooth tubes with three thin glowing bands in the player's body colour; the root sits closed on the pack; the tip is round; the bands stay visible at 20 m in the bloom.
+  - Wrong: a dark gap or hole at the root or tip; bands missing, white, or broken at joints; tubes inside out (invisible from one side). With a warm body colour the bands may read pale (ISSUE 26-11-02-02 (g)).
+  - Over-corrected: bands so bright or wide that the tube reads as a light strip.
+  - Then F3 facing 16 CORE heavies (`/force bot spawn 1 16 h`, about 10 m): `render.agents` lower than in P-PERF-12's figure.
+
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
 

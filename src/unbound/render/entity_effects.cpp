@@ -1401,6 +1401,7 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                 }
             }
         }
+        // ISSUE 26-11-18-08 capsule tube tail: mesh is always false here, flattened branch dead
         std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
         for (TubeDrawSegment const& segment : segments) {
             unbound::Vec3<double> const delta = segment.end - segment.start;
