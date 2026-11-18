@@ -1,5 +1,19 @@
 {
   "name": "cave",
+  "skybox": {
+    "sun": {
+      "azimuth_deg": 51,
+      "elevation_deg": 50,
+      "diameter_deg": 0,
+      "color": [
+        0.8,
+        0.86,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 0.65
+    }
+  },
   "cell_size_mm": 4000,
   "refine": 4,
   "layers": [
