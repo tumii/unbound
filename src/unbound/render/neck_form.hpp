@@ -25,7 +25,7 @@ inline constexpr double k_neck_fillet_sink_share = 0.15;
 ///   (engineering).
 inline constexpr double k_neck_fillet_reach_share = 0.6;
 /// \brief The distance (mm) the form keeps from the helmet's sweep (engineering).
-inline constexpr double k_neck_fillet_gap_mm = 6.0;
+inline constexpr double k_neck_fillet_gap_mm = 8.0;
 /// \brief The width (mm) of the smooth maximum that cuts the form by the helmet's sweep
 ///   (engineering).
 inline constexpr double k_neck_fillet_cut_round_mm = 10.0;

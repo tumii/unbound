@@ -35,6 +35,10 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 ///   `seatJoinBounds(suit)`, grown and rounded the same way: the pelvis carries the glutes, each
 ///   filled out toward the hip ball beside it so the cheek meets the drawn ball without a ledge,
 ///   and every vertex lies within one cell of that solid's surface.
+///   On `k_yoke` the meshed value is `smin(undersuitOutsideMm(suit, part_index, ·),
+///   neckFormOutsideMm(suit, ·), k_neck_fillet_blend_mm)` (render/neck_form.hpp) and the bounds
+///   also hold `neckFormBounds(suit)`, grown and rounded the same way: the yoke carries the neck
+///   fillets. Every other part is as stated.
 /// \pre as `undersuitCellMm`.
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 [[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index);
