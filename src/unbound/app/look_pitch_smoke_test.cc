@@ -245,5 +245,41 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
     }
 }
 
+// At every whole view pitch from 89 up to 89 down, on every suit, the first-person eye is the sim
+// eye and the head posed by bodyMotionTarget carries the rest eye onto it.
+TEST(LookPitchSmokeTest, AtEveryWholePitchTheDrawnHeadCarriesTheFirstPersonEye) {
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (int d = 89; d >= -89; --d) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << d);
+            PlayerState state = pistolHolder(suit);
+            state.live.look.view_pitch = pitchToQuantum(d * std::numbers::pi / 180.0);
+            // The aim along the view itself: the drawn head carries the sim eye for the view's
+            // pitch (a target off the view ray tilts the aim frame's elevation away from it).
+            Vec3<double> const view = aimDirFromViewAngles(state);
+            WeaponAim const aim{.frame = view, .target = eyePoint(state) + view * (10'000.0 * mm)};
+            BodyMotion const motion = bodyMotionTarget(state, aim);
+            Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                    state.live.body.position.z};
+            Vec3<Length> const eye = eyePoint(state);
+            render3d::Vec3 const offset =
+                render::firstPersonEyeOffsetMm(suit, yawFromQuantum(state.live.look.view_yaw),
+                                               pitchFromQuantum(state.live.look.view_pitch));
+            EXPECT_NEAR(feet.x.numerical_value_in(mm) + offset.x, eye.x.numerical_value_in(mm),
+                        1e-6);
+            EXPECT_NEAR(feet.y.numerical_value_in(mm) + offset.y, eye.y.numerical_value_in(mm),
+                        1e-6);
+            EXPECT_NEAR(feet.z.numerical_value_in(mm) + offset.z, eye.z.numerical_value_in(mm),
+                        1e-6);
+            SkeletonPose const skeleton = torsoSkeletonPose(state, aim.frame, motion);
+            Vec3<Length> const drawn_eye = restPointOn(
+                suit, skeleton, Bone::k_head, eyeRestPoint(suitGeometry(suit).body_proportions));
+            EXPECT_QUANTITY_NEAR(eye.x, drawn_eye.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(eye.y, drawn_eye.y, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(eye.z, drawn_eye.z, 1e-6 * mm);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
