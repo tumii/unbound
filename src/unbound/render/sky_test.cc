@@ -27,38 +27,38 @@ TEST(SkyTest, AMapWithASkyColourIsClearedToIt) {
     EXPECT_FLOAT_EQ(clear.a, sky.a);
 }
 
-GameMap withStars(bool stars) {
+GameMap withStars(float stars) {
     GameMap map;
     map.skybox.stars = stars;
     return map;
 }
 
-GameMap withSkyAndStars(bool stars) {
+GameMap withSkyAndStars(float stars) {
     GameMap map = withSky(LayerRgba{0.1f, 0.1f, 0.1f, 1.0f});
     map.skybox.stars = stars;
     return map;
 }
 
 TEST(SkyTest, AMapWithASkyColourDrawsNoStarsOrSkyboxEvenWithStarsOn) {
-    GameMap const map = withSkyAndStars(true);
+    GameMap const map = withSkyAndStars(1.0f);
     EXPECT_FALSE(drawsStars(map));
     EXPECT_FALSE(drawsSkybox(map));
 }
 
 TEST(SkyTest, AMapWithASkyColourAndStarsOffDrawsNoStarsOrSkybox) {
-    GameMap const map = withSkyAndStars(false);
+    GameMap const map = withSkyAndStars(0.0f);
     EXPECT_FALSE(drawsStars(map));
     EXPECT_FALSE(drawsSkybox(map));
 }
 
 TEST(SkyTest, AMapWithoutASkyColourDrawsStarsAndSkybox) {
-    GameMap const map = withStars(true);
+    GameMap const map = withStars(1.0f);
     EXPECT_TRUE(drawsStars(map));
     EXPECT_TRUE(drawsSkybox(map));
 }
 
 TEST(SkyTest, AMapWithStarsOffDrawsTheSkyboxButNoStars) {
-    GameMap const map = withStars(false);
+    GameMap const map = withStars(0.0f);
     EXPECT_FALSE(drawsStars(map));
     EXPECT_TRUE(drawsSkybox(map));
 }
@@ -66,17 +66,28 @@ TEST(SkyTest, AMapWithStarsOffDrawsTheSkyboxButNoStars) {
 TEST(SkyTest, ADefaultMapDrawsStars) { EXPECT_TRUE(drawsStars(GameMap{})); }
 
 TEST(SkyTest, DrawsStarsDoesNotDependOnFaceSize) {
-    GameMap without = withStars(true);
+    GameMap without = withStars(1.0f);
     without.skybox.face_size = 0;
-    GameMap with = withStars(true);
+    GameMap with = withStars(1.0f);
     with.skybox.face_size = 4;
     with.skybox.rgba.assign(6u * 4u * 4u * 4u, 128);
     EXPECT_TRUE(drawsStars(without));
     EXPECT_TRUE(drawsStars(with));
-    without.skybox.stars = false;
-    with.skybox.stars = false;
+    without.skybox.stars = 0.0f;
+    with.skybox.stars = 0.0f;
     EXPECT_FALSE(drawsStars(without));
     EXPECT_FALSE(drawsStars(with));
+}
+
+TEST(SkyTest, DrawsStarsAtEveryPositiveLevelAndNoneAtZero) {
+    struct Case {
+        float level;
+        bool draws;
+    };
+    for (Case const& c : {Case{0.0f, false}, Case{0.01f, true}, Case{1.0f, true}}) {
+        EXPECT_EQ(drawsStars(withStars(c.level)), c.draws) << c.level;
+        EXPECT_FALSE(drawsStars(withSkyAndStars(c.level))) << c.level;
+    }
 }
 
 // Without a sky colour the clear colour is one fixed default, whatever else the map carries.
@@ -171,12 +182,31 @@ TEST(SunDiscTest, SinRadiusIsSinOfHalfTheDiameter) {
 }
 
 TEST(SunDiscTest, ColourIsTheSunColourWithStarsOnOrOff) {
-    for (bool const stars : {true, false}) {
+    for (float const stars : {1.0f, 0.0f}) {
         GameMap map = withSunAndFaces(SkySun{0.0, 0.5, 0.01});
         map.skybox.stars = stars;
         auto const disc = sunDisc(map);
         ASSERT_TRUE(disc.has_value()) << stars;
         EXPECT_EQ(disc->color, k_default_sun_color);
+    }
+}
+
+TEST(SunDiscTest, EmptyWithAZeroDiameter) {
+    EXPECT_FALSE(sunDisc(withSunAndFaces(SkySun{0.3, 0.4, 0.0})).has_value());
+}
+
+TEST(SunDiscTest, ColourIsTheSunsOwnColourWhateverItsIntensityAndAmbient) {
+    std::array<float, 3> const pale{0.8f, 0.85f, 0.95f};
+    for (float const intensity : {0.0f, 1.0f, 3.5f}) {
+        for (float const ambient : {0.0f, 1.0f, 2.25f}) {
+            SkySun sun{0.0, 0.5, 0.02};
+            sun.color = pale;
+            sun.intensity = intensity;
+            sun.ambient = ambient;
+            auto const disc = sunDisc(withSunAndFaces(sun));
+            ASSERT_TRUE(disc.has_value()) << intensity << " " << ambient;
+            EXPECT_EQ(disc->color, pale) << intensity << " " << ambient;
+        }
     }
 }
 
