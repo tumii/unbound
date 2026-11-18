@@ -336,8 +336,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 0},
     {.phase = Phase::k_bowl_exit,
      .task = "Move on to the right",
-     .message = "Play around as long as you like, then keep going right. Curious what pushes "
-                "you around? F3 shows the force arrows.",
+     .message = "Play around as long as you like, then keep going right. The mouse wheel zooms "
+                "the view in and out. Curious what pushes you around? F3 shows the force arrows.",
      .target_zone = "bowl_exit",
      .rule = CompletionRule::k_in_zone,
      .task_group = 1,
@@ -373,8 +373,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 0},
     {.phase = Phase::k_fire,
      .task = "Fire the pistol",
-     .message = "There is a pistol in this room -- it is yours now. Aim with the mouse and fire "
-                "with {fire}. {slot1} also selects it.",
+     .message = "Here is a pistol -- it is yours now. Aim with the mouse and fire with {fire}. "
+                "{slot1} also selects it.",
      .rule = CompletionRule::k_fired,
      .entry = EntryEffect::k_grant_weapons,
      .task_group = 4,
@@ -400,7 +400,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 1},
     {.phase = Phase::k_disc,
      .task = "Destroy it with the disc launcher",
-     .message = "Take the disc launcher on {slot2} and destroy that block.",
+     .message = "Take the disc launcher on {slot2} and destroy that box.",
      .rule = CompletionRule::k_group_cleared,
      .blocker_group = 2,
      .entry = EntryEffect::k_grant_weapons,
@@ -764,7 +764,9 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 ///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots
 ///   and k_loadout: the same with k_grapple in the arm; k_tunnel, k_volcano, k_grab and k_capture:
 ///   the disc launcher set with the arm k_none (the default throw, which game::armCanHandleFlag
-///   accepts, so the ego can grab and capture); k_done: the k_grapple set again (free play). Melee
+///   accepts, so the ego can grab and capture); k_done: the k_grapple set again (free play); a
+///   respawn uses it only while no booth or pick has stored tools (TutorialDirector's respawn
+///   tools), and the body entering k_done keeps what it carried at the capture. Melee
 ///   always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee teaches it on
 ///   entry_1's box. Every set passes validateLoadout for the light, medium and heavy suits. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
