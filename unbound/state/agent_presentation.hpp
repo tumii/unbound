@@ -51,7 +51,10 @@ struct SlotPath {
 ///   a record that is not an in-hand slot of the loadout as it is now. `spin_rising`: the current
 ///   weapon's spin is growing or held at full (barrels turn forward), false while it winds down.
 ///   `slot_paths[s]`: slot `s`'s interrupted switch path (`SlotPath`); all `k_none` until a switch
-///   interrupts another.
+///   interrupts another. `step_dip`: how far below its simulated height the body reads at
+///   `step_dip_at` after its latest step-up, mm, in [0, k_step_dip_cap_mm]
+///   (kinematics/step_dip.hpp); 0 and `step_dip_at` empty until the first step-up, and both
+///   cleared while the agent is spawn-held.
 /// \todo ISSUE 26-11-16-19 Presentation header says "never in a network snapshot"
 struct AgentPresentation {
     Vec3<double> ski_axis{};
@@ -67,6 +70,8 @@ struct AgentPresentation {
     std::optional<TickPoint> last_buckler_block;
     std::optional<TickPoint> last_buckler_break;
     std::array<SlotPath, k_inventory_slot_count> slot_paths{};
+    MilliMeterF64 step_dip{};
+    std::optional<TickPoint> step_dip_at;
 };
 
 /// \brief What one step reports for one agent's presentation (`WorldStepEvents::presentation`).
@@ -77,7 +82,9 @@ struct AgentPresentation {
 ///   (empty otherwise). `buckler_blocked` is true on the step the agent's raised buckler absorbed
 ///   > 0 hitpoints (any `BucklerBlockEvent` with this `target_agent`).
 ///   `buckler_broke` is true on the step a `BucklerBlockEvent` with this `target_agent` and
-///   `dropped` set lands (so `buckler_blocked` is true too).
+///   `dropped` set lands (so `buckler_blocked` is true too). `step_rise`: the total upward lift
+///   this step's step contacts gave the body (physics/body_contacts.hpp
+///   BodyContacts::step_lift), >= 0; 0 on a step without one.
 struct PresentationSample {
     std::uint64_t agent_id = 0;
     Vec3<double> ski_axis{};
@@ -89,6 +96,7 @@ struct PresentationSample {
     std::optional<std::uint16_t> damage_yaw;
     bool buckler_blocked = false;
     bool buckler_broke = false;
+    MilliMeterF64 step_rise{};
 };
 
 /// \brief Per-flag values only presentation reads (the utility arm's pull-in of a grabbed flag).
