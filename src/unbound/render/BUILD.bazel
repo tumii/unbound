@@ -4334,3 +4334,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The pure half of sun shadows: the cast rule, the shadow map fit to a map's geometry, the bias
+# and the lit test, and the environment switch.
+cc_library(
+    name = "shadow_fit",
+    srcs = ["shadow_fit.cpp"],
+    hdrs = ["shadow_fit.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/world:map_data"],
+)

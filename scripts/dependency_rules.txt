@@ -1069,3 +1069,6 @@ render:backend_3d -> render:local_light
 render:backend_3d -> render:local_lights
 render:terrain_renderer -> render:local_light
 render:structure_renderer -> render:local_light
+
+# The sun shadow fit reads the map's sun and skybox (GameMap in //world:map_data).
+render:shadow_fit -> world
