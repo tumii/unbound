@@ -245,6 +245,44 @@ TEST(RabbitHoleMapTest, EveryTunnelClassAtItsOutermostSampleLiesInsideTheFootpri
     }
 }
 
+// Map contract "Mouths": a mouth spans its tunnel's band |d| <= w, its inner edge (the lip) lies
+// inward of the band's end and its outer edge lies past it. Order main +x, main -x, NE, NW, SE, SW.
+TEST(RabbitHoleMapTest, EachMouthSpansItsTunnelBandFromInsideToPastTheBandEnd) {
+    struct Band {
+        double sx, sy;    // the tunnel's outward direction: main along x, cross along y
+        bool along_x;     // a measured along x (main) or along y (cross)
+        double offset;    // the tunnel axis' fixed coordinate
+        double w, a_end;  // half-width and band end, mm
+    };
+    constexpr std::array<Band, 6> k_bands = {{
+        {1.0, 0.0, true, 0.0, 5000.0, 100000.0},
+        {-1.0, 0.0, true, 0.0, 5000.0, 100000.0},
+        {0.0, 1.0, false, 50000.0, 3000.0, 37500.0},
+        {0.0, 1.0, false, -50000.0, 3000.0, 37500.0},
+        {0.0, -1.0, false, 50000.0, 3000.0, 37500.0},
+        {0.0, -1.0, false, -50000.0, 3000.0, 37500.0},
+    }};
+    GameMap const& map = rabbitHole();
+    ASSERT_GE(map.regions.size(), 6u);
+    for (std::size_t i = 0; i < 6; ++i) {
+        Band const& b = k_bands[i];
+        Region const& r = map.regions[i];
+        ASSERT_EQ(r.shape, RegionShape::k_polygon) << "mouth " << i;
+        double a_min = 1e12, a_max = -1e12;
+        for (std::uint32_t k = 0; k < r.point_count; ++k) {
+            RegionPoint const& v = map.region_points[r.first_point + k];
+            double const a = b.along_x ? b.sx * v.x_mm : b.sy * v.y_mm;
+            double const d = b.along_x ? v.y_mm - b.offset : v.x_mm - b.offset;
+            EXPECT_LE(std::abs(d), b.w + 1.0) << "mouth " << i << " vertex " << k;
+            a_min = std::min(a_min, a);
+            a_max = std::max(a_max, a);
+        }
+        EXPECT_LT(a_min, b.a_end) << "mouth " << i << ": the lip lies inward of the band end";
+        EXPECT_GT(a_min, 0.0) << "mouth " << i << ": the lip lies on the outward side";
+        EXPECT_GT(a_max, b.a_end) << "mouth " << i << ": the outer edge lies past the band end";
+    }
+}
+
 // grid(): a tunnel sample (the cavern, every tunnel and trench) has its floor on layer 0 below its
 // ceiling on layer 1; every other sample has layers 0 and 1 equal. So every sample with l0 below
 // l1 is a tunnel sample, and each must lie in the footprint 1 m clear of its border.
