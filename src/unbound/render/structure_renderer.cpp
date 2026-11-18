@@ -54,7 +54,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
                                                 float camera_z_mm, bool overview,
                                                 HeightRangeMm const& range,
-                                                StructureStyle const& style) {
+                                                StructureStyle const& style,
+                                                render::SceneLight const& light) {
     StructureFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -77,6 +78,11 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
     u.outline_color[1] = outline.g;
     u.outline_color[2] = outline.b;
     u.outline_color[3] = outline.a;
+    for (std::size_t c = 0; c < 3; ++c) {
+        u.light_dir[c] = light.direction[c];
+        u.light_key[c] = light.key[c];
+        u.light_ambient[c] = light.ambient[c];
+    }
     return u;
 }
 
@@ -260,7 +266,8 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                float const mvp[16], float camera_x_mm, float camera_y_mm,
                                float camera_z_mm, bool overview,
                                render::RubberPatchFragUniforms const& rubber,
-                               render::LocalLightFragUniforms const& lights) {
+                               render::LocalLightFragUniforms const& lights,
+                               render::SceneLight const& light) {
     if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
     VertUniforms vert_uniforms;
@@ -288,7 +295,7 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
             StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
-                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style);
+                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style, light);
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }
