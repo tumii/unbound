@@ -3332,6 +3332,8 @@ TEST(TutorialDirectorPopupTest, TheBoomBlasterBoothQueuesItsPopupOnce) {
     }
     EXPECT_TRUE(named) << "body \"" << p->body << "\" names the row's range " << metres << " m";
     dismissPopup(h, PK::k_boom_blaster);
+    EXPECT_EQ(popupKind(h), PK::k_laser_aim);
+    dismissPopup(h, PK::k_laser_aim);
     EXPECT_EQ(popupKind(h), std::nullopt);
     leaveBooths(h);
     if (HasFatalFailure()) return;
