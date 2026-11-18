@@ -211,7 +211,9 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     (below).
 ///   - `k_shoulder`: `right = ⌈max(S + R, chest.top_half_right + inflation / 2 + c, m)⌉₅` with `S`
 ///     = `weaponClassTarget(k_medium).forward` if `describe(type).capacity.medium > 0`, else
-///     `weaponClassTarget(k_small).forward` if `capacity.small > 0`, else 0, and `m` the largest
+///     `weaponClassTarget(k_small).forward` if `capacity.small > 0`, else 0,
+///     and `m` = `w.right + K` when the suit has a `k_waist` twin `w` (the shoulder's straight-down
+///     flame then passes beside the waist orb at every forward or backward lean), else the largest
 ///     `right` of the suit's other twins whose `thrusterBone` is `k_chest` (0 when none); `up =
 ///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward = s0 -
 ///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
@@ -312,8 +314,9 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
     } else if (description.capacity.small > 0) {
         stow_half = wholeMm(weaponClassTarget(weapon::WeaponCategoryType::k_small).forward);
     }
+    I64 const shoulder_clear = has(ThrusterRole::k_waist) ? wholeMm(waist.right) + k : chest_right;
     I64 const shoulder_right = ceilToFive(std::max(
-        {stow_half + r, wholeMm(p.chest.top_half_right) + half_inflation + c, chest_right}));
+        {stow_half + r, wholeMm(p.chest.top_half_right) + half_inflation + c, shoulder_clear}));
     I64 const shoulder_up =
         ceilToFive(wholeMm(p.shoulder_up) + wholeMm(p.shoulder_joint_radius) + half_inflation + c);
     I64 const capsule = wholeMm(description.radius) - r;

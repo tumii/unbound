@@ -15,6 +15,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1441,6 +1442,74 @@ TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
         expectSameTable(buildThrusterClearance(suit, 5, length),
                         buildThrusterClearance(suit, 5, length));
     }
+}
+
+// --- the heavy's shoulder flame beside the waist orb ---
+
+// The right twin of `role` on `suit`, by its index in `suitThrusters`.
+std::size_t rightPodOf(suit::SuitType suit, ThrusterRole role) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role == role && pods[i].side == ThrusterSide::k_right) return i;
+    }
+    return pods.size();
+}
+
+// The exhaust straight down tilted by `degrees` in the forward-up plane (positive: forward).
+Vec3<double> tiltedDown(double degrees) {
+    double const t = degrees * std::numbers::pi / 180.0;
+    return {0.0, std::sin(t), -std::cos(t)};
+}
+
+// Every sample of flameObstaclePart's column from the heavy's shoulder pod, straight down tilted
+// forward or backward by whole degrees up to 40 (and the air lean), keeps the exhaust radius plus
+// the margin from the waist orb's ball.
+TEST(HeavyShoulderFlameTest, TheTiltedStraightDownColumnPassesBesideTheWaistOrb) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(heavy);
+    std::size_t const s = rightPodOf(heavy, ThrusterRole::k_shoulder);
+    std::size_t const w = rightPodOf(heavy, ThrusterRole::k_waist);
+    ASSERT_LT(s, pods.size());
+    ASSERT_LT(w, pods.size());
+    Vec3<double> const c = centreOf(pods[s]);
+    Vec3<double> const waist = centreOf(pods[w]);
+    double const r = static_cast<double>(pods[s].radius.numerical_value_in(mm));
+    double const waist_r = static_cast<double>(pods[w].radius.numerical_value_in(mm));
+    double const need = waist_r + (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
+    double const length = static_cast<double>(k_thruster_flame_length.numerical_value_in(mm));
+    double const lean_deg = k_air_lean_max / k_body_motion_degree;
+    std::vector<double> tilts;
+    for (int d = 0; d <= std::max(40, static_cast<int>(std::ceil(lean_deg))); ++d)
+        tilts.push_back(d);
+    tilts.push_back(lean_deg);
+    for (double const deg : tilts) {
+        for (double const sign : {1.0, -1.0}) {
+            Vec3<double> const e = tiltedDown(sign * deg);
+            for (int k = 0;; ++k) {
+                double const a = std::min(10.0 * k, length);
+                double const along = (k_pod_outlet_depth_share * r) + a;
+                Vec3<double> const p{c.x + (e.x * along), c.y + (e.y * along), c.z + (e.z * along)};
+                double const dx = p.x - waist.x;
+                double const dy = p.y - waist.y;
+                double const dz = p.z - waist.z;
+                EXPECT_GE(std::sqrt((dx * dx) + (dy * dy) + (dz * dz)), need)
+                    << "tilt " << sign * deg << " sample " << k;
+                if (a >= length) break;
+            }
+        }
+    }
+}
+
+// Smoke: the heavy's clearance table, built as the 3D backend builds it, leaves the right shoulder
+// pod's straight-down cell and its cell tilted forward by the air lean clear.
+TEST(HeavyShoulderFlameTest, SmokeTheClearanceTableKeepsTheShoulderDownAndLeanedCellsClear) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    ThrusterClearance const table = buildThrusterClearance(heavy, k_thruster_flame_length);
+    std::size_t const s = rightPodOf(heavy, ThrusterRole::k_shoulder);
+    ASSERT_LT(s, table.pods);
+    EXPECT_TRUE(table.clear[s].test(thrusterClearanceCell(tiltedDown(0.0))));
+    double const lean_deg = k_air_lean_max / k_body_motion_degree;
+    EXPECT_TRUE(table.clear[s].test(thrusterClearanceCell(tiltedDown(lean_deg))));
 }
 
 }  // namespace

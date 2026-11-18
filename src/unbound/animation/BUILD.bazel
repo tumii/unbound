@@ -1717,6 +1717,7 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":thruster_clearance",
+        ":thruster_exhaust",
         ":thruster_firing",
         "//unbound/common:enum",
         "//unbound/common:suit",
