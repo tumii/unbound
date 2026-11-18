@@ -27,6 +27,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/state/agent.hpp"
@@ -963,6 +964,143 @@ TEST(WithinAnatomyTest, MirrorImageLimbsHaveTheSameRollThroughJointAngles) {
         }
     }
     EXPECT_GT(compared, 50);
+}
+
+// --- the neck rule: withinJointLimits, withinAnatomy and clampToJointLimits ---
+
+JointLimitTable bakedTable(suit::SuitType suit) {
+    std::optional<JointLimitTable> const t = parse(readBaked(suit));
+    EXPECT_TRUE(t.has_value()) << suit::name(suit);
+    return t.value_or(openTable(suit));
+}
+
+// A trunk pose (degrees) whose neck is `lookNeckPitch` of the head pitch plus `neck_offset`
+// (radians).
+SkeletonPose neckPose(suit::SuitType suit, double torso_deg, double head_deg, double neck_offset) {
+    double const head = head_deg * k_deg;
+    return torsoSkeletonPose(stateOf(suit), aimDirFromYawPitch(0.6, 0.0),
+                             BodyMotion{.torso_pitch = torso_deg * k_deg,
+                                        .head_pitch = head,
+                                        .neck_pitch = lookNeckPitch(head) + neck_offset});
+}
+
+// `pose` with every limb moved to the centre of an allowed leaf of its tree in `t` (the first, in
+// leaf order, whose centre survives the joint round trip for both sides).
+SkeletonPose withAllowedLimbs(suit::SuitType suit, JointLimitTable const& t, SkeletonPose pose) {
+    for (auto const& [left, right] : {std::array{Limb::k_left_arm, Limb::k_right_arm},
+                                      std::array{Limb::k_left_leg, Limb::k_right_leg}}) {
+        bool found = false;
+        for (LimitLeaf const& leaf : limitLeaves(limbTree(t, limbKind(left)))) {
+            if (leaf.state != k_a) continue;
+            auto const c = [&](std::size_t k) {
+                return 0.5 * (leaf.box.range[k].min + leaf.box.range[k].max);
+            };
+            LimbDirections const d = dirs(c(0), c(1), c(2), c(3));
+            SkeletonPose const p = withLimb(suit, withLimb(suit, pose, left, d), right, d);
+            JointLimitCheck const check = withinJointLimits(t, p);
+            if (check.limb_ok[toUnderlying(left)] && check.limb_ok[toUnderlying(right)]) {
+                pose = p;
+                found = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(found) << suit::name(suit) << " limb " << toUnderlying(left);
+    }
+    return pose;
+}
+
+double midOf(AngleRange r) { return 0.5 * (r.min + r.max); }
+
+TEST(NeckRuleTest, ANeckOffTheRuleFailsTheTrunkAndKeepsTheLimbVerdicts) {
+    for (suit::SuitType const suit : k_suits) {
+        JointLimitTable const t = bakedTable(suit);
+        double const torso = midOf(k_torso_pitch_range);
+        for (double const head : {-20.0, 0.0, 20.0}) {
+            SkeletonPose const on = withAllowedLimbs(suit, t, neckPose(suit, torso, head, 0.0));
+            JointLimitCheck const limits_on = withinJointLimits(t, on);
+            JointLimitCheck const anatomy_on = withinAnatomy(t, on);
+            ASSERT_TRUE(limits_on.trunk_ok) << suit::name(suit) << " head " << head;
+            for (double const off : {1e-3, -1e-3}) {
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " head " << head << " off " << off);
+                SkeletonPose const pose =
+                    withAllowedLimbs(suit, t, neckPose(suit, torso, head, off));
+                JointLimitCheck const limits = withinJointLimits(t, pose);
+                JointLimitCheck const anatomy = withinAnatomy(t, pose);
+                EXPECT_FALSE(limits.trunk_ok);
+                EXPECT_FALSE(limits.all_ok);
+                EXPECT_EQ(limits.limb_ok, limits_on.limb_ok);
+                EXPECT_FALSE(anatomy.trunk_ok);
+                EXPECT_FALSE(anatomy.all_ok);
+                EXPECT_EQ(anatomy.limb_ok, anatomy_on.limb_ok);
+            }
+        }
+    }
+}
+
+TEST(NeckRuleTest, AnAllowedPoseWithTheNeckOnTheRuleIsReturnedBitForBitOnTheBakedTable) {
+    for (suit::SuitType const suit : k_suits) {
+        JointLimitTable const t = bakedTable(suit);
+        for (double const head : {-30.0, 0.0, 25.0}) {
+            SkeletonPose const pose =
+                withAllowedLimbs(suit, t, neckPose(suit, midOf(k_torso_pitch_range), head, 0.0));
+            ASSERT_TRUE(withinJointLimits(t, pose).all_ok) << suit::name(suit) << " " << head;
+            EXPECT_TRUE(samePose(clampToJointLimits(t, pose), pose))
+                << suit::name(suit) << " head " << head;
+        }
+    }
+}
+
+TEST(NeckRuleTest, ANeckOffTheRuleIsRebuiltOnTheRuleKeepingPelvisLegsAndArmDirections) {
+    for (suit::SuitType const suit : k_suits) {
+        JointLimitTable const t = bakedTable(suit);
+        double const torso = midOf(k_torso_pitch_range) + 3.0;
+        for (double const head : {-30.0, 0.0, 25.0}) {
+            for (double const off : {1e-3, -1e-3}) {
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " head " << head << " off " << off);
+                SkeletonPose const pose =
+                    withAllowedLimbs(suit, t, neckPose(suit, torso, head, off));
+                JointAngles const before = jointAngles(suit, pose);
+                ASSERT_FALSE(before.trunk_consistent);
+                SkeletonPose const out = clampToJointLimits(t, pose);
+                JointAngles const after = jointAngles(suit, out);
+                EXPECT_TRUE(after.trunk_consistent);
+                EXPECT_LE(std::fabs(after.trunk.torso_pitch / k_deg - torso),
+                          k_clamp_inset_deg + 1e-9);
+                EXPECT_LE(std::fabs(after.trunk.head_pitch / k_deg - head),
+                          k_clamp_inset_deg + 1e-9);
+                for (Bone const b :
+                     {Bone::k_pelvis, Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot,
+                      Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}) {
+                    EXPECT_TRUE(sameBone(out.bones[toUnderlying(b)], pose.bones[toUnderlying(b)]))
+                        << "bone " << toUnderlying(b);
+                }
+                for (Limb const arm : {Limb::k_left_arm, Limb::k_right_arm}) {
+                    LimbDirections const& b = before.limbs[toUnderlying(arm)];
+                    LimbDirections const& a = after.limbs[toUnderlying(arm)];
+                    EXPECT_NEAR(a.theta_u, b.theta_u, 1e-9);
+                    EXPECT_LE(cyclicGap(a.alpha_u, b.alpha_u), 1e-9);
+                    EXPECT_NEAR(a.theta_v, b.theta_v, 1e-9);
+                    EXPECT_LE(cyclicGap(a.alpha_v, b.alpha_v), 1e-9);
+                }
+                EXPECT_TRUE(samePose(clampToJointLimits(t, out), out));
+            }
+        }
+    }
+}
+
+TEST(NeckRuleTest, AHeadPitchOutOfRangeIsClampedWithTheNeckOnTheRule) {
+    for (suit::SuitType const suit : k_suits) {
+        JointLimitTable const t = bakedTable(suit);
+        for (double const head : {k_head_pitch_range.min - 15.0, k_head_pitch_range.max + 15.0}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " head " << head);
+            SkeletonPose const out =
+                clampToJointLimits(t, neckPose(suit, midOf(k_torso_pitch_range), head, 0.0));
+            EXPECT_TRUE(jointAngles(suit, out).trunk_consistent);
+            EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+        }
+    }
 }
 
 }  // namespace
