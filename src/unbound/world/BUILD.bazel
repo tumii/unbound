@@ -717,6 +717,8 @@ cc_library(
     name = "map_compile_lib",
     srcs = ["map_compile_lib.cpp"],
     hdrs = ["map_compile_lib.hpp"],
+    # The sky-light smoke in //src/unbound/app links it with render:sky.
+    visibility = ["//src/unbound/app:__pkg__"],
     deps = [
         "//unbound/game:game_mode",
         "//unbound/game:sign_text",
