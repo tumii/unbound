@@ -808,7 +808,6 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief The mesh table `state` is drawn with: the one of `factionOfTeam` of its team.
     /// \brief Feeds the firing pods of `poses` (pod index and drawn centre, `firing` only) to the
     ///   jet trails as agent `agent_id`'s observation this frame, in effect colour `effect`.
     void observeJetTrail(std::uint64_t agent_id, SDL_FColor effect,
@@ -835,6 +834,7 @@ class Renderer3d final : public Renderer {
                                           m_thruster_aim_hold, pose_ns));
     }
 
+    /// \brief The mesh table `state` is drawn with: the one of `factionOfTeam` of its team.
     [[nodiscard]] render::SuitMeshTable const& meshesFor(PlayerState const& state) const {
         return m_suit_meshes[render::factionIndex(render::factionOfTeam(state.spawn.team_id))];
     }

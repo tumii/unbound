@@ -49,10 +49,12 @@ inline constexpr double k_jet_trail_break_mm = 25'000.0;
 /// \brief The alpha of a jet trail point `age_ns` old: `k_jet_trail_start_alpha` for `age_ns <= 0`,
 ///   `k_jet_trail_start_alpha * (1 - age_ns / k_jet_trail_lifetime_ns)` for `0 < age_ns <
 ///   k_jet_trail_lifetime_ns`, 0 from `k_jet_trail_lifetime_ns` on. Pure, constexpr.
-/// \detail `jetTrailRadiusMm(t) * jetTrailAlpha(t)` is 0 at `t = 0`, strictly increasing on
-///   `[0, k_jet_trail_growth_ns]`, strictly decreasing on `[k_jet_trail_growth_ns,
+/// \detail In real arithmetic `jetTrailRadiusMm(t) * jetTrailAlpha(t)` is 0 at `t = 0`, strictly
+///   increasing on `[0, k_jet_trail_growth_ns]`, strictly decreasing on `[k_jet_trail_growth_ns,
 ///   k_jet_trail_lifetime_ns]` and 0 from `k_jet_trail_lifetime_ns` on: the trail is most visible
-///   at `k_jet_trail_growth_ns`.
+///   at `k_jet_trail_growth_ns`. The float result keeps this at ages
+///   `k_jet_trail_sample_interval_ns` apart, not at single-ns steps (`jetTrailAlpha(1)` rounds to
+///   `k_jet_trail_start_alpha`).
 [[nodiscard]] constexpr float jetTrailAlpha(std::int64_t age_ns) {
     if (age_ns <= 0) return k_jet_trail_start_alpha;
     if (age_ns >= k_jet_trail_lifetime_ns) return 0.0f;
@@ -74,7 +76,9 @@ struct JetTrailPoint {
 };
 
 /// \brief One pod's trail. `points` are in ascending `stamp_ns`, consecutive stamps at least
-///   `k_jet_trail_sample_interval_ns` apart, never empty while the trail is in a field. `head` is
+///   `k_jet_trail_sample_interval_ns` apart except the last point of a closed trail (the head
+///   appended on closing, which may be as little as one frame after the point before it), never
+///   empty while the trail is in a field. `head` is
 ///   the pod's newest observation while the trail is open (its pod fired in the latest frame that
 ///   observed it) and `nullopt` once it is closed; an open trail's `head->stamp_ns >=
 ///   points.back().stamp_ns`. `color` is `jetTrailColor` of the effect colour it started with.
