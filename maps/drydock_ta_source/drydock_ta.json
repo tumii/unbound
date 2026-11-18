@@ -276,7 +276,9 @@
     "stars": false,
     "sun": {
       "azimuth_deg": 160,
-      "elevation_deg": 35
+      "elevation_deg": 35,
+      "intensity": 1.35,
+      "ambient": 0.8
     }
   }
 }
