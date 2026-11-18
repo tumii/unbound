@@ -14,7 +14,8 @@ struct ClearanceHit {
 };
 
 /// \brief Distance from `start_mm` along unit `direction` to the first solid map sample.
-/// \pre `direction` is a unit vector; `range_mm > 0`; `step_mm > 0`; `probe_mm >= 0`.
+/// \pre `direction` is a unit vector; `range_mm > 0`; `step_mm > 0`; `probe_mm >= 0`; every layer
+///   height of `map` is finite (MapLayer).
 /// \detail Samples p_0 = start + direction*probe_mm, then p_k = start + direction*k*step_mm for
 ///   k = 1..floor(range_mm/step_mm). A sample is solid iff pointInSolidColumn(map, its x, y, z)
 ///   holds or structureContainsPoint holds for any map structure. Returns the first solid

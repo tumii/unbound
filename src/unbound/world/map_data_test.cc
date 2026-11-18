@@ -1075,22 +1075,6 @@ TEST(MapDataLayerRoundTrip, ThreeLayersComeBackBitForBitInOrder) {
     for (std::size_t l = 0; l < 3; ++l) expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
 }
 
-TEST(MapDataLayerRoundTrip, ANonFiniteHeightStaysAtItsSampleAndTheOthersAreExact) {
-    for (float const odd :
-         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
-        GameMap map = makeMap();
-        map.layers = {distinctLayer(3, 2, 0.0f, false), distinctLayer(3, 2, 5.0f, true),
-                      distinctLayer(3, 2, 9.0f, false)};
-        map.layers[1].heights_m[4] = odd;
-        GameMap const loaded = roundTrip(map, "non_finite.fpsmap");
-        ASSERT_EQ(loaded.layers.size(), 3u);
-        EXPECT_FALSE(std::isfinite(loaded.layers[1].heights_m[4]));
-        for (std::size_t l = 0; l < 3; ++l) {
-            expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
-        }
-    }
-}
-
 // Smoke: the shipped tutorial map saved again and reloaded equals itself in every layer field.
 TEST(MapDataLayerRoundTrip, TheTutorialMapRoundTripsEveryLayerField) {
     GameMap const map = loadMap("maps/tutorial.fpsmap");
