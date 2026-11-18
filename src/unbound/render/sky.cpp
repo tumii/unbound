@@ -18,17 +18,22 @@ bool drawsSkybox(GameMap const& map) { return !map.sky_color.has_value(); }
 /// \brief True iff the map has no sky colour and its skybox keeps the stars.
 bool drawsStars(GameMap const& map) { return !map.sky_color.has_value() && map.skybox.stars; }
 
+/// \brief (cos(e) cos(a), cos(e) sin(a), sin(e)) of the sun's elevation e and azimuth a.
+std::array<float, 3> sunDirection(SkySun const& sun) {
+    double const cos_e = std::cos(sun.elevation_rad);
+    return {static_cast<float>(cos_e * std::cos(sun.azimuth_rad)),
+            static_cast<float>(cos_e * std::sin(sun.azimuth_rad)),
+            static_cast<float>(std::sin(sun.elevation_rad))};
+}
+
 /// \brief The skybox's sun as a world-axis unit direction, angular radius sine and colour.
 std::optional<SunDisc> sunDisc(GameMap const& map) {
     if (map.sky_color.has_value() || !map.skybox.sun.has_value() || map.skybox.face_size == 0) {
         return std::nullopt;
     }
     SkySun const& sun = *map.skybox.sun;
-    double const cos_e = std::cos(sun.elevation_rad);
     SunDisc disc;
-    disc.direction = {static_cast<float>(cos_e * std::cos(sun.azimuth_rad)),
-                      static_cast<float>(cos_e * std::sin(sun.azimuth_rad)),
-                      static_cast<float>(std::sin(sun.elevation_rad))};
+    disc.direction = sunDirection(sun);
     disc.sin_radius = static_cast<float>(std::sin(sun.diameter_rad / 2.0));
     disc.color = k_sun_color;
     return disc;
