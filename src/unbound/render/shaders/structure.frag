@@ -38,9 +38,9 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Five vec4s keep the
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s keep the
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
-// layout matches terrain.frag's own five-vec4 block.
+// layout matches terrain.frag's own eight-vec4 block.
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
@@ -54,6 +54,9 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 fill_color;       // straight rgba, blended over the height palette by its alpha
     vec4 grid_color;       // straight rgba, world x/y grid line colour; alpha is line strength
     vec4 outline_color;    // straight rgba, crease-edge outline colour; alpha is line strength
+    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_key;      // rgb: key light colour, times k_diffuse
+    vec4 light_ambient;  // rgb: ambient colour, times k_ambient
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -82,8 +85,9 @@ const float k_shade_base = 40.0 / 255.0;
 const float k_shade_span = 180.0 / 255.0;
 const float k_blue_attenuation = 0.9;
 
-// Same fixed key light as terrain.frag / entity.frag.
-const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);
+// Same key light as terrain.frag: the direction, key colour and ambient colour
+// come from FragParams, the frame's scene light (render/scene_light.hpp
+// worldLightAt is the written definition).
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;
 
@@ -219,11 +223,10 @@ void main() {
 
     // Overview is shadeless (full ambient) so no face reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D form.
-    float ambient = overview ? 1.0 : k_ambient;
-    float diffuse = overview ? 0.0 : k_diffuse;
-    float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
-    float light = ambient + diffuse * lambert;
-    vec3 lit = base * (vec3(light) + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
+    float lambert = max(dot(n, u.light_dir.xyz), 0.0);
+    vec3 light = overview ? vec3(1.0)
+                          : k_ambient * u.light_ambient.rgb + k_diffuse * lambert * u.light_key.rgb;
+    vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
 
     if (overview) {
         float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;

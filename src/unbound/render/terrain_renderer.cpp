@@ -52,7 +52,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm, float camera_z_mm,
                                             bool overview, HeightRangeMm range,
-                                            LayerStyle const& style) {
+                                            LayerStyle const& style,
+                                            render::SceneLight const& light) {
     TerrainFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -72,6 +73,11 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
     u.height_line_color[1] = style.height_line_color.g;
     u.height_line_color[2] = style.height_line_color.b;
     u.height_line_color[3] = overview ? 0.0f : style.height_line_color.a;
+    for (std::size_t c = 0; c < 3; ++c) {
+        u.light_dir[c] = light.direction[c];
+        u.light_key[c] = light.key[c];
+        u.light_ambient[c] = light.ambient[c];
+    }
     return u;
 }
 
@@ -301,7 +307,8 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float const mvp[16], ViewFrustum const& frustum, float camera_x_mm,
                              float camera_y_mm, float camera_z_mm, bool overview,
                              render::RubberPatchFragUniforms const& rubber,
-                             render::LocalLightFragUniforms const& lights) {
+                             render::LocalLightFragUniforms const& lights,
+                             render::SceneLight const& light) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -321,8 +328,8 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
         if (last_layer->has_value() && **last_layer == layer) return;
         LayerStyle const& style =
             layer < m_layer_styles.size() ? m_layer_styles[layer] : k_default_style;
-        TerrainFragUniforms const frag_uniforms =
-            makeTerrainFragUniforms(camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style);
+        TerrainFragUniforms const frag_uniforms = makeTerrainFragUniforms(
+            camera_x_mm, camera_y_mm, camera_z_mm, overview, range, style, light);
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
         if (paints) {
             TerrainPaintFragUniforms const paint_uniforms =

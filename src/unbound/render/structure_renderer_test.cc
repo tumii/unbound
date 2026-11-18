@@ -8,15 +8,15 @@ namespace {
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
 TEST(MakeStructureFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 80u);
+    EXPECT_EQ(sizeof(StructureFragUniforms), 128u);
 }
 
 TEST(MakeStructureFragUniformsTest, OverviewFlagLandsInCameraPosW) {
     StructureStyle const style;
-    StructureFragUniforms const on =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
-    StructureFragUniforms const off =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    StructureFragUniforms const on = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+    StructureFragUniforms const off = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
     EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
 }
@@ -24,7 +24,8 @@ TEST(MakeStructureFragUniformsTest, OverviewFlagLandsInCameraPosW) {
 TEST(MakeStructureFragUniformsTest, PacksCameraPositionAndHeightRange) {
     HeightRangeMm const range{-500.0f, 1500.0f};
     StructureFragUniforms const u =
-        makeStructureFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, StructureStyle{});
+        makeStructureFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, StructureStyle{},
+                                  unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[0], 1000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -2000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 3000.0f);
@@ -37,8 +38,8 @@ TEST(MakeStructureFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
-    StructureFragUniforms const u =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
 
     EXPECT_FLOAT_EQ(u.fill_color[0], 1.0f);
     EXPECT_FLOAT_EQ(u.fill_color[1], 2.0f);
@@ -58,8 +59,8 @@ TEST(MakeStructureFragUniformsTest, OverviewZeroesGridAlphaButLeavesOutlineAlpha
     StructureStyle style;
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
-    StructureFragUniforms const u =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
     EXPECT_FLOAT_EQ(u.grid_color[3], 0.0f);
     EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
@@ -72,8 +73,8 @@ TEST(MakeStructureFragUniformsTest, OverviewSubstitutesAFillDerivedRimWhenNoOutl
     StructureStyle style;
     style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
     style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
-    StructureFragUniforms const u =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_NEAR(u.outline_color[0], 0.80f * unbound::k_overview_structure_rim_darken, 1e-6);
     EXPECT_NEAR(u.outline_color[1], 0.60f * unbound::k_overview_structure_rim_darken, 1e-6);
     EXPECT_NEAR(u.outline_color[2], 0.40f * unbound::k_overview_structure_rim_darken, 1e-6);
@@ -86,8 +87,8 @@ TEST(MakeStructureFragUniformsTest, NonOverviewLeavesAZeroAlphaOutlineAlone) {
     StructureStyle style;
     style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
     style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
-    StructureFragUniforms const u =
-        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(u.outline_color[3], 0.0f);
 }
 
