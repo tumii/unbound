@@ -196,8 +196,8 @@ struct LookOffset {
 ///     `-(θ - K) * k_look_lean_back_max / (C - K)`.
 ///   - `head_pitch = clamp(θ + torso_pitch, -D, U)`.
 ///   - `neck_pitch = lookNeckPitch(head_pitch)`.
-///   - `hip_back = k_look_hip_back_share * t * t * (3 - 2 * t)` with `t = clamp((-θ - H) / (C -
-///     H), 0, 1)`.
+///   - `hip_back = k_look_hip_back_share * min(1, t * t * (3 - 2 * t))` with `t = clamp((-θ - H) /
+///     (C - H), 0, 1)`.
 ///   Consequences: every field is continuous in `view_pitch` and constant beyond `±C`;
 ///   `torso_pitch` is non-increasing in `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(S +
 ///   B)]`, `-k_look_lean_back_max` at `+C`; `head_pitch` lies in `[-D, U]`; `neck_pitch` is `0`
@@ -226,7 +226,7 @@ struct LookOffset {
     return LookPose{.torso_pitch = torso,
                     .head_pitch = head,
                     .neck_pitch = lookNeckPitch(head),
-                    .hip_back = k_look_hip_back_share * t * t * (3.0 - (2.0 * t))};
+                    .hip_back = k_look_hip_back_share * std::min(1.0, t * t * (3.0 - (2.0 * t)))};
 }
 
 namespace detail {
