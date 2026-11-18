@@ -1,9 +1,13 @@
 #include "src/unbound/render/terrain_renderer.hpp"
 
+#include <array>
 #include <cstddef>
 #include <limits>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/sky.hpp"
+#include "src/unbound/world/map_data.hpp"
 
 namespace unbound::render3d {
 namespace {
@@ -121,15 +125,15 @@ TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
 
 TEST(MakeTerrainFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
-    EXPECT_EQ(sizeof(TerrainFragUniforms), 80u);
+    EXPECT_EQ(sizeof(TerrainFragUniforms), 128u);
 }
 
 TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
     LayerStyle const style;
-    TerrainFragUniforms const on =
-        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
-    TerrainFragUniforms const off =
-        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    TerrainFragUniforms const on = makeTerrainFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
+    TerrainFragUniforms const off = makeTerrainFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
     EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
 }
@@ -137,7 +141,8 @@ TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
 TEST(MakeTerrainFragUniformsTest, PacksCameraPositionAndHeightRange) {
     HeightRangeMm const range{-500.0f, 1500.0f};
     TerrainFragUniforms const u =
-        makeTerrainFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, LayerStyle{});
+        makeTerrainFragUniforms(1000.0f, -2000.0f, 3000.0f, false, range, LayerStyle{},
+                                unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[0], 1000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -2000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 3000.0f);
@@ -149,8 +154,8 @@ TEST(MakeTerrainFragUniformsTest, OverviewZeroesGridAndHeightLineAlphaButKeepsRg
     LayerStyle style;
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
-    TerrainFragUniforms const u =
-        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    TerrainFragUniforms const u = makeTerrainFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
     EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
     EXPECT_FLOAT_EQ(u.grid_color[1], 6.0f);
     EXPECT_FLOAT_EQ(u.grid_color[2], 7.0f);
@@ -166,8 +171,8 @@ TEST(MakeTerrainFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
     style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
     style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
-    TerrainFragUniforms const u =
-        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    TerrainFragUniforms const u = makeTerrainFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light);
 
     EXPECT_FLOAT_EQ(u.fill_color[0], 1.0f);
     EXPECT_FLOAT_EQ(u.fill_color[1], 2.0f);
@@ -181,6 +186,79 @@ TEST(MakeTerrainFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     EXPECT_FLOAT_EQ(u.height_line_color[1], 10.0f);
     EXPECT_FLOAT_EQ(u.height_line_color[2], 11.0f);
     EXPECT_FLOAT_EQ(u.height_line_color[3], 12.0f);
+}
+
+render::SceneLight const k_odd_light{{0.0f, 0.6f, 0.8f}, {1.25f, 0.5f, 0.75f}, {0.3f, 0.4f, 0.6f}};
+
+void expectVec4(float const (&got)[4], std::array<float, 3> const& rgb, char const* what) {
+    for (int i = 0; i < 3; ++i) EXPECT_FLOAT_EQ(got[i], rgb[i]) << what << " " << i;
+    EXPECT_FLOAT_EQ(got[3], 0.0f) << what;
+}
+
+TEST(MakeTerrainFragUniformsTest, PacksTheSceneLightWithWZeroInAndOutOfOverview) {
+    for (bool const overview : {false, true}) {
+        TerrainFragUniforms const u = makeTerrainFragUniforms(
+            1.0f, 2.0f, 3.0f, overview, HeightRangeMm{}, LayerStyle{}, k_odd_light);
+        expectVec4(u.light_dir, k_odd_light.direction, "light_dir");
+        expectVec4(u.light_key, k_odd_light.key, "light_key");
+        expectVec4(u.light_ambient, k_odd_light.ambient, "light_ambient");
+    }
+}
+
+TEST(MakeTerrainFragUniformsTest, TheLightLeavesEveryOtherMemberUnchanged) {
+    LayerStyle style;
+    style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    for (bool const overview : {false, true}) {
+        TerrainFragUniforms const a =
+            makeTerrainFragUniforms(10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f},
+                                    style, render::k_neutral_scene_light);
+        TerrainFragUniforms const b = makeTerrainFragUniforms(
+            10.0f, 20.0f, 30.0f, overview, HeightRangeMm{-1.0f, 2.0f}, style, k_odd_light);
+        for (int i = 0; i < 4; ++i) {
+            EXPECT_EQ(a.camera_pos_mm[i], b.camera_pos_mm[i]) << i;
+            EXPECT_EQ(a.height_range_mm[i], b.height_range_mm[i]) << i;
+            EXPECT_EQ(a.fill_color[i], b.fill_color[i]) << i;
+            EXPECT_EQ(a.grid_color[i], b.grid_color[i]) << i;
+            EXPECT_EQ(a.height_line_color[i], b.height_line_color[i]) << i;
+        }
+    }
+}
+
+// --- Smoke: a map's scene light through the uniform block to the lit ground ----------------
+
+render::SceneLight lightFromBlock(TerrainFragUniforms const& u) {
+    return render::SceneLight{{u.light_dir[0], u.light_dir[1], u.light_dir[2]},
+                              {u.light_key[0], u.light_key[1], u.light_key[2]},
+                              {u.light_ambient[0], u.light_ambient[1], u.light_ambient[2]}};
+}
+
+TEST(SceneLightSmokeTest, NightGroundIsDarkerThanSunGroundAndSunFacingIsBrighter) {
+    constexpr double k_pi = 3.14159265358979323846;
+    GameMap sun_map;
+    sun_map.skybox.stars = false;
+    sun_map.skybox.sun = SkySun{1.0, 40.0 * k_pi / 180.0, 0.01};
+    GameMap night_map = sun_map;
+    night_map.skybox.sun.reset();
+    night_map.skybox.stars = true;
+
+    auto const block = [](GameMap const& map) {
+        return makeTerrainFragUniforms(0.0f, 0.0f, 5000.0f, false, HeightRangeMm{}, LayerStyle{},
+                                       render::sceneLight(map, false));
+    };
+    render::SceneLight const sun = lightFromBlock(block(sun_map));
+    render::SceneLight const moon = lightFromBlock(block(night_map));
+
+    std::array<float, 3> const flat{0.0f, 0.0f, 1.0f};
+    std::array<float, 3> const sun_flat = render::worldLightAt(sun, flat);
+    std::array<float, 3> const moon_flat = render::worldLightAt(moon, flat);
+    std::array<float, 3> const sun_facing =
+        render::worldLightAt(sun, render::sunDirection(*sun_map.skybox.sun));
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_LT(moon_flat[c], sun_flat[c]) << c;
+        EXPECT_GT(sun_facing[c], sun_flat[c]) << c;
+    }
 }
 
 }  // namespace

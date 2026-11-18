@@ -1796,6 +1796,31 @@ cc_library(
     ],
 )
 
+# The per-map scene light (sun, moon, overcast, neutral) terrain and structures are lit by.
+cc_library(
+    name = "scene_light",
+    srcs = ["scene_light.cpp"],
+    hdrs = ["scene_light.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sky",
+        "//src/unbound/world:map_data",
+    ],
+)
+
+cc_test(
+    name = "scene_light_test",
+    srcs = ["scene_light_test.cc"],
+    deps = [
+        ":scene_light",
+        ":sky",
+        "//src/unbound/world:map_data",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "sky_test",
     srcs = ["sky_test.cc"],
@@ -2721,6 +2746,7 @@ cc_library(
         ":minimap_layout",
         ":mount_mesh",
         ":rubber_patch_visual",
+        ":scene_light",
         ":screen_edge_beam",
         ":self_view",
         ":shield_flash",
@@ -2804,6 +2830,7 @@ cc_library(
         ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
+        ":scene_light",
         ":terrain_chunk_cull",
         ":terrain_frag",
         ":terrain_mesh",
@@ -2820,7 +2847,10 @@ cc_test(
     name = "terrain_renderer_test",
     srcs = ["terrain_renderer_test.cc"],
     deps = [
+        ":scene_light",
+        ":sky",
         ":terrain_renderer",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2881,6 +2911,7 @@ cc_library(
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
+        ":scene_light",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",
@@ -2896,6 +2927,7 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":scene_light",
         ":structure_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -8,6 +8,7 @@
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
+#include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -27,17 +28,21 @@
 
 namespace unbound::render3d {
 
-/// \brief The structure fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz
-///   plus the overview flag in w, height range min/max in xy, then fill, grid and outline colours
-///   as straight RGBA.
+/// \brief The structure fragment uniform block, std140-trivial (eight vec4, 128 bytes): camera xyz
+///   plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
+///   straight RGBA, then the scene light: `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0)
+///   and `light_ambient` (rgb, a 0).
 struct StructureFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
     float fill_color[4];
     float grid_color[4];
     float outline_color[4];
+    float light_dir[4];
+    float light_key[4];
+    float light_ambient[4];
 };
-static_assert(sizeof(StructureFragUniforms) == 80);
+static_assert(sizeof(StructureFragUniforms) == 128);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
@@ -47,13 +52,16 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 ///   at alpha 1 -- the same rim-from-fill rule overview/overview_structures.hpp's
 ///   `buildOverviewStructures` uses for the flat HUD minimap/2D bird's-eye, so a structure with no
 ///   authored outline still shows a crease edge on the map-select camera instead of reading as a
-///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes.
+///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes. And
+///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
+///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
 [[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
                                                               float camera_z_mm, bool overview,
                                                               HeightRangeMm const& range,
-                                                              StructureStyle const& style);
+                                                              StructureStyle const& style,
+                                                              render::SceneLight const& light);
 
 /// \brief The draw runs a mesh's batches collapse to: consecutive batches with equal style merge,
 ///   empty batches drop. Pure; what StructureRenderer records in order.
@@ -92,11 +100,12 @@ class StructureRenderer {
     ///   none, so overview structures always show a crease edge (see `makeStructureFragUniforms`).
     ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
     ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
-    ///   (the shader's `LocalLights`).
+    ///   (the shader's `LocalLights`). `light` is the frame's scene light (render/scene_light.hpp),
+    ///   written into every slot 0 block; ignored by the shader in overview.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
                 render::RubberPatchFragUniforms const& rubber,
-                render::LocalLightFragUniforms const& lights);
+                render::LocalLightFragUniforms const& lights, render::SceneLight const& light);
 
    private:
     SDL_GPUDevice* m_device = nullptr;
