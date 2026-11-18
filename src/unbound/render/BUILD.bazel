@@ -4064,6 +4064,27 @@ cc_test(
     ],
 )
 
+# Data leaf: one local point light and the fragment uniform block the terrain and structure
+# shaders read the frame's lights from.
+cc_library(
+    name = "local_light",
+    hdrs = ["local_light.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:types"],
+)
+
+# Pure local lights: emitters, ranking, packing, the shaders' light term, the test grid.
+cc_library(
+    name = "local_lights",
+    srcs = ["local_lights.cpp"],
+    hdrs = ["local_lights.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":local_light",
+        "//unbound/common:types",
+    ],
+)
+
 # Pure rubber patch look: the rim's blink schedule, the shaders' uniform block, the 2D slice circle.
 cc_library(
     name = "rubber_patch_visual",
