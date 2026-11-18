@@ -40,8 +40,8 @@ enum class ConfigWidgetKind {
 /// \brief Whether an edit to this field takes effect in the running game with no restart.
 /// \detail True for every field of the input, player, hud, sound, recording and loadouts domains;
 ///   in game for every field except view_mode (the view the game starts in); in graphics for
-///   window_mode, suit_model, body_motion, death_debris, glow_percent, self_view, vsync,
-///   max_render_fps and screenshot_dir; in server for respawn_delay_s and
+///   window_mode, suit_model, body_motion, death_debris, glow_percent, local_lights, self_view,
+///   vsync, max_render_fps and screenshot_dir; in server for respawn_delay_s and
 ///   spawn_reservation_distance_m (local play and hosting; a joined client uses the host's value).
 ///   False for every other field: view_mode, window_width, window_height, ui_scale_percent,
 ///   render_mode, mesh_quality and the rest of server. main.cpp republishes the volumes to the

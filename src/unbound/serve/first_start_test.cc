@@ -328,6 +328,18 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
     }
 }
 
+TEST(ApplyDisplaySetupTest, LocalLightsAreOffAtLowAndTheSchemaDefaultAtMediumAndHigh) {
+    GameConfig input = customized();
+    input.local_lights = GameConfig{}.local_lights == 5 ? 6 : 5;  // neither 0 nor the default
+    for (DetailLevel const level :
+         {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
+        GameConfig const out = applyDisplaySetup(input, 1920, 1080, WindowMode::k_borderless, level,
+                                                 render::k_ui_scale_percent_neutral);
+        int const want = level == DetailLevel::k_low ? 0 : GameConfig{}.local_lights;
+        EXPECT_EQ(out.local_lights, want) << static_cast<int>(level);
+    }
+}
+
 TEST(ApplyDisplaySetupTest, ThirdPersonViewModeStaysForEveryLevel) {
     GameConfig input = customized();
     input.view_mode = "third";
