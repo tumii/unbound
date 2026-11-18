@@ -48,8 +48,8 @@ namespace unbound::app {
 ///   `left/right/fire/forward` take `bind_move_left/move_right/fire/move_forward`, `slot1`/`slot2`
 ///   `bind_weapon_slot_1/2`, `respawn` `bind_respawn`, `side_view` `bind_toggle_slice_view`,
 ///   `toggle_view` `bind_toggle_view`, `chat` `bind_chat`, `throw_grenade` `bind_throw`, `melee`
-///   `bind_melee`, `map` `bind_map`, `loadout` `bind_loadout_screen` (each primary, else
-///   secondary, else empty). Pure.
+///   `bind_melee`, `map` `bind_map`, `loadout` `bind_loadout_screen`, `marker_laser`
+///   `bind_marker_laser` (each primary, else secondary, else empty). Pure.
 [[nodiscard]] ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config);
 
 }  // namespace unbound::app
