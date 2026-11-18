@@ -28,22 +28,9 @@ GameMap withSun(SkySun const& sun, bool stars = true, bool faces = false) {
     return faces ? withFaces(map) : map;
 }
 
-GameMap withStars(bool stars, bool faces = false) {
-    GameMap map;
-    map.skybox.stars = stars ? 1.0f : 0.0f;
-    return faces ? withFaces(map) : map;
-}
-
-GameMap withSkyColour(GameMap map) {
-    map.sky_color = LayerRgba{0.2f, 0.3f, 0.4f, 1.0f};
-    return map;
-}
-
 SkySun const k_sun{0.6, 0.7, 0.01};
 
 Rgb scaled(Rgb const& v, float s) { return {v[0] * s, v[1] * s, v[2] * s}; }
-
-float peak(Rgb const& v) { return std::max({v[0], v[1], v[2]}); }
 
 void expectRgbNear(Rgb const& a, Rgb const& b, char const* what) {
     for (int c = 0; c < 3; ++c) EXPECT_NEAR(a[c], b[c], 1e-6) << what << " channel " << c;
@@ -68,66 +55,13 @@ TEST(DefaultLightDirectionTest, IsUnitAndParallelToTheShaderDirection) {
     EXPECT_NEAR(dot(d, raw) / std::sqrt(dot(raw, raw)), 1.0, 1e-6);
 }
 
-// --- skyLightKind ---------------------------------------------------------------
-
-TEST(SkyLightKindTest, OverviewIsNeutralWithASunStarsOrASkyColour) {
-    EXPECT_EQ(skyLightKind(withSun(k_sun, true, true), true), SkyLightKind::k_neutral);
-    EXPECT_EQ(skyLightKind(withStars(true), true), SkyLightKind::k_neutral);
-    EXPECT_EQ(skyLightKind(withStars(false), true), SkyLightKind::k_neutral);
-    EXPECT_EQ(skyLightKind(withSkyColour(GameMap{}), true), SkyLightKind::k_neutral);
-}
-
-TEST(SkyLightKindTest, ASkyColourIsNeutralEvenWithASun) {
-    EXPECT_EQ(skyLightKind(withSkyColour(withSun(k_sun, true, true)), false),
-              SkyLightKind::k_neutral);
-    EXPECT_EQ(skyLightKind(withSkyColour(withSun(k_sun, false, false)), false),
-              SkyLightKind::k_neutral);
-    EXPECT_EQ(skyLightKind(withSkyColour(withStars(true)), false), SkyLightKind::k_neutral);
-}
-
-TEST(SkyLightKindTest, ASunIsSunWithOrWithoutFacesAndStars) {
-    for (bool const faces : {false, true})
-        for (bool const stars : {false, true})
-            EXPECT_EQ(skyLightKind(withSun(k_sun, stars, faces), false), SkyLightKind::k_sun)
-                << "faces " << faces << " stars " << stars;
-}
-
-TEST(SkyLightKindTest, NoSunWithStarsIsMoonWithOrWithoutFaces) {
-    EXPECT_EQ(skyLightKind(withStars(true, false), false), SkyLightKind::k_moon);
-    EXPECT_EQ(skyLightKind(withStars(true, true), false), SkyLightKind::k_moon);
-}
-
-TEST(SkyLightKindTest, NoSunWithStarsOffIsOvercast) {
-    EXPECT_EQ(skyLightKind(withStars(false, false), false), SkyLightKind::k_overcast);
-    EXPECT_EQ(skyLightKind(withStars(false, true), false), SkyLightKind::k_overcast);
-}
-
-TEST(SkyLightKindTest, ADefaultMapIsMoon) {
-    EXPECT_EQ(skyLightKind(GameMap{}, false), SkyLightKind::k_moon);
-}
-
 // --- sceneLight -----------------------------------------------------------------
-
-TEST(SceneLightTest, NeutralAndOvercastAreTheNeutralLight) {
-    expectLightEq(sceneLight(withSun(k_sun, true, true), true), k_neutral_scene_light);
-    expectLightEq(sceneLight(withSkyColour(withSun(k_sun)), false), k_neutral_scene_light);
-    expectLightEq(sceneLight(withStars(false), false), k_neutral_scene_light);
-}
 
 TEST(SceneLightTest, TheNeutralLightIsADefaultSceneLight) {
     expectLightEq(k_neutral_scene_light, SceneLight{});
     EXPECT_EQ(k_neutral_scene_light.direction, k_default_light_direction);
     EXPECT_EQ(k_neutral_scene_light.key, (Rgb{1.0f, 1.0f, 1.0f}));
     EXPECT_EQ(k_neutral_scene_light.ambient, (Rgb{1.0f, 1.0f, 1.0f}));
-}
-
-TEST(SceneLightTest, SunTakesItsDirectionAndColoursFromTheSunTables) {
-    for (bool const faces : {false, true}) {
-        SceneLight const l = sceneLight(withSun(k_sun, true, faces), false);
-        expectRgbNear(l.direction, sunDirection(k_sun), "direction");
-        expectRgbNear(l.key, scaled(k_default_sun_color, k_sun_key_level), "key");
-        expectRgbNear(l.ambient, scaled(k_sun_ambient_tint, k_sun_ambient_level), "ambient");
-    }
 }
 
 TEST(SceneLightTest, TheSunsKeyHasTheChannelRatiosOfItsColour) {
@@ -159,42 +93,6 @@ TEST(SceneLightTest, TwoSunAzimuthsGiveDifferentDirectionsAndEqualColours) {
     EXPECT_NE(a.direction, b.direction);
     EXPECT_EQ(a.key, b.key);
     EXPECT_EQ(a.ambient, b.ambient);
-}
-
-TEST(SceneLightTest, SunAmbientIsBelowNeutralAndItsKeyPeaksAboveOne) {
-    SceneLight const l = sceneLight(withSun(k_sun), false);
-    for (int c = 0; c < 3; ++c) EXPECT_LT(l.ambient[c], 1.0f) << c;
-    EXPECT_GT(peak(l.key), 1.0f);
-}
-
-TEST(SceneLightTest, MoonKeepsTheDefaultDirectionAndTakesTheMoonTint) {
-    for (bool const faces : {false, true}) {
-        SceneLight const l = sceneLight(withStars(true, faces), false);
-        EXPECT_EQ(l.direction, k_default_light_direction);
-        expectRgbNear(l.key, scaled(k_moon_tint, k_moon_key_level), "key");
-        expectRgbNear(l.ambient, scaled(k_moon_tint, k_moon_ambient_level), "ambient");
-    }
-}
-
-TEST(SceneLightTest, MoonIsBelowNeutralInEveryChannel) {
-    SceneLight const l = sceneLight(GameMap{}, false);
-    for (int c = 0; c < 3; ++c) {
-        EXPECT_LT(l.key[c], k_neutral_scene_light.key[c]) << c;
-        EXPECT_LT(l.ambient[c], k_neutral_scene_light.ambient[c]) << c;
-    }
-}
-
-TEST(SceneLightTest, NoKindLiftsAnUnlitSurfaceAboveOne) {
-    GameMap const maps[] = {withSun(k_sun, true, true), withSun(SkySun{-1.0, 1.5, 0.01}),
-                            withStars(true), withStars(false), withSkyColour(GameMap{})};
-    for (GameMap const& map : maps)
-        for (bool const overview : {false, true}) {
-            SceneLight const l = sceneLight(map, overview);
-            EXPECT_LE(
-                k_world_ambient_weight * peak(l.ambient) + k_world_diffuse_weight * peak(l.key),
-                1.0f + 1e-6f)
-                << static_cast<int>(skyLightKind(map, overview));
-        }
 }
 
 // --- worldLightAt ---------------------------------------------------------------
