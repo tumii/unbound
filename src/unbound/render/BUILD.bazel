@@ -1809,6 +1809,19 @@ cc_library(
 )
 
 cc_test(
+    name = "scene_light_test",
+    srcs = ["scene_light_test.cc"],
+    deps = [
+        ":scene_light",
+        ":sky",
+        "//src/unbound/world:map_data",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "sky_test",
     srcs = ["sky_test.cc"],
     deps = [
@@ -2834,7 +2847,10 @@ cc_test(
     name = "terrain_renderer_test",
     srcs = ["terrain_renderer_test.cc"],
     deps = [
+        ":scene_light",
+        ":sky",
         ":terrain_renderer",
+        "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -2911,6 +2927,7 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":scene_light",
         ":structure_renderer",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
