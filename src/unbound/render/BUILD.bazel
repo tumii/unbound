@@ -711,6 +711,18 @@ cc_library(
 )
 
 cc_test(
+    name = "jet_trail_test",
+    srcs = ["jet_trail_test.cc"],
+    deps = [
+        ":jet_trail",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "melee_trail_test",
     srcs = ["melee_trail_test.cc"],
     deps = [
