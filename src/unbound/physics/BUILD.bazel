@@ -2253,3 +2253,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The step-up rule end to end through step(), every suit, against the bare-floor run.
+cc_test(
+    name = "step_up_run_test",
+    srcs = ["step_up_run_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
