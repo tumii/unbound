@@ -547,6 +547,7 @@ def paints():
     return out
 
 
+# ISSUE 26-11-18-04 Rabbit Hole mouths: lip face along the approach, wide end strip, eye in solid
 def regions():
     """The six mouth polygons (void layer_gap on base_layer 1, each with its colours), the
     shaft circle, the four skate pits (void z_span polygons on base_layer 0 from LIFT_M - 3.3 m to

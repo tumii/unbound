@@ -1625,6 +1625,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - From the start belt the volcano rises as one mountain: very steep upper part over a slope flattening into the belt; no cylinder, terrace ledge or facet seam. On the rim the crater is a round open pit about 80 m deep (it may draw jagged or covered: issue 26-10-26-16). Its north-east side runs out in long lazy slopes with no groove at the valley.
   - B's column grows out of a rounded knoll with no cliff bank. Known steps beside C's mesa and at the East site's north edge (issue 26-10-26-17 (a)): say whether they matter in play.
   - Jet onto the roof: pillars A (NE) and D (SE) and the capped B and C across the valley; rooms walkable at y = 0.
+
 ## PERF Profiling and bench
 
 Build first: `bazel build //...`.
@@ -1742,7 +1743,7 @@ Build first: `bazel build //...`.
   - Stand on the north apron and look south over the hill; ski into each skate bowl from the ground at speed and out again; run the W-E tunnel from the east trench through the cavern to the west trench and enter one cross tunnel; grapple the nearest sphere and swing before the boundary; fly over the north and south walls.
   - Correct: no dark stepped lines on the hill; bowls sunk, lips and table flush with the ground, no crack between bowl and ground from normal play positions; brown floors and ceilings in the main tunnel and the cavern, each cross tunnel in its trench colour, no green inside a tunnel or at a junction; spheres reachable inside the bounds; the arena reads about twice as large with the same number of rolling hills.
   - Wrong: dark bands along the tunnel lines; a bowl standing above the ground or a pit wall showing; paint on the hilltop; a sphere outside the bounds.
-  - Judge in play: whether the grey walls, the far spheres and the trenches seen from low read well enough (ISSUE 26-11-14-04), and the step where the main tunnel enters the cavern (ISSUE 26-11-14-05).
+  - Judge in play: whether the grey walls, the far spheres and the tunnel mouths seen from low read well enough (ISSUE 26-11-14-04).
 - P-MAP-55 Refined terrain (`bazel build //...` and `cp -f bazel-bin/maps/*.fpsmap maps/` first): play `raindance_t2`, `katabatic_t2`, `dangerous_crossing_t2` and `rolling_hills_1600x1600` in 3D; ski the hills, jet along ridges, stand on crests, fly high; open the map-select view and the minimap. Also load one refined map in `./run_map_editor`, save it unchanged and rebuild: it bakes at 1 m as before.
   - Correct: ground lines and ridges are smooth curves instead of kinked segments; skiing feels at least as smooth as before; flags, spawn zones, structures and signs sit on the ground as before; frame rate holds while looking across the whole map from above.
   - Wrong: a structure or flag floating or buried; a bump, pit or lip at a cliff edge that was not there before; a visible seam through the middle of a mirrored map; stutter when the whole map is in view (report the map and the frame rate).
@@ -1752,6 +1753,12 @@ Build first: `bazel build //...`.
 - P-MAP-57 Classic maps from 8 m samples (`bazel build //...` and `cp -f bazel-bin/maps/*.fpsmap maps/` first): play katabatic_t2, raindance_t2, raindance_t1 and dangerous_crossing_t1; ski the big slopes and stand on the ridges and cliff tops; check both bases.
   - Correct: the hills look and ski as before or smoother (crests a little flatter, no overshoot lip); flags, pedestals, base blocks and bridges sit on the ground as before; no bump or dip beside a cliff.
   - Wrong: a base block, flag or bridge end floating or buried (the T1 flags are already buried, ISSUE 26-11-15-01); a ridge that lost its crest so a known ski route no longer works; a missing strip of terrain at a map edge inside the play area.
+- P-MAP-58 Rabbit Hole mouths (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, `./play --host`, `/force map rabbit_hole`, `bots 0`, 3D, 1280x720; light then heavy):
+  - Walk out of each tunnel (main east and west, the four cross tunnels), turn round, and look at the mouth from the approach and from above on the hill.
+  - Correct: a rounded opening with a lip about 1 m thick follows the arch; the ground in front rises to the hill in slopes; the floor in front is clean.
+  - Wrong: vertical walls along the approach, wing-shaped cuts beside the mouth, or green triangles flickering through the floor at the tunnel's end.
+  - Judge: the lip-height face along each mouth's side seen from the side and from inside, and the wider strip at the cross mouths' ends (ISSUE 26-11-18-04 (a), (b)): acceptable, or a follow-up.
+  - Also: walk from the main tunnel into the cavern: no step at the join.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding middle mouse raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
