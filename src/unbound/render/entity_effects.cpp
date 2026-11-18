@@ -736,11 +736,6 @@ void addBucklerShell(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-std::array<SDL_FColor, 4> bucklerProjectorPalette(SDL_FColor effect) {
-    float const a = k_buckler_projector_alpha;
-    return tonePalette(effect, {a, a, a, a});
-}
-
 std::array<SDL_FColor, 4> bucklerDomePalette(SDL_FColor effect, double open, double flash) {
     auto const a =
         static_cast<float>(std::lerp(static_cast<double>(k_buckler_dome_alpha) * open,
@@ -812,10 +807,13 @@ void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::WeaponAim const& aim, SDL_FColor effect_color,
                          unbound::BodyMotion const& motion) {
     if (unbound::bucklerOpenShare(state, now) <= 0.0) return;
-    std::optional<unbound::BucklerShell> const shell = unbound::bucklerProjectorShell(
+    std::optional<unbound::BucklerEmitter> const emitter = unbound::bucklerEmitter(
         state, unbound::humanArmPoses(state, aim, now, motion, presentation).left, now);
-    if (!shell.has_value()) return;
-    addBucklerShell(entity_renderer, *shell, bucklerProjectorPalette(effect_color), 0.0f, 0.0f);
+    if (!emitter.has_value()) return;
+    entity_renderer.addSphere(shellPointMm(emitter->center),
+                              emitter->radius.numerical_value_in(unbound::mm),
+                              SDL_FColor{effect_color.r, effect_color.g, effect_color.b, 1.0f},
+                              glowForAlpha(k_glow_buckler_emitter, 1.0f));
 }
 
 void addBucklerDome(unbound::render3d::EntityRenderer& entity_renderer,

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -19,14 +20,22 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 
-// The raised buckler as drawn: how far its setup has run, the projector's half-orb over the left
-// fist, the dome in front of the body (the half the block covers) and their cut in the 2D slice
-// view. Presentation only; pure functions of the state.
+// The raised buckler as drawn: how far its setup has run, the emitter lens on the left fist's
+// knuckles, the projector's half-orb over the left fist (the 2D view's), the dome in front of the
+// body (the half the block covers) and their cut in the 2D slice view. Presentation only; pure
+// functions of the state.
 namespace unbound {
 
 /// \brief The projector shell's reach beyond the palm's rear face in halves of the palm's length
 ///   (`palm_half.forward`): 3.
 inline constexpr int k_buckler_projector_radius_palm_halves = 3;
+
+/// \brief The emitter lens's full radius over the palm's half-length (`palm_half.forward`): 0.5.
+inline constexpr double k_buckler_emitter_palm_share = 0.5;
+
+/// \brief How far ahead of the closed fist's foremost plane the emitter lens's centre sits, over
+///   the lens's radius: 0.5, so three quarters of its diameter stand proud of the fingers.
+inline constexpr double k_buckler_emitter_proud_share = 0.5;
 
 /// \brief The dome's radius over half the suit capsule's height: 1.1.
 inline constexpr double k_buckler_dome_margin_scale = 1.1;
@@ -39,6 +48,14 @@ inline constexpr double k_buckler_dome_margin_scale = 1.1;
 struct BucklerShell {
     Vec3<Length> center;
     Vec3<double> pole;  ///< unit
+    Length radius;
+    double open = 0.0;  ///< in (0, 1]
+};
+
+/// \brief The raised buckler's emitter: a ball seated on the front of the left fist's knuckles,
+///   under the back of the hand. `open` is the setup share it was built at.
+struct BucklerEmitter {
+    Vec3<Length> center;
     Length radius;
     double open = 0.0;  ///< in (0, 1]
 };
@@ -104,6 +121,51 @@ struct BucklerShell {
                         .pole = left_arm.hand_forward,
                         .radius = bucklerProjectorRadius(suit) * s,
                         .open = s};
+}
+
+/// \brief The emitter on the left fist of `left_arm` (the caller's `humanArmPoses(state, aim, now,
+///   motion, presentation).left`): `nullopt` when `s = bucklerOpenShare(state, now)` is 0; else,
+///   with `H = suitHand(state.spawn.suit_type)`, `(a, b, c) = H.palm_half`, `t` the index digit's
+///   half thickness, `f = left_arm.hand_forward`, `u = left_arm.hand_up`, `K = left_arm.wrist + f *
+///   (H.wrist_to_palm + b + t) + u * c` and `r = b * k_buckler_emitter_palm_share * s`: `center =
+///   K + f * (r * k_buckler_emitter_proud_share) - u * r`, `radius = r`, `open = s`.
+/// \pre `left_arm`'s hand axes unit and orthogonal; `state.spawn.suit_type` valid.
+/// \detail `K` is the point where the closed fist's foremost plane (`b + t` ahead of the palm
+///   centre, the front of the folded fingers) meets the back of the hand (the palm's top face,
+///   `u = c`), on the hand's middle line: the middle of the front bottom edge of the wrist laser
+///   stud (`wristLaserBox` over the same arm, animation/human_arm_pose.hpp). The lens hangs below
+///   and ahead of it: its topmost point lies in the back-of-hand plane, `r *
+///   k_buckler_emitter_proud_share` ahead of the stud's front face, and no point of it is above
+///   that plane; the fist's foremost plane cuts it `r * k_buckler_emitter_proud_share` behind its
+///   centre, so `(1 + k_buckler_emitter_proud_share) / 2` of its diameter stands proud of the
+///   folded fingers and the rest is sunk into them. Clearance: the lens's surface stays `r *
+///   (sqrt(1 + k_buckler_emitter_proud_share^2) - 1)` away from the stud (its nearest point is
+///   `K`), positive for every `s > 0`: the lens and the stud never touch. The radius is linear in
+///   `s` (half the full radius at `s == 1/2`); the centre moves with `s`, on the straight line
+///   from `K` (the limit `s -> 0`), so the lens grows out of the crease under the stud. On the
+///   closed fist (the folded fingers' top in the plane `u = 0` about the palm centre) it is sunk
+///   into the fingers once `2 * r > c`, which holds from `s == 1/2` on for every suit; below that
+///   it hangs in the crease between the fingers' top and the stud. At `s == 1` the radius is
+///   below a quarter of
+///   `bucklerProjectorRadius(suit)`, and the centre lies in the closed half-ball of
+///   `bucklerProjectorShell(state, left_arm, now)`, for every suit. Full radius grows with the
+///   suit (light < medium < heavy). Reads only `left_arm`'s wrist, hand forward and hand up, so
+///   translating `left_arm` translates `center` by the same vector. Pure.
+[[nodiscard]] inline std::optional<BucklerEmitter> bucklerEmitter(PlayerState const& state,
+                                                                  HumanArmPose const& left_arm,
+                                                                  TickPoint now) {
+    double const s = bucklerOpenShare(state, now);
+    if (s <= 0.0) return std::nullopt;
+    HandGeometry const& hand = suitHand(state.spawn.suit_type);
+    Length const radius = k_buckler_emitter_palm_share * s * MilliMeterF64{hand.palm_half.forward};
+    Length const ahead = MilliMeterF64{hand.wrist_to_palm + hand.palm_half.forward +
+                                       hand.digits[toUnderlying(Digit::k_index)].half_thickness} +
+                         (radius * k_buckler_emitter_proud_share);
+    Length const above = MilliMeterF64{hand.palm_half.up} - radius;
+    return BucklerEmitter{
+        .center = left_arm.wrist + (left_arm.hand_forward * ahead) + (left_arm.hand_up * above),
+        .radius = radius,
+        .open = s};
 }
 
 /// \brief The dome in front of `state`'s body at full setup, whether or not the buckler is up:

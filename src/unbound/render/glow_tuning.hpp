@@ -78,6 +78,8 @@ static_assert(k_glow_peak_buckler_rim < k_bloom_threshold, "the buckler rim neve
 /// The exponent of the buckler dome's rim falloff (EntityRenderer's `rim_exponent`): steeper than
 /// `k_glow_rim_exponent`, so the glow is a thin line at the dome's silhouette. Engineering.
 inline constexpr float k_glow_buckler_rim_exponent = 6.0f;
+/// \brief The buckler emitter's glow: it blooms, so the lens reads as the shell's light source.
+inline constexpr GlowLevel k_glow_buckler_emitter = GlowLevel::k_bright;
 /// The exponent of the rim falloff the shield flash shell and the overcharge rim glow with
 /// (EntityRenderer::addTranslucentCapsule's `rim_exponent`): their emissive term is weighted by
 /// `pow(1 - |cos(view angle)|, k_glow_rim_exponent)`, so the halo sits at the silhouette and the
