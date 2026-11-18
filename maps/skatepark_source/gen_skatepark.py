@@ -172,6 +172,7 @@ SKY_SIZE = (256, 128)
 SKY_ZENITH = (0.30, 0.31, 0.33)
 SKY_HORIZON = (0.46, 0.46, 0.47)
 SKY_FACE_SIZE = 128
+# ISSUE 26-11-18-14 Skatepark under the moon: pipe walls and upper-floor grid barely read
 SKY_MOON_AZIMUTH_DEG = 135
 SKY_MOON_ELEVATION_DEG = 40
 SKY_MOON_DIAMETER_DEG = 1.06
