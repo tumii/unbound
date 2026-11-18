@@ -840,12 +840,6 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Over-corrected: bands so bright or wide that the tube reads as a light strip.
   - Then F3 facing 16 CORE heavies (`/force bot spawn 1 16 h`, about 10 m): `render.agents` lower than in P-PERF-12's figure.
 
-- P-REN-103 GPU debug opt-in (this machine, after `sudo pacman -S vulkan-validation-layers`):
-  1. Start `./play` normally. Correct: no `[render] GPU debug mode on` line and no "Validation layers" line on the terminal; frame time as before.
-  2. Start `UNBOUND_GPU_DEBUG=1 ./play`, join a local match with `/force bot spawn 1 16 h`, play a minute with the F3 window open. Correct: the `[render] GPU debug mode on` line appears; any validation messages print to the terminal (report them); the game runs, slower.
-  3. Start `UNBOUND_GPU_DEBUG=0 ./play`. Correct: as step 1.
-  - Wrong: the debug line or validation output without the variable, or none with it.
-
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
 
