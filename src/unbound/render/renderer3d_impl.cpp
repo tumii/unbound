@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <deque>
 #include <map>
 #include <memory>
@@ -1485,6 +1486,7 @@ class Renderer3d final : public Renderer {
     void drawWorld(FrameScene const& s, ColorPalette const& palette, Camera3D const& cam,
                    bool playing, bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
                    SDL_FColor player_armor_color, SDL_FColor player_effect_color) {
+        m_local_lights.clear();
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
@@ -2001,13 +2003,21 @@ class Renderer3d final : public Renderer {
             drawProjectiles(s, palette, cam.position, grapple_line_viewport_px_per_radian);
             phase.emplace("render.explosions");
             drawExplosions(s);
+            if (m_test_light_count > 0) {
+                std::vector<render::LocalLight> const grid = render::testLightGrid(
+                    m_test_light_count, Vec3d{bounds_focus.x, bounds_focus.y, bounds_focus.z});
+                m_local_lights.insert(m_local_lights.end(), grid.begin(), grid.end());
+            }
             phase.reset();
         }
+        phase.emplace("render.local_lights");
+        render::LocalLightFragUniforms const lights = render::packLocalLights(
+            m_local_lights, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.local_lights,
+            map_select);
+        phase.reset();
         // Map-select's own live-pick preview is screen-space (drawn earlier by
         // drawMapSelectPreviewOverlay, alongside the other spawn markers) -- see that function's
         // comment for why.
-
-        render::LocalLightFragUniforms const lights{};
 
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
@@ -2230,7 +2240,9 @@ class Renderer3d final : public Renderer {
     ///   `k_glow_projectile_head`. A shockwave part is one ghost shell (`addGhostShell`: visible
     ///   from inside, where a camera inside a growing part ends up) of `projectileRadius` at the
     ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
-    ///   tracer.
+    ///   tracer. Every round whose head is drawn appends its `projectileLight` (head, round colour,
+    ///   drawn radius, out-of-map fade) to `m_local_lights`; flags, shockwave parts and beam-trail
+    ///   rounds append none.
     /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
                          Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
@@ -2279,6 +2291,10 @@ class Renderer3d final : public Renderer {
                 roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
             Vec3 const head = ui::lerpVec3(toRenderVec3(p.live.prev_position),
                                            toRenderVec3(p.live.position), frac);
+            if (std::optional<render::LocalLight> const light = render::projectileLight(
+                    Vec3d{head.x, head.y, head.z}, {color.r, color.g, color.b}, radius_mm, fade)) {
+                m_local_lights.push_back(*light);
+            }
 
             std::vector<ui::TracerPathPoint> path;
             path.push_back({head, sim_now_ns});
@@ -2401,6 +2417,9 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    /// \brief Draws every explosion inside its visual lifetime as a translucent sphere growing with
+    ///   age and appends its `explosionLight` (centre, weapon colour, blast radius, age fraction)
+    ///   to `m_local_lights`.
     // ISSUE 26-09-20-03 Fix overcharge flood, mortar trail ellipses, kill feed clip, blast cover
     void drawExplosions(FrameScene const& s) {
         for (Explosion const& explosion : s.explosions) {
@@ -2409,12 +2428,17 @@ class Renderer3d final : public Renderer {
             float const age_fraction =
                 static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
             SDL_FColor color = colorForProjectile(explosion.source_weapon);
+            Vec3 const centre = toRenderVec3(explosion.position);
+            double const blast_radius_mm = explosionRadius(explosion).numerical_value_in(mm);
+            if (std::optional<render::LocalLight> const light = render::explosionLight(
+                    Vec3d{centre.x, centre.y, centre.z}, {color.r, color.g, color.b},
+                    blast_radius_mm, age_fraction)) {
+                m_local_lights.push_back(*light);
+            }
             color.a = 1.0f - age_fraction;
-            m_entity->addTranslucentSphere(toRenderVec3(explosion.position),
-                                           explosionRadius(explosion).numerical_value_in(mm) *
-                                               static_cast<double>(age_fraction),
-                                           color,
-                                           render::glowForAlpha(render::k_glow_explosion, 1.0f));
+            m_entity->addTranslucentSphere(
+                centre, blast_radius_mm * static_cast<double>(age_fraction), color,
+                render::glowForAlpha(render::k_glow_explosion, 1.0f));
         }
     }
 
@@ -2460,6 +2484,11 @@ class Renderer3d final : public Renderer {
     double m_chase_distance = render::k_chase_distance_default_mm;
     double m_third_distance = render::k_third_distance_default_mm;
     double m_third_dolly_scale = 1.0;
+    /// \brief The local lights this frame's explosions, rounds and test grid emit; cleared at the
+    ///   start of every `drawWorld`, filled only while the world is played.
+    std::vector<render::LocalLight> m_local_lights;
+    /// \brief How many test lights `k_test_lights_env` asks for, read once at construction.
+    int m_test_light_count = render::testLightCount(std::getenv(render::k_test_lights_env));
     Vec3d m_last_aim;
     Vec3d m_ego_look_aim;
 
