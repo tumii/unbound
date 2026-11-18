@@ -104,14 +104,14 @@ bool squareSkipApplies(GameMap const& map) {
 
 /// \brief Builds the solid envelope of lattice square `(i, j)` into `envelope`.
 /// \pre `squareSkipApplies(map)`; `i + 1 < grid_width` and `j + 1 < grid_height` of layer 0.
-/// \detail The envelope is the union of: z at most layer 0's highest finite corner; for each odd
-///   layer with a successor, its lowest finite corner to its successor's highest; for a trailing
-///   odd layer, z at least its lowest finite corner; and, for every `k_solid` region listed at one
+/// \detail The envelope is the union of: z at most layer 0's highest corner; for each odd
+///   layer with a successor, its lowest corner to its successor's highest; for a trailing
+///   odd layer, z at least its lowest corner; and, for every `k_solid` region listed at one
 ///   of the four corner vertices, the bound the corner heights give its span (`k_layer_gap`: both
-///   layers' lowest to highest finite corner, none when the base layer is the top one;
+///   layers' lowest to highest corner, none when the base layer is the top one;
 ///   `k_layer_offset`: the base layer's corner range plus the offsets; `k_z_span`: the span
 ///   itself). `k_void` regions add nothing. Each bound is grown by `k_envelope_slack_mm`; a layer
-///   without a finite corner contributes no term; a layer with an empty grid reads 0 at every
+///   with an empty grid reads 0 at every
 ///   corner.
 void buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
                          std::vector<EnvelopeTerm>& envelope) {
@@ -127,32 +127,30 @@ void buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
         if (layer.grid_width == 0 || layer.grid_height == 0) {
             lo = 0.0;
             hi = 0.0;
-            return true;
+            return;
         }
         lo = k_infinity;
         hi = -k_infinity;
         for (std::size_t const corner : corners) {
             double const height_mm = static_cast<double>(layer.heights_m[corner]) * 1000.0;
-            if (!std::isfinite(height_mm)) continue;
             lo = std::min(lo, height_mm);
             hi = std::max(hi, height_mm);
         }
-        return lo <= hi;
     };
     std::size_t const n = map.layers.size();
     double lo = 0.0;
     double hi = 0.0;
-    if (range(0, lo, hi)) envelope.push_back({-k_infinity, hi + k_envelope_slack_mm});
+    range(0, lo, hi);
+    envelope.push_back({-k_infinity, hi + k_envelope_slack_mm});
     for (std::size_t l = 1; l < n; l += 2) {
         double lo_l = 0.0;
         double hi_l = 0.0;
-        if (!range(l, lo_l, hi_l)) continue;
+        range(l, lo_l, hi_l);
         if (l + 1 < n) {
             double lo_next = 0.0;
             double hi_next = 0.0;
-            if (range(l + 1, lo_next, hi_next)) {
-                envelope.push_back({lo_l - k_envelope_slack_mm, hi_next + k_envelope_slack_mm});
-            }
+            range(l + 1, lo_next, hi_next);
+            envelope.push_back({lo_l - k_envelope_slack_mm, hi_next + k_envelope_slack_mm});
         } else {
             envelope.push_back({lo_l - k_envelope_slack_mm, k_infinity});
         }
@@ -181,7 +179,9 @@ void buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
                 double hi_b = 0.0;
                 double lo_n = 0.0;
                 double hi_n = 0.0;
-                if (b + 1 >= n || !range(b, lo_b, hi_b) || !range(b + 1, lo_n, hi_n)) break;
+                if (b + 1 >= n) break;
+                range(b, lo_b, hi_b);
+                range(b + 1, lo_n, hi_n);
                 envelope.push_back({std::min(lo_b, lo_n) - k_envelope_slack_mm,
                                     std::max(hi_b, hi_n) + k_envelope_slack_mm});
                 break;
@@ -189,7 +189,8 @@ void buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
             case RegionExtent::k_layer_offset: {
                 double lo_b = 0.0;
                 double hi_b = 0.0;
-                if (b >= n || !range(b, lo_b, hi_b)) break;
+                if (b >= n) break;
+                range(b, lo_b, hi_b);
                 envelope.push_back(
                     {lo_b + z_lo - k_envelope_slack_mm, hi_b + z_hi + k_envelope_slack_mm});
                 break;
