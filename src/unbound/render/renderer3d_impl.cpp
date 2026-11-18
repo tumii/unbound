@@ -329,6 +329,19 @@ class Renderer3d final : public Renderer {
         m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
                             render3d::k_depth_format, map);
         m_shadow.emplace(m_gpu->device());
+        // The sun shadow map is drawn once, here: only for a map whose light casts a shadow and
+        // with the environment switch off, and not for a map without terrain geometry.
+        render::ShadowBounds const terrain_bounds = m_terrain->boundsMm();
+        if (render::castsSunShadow(map, false) &&
+            !render::sunShadowsDisabled(std::getenv(render::k_no_sun_shadows_env)) &&
+            terrain_bounds.min[0] <= terrain_bounds.max[0]) {
+            render::ShadowFit const fit =
+                render::shadowFit(terrain_bounds, render::sunDirection(*map.skybox.sun));
+            m_shadow->render(fit.size, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+                m_terrain->renderDepth(cmd, pass, fit.matrix.data());
+            });
+            m_shadow_uniforms = render::packShadow(fit);
+        }
         SuitMeshUpload suit_meshes = buildSuitMeshUpload(mesh_quality);
         m_suit_meshes = suit_meshes.tables;
         m_flag_meshes = suit_meshes.flag_mesh;
@@ -1552,7 +1565,7 @@ class Renderer3d final : public Renderer {
             map_select);
         render::SceneLight const scene_light = render::sceneLight(*m_map, map_select);
         render3d::ShadowBinding const shadow{m_shadow->texture(), m_shadow->sampler(),
-                                             render::noShadow()};
+                                             map_select ? render::noShadow() : m_shadow_uniforms};
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body ? ego_pos
