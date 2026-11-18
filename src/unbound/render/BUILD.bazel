@@ -4138,6 +4138,17 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The GPU debug opt-in predicate's value classes, also at compile time.
+cc_test(
+    name = "gpu_debug_test",
+    srcs = ["gpu_debug_test.cc"],
+    deps = [
+        ":gpu_debug",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "present_mode_test",
     srcs = ["present_mode_test.cc"],
