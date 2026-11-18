@@ -1,11 +1,13 @@
 #include "src/unbound/world/map_data.hpp"
 
 #include <bit>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1084,6 +1086,68 @@ TEST(MapDataLayerRoundTrip, TheTutorialMapRoundTripsEveryLayerField) {
     for (std::size_t l = 0; l < map.layers.size(); ++l) {
         expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
     }
+}
+
+// Finite boundary values each sit at one sample and come back bit for bit.
+TEST(MapDataFiniteHeights, FiniteBoundaryValuesLoadBitForBit) {
+    float const boundaries[] = {FLT_MAX, -FLT_MAX, std::numeric_limits<float>::denorm_min(), -0.0f};
+    for (float const value : boundaries) {
+        SCOPED_TRACE(::testing::Message() << "value bits " << floatBits(value));
+        GameMap map = makeMap();
+        map.layers = {distinctLayer(3, 2, 1.0f, false)};
+        map.layers[0].heights_m[2] = value;
+        GameMap const loaded = roundTrip(map, "finite_boundary.fpsmap");
+        ASSERT_EQ(loaded.layers.size(), 1u);
+        expectLayerBitIdentical(loaded.layers[0], map.layers[0], 0);
+    }
+}
+
+// One non-finite height, on layer 0 or an upper layer, at the first or last sample, makes
+// loadMap throw std::runtime_error naming "non-finite height".
+TEST(MapDataFiniteHeights, LoadRejectsANonFiniteHeightOnAnyLayerAtEitherEnd) {
+    float const bad_values[] = {std::numeric_limits<float>::quiet_NaN(),
+                                std::numeric_limits<float>::infinity(),
+                                -std::numeric_limits<float>::infinity()};
+    for (float const bad : bad_values) {
+        for (std::size_t const layer : {std::size_t{0}, std::size_t{2}}) {
+            for (bool const last : {false, true}) {
+                SCOPED_TRACE(::testing::Message() << "value " << bad << " layer " << layer
+                                                  << (last ? " last" : " first"));
+                GameMap map = makeMap();
+                map.layers = {distinctLayer(3, 2, 0.0f, false), distinctLayer(3, 2, 5.0f, true),
+                              distinctLayer(3, 2, 9.0f, false)};
+                std::vector<float>& h = map.layers[layer].heights_m;
+                h[last ? h.size() - 1 : 0] = bad;
+                std::string const path = tempPath("non_finite.fpsmap");
+                saveMap(map, path);
+                try {
+                    (void)loadMap(path);
+                    ADD_FAILURE() << "loadMap accepted a non-finite height";
+                } catch (std::runtime_error const& e) {
+                    EXPECT_NE(std::string(e.what()).find("non-finite height"), std::string::npos)
+                        << e.what();
+                }
+            }
+        }
+    }
+}
+
+// Smoke: the tutorial map saved unchanged reloads equal; with one layer-1 height set to NaN the
+// saved copy fails to load.
+TEST(MapDataFiniteHeights, TutorialCopyLoadsAndANaNInLayerOneIsRejected) {
+    GameMap map = loadMap("maps/tutorial.fpsmap");
+    ASSERT_GE(map.layers.size(), 2u);
+    GameMap const loaded = roundTrip(map, "tutorial_finite.fpsmap");
+    ASSERT_EQ(loaded.layers.size(), map.layers.size());
+    for (std::size_t l = 0; l < map.layers.size(); ++l) {
+        expectLayerBitIdentical(loaded.layers[l], map.layers[l], l);
+    }
+    ASSERT_FALSE(map.layers[1].heights_m.empty());
+    map.layers[1].heights_m[map.layers[1].heights_m.size() / 2] =
+        std::numeric_limits<float>::quiet_NaN();
+    std::string const path = tempPath("tutorial_nan.fpsmap");
+    saveMap(map, path);
+    EXPECT_THROW((void)loadMap(path), std::runtime_error);
 }
 
 }  // namespace
