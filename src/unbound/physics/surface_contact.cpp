@@ -5,6 +5,7 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/step_up.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 
 namespace unbound {
@@ -60,23 +61,24 @@ StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> so
     if (solids.empty()) return support;
 
     Length const probe_radius = radius + k_ground_epsilon_mm * mm;
+    Vec3<Length> const feet{capsule_bottom.x, capsule_bottom.y, capsule_bottom.z - radius};
+    Length const height = capsule_top.z + radius - feet.z;
     double best_penetration_mm = -1.0;
     for (StructurePrimitive const& s : solids) {
-        Vec3<double> normal{};
-        Length penetration{};
-        Vec3<Length> point{};
-        if (!capsuleStructureOverlap(capsule_bottom, capsule_top, probe_radius, s, &normal,
-                                     &penetration, &point)) {
+        SurfaceContact contact;
+        if (!capsuleStructureOverlap(capsule_bottom, capsule_top, probe_radius, s, &contact.normal,
+                                     &contact.penetration, &contact.point)) {
             continue;
         }
-        double const inflated_pen_mm = penetration.numerical_value_in(mm);
+        Vec3<double> const normal = ledgeAwareNormal(s, contact, feet, radius, height);
+        double const inflated_pen_mm = contact.penetration.numerical_value_in(mm);
         double const gap_mm = k_ground_epsilon_mm - inflated_pen_mm;
         if (!faceSupportsBody(normal, gap_mm)) continue;
         if (inflated_pen_mm > best_penetration_mm) {
             best_penetration_mm = inflated_pen_mm;
             support.supported = true;
             support.normal = normal;
-            support.height_mm = point.z.numerical_value_in(mm);
+            support.height_mm = contact.point.z.numerical_value_in(mm);
         }
     }
     return support;
