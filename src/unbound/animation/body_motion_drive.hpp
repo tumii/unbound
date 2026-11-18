@@ -523,10 +523,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   positive `root_pitch` (a forward lean) raises `head_pitch` by that much until the clamp, so
 ///   the head keeps its world pitch under the lean; `-D <= head_pitch <= U` always. With
 ///   `root_roll == 0` and the clamp inactive, the head bone's `forward` of `torsoSkeletonPose` has
-///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds on
-///   `lookPose`'s follow range `[-(D + B), F]` (`B = k_look_bend_down_max`, `F` as `lookPose`
-///   defines it; currently [-74, 65.4] degrees), and for every `view_pitch` the head carries
-///   the eye onto `lookEyeOffset`'s point (with `root_pitch == 0`, for every `view_pitch`). Pure.
+///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds for
+///   every `view_pitch <= F` (`F` as `lookPose` defines it), and for every `view_pitch` the head
+///   carries the eye onto `lookEyeOffset`'s point (with `root_pitch == 0`, for every `view_pitch`).
+///   Pure.
 [[nodiscard]] inline BodyMotion applyLookPose(BodyMotion motion, double view_pitch) {
     LookPose const pose = lookPose(view_pitch);
     double const theta =
