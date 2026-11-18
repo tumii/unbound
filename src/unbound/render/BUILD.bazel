@@ -2591,6 +2591,13 @@ cc_test(
     ],
 )
 
+# The opt-in switch (environment variable and its value rule) for GPU debug mode.
+cc_library(
+    name = "gpu_debug",
+    hdrs = ["gpu_debug.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The 3D render path's GPU device owner (item 0c): owns the SDL_GPUDevice, claims the window, and
 # drives the ImGui SDLGPU3 backend for a clear-color-plus-HUD frame.
 cc_library(
@@ -2601,6 +2608,7 @@ cc_library(
     deps = [
         ":bloom_renderer",
         ":glow_tuning",
+        ":gpu_debug",
         ":present_mode",
         "//third_party/sdl3",
         "//unbound/profile:thread_profile",
