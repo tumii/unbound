@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "unbound/common/enum.hpp"
@@ -21,6 +22,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/state/agent.hpp"
@@ -320,6 +322,108 @@ TEST(JointAnglesTest, DoesNotDependOnTheSuitArgument) {
     EXPECT_EQ(a.trunk, b.trunk);
     EXPECT_EQ(a.limbs, b.limbs);
     EXPECT_EQ(a.trunk_consistent, b.trunk_consistent);
+}
+
+// --- jointAngles, the neck rule ---
+
+// A trunk motion whose neck is `lookNeckPitch(head)` plus `neck_offset` (radians).
+BodyMotion neckMotion(double torso, double head, double neck_offset) {
+    return BodyMotion{
+        .torso_pitch = torso, .head_pitch = head, .neck_pitch = lookNeckPitch(head) + neck_offset};
+}
+
+// Torso pitches inside and outside k_torso_pitch_range, head pitches above, at and below zero
+// (radians).
+std::vector<std::array<double, 2>> neckTrunkAngles() {
+    double const in = 0.5 * (k_torso_pitch_range.min + k_torso_pitch_range.max) * k_deg;
+    double const out = (k_torso_pitch_range.max + 10.0) * k_deg;
+    std::vector<std::array<double, 2>> r;
+    for (double const torso : {in, out}) {
+        for (double const head : {0.4, 0.0, -0.6}) r.push_back({torso, head});
+    }
+    return r;
+}
+
+SkeletonPose neckPose(suit::SuitType suit, BodyMotion const& m) {
+    return torsoSkeletonPose(stateOf(suit), aimDirFromYawPitch(-0.8, 0.0), m);
+}
+
+TEST(JointAnglesNeckTest, ANeckOnTheRuleIsConsistentAndTheTrunkIsRecovered) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [torso, head] : neckTrunkAngles()) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " torso " << torso << " head " << head);
+            JointAngles const a = jointAngles(suit, neckPose(suit, neckMotion(torso, head, 0.0)));
+            EXPECT_TRUE(a.trunk_consistent);
+            EXPECT_NEAR(a.trunk.torso_pitch, torso, 1e-9);
+            EXPECT_NEAR(a.trunk.head_pitch, head, 1e-9);
+        }
+    }
+}
+
+TEST(JointAnglesNeckTest, ANeckOffTheRuleIsInconsistentAndTheTrunkIsStillRecovered) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [torso, head] : neckTrunkAngles()) {
+            for (double const off : {1e-3, -1e-3}) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " torso " << torso
+                                                  << " head " << head << " off " << off);
+                JointAngles const a =
+                    jointAngles(suit, neckPose(suit, neckMotion(torso, head, off)));
+                EXPECT_FALSE(a.trunk_consistent);
+                EXPECT_NEAR(a.trunk.torso_pitch, torso, 1e-9);
+                EXPECT_NEAR(a.trunk.head_pitch, head, 1e-9);
+            }
+        }
+    }
+}
+
+TEST(JointAnglesNeckTest, TheNeckToleranceIsOneMicroradian) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [torso, head] : neckTrunkAngles()) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " torso " << torso << " head " << head);
+            for (double const sign : {1.0, -1.0}) {
+                EXPECT_TRUE(jointAngles(suit, neckPose(suit, neckMotion(torso, head, sign * 5e-7)))
+                                .trunk_consistent);
+                EXPECT_FALSE(jointAngles(suit, neckPose(suit, neckMotion(torso, head, sign * 2e-6)))
+                                 .trunk_consistent);
+            }
+        }
+    }
+}
+
+TEST(JointAnglesNeckTest, ANeckTurnedAboutTheChestsForwardOrUpIsInconsistent) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [torso, head] : neckTrunkAngles()) {
+            SkeletonPose const pose = neckPose(suit, neckMotion(torso, head, 0.0));
+            ASSERT_TRUE(jointAngles(suit, pose).trunk_consistent);
+            BoneFrame const& chest = pose.bones[toUnderlying(Bone::k_chest)];
+            for (Vec3<double> const& axis : {chest.forward, chest.up}) {
+                SkeletonPose turned = pose;
+                BoneFrame& neck = turned.bones[toUnderlying(Bone::k_neck)];
+                neck.right = rotated(neck.right, axis, 1e-3);
+                neck.forward = rotated(neck.forward, axis, 1e-3);
+                neck.up = rotated(neck.up, axis, 1e-3);
+                EXPECT_FALSE(jointAngles(suit, turned).trunk_consistent)
+                    << suit::name(suit) << " torso " << torso << " head " << head;
+            }
+        }
+    }
+}
+
+TEST(JointAnglesNeckTest, TheNeckEntersNoLimbDirection) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [torso, head] : neckTrunkAngles()) {
+            JointAngles const on = jointAngles(suit, neckPose(suit, neckMotion(torso, head, 0.0)));
+            for (double const off : {1e-3, -1e-3}) {
+                JointAngles const a =
+                    jointAngles(suit, neckPose(suit, neckMotion(torso, head, off)));
+                for (std::size_t i = 0; i < k_limb_count; ++i) {
+                    expectDirectionsNear(on.limbs[i], a.limbs[i], 1e-9);
+                }
+            }
+        }
+    }
 }
 
 // --- limbBend ---

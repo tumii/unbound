@@ -61,13 +61,16 @@ inline constexpr double k_envelope_cap_mm = 300.0;
 inline constexpr double k_capsule_sample_spacing_mm = 5.0;
 
 /// \brief The trunk parts of the core layer that are rigid in `kind`'s parent frame: arm `k_yoke`,
-///   `k_chest`, `k_neck`; leg `k_pelvis`. Pure.
+///   `k_chest`, and `k_neck` when `k_look_neck_share == 0` (the neck then never leaves the chest's
+///   frame); leg `k_pelvis`. Pure.
 [[nodiscard]] std::span<BodyPartKind const> staticTrunkParts(LimbKind kind);
 
 /// \brief The trunk parts of the core layer that move in `kind`'s parent frame with the trunk
-///   angles: arm `k_head`, `k_jaw` (head pitch), `k_abdomen`, `k_pelvis` (torso pitch); leg
-///   `k_abdomen`, `k_chest`, `k_yoke`, `k_neck` (torso pitch), `k_head`, `k_jaw` (both). The
-///   backpack is never a trunk part. No limb part is `partsAdjacent` to any of them. Pure.
+///   angles: arm `k_head`, `k_jaw` (head pitch), `k_abdomen`, `k_pelvis` (torso pitch), and
+///   `k_neck` (head pitch) when `k_look_neck_share > 0`; leg `k_abdomen`, `k_chest`, `k_yoke`
+///   (torso pitch), `k_neck`, `k_head`, `k_jaw` (both; the neck with head pitch only when
+///   `k_look_neck_share > 0`). A part is in exactly one of the two lists of a kind or in neither.
+///   The backpack is never a trunk part. No limb part is `partsAdjacent` to any of them. Pure.
 [[nodiscard]] std::span<BodyPartKind const> movingTrunkParts(LimbKind kind);
 
 /// \brief Which solids of a limb a movement bound is for.
@@ -128,13 +131,21 @@ struct EnvelopeField {
 ///   leg's field into `k_leg_envelope_head_step_deg`; the last may be shorter); a range of zero
 ///   width is one sub-interval. Each moving part is posed in the parent frame at every
 ///   sub-interval centre (pairs of centres for the angles that move it) through `torsoSkeletonPose`
-///   (zero motion except the two angles) and its bone's frame, as `bodySelfOverlaps` poses the core
+///   (zero motion except the two angles and `neck_pitch = lookNeckPitch` of the head pitch) and its
+///   bone's frame, as `bodySelfOverlaps` poses the core
 ///   layer. The sweep of a part over a sub-interval is `Σ c_k h_k` over the angles that move it,
 ///   `h_k` the sub-interval's half width in radians and `c_k` the largest speed (mm per radian)
 ///   of any corner of the part's rest bounding box: the abdomen turns on the pelvis about the
 ///   bottom edge of the abdomen box (`A`, front or back) at `k_waist_abdomen_share`, the chest on
 ///   the abdomen about the bottom edge of the chest box (`E`) at `1 - k_waist_abdomen_share`, the
-///   head about the head joint (`H`) at 1 per `head_pitch`; a part's speed under a joint it is not
+///   head about the head joint (`H`) at 1 per `head_pitch`.
+///   The neck turns on the chest about the neck joint (`N`) at `k_look_neck_share` per
+///   `head_pitch` and carries the head joint, so a neck point moves at `k_look_neck_share` times
+///   its distance to `N`, and a head or jaw point at its distance to `H` plus `k_look_neck_share
+///   * |H - N|`. Under the torso's turn the neck's swing, at most `s = k_look_neck_share * max(0,
+///   -head_pitch.min)` radians, puts a neck point up to `s` times its distance to `N`, and a head
+///   or jaw point up to `s * |H - N|`, farther from the chest's pivot line than at rest; those
+///   distances enter the torso speeds. A part's speed under a joint it is not
 ///   rigid with is bounded through the triangle inequality by its distance to its own joint plus
 ///   the (invariant) distances between the joint lines. The inner box is the union of every posed
 ///   bounding box grown by its sweep; the grid covers it grown by `k_envelope_margin_mm`. A node's

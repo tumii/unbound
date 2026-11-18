@@ -18,6 +18,7 @@
 #include "src/unbound/animation/joint_angles.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -39,6 +40,11 @@ constexpr std::array<BodyPartKind, 3> k_arm_static{BodyPartKind::k_yoke, BodyPar
 constexpr std::array<BodyPartKind, 1> k_leg_static{BodyPartKind::k_pelvis};
 constexpr std::array<BodyPartKind, 4> k_arm_moving{BodyPartKind::k_head, BodyPartKind::k_jaw,
                                                    BodyPartKind::k_abdomen, BodyPartKind::k_pelvis};
+constexpr std::array<BodyPartKind, 2> k_arm_static_moving_neck{BodyPartKind::k_yoke,
+                                                               BodyPartKind::k_chest};
+constexpr std::array<BodyPartKind, 5> k_arm_moving_with_neck{
+    BodyPartKind::k_head, BodyPartKind::k_jaw, BodyPartKind::k_neck, BodyPartKind::k_abdomen,
+    BodyPartKind::k_pelvis};
 constexpr std::array<BodyPartKind, 6> k_leg_moving{BodyPartKind::k_abdomen, BodyPartKind::k_chest,
                                                    BodyPartKind::k_yoke,    BodyPartKind::k_neck,
                                                    BodyPartKind::k_head,    BodyPartKind::k_jaw};
@@ -76,6 +82,8 @@ constexpr bool movingAdjacent(LimbKind kind, std::span<BodyPartKind const> movin
 }
 
 static_assert(!movingAdjacent(LimbKind::k_arm, k_arm_moving),
+              "one envelope field per limb kind needs no limb part adjacent to a moving part");
+static_assert(!movingAdjacent(LimbKind::k_arm, k_arm_moving_with_neck),
               "one envelope field per limb kind needs no limb part adjacent to a moving part");
 static_assert(!movingAdjacent(LimbKind::k_leg, k_leg_moving),
               "one envelope field per limb kind needs no limb part adjacent to a moving part");
@@ -179,6 +187,7 @@ SkeletonPose trunkPose(suit::SuitType suit, double torso_deg, double head_deg) {
     BodyMotion motion;
     motion.torso_pitch = torso_deg * k_rad_per_deg;
     motion.head_pitch = head_deg * k_rad_per_deg;
+    motion.neck_pitch = lookNeckPitch(motion.head_pitch);
     return torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0}, motion);
 }
 
@@ -230,11 +239,12 @@ std::vector<SubInterval> subIntervals(AngleRange range, double step) {
 
 /// \brief The waist and neck pivot lines of `suit` in the rest body frame's `(forward, up)` plane:
 ///   the abdomen's bottom edges `A`, the chest's bottom edges `E` (front and back each), and the
-///   head joint `H`.
+///   neck joint `N` and the head joint `H`.
 struct PivotLines {
     std::array<std::array<double, 2>, 2> abdomen;
     std::array<std::array<double, 2>, 2> chest;
     std::array<double, 2> head;
+    std::array<double, 2> neck;
 };
 
 /// \brief The pivot lines of `suit`.
@@ -246,7 +256,8 @@ PivotLines pivotLines(suit::SuitType suit) {
     double const chest_up = mmOf(p.chest_joint_up);
     return {{{{a, abdomen_up}, {-a, abdomen_up}}},
             {{{c, chest_up}, {-c, chest_up}}},
-            {0.0, mmOf(p.head_joint_up)}};
+            {0.0, mmOf(p.head_joint_up)},
+            {0.0, mmOf(p.neck_up)}};
 }
 
 /// \brief The distance between two points of the `(forward, up)` plane.
@@ -278,27 +289,35 @@ double farthestBetween(std::span<std::array<double, 2> const> first,
 }
 
 /// \brief The speeds (mm per radian) of `part`'s fastest point in `kind`'s parent frame per unit
-///   of torso pitch (`[0]`) and head pitch (`[1]`).
-std::array<double, 2> partSpeeds(suit::SuitType suit, LimbKind kind, BodyPart const& part) {
+///   of torso pitch (`[0]`) and head pitch (`[1]`), for head pitches in `head_pitch` (degrees).
+std::array<double, 2> partSpeeds(suit::SuitType suit, LimbKind kind, BodyPart const& part,
+                                 AngleRange head_pitch) {
     PivotLines const lines = pivotLines(suit);
     std::array<std::array<double, 2>, 1> const head{lines.head};
+    std::array<std::array<double, 2>, 1> const neck{lines.neck};
     double const share = k_waist_abdomen_share;
+    double const neck_share = k_look_neck_share;
+    double const swing = neck_share * std::max(0.0, -head_pitch.min) * k_rad_per_deg;
+    double const hn = planeDistance(lines.head, lines.neck);
     double const d_a = farthestFrom(part, lines.abdomen);
-    double const d_e = farthestFrom(part, lines.chest);
     double const d_h = farthestFrom(part, head);
-    double const ae = farthestBetween(lines.abdomen, lines.chest);
-    double const he = farthestBetween(head, lines.chest);
+    double const d_n = farthestFrom(part, neck);
     bool const head_part = part.kind == BodyPartKind::k_head || part.kind == BodyPartKind::k_jaw;
+    bool const neck_part = part.kind == BodyPartKind::k_neck;
+    double const d_e = farthestFrom(part, lines.chest) + (neck_part ? d_n * swing : 0.0);
+    double const ae = farthestBetween(lines.abdomen, lines.chest);
+    double const he = farthestBetween(head, lines.chest) + (hn * swing);
     if (kind == LimbKind::k_arm) {
-        if (head_part) return {0.0, d_h};
+        if (head_part) return {0.0, d_h + (neck_share * hn)};
+        if (neck_part) return {0.0, neck_share * d_n};
         if (part.kind == BodyPartKind::k_abdomen) return {(1.0 - share) * d_e, 0.0};
         return {(share * d_a) + ((1.0 - share) * (d_a + ae)), 0.0};
     }
     if (part.kind == BodyPartKind::k_abdomen) return {share * d_a, 0.0};
     if (head_part) {
-        return {((1.0 - share) * (d_h + he)) + (share * (d_h + he + ae)), d_h};
+        return {((1.0 - share) * (d_h + he)) + (share * (d_h + he + ae)), d_h + (neck_share * hn)};
     }
-    return {((1.0 - share) * d_e) + (share * (d_e + ae)), 0.0};
+    return {((1.0 - share) * d_e) + (share * (d_e + ae)), neck_part ? neck_share * d_n : 0.0};
 }
 
 /// \brief The placed copies of one moving part over a run of head sub-intervals at one torso
@@ -321,7 +340,7 @@ std::vector<PartGroup> movingGroups(suit::SuitType suit, LimbKind kind, AngleRan
     std::vector<PartGroup> groups;
     for (BodyPartKind const part_kind : movingTrunkParts(kind)) {
         BodyPart const& part = corePart(suit, part_kind, BodySide::k_center);
-        std::array<double, 2> const speed = partSpeeds(suit, kind, part);
+        std::array<double, 2> const speed = partSpeeds(suit, kind, part, head_pitch);
         std::vector<SubInterval> const& torso_steps = speed[0] > 0.0 ? torso : still;
         std::vector<SubInterval> const& head_steps = speed[1] > 0.0 ? head : still;
         for (SubInterval const& t : torso_steps) {
@@ -792,12 +811,18 @@ bool rootBallClear(LimbModel const& model) {
 }  // namespace
 
 std::span<BodyPartKind const> staticTrunkParts(LimbKind kind) {
-    if (kind == LimbKind::k_arm) return k_arm_static;
+    if (kind == LimbKind::k_arm) {
+        if (k_look_neck_share > 0.0) return k_arm_static_moving_neck;
+        return k_arm_static;
+    }
     return k_leg_static;
 }
 
 std::span<BodyPartKind const> movingTrunkParts(LimbKind kind) {
-    if (kind == LimbKind::k_arm) return k_arm_moving;
+    if (kind == LimbKind::k_arm) {
+        if (k_look_neck_share > 0.0) return k_arm_moving_with_neck;
+        return k_arm_moving;
+    }
     return k_leg_moving;
 }
 
