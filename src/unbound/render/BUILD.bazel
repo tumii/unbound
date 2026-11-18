@@ -1812,6 +1812,8 @@ cc_test(
     name = "scene_light_test",
     srcs = ["scene_light_test.cc"],
     deps = [
+        ":entity_lighting",
+        ":entity_shader_uniforms",
         ":scene_light",
         ":sky",
         "//src/unbound/world:map_data",
@@ -3044,6 +3046,7 @@ cc_test(
     deps = [
         ":entity_shader_uniforms",
         ":entity_vertex",
+        ":mesh_view_uniforms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

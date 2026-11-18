@@ -5,6 +5,7 @@
 #include <cstddef>
 
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mesh_view_uniforms.hpp"
 
 // The fragment half of the entity record and the vertex as the headers state them, and the
 // one-colour helper every non-mesh draw writes into its record.
@@ -137,7 +138,7 @@ TEST(SetFragLightingTest, WritesLightAndToneSpecularAndLeavesTheRest) {
     EXPECT_EQ(u.view[2], -0.8f);
 }
 
-TEST(SetFragLightingTest, WritesExposureAndWhiteAndZeroesTheRestOfExposure) {
+TEST(SetFragLightingTest, WritesExposureWhiteAndSceneLitFlagAndZeroesW) {
     EntityFragUniforms const before = uniformColorFragUniforms(k_color, k_glow);
     EntityFragUniforms u = before;
     u.exposure[2] = 7.0f;
@@ -167,6 +168,49 @@ TEST(UniformColorFragUniformsTest, ExposureIsThatOfTheFlatSet) {
     EXPECT_EQ(u.exposure[1], 0.0f);
     EXPECT_EQ(u.exposure[2], 0.0f);
     EXPECT_EQ(u.exposure[3], 0.0f);
+}
+
+TEST(SetFragLightingTest, SceneLitFlagOverwritesAStaleValueInBothDirections) {
+    EntityFragUniforms u = uniformColorFragUniforms(k_color, k_glow);
+    u.exposure[2] = 0.0f;
+    u.exposure[3] = 5.0f;
+    setFragLighting(u, k_lit_entity_lighting);
+    EXPECT_EQ(u.exposure[2], 1.0f);
+    EXPECT_EQ(u.exposure[3], 0.0f);
+    EXPECT_EQ(u.exposure[0], k_lit_entity_lighting.exposure);
+    EXPECT_EQ(u.exposure[1], k_lit_entity_lighting.white);
+    EXPECT_EQ(u.light[0], k_lit_entity_lighting.ambient_ground);
+    EXPECT_EQ(u.light[1], k_lit_entity_lighting.ambient_sky);
+    EXPECT_EQ(u.light[2], k_lit_entity_lighting.diffuse);
+    EXPECT_EQ(u.light[3], k_lit_entity_lighting.shininess);
+    for (EntityLighting const& unlit :
+         {k_flat_entity_lighting, k_unlit_entity_lighting, k_clay_entity_lighting}) {
+        u.exposure[2] = 1.0f;
+        u.exposure[3] = 5.0f;
+        setFragLighting(u, unlit);
+        EXPECT_EQ(u.exposure[2], 0.0f);
+        EXPECT_EQ(u.exposure[3], 0.0f);
+    }
+}
+
+TEST(EntityLightingConstantsTest, LitSetIsTheFlatSetWithSceneLit) {
+    EXPECT_EQ(k_lit_entity_lighting.ambient_ground, k_flat_entity_lighting.ambient_ground);
+    EXPECT_EQ(k_lit_entity_lighting.ambient_sky, k_flat_entity_lighting.ambient_sky);
+    EXPECT_EQ(k_lit_entity_lighting.diffuse, k_flat_entity_lighting.diffuse);
+    EXPECT_EQ(k_lit_entity_lighting.shininess, k_flat_entity_lighting.shininess);
+    for (int i = 0; i < 4; ++i)
+        EXPECT_EQ(k_lit_entity_lighting.tone_specular[i], k_flat_entity_lighting.tone_specular[i]);
+    EXPECT_EQ(k_lit_entity_lighting.exposure, k_flat_entity_lighting.exposure);
+    EXPECT_EQ(k_lit_entity_lighting.white, k_flat_entity_lighting.white);
+    EXPECT_TRUE(k_lit_entity_lighting.scene_lit);
+    EXPECT_FALSE(k_flat_entity_lighting.scene_lit);
+}
+
+TEST(EntityLightingConstantsTest, OnlySuitAndLitSetsAreSceneLit) {
+    EXPECT_TRUE(k_suit_lighting.scene_lit);
+    EXPECT_FALSE(k_flat_entity_lighting.scene_lit);
+    EXPECT_FALSE(k_unlit_entity_lighting.scene_lit);
+    EXPECT_FALSE(k_clay_entity_lighting.scene_lit);
 }
 
 }  // namespace
