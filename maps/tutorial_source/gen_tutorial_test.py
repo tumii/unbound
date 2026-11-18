@@ -297,9 +297,20 @@ class GenTutorialArmoryTest(unittest.TestCase):
         for i in range(1, g.PIPE_SEGMENTS):
             if i in g.PIPE_HOLE_SEGMENTS:
                 self.assertEqual(clocks[i], 6, i)
+            elif i < g.PIPE_HOLE_SEGMENTS[0] - 1:
+                early = g.PIPE_GAP_HOURS_EARLY
+                self.assertEqual(clocks[i], early[(seed >> 16) % len(early)], i)
             else:
                 self.assertEqual(clocks[i], 1 + ((seed >> 16) % 12), i)
             seed = (g.LCG_MUL * seed + g.LCG_ADD) % g.LCG_MOD
+
+    def test_pipe_gap_clocks_keep_the_floor_closed_before_the_segment_ahead_of_the_hole(self):
+        g = gen_tutorial
+        clocks = g.pipe_gap_clocks()
+        for i in range(1, g.PIPE_HOLE_SEGMENTS[0] - 1):
+            self.assertIn(clocks[i], g.PIPE_GAP_HOURS_EARLY, i)
+            off = abs(clocks[i] - 6) % 12
+            self.assertGreater(min(off, 12 - off), 1.5, i)
 
     def test_pipe_hole_zone_spans_its_segments_about_the_axis(self):
         g = gen_tutorial

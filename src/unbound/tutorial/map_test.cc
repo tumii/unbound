@@ -766,7 +766,24 @@ std::vector<StructurePrimitive> legAWalls() {
     return walls;
 }
 
-TEST(TutorialMapLegsTest, OneFlyingWallWestOfPillarAReachingAlongsideIt) {
+/// \brief A leg A wall face: its plan x (mm) and the sign of the x direction from the face away
+///   from the wall.
+struct RideFace {
+    double x_mm;
+    double out;
+};
+
+/// \brief The face of leg A wall `w` that looks toward pillar A, whichever side of A it stands on;
+///   looking north, the wall is on the rider's left when `out` is positive, else on its right.
+/// \pre The map has a zone named "pillar_a".
+RideFace rideFace(StructurePrimitive const& w) {
+    RegionAabbMm const a = zoneBox("pillar_a");
+    bool const east_of_a = w.center_x_mm > 0.5 * (a.min_x_mm + a.max_x_mm);
+    return east_of_a ? RideFace{w.center_x_mm - w.half_x_mm, -1.0}
+                     : RideFace{w.center_x_mm + w.half_x_mm, 1.0};
+}
+
+TEST(TutorialMapLegsTest, OneFlyingWallEastOfPillarAReachingAlongsideIt) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);
     StructurePrimitive const& w = walls[0];
@@ -775,8 +792,30 @@ TEST(TutorialMapLegsTest, OneFlyingWallWestOfPillarAReachingAlongsideIt) {
     double const top = w.center_z_mm + w.half_z_mm;
     EXPECT_GT(lower - k_top_z_mm, tallestSuitMm()) << "nobody on the roof reaches the lower edge";
     EXPECT_GT(top - lower, lower - k_top_z_mm) << "taller than its clearance over the roof";
-    EXPECT_LT(w.center_x_mm + w.half_x_mm, a.min_x_mm) << "east face west of pillar A";
+    EXPECT_GT(w.center_x_mm - w.half_x_mm, a.max_x_mm) << "west face east of pillar A";
     EXPECT_GT(w.center_y_mm + w.half_y_mm, a.min_y_mm - 5000.0) << "reaches alongside pillar A";
+}
+
+TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRideFace) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    RideFace const f = rideFace(w);
+    RegionAabbMm const a = zoneBox("pillar_a");
+    for (int i = 0; i <= 15; ++i) {
+        double const d = 0.05 + 1.45 * i / 15.0;
+        double const x = f.x_mm / 1000.0 + f.out * d;
+        for (double y = (w.center_y_mm - w.half_y_mm) / 1000.0;
+             y <= (w.center_y_mm + w.half_y_mm) / 1000.0; y += 0.5) {
+            bool const in_a = x * 1000.0 >= a.min_x_mm && x * 1000.0 <= a.max_x_mm &&
+                              y * 1000.0 >= a.min_y_mm && y * 1000.0 <= a.max_y_mm;
+            if (in_a) continue;
+            for (double z = (w.center_z_mm - w.half_z_mm) / 1000.0;
+                 z <= (w.center_z_mm + w.half_z_mm) / 1000.0; z += 0.5) {
+                EXPECT_FALSE(solidAt(x, y, z)) << x << " " << y << " " << z;
+            }
+        }
+    }
 }
 
 /// \brief The leg E orbs: spheres centred above TOP_Z.
@@ -935,20 +974,20 @@ TEST(TutorialMapLegsTest, TheRoofEdgeSpawnZoneComesBeforeTheRoofsThatHoldsIt) {
 // The rider starts 1 m off the rider face drifting north along it and 2 m/s toward it: the side
 // key alone gives an airborne body no sideways speed, so without the drift no wall is reached.
 // Every suit locks, so the legs can be redone in any suit.
-TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardItsEastFace) {
+TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardItsRideFace) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 1U);
     StructurePrimitive const& w = walls[0];
-    double const face_x = w.center_x_mm + w.half_x_mm;
+    RideFace const f = rideFace(w);
     for (suit::SuitType const suit : k_suits) {
         course_dims::Maneuver m;
         m.suit = suit;
         m.airborne = true;
-        m.feet_x_mm = std::llround(face_x + 1000.0);
+        m.feet_x_mm = std::llround(f.x_mm + f.out * 1000.0);
         m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
         m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 2000.0);
         m.start_vy_mm_s = 10000;
-        m.start_vx_mm_s = -2000;
+        m.start_vx_mm_s = std::llround(-f.out * 2000.0);
         m.yaw = yawToQuantum(std::numbers::pi / 2);
         m.max_ticks = 100;
         std::vector<course_dims::Sample> const samples = course_dims::runScripted(
@@ -958,7 +997,8 @@ TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTo
                 in.controls.move_forward = true;
                 in.controls.ski_held = true;
                 in.controls.attach_held = true;
-                in.controls.move_left = true;
+                in.controls.move_left = f.out > 0.0;
+                in.controls.move_right = f.out < 0.0;
                 return in;
             });
         EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
@@ -967,7 +1007,7 @@ TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTo
     }
 }
 
-/// \brief Whether a `suit` rider at rest beside wall `w`'s east face, its capsule well within
+/// \brief Whether a `suit` rider at rest beside wall `w`'s ride face, its capsule well within
 ///   the lock's reach of it, feet at `feet_z_mm`, looking north along the wall and holding ski,
 ///   attach and forward, takes a ski lock within 60 ticks.
 bool restingRiderLocks(StructurePrimitive const& w, suit::SuitType suit, double feet_z_mm) {
@@ -975,7 +1015,8 @@ bool restingRiderLocks(StructurePrimitive const& w, suit::SuitType suit, double 
     course_dims::Maneuver m;
     m.suit = suit;
     m.airborne = true;
-    m.feet_x_mm = std::llround(w.center_x_mm + w.half_x_mm + radius + 150.0);
+    RideFace const f = rideFace(w);
+    m.feet_x_mm = std::llround(f.x_mm + f.out * (radius + 150.0));
     m.feet_y_mm = std::llround(w.center_y_mm);
     m.feet_z_mm = std::llround(feet_z_mm);
     m.yaw = yawToQuantum(std::numbers::pi / 2);
@@ -1696,7 +1737,7 @@ std::vector<course_dims::Sample> ridePipe(suit::SuitType suit, double t0, double
 // A rider of every suit dashes (forward + jet + the dash intent) as its feet enter segment 7 and
 // lands on the pipe floor past segment 8 (the hole spans segments 7 and 8). The rider starts at
 // segment 5 with the speed the same suit reaches entering segment 4 when it starts at the mouth
-// with a push and holds forward and ski (segment 4's quarter at 7 o'clock can drop a slow rider).
+// with a push and holds forward and ski (the pipe floor is closed up to the hole).
 TEST(TutorialMapPhysicsTest, EverySuitDashesAcrossThePipeHole) {
     double const seg = 1.0 / static_cast<double>(k_pipe_segments);
     for (suit::SuitType const s :
@@ -1755,6 +1796,25 @@ TEST(TutorialMapPhysicsTest, ALightRiderWithoutADashFallsIntoThePipeHole) {
         return pipeT(x.x_mm, x.y_mm) >= 7.0 * seg;
     })) << "test setup: the rider must reach the hole";
     EXPECT_FALSE(groundedInPipeFrom(samples, 10.0 * seg));
+}
+
+// From the mouth with a push, holding forward and ski and never dashing, a rider of every suit
+// first leaves the pipe floor (drops below it) at or past the hole's first segment: the hole is the
+// first floor opening.
+TEST(TutorialMapPhysicsTest, EverySuitRidingFromTheMouthFirstLeavesThePipeAtTheHole) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    for (suit::SuitType const s : k_suits) {
+        std::vector<course_dims::Sample> const samples =
+            ridePipe(s, 0.5 * seg, 3000.0, std::nullopt);
+        auto const out =
+            std::find_if(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+                double const t = pipeT(x.x_mm, x.y_mm);
+                return t >= 0.0 && t <= 1.0 &&
+                       static_cast<double>(x.z_mm) / 1000.0 < pipeAxisZ(t) - k_pipe_r - 0.5;
+            });
+        ASSERT_NE(out, samples.end()) << "suit " << static_cast<int>(s) << " never left the pipe";
+        EXPECT_GE(pipeT(out->x_mm, out->y_mm), 7.0 * seg) << "suit " << static_cast<int>(s);
+    }
 }
 
 // The ski-around route: a light rider entering segment 7 high on the left wall (9 o'clock, looking

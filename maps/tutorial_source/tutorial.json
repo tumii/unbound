@@ -3982,7 +3982,7 @@
     {
       "kind": "box",
       "center_mm": [
-        147750,
+        168250,
         52250,
         44000
       ],
@@ -4469,7 +4469,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 195.0,
+      "sweep_start_deg": 315.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4485,7 +4485,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 345.0,
+      "sweep_start_deg": 285.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4501,7 +4501,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 135.0,
+      "sweep_start_deg": 165.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4517,7 +4517,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 15.0,
+      "sweep_start_deg": 225.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4533,7 +4533,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 195.0,
+      "sweep_start_deg": 255.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
