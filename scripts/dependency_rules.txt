@@ -1087,3 +1087,9 @@ render:terrain_renderer -> render:shadow_map
 # The backend owns the map's sun shadow map: it fits it to the terrain and binds it each frame.
 render:backend_3d -> render:shadow_map
 render:backend_3d -> render:shadow_fit
+
+# The structures draw themselves into the sun shadow map (depth_only_frag) and report their bounds
+# and read their shadow uniforms through shadow_fit.
+render:structure_renderer -> render:shadow_fit
+render:structure_renderer -> render:shadow_map
+render:structure_renderer -> render:depth_only_frag

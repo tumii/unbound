@@ -2916,10 +2916,13 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":depth_only_frag",
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
         ":scene_light",
+        ":shadow_fit",
+        ":shadow_map",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",
