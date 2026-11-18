@@ -14,7 +14,7 @@ The towers are placed first (their heights are fixed relative to the rest level)
 amplitude A is then shrunk by 10% steps until every tower shows at least CLEARANCE_M of itself
 above the highest terrain in its footprint. The script fails (exit 1) if A would drop below 1 m.
 
-Outputs (next to this script, byte-identical on every run): drop.json and drop_layer0.png.
+Outputs (next to this script, byte-identical on every run): drop.json, drop_layer0.png and drop_sky.png.
 Run from anywhere: python3 maps/drop_source/gen_drop.py
 """
 import json
@@ -23,6 +23,16 @@ import os
 import struct
 import sys
 import zlib
+
+SKY_SIZE = (64, 32)
+SKY_COLOR = (20, 20, 30)
+SKY_FACE_SIZE = 64
+MOON_AZIMUTH_DEG = 135
+MOON_ELEVATION_DEG = 45
+MOON_DIAMETER_DEG = 1.06
+MOON_COLOR = [0.80, 0.86, 1.0]
+MOON_INTENSITY = 0.6
+MOON_AMBIENT = 0.65
 
 GRID = 401
 CELL_MM = 1000
@@ -241,6 +251,22 @@ def spawn_zones():
     ]
 
 
+def write_sky(path):
+    """Writes the flat night-sky equirect PNG (8-bit RGB, SKY_SIZE, every pixel SKY_COLOR)."""
+    width, height = SKY_SIZE
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    rows = [b"\x00" + bytes(SKY_COLOR) * width for _ in range(height)]
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
 def main():
     out_dir = os.path.dirname(os.path.abspath(__file__))
     tower_list = towers()
@@ -250,6 +276,7 @@ def main():
 
     pixels = [[mm(h + z_rest_m) for h in row] for row in grid]
     write_png16(os.path.join(out_dir, "drop_layer0.png"), pixels)
+    write_sky(os.path.join(out_dir, "drop_sky.png"))
 
     structures = [frustum_record(t, grid, z_rest_m) for t in tower_list]
     big_x, big_y, big_z = BIG_SPHERE_CENTER_M
@@ -258,6 +285,10 @@ def main():
 
     manifest = {
         "name": "drop",
+        "skybox": {"equirect": "drop_sky.png", "face_size": SKY_FACE_SIZE,
+                   "sun": {"azimuth_deg": MOON_AZIMUTH_DEG, "elevation_deg": MOON_ELEVATION_DEG,
+                           "diameter_deg": MOON_DIAMETER_DEG, "color": MOON_COLOR,
+                           "intensity": MOON_INTENSITY, "ambient": MOON_AMBIENT}},
         "cell_size_mm": CELL_MM,
         "layers": [
             {

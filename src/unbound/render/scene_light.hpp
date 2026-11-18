@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 
 #include "src/unbound/world/map_data.hpp"
 
@@ -30,6 +31,27 @@ struct SceneLight {
 
 /// \brief The scene light that changes nothing: a default-constructed `SceneLight`.
 inline constexpr SceneLight k_neutral_scene_light{};
+
+/// \brief Mirrors `shaders/entity.frag`'s `SceneLight` block, std140-trivial (three vec4, 48
+///   bytes): `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0), `light_ambient` (rgb, a 0).
+struct SceneLightFragUniforms {
+    float light_dir[4];
+    float light_key[4];
+    float light_ambient[4];
+};
+static_assert(sizeof(SceneLightFragUniforms) == 48);
+
+/// \brief `light` as the block: each member's first three floats are the field's, the fourth 0.
+///   Usable in constant expressions.
+[[nodiscard]] constexpr SceneLightFragUniforms packSceneLight(SceneLight const& light) {
+    SceneLightFragUniforms block{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        block.light_dir[axis] = light.direction[axis];
+        block.light_key[axis] = light.key[axis];
+        block.light_ambient[axis] = light.ambient[axis];
+    }
+    return block;
+}
 
 /// \brief The scene light of `map` for a frame; `overview` is the map-select camera.
 /// \pre When `map.skybox.sun` has a value: its azimuth and elevation are finite and its `color`,

@@ -39,7 +39,8 @@ Source loadSource(std::string const& name) {
     for (LayerSource const& l : src.spec.layers) {
         src.images.push_back(loadHeightmapPng(dir + l.heightmap_path));
     }
-    if (src.spec.skybox) src.skybox = loadSkyboxImage(dir + src.spec.skybox->equirect_path);
+    if (src.spec.skybox && !src.spec.skybox->equirect_path.empty())
+        src.skybox = loadSkyboxImage(dir + src.spec.skybox->equirect_path);
     return src;
 }
 

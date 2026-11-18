@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 
+#include "src/unbound/render/entity_lighting.hpp"
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/sky.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/structure/layer_style.hpp"
@@ -236,6 +238,68 @@ TEST(WorldLightAtTest, AColouredKeyTintsOnlyTheKeyPart) {
     EXPECT_GT(facing[0], away[0]);
     EXPECT_NEAR(facing[1], away[1], 1e-6);
     EXPECT_NEAR(facing[2], away[2], 1e-6);
+}
+
+// --- packSceneLight --------------------------------------------------------------
+
+void expectPacked(SceneLight const& l) {
+    SceneLightFragUniforms const b = packSceneLight(l);
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_EQ(b.light_dir[c], l.direction[c]) << c;
+        EXPECT_EQ(b.light_key[c], l.key[c]) << c;
+        EXPECT_EQ(b.light_ambient[c], l.ambient[c]) << c;
+    }
+    EXPECT_EQ(b.light_dir[3], 0.0f);
+    EXPECT_EQ(b.light_key[3], 0.0f);
+    EXPECT_EQ(b.light_ambient[3], 0.0f);
+}
+
+static_assert(packSceneLight(k_neutral_scene_light).light_key[3] == 0.0f);
+
+TEST(PackSceneLightTest, TheNeutralLightPacksItsFieldsWithFourthZero) {
+    expectPacked(k_neutral_scene_light);
+}
+
+TEST(PackSceneLightTest, DistinctChannelsLandInTheirOwnSlots) {
+    SceneLight l;
+    l.direction = {0.48f, -0.6f, 0.64f};
+    l.key = {0.9f, 0.4f, 1.7f};
+    l.ambient = {0.2f, 0.35f, 0.05f};
+    expectPacked(l);
+}
+
+// --- smoke: a map's dim bluish sun through the entity lighting -------------------
+
+TEST(SceneLitEntitySmokeTest, ADimBluishSunDarkensTheSuitAndLeavesTheFlatSetUnchanged) {
+    SkySun sun{0.6, 0.7, 0.01};
+    sun.color = {0.5f, 0.6f, 0.9f};
+    sun.intensity = 0.8f;
+    sun.ambient = 0.6f;
+    SceneLight const light = sceneLight(withSun(sun), false);
+    for (int c = 0; c < 3; ++c) {
+        ASSERT_LT(light.key[c], 1.0f);
+        ASSERT_LT(light.ambient[c], 1.0f);
+    }
+    Rgb const color{0.6f, 0.5f, 0.4f};
+    Rgb const normal = light.direction;
+    Rgb const view{0.0f, -1.0f, 0.0f};
+    Rgb const nk = k_neutral_scene_light.key;
+    Rgb const na = k_neutral_scene_light.ambient;
+    using render3d::entityLitColor;
+    Rgb const suit = entityLitColor(render3d::k_suit_lighting, color, 0, normal, light.direction,
+                                    view, light.key, light.ambient);
+    Rgb const suit_neutral =
+        entityLitColor(render3d::k_suit_lighting, color, 0, normal, light.direction, view, nk, na);
+    Rgb const flat = entityLitColor(render3d::k_flat_entity_lighting, color, 0, normal,
+                                    light.direction, view, light.key, light.ambient);
+    Rgb const flat_neutral = entityLitColor(render3d::k_flat_entity_lighting, color, 0, normal,
+                                            light.direction, view, nk, na);
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_LT(suit[c], suit_neutral[c]) << c;
+        EXPECT_EQ(flat[c], flat_neutral[c]) << c;
+    }
+    SceneLightFragUniforms const block = packSceneLight(light);
+    for (int c = 0; c < 3; ++c) EXPECT_EQ(block.light_key[c], light.key[c]) << c;
 }
 
 }  // namespace
