@@ -80,3 +80,12 @@ Update: STATUS touched (flags: conc knock-loose rule); issues unchanged; PLAYTES
 `jointAngles`, `clampToJointLimits` and the table generator take the neck pitched by `lookNeckPitch`; the arm's field treats the neck as a moving part when the share is positive; at share 0 the three .jlt tables are byte-identical (checksums in the commit). One coder fix before testing: a `look_rig` dep landed on `body_overlap` and failed the unused-deps gate. Tester added neck-rule tests in three test files and replaced one list test pinned to today's share with a relation test; reviewer_low mergeable (nits filed as ISSUE 26-11-18-00 (d): the generator's moving-neck path is untested at share 0, the neck check's 1e-6 boundary). No art critic (nothing visible). PLAN-look-down-numbers is now unblocked.
 MERGED faab52d, 751 unit + 2 smoke.
 Update: STATUS unchanged (behaviour unchanged at share 0); issues touched (26-11-18-00 gained (d)); PLAYTEST unchanged; KEYS unchanged; MAP unchanged; plan kept (O3, your uncommitted edit); worktree removed; journals none.
+
+## Points of attention
+
+- Load: two or three coders building at once pushed the load average to 36; `suit_mesh_test` and joint-limit table builds timed out at 300 s and passed alone. Keep at most two coders, and rerun a TIMEOUT alone before acting on it.
+- Hand-backs: three agents' final reports were refused by the harness (one report per result); the branch held everything needed each time. Reading the branch beats waiting.
+- Briefs that give a design (the stale-stamp rule in hand-follow) can introduce the defect a reviewer then finds; name the trade-off in the brief instead of the rule.
+- Scene viewer: shot scripts need the scene's own `--weapons`/`--slot` for close fist shots; `--camera first` needs a `look` pitch to show the hands; viewer shot times off 10 ms are dropped (a critic asked for 2 ms steps).
+- Plans in flight were edited live by a planner session (look-neck, joint-limits-neck): merged plans with uncommitted edits stay undeleted (O3).
+- Queue left for the next session: PLAN-look-down-numbers (now unblocked), PLAN-neck-fillet (art-ultra), PLAN-rabbit-hole-mouths, PLAN-settings-menu-tabs; PLAN-role-pick-server belongs to the role lane.
