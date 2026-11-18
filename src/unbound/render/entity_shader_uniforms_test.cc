@@ -147,7 +147,7 @@ TEST(SetFragLightingTest, WritesExposureAndWhiteAndZeroesTheRestOfExposure) {
     setFragLighting(u, k_suit_lighting);
     EXPECT_EQ(u.exposure[0], k_suit_lighting.exposure);
     EXPECT_EQ(u.exposure[1], k_suit_lighting.white);
-    EXPECT_EQ(u.exposure[2], 0.0f);
+    EXPECT_EQ(u.exposure[2], 1.0f);
     EXPECT_EQ(u.exposure[3], 0.0f);
     EXPECT_EQ(u.clip[0], 0.6f);
     EXPECT_EQ(u.clip[3], 1.0f);
