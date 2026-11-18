@@ -483,7 +483,6 @@ TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
-// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review
 // The deployables come from the map's own blocker zones (blockerDeployables), the stations from
 // its course zones.
 
