@@ -434,6 +434,22 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     }
 }
 
+TEST(ThrusterRootsTest, EveryTrunkSampleOfEveryAllowedJetHasTheStalkRadius) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        forEveryAllowedTrunk(suit, pod, root, [](std::vector<TubeSample> const& trunk) {
+            ASSERT_FALSE(trunk.empty());
+            for (std::size_t j = 0; j < trunk.size(); ++j) {
+                EXPECT_DOUBLE_EQ(trunk[j].radius_mm, k_thruster_stalk_radius_mm) << "sample " << j;
+            }
+        });
+    });
+}
+
+TEST(ThrusterRootsTest, AnUpperLayerRootStandsLessThanOneStalkRadiusOffTheBack) {
+    static_assert(k_thruster_stalk_radius_mm > k_root_layer_mm - k_root_sink_mm);
+    SUCCEED();
+}
+
 // Smoke: every trunk of every suit, composed as the header composes it, ends on its bell's back
 // and, unless the exhaust points back at the stalk's start, its curve arrives along the axis.
 TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
