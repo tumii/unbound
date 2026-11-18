@@ -27,6 +27,7 @@ inline constexpr double k_ledge_probe_inset_mm = 0.001;
 ///   an edge.
 inline constexpr double k_ledge_normal_gap = 1e-4;
 
+/// \todo ISSUE 26-11-18-15 Low round solids still launch a walking suit
 /// \brief How one structure contact of an upright capsule resolves.
 /// \detail `k_face`: on a face of the solid (wedge slope, box top, curved pipe side) or not in the
 ///   bottom hemisphere: the ordinary contact rule. `k_step`: on an edge or side whose walkable top
