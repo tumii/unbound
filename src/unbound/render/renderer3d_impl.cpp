@@ -72,6 +72,7 @@
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
+#include "src/unbound/render/step_dip_view.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -97,6 +98,7 @@
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/step_dip.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -504,10 +506,19 @@ class Renderer3d final : public Renderer {
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
         // agent instead of its own (absent) body; everything else is unchanged.
-        Vec3 const anchor_pos =
-            s.follow_active ? toRenderVec3(s.follow_state.live.body.position) : ego_pos;
+        // The first- and third-person cameras sink with the anchor's drawn step dip
+        // (`drawnStepDip` of `stepDipAt` of the anchor's presentation at `s.pose_ns`, whatever
+        // `s.body_motion`); the chase camera keeps the ego's simulated feet.
         suit::SuitType const anchor_suit =
             s.follow_active ? s.follow_state.spawn.suit_type : snapshot.spawn.suit_type;
+        double const camera_dip_mm =
+            render::drawnStepDip(
+                anchor_suit, stepDipAt(s.follow_active ? s.follow_presentation : s.ego_presentation,
+                                       unbound::tickFromNanos(s.pose_ns)))
+                .numerical_value_in(mm);
+        Vec3 const anchor_pos =
+            (s.follow_active ? toRenderVec3(s.follow_state.live.body.position) : ego_pos) -
+            Vec3{0.0, 0.0, camera_dip_mm};
         render::updateChaseCamera(&m_chase, ego_pos, s.slice, m_chase_distance, *m_map);
         double third_person_distance = m_third_distance;
         double third_person_height = render::k_third_height_mm;
@@ -741,19 +752,26 @@ class Renderer3d final : public Renderer {
     ///   `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`, so the board's lift is known
     ///   before any suit is posed. Without `s.body_motion` the feet cannot follow a lift, so every
     ///   stored disc is lowered back by its `lift_mm` and its `lift_mm` set to 0 (the lens keeps
-    ///   its top at the feet; the fitted radii stay).
+    ///   its top at the feet; the fitted radii stay). Also whatever `s.body_motion`, each of those
+    ///   suits' drawn step dip (`drawnStepDip` of `stepDipAt` of its presentation at
+    ///   `s.pose_ns`) goes to `m_step_dips`, cleared first.
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     /// \todo ISSUE 26-07-19-03 Fix ski dish geometry and terrain lift
     void resolveBodyMotions(FrameScene const& s) {
         m_ski_dish_draws.clear();
+        m_step_dips.clear();
         unbound::TickPoint const dish_tick = unbound::tickFromNanos(s.pose_ns);
         if (s.ego_has_body) {
             m_ski_dish_draws[s.ego.spawn.agent_id] = render::resolveSkiDish(
                 m_ski_dish_hold, s.ego, *m_map, dish_tick, s.ego_presentation);
+            m_step_dips[s.ego.spawn.agent_id] = render::drawnStepDip(
+                s.ego.spawn.suit_type, stepDipAt(s.ego_presentation, dish_tick));
         }
         for (RenderAgent const& agent : s.agents) {
             m_ski_dish_draws[agent.state.spawn.agent_id] = render::resolveSkiDish(
                 m_ski_dish_hold, agent.state, *m_map, dish_tick, agent.presentation);
+            m_step_dips[agent.state.spawn.agent_id] = render::drawnStepDip(
+                agent.state.spawn.suit_type, stepDipAt(agent.presentation, dish_tick));
         }
         if (!s.body_motion) {
             for (auto& [agent_id, draw] : m_ski_dish_draws) {
@@ -918,7 +936,8 @@ class Renderer3d final : public Renderer {
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
     ///   `m_body_motion_hold` (the zero motion when it has no entry, as always with
     ///   `s.body_motion` off), with `foot_lift` set to `lift_mm` of the agent's disc in
-    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0), and with
+    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0), with its drawn step
+    ///   dip in `m_step_dips` added to `drop` under the same hold-entry gate, and with
     ///   `utility_arm` set to `heldArmFollow(m_arm_follow_hold, agent_id)` (unset while the drawn
     ///   arm is on its authored pose), and with `hand_follow` set to
     ///   `heldHandFollow(m_hand_follow_hold, agent_id)` (unset while both drawn hands are on their
@@ -933,6 +952,9 @@ class Renderer3d final : public Renderer {
         if (m_body_motion_hold.contains(agent_id)) {
             std::optional<render::SkiDishDraw> const draw = skiDishDrawOf(agent_id);
             if (draw.has_value()) motion.foot_lift = Length{draw->lift_mm * mm};
+            if (auto const dip = m_step_dips.find(agent_id); dip != m_step_dips.end()) {
+                motion.drop += dip->second;
+            }
         }
         return motion;
     }
@@ -2496,6 +2518,7 @@ class Renderer3d final : public Renderer {
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
     std::unordered_map<std::uint64_t, std::optional<render::SkiDishDraw>> m_ski_dish_draws;
+    std::unordered_map<std::uint64_t, Length> m_step_dips;
     BodyMotionHold m_body_motion_hold;
     ArmFollowHold m_arm_follow_hold;
     HandFollowHold m_hand_follow_hold;
