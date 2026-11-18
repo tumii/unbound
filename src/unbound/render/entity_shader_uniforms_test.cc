@@ -6,8 +6,8 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// The std140 fragment block and the vertex as the headers state them, and the one-colour helper
-// every non-mesh draw pushes.
+// The fragment half of the entity record and the vertex as the headers state them, and the
+// one-colour helper every non-mesh draw writes into its record.
 namespace unbound::render3d {
 namespace {
 

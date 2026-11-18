@@ -3,7 +3,7 @@
 // Entity fragment shader: an RGBA colour per tone, lit by the SAME fixed
 // directional key light as terrain.frag (identical k_light_dir) so entities
 // sit in the same light as the ground under them. Alpha passes through from
-// the pushed colour -- the translucent pipeline blends it, the opaque
+// the draw's colour -- the translucent pipeline blends it, the opaque
 // pipeline ignores it. Deliberately no distance fog: entities are gameplay
 // signals and must stay readable at range (the terrain behind them still
 // fogs, which reads as depth all the same).
@@ -16,8 +16,8 @@
 // over the face that covers the body.
 //
 // The colour is a four-entry palette indexed by the vertex tone's palette index (bits 0-1), and the emissive
-// term is weighted per tone by tone_glow. A one-colour draw pushes four equal entries and tone_glow
-// (1, 1, 1, 1), so its output is exactly the one-colour shader's.
+// term is weighted per tone by tone_glow. A one-colour draw carries four equal entries and
+// tone_glow (1, 1, 1, 1), so its output is exactly the one-colour shader's.
 //
 // The lighting is per draw. light = (ambient_ground, ambient_sky, diffuse, shininess); the ambient
 // blends from ground to sky with n.z, and tone_specular adds a highlight around the half vector of
@@ -67,9 +67,12 @@
 // render/entity_shader_uniforms.hpp halfSpaceKeeps is the written definition of this branch.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
-// fragment uniform buffers live in set = 3. Pushed per-draw via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
-// and seven vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
+// fragment storage buffers live in set = 2. The draw's data is the fragment
+// part of record v_instance of the storage buffer `inst` (the vertex stage
+// picks the record; render/entity_instances.hpp EntityInstance) -- a vec4[4]
+// and seven vec4s at byte 144 of the 320-byte record
+// (render/entity_shader_uniforms.hpp EntityFragUniforms), copied into `u` at
+// the start of main().
 
 layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
 layout(location = 1) flat in uint v_tone;
@@ -79,9 +82,10 @@ layout(location = 4) in vec2 v_skin_ring;  // (cos, sin) of the angle around the
 layout(location = 5) flat in float v_skin_girth_mm;
 layout(location = 6) in vec3 v_around;  // world space, toward increasing arc; zero off mail vertices
 layout(location = 7) in float v_skin_t_mm;
+layout(location = 8) flat in uint v_instance;  // the draw's record
 layout(location = 0) out vec4 out_color;
 
-layout(set = 3, binding = 0) uniform FragParams {
+struct EntityFragBlock {
     vec4 palette[4];     // rgba per tone, straight (unpremultiplied) alpha
     vec4 glow;           // x: emissive peak before alpha; yzw: view dir * rim exponent, or 0
     vec4 tone_glow;      // emissive weight per tone
@@ -90,7 +94,20 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
     vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
     vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); zw: 0
-} u;
+};
+
+struct EntityInstance {
+    mat4 mvp;
+    mat4 normal_matrix;
+    vec4 radius_range;
+    EntityFragBlock frag;
+};
+
+layout(std430, set = 2, binding = 0) readonly buffer EntityInstances {
+    EntityInstance inst[];
+};
+
+EntityFragBlock u;
 
 // Same key light direction as terrain.frag -- keep the two in sync so
 // entities and terrain share one light direction.
@@ -295,6 +312,7 @@ vec3 halfVector(vec3 a, vec3 b) {
 }
 
 void main() {
+    u = inst[v_instance].frag;
     if (u.clip.w > 0.5 && dot(v_model_position, u.clip.xyz) < 0.0) {
         discard;
     }

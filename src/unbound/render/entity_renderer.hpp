@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/detail_level.hpp"
+#include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -36,8 +37,14 @@
 //
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
 // lists; add*() calls accumulate draws CPU-side (cheap -- one matrix build
-// each, no GPU work); render(cmd, pass) records everything into the caller's
-// render pass, all OPAQUE draws first, then the tube skins (own pipeline,
+// each, no GPU work); prepare(cmd) writes one EntityInstance record per draw
+// (render/entity_instances.hpp: the draw's vertex and fragment data) into one
+// storage buffer and uploads it on the frame's command buffer before the scene
+// pass; render(cmd, pass) records everything into the caller's render pass as
+// instanced batches: a run of consecutive draws of one mesh range is one GPU
+// draw whose instances read their records by index, and the opaque list is
+// ordered by mesh range, so each distinct range is one batch there. All OPAQUE
+// draws come first, then the tube skins (own pipeline,
 // see below), then the TRANSLUCENT draws sorted
 // back-to-front by view depth (dot(camera_forward, center - camera_pos)) so
 // alpha blending composes correctly, then the OUTLINE draws (own list, same
@@ -76,8 +83,9 @@
 // Tube skins (addSkinnedTube) draw one static grid mesh (render/tube_skin.hpp buildTubeSkinMesh)
 // through their own OPAQUE pipeline (cull back), built from shaders/tube.vert and the entity
 // fragment shader: the vertex shader places the grid's rings on up to k_tube_skin_max_rings path
-// rings pushed per draw as TubeVertUniforms, so a whole tube is one draw. They have their own
-// list, recorded after the opaque draws and before the translucent ones.
+// rings pushed per draw as TubeVertUniforms, so a whole tube is one draw; its fragment data is a
+// record like every other draw's, its index pushed next to the rings. They have their own list,
+// recorded after the opaque draws and before the translucent ones.
 //
 // Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) and tube skin pieces (addSkinnedTube)
 // whose bounding sphere lies wholly outside the view volume of begin()'s `view_proj` are not
@@ -138,7 +146,7 @@ class EntityRenderer {
     ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
     ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting`, resets the
     ///   detail scale to unset and resets the mesh view to `MeshView::k_shaded`.
-    /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
+    /// \detail `emissive` false makes prepare() write glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
@@ -149,8 +157,10 @@ class EntityRenderer {
     void setDetailScale(DetailScale const& scale);
 
     /// \todo ISSUE 26-11-14-16 Mesh inspection view leftovers
-    /// \brief Sets how `render()` draws what is recorded this frame, until the next `begin()`,
-    ///   which resets it to `MeshView::k_shaded`.
+    /// \brief Sets how `prepare()` and `render()` draw what is recorded this frame, until the next
+    ///   `begin()`, which resets it to `MeshView::k_shaded`.
+    /// \pre Called before `prepare()` of the frame: `prepare()` writes the view into the records
+    ///   and the translucent order, `render()` picks the pipelines by it.
     /// \detail `k_shaded`: every list, as recorded. `k_wireframe`: the opaque and translucent
     ///   draws (translucent in submission order) through a line-fill copy of the opaque pipeline
     ///   and the tube draws through a line-fill copy of the tube pipeline, each with
@@ -180,7 +190,7 @@ class EntityRenderer {
     ///   before the call keep the lighting they were recorded with.
     /// \detail A draw also records the unit direction from its centre (its model matrix's
     ///   translation) to the camera of `begin()`, which the highlight uses; it is zero when the
-    ///   camera is on the centre. render() pushes both as `EntityFragUniforms::light`,
+    ///   camera is on the centre. prepare() writes both as `EntityFragUniforms::light`,
     ///   `tone_specular` and `view`.
     void setLighting(EntityLighting const& lighting);
 
@@ -320,7 +330,7 @@ class EntityRenderer {
     ///   aim directions, see below), `half_extents_mm` the box's half size along (right, up,
     ///   forward). Unlike every other add* above, this one is NOT uniform-scale: the per-instance
     ///   model matrix carries the basis with a different length baked into each column, so the
-    ///   normal transform pushed alongside it is a SEPARATE, correctly-derived matrix (right /
+    ///   normal transform carried alongside it is a SEPARATE, correctly-derived matrix (right /
     ///   half_extents.x, up / half_extents.y, forward / half_extents.z as columns -- the
     ///   inverse-transpose of a rotation-times-diagonal-scale matrix, precomputed here rather than
     ///   in the shader) instead of reusing the placement matrix itself the way the uniform-scale
@@ -406,7 +416,7 @@ class EntityRenderer {
     ///   mirrored through the axis); callers pass radii `>= 0`.
     /// \detail The shared unit cylinder mesh placed by `addOrientedCylinder`'s basis with unit
     ///   x/y columns; the two end radii are applied per ring in the vertex shader (`radius_range`,
-    ///   pushed for every opaque draw too). The lighting is approximate: the mesh's normals stay
+    ///   carried by every opaque draw too). The lighting is approximate: the mesh's normals stay
     ///   radial, so the slant of a frustum is lit like a cylinder's side.
     ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
     ///   end_radius_mm))`.
@@ -490,7 +500,7 @@ class EntityRenderer {
     ///   bounding sphere (`meshBoundingSphere`) placed on this basis (`placedSphere`) and grown by
     ///   1 mm is outside the view volume of the last `begin()` (`sphereOutside`); before the first
     ///   `begin()` nothing is outside. `skin`: the pattern
-    ///   drawn on the mesh's mail-toned vertices (`mailTone`), pushed as
+    ///   drawn on the mesh's mail-toned vertices (`mailTone`), written as
     ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
     ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
     ///   whatever its tone.
@@ -525,27 +535,48 @@ class EntityRenderer {
     void addSkinnedTube(std::span<TubeRing const> rings, std::array<SDL_FColor, 4> const& palette,
                         float emissive_glow = 0.0f);
 
-    /// \brief Records the accumulated draws into `pass`.
-    /// \pre `pass` is already begun by the caller with the matching color + depth targets.
-    /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the tube
-    ///   pipeline + the tube skins (vertex uniforms `TubeVertUniforms`), then the
-    ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    ///   normal_matrix + radius_range) and fragment (set=3: `EntityFragUniforms`: the palette, glow
-    ///   and rim falloff, zero while begin()'s `emissive` is false, the per-tone emissive weights,
-    ///   and the draw's recorded lighting and view direction) uniforms on `cmd`.
+    /// \brief Writes this frame's records and uploads them on `cmd`: sorts the translucent list
+    ///   (submission order kept in `MeshView::k_wireframe`), the outline and the ghost-shell lists
+    ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
+    ///   `EntityInstance` per recorded draw and tube piece (the draw's mvp, normal matrix and
+    ///   radius range; its palette, glow and rim, zero while begin()'s `emissive` is false, tone
+    ///   glow, lighting, view direction and skin, clip, then `applyMeshView` of the current mesh
+    ///   view), grows the record
+    ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
+    ///   is recorded).
+    /// \pre Called once per frame after the last add* and before `render`, on the frame's command
+    ///   buffer outside any render pass.
+    /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
+    ///   in submission order, then the translucent, outline and ghost-shell lists, each in its
+    ///   sorted order; each list's `runBatches` batches start at the list's first record. A tube
+    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim,
+    ///   skin or clip.
+    /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
+    ///   or mapped.
+    void prepare(SDL_GPUCommandBuffer* cmd);
+
+    /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer
+    ///   `prepare` uploaded: the lists, pipelines and mesh-view rules of the class comment, one
+    ///   `SDL_DrawGPUIndexedPrimitives` per `runBatches` batch (one per tube piece), the batch's
+    ///   `EntityDrawParams` pushed on vertex slot 0 (slot 1 for tube pieces, after their
+    ///   `TubeVertUniforms` on slot 0). No fragment uniforms are pushed.
+    /// \pre `pass` is begun by the caller with the matching colour and depth targets.
+    /// \detail Draws nothing when `prepare` has not run since the last `begin()`. Binds the shared
+    ///   buffers once, then the opaque pipeline (the opaque wire pipeline in
+    ///   `MeshView::k_wireframe`) and the opaque batches, then the tube pipeline (tube wire) and
+    ///   the tube pieces; `MeshView::k_clay` stops there; `MeshView::k_wireframe` then draws the
+    ///   translucent batches through the opaque wire pipeline and stops; otherwise the translucent,
+    ///   outline and ghost-shell pipelines follow, each with its batches. After every pipeline bind
+    ///   the record buffer is bound as vertex and fragment storage buffer 0.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base
     // vertex offset (mesh indices are mesh-local, same scheme as
     // TerrainRenderer's ChunkDraw).
-    struct MeshRange {
-        std::uint32_t first_index = 0;
-        std::uint32_t num_indices = 0;
-        std::int32_t vertex_offset = 0;
-    };
+    using MeshRange = EntityMeshRange;
 
-    // One recorded draw: everything render() needs, precomputed at add time
+    // One recorded draw: everything prepare() packs into its record, precomputed at add time
     // (float32-narrowed matrices, upload-ready).
     struct PendingDraw {
         MeshRange mesh;
@@ -554,13 +585,13 @@ class EntityRenderer {
         // Four rgba colours, one per MeshTone (EntityFragUniforms::palette): four copies of the
         // add* call's colour for every one-colour draw.
         float palette[16] = {};
-        // The add* call's trailing `glow`: the emissive peak before alpha, pushed as
+        // The add* call's trailing `glow`: the emissive peak before alpha, written as
         // EntityFragUniforms::glow[0].
         float glow = 0.0f;
         // The emissive weight per tone (EntityFragUniforms::tone_glow): all 1 for every one-colour
         // draw.
         float tone_glow[4] = {};
-        // The rim falloff pushed as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
+        // The rim falloff written as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
         // direction scaled by the rim exponent, or zero for a uniform glow.
         float rim[3] = {};
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
@@ -571,16 +602,16 @@ class EntityRenderer {
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
-        // The lighting current when the draw was recorded (setLighting), pushed as
+        // The lighting current when the draw was recorded (setLighting), written as
         // EntityFragUniforms::light and tone_specular.
         EntityLighting lighting = k_flat_entity_lighting;
         // The unit direction from the draw's centre to the camera, zero when the camera sits on
-        // the centre; pushed as EntityFragUniforms::view.
+        // the centre; written as EntityFragUniforms::view.
         float view[3] = {};
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
-        // k_glass_orb; pushed as EntityFragUniforms::view[3] (skinPatternSwitch).
+        // k_glass_orb; written as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
-        // The half-space clip pushed as EntityFragUniforms::clip: zero (no clip) for every draw
+        // The half-space clip written as EntityFragUniforms::clip: zero (no clip) for every draw
         // but addTranslucentHalfCapsule.
         float clip[4] = {};
     };
@@ -620,6 +651,18 @@ class EntityRenderer {
         float view[3] = {};
     };
 
+    /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
+    ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
+    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip, then
+    ///   `applyMeshView` of `m_mesh_view`.
+    [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
+
+    /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
+    ///   glow (zero while `!m_emissive`), tone glow, lighting, view with
+    ///   `skinPatternSwitch(SkinPattern::k_none)` in w, rim and clip zero, then `applyMeshView` of
+    ///   `m_mesh_view`.
+    [[nodiscard]] EntityInstance tubeRecord(TubeDraw const& draw) const;
+
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
     ///   at `center_mm`.
@@ -646,6 +689,12 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_tube_wire_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
+    /// \brief The per-frame record buffer the entity shaders read (`EntityInstance` records).
+    SDL_GPUBuffer* m_instance_buffer = nullptr;
+    /// \brief The upload buffer `prepare` writes the records into, as large as the record buffer.
+    SDL_GPUTransferBuffer* m_instance_upload = nullptr;
+    /// \brief Records `m_instance_buffer` and `m_instance_upload` hold.
+    std::uint32_t m_instance_capacity = 0;
 
     std::array<MeshRange, k_suit_mesh_count> m_capsule_meshes{};
     // Feet -> mesh-center z offset per suit (the mesh is origin-centered;
@@ -689,6 +738,14 @@ class EntityRenderer {
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
     std::vector<TubeDraw> m_tubes;
+    /// \brief Whether `prepare` has run since the last `begin()`.
+    bool m_prepared = false;
+    std::vector<EntityDrawBatch> m_opaque_batches;
+    std::vector<EntityDrawBatch> m_translucent_batches;
+    std::vector<EntityDrawBatch> m_outline_batches;
+    std::vector<EntityDrawBatch> m_ghost_shell_batches;
+    /// \brief The record of the first tube piece; piece `k` reads record `m_tube_first_record + k`.
+    std::uint32_t m_tube_first_record = 0;
 };
 
 }  // namespace unbound::render3d

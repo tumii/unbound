@@ -8,6 +8,7 @@
 #include <string>
 
 #include "src/unbound/render/entity_frag.spv.h"
+#include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -152,18 +153,20 @@ OrientedCylinderMatrices orientedCylinderMatrices(Vec3 const& center_mm, Vec3 co
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
 
+/// \brief Creates the SPIR-V shader `code` for `stage` with `num_uniform_buffers` uniform buffers
+///   and `num_storage_buffers` storage buffers in that stage's sets.
+/// \throws std::runtime_error when SDL cannot create it.
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
-                            unsigned char const* code, std::size_t code_len) {
+                            unsigned char const* code, std::size_t code_len,
+                            std::uint32_t num_uniform_buffers, std::uint32_t num_storage_buffers) {
     SDL_GPUShaderCreateInfo info = {};
     info.code = code;
     info.code_size = code_len;
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    // One uniform buffer per stage: vertex set = 1 (mvp + model), fragment
-    // set = 3 (color). SDL infers the set from the stage; num_uniform_buffers
-    // is the count within that stage's uniform set.
-    info.num_uniform_buffers = 1;
+    info.num_uniform_buffers = num_uniform_buffers;
+    info.num_storage_buffers = num_storage_buffers;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -319,12 +322,12 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
 
     // --- Graphics pipelines: four on the entity shaders, the tube skin pipeline on tube.vert and
     // the entity fragment shader ---
-    SDL_GPUShader* vert =
-        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv, k_entity_vert_spv_len);
+    SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv,
+                                       k_entity_vert_spv_len, 1, 1);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,
-                                       k_entity_frag_spv_len);
-    SDL_GPUShader* tube_vert =
-        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_tube_vert_spv, k_tube_vert_spv_len);
+                                       k_entity_frag_spv_len, 0, 1);
+    SDL_GPUShader* tube_vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_tube_vert_spv,
+                                            k_tube_vert_spv_len, 2, 0);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
@@ -455,6 +458,8 @@ EntityRenderer::~EntityRenderer() {
     }
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
+    if (m_instance_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_instance_buffer);
+    if (m_instance_upload != nullptr) SDL_ReleaseGPUTransferBuffer(m_device, m_instance_upload);
 }
 
 void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
@@ -472,6 +477,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_ghost_shell.clear();
     m_outline.clear();
     m_tubes.clear();
+    m_prepared = false;
 }
 
 void EntityRenderer::setDetailScale(DetailScale const& scale) { m_detail_scale = scale; }
@@ -954,7 +960,136 @@ void EntityRenderer::addSkinnedTube(std::span<TubeRing const> rings,
     }
 }
 
+EntityInstance EntityRenderer::drawRecord(PendingDraw const& draw) const {
+    EntityInstance record{};
+    std::memcpy(record.vert.mvp, draw.mvp, sizeof(record.vert.mvp));
+    std::memcpy(record.vert.normal_matrix, draw.normal_matrix, sizeof(record.vert.normal_matrix));
+    record.vert.radius_range[0] = draw.radius_start_mm;
+    record.vert.radius_range[1] = draw.radius_end_mm;
+    record.vert.radius_range[2] = 0.0f;
+    record.vert.radius_range[3] = 0.0f;
+    EntityFragUniforms& frag = record.frag;
+    std::memcpy(frag.palette, draw.palette, sizeof(frag.palette));
+    frag.glow[0] = m_emissive ? draw.glow : 0.0f;
+    frag.glow[1] = m_emissive ? draw.rim[0] : 0.0f;
+    frag.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
+    frag.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
+    std::memcpy(frag.tone_glow, draw.tone_glow, sizeof(frag.tone_glow));
+    setFragLighting(frag, draw.lighting);
+    frag.view[0] = draw.view[0];
+    frag.view[1] = draw.view[1];
+    frag.view[2] = draw.view[2];
+    frag.view[3] = skinPatternSwitch(draw.skin);
+    std::memcpy(frag.clip, draw.clip, sizeof(frag.clip));
+    applyMeshView(frag, m_mesh_view);
+    return record;
+}
+
+EntityInstance EntityRenderer::tubeRecord(TubeDraw const& draw) const {
+    EntityInstance record{};
+    EntityFragUniforms& frag = record.frag;
+    std::memcpy(frag.palette, draw.palette, sizeof(frag.palette));
+    frag.glow[0] = m_emissive ? draw.glow : 0.0f;
+    std::memcpy(frag.tone_glow, draw.tone_glow, sizeof(frag.tone_glow));
+    setFragLighting(frag, draw.lighting);
+    frag.view[0] = draw.view[0];
+    frag.view[1] = draw.view[1];
+    frag.view[2] = draw.view[2];
+    frag.view[3] = skinPatternSwitch(SkinPattern::k_none);
+    applyMeshView(frag, m_mesh_view);
+    return record;
+}
+
+void EntityRenderer::prepare(SDL_GPUCommandBuffer* cmd) {
+    auto const back_to_front = [](PendingDraw const& a, PendingDraw const& b) {
+        return a.view_depth_mm > b.view_depth_mm;
+    };
+    if (m_mesh_view != render::MeshView::k_wireframe) {
+        std::ranges::stable_sort(m_translucent, back_to_front);
+    }
+    std::ranges::stable_sort(m_outline, back_to_front);
+    std::ranges::stable_sort(m_ghost_shell, back_to_front);
+
+    std::vector<MeshRange> list_meshes;
+    list_meshes.reserve(m_opaque.size());
+    for (PendingDraw const& draw : m_opaque) list_meshes.push_back(draw.mesh);
+    std::vector<std::uint32_t> const opaque_order = opaqueRecordOrder(list_meshes);
+
+    std::vector<EntityInstance> records;
+    records.reserve(m_opaque.size() + m_tubes.size() + m_translucent.size() + m_outline.size() +
+                    m_ghost_shell.size());
+
+    list_meshes.clear();
+    for (std::uint32_t const index : opaque_order) {
+        records.push_back(drawRecord(m_opaque[index]));
+        list_meshes.push_back(m_opaque[index].mesh);
+    }
+    m_opaque_batches = runBatches(list_meshes, 0);
+
+    m_tube_first_record = static_cast<std::uint32_t>(records.size());
+    for (TubeDraw const& draw : m_tubes) records.push_back(tubeRecord(draw));
+
+    auto const pack = [&](std::vector<PendingDraw> const& draws) {
+        auto const first_record = static_cast<std::uint32_t>(records.size());
+        list_meshes.clear();
+        for (PendingDraw const& draw : draws) {
+            records.push_back(drawRecord(draw));
+            list_meshes.push_back(draw.mesh);
+        }
+        return runBatches(list_meshes, first_record);
+    };
+    m_translucent_batches = pack(m_translucent);
+    m_outline_batches = pack(m_outline);
+    m_ghost_shell_batches = pack(m_ghost_shell);
+    m_prepared = true;
+
+    if (records.empty()) return;
+    auto const needed = static_cast<std::uint32_t>(records.size());
+    std::uint32_t const capacity = entityInstanceCapacity(needed, m_instance_capacity);
+    if (capacity != m_instance_capacity) {
+        if (m_instance_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_instance_buffer);
+        if (m_instance_upload != nullptr) {
+            SDL_ReleaseGPUTransferBuffer(m_device, m_instance_upload);
+        }
+        m_instance_buffer = nullptr;
+        m_instance_upload = nullptr;
+        m_instance_capacity = 0;
+        auto const capacity_bytes = static_cast<std::uint32_t>(capacity * sizeof(EntityInstance));
+        SDL_GPUBufferCreateInfo buffer_info = {};
+        buffer_info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+        buffer_info.size = capacity_bytes;
+        m_instance_buffer = SDL_CreateGPUBuffer(m_device, &buffer_info);
+        if (m_instance_buffer == nullptr) fail("SDL_CreateGPUBuffer (entity records) failed");
+        SDL_GPUTransferBufferCreateInfo upload_info = {};
+        upload_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        upload_info.size = capacity_bytes;
+        m_instance_upload = SDL_CreateGPUTransferBuffer(m_device, &upload_info);
+        if (m_instance_upload == nullptr) {
+            fail("SDL_CreateGPUTransferBuffer (entity records) failed");
+        }
+        m_instance_capacity = capacity;
+    }
+
+    auto const record_bytes = static_cast<std::uint32_t>(records.size() * sizeof(EntityInstance));
+    void* mapped = SDL_MapGPUTransferBuffer(m_device, m_instance_upload, /*cycle=*/true);
+    if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer (entity records) failed");
+    std::memcpy(mapped, records.data(), record_bytes);
+    SDL_UnmapGPUTransferBuffer(m_device, m_instance_upload);
+
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    SDL_GPUTransferBufferLocation source = {};
+    source.transfer_buffer = m_instance_upload;
+    source.offset = 0;
+    SDL_GPUBufferRegion destination = {};
+    destination.buffer = m_instance_buffer;
+    destination.offset = 0;
+    destination.size = record_bytes;
+    SDL_UploadToGPUBuffer(copy, &source, &destination, /*cycle=*/true);
+    SDL_EndGPUCopyPass(copy);
+}
+
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+    if (!m_prepared || m_instance_buffer == nullptr) return;
     if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty() && m_outline.empty() &&
         m_tubes.empty()) {
         return;
@@ -969,100 +1104,60 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-    auto const record = [&](std::vector<PendingDraw> const& draws) {
-        for (PendingDraw const& draw : draws) {
-            EntityVertUniforms vert_uniforms;
-            std::memcpy(vert_uniforms.mvp, draw.mvp, sizeof(vert_uniforms.mvp));
-            std::memcpy(vert_uniforms.normal_matrix, draw.normal_matrix,
-                        sizeof(vert_uniforms.normal_matrix));
-            vert_uniforms.radius_range[0] = draw.radius_start_mm;
-            vert_uniforms.radius_range[1] = draw.radius_end_mm;
-            vert_uniforms.radius_range[2] = 0.0f;
-            vert_uniforms.radius_range[3] = 0.0f;
-            EntityFragUniforms frag_uniforms;
-            std::memcpy(frag_uniforms.palette, draw.palette, sizeof(frag_uniforms.palette));
-            frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
-            frag_uniforms.glow[1] = m_emissive ? draw.rim[0] : 0.0f;
-            frag_uniforms.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
-            frag_uniforms.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
-            std::memcpy(frag_uniforms.tone_glow, draw.tone_glow, sizeof(frag_uniforms.tone_glow));
-            setFragLighting(frag_uniforms, draw.lighting);
-            frag_uniforms.view[0] = draw.view[0];
-            frag_uniforms.view[1] = draw.view[1];
-            frag_uniforms.view[2] = draw.view[2];
-            frag_uniforms.view[3] = skinPatternSwitch(draw.skin);
-            std::memcpy(frag_uniforms.clip, draw.clip, sizeof(frag_uniforms.clip));
-            applyMeshView(frag_uniforms, m_mesh_view);
-            SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-            SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
-            SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,
-                                         draw.mesh.vertex_offset, 0);
+    auto const bind_pipeline = [&](SDL_GPUGraphicsPipeline* pipeline) {
+        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &m_instance_buffer, 1);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, &m_instance_buffer, 1);
+    };
+    auto const draw_batches = [&](std::vector<EntityDrawBatch> const& batches) {
+        for (EntityDrawBatch const& batch : batches) {
+            EntityDrawParams const params{batch.first_record};
+            SDL_PushGPUVertexUniformData(cmd, 0, &params, sizeof(params));
+            SDL_DrawGPUIndexedPrimitives(pass, batch.mesh.num_indices, batch.record_count,
+                                         batch.mesh.first_index, batch.mesh.vertex_offset, 0);
         }
     };
 
     bool const wire = m_mesh_view == render::MeshView::k_wireframe;
-    if (!m_opaque.empty()) {
-        SDL_BindGPUGraphicsPipeline(pass, wire ? m_opaque_wire_pipeline : m_opaque_pipeline);
-        record(m_opaque);
+    if (!m_opaque_batches.empty()) {
+        bind_pipeline(wire ? m_opaque_wire_pipeline : m_opaque_pipeline);
+        draw_batches(m_opaque_batches);
     }
     if (!m_tubes.empty()) {
-        SDL_BindGPUGraphicsPipeline(pass, wire ? m_tube_wire_pipeline : m_tube_pipeline);
-        for (TubeDraw const& draw : m_tubes) {
-            EntityFragUniforms frag_uniforms{};
-            std::memcpy(frag_uniforms.palette, draw.palette, sizeof(frag_uniforms.palette));
-            frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
-            std::memcpy(frag_uniforms.tone_glow, draw.tone_glow, sizeof(frag_uniforms.tone_glow));
-            setFragLighting(frag_uniforms, draw.lighting);
-            frag_uniforms.view[0] = draw.view[0];
-            frag_uniforms.view[1] = draw.view[1];
-            frag_uniforms.view[2] = draw.view[2];
-            frag_uniforms.view[3] = skinPatternSwitch(SkinPattern::k_none);
-            applyMeshView(frag_uniforms, m_mesh_view);
+        bind_pipeline(wire ? m_tube_wire_pipeline : m_tube_pipeline);
+        for (std::size_t piece = 0; piece < m_tubes.size(); ++piece) {
+            TubeDraw const& draw = m_tubes[piece];
+            EntityDrawParams const params{m_tube_first_record + static_cast<std::uint32_t>(piece)};
             SDL_PushGPUVertexUniformData(cmd, 0, &draw.uniforms, sizeof(draw.uniforms));
-            SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+            SDL_PushGPUVertexUniformData(cmd, 1, &params, sizeof(params));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, m_tube_mesh.first_index,
                                          m_tube_mesh.vertex_offset, 0);
         }
     }
     if (m_mesh_view == render::MeshView::k_clay) return;
     if (wire) {
-        if (!m_translucent.empty()) {
-            SDL_BindGPUGraphicsPipeline(pass, m_opaque_wire_pipeline);
-            record(m_translucent);
+        if (!m_translucent_batches.empty()) {
+            bind_pipeline(m_opaque_wire_pipeline);
+            draw_batches(m_translucent_batches);
         }
         return;
     }
-    if (!m_translucent.empty()) {
-        // Back-to-front by view depth so alpha blending composes correctly
-        // (plan risk note: one sorted pass, no OIT). stable_sort keeps
-        // submission order for equal depths (e.g. concentric explosions).
-        std::stable_sort(m_translucent.begin(), m_translucent.end(),
-                         [](PendingDraw const& a, PendingDraw const& b) {
-                             return a.view_depth_mm > b.view_depth_mm;
-                         });
-        SDL_BindGPUGraphicsPipeline(pass, m_translucent_pipeline);
-        record(m_translucent);
+    if (!m_translucent_batches.empty()) {
+        bind_pipeline(m_translucent_pipeline);
+        draw_batches(m_translucent_batches);
     }
-    if (!m_outline.empty()) {
+    if (!m_outline_batches.empty()) {
         // Own pipeline (cull FRONT, see addOutlineCapsule's doc): recorded after the ordinary
         // translucent pass so a near-opaque rim colour composites on top of e.g. the shield shell
         // within that same ring, but before the ghost-shell pass below (which must stay last).
-        std::stable_sort(m_outline.begin(), m_outline.end(),
-                         [](PendingDraw const& a, PendingDraw const& b) {
-                             return a.view_depth_mm > b.view_depth_mm;
-                         });
-        SDL_BindGPUGraphicsPipeline(pass, m_outline_pipeline);
-        record(m_outline);
+        bind_pipeline(m_outline_pipeline);
+        draw_batches(m_outline_batches);
     }
-    if (!m_ghost_shell.empty()) {
+    if (!m_ghost_shell_batches.empty()) {
         // Own pipeline (cull NONE, see header comment): drawn last so an
         // enclosing shell composites over everything else already resolved.
-        std::stable_sort(m_ghost_shell.begin(), m_ghost_shell.end(),
-                         [](PendingDraw const& a, PendingDraw const& b) {
-                             return a.view_depth_mm > b.view_depth_mm;
-                         });
-        SDL_BindGPUGraphicsPipeline(pass, m_ghost_shell_pipeline);
-        record(m_ghost_shell);
+        bind_pipeline(m_ghost_shell_pipeline);
+        draw_batches(m_ghost_shell_batches);
     }
 }
 
