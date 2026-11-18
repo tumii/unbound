@@ -33,12 +33,12 @@ inline constexpr double k_look_degree = std::numbers::pi / 180.0;
 /// \brief The head's largest pitch up on the chest, whole degrees.
 inline constexpr double k_look_neck_up_limit_deg = 63.0;
 
-/// \brief The head's largest pitch down on the chest, whole degrees (about
-///   a human chin-to-chest flexion). The largest whole degree at which the jaw clears the yoke on
-///   every suit, at every heading and lattice offset (`bodySelfOverlaps`, core layer, 4 mm
-///   lattice, headings in 3-degree steps: the light's jaw meets its yoke from 50 degrees on, up to
-///   0.05 mm deep).
-inline constexpr double k_look_neck_down_limit_deg = 49.0;
+/// \brief The head's largest pitch down on the chest, whole degrees: a human's chin-to-chest
+///   flexion, of which the neck takes `k_look_neck_share`. With that share head, jaw and neck
+///   stay clear of the rest of the body up to this pitch on every suit (`bodySelfOverlaps`, core
+///   layer). A body without root motion reaches only `k_aim_frame_max_elevation -
+///   k_look_bend_down_max` (`lookPose`); the rest is room for a backward lean (`applyLookPose`).
+inline constexpr double k_look_neck_down_limit_deg = 75.0;
 
 /// \brief The head pitch down, whole degrees, from which the torso takes the rest of a downward
 ///   look (`lookPose`). At most `k_look_neck_down_limit_deg`.
@@ -70,8 +70,10 @@ inline constexpr double k_look_neck_down_limit = k_look_neck_down_limit_deg * k_
 /// \brief `k_look_bend_start_deg` in radians.
 inline constexpr double k_look_bend_start = k_look_bend_start_deg * k_look_degree;
 
-/// \brief The share of the head's downward pitch the neck bone takes (`lookNeckPitch`).
-inline constexpr double k_look_neck_share = 0.0;
+/// \brief The share of the head's downward pitch the neck bone takes (`lookNeckPitch`): the
+///   smallest of 0.2, 0.35, 0.5 at which the jaw clears the yoke with margin at
+///   `k_look_neck_down_limit_deg`; from 0.65 on the jaw meets the chest instead.
+inline constexpr double k_look_neck_share = 0.5;
 
 /// \brief The downward look, whole degrees, from which the hips move back (`lookPose`).
 inline constexpr double k_look_hip_back_start_deg = 45.0;
@@ -79,8 +81,9 @@ inline constexpr double k_look_hip_back_start_deg = 45.0;
 /// \brief `k_look_hip_back_start_deg` in radians.
 inline constexpr double k_look_hip_back_start = k_look_hip_back_start_deg * k_look_degree;
 
-/// \brief `LookPose::hip_back` at the steepest downward look (`lookPose`).
-inline constexpr double k_look_hip_back_share = 0.0;
+/// \brief `LookPose::hip_back` at the steepest downward look (`lookPose`): the eye is then about
+///   over the middle of the feet, inside the hit capsule on every suit.
+inline constexpr double k_look_hip_back_share = 0.19;
 
 /// \brief The largest `hip_back` `lookHipOffset` accepts.
 inline constexpr double k_look_hip_back_limit = 0.3;
@@ -93,6 +96,8 @@ inline constexpr double k_look_bend_knee = k_look_bend_knee_deg * k_look_degree;
 
 /// \brief `k_look_bend_down_max_deg` in radians.
 inline constexpr double k_look_bend_down_max = k_look_bend_down_max_deg * k_look_degree;
+
+static_assert(k_look_neck_down_limit >= k_aim_frame_max_elevation - k_look_bend_down_max);
 
 /// \brief `k_look_lean_back_max_deg` in radians.
 inline constexpr double k_look_lean_back_max = k_look_lean_back_max_deg * k_look_degree;
@@ -187,23 +192,24 @@ struct LookOffset {
 ///     min(B, -θ - S))` (the bend takes `k_torso_look_down_share` of the look while the neck
 ///     follows, and from the pitch where the head reaches `S`, `-S / (1 -
 ///     k_torso_look_down_share)` (currently -58.8 degrees), the whole rest of the look until it
-///     reaches `B`, at `-(S + B)` (currently -74 degrees)); for `θ > K`,
+///     reaches `B`, at `-(S + B)`); for `θ > K`,
 ///     `-(θ - K) * k_look_lean_back_max / (C - K)`.
 ///   - `head_pitch = clamp(θ + torso_pitch, -D, U)`.
 ///   - `neck_pitch = lookNeckPitch(head_pitch)`.
-///   - `hip_back = k_look_hip_back_share * t * t * (3 - 2 * t)` with `t = clamp((-θ - H) / (C -
-///     H), 0, 1)`.
+///   - `hip_back = k_look_hip_back_share * min(1, t * t * (3 - 2 * t))` with `t = clamp((-θ - H) /
+///     (C - H), 0, 1)`.
 ///   Consequences: every field is continuous in `view_pitch` and constant beyond `±C`;
 ///   `torso_pitch` is non-increasing in `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(S +
 ///   B)]`, `-k_look_lean_back_max` at `+C`; `head_pitch` lies in `[-D, U]`; `neck_pitch` is `0`
 ///   for `view_pitch >= 0`; `hip_back` is `0` for `view_pitch >= -H`, non-increasing in
 ///   `view_pitch`, within `[0, k_look_hip_back_share]` and `k_look_hip_back_share` at `-C`;
 ///   `lookPose(0)` is `LookPose{}` exactly. `head_pitch - torso_pitch` (the head's world pitch)
-///   equals `θ` (1e-12) for every `θ` with `-D <= θ + torso_pitch <= U`; with `S == D` (currently)
-///   that holds on all of `[-(D + B), F]` with `F = (U - K * k_look_lean_back_max / (C - K)) / (1
-///   - k_look_lean_back_max / (C - K))` (currently [-74, 65.4] degrees); below that it is `-(D +
-///   B)` (the eyes look the rest of the way down), above it `U - torso_pitch`, which is
-///   increasing and below `θ`. Pure; independent of the suit.
+///   equals `θ` (1e-12) for every `θ` with `-D <= θ + torso_pitch <= U`.
+///   Looking down the neck limit is never reached (`D >= C - B`, asserted), so for every
+///   `view_pitch <= 0` the head's world pitch `head_pitch - torso_pitch` is `θ` (1e-12): the head
+///   follows the look all the way down. Looking up it is `θ` on `[0, F]` with `F = (U - K *
+///   k_look_lean_back_max / (C - K)) / (1 - k_look_lean_back_max / (C - K))`; above `F` it is
+///   `U - torso_pitch`, which is increasing and below `θ`. Pure; independent of the suit.
 [[nodiscard]] inline LookPose lookPose(double view_pitch) {
     double const cap = k_aim_frame_max_elevation;
     double const theta = std::clamp(view_pitch, -cap, cap);
@@ -220,7 +226,7 @@ struct LookOffset {
     return LookPose{.torso_pitch = torso,
                     .head_pitch = head,
                     .neck_pitch = lookNeckPitch(head),
-                    .hip_back = k_look_hip_back_share * t * t * (3.0 - (2.0 * t))};
+                    .hip_back = k_look_hip_back_share * std::min(1.0, t * t * (3.0 - (2.0 * t)))};
 }
 
 namespace detail {

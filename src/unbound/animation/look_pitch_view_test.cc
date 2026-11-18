@@ -296,7 +296,8 @@ TEST(LookPitchViewTest, TheTrunkAtTheLookRangeCornersHasNoCoreSelfOverlap) {
         for (double const torso_deg : {-k_look_lean_back_max_deg, k_look_bend_down_max_deg}) {
             for (double const head_deg : {-k_look_neck_down_limit_deg, k_look_neck_up_limit_deg}) {
                 BodyMotion const motion{.torso_pitch = torso_deg * k_look_degree,
-                                        .head_pitch = head_deg * k_look_degree};
+                                        .head_pitch = head_deg * k_look_degree,
+                                        .neck_pitch = lookNeckPitch(head_deg * k_look_degree)};
                 SkeletonPose const pose =
                     torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0}, motion);
                 BodyPartPoses const parts = bodyPartPosesOn(state, pose, BodyLayer::k_core);

@@ -27,10 +27,11 @@ static_assert(k_core_beard_stripe_glow < k_glow_peak_tentacle_stripe);
 /// \brief The beard is drawn when a root's radius covers at least this many pixels (engineering).
 inline constexpr double k_core_beard_min_radius_px = 0.5;
 /// \brief The table's pitch entries: `down = k_core_beard_first_down_deg + k_core_beard_step_deg
-///   i` degrees for `i = 0 .. k_core_beard_entries - 1` (63 up to 49 down, the head's range).
+///   i` degrees for `i = 0 .. k_core_beard_entries - 1`: from `k_look_neck_up_limit_deg` up to
+///   `k_look_neck_down_limit_deg` down, the head's range.
 inline constexpr int k_core_beard_first_down_deg = -63;
 inline constexpr int k_core_beard_step_deg = 2;
-inline constexpr int k_core_beard_entries = 57;
+inline constexpr int k_core_beard_entries = 70;
 /// \brief Tube samples per knot span of a strand (engineering).
 inline constexpr std::size_t k_core_beard_samples_per_span = 3;
 
@@ -67,7 +68,8 @@ struct CoreBeardRoot {
 
 /// \brief One strand: its knots root first (rest body frame `(right, forward, up)` as `(x, y,
 ///   z)`, mm, with the head pitched about the head joint and neck, yoke and chest at rest) and its
-///   radii.
+///   radii. A neck pitch does not enter: `coreBeardTubes` places the strands at the posed head's
+///   origin, wherever the neck carries it.
 struct CoreBeardStrand {
     std::array<Vec3<double>, k_core_beard_knots> knots_mm{};
     double root_radius_mm = 0.0;
@@ -75,9 +77,10 @@ struct CoreBeardStrand {
 };
 
 /// \brief `suit`'s beard at `head_pitch_rad` (positive looking up, as `BodyMotion::head_pitch`),
-///   clamped to `[-49, 63]` degrees: the right-side strands in `coreBeardRoots` order, then
-///   their mirror images in `right` in the same order. Deterministic; the per-suit table is built
-///   on the first call for that suit (about 0.1 s for the heavy in an optimised build) and kept.
+///   clamped to the head's range `[-k_look_neck_down_limit_deg, k_look_neck_up_limit_deg]` degrees:
+///   the right-side strands in `coreBeardRoots` order, then their mirror images in `right` in the
+///   same order. Deterministic; the per-suit table is built on the first call for that suit (about
+///   0.1 s for the heavy in an optimised build) and kept.
 /// \pre `suit` valid; `head_pitch_rad` finite.
 /// \detail Built by the drape rule: a table entry per pitch of `k_core_beard_*`, each strand
 ///   integrated from its root through a direction field that turns tangent to
@@ -106,7 +109,7 @@ struct CoreBeardStrand {
 ///     chest and nothing is promised about clearance.
 ///   - Hanging: at `head_pitch >= 0` every sample of `coreBeardTube` from the third on lies below
 ///     the strand's root (its `up` smaller than `knots_mm[0]`'s). Not promised looking down.
-///   The first table entry (63 degrees up) has no entry before it and is never frozen: its bend
+///   The first table entry (the up limit) has no entry before it and is never frozen: its bend
 ///   and its chord sum keep the bounds above by the shipped roots, lengths and radii, not by the
 ///   rule.
 [[nodiscard]] std::vector<CoreBeardStrand> coreBeardStrands(suit::SuitType suit,

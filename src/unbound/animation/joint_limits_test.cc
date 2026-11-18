@@ -397,9 +397,10 @@ PlayerState stateOf(suit::SuitType suit) {
 }
 
 SkeletonPose trunkPose(suit::SuitType suit, double torso_deg, double head_deg) {
-    return torsoSkeletonPose(
-        stateOf(suit), aimDirFromYawPitch(0.6, 0.0),
-        BodyMotion{.torso_pitch = torso_deg * k_deg, .head_pitch = head_deg * k_deg});
+    return torsoSkeletonPose(stateOf(suit), aimDirFromYawPitch(0.6, 0.0),
+                             BodyMotion{.torso_pitch = torso_deg * k_deg,
+                                        .head_pitch = head_deg * k_deg,
+                                        .neck_pitch = lookNeckPitch(head_deg * k_deg)});
 }
 
 // `pose` with `limb`'s elbow and wrist (knee and ankle) moved to directions `d`.
