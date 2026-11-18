@@ -30,14 +30,15 @@ std::array<float, 3> sunDirection(SkySun const& sun) {
 
 /// \brief The skybox's sun as a world-axis unit direction, angular radius sine and colour.
 std::optional<SunDisc> sunDisc(GameMap const& map) {
-    if (map.sky_color.has_value() || !map.skybox.sun.has_value() || map.skybox.face_size == 0) {
+    if (map.sky_color.has_value() || !map.skybox.sun.has_value() || map.skybox.face_size == 0 ||
+        map.skybox.sun->diameter_rad <= 0.0) {
         return std::nullopt;
     }
     SkySun const& sun = *map.skybox.sun;
     SunDisc disc;
     disc.direction = sunDirection(sun);
     disc.sin_radius = static_cast<float>(std::sin(sun.diameter_rad / 2.0));
-    disc.color = k_sun_color;
+    disc.color = sun.color;
     return disc;
 }
 

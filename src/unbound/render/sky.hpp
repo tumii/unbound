@@ -27,9 +27,6 @@ namespace unbound::render {
 ///   draws stars.
 [[nodiscard]] bool drawsStars(GameMap const& map);
 
-/// \brief The colour of a map's sun disc (r, g, b in 0..1).
-inline constexpr std::array<float, 3> k_sun_color = {1.0f, 0.96f, 0.84f};
-
 /// \brief What the skybox pass needs to draw a sun.
 struct SunDisc {
     std::array<float, 3>
@@ -39,11 +36,11 @@ struct SunDisc {
 };
 
 /// \brief The sun the 3D frame draws for `map`, if any.
-/// \detail Empty when `map.sky_color` is set, when `map.skybox.sun` is empty, or when
-///   `map.skybox.face_size == 0` (the disc is part of the skybox pass). Otherwise `direction` is
-///   `sunDirection(*map.skybox.sun)`;
-///   `sin_radius` is sin(diameter / 2); `color` is `k_sun_color`. Independent of
-///   `map.skybox.stars`.
+/// \detail Empty when `map.sky_color` is set, when `map.skybox.sun` is empty, when
+///   `map.skybox.face_size == 0` (the disc is part of the skybox pass) or when the sun's
+///   `diameter_rad <= 0`. Otherwise `direction` is `sunDirection(*map.skybox.sun)`;
+///   `sin_radius` is sin(diameter / 2); `color` is the sun's `color`, whatever its `intensity`
+///   and `ambient`. Independent of `map.skybox.stars`.
 [[nodiscard]] std::optional<SunDisc> sunDisc(GameMap const& map);
 
 /// \brief The unit direction from the ground to `sun`, world axes (z up):

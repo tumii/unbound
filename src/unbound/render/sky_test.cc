@@ -176,7 +176,7 @@ TEST(SunDiscTest, ColourIsTheSunColourWithStarsOnOrOff) {
         map.skybox.stars = stars;
         auto const disc = sunDisc(map);
         ASSERT_TRUE(disc.has_value()) << stars;
-        EXPECT_EQ(disc->color, k_sun_color);
+        EXPECT_EQ(disc->color, k_default_sun_color);
     }
 }
 
