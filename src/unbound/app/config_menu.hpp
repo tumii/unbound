@@ -4,6 +4,7 @@
 
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -36,20 +37,18 @@ enum class ConfigWidgetKind {
 /// \detail Pure, unit-testable without ImGui.
 [[nodiscard]] ConfigWidgetKind widgetKindForField(FieldSpec const& spec);
 
-/// \brief Whether an edit to this field takes effect in the running session or sound thread
-///   with no restart.
-/// \detail True for every field of the input, player, hud, sound and recording domains; in game
-///   for color_scheme, the sixteen color_own_* / color_enemy_* keys, speed_unit, kill_cam,
-///   auto_close_spawn_screen, first_person_tilt_percent and the five fov_* keys (view_mode, third_*
-///   and spectator_* need a relaunch); in graphics for window_mode, suit_model, body_motion,
-///   death_debris, glow_percent, self_view, vsync and max_render_fps (window size, render backend,
-///   UI scale and mesh quality need a relaunch); in server for respawn_delay_s and
+/// \brief Whether an edit to this field takes effect in the running game with no restart.
+/// \detail True for every field of the input, player, hud, sound, recording and loadouts domains;
+///   in game for every field except view_mode (the view the game starts in); in graphics for
+///   window_mode, suit_model, body_motion, death_debris, glow_percent, self_view, vsync,
+///   max_render_fps and screenshot_dir; in server for respawn_delay_s and
 ///   spawn_reservation_distance_m (local play and hosting; a joined client uses the host's value).
-///   Everything else is restart-only. main.cpp republishes the volumes to the sound thread on
-///   change; window_mode is re-applied to the live SDL_Window* and written back to the active
-///   graphics config the moment it changes (app/window_mode_apply.hpp); the other live keys are
-///   read off `config` where they are used. Pure; drawConfigMenu uses this to annotate individual
-///   field rows.
+///   False for every other field: view_mode, window_width, window_height, ui_scale_percent,
+///   render_mode, mesh_quality and the rest of server. main.cpp republishes the volumes to the
+///   sound thread on change; window_mode is re-applied to the live SDL_Window* and written back
+///   to the active graphics config the moment it changes (app/window_mode_apply.hpp); the other
+///   live keys are read off `config` where they are used. Pure; drawConfigMenu tags exactly the
+///   false ones "(restart)".
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
 /// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true
@@ -66,7 +65,7 @@ enum class ConfigWidgetKind {
 ///   same `name`. The in-game menu's "save as" and the tutorial's completion write
 ///   (main.cpp) both go through this.
 /// \detail A protected `name` ("default") writes nothing and gives no signal (void): callers
-///   gate on `isProtectedConfigName` / `domainSaveVerdict` first; main.cpp's tutorial saves only
+///   gate on `isProtectedConfigName` first; main.cpp's tutorial saves only
 ///   run with a non-protected player set (`tutorial_config_name` is set only for one).
 ///   The shipped default config is read-only input.
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
@@ -79,24 +78,10 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
 [[nodiscard]] std::string resolveSaveAsName(std::string_view save_as_text,
                                             std::string_view active_name);
 
-/// \brief What a save of `domain` against the active name `active_name` does.
-enum class DomainSaveVerdict {
-    k_write,           ///< a non-protected name: write the domain to its active file
-    k_skip_unchanged,  ///< the protected name and no change against default: write nothing
-    k_needs_name,      ///< the protected name with a change: ask for a new name first
-};
-
-/// \brief k_write when !isProtectedConfigName(active_name); otherwise k_skip_unchanged when
-///   !domainDiffers(domain, config, default_config), else k_needs_name. Pure.
-[[nodiscard]] DomainSaveVerdict domainSaveVerdict(std::string_view active_name,
-                                                  ConfigSection domain, GameConfig const& config,
-                                                  GameConfig const& default_config);
-
-/// \brief The domains, in allConfigSections() order, whose active name (a domain missing from
-///   `active_selection` counts as "default") gives k_needs_name. Pure.
-[[nodiscard]] std::vector<ConfigSection> changedProtectedDomains(
-    std::map<ConfigSection, std::string> const& active_selection, GameConfig const& config,
-    GameConfig const& default_config);
+/// \brief The domains, in allConfigSections() order, whose fields differ between `config` and
+///   `saved` (domainDiffers). Pure.
+[[nodiscard]] std::vector<ConfigSection> unsavedDomains(GameConfig const& config,
+                                                        GameConfig const& saved);
 
 /// \brief The open "save as new config" prompt: which domains it saves, the typed name, and the
 ///   last rejection message (empty when none).
@@ -122,30 +107,38 @@ struct ConfigMenuState {
     std::optional<SaveAsPrompt> save_prompt;  ///< the open "Save as new config" modal, if any
     bool hosting = false;            ///< this process hosts joiners (--host); set once by main.cpp
     bool quit_confirm_open = false;  ///< the "Quit game" confirm is up; openConfigMenu clears it
+    /// What the active files hold, per domain: filled by openConfigMenu, updated by every save
+    /// and load the menu does. unsavedDomains(config, saved) drives the tab dots and the quit text.
+    GameConfig saved;
+    /// A tab to select on the next drawConfigMenu frame (a configSectionName or "development");
+    /// cleared once applied. The scene viewer's --menu-tab sets it.
+    std::optional<std::string> select_tab;
 };
 
-/// \brief The quit confirm's text: "Quit the game?" when !hosting; "Quit the game?\nPlayers
-///   connected to you will be dropped." when hosting. Pure.
-[[nodiscard]] std::string quitConfirmText(bool hosting);
+/// \brief The quit confirm's text: "Quit the game?"; then, when `hosting`, a line "Players
+///   connected to you will be dropped."; then, when `unsaved` is non-empty, a line "Unsaved
+///   changes in: " + the configSectionName of each, in the given order, joined by ", " + ". Save
+///   them in their tabs first." Lines are joined by "\n". Pure.
+[[nodiscard]] std::string quitConfirmText(bool hosting, std::span<ConfigSection const> unsaved);
 
 /// \brief Commits `menu->save_prompt`: rejects (sets its `error` non-empty, writes nothing,
-///   returns false)
-///   a name that fails isValidConfigName or is protected; otherwise writes each prompt domain of
-///   `config` to `<name>.<domain>.cfg` under menu->config_dir, makes `name` those domains' active
-///   selection, then writes every other domain whose domainSaveVerdict is k_write to its active
-///   file (k_skip_unchanged ones, and k_needs_name ones not named by the prompt, are not
-///   written), writes active.cfg, refreshes discovered_names, clears save_prompt and returns true.
-/// \detail The active names of the k_write domains and the whole active.cfg it writes come from
-///   `menu->active_selection` (the snapshot openConfigMenu took, plus this menu's own loads and
-///   saves), never re-read from the file: a change to active.cfg made elsewhere (the browser
-///   panel) while the menu is open is overwritten.
+///   returns false) a name that fails isValidConfigName or is protected; otherwise writes each
+///   prompt domain of `config` to `<name>.<domain>.cfg` under menu->config_dir, makes `name`
+///   those domains' active selection, copies those domains of `config` into `menu->saved`, writes
+///   active.cfg, refreshes discovered_names, clears save_prompt and returns true. No other domain
+///   file is written.
+/// \detail The whole active.cfg it writes comes from `menu->active_selection` (the snapshot
+///   openConfigMenu took, plus this menu's own loads and saves), never re-read from the file: a
+///   change to active.cfg made elsewhere (the browser panel) while the menu is open is
+///   overwritten.
 /// \pre menu->save_prompt has a value.
-bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
-                        GameConfig const& default_config);
+bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config);
 
-/// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
-/// \detail Call once on the toggle-open edge, not every frame. Clears quit_confirm_open; hosting
-///   is kept.
+/// \brief Opens the menu: seeds active_selection and discovered_names from `config_dir`, and
+///   `saved` from each domain's active file (`<name>.<domain>.cfg`, "default" when active.cfg
+///   names none; a missing file gives that domain's schema defaults).
+/// \detail Call once on the toggle-open edge, not every frame. Clears quit_confirm_open;
+///   hosting, show_advanced and select_tab are kept.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a

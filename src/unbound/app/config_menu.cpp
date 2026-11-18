@@ -53,21 +53,18 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_hud:
         case ConfigSection::k_sound:
         case ConfigSection::k_recording:
+        case ConfigSection::k_loadouts:
             return true;
         case ConfigSection::k_game:
-            return field.key == "color_scheme" || field.key.starts_with("color_own_") ||
-                   field.key.starts_with("color_enemy_") || field.key == "speed_unit" ||
-                   field.key == "kill_cam" || field.key == "auto_close_spawn_screen" ||
-                   field.key == "first_person_tilt_percent" || field.key.starts_with("fov_");
+            return field.key != "view_mode";
         case ConfigSection::k_graphics:
             return field.key == "window_mode" || field.key == "suit_model" ||
                    field.key == "body_motion" || field.key == "death_debris" ||
                    field.key == "glow_percent" || field.key == "self_view" ||
-                   field.key == "vsync" || field.key == "max_render_fps";
+                   field.key == "vsync" || field.key == "max_render_fps" ||
+                   field.key == "screenshot_dir";
         case ConfigSection::k_server:
             return field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m";
-        case ConfigSection::k_loadouts:
-            return false;
     }
     return false;
 }
@@ -94,27 +91,12 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
     file << serializeGameConfigDomain(domain, config);
 }
 
-DomainSaveVerdict domainSaveVerdict(std::string_view active_name, ConfigSection domain,
-                                    GameConfig const& config, GameConfig const& default_config) {
-    if (!isProtectedConfigName(active_name)) return DomainSaveVerdict::k_write;
-    return domainDiffers(domain, config, default_config) ? DomainSaveVerdict::k_needs_name
-                                                         : DomainSaveVerdict::k_skip_unchanged;
-}
-
-std::vector<ConfigSection> changedProtectedDomains(
-    std::map<ConfigSection, std::string> const& active_selection, GameConfig const& config,
-    GameConfig const& default_config) {
-    std::vector<ConfigSection> changed;
+std::vector<ConfigSection> unsavedDomains(GameConfig const& config, GameConfig const& saved) {
+    std::vector<ConfigSection> unsaved;
     for (ConfigSection const domain : allConfigSections()) {
-        auto const it = active_selection.find(domain);
-        std::string_view const name =
-            it != active_selection.end() ? std::string_view(it->second) : k_protected_config_name;
-        if (domainSaveVerdict(name, domain, config, default_config) ==
-            DomainSaveVerdict::k_needs_name) {
-            changed.push_back(domain);
-        }
+        if (domainDiffers(domain, config, saved)) unsaved.push_back(domain);
     }
-    return changed;
+    return unsaved;
 }
 
 namespace {
@@ -264,25 +246,6 @@ void loadDomainInto(std::string const& config_dir, ConfigSection domain, std::st
     copyDomainFields(domain, result.config, config);
 }
 
-// "Save": every k_write domain into whichever file it's CURRENTLY active against (not a rename),
-// then active.cfg. Protected domains are never written here.
-void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config,
-                       GameConfig const& default_config) {
-    for (ConfigSection const domain : allConfigSections()) {
-        auto const it = menu.active_selection.find(domain);
-        std::string const name =
-            it != menu.active_selection.end() ? it->second : std::string(k_protected_config_name);
-        if (domainSaveVerdict(name, domain, config, default_config) != DomainSaveVerdict::k_write)
-            continue;
-        saveConfigDomain(menu.config_dir, domain, name, config);
-    }
-    writeActiveSelection(menu.config_dir, menu.active_selection);
-}
-
-GameConfig loadDefaultConfig(ConfigMenuState const& menu) {
-    return loadGameConfigNamedSet(menu.config_dir, std::string(k_protected_config_name));
-}
-
 // The hud domain's `#RRGGBB[AA]` colour-picker button for one hud_element_N row: parses the row's
 // current text (StringField), and -- only when it parses -- offers a small button that opens an
 // ImGui::ColorEdit4 popup bound to the parsed element's `color` token, writing the edited element
@@ -428,7 +391,7 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
     if (!menu->save_prompt->error.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", menu->save_prompt->error.c_str());
     bool close = false;
-    if (ImGui::Button("OK")) close = commitSaveAsPrompt(menu, config, loadDefaultConfig(*menu));
+    if (ImGui::Button("OK")) close = commitSaveAsPrompt(menu, config);
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) {
         menu->save_prompt.reset();
@@ -440,12 +403,13 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
 
 /// \brief The "Quit game" modal while menu->quit_confirm_open: "Quit" sets `*out_quit_game`,
 ///   "Cancel" clears quit_confirm_open.
-void drawQuitConfirm(ConfigMenuState* menu, bool* out_quit_game) {
+void drawQuitConfirm(ConfigMenuState* menu, GameConfig const& config, bool* out_quit_game) {
     if (!menu->quit_confirm_open) return;
     char const* const title = "Quit game";
     if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted(quitConfirmText(menu->hosting).c_str());
+    ImGui::TextUnformatted(
+        quitConfirmText(menu->hosting, unsavedDomains(config, menu->saved)).c_str());
     if (ImGui::Button("Quit")) *out_quit_game = true;
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) {
@@ -457,14 +421,21 @@ void drawQuitConfirm(ConfigMenuState* menu, bool* out_quit_game) {
 
 }  // namespace
 
-std::string quitConfirmText(bool hosting) {
+std::string quitConfirmText(bool hosting, std::span<ConfigSection const> unsaved) {
     std::string text = "Quit the game?";
     if (hosting) text += "\nPlayers connected to you will be dropped.";
+    if (!unsaved.empty()) {
+        text += "\nUnsaved changes in: ";
+        for (std::size_t i = 0; i < unsaved.size(); ++i) {
+            if (i > 0) text += ", ";
+            text += configSectionName(unsaved[i]);
+        }
+        text += ". Save them in their tabs first.";
+    }
     return text;
 }
 
-bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
-                        GameConfig const& default_config) {
+bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
     assert(menu->save_prompt.has_value());
     SaveAsPrompt& prompt = *menu->save_prompt;
     if (!isValidConfigName(prompt.name)) {
@@ -479,8 +450,9 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
         saveConfigDomain(menu->config_dir, domain, prompt.name, config);
         menu->active_selection[domain] = prompt.name;
         menu->save_as_name[domain] = prompt.name;
+        copyDomainFields(domain, config, &menu->saved);
     }
-    saveActiveDomains(*menu, config, default_config);
+    writeActiveSelection(menu->config_dir, menu->active_selection);
     for (ConfigSection const domain : allConfigSections()) {
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
     }
@@ -494,6 +466,10 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     menu->active_selection = readActiveSelection(config_dir);
     for (ConfigSection const domain : allConfigSections()) {
         menu->discovered_names[domain] = discoverConfigNames(config_dir, domain);
+        auto const it = menu->active_selection.find(domain);
+        std::string const name =
+            it != menu->active_selection.end() ? it->second : std::string(k_protected_config_name);
+        loadDomainInto(config_dir, domain, name, &menu->saved);
     }
     menu->capturing.reset();
     menu->quit_confirm_open = false;
@@ -536,21 +512,6 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
 
     ImGui::SetNextWindowSize(ImVec2(580.0f, 620.0f), ImGuiCond_FirstUseEver);
     ImGui::Begin("Settings (Esc to close)", &menu->open);
-    if (ImGui::Button("Save")) {
-        GameConfig const default_config = loadDefaultConfig(*menu);
-        std::vector<ConfigSection> const changed =
-            changedProtectedDomains(menu->active_selection, *config, default_config);
-        if (changed.empty()) {
-            saveActiveDomains(*menu, *config, default_config);
-        } else {
-            menu->save_prompt = SaveAsPrompt{changed, {}, {}};
-        }
-    }
-    ImGui::SameLine();
-    ImGui::TextWrapped(
-        "writes every domain to its active file; the read-only default is skipped when "
-        "unchanged, else asks for a new name. input, player identity and "
-        "volume apply immediately; everything else takes effect next launch.");
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.12f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.70f, 0.16f, 0.16f, 1.0f));
     if (ImGui::Button("Quit game")) menu->quit_confirm_open = true;
@@ -641,7 +602,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
     }
     drawDevelopmentSection(time_scale, time_scale_allowed);
     drawSaveAsPrompt(menu, *config);
-    drawQuitConfirm(menu, out_quit_game);
+    drawQuitConfirm(menu, *config, out_quit_game);
     ImGui::End();
     return input_domain_loaded;
 }
