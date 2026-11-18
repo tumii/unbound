@@ -766,13 +766,16 @@ std::vector<StructurePrimitive> legAWalls() {
     return walls;
 }
 
-/// \brief The face of leg A wall `w` that looks toward pillar A: its plan x (mm) and the sign of
-///   the x direction from the face away from the wall (toward A).
+/// \brief A leg A wall face: its plan x (mm) and the sign of the x direction from the face away
+///   from the wall.
 struct RideFace {
     double x_mm;
     double out;
 };
 
+/// \brief The face of leg A wall `w` that looks toward pillar A, whichever side of A it stands on;
+///   looking north, the wall is on the rider's left when `out` is positive, else on its right.
+/// \pre The map has a zone named "pillar_a".
 RideFace rideFace(StructurePrimitive const& w) {
     RegionAabbMm const a = zoneBox("pillar_a");
     bool const east_of_a = w.center_x_mm > 0.5 * (a.min_x_mm + a.max_x_mm);
@@ -799,7 +802,8 @@ TEST(TutorialMapLegsTest, NothingButPillarAStandsWithinOneAndAHalfMetresOfTheRid
     StructurePrimitive const& w = walls[0];
     RideFace const f = rideFace(w);
     RegionAabbMm const a = zoneBox("pillar_a");
-    for (double d = 0.05; d <= 1.5; d += 0.1) {
+    for (int i = 0; i <= 15; ++i) {
+        double const d = 0.05 + 1.45 * i / 15.0;
         double const x = f.x_mm / 1000.0 + f.out * d;
         for (double y = (w.center_y_mm - w.half_y_mm) / 1000.0;
              y <= (w.center_y_mm + w.half_y_mm) / 1000.0; y += 0.5) {
@@ -993,7 +997,6 @@ TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTo
                 in.controls.move_forward = true;
                 in.controls.ski_held = true;
                 in.controls.attach_held = true;
-                // Looking north, a wall on the rider's -x side is on its left.
                 in.controls.move_left = f.out > 0.0;
                 in.controls.move_right = f.out < 0.0;
                 return in;
@@ -1734,7 +1737,7 @@ std::vector<course_dims::Sample> ridePipe(suit::SuitType suit, double t0, double
 // A rider of every suit dashes (forward + jet + the dash intent) as its feet enter segment 7 and
 // lands on the pipe floor past segment 8 (the hole spans segments 7 and 8). The rider starts at
 // segment 5 with the speed the same suit reaches entering segment 4 when it starts at the mouth
-// with a push and holds forward and ski (segment 4's quarter at 7 o'clock can drop a slow rider).
+// with a push and holds forward and ski (the pipe floor is closed up to the hole).
 TEST(TutorialMapPhysicsTest, EverySuitDashesAcrossThePipeHole) {
     double const seg = 1.0 / static_cast<double>(k_pipe_segments);
     for (suit::SuitType const s :
