@@ -963,11 +963,29 @@ cc_library(
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_housing",
+        ":thruster_tuck",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# The body and orbs of a suit with the legs seated at a flight tuck, and the tuck step grid
+# (thrusterTuckedBody, thrusterTuckStep). A leaf below :pack_shell and :thruster_firing.
+cc_library(
+    name = "thruster_tuck",
+    srcs = ["thruster_tuck.cpp"],
+    hdrs = ["thruster_tuck.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
