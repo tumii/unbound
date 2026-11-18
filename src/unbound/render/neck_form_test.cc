@@ -274,6 +274,36 @@ TEST(NeckHeadRestPointTest, TheCarriedPointMapsBackToItsRestPoint) {
     }
 }
 
+// The tie to the pose: a head-rigid point posed by the look rig (`lookPointOffset`, the sagittal
+// form of `torsoSkeletonPose`) with that head pitch and its neck pitch maps back to its rest point.
+TEST(NeckHeadRestPointTest, APointPosedByTheLookRigMapsBackToItsRestPoint) {
+    std::array<double, 6> const pitches{k_look_neck_up_limit,   0.6, 0.15, -0.3, -0.9,
+                                        -k_look_neck_down_limit};
+    for (suit::SuitType const suit : k_suits) {
+        V3 const h = restJoint(suit, Bone::k_head);
+        for (double const t : pitches) {
+            LookPose const pose{.head_pitch = t, .neck_pitch = lookNeckPitch(t)};
+            for (int const df : {-80, 0, 70}) {
+                for (int const du : {-90, 0, 120}) {
+                    FrameOffsetMm const rest{
+                        .right = static_cast<I32>(std::lround(h[0])) * mm,
+                        .forward = static_cast<I32>(std::lround(h[1]) + df) * mm,
+                        .up = static_cast<I32>(std::lround(h[2]) + du) * mm};
+                    LookOffset const posed = lookPointOffset(suit, pose, LookCarrier::k_head, rest);
+                    V3 const back = neckHeadRestPoint(suit, mmOf(rest.right),
+                                                      posed.forward.numerical_value_in(mm),
+                                                      posed.up.numerical_value_in(mm), t);
+                    SCOPED_TRACE(::testing::Message() << static_cast<int>(suit) << " pitch " << t
+                                                      << " df " << df << " du " << du);
+                    EXPECT_NEAR(back[0], mmOf(rest.right), 1e-6);
+                    EXPECT_NEAR(back[1], mmOf(rest.forward), 1e-6);
+                    EXPECT_NEAR(back[2], mmOf(rest.up), 1e-6);
+                }
+            }
+        }
+    }
+}
+
 TEST(NeckHeadRestPointTest, PreservesTheDistanceBetweenTwoPoints) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<V3> const points = headPoints(suit);
