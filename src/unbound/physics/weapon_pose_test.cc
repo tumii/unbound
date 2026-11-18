@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
@@ -1047,6 +1048,46 @@ TEST(HeldGunMuzzleAnchorTest, IgnoresTheCommittedLook) {
             expectPointNear(heldGunMuzzleAnchor(state, aim, gunFor(cls), cls).muzzle_anchor,
                             heldGunMuzzleAnchor(looked, aim, gunFor(cls), cls).muzzle_anchor);
             expectPointNear(holdElbowPole(state, aim, cls), holdElbowPole(looked, aim, cls));
+        }
+    }
+}
+
+// The hold frame's pivot moves with the hips of the look-posed body: the pole and the grip contact
+// lie on the hold frame built from the hip offset of the look at the aim's elevation, at every
+// whole degree (whatever the schedule's hip share).
+TEST(HeldGunMuzzleAnchorTest, ThePoleAndTheGripFollowTheHipsOfTheLookPose) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.live.body.position = Vec3Point<ExactLength>{-350 * mm, 1200 * mm, 640 * mm};
+        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                state.live.body.position.z};
+        MilliMeterF64 const shoulder_up{suitGeometry(suit).body_proportions.shoulder_up};
+        for (double const yaw : {0.3, -2.4}) {
+            for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+                Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
+                double const e = std::asin(std::clamp(aim.z, -1.0, 1.0));
+                LookOffset const o = lookHipOffset(suit, lookPose(e).hip_back);
+                Vec3<double> const right = detail::headingBasis(aim).right;
+                Vec3<double> const forward = detail::headingBasis(aim).horizontal;
+                Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up} +
+                                           forward * o.forward +
+                                           Vec3<Length>{0.0 * mm, 0.0 * mm, o.up};
+                auto const on_frame = [&](Vec3<double> const& g) {
+                    return pivot + right * (g.x * mm) + forward * (g.y * mm) +
+                           Vec3<Length>{0.0 * mm, 0.0 * mm, g.z * mm};
+                };
+                for (HoldClass const cls : k_hold_classes) {
+                    HoldSample const hold = holdAt(suit, cls, e / deg);
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " +
+                                 std::to_string(pitch_deg) + " class " +
+                                 std::to_string(static_cast<int>(cls)));
+                    expectPointNear(on_frame(hold.elbow_hint_mm), holdElbowPole(state, aim, cls));
+                    weapon::WeaponType const w = gunFor(cls);
+                    expectPointNear(on_frame(hold.grip_mm),
+                                    heldContact(heldGunMuzzleAnchor(state, aim, w, cls), w, cls));
+                }
+            }
         }
     }
 }
