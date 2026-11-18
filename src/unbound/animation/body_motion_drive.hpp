@@ -513,19 +513,20 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 }
 
 /// \brief `motion` with its look fields set for elevation `view_pitch`: with `P =
-///   lookPose(view_pitch)` (kinematics/look_rig.hpp), `torso_pitch = P.torso_pitch` and `head_pitch
+///   lookPose(view_pitch)` (kinematics/look_rig.hpp), `torso_pitch = P.torso_pitch`, `head_pitch
 ///   = clamp(clamp(view_pitch, -C, C) + P.torso_pitch + motion.root_pitch, -D, U)` (`C =
-///   k_aim_frame_max_elevation`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`); every
-///   other field unchanged, bit for bit.
+///   k_aim_frame_max_elevation`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`),
+///   `neck_pitch = lookNeckPitch(that head_pitch)` and `hip_back = P.hip_back`; every other field
+///   unchanged, bit for bit.
 /// \pre every field of `motion` finite; `view_pitch` finite.
-/// \detail With `motion.root_pitch == 0` the result's look fields are exactly `lookPose`'s. A
+/// \detail With `motion.root_pitch == 0` the four look fields are exactly `lookPose`'s. A
 ///   positive `root_pitch` (a forward lean) raises `head_pitch` by that much until the clamp, so
 ///   the head keeps its world pitch under the lean; `-D <= head_pitch <= U` always. With
 ///   `root_roll == 0` and the clamp inactive, the head bone's `forward` of `torsoSkeletonPose` has
 ///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds on
 ///   `lookPose`'s follow range `[-(D + B), F]` (`B = k_look_bend_down_max`, `F` as `lookPose`
 ///   defines it; currently [-74, 65.4] degrees), and for every `view_pitch` the head carries
-///   the eye onto `lookEyeOffset`'s point. Pure.
+///   the eye onto `lookEyeOffset`'s point (with `root_pitch == 0`, for every `view_pitch`). Pure.
 [[nodiscard]] inline BodyMotion applyLookPose(BodyMotion motion, double view_pitch) {
     LookPose const pose = lookPose(view_pitch);
     double const theta =
@@ -533,6 +534,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     motion.torso_pitch = pose.torso_pitch;
     motion.head_pitch = std::clamp(theta + pose.torso_pitch + motion.root_pitch,
                                    -k_look_neck_down_limit, k_look_neck_up_limit);
+    motion.neck_pitch = lookNeckPitch(motion.head_pitch);
+    motion.hip_back = pose.hip_back;
     return motion;
 }
 
@@ -579,9 +582,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     `presentation.ski_preparing`,
 ///     `walkDrop(state.spawn.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
-///   - `torso_pitch` and `head_pitch`: `applyLookPose(m, theta)` applied last, `m` the motion of
-///     the other rules (so `head_pitch` sees the lean's `root_pitch`): the torso bends and the
-///     head pitches as kinematics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
+///   - `torso_pitch`, `head_pitch`, `neck_pitch` and `hip_back`: `applyLookPose(m, theta)` applied
+///     last, `m` the motion of the other rules (so `head_pitch` sees the lean's `root_pitch`): the
+///     torso bends, the head and the neck pitch and the hips move back as
+///     kinematics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
 ///     a walkable structure top, never riding a steep structure face or a shaft wall): with `d`
@@ -674,12 +678,15 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \brief `current` moved toward `target` over `elapsed_ns` of presentation time: every field `f`
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
 ///   k_body_motion_time_constant_ns))`.
-/// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
-///   every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`, `board_roll`,
-///   `foot_lift` and `feet_level`, all with the same share; with `elapsed_ns > 0` the result's
-///   `utility_arm` is unset. `elapsed_ns <= 0` returns `current`.
-///   Every field stays between its current and its target value; two steps of `a` and `b` equal
-///   one step of `a + b` (1e-9 relative). Pure.
+/// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`,
+///   `hip_back`, `drop`, every field of `left_foot` and `right_foot`, `foot_pitch`, `foot_roll`,
+///   `board_roll`, `foot_lift` and `feet_level`, all with the same share. `neck_pitch` is not
+///   blended: with `elapsed_ns > 0` the result's `neck_pitch` is `lookNeckPitch(result.head_pitch)`
+///   (the neck follows the blended head by the one rule, whatever `current.neck_pitch` and
+///   `target.neck_pitch` hold), and the result's `utility_arm` is unset. `elapsed_ns <= 0`
+///   returns `current` unchanged, its `neck_pitch` included.
+///   Every blended field stays between its current and its target value; two steps of `a` and
+///   `b` equal one step of `a + b` (1e-9 relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
                                                    BodyMotion const& target,
                                                    std::int64_t elapsed_ns) {
@@ -693,10 +700,13 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                         .lift = toward(from.lift, to.lift),
                         .pitch = toward(from.pitch, to.pitch)};
     };
+    double const head_pitch = toward(current.head_pitch, target.head_pitch);
     return BodyMotion{.root_pitch = toward(current.root_pitch, target.root_pitch),
                       .root_roll = toward(current.root_roll, target.root_roll),
                       .torso_pitch = toward(current.torso_pitch, target.torso_pitch),
-                      .head_pitch = toward(current.head_pitch, target.head_pitch),
+                      .head_pitch = head_pitch,
+                      .neck_pitch = lookNeckPitch(head_pitch),
+                      .hip_back = toward(current.hip_back, target.hip_back),
                       .drop = toward(current.drop, target.drop),
                       .left_foot = foot_toward(current.left_foot, target.left_foot),
                       .right_foot = foot_toward(current.right_foot, target.right_foot),

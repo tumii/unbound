@@ -484,11 +484,15 @@ struct HoldFrame {
 };
 
 /// \brief The hold frame of `state` for the aim frame `aim_frame`: `pivot = feet + (0, 0,
-///   shoulder_up)` (`feet` the body position, `shoulder_up` of the suit's body proportions: the
-///   capsule axis at shoulder height), `right = headingBasis(aim_frame).right`, `forward =
-///   headingBasis(aim_frame).horizontal` (the aim heading) and `up = (0, 0, 1)`. Reads only
-///   `state.spawn.suit_type` and `state.live.body.position`; turning `aim_frame` about the vertical
-///   turns the axes with it. Pure.
+///   shoulder_up) + forward * o.forward + (0, 0, o.up)` with `o = lookHipOffset(suit,
+///   lookPose(e).hip_back)`, `e = asin(clamp(aim_frame.z, -1, 1))` (the elevation the hold curve
+///   is read at), so the frame moves with the hips of the look-posed body (`feet` the body
+///   position, `shoulder_up` of the suit's body proportions: the capsule axis at shoulder
+///   height); `right = headingBasis(aim_frame).right`, `forward =
+///   headingBasis(aim_frame).horizontal` (the aim heading) and `up = (0, 0, 1)`. Where
+///   `lookPose(e).hip_back == 0` the pivot is exactly `feet + (0, 0, shoulder_up)` (the shift is
+///   skipped). Reads only `state.spawn.suit_type` and `state.live.body.position`; turning
+///   `aim_frame` about the vertical turns the axes with it. Pure.
 /// \pre `aim_frame` unit; `state.spawn.suit_type` valid.
 [[nodiscard]] inline HoldFrame holdFrame(PlayerState const& state, Vec3<double> const& aim_frame) {
     HeadingBasis const heading = headingBasis(aim_frame);
@@ -496,7 +500,13 @@ struct HoldFrame {
                             state.live.body.position.z};
     MilliMeterF64 const shoulder_up{
         suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up};
-    return HoldFrame{.pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up},
+    Vec3<Length> pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
+    double const hip_back = lookPose(std::asin(std::clamp(aim_frame.z, -1.0, 1.0))).hip_back;
+    if (hip_back != 0.0) {
+        LookOffset const hip = lookHipOffset(state.spawn.suit_type, hip_back);
+        pivot = pivot + heading.horizontal * hip.forward + Vec3<Length>{0.0 * mm, 0.0 * mm, hip.up};
+    }
+    return HoldFrame{.pivot = pivot,
                      .right = heading.right,
                      .forward = heading.horizontal,
                      .up = Vec3<double>{0.0, 0.0, 1.0}};
@@ -583,7 +593,8 @@ namespace detail {
 ///   basis.
 /// \detail `detail::heldGunAt(H, holdAt(state.spawn.suit_type, cls, aimElevationDeg(aim_frame)),
 ///   weapon, holdClassCarrier(cls))` with `H = detail::holdFrame(state, aim_frame)`: `grip_world =
-///   pivot + H * hold.grip` (`pivot = feet + (0, 0, shoulder_up)`), `forward = H * hold.barrel`,
+///   pivot + H * hold.grip` (`pivot` as `detail::holdFrame` states it (the capsule axis at
+///   shoulder height, moved with the hips of the look)), `forward = H * hold.barrel`,
 ///   the basis `right = normalize(cross(forward, world up))`, `up = cross(right, forward)`, and
 ///   the anchor `grip_world` minus the basis applied
 ///   to `weaponGripPoint(weapon, holdClassCarrier(cls))`. Translating the body (and with it any

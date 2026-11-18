@@ -307,5 +307,252 @@ TEST(LookEyeOffsetTest, TheEyeStaysInsideTheCapsuleRadius) {
     }
 }
 
+// --- lookNeckPitch ---
+
+TEST(LookNeckPitchTest, IsZeroLookingLevelOrUp) {
+    for (double const head : {0.0, 1e-9, 0.3, k_look_neck_up_limit, 2.0}) {
+        EXPECT_EQ(lookNeckPitch(head), 0.0) << head;
+    }
+}
+
+TEST(LookNeckPitchTest, IsTheShareOfTheDownwardHeadPitchNeverPositiveAndAtMostTheHeadPitch) {
+    double previous = -std::numeric_limits<double>::infinity();
+    for (double const d : degrees(-90.0, 90.0, 0.5)) {
+        double const head = d * k_deg;
+        double const neck = lookNeckPitch(head);
+        EXPECT_DOUBLE_EQ(neck, k_look_neck_share * std::min(head, 0.0)) << d;
+        EXPECT_LE(neck, 0.0) << d;
+        EXPECT_LE(std::abs(neck), std::abs(head)) << d;
+        EXPECT_GE(neck, previous) << d;
+        previous = neck;
+    }
+}
+
+// --- lookHipOffset ---
+
+// The right leg's hip, knee and ankle joints in the sagittal plane (mm).
+struct LegJoints {
+    double hip_forward;
+    double hip_up;
+    double knee_forward;
+    double knee_up;
+    double ankle_forward;
+    double ankle_up;
+};
+
+LegJoints rightLeg(suit::SuitType suit) {
+    auto const& j = suitSkeleton(suit).joint;
+    auto const f = [&](Bone b) { return mmOf(MilliMeterF64{j[toUnderlying(b)].forward}); };
+    auto const u = [&](Bone b) { return mmOf(MilliMeterF64{j[toUnderlying(b)].up}); };
+    return LegJoints{.hip_forward = f(Bone::k_right_thigh),
+                     .hip_up = u(Bone::k_right_thigh),
+                     .knee_forward = f(Bone::k_right_shin),
+                     .knee_up = u(Bone::k_right_shin),
+                     .ankle_forward = f(Bone::k_right_foot),
+                     .ankle_up = u(Bone::k_right_foot)};
+}
+
+TEST(LookHipOffsetTest, NoShiftIsExactlyZero) {
+    for (suit::SuitType const suit : k_suits) {
+        LookOffset const o = lookHipOffset(suit, 0.0);
+        EXPECT_EQ(mmOf(o.forward), 0.0) << suit::name(suit);
+        EXPECT_EQ(mmOf(o.up), 0.0) << suit::name(suit);
+    }
+}
+
+TEST(LookHipOffsetTest, MovesBackByTheShareOfTheLegHeightAndNeverUp) {
+    for (suit::SuitType const suit : k_suits) {
+        LegJoints const leg = rightLeg(suit);
+        double const h = leg.hip_up - leg.ankle_up;
+        for (double const share : {1e-6, 0.12, k_look_hip_back_limit}) {
+            LookOffset const o = lookHipOffset(suit, share);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " share " << share);
+            EXPECT_QUANTITY_NEAR(o.forward, -share * h * mm, 1e-9 * mm);
+            EXPECT_LE(o.up, 0.0 * mm);
+        }
+    }
+}
+
+TEST(LookHipOffsetTest, TheDropIsNonIncreasingAndContinuousFromZero) {
+    constexpr int k_steps = 3000;
+    for (suit::SuitType const suit : k_suits) {
+        LookOffset previous = lookHipOffset(suit, 0.0);
+        for (int i = 1; i <= k_steps; ++i) {
+            double const share = k_look_hip_back_limit * i / k_steps;
+            LookOffset const o = lookHipOffset(suit, share);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " share " << share);
+            EXPECT_LE(o.up, previous.up);
+            EXPECT_LT(distance(o, previous), 2.0);
+            previous = o;
+        }
+    }
+}
+
+TEST(LookHipOffsetTest, TheMovedHipStillReachesTheAnkleAtRest) {
+    for (suit::SuitType const suit : k_suits) {
+        LegJoints const leg = rightLeg(suit);
+        double const reach =
+            std::hypot(leg.knee_forward - leg.hip_forward, leg.knee_up - leg.hip_up) +
+            std::hypot(leg.ankle_forward - leg.knee_forward, leg.ankle_up - leg.knee_up);
+        for (double const d : degrees(0.0, 300.0, 1.0)) {
+            double const share = std::min(d / 1000.0, k_look_hip_back_limit);
+            LookOffset const o = lookHipOffset(suit, share);
+            double const hip_f = leg.hip_forward + mmOf(o.forward);
+            double const hip_u = leg.hip_up + mmOf(o.up);
+            EXPECT_LE(std::hypot(leg.ankle_forward - hip_f, leg.ankle_up - hip_u), reach + 1e-6)
+                << suit::name(suit) << " share " << share;
+        }
+    }
+}
+
+// --- lookPose: the neck and the hips ---
+
+TEST(LookPoseNeckHipTest, TheNeckFollowsTheHeadByTheRule) {
+    for (double const d : degrees(-90.0, 90.0, 0.25)) {
+        LookPose const pose = lookPose(d * k_deg);
+        EXPECT_EQ(pose.neck_pitch, lookNeckPitch(pose.head_pitch)) << d;
+        if (d >= 0.0) EXPECT_EQ(pose.neck_pitch, 0.0) << d;
+    }
+}
+
+TEST(LookPoseNeckHipTest, TheHipShiftIsBoundedZeroAboveItsStartAndNonIncreasingInThePitch) {
+    double previous = std::numeric_limits<double>::infinity();
+    for (double const d : degrees(-90.0, 90.0, 0.25)) {
+        double const theta = d * k_deg;
+        double const hip = lookPose(theta).hip_back;
+        EXPECT_GE(hip, 0.0) << d;
+        EXPECT_LE(hip, k_look_hip_back_share) << d;
+        EXPECT_LE(hip, previous) << d;
+        if (theta >= -k_look_hip_back_start) EXPECT_EQ(hip, 0.0) << d;
+        previous = hip;
+    }
+    EXPECT_EQ(lookPose(-k_look_hip_back_start).hip_back, 0.0);
+}
+
+TEST(LookPoseNeckHipTest, TheHipShiftIsTheShareAtAndBeyondTheCap) {
+    for (double const theta : {-k_cap, -k_cap - 1e-3, -90.0 * k_deg, -95.0 * k_deg, -4.0}) {
+        EXPECT_DOUBLE_EQ(lookPose(theta).hip_back, k_look_hip_back_share) << theta;
+    }
+}
+
+TEST(LookPoseNeckHipTest, AllFourFieldsAreContinuousInThePitch) {
+    LookPose previous = lookPose(-95.0 * k_deg);
+    for (double const d : degrees(-95.0 + 0.01, 95.0, 0.01)) {
+        LookPose const pose = lookPose(d * k_deg);
+        EXPECT_LT(std::abs(pose.torso_pitch - previous.torso_pitch), 0.01) << d;
+        EXPECT_LT(std::abs(pose.head_pitch - previous.head_pitch), 0.01) << d;
+        EXPECT_LT(std::abs(pose.neck_pitch - previous.neck_pitch), 0.01) << d;
+        EXPECT_LT(std::abs(pose.hip_back - previous.hip_back), 0.01) << d;
+        previous = pose;
+    }
+}
+
+// --- lookPointOffset: the neck and the hips, on hand-built poses ---
+
+FrameOffsetMm sagittalJoint(suit::SuitType suit, Bone b) {
+    FrameOffsetMm const j = suitSkeleton(suit).joint[toUnderlying(b)];
+    return FrameOffsetMm{.right = 0 * mm, .forward = j.forward, .up = j.up};
+}
+
+double restDistance(FrameOffsetMm const& a, FrameOffsetMm const& b) {
+    return std::hypot(mmOf(MilliMeterF64{a.forward - b.forward}), mmOf(MilliMeterF64{a.up - b.up}));
+}
+
+TEST(LookPointOffsetNeckTest, NeckPitchMovesNoChestPointAndSwingsTheHeadJointOnTheNeck) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const neck_joint = sagittalJoint(suit, Bone::k_neck);
+        FrameOffsetMm const head_joint = sagittalJoint(suit, Bone::k_head);
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (double const torso : {0.0, 0.3}) {
+            for (double const head : {-0.4, 0.0, 0.5}) {
+                LookPose const base{.torso_pitch = torso, .head_pitch = head};
+                for (double const neck : {-0.6, -0.2, 0.0, 0.2}) {
+                    LookPose const pose{
+                        .torso_pitch = torso, .head_pitch = head, .neck_pitch = neck};
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " torso " << torso
+                                                      << " head " << head << " neck " << neck);
+                    for (FrameOffsetMm const p : {at(150, 1300), at(-50, 1000), neck_joint}) {
+                        LookOffset const a = lookPointOffset(suit, base, LookCarrier::k_chest, p);
+                        LookOffset const b = lookPointOffset(suit, pose, LookCarrier::k_chest, p);
+                        EXPECT_QUANTITY_EQ(a.forward, b.forward);
+                        EXPECT_QUANTITY_EQ(a.up, b.up);
+                    }
+                    LookOffset const n =
+                        lookPointOffset(suit, pose, LookCarrier::k_chest, neck_joint);
+                    LookOffset const h =
+                        lookPointOffset(suit, pose, LookCarrier::k_head, head_joint);
+                    EXPECT_NEAR(distance(n, h), restDistance(head_joint, neck_joint), 1e-6);
+                    LookOffset const e = lookPointOffset(suit, pose, LookCarrier::k_head, eye);
+                    EXPECT_NEAR(distance(e, h), restDistance(eye, head_joint), 1e-6);
+                }
+            }
+        }
+    }
+}
+
+TEST(LookPointOffsetNeckTest, ADownwardNeckMovesTheHeadJointForwardAndDownOnAnUprightTorso) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const head_joint = sagittalJoint(suit, Bone::k_head);
+        LookOffset const rest = lookPointOffset(suit, LookPose{}, LookCarrier::k_head, head_joint);
+        for (double const neck : {-0.6, -0.2}) {
+            LookOffset const moved = lookPointOffset(suit, LookPose{.neck_pitch = neck},
+                                                     LookCarrier::k_head, head_joint);
+            EXPECT_GT(moved.forward, rest.forward) << suit::name(suit) << " " << neck;
+            EXPECT_LT(moved.up, rest.up) << suit::name(suit) << " " << neck;
+        }
+    }
+}
+
+TEST(LookPointOffsetHipTest, TheHipShiftMovesEveryPointOfEitherCarrierByTheHipOffset) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (double const hip : {0.0, 0.05, 0.19, 0.3}) {
+            LookOffset const shift = lookHipOffset(suit, hip);
+            for (LookPose const& base :
+                 {LookPose{}, LookPose{.torso_pitch = 0.3, .head_pitch = -0.5},
+                  LookPose{.torso_pitch = -0.1, .head_pitch = 0.4, .neck_pitch = -0.3}}) {
+                LookPose pose = base;
+                pose.hip_back = hip;
+                for (LookCarrier const carrier : {LookCarrier::k_chest, LookCarrier::k_head}) {
+                    for (FrameOffsetMm const p : {at(120, 1500), at(-80, 1720), eye}) {
+                        LookOffset const a = lookPointOffset(suit, base, carrier, p);
+                        LookOffset const b = lookPointOffset(suit, pose, carrier, p);
+                        SCOPED_TRACE(::testing::Message() << suit::name(suit) << " hip " << hip);
+                        EXPECT_QUANTITY_NEAR(a.forward + shift.forward, b.forward, 1e-6 * mm);
+                        EXPECT_QUANTITY_NEAR(a.up + shift.up, b.up, 1e-6 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Zero neck and hip fields: spelled out they change nothing bit for bit, and the head joint is
+// where the chest carries it (the rule without the neck).
+TEST(LookPointOffsetNeckTest, WithoutNeckAndHipTheResultIsTheTwoFieldRule) {
+    for (suit::SuitType const suit : k_suits) {
+        FrameOffsetMm const head_joint = sagittalJoint(suit, Bone::k_head);
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (double const torso : {-0.2, 0.0, 0.35}) {
+            for (double const head : {-0.8, 0.0, 0.9}) {
+                LookPose const two{.torso_pitch = torso, .head_pitch = head};
+                LookPose const four{
+                    .torso_pitch = torso, .head_pitch = head, .neck_pitch = 0.0, .hip_back = 0.0};
+                for (LookCarrier const carrier : {LookCarrier::k_chest, LookCarrier::k_head}) {
+                    LookOffset const a = lookPointOffset(suit, two, carrier, eye);
+                    LookOffset const b = lookPointOffset(suit, four, carrier, eye);
+                    EXPECT_EQ(mmOf(a.forward), mmOf(b.forward));
+                    EXPECT_EQ(mmOf(a.up), mmOf(b.up));
+                }
+                LookOffset const h = lookPointOffset(suit, two, LookCarrier::k_head, head_joint);
+                LookOffset const h_on_chest =
+                    lookPointOffset(suit, two, LookCarrier::k_chest, head_joint);
+                EXPECT_QUANTITY_NEAR(h.forward, h_on_chest.forward, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(h.up, h_on_chest.up, 1e-9 * mm);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
