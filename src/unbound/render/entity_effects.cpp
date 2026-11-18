@@ -496,22 +496,16 @@ std::vector<TubeSample> thrusterStalkPath(ThrusterPodPose const& pod, ThrusterSt
 }
 
 /// \brief The two ends of a trunk ending in `stalk` as `addThrusters` documents: the socket sphere
-///   on `socket_mm`, the neck from `neck_start` and the bell in `armor_color`, the nozzle disc of
-///   radius `disc_radius_mm` in `dish_color` at `dish_glow`.
+///   on `socket_mm` and the bell from `stalk.bell_mm` to `stalk.nozzle_mm` in `armor_color`, the
+///   nozzle disc of radius `disc_radius_mm` in `dish_color` at `dish_glow`.
 void addThrusterStalkEnds(unbound::render3d::EntityRenderer& entity_renderer,
                           ThrusterStalk const& stalk, unbound::Vec3<double> const& socket_mm,
-                          unbound::Vec3<double> const& neck_start, double disc_radius_mm,
-                          SDL_FColor armor_color, SDL_FColor dish_color, float dish_glow) {
+                          double disc_radius_mm, SDL_FColor armor_color, SDL_FColor dish_color,
+                          float dish_glow) {
     entity_renderer.addSphere(toRenderVec3(socket_mm), k_thruster_root_share * stalk.radius_mm,
                               armor_color);
-    unbound::Vec3<double> const neck_end =
-        stalk.nozzle_mm - stalk.axis * k_thruster_nozzle_length_mm;
-    if (unbound::magnitude(neck_end - neck_start) > 1e-6) {
-        entity_renderer.addOrientedFrustum(toRenderVec3(neck_start), toRenderVec3(neck_end),
-                                           stalk.radius_mm, stalk.radius_mm, armor_color);
-    }
     entity_renderer.addOrientedFrustum(
-        toRenderVec3(neck_end), toRenderVec3(stalk.nozzle_mm), stalk.radius_mm,
+        toRenderVec3(stalk.bell_mm), toRenderVec3(stalk.nozzle_mm), stalk.radius_mm,
         k_thruster_nozzle_mouth_share * stalk.radius_mm, armor_color);
     entity_renderer.addOrientedCylinder(toRenderVec3(stalk.nozzle_mm), toRenderDir(stalk.axis),
                                         disc_radius_mm, k_thruster_disc_half_thickness_mm,
@@ -592,35 +586,32 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             }
             case ThrusterStyle::k_tentacle_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                std::vector<TubeSample> const trunk =
-                    thrusterTentaclePath(thrusterStalkPath(pod, stalk));
-                addStripedTube(entity_renderer, trunk, armor_color, eyeOrbColor(effect_color),
-                               k_glow_peak_tentacle_stripe);
-                addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm,
-                                     trunk.empty() ? pod.root_mm : trunk.back().center_mm,
-                                     flame_base_radius_mm, armor_color, dish_color, glow);
+                addStripedTube(entity_renderer, thrusterStalkPath(pod, stalk), armor_color,
+                               eyeOrbColor(effect_color), k_glow_peak_tentacle_stripe);
+                addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm, flame_base_radius_mm,
+                                     armor_color, dish_color, glow);
                 break;
             }
             case ThrusterStyle::k_antenna_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
                 std::vector<TubeSample> const path = thrusterStalkPath(pod, stalk);
-                std::vector<TubeSample> const trunk = thrusterTentaclePath(path);
                 if (pod.knee_mm.has_value()) {
                     TubeSample const& knee = path[k_thruster_stalk_samples];
-                    if (!trunk.empty() && trunk.back().arc_mm > knee.arc_mm) {
+                    if (path.back().arc_mm > knee.arc_mm) {
                         entity_renderer.addSphere(toRenderVec3(knee.center_mm), knee.radius_mm,
                                                   armor_color);
                     }
-                    addTelescopingTube(entity_renderer, thrusterKneeAntenna(trunk, knee.arc_mm),
+                    addTelescopingTube(entity_renderer, thrusterKneeAntenna(path, knee.arc_mm),
                                        armor_color, eyeOrbColor(effect_color),
                                        k_glow_peak_telescope_ring);
                 } else {
-                    addTelescopingTube(entity_renderer, thrusterAntenna(trunk), armor_color,
+                    addTelescopingTube(entity_renderer, thrusterAntenna(path), armor_color,
                                        eyeOrbColor(effect_color), k_glow_peak_telescope_ring);
                 }
-                addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm,
-                                     trunk.empty() ? pod.root_mm : trunk.back().center_mm,
-                                     flame_base_radius_mm, armor_color, dish_color, glow);
+                entity_renderer.addSphere(toRenderVec3(stalk.bell_mm), stalk.radius_mm,
+                                          armor_color);
+                addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm, flame_base_radius_mm,
+                                     armor_color, dish_color, glow);
                 break;
             }
         }
