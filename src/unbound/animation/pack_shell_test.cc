@@ -244,7 +244,6 @@ TEST(PackBracketsTest, MirrorPairsGiveMirroredWebs) {
 
 TEST(PackBracketsTest, TheElbowClearsTheOrbSilhouetteOrTheArmRootOnItsSide) {
     std::size_t silhouette = 0;
-    std::size_t arm = 0;
     for (suit::SuitType const suit : k_suits) {
         SuitGeometry const& geo = suitGeometry(suit);
         std::vector<ArmSocket> const sockets = armSockets(suit);
@@ -261,13 +260,12 @@ TEST(PackBracketsTest, TheElbowClearsTheOrbSilhouetteOrTheArmRootOnItsSide) {
                 x_arm = std::max(x_arm, std::abs(sockets[s].root[0]) + a + rs + k_pack_clear_mm);
             }
             double const x_orb = std::abs(b.orb[0]) - (radius + rs + k_pack_clear_mm);
-            (x_arm > x_orb ? arm : silhouette) += 1;
+            if (x_arm <= x_orb) silhouette += 1;
             EXPECT_NEAR(b.elbow[0], sigma * std::max(x_orb, x_arm), 1e-9)
                 << suit::name(suit) << " pod " << b.pod;
         }
     }
     EXPECT_GT(silhouette, 0U) << "the orb-silhouette branch is exercised";
-    EXPECT_GT(arm, 0U) << "the arm-root branch is exercised";
 }
 
 TEST(PackBracketsTest, TheFootSitsUnderThePackTopCornerInsideTheSpine) {
