@@ -957,11 +957,11 @@ inline constexpr double k_tube_root_cap_half_length_mm = 1.0;
 ///   half width and half depth and half length `k_tube_root_cap_half_length_mm`, centred that far
 ///   behind `S[0].start` along piece 0's axis (`cross(normal, across)` when piece 0 is shorter
 ///   than 1e-6 mm), so its outer face lies on the first ring; and `addSphere(S.back().end,
-///   S.back().half_depth_mm, armor_color)`. Three draws per tube. `k_mesh` with `k_telescoping`
-///   instead draws per curve `T`
-///   `addTelescopingTube(telescopeTube(sampleTube({CubicSpan{T.control_mm}}, k_tube_draw_segments,
-///   T.radius_mm, T.radius_mm), k_telescope_aux_sleeves), armor_color, eyeOrbColor(body_color),
-///   k_glow_peak_telescope_ring). `k_capsule` and `k_body` ignore `aux_style`. From state alone,
+///   S.back().half_depth_mm, armor_color)`. Three draws per tube. `k_mesh`
+///   with `k_telescoping` instead draws per curve `T` `addTelescopingTube(telescopeTube(
+///   sampleTube({CubicSpan{T.control_mm}}, k_tube_draw_segments, T.radius_mm, T.radius_mm),
+///   k_telescope_aux_sleeves), armor_color, eyeOrbColor(body_color),
+///   k_glow_peak_telescope_ring)`. `k_capsule` and `k_body` ignore `aux_style`. From state alone,
 ///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 /// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
