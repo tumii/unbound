@@ -22,6 +22,7 @@
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "unbound/common/enum.hpp"
@@ -699,6 +700,19 @@ TEST(CoreSkinLadderTest, EveryApexStandsHigherOverTheUndersuitFromLightToHeavy) 
         }
         EXPECT_LT(heights[0], heights[1]);
         EXPECT_LT(heights[1], heights[2]);
+    }
+}
+
+// The yoke's skin carries the neck fillets: its reach covers the form's radius and a quarter of
+// the blend, and still grows from the light to the heavy.
+TEST(CoreSkinLadderTest, TheYokeReachCoversTheNeckFormAndGrowsFromLightToHeavy) {
+    double previous = -1.0;
+    for (suit::SuitType const suit : k_suit_types) {
+        double const reach = coreMuscleReachMm(suit, BodyPartKind::k_yoke);
+        double const form = neckFillet(suit).radius_a + (k_neck_fillet_blend_mm / 4.0);
+        EXPECT_GE(reach, form - 1e-4) << static_cast<int>(suit);
+        EXPECT_GT(reach, previous) << static_cast<int>(suit);
+        previous = reach;
     }
 }
 
