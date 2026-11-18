@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 #include "unbound/common/suit/suits.hpp"
@@ -110,25 +111,53 @@ TEST(LookPoseTest, TheHeadStaysWithinTheNeckLimits) {
     }
 }
 
-// The head's world pitch is the look's on the documented follow range [-(D + B), 65] degrees.
-TEST(LookPoseTest, OnTheFollowRangeTheHeadsWorldPitchIsTheLook) {
-    double const low = -(k_look_neck_down_limit + k_look_bend_down_max);
-    for (double const d : degrees(-89.0, 65.0, 1.0)) {
+// The documented upper edge F of the range on which the head follows an upward look.
+double followTop() {
+    double const rate = k_look_lean_back_max / (k_cap - k_look_bend_knee);
+    return (k_look_neck_up_limit - k_look_bend_knee * rate) / (1.0 - rate);
+}
+
+void expectFollowsDown(double view_pitch) {
+    LookPose const pose = lookPose(view_pitch);
+    EXPECT_NEAR(pose.head_pitch - pose.torso_pitch, std::clamp(view_pitch, -k_cap, k_cap), 1e-12)
+        << "view pitch " << view_pitch;
+    EXPECT_GT(pose.head_pitch, -k_look_neck_down_limit) << "view pitch " << view_pitch;
+}
+
+// Looking down the neck limit is never reached: the head's world pitch is the clamped look for
+// every view pitch in [-pi/2, 0], beyond the cap included.
+TEST(LookPoseTest, LookingDownTheHeadFollowsTheLookAllTheWayAndNeverReachesTheNeckLimit) {
+    constexpr int k_steps = 9000;
+    for (int i = 0; i <= k_steps; ++i) expectFollowsDown(-(std::numbers::pi / 2.0) * i / k_steps);
+}
+
+TEST(LookPoseTest, LookingDownTheHeadFollowsTheLookAtAndAroundEachBoundary) {
+    for (double const edge : {0.0, -k_look_bend_start, -k_cap}) {
+        for (double const p : {edge, std::nextafter(edge, -1.0), std::nextafter(edge, 1.0),
+                               edge - 1e-6, edge + 1e-6}) {
+            if (p > 0.0) continue;
+            expectFollowsDown(p);
+        }
+    }
+}
+
+TEST(LookPoseTest, LookingUpTheHeadsWorldPitchIsTheLookUpToTheFollowTop) {
+    double const top = followTop();
+    ASSERT_GT(top, 0.0);
+    for (double const d : degrees(0.0, 89.0, 0.25)) {
         double const theta = d * k_deg;
-        if (theta < low) continue;
+        if (theta > top) break;
         LookPose const pose = lookPose(theta);
         EXPECT_NEAR(pose.head_pitch - pose.torso_pitch, theta, 1e-12) << "pitch " << d;
     }
-    LookPose const edge = lookPose(low);
-    EXPECT_NEAR(edge.head_pitch - edge.torso_pitch, low, 1e-12);
+    LookPose const edge = lookPose(top);
+    EXPECT_NEAR(edge.head_pitch - edge.torso_pitch, top, 1e-12);
 }
 
-TEST(LookPoseTest, BelowTheFollowRangeTheHeadsWorldPitchHoldsItsLowest) {
-    double const low = -(k_look_neck_down_limit + k_look_bend_down_max);
-    for (double const d : degrees(-95.0, -75.0, 0.5)) {
-        if (d * k_deg >= low) continue;
+TEST(LookPoseTest, BeyondTheCapDownTheHeadsWorldPitchHoldsTheCap) {
+    for (double const d : degrees(-120.0, -k_cap / k_deg, 0.5)) {
         LookPose const pose = lookPose(d * k_deg);
-        EXPECT_NEAR(pose.head_pitch - pose.torso_pitch, low, 1e-12) << "pitch " << d;
+        EXPECT_NEAR(pose.head_pitch - pose.torso_pitch, -k_cap, 1e-12) << "pitch " << d;
     }
 }
 
@@ -295,11 +324,12 @@ TEST(LookEyeOffsetTest, IsContinuousAndConstantBeyondTheCap) {
     }
 }
 
-// The eye stays inside the hit capsule's radius at every look.
+// The eye stays inside the hit capsule's radius at every look; the sweep is fine (0.1 degree)
+// because the largest offset lies in mid range, not at the steepest look.
 TEST(LookEyeOffsetTest, TheEyeStaysInsideTheCapsuleRadius) {
     for (suit::SuitType const suit : k_suits) {
         MilliMeterF64 const radius{suit::describe(suit).radius};
-        for (double const d : degrees(-95.0, 95.0, 0.25)) {
+        for (double const d : degrees(-95.0, 95.0, 0.1)) {
             LookOffset const o = lookEyeOffset(suit, d * k_deg);
             EXPECT_LT(std::abs(mmOf(o.forward)), mmOf(radius))
                 << suit::name(suit) << " pitch " << d;

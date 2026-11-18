@@ -1634,6 +1634,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
+        "//unbound/kinematics:look_rig",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
