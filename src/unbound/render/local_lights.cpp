@@ -162,13 +162,17 @@ std::vector<LocalLight> testLightGrid(int count, Vec3d const& centre_mm) {
     int const n = std::clamp(count, 0, static_cast<int>(k_max_local_lights));
     std::vector<LocalLight> grid;
     grid.reserve(static_cast<std::size_t>(n));
+    int const rows = (n + k_test_light_side - 1) / k_test_light_side;
     for (int i = 0; i < n; ++i) {
-        double const column = static_cast<double>(i % k_test_light_side);
-        double const row = static_cast<double>(i / k_test_light_side);
+        int const row = i / k_test_light_side;
+        int const width = std::min(k_test_light_side, n - row * k_test_light_side);
+        double const column_offset =
+            static_cast<double>(i % k_test_light_side) - static_cast<double>(width - 1) / 2.0;
+        double const row_offset = static_cast<double>(row) - static_cast<double>(rows - 1) / 2.0;
         grid.push_back(LocalLight{
             .position_mm =
-                centre_mm + Vec3d{(column - 5.5) * k_test_light_spacing_mm,
-                                  (row - 5.5) * k_test_light_spacing_mm, k_test_light_height_mm},
+                centre_mm + Vec3d{column_offset * k_test_light_spacing_mm,
+                                  row_offset * k_test_light_spacing_mm, k_test_light_height_mm},
             .radius_mm = k_test_light_radius_mm,
             .color = k_colors[static_cast<std::size_t>(i % 3)]});
     }
