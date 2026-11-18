@@ -711,6 +711,18 @@ cc_library(
 )
 
 cc_test(
+    name = "jet_trail_test",
+    srcs = ["jet_trail_test.cc"],
+    deps = [
+        ":jet_trail",
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "melee_trail_test",
     srcs = ["melee_trail_test.cc"],
     deps = [
@@ -768,6 +780,7 @@ cc_test(
         ":glow_tuning",
         ":hemisphere_mesh",
         ":helmet_style_mesh",
+        ":jet_trail",
         ":mail_pattern",
         ":thruster_root",
         ":thruster_stalk",
@@ -2700,6 +2713,7 @@ cc_library(
         ":hud_overlay_tuning",
         ":hud_overlays_3d",
         ":imgui_ui_scale",
+        ":jet_trail",
         ":mannequin_mesh",
         ":mesh_quality",
         ":minimap_layout",
@@ -3581,6 +3595,18 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_vertex",
+    ],
+)
+
+# Jet trails: contrail-like history behind firing thruster pods (pure data and functions).
+cc_library(
+    name = "jet_trail",
+    srcs = ["jet_trail.cpp"],
+    hdrs = ["jet_trail.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        "//unbound/common:vec3",
     ],
 )
 
