@@ -1,6 +1,6 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D11, O7
+Next: D12, O7
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
@@ -12,6 +12,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 - D8: PLAN-neck-fillet: `k_neck_fillet_gap_mm` 8 instead of the plan's 6; at 6 the form's yoke vertices come within 1.0-2.0 mm of the helmet at the steepest look, below the promised 2 mm clearance (all inside the neck post). The constant is an engineering value, the clearance a criterion.
 - D9: PLAN-neck-fillet: the "nothing added behind the neck" criterion is judged on vertices outside the neck capsule (2 mm margin); as worded it fails only on vertices buried in the neck post.
 - D10: PLAN-look-down-numbers merged with its red WIP commit in the branch history (the plan asked for one green commit); no history rewriting, `--no-ff` keeps main's first-parent line green.
+- D11: PLAN-neck-fillet: `k_neck_fillet_sink_share` 0.3 instead of 0.15 after the look-down numbers landed; at 0.15 the heavy CORE beard's outermost strand froze against the fillet and failed the beard's clearance at -69 to -75 degrees. The rise beside the neck drops to 11 / 13 / 16 mm (criterion 8).
 
 - D4: on the instruction to run ready plans unattended, I opened a second lane beside the visual one for ready plans outside the role lane: look-neck-hip-mechanism (then joint-limits-neck), blast-yield-rename, then spawn-zone-tint and buckler-emitter (both `art-ultra`). The blast-yield coder's final report was refused by the harness; I briefed the tester from its branch (one commit, clean tree) instead of resuming it.
 
