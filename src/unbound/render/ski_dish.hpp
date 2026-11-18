@@ -278,6 +278,7 @@ struct SkiDishDraw {
 ///   k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns). So a released
 ///   ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more. `presentation`
 ///   is the agent's (default: a zero ski axis).
+/// \todo ISSUE 26-11-18-11 Translucent teal dome veils a suit jetting up from the ground
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                                         GameMap const& map, TickPoint now,
                                                         AgentPresentation const& presentation = {});

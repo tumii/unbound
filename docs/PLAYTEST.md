@@ -839,6 +839,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a dark gap or hole at the root or tip; bands missing, white, or broken at joints; tubes inside out (invisible from one side). With a warm body colour the bands may read pale (ISSUE 26-11-02-02 (g)).
   - Over-corrected: bands so bright or wide that the tube reads as a light strip.
   - Then F3 facing 16 CORE heavies (`/force bot spawn 1 16 h`, about 10 m): `render.agents` lower than in P-PERF-12's figure.
+- P-REN-104 Heavy shoulder thrusters (heavy, each faction; in game from behind and the front quarter; jet up while running forward; stills: `generated/sv/heavy-shoulder-pod/`). Correct: the shoulder thrusters stay lit and their flames pass outside the waist thrusters while leaning into the run; the pods sit a hand's width further out than before and still read as part of the shoulders. Wrong: a shoulder flame through a waist thruster or an arm; MERC's bracket crossing the arm. Over: the pods standing off like outriggers, wider than the held large gun (unphotographed: every still holds the sword). Unphotographed: a straight-down flame while the body leans; the stills only show it upright.
 
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
