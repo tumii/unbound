@@ -53,21 +53,18 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
         case ConfigSection::k_hud:
         case ConfigSection::k_sound:
         case ConfigSection::k_recording:
+        case ConfigSection::k_loadouts:
             return true;
         case ConfigSection::k_game:
-            return field.key == "color_scheme" || field.key.starts_with("color_own_") ||
-                   field.key.starts_with("color_enemy_") || field.key == "speed_unit" ||
-                   field.key == "kill_cam" || field.key == "auto_close_spawn_screen" ||
-                   field.key == "first_person_tilt_percent" || field.key.starts_with("fov_");
+            return field.key != "view_mode";
         case ConfigSection::k_graphics:
             return field.key == "window_mode" || field.key == "suit_model" ||
                    field.key == "body_motion" || field.key == "death_debris" ||
                    field.key == "glow_percent" || field.key == "self_view" ||
-                   field.key == "vsync" || field.key == "max_render_fps";
+                   field.key == "vsync" || field.key == "max_render_fps" ||
+                   field.key == "screenshot_dir";
         case ConfigSection::k_server:
             return field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m";
-        case ConfigSection::k_loadouts:
-            return false;
     }
     return false;
 }
@@ -94,46 +91,17 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
     file << serializeGameConfigDomain(domain, config);
 }
 
-DomainSaveVerdict domainSaveVerdict(std::string_view active_name, ConfigSection domain,
-                                    GameConfig const& config, GameConfig const& default_config) {
-    if (!isProtectedConfigName(active_name)) return DomainSaveVerdict::k_write;
-    return domainDiffers(domain, config, default_config) ? DomainSaveVerdict::k_needs_name
-                                                         : DomainSaveVerdict::k_skip_unchanged;
-}
-
-std::vector<ConfigSection> changedProtectedDomains(
-    std::map<ConfigSection, std::string> const& active_selection, GameConfig const& config,
-    GameConfig const& default_config) {
-    std::vector<ConfigSection> changed;
+std::vector<ConfigSection> unsavedDomains(GameConfig const& config, GameConfig const& saved) {
+    std::vector<ConfigSection> unsaved;
     for (ConfigSection const domain : allConfigSections()) {
-        auto const it = active_selection.find(domain);
-        std::string_view const name =
-            it != active_selection.end() ? std::string_view(it->second) : k_protected_config_name;
-        if (domainSaveVerdict(name, domain, config, default_config) ==
-            DomainSaveVerdict::k_needs_name) {
-            changed.push_back(domain);
-        }
+        if (domainDiffers(domain, config, saved)) unsaved.push_back(domain);
     }
-    return changed;
+    return unsaved;
 }
 
 namespace {
 
 constexpr float k_label_column_px = 220.0f;
-
-// Key bindings re-apply without a restart (main.cpp re-resolves them through
-// binding_resolve.hpp the moment one changes) and the mouse sensitivity pair
-// is read per frame at the mouselook site; player identity (name/color/
-// effect_color) publishes to the running session live too (main.cpp's
-// identity_buffer -- see IdentityRequest in shell/session_datums.hpp). This is a per-DOMAIN
-// summary for the section header -- true only when EVERY field in it applies
-// live; `game`, `graphics` and `server` are mixed (see fieldAppliesLive above), so their
-// headers still read "(restart to apply)" and their live fields are annotated individually.
-bool sectionAppliesLive(ConfigSection section) {
-    return section == ConfigSection::k_input || section == ConfigSection::k_player ||
-           section == ConfigSection::k_hud || section == ConfigSection::k_sound ||
-           section == ConfigSection::k_recording;
-}
 
 // Drag, not Slider: with io.ConfigDragClickToInputText (set once in main.cpp)
 // a click-release with no drag turns the widget into a text box, so an exact
@@ -264,25 +232,6 @@ void loadDomainInto(std::string const& config_dir, ConfigSection domain, std::st
     copyDomainFields(domain, result.config, config);
 }
 
-// "Save": every k_write domain into whichever file it's CURRENTLY active against (not a rename),
-// then active.cfg. Protected domains are never written here.
-void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config,
-                       GameConfig const& default_config) {
-    for (ConfigSection const domain : allConfigSections()) {
-        auto const it = menu.active_selection.find(domain);
-        std::string const name =
-            it != menu.active_selection.end() ? it->second : std::string(k_protected_config_name);
-        if (domainSaveVerdict(name, domain, config, default_config) != DomainSaveVerdict::k_write)
-            continue;
-        saveConfigDomain(menu.config_dir, domain, name, config);
-    }
-    writeActiveSelection(menu.config_dir, menu.active_selection);
-}
-
-GameConfig loadDefaultConfig(ConfigMenuState const& menu) {
-    return loadGameConfigNamedSet(menu.config_dir, std::string(k_protected_config_name));
-}
-
 // The hud domain's `#RRGGBB[AA]` colour-picker button for one hud_element_N row: parses the row's
 // current text (StringField), and -- only when it parses -- offers a small button that opens an
 // ImGui::ColorEdit4 popup bound to the parsed element's `color` token, writing the edited element
@@ -314,8 +263,8 @@ void drawHudColorPickerButton(StringField const& field, GameConfig* config) {
     }
 }
 
-// The per-domain "config: [load v] [save-as text] [save as]" bar drawn atop
-// each section's field list.
+// The per-domain "config: [load v] [new name] [save]" bar drawn atop each tab's field list. A load
+// or a save also records the domain's fields in menu->saved.
 void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection domain,
                    bool* input_domain_loaded) {
     ImGui::PushID(static_cast<int>(domain));
@@ -330,6 +279,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
             if (ImGui::Selectable(name.c_str(), selected) && name != active) {
                 loadDomainInto(menu->config_dir, domain, name, config);
                 active = name;
+                copyDomainFields(domain, *config, &menu->saved);
                 // Prefills "save as" with the just-loaded name, so a plain
                 // Save-as click overwrites it without retyping.
                 menu->save_as_name[domain] = name;
@@ -345,14 +295,15 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     char buf[64];
     std::strncpy(buf, menu->save_as_name[domain].c_str(), sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
-    if (ImGui::InputText("##saveas", buf, sizeof(buf))) menu->save_as_name[domain] = buf;
+    if (ImGui::InputTextWithHint("##saveas", "new name (optional)", buf, sizeof(buf)))
+        menu->save_as_name[domain] = buf;
     ImGui::SameLine();
     // Empty save-as text falls back to the active/loaded name, so re-saving
     // over it needs no retyping (the dropdown selection above already
     // prefills this text; this also covers a fresh menu open before any
     // selection is made).
     std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
-    bool const save_as_clicked = ImGui::Button("save as");
+    bool const save_as_clicked = ImGui::Button("save");
     if (save_as_clicked && isProtectedConfigName(resolved_name)) {
         menu->save_prompt = SaveAsPrompt{{domain}, {}, {}};
     } else if (save_as_clicked && isValidConfigName(resolved_name)) {
@@ -360,6 +311,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
         active = resolved_name;
         menu->save_as_name[domain] = resolved_name;
+        copyDomainFields(domain, *config, &menu->saved);
         writeActiveSelection(menu->config_dir, menu->active_selection);
     }
     ImGui::PopID();
@@ -428,7 +380,7 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
     if (!menu->save_prompt->error.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", menu->save_prompt->error.c_str());
     bool close = false;
-    if (ImGui::Button("OK")) close = commitSaveAsPrompt(menu, config, loadDefaultConfig(*menu));
+    if (ImGui::Button("OK")) close = commitSaveAsPrompt(menu, config);
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) {
         menu->save_prompt.reset();
@@ -440,12 +392,13 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
 
 /// \brief The "Quit game" modal while menu->quit_confirm_open: "Quit" sets `*out_quit_game`,
 ///   "Cancel" clears quit_confirm_open.
-void drawQuitConfirm(ConfigMenuState* menu, bool* out_quit_game) {
+void drawQuitConfirm(ConfigMenuState* menu, GameConfig const& config, bool* out_quit_game) {
     if (!menu->quit_confirm_open) return;
     char const* const title = "Quit game";
     if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted(quitConfirmText(menu->hosting).c_str());
+    ImGui::TextUnformatted(
+        quitConfirmText(menu->hosting, unsavedDomains(config, menu->saved)).c_str());
     if (ImGui::Button("Quit")) *out_quit_game = true;
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) {
@@ -457,14 +410,21 @@ void drawQuitConfirm(ConfigMenuState* menu, bool* out_quit_game) {
 
 }  // namespace
 
-std::string quitConfirmText(bool hosting) {
+std::string quitConfirmText(bool hosting, std::span<ConfigSection const> unsaved) {
     std::string text = "Quit the game?";
     if (hosting) text += "\nPlayers connected to you will be dropped.";
+    if (!unsaved.empty()) {
+        text += "\nUnsaved changes in: ";
+        for (std::size_t i = 0; i < unsaved.size(); ++i) {
+            if (i > 0) text += ", ";
+            text += configSectionName(unsaved[i]);
+        }
+        text += ". Save them in their tabs first.";
+    }
     return text;
 }
 
-bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
-                        GameConfig const& default_config) {
+bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
     assert(menu->save_prompt.has_value());
     SaveAsPrompt& prompt = *menu->save_prompt;
     if (!isValidConfigName(prompt.name)) {
@@ -479,8 +439,9 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
         saveConfigDomain(menu->config_dir, domain, prompt.name, config);
         menu->active_selection[domain] = prompt.name;
         menu->save_as_name[domain] = prompt.name;
+        copyDomainFields(domain, config, &menu->saved);
     }
-    saveActiveDomains(*menu, config, default_config);
+    writeActiveSelection(menu->config_dir, menu->active_selection);
     for (ConfigSection const domain : allConfigSections()) {
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
     }
@@ -494,6 +455,10 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     menu->active_selection = readActiveSelection(config_dir);
     for (ConfigSection const domain : allConfigSections()) {
         menu->discovered_names[domain] = discoverConfigNames(config_dir, domain);
+        auto const it = menu->active_selection.find(domain);
+        std::string const name =
+            it != menu->active_selection.end() ? it->second : std::string(k_protected_config_name);
+        loadDomainInto(config_dir, domain, name, &menu->saved);
     }
     menu->capturing.reset();
     menu->quit_confirm_open = false;
@@ -501,10 +466,10 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
 
 namespace {
 
-/// \brief Draws the closed-by-default development section: the time-scale slider, the paused
-///   checkbox and the reset button, disabled when `!allowed`. Edits land in `*time_scale`.
+/// \brief Draws the development tab's content: the time-scale slider, the paused checkbox and the
+///   reset button, disabled when `!allowed`. Edits land in `*time_scale`.
 void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
-    if (!ImGui::CollapsingHeader("development (this session only, not saved)")) return;
+    ImGui::TextDisabled("this session only, not saved");
     if (!allowed) ImGui::TextDisabled("local sessions only");
     ImGui::BeginDisabled(!allowed);
     int percent = time_scale->percent;
@@ -522,6 +487,99 @@ void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
     ImGui::EndDisabled();
 }
 
+/// \brief Draws one field row: the label at x 0, the value widget at k_label_column_px and, when
+///   the field is not fieldAppliesLive, "(restart)" after it. Width-taking widgets (int, double,
+///   string, enum) stop short of a column reserved for the tag on every row, so the tag never
+///   overlaps the value.
+void drawFieldRow(FieldDescriptor const& field, ConfigMenuState* menu, GameConfig* config) {
+    ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
+    ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
+    ImGui::SameLine(k_label_column_px);
+    float const reserved = ImGui::CalcTextSize("(restart)").x + ImGui::GetStyle().ItemSpacing.x;
+    std::visit(
+        [&](auto const& f) {
+            using Field = std::decay_t<decltype(f)>;
+            if constexpr (std::is_same_v<Field, IntField>) {
+                ImGui::SetNextItemWidth(-reserved);
+                drawIntField(f, config);
+            } else if constexpr (std::is_same_v<Field, BoolField>) {
+                drawBoolField(f, config);
+            } else if constexpr (std::is_same_v<Field, DoubleField>) {
+                ImGui::SetNextItemWidth(-reserved);
+                drawDoubleField(f, config);
+            } else if constexpr (std::is_same_v<Field, StringField>) {
+                ImGui::SetNextItemWidth(-reserved);
+                drawStringField(f, config);
+                if (field.section == ConfigSection::k_hud) drawHudColorPickerButton(f, config);
+            } else if constexpr (std::is_same_v<Field, EnumField>) {
+                ImGui::SetNextItemWidth(-reserved);
+                drawEnumField(f, config);
+            } else if constexpr (std::is_same_v<Field, ColorField>) {
+                drawColorField(f, config);
+            } else {  // BindingField
+                drawBindingField(field.key, f, menu, config);
+            }
+        },
+        field.spec);
+    if (!fieldAppliesLive(field)) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(restart)");
+    }
+    ImGui::PopID();
+}
+
+/// \brief Draws one section tab's content: the domain bar, the hud or loadouts extras, the
+///   restart line when a shown field needs a restart, then the field rows in a scrolling child.
+void drawSectionTab(ConfigMenuState* menu, GameConfig* config, ConfigSection section,
+                    std::vector<render::HudParseError> const& hud_errors,
+                    bool* out_open_hud_browser, bool* out_open_loadout_screen,
+                    bool* input_domain_loaded) {
+    drawDomainBar(menu, config, section, input_domain_loaded);
+    if (section == ConfigSection::k_hud) {
+        if (hud_errors.empty()) {
+            ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "layout: 0 errors");
+        } else {
+            ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), "layout: %zu error(s)",
+                               hud_errors.size());
+            for (render::HudParseError const& error : hud_errors) {
+                ImGui::TextWrapped("  line %zu: %s", error.line_index + 1, error.message.c_str());
+            }
+        }
+        if (hudConfigLooksStale(*config)) {
+            ImGui::TextColored(ImVec4(0.95f, 0.85f, 0.4f, 1.0f),
+                               "this file looks older than the current default.hud.cfg (a missing "
+                               "hud_element_14, or a default line's type/name no longer matches) "
+                               "-- delete it to pick up the current defaults.");
+        }
+        if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;
+    }
+    if (section == ConfigSection::k_loadouts) {
+        ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
+        if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
+    }
+    bool any_field = false;
+    bool any_restart_shown = false;
+    std::vector<FieldDescriptor const*> shown;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != section || field.hidden) continue;
+        any_field = true;
+        if (!fieldShownInMenu(field, menu->show_advanced)) continue;
+        shown.push_back(&field);
+        if (!fieldAppliesLive(field)) any_restart_shown = true;
+    }
+    if (any_restart_shown) ImGui::TextDisabled("(restart) fields take effect on the next start");
+    ImGui::Separator();
+    if (ImGui::BeginChild("##rows")) {
+        for (FieldDescriptor const* field : shown) drawFieldRow(*field, menu, config);
+        if (!any_field) {
+            ImGui::TextDisabled("(no fields yet)");
+        } else if (shown.empty()) {
+            ImGui::TextDisabled("(advanced fields hidden)");
+        }
+    }
+    ImGui::EndChild();
+}
+
 }  // namespace
 
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
@@ -536,112 +594,39 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
 
     ImGui::SetNextWindowSize(ImVec2(580.0f, 620.0f), ImGuiCond_FirstUseEver);
     ImGui::Begin("Settings (Esc to close)", &menu->open);
-    if (ImGui::Button("Save")) {
-        GameConfig const default_config = loadDefaultConfig(*menu);
-        std::vector<ConfigSection> const changed =
-            changedProtectedDomains(menu->active_selection, *config, default_config);
-        if (changed.empty()) {
-            saveActiveDomains(*menu, *config, default_config);
-        } else {
-            menu->save_prompt = SaveAsPrompt{changed, {}, {}};
-        }
-    }
-    ImGui::SameLine();
-    ImGui::TextWrapped(
-        "writes every domain to its active file; the read-only default is skipped when "
-        "unchanged, else asks for a new name. input, player identity and "
-        "volume apply immediately; everything else takes effect next launch.");
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.12f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.70f, 0.16f, 0.16f, 1.0f));
     if (ImGui::Button("Quit game")) menu->quit_confirm_open = true;
     ImGui::PopStyleColor(2);
+    ImGui::SameLine();
     ImGui::Checkbox("advanced options", &menu->show_advanced);
-    ImGui::Separator();
 
-    for (ConfigSection const section : allConfigSections()) {
-        std::string header(configSectionName(section));
-        if (!sectionAppliesLive(section)) header += " (restart to apply)";
-        if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
-
-        drawDomainBar(menu, config, section, &input_domain_loaded);
-        if (section == ConfigSection::k_hud) {
-            if (hud_errors.empty()) {
-                ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.0f), "layout: 0 errors");
-            } else {
-                ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.3f, 1.0f), "layout: %zu error(s)",
-                                   hud_errors.size());
-                for (render::HudParseError const& error : hud_errors) {
-                    ImGui::TextWrapped("  line %zu: %s", error.line_index + 1,
-                                       error.message.c_str());
-                }
-            }
-            if (hudConfigLooksStale(*config)) {
-                ImGui::TextColored(
-                    ImVec4(0.95f, 0.85f, 0.4f, 1.0f),
-                    "this file looks older than the current default.hud.cfg (a missing "
-                    "hud_element_14, or a default line's type/name no longer matches) -- "
-                    "delete it to pick up the current defaults.");
-            }
-            if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;
-            ImGui::Separator();
+    std::vector<ConfigSection> const unsaved = unsavedDomains(*config, menu->saved);
+    std::optional<std::string> const select_tab = std::move(menu->select_tab);
+    menu->select_tab.reset();
+    if (ImGui::BeginTabBar("##config_tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
+        for (ConfigSection const section : allConfigSections()) {
+            std::string const name(configSectionName(section));
+            ImGuiTabItemFlags flags = ImGuiTabItemFlags_None;
+            if (std::ranges::find(unsaved, section) != unsaved.end())
+                flags |= ImGuiTabItemFlags_UnsavedDocument;
+            if (select_tab == name) flags |= ImGuiTabItemFlags_SetSelected;
+            if (!ImGui::BeginTabItem(name.c_str(), nullptr, flags)) continue;
+            drawSectionTab(menu, config, section, hud_errors, out_open_hud_browser,
+                           out_open_loadout_screen, &input_domain_loaded);
+            ImGui::EndTabItem();
         }
-        if (section == ConfigSection::k_loadouts) {
-            ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
-            if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
-            ImGui::Separator();
+        ImGuiTabItemFlags const dev_flags = select_tab == std::string_view("development")
+                                                ? ImGuiTabItemFlags_SetSelected
+                                                : ImGuiTabItemFlags_None;
+        if (ImGui::BeginTabItem("development", nullptr, dev_flags)) {
+            drawDevelopmentSection(time_scale, time_scale_allowed);
+            ImGui::EndTabItem();
         }
-        bool any_field = false;
-        bool any_drawn = false;
-        for (FieldDescriptor const& field : fieldDescriptors()) {
-            if (field.section != section) continue;
-            if (field.hidden) continue;
-            any_field = true;
-            if (!fieldShownInMenu(field, menu->show_advanced)) continue;
-            any_drawn = true;
-            ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
-            ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
-            // The header above already says "(restart to apply)" for a
-            // mixed domain; call out the individual fields that are an
-            // exception to their own
-            // domain's summary.
-            // ISSUE 26-10-25-00 Config menu "(live)" tag runs under the value column
-            if (!sectionAppliesLive(section) && fieldAppliesLive(field)) {
-                ImGui::SameLine();
-                ImGui::TextDisabled("(live)");
-            }
-            ImGui::SameLine(k_label_column_px);
-            std::visit(
-                [&](auto const& f) {
-                    using Field = std::decay_t<decltype(f)>;
-                    if constexpr (std::is_same_v<Field, IntField>) {
-                        drawIntField(f, config);
-                    } else if constexpr (std::is_same_v<Field, BoolField>) {
-                        drawBoolField(f, config);
-                    } else if constexpr (std::is_same_v<Field, DoubleField>) {
-                        drawDoubleField(f, config);
-                    } else if constexpr (std::is_same_v<Field, StringField>) {
-                        drawStringField(f, config);
-                        if (section == ConfigSection::k_hud) drawHudColorPickerButton(f, config);
-                    } else if constexpr (std::is_same_v<Field, EnumField>) {
-                        drawEnumField(f, config);
-                    } else if constexpr (std::is_same_v<Field, ColorField>) {
-                        drawColorField(f, config);
-                    } else {  // BindingField
-                        drawBindingField(field.key, f, menu, config);
-                    }
-                },
-                field.spec);
-            ImGui::PopID();
-        }
-        if (!any_field) {
-            ImGui::TextDisabled("(no fields yet)");
-        } else if (!any_drawn) {
-            ImGui::TextDisabled("(advanced fields hidden)");
-        }
+        ImGui::EndTabBar();
     }
-    drawDevelopmentSection(time_scale, time_scale_allowed);
     drawSaveAsPrompt(menu, *config);
-    drawQuitConfirm(menu, out_quit_game);
+    drawQuitConfirm(menu, *config, out_quit_game);
     ImGui::End();
     return input_domain_loaded;
 }
