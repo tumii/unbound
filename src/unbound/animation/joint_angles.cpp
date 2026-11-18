@@ -6,6 +6,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -100,7 +101,8 @@ JointAngles jointAngles([[maybe_unused]] suit::SuitType suit, SkeletonPose const
             k_trunk_tolerance &&
         near(abdomen.right, pelvis.right) && near(chest.right, abdomen.right) &&
         near(head.right, chest.right) && near(neck.right, chest.right) &&
-        near(neck.forward, chest.forward) && near(neck.up, chest.up);
+        std::fabs(std::atan2(dot(neck.forward, chest.up), dot(neck.forward, chest.forward)) -
+                  lookNeckPitch(angles.trunk.head_pitch)) <= k_trunk_tolerance;
     for (std::size_t i = 0; i < k_limb_count; ++i) {
         Limb const limb = static_cast<Limb>(i);
         LimbBones const bones = limbBones(limb);

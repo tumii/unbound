@@ -11,6 +11,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -348,6 +349,7 @@ SkeletonPose clampedTrunk(JointLimitTable const& table, SkeletonPose const& pose
     BodyMotion motion;
     motion.torso_pitch = clampInset(torso, table.torso_pitch) / k_deg_per_rad;
     motion.head_pitch = clampInset(head, table.head_pitch) / k_deg_per_rad;
+    motion.neck_pitch = lookNeckPitch(motion.head_pitch);
     SkeletonPose const canonical = torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0}, motion);
     BoneFrame const& canonical_pelvis = canonical.bones[toUnderlying(Bone::k_pelvis)];
     BoneFrame const& pelvis = pose.bones[toUnderlying(Bone::k_pelvis)];
