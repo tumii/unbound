@@ -4344,3 +4344,15 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = ["//src/unbound/world:map_data"],
 )
+
+cc_test(
+    name = "shadow_fit_test",
+    srcs = ["shadow_fit_test.cc"],
+    deps = [
+        ":shadow_fit",
+        ":sky",
+        "//src/unbound/world:map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
