@@ -717,8 +717,6 @@ cc_library(
     name = "map_compile_lib",
     srcs = ["map_compile_lib.cpp"],
     hdrs = ["map_compile_lib.hpp"],
-    # The sky-light smoke in //src/unbound/app links it with render:sky.
-    visibility = ["//src/unbound/app:__pkg__"],
     deps = [
         "//unbound/game:game_mode",
         "//unbound/game:sign_text",
@@ -1203,6 +1201,19 @@ cc_test(
     deps = [
         ":callout_area",
         ":map_callout",
+        ":map_compile_lib",
+        ":map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A manifest sun with every key and a star level reach the drawn sky through parse, bake, save, load.
+cc_test(
+    name = "sky_light_keys_smoke_test",
+    srcs = ["sky_light_keys_smoke_test.cc"],
+    deps = [
+        "//src/unbound/render:sky",
         ":map_compile_lib",
         ":map_data",
         "@googletest//:gtest",

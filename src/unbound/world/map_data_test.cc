@@ -144,8 +144,6 @@ TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
     }
 }
 
-// skybox.sun keeps its presence and every field exactly, with and without faces, and
-// leaves skybox.stars as saved.
 TEST(MapDataTest, RoundTripKeepsADefaultSunsColourAndLevels) {
     GameMap map = makeMap();
     map.skybox.sun = SkySun{0.5, 0.25, 0.01};
@@ -158,6 +156,8 @@ TEST(MapDataTest, RoundTripKeepsADefaultSunsColourAndLevels) {
     EXPECT_EQ(loaded.skybox.sun->ambient, SkySun{}.ambient);
 }
 
+// skybox.sun keeps its presence and every field exactly, with and without faces, and
+// leaves skybox.stars as saved.
 TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
     SkySun const sun{-2.718281828459045, 0.1234567890123,
                      0.0092502450355,    {0.123456f, 0.654321f, 0.999f},

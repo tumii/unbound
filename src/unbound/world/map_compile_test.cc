@@ -1480,12 +1480,6 @@ TEST(MapCompileBake, BakedSkyboxTakesTheSpecsStars) {
     }
 }
 
-TEST(MapCompileBake, ASpecWithoutASkyboxBakesStarsOn) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
-    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
-    EXPECT_FLOAT_EQ(map.skybox.stars, 1.0f);
-}
-
 // No spec.skybox: the map's skybox equals a default Skybox.
 TEST(MapCompileBake, ASpecWithoutASkyboxBakesADefaultSkybox) {
     GameMap const map =
