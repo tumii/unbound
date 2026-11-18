@@ -26,7 +26,7 @@ struct StarVertex {
 // vec3-straddling scalars, so no padding surprises.
 struct VertUniforms {
     float view_proj[16];     // column-major, upload-ready (camera3d.hpp)
-    float camera_pos_mm[4];  // xyz used; w padding
+    float camera_pos_mm[4];  // xyz: camera position; w: star level
 };
 
 [[noreturn]] void fail(char const* what) {
@@ -129,8 +129,8 @@ StarRenderer::StarRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_for
     // --- Graphics pipeline ---
     SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_star_vert_spv,
                                        k_star_vert_spv_len, /*num_uniform_buffers=*/1);
-    // Fragment stage has no uniforms -- plain white is hardcoded in
-    // star.frag.
+    // Fragment stage has no uniforms -- the star level arrives as a flat
+    // varying from star.vert.
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_star_frag_spv,
                                        k_star_frag_spv_len, /*num_uniform_buffers=*/0);
 
@@ -148,6 +148,13 @@ StarRenderer::StarRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_for
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
+    color_target.blend_state.enable_blend = true;
+    color_target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    color_target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    color_target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    color_target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    color_target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    color_target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 
     SDL_GPUGraphicsPipelineCreateInfo pipe = {};
     pipe.vertex_shader = vert;
@@ -186,15 +193,15 @@ StarRenderer::~StarRenderer() {
 
 void StarRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                           float const view_proj[16], float camera_x_mm, float camera_y_mm,
-                          float camera_z_mm) {
-    if (m_pipeline == nullptr || m_star_count == 0) return;
+                          float camera_z_mm, float level) {
+    if (m_pipeline == nullptr || m_star_count == 0 || !(level > 0.0f)) return;
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.view_proj, view_proj, sizeof(vert_uniforms.view_proj));
     vert_uniforms.camera_pos_mm[0] = camera_x_mm;
     vert_uniforms.camera_pos_mm[1] = camera_y_mm;
     vert_uniforms.camera_pos_mm[2] = camera_z_mm;
-    vert_uniforms.camera_pos_mm[3] = 0.0f;
+    vert_uniforms.camera_pos_mm[3] = level > 1.0f ? 1.0f : level;
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
