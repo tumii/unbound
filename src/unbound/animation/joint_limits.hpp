@@ -278,12 +278,13 @@ inline constexpr double k_clamp_inset_deg = 1e-3;
 ///     bones are `pose`'s, bit for bit. Otherwise the angles (degrees) are clamped into the ranges
 ///     shrunk by `k_clamp_inset_deg` at each end (a range narrower than twice that is taken at its
 ///     middle), and the abdomen, chest, neck and head are those of `torsoSkeletonPose` for a state
-///     of the suit at the origin facing `(1, 0, 0)` with that torso and head pitch (every other
-///     motion field zero), carried rigidly by the transform that takes that pose's pelvis frame
-///     onto `pose`'s pelvis frame (so an inconsistent trunk is rebuilt from its extracted angles);
-///     the pelvis is `pose`'s. The arm bones (upper arm, forearm, hand of both sides) are then
-///     carried rigidly by the transform that takes `pose`'s chest frame onto the new chest frame,
-///     so the arms keep their directions relative to the chest; the leg bones are `pose`'s.
+///     of the suit at the origin facing `(1, 0, 0)` with that torso and head pitch and
+///     `neck_pitch = lookNeckPitch` of that head pitch (every other motion field zero), carried
+///     rigidly by the transform that takes that pose's pelvis frame onto `pose`'s pelvis frame (so
+///     an inconsistent trunk is rebuilt from its extracted angles); the pelvis is `pose`'s. The arm
+///     bones (upper arm, forearm, hand of both sides) are then carried rigidly by the transform
+///     that takes `pose`'s chest frame onto the new chest frame, so the arms keep their directions
+///     relative to the chest; the leg bones are `pose`'s.
 ///   - Limbs, each on the pose after the trunk step, with `d` its directions there: a limb that
 ///     `limbAllowed` admits keeps its bones (bit for bit when the trunk was unchanged). Any other
 ///     limb moves to the allowed leaf of its tree nearest in `D² = (L_u gθu)² + (L_u sin θu gαu)²
