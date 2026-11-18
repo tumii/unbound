@@ -1344,17 +1344,17 @@ TEST(MapCompileParse, SkyboxStarsFalseParses) {
     EXPECT_FALSE(spec.skybox->stars);
 }
 
-TEST(MapCompileParse, RejectsSkyboxStarsThatIsNotABool) {
-    for (char const* value : {"0", "1", "\"false\"", "null", "[]"}) {
+TEST(MapCompileParse, RejectsSkyboxStarsThatIsNotABoolOrALevel) {
+    for (char const* value : {"-0.001", "1.001", "\"false\"", "null", "[]"}) {
         std::string const body = std::string(R"("equirect": "sky.jpg", "stars": )") + value;
         EXPECT_THROW(parseManifest(manifestWithSkybox(body)), std::runtime_error) << value;
     }
 }
 
-TEST(MapCompileParse, RejectsSkyboxStarsWithoutEquirect) {
+TEST(MapCompileParse, RejectsSkyboxFaceSizeWithoutEquirect) {
     try {
-        parseManifest(manifestWithSkybox(R"("stars": false)"));
-        FAIL() << "expected a throw for the missing equirect";
+        parseManifest(manifestWithSkybox(R"("stars": false, "face_size": 64)"));
+        FAIL() << "expected a throw for face_size without equirect";
     } catch (std::runtime_error const& e) {
         EXPECT_NE(std::string(e.what()).find("equirect"), std::string::npos) << e.what();
     }
@@ -1481,7 +1481,7 @@ TEST(MapCompileParse, RejectsASunThatBreaksItsRules) {
              R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": "1")",  // string
              R"("azimuth_deg": 10, "elevation_deg": -0.001)",
              R"("azimuth_deg": 10, "elevation_deg": 90.001)",
-             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)",
+             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
              R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 10.001)",
          }) {
         EXPECT_THROW(parseManifest(manifestWithSun(body)), std::runtime_error) << body;
@@ -1500,7 +1500,8 @@ TEST(MapCompileParse, ARejectedSunNamesTheOffendingKey) {
              Case{R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)", "size_deg"},
              Case{R"("azimuth_deg": "10", "elevation_deg": 10)", "azimuth_deg"},
              Case{R"("azimuth_deg": 10, "elevation_deg": 90.001)", "elevation_deg"},
-             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)", "diameter_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
+                  "diameter_deg"},
          }) {
         try {
             (void)parseManifest(manifestWithSun(c.body));

@@ -647,11 +647,13 @@ bool isPowerOfTwoInRange(std::int64_t value, std::int64_t lo, std::int64_t hi) {
     return value >= lo && value <= hi && (value & (value - 1)) == 0;
 }
 
-// The skybox's "sun" object: required azimuth and elevation, optional diameter, nothing else.
+// The skybox's "sun" object: required azimuth and elevation; optional diameter, colour, intensity
+// and ambient; nothing else.
 SkySunSource parseSkySun(json const& j) {
     if (!j.is_object()) fail("manifest.skybox.sun must be an object");
     for (auto const& [key, value] : j.items()) {
-        if (key != "azimuth_deg" && key != "elevation_deg" && key != "diameter_deg") {
+        if (key != "azimuth_deg" && key != "elevation_deg" && key != "diameter_deg" &&
+            key != "color" && key != "intensity" && key != "ambient") {
             fail("manifest.skybox.sun: unknown field \"" + key + "\"");
         }
     }
@@ -666,13 +668,32 @@ SkySunSource parseSkySun(json const& j) {
     }
     out.diameter_deg = optNumber(j, "diameter_deg", k_default_sun_diameter_deg,
                                  "manifest.skybox.sun.diameter_deg");
-    if (!(out.diameter_deg > 0.0 && out.diameter_deg <= 10.0)) {
-        fail("manifest.skybox.sun.diameter_deg must be in (0, 10]");
+    if (!(out.diameter_deg >= 0.0 && out.diameter_deg <= 10.0)) {
+        fail("manifest.skybox.sun.diameter_deg must be in [0, 10]");
+    }
+    if (j.contains("color")) {
+        json const& color = j.at("color");
+        char const* const color_msg = "manifest.skybox.sun.color: expected [r, g, b] in [0, 1]";
+        if (!color.is_array() || color.size() != 3) fail(color_msg);
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!color[i].is_number()) fail(color_msg);
+            double const channel = color[i].get<double>();
+            if (!(channel >= 0.0 && channel <= 1.0)) fail(color_msg);
+            out.color[i] = channel;
+        }
+    }
+    out.intensity = optNumber(j, "intensity", 1.0, "manifest.skybox.sun.intensity");
+    if (!(out.intensity >= 0.0 && out.intensity <= 4.0)) {
+        fail("manifest.skybox.sun.intensity must be in [0, 4]");
+    }
+    out.ambient = optNumber(j, "ambient", 1.0, "manifest.skybox.sun.ambient");
+    if (!(out.ambient >= 0.0 && out.ambient <= 4.0)) {
+        fail("manifest.skybox.sun.ambient must be in [0, 4]");
     }
     return out;
 }
 
-// The "skybox" object (optional, top level): equirect path + bake params.
+// The "skybox" object (optional, top level): optional equirect path + bake params, stars, sun.
 // Rejects an unknown field so a typo in the manifest fails loudly rather than
 // being silently ignored.
 std::optional<SkyboxSource> parseSkybox(json const& doc) {
@@ -687,8 +708,15 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     }
 
     SkyboxSource out;
-    out.equirect_path =
-        readString(requireMember(s, "equirect", "manifest.skybox"), "manifest.skybox.equirect");
+    if (s.contains("equirect")) {
+        out.equirect_path = readString(s.at("equirect"), "manifest.skybox.equirect");
+    } else {
+        for (char const* key : {"face_size", "yaw_deg"}) {
+            if (s.contains(key)) {
+                fail(std::string("manifest.skybox: \"") + key + "\" needs \"equirect\"");
+            }
+        }
+    }
     std::int64_t const face_size =
         s.contains("face_size") ? readInteger(s.at("face_size"), "manifest.skybox.face_size") : 512;
     if (!isPowerOfTwoInRange(face_size, 64, 2048)) {
@@ -696,7 +724,16 @@ std::optional<SkyboxSource> parseSkybox(json const& doc) {
     }
     out.face_size = static_cast<std::uint32_t>(face_size);
     out.yaw_deg = optNumber(s, "yaw_deg", 0.0, "manifest.skybox.yaw_deg");
-    out.stars = optBool(s, "stars", true, "manifest.skybox.stars");
+    if (s.contains("stars")) {
+        json const& stars = s.at("stars");
+        if (stars.is_boolean()) {
+            out.stars = stars.get<bool>() ? 1.0 : 0.0;
+        } else if (stars.is_number() && stars.get<double>() >= 0.0 && stars.get<double>() <= 1.0) {
+            out.stars = stars.get<double>();
+        } else {
+            fail("manifest.skybox.stars must be a bool or a number in [0, 1]");
+        }
+    }
     if (s.contains("sun")) out.sun = parseSkySun(s.at("sun"));
     return out;
 }
@@ -3119,8 +3156,9 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::optional<SkyboxImage> const& skybox_image, std::ostream& warnings) {
     if (images.size() != spec.layers.size()) fail("bake: image count does not match layer count");
     if (images.empty()) fail("bake: no layers");
-    if (spec.skybox.has_value() != skybox_image.has_value()) {
-        fail("bake: manifest skybox and skybox image must both be present or both absent");
+    bool const has_equirect = spec.skybox.has_value() && !spec.skybox->equirect_path.empty();
+    if (has_equirect != skybox_image.has_value()) {
+        fail("bake: manifest skybox image and skybox equirect must both be present or both absent");
     }
 
     // One placement per structure/region, in lockstep -- the parse and export
@@ -3311,14 +3349,21 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
 
     if (spec.skybox.has_value()) {
         double const yaw_deg = spec.skybox->yaw_deg + 90.0 * spec.rotate_quarter_turns;
-        map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, yaw_deg);
-        map.skybox.stars = spec.skybox->stars;
+        if (skybox_image.has_value()) {
+            map.skybox = bakeSkybox(*skybox_image, spec.skybox->face_size, yaw_deg);
+        }
+        map.skybox.stars = static_cast<float>(spec.skybox->stars);
         if (spec.skybox->sun.has_value()) {
             SkySunSource const& sun = *spec.skybox->sun;
             map.skybox.sun =
                 SkySun{orientedAzimuthRad(sun.azimuth_deg * k_deg_to_rad, spec.flip_x,
                                           spec.rotate_quarter_turns),
-                       sun.elevation_deg * k_deg_to_rad, sun.diameter_deg * k_deg_to_rad};
+                       sun.elevation_deg * k_deg_to_rad,
+                       sun.diameter_deg * k_deg_to_rad,
+                       {static_cast<float>(sun.color[0]), static_cast<float>(sun.color[1]),
+                        static_cast<float>(sun.color[2])},
+                       static_cast<float>(sun.intensity),
+                       static_cast<float>(sun.ambient)};
         }
     }
 
@@ -3344,7 +3389,7 @@ GameMap compileMap(std::string const& manifest_path) {
     }
 
     std::optional<SkyboxImage> skybox_image;
-    if (spec.skybox.has_value()) {
+    if (spec.skybox.has_value() && !spec.skybox->equirect_path.empty()) {
         std::filesystem::path spath = spec.skybox->equirect_path;
         if (spath.is_relative()) spath = base / spath;
         skybox_image = loadSkyboxImage(spath.string());
@@ -3501,11 +3546,17 @@ std::string serializeManifest(ManifestSpec const& spec) {
     }
 
     if (spec.skybox.has_value()) {
-        json sb;
-        sb["equirect"] = spec.skybox->equirect_path;
-        sb["face_size"] = static_cast<std::int64_t>(spec.skybox->face_size);
-        if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
-        if (!spec.skybox->stars) sb["stars"] = false;
+        json sb = json::object();
+        if (!spec.skybox->equirect_path.empty()) {
+            sb["equirect"] = spec.skybox->equirect_path;
+            sb["face_size"] = static_cast<std::int64_t>(spec.skybox->face_size);
+            if (spec.skybox->yaw_deg != 0.0) sb["yaw_deg"] = spec.skybox->yaw_deg;
+        }
+        if (spec.skybox->stars == 0.0) {
+            sb["stars"] = false;
+        } else if (spec.skybox->stars != 1.0) {
+            sb["stars"] = spec.skybox->stars;
+        }
         if (spec.skybox->sun.has_value()) {
             json sun = json::object();
             sun["azimuth_deg"] = spec.skybox->sun->azimuth_deg;
@@ -3513,6 +3564,11 @@ std::string serializeManifest(ManifestSpec const& spec) {
             if (spec.skybox->sun->diameter_deg != k_default_sun_diameter_deg) {
                 sun["diameter_deg"] = spec.skybox->sun->diameter_deg;
             }
+            if (spec.skybox->sun->color != SkySunSource{}.color) {
+                sun["color"] = spec.skybox->sun->color;
+            }
+            if (spec.skybox->sun->intensity != 1.0) sun["intensity"] = spec.skybox->sun->intensity;
+            if (spec.skybox->sun->ambient != 1.0) sun["ambient"] = spec.skybox->sun->ambient;
             sb["sun"] = sun;
         }
         doc["skybox"] = sb;

@@ -107,32 +107,42 @@ inline constexpr double k_default_sun_diameter_deg = 0.53;
 
 /// \brief The manifest's `skybox.sun` object, in the authored map's frame.
 /// \detail `parseManifest` requires `azimuth_deg` (any finite number) and `elevation_deg` in
-///   [0, 90]; `diameter_deg` is optional, in (0, 10], default `k_default_sun_diameter_deg`. A
-///   missing required key, a key other than these three, a non-number or a value outside its
-///   range throws std::runtime_error whose message names the key: `manifest.skybox.sun.<key>` for
-///   a bad value, `manifest.skybox.sun: missing required field "<key>"` or
+///   [0, 90]. Optional: `diameter_deg` in [0, 10], default `k_default_sun_diameter_deg`; `color`,
+///   an array of exactly three numbers each in [0, 1], default `k_default_sun_color`;
+///   `intensity` and `ambient`, each in [0, 4], default 1. A missing required key, a key other
+///   than these six, a non-number or a value outside its range throws std::runtime_error whose
+///   message names the key: `manifest.skybox.sun.<key>` for a bad number,
+///   `manifest.skybox.sun.color: expected [r, g, b] in [0, 1]` for a bad colour,
+///   `manifest.skybox.sun: missing required field "<key>"` or
 ///   `manifest.skybox.sun: unknown field "<key>"`. `serializeManifest` writes `azimuth_deg` and
-///   `elevation_deg` always and `diameter_deg` only when it differs from the default, so
-///   `parseManifest(serializeManifest(spec))` keeps all three.
+///   `elevation_deg` always and each optional key only when it differs from its default, so
+///   `parseManifest(serializeManifest(spec))` keeps all six.
 struct SkySunSource {
     double azimuth_deg = 0.0;
     double elevation_deg = 0.0;
     double diameter_deg = k_default_sun_diameter_deg;
+    std::array<double, 3> color = {1.0, 0.96, 0.84};
+    double intensity = 1.0;
+    double ambient = 1.0;
 };
 
-/// \brief The manifest's `skybox` object: the equirectangular source image, its bake parameters
-///   and whether the star field is drawn over it.
-/// \detail `stars` is the key `skybox.stars`: absent means true; a value that is not a JSON bool
-///   makes `parseManifest` throw. `serializeManifest` writes `"stars": false` when it is false and
-///   no `stars` key when it is true, so `parseManifest(serializeManifest(spec))` keeps it.
-///   `bakeMap` copies it to `GameMap::skybox.stars`; a spec without a skybox bakes
-///   `skybox.stars == true`. `sun` is the optional key `skybox.sun` (absent = no sun), see
-///   `SkySunSource`.
+/// \brief The manifest's `skybox` object: the optional equirectangular source image with its bake
+///   parameters, the star level and the sun.
+/// \detail `equirect_path` is the key `skybox.equirect`; empty means the key is absent and the map
+///   bakes no sky faces. `parseManifest` throws `manifest.skybox: "<key>" needs "equirect"` when
+///   `face_size` or `yaw_deg` is present without it. `stars` is the key `skybox.stars`: absent
+///   means 1; `true` is 1, `false` is 0, a number must lie in [0, 1]; anything else throws
+///   `manifest.skybox.stars must be a bool or a number in [0, 1]`. `serializeManifest` writes no
+///   `stars` key at 1, `"stars": false` at 0 and the number otherwise; it writes `equirect` and
+///   `face_size` only with a non-empty path and `yaw_deg` only when non-zero, so
+///   `parseManifest(serializeManifest(spec))` keeps every field. `bakeMap` copies `stars` to
+///   `GameMap::skybox.stars`; a spec without a skybox bakes `skybox.stars == 1`. `sun` is the
+///   optional key `skybox.sun` (absent = no sun), see `SkySunSource`.
 struct SkyboxSource {
-    std::string equirect_path;  // resolved relative to the manifest's directory
+    std::string equirect_path;  // resolved relative to the manifest's directory; empty: none
     std::uint32_t face_size = 512;
     double yaw_deg = 0.0;
-    bool stars = true;
+    double stars = 1.0;
     std::optional<SkySunSource> sun;
 };
 
@@ -219,10 +229,11 @@ struct LayerImage {
 /// two-element array, `... expected a number` for a non-numeric coordinate. Name and vertex-count
 /// rules are bakeMap's. A top-level "skybox" object (optional; absent
 /// leaves `spec.skybox` empty) is read as
-/// `{ "equirect": <path>, "face_size": <int, default 512>,
-/// "yaw_deg": <number, default 0>, "stars": <bool, default true>, "sun": <optional object> }`; a
-/// missing "equirect", a "face_size" that is not a power of two in [64, 2048], a "stars" that is
-/// not a bool, a "sun" that breaks `SkySunSource`'s rules, or an unknown key fails.
+/// `{ "equirect": <optional path>, "face_size": <int, default 512>,
+/// "yaw_deg": <number, default 0>, "stars": <bool or number in [0, 1], default 1>,
+/// "sun": <optional object> }`; a "face_size" or "yaw_deg" without "equirect", a "face_size" that
+/// is not a power of two in [64, 2048], a "stars" that breaks `SkyboxSource`'s rules, a "sun" that
+/// breaks `SkySunSource`'s rules, or an unknown key fails.
 /// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`: an array of
 /// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
 /// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
@@ -457,16 +468,18 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// top_inset_pos_y_mm), so for every point p structureContainsPoint(copy, reflected p) equals
 /// structureContainsPoint(original, p), tapered boxes included. Places spec.regions (mirrored per
 /// the active seams, like structures) onto the map, validates them, and builds the region index
-/// against the final (mirrored) extent. `skybox_image`, when set, pairs with `spec.skybox` (both
-/// present or both absent -- a mismatch fails loudly) and is baked via `bakeSkybox` into
-/// `GameMap::skybox`; absent leaves `GameMap::skybox` at its default (`face_size 0`, `stars` true);
-/// a baked skybox takes `spec.skybox->stars`. After validateSpawnZones the map passes through
-/// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
+/// against the final (mirrored) extent. `skybox_image` must be set exactly when `spec.skybox` is
+/// set with a non-empty `equirect_path` (else "bake: manifest skybox image and skybox equirect
+/// must both be present or both absent"); it is baked via `bakeSkybox` into `GameMap::skybox`'s
+/// faces. Without `spec.skybox` the map's `skybox` stays at its default (`face_size` 0, `stars`
+/// 1, no sun). With it, with or without an image, `skybox.stars` is `spec.skybox->stars` and,
+/// with `spec.skybox->sun`, `skybox.sun` holds `orientedAzimuthRad(azimuth, spec.flip_x,
+/// spec.rotate_quarter_turns)`, the elevation and the diameter in radians, and the sun's colour,
+/// intensity and ambient unchanged; `skybox.yaw_deg` does not move the sun; without a sun
+/// `skybox.sun` is empty. After validateSpawnZones the map passes through
+/// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the faces are then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
-/// (a flip leaves the sky as authored). With `spec.skybox->sun`, the baked
-/// `GameMap::skybox.sun` holds `orientedAzimuthRad(azimuth, spec.flip_x,
-/// spec.rotate_quarter_turns)`, the elevation and the diameter, all in radians; `skybox.yaw_deg`
-/// does not move it. Without it, `skybox.sun` is empty. Layer styles are copied from
+/// (a flip leaves the sky as authored). Layer styles are copied from
 /// spec.layers[i].style. `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike
 /// spawn zones), then validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N
 /// names team M, outside [0, k_max_teams]"), a well-formed footprint reaching the map
