@@ -1598,6 +1598,25 @@ TEST(BoothPopupTest, TheMeleeBladeAndEveryArmourRaiseNothing) {
     }
 }
 
+TEST(BoothRaisesLaserPopupTest, ExactlyTheLargeWeaponBoothsRaiseTheTargetingLaser) {
+    std::size_t large = 0;
+    for (Booth const& b : booths()) {
+        bool const expected = b.kind == BoothKind::k_weapon &&
+                              weapon::category(b.weapon) == weapon::WeaponCategoryType::k_large;
+        if (expected) ++large;
+        EXPECT_EQ(boothRaisesLaserPopup(b), expected) << boothZoneName(b);
+    }
+    EXPECT_GT(large, 0U) << "test premise: the armory has a large-weapon booth";
+    EXPECT_TRUE(boothRaisesLaserPopup(weaponBooth(W::k_boom_blaster)));
+}
+
+TEST(BoothRaisesLaserPopupTest, SuitAndArmWeaponBoothsNeverRaiseIt) {
+    for (Booth const& b : booths()) {
+        if (b.kind == BoothKind::k_weapon) continue;
+        EXPECT_FALSE(boothRaisesLaserPopup(b)) << boothZoneName(b);
+    }
+}
+
 // The documented rule, applied to every booth of the armory.
 TEST(BoothPopupTest, EveryBoothFollowsTheDocumentedRule) {
     for (Booth const& b : booths()) {

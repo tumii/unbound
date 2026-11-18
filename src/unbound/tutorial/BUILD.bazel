@@ -274,6 +274,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:events",
+        "//unbound/state:flag",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
