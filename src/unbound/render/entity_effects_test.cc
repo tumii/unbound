@@ -1811,8 +1811,6 @@ TEST(TubeDrawSegmentsTest, TheRoundModelIsRoundAndTheMeshModelFlattensOnlyItsBas
 }
 
 TEST(TubeDrawConstantsTest, ThreeStripesEachOneSideOfTheSectionWide) {
-    EXPECT_EQ(k_tube_stripe_count, 3U);
-    EXPECT_GE(k_tube_draw_sides, 2 * k_tube_stripe_count);
     EXPECT_LT(k_tube_flatten_segments, k_tube_draw_segments);
 }
 

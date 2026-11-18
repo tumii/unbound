@@ -903,13 +903,6 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief How many straight pieces a drawn tube is cut into along its curve.
 inline constexpr std::size_t k_tube_draw_segments = 16;
 
-/// \brief How many sides the mesh model's tube section has (a stripe is one side wide).
-inline constexpr std::size_t k_tube_draw_sides = 12;
-
-/// \brief How many glowing stripes run along a tube in the mesh model, evenly spaced (120
-///   degrees apart).
-inline constexpr std::size_t k_tube_stripe_count = 3;
-
 /// \brief Over how many pieces from the root the mesh model's flattened base section rounds out.
 inline constexpr std::size_t k_tube_flatten_segments = 4;
 
@@ -956,21 +949,19 @@ inline constexpr double k_tube_root_cap_half_length_mm = 1.0;
 /// \brief The CORE-style tubes of `state` (`tubeCurves(state, aim, now, motion, presentation)`,
 ///   animation/tube_switch.hpp), each as its `tubeDrawSegments`. `k_capsule` and `k_body`: a chain
 ///   of capsules (an oriented cylinder per piece of `radius_mm`, a sphere of the same radius at
-///   every piece's start and at the end) in `armor_color`. `k_mesh`: the flattened section
-///   (`tubeDrawSegments(curve, true)`): each piece an oriented cylinder where round (`half_width ==
-///   half_depth`) and where flattened one `addOrientedEllipticCylinder` with the piece's `across`,
-///   `normal`, `half_width_mm` and `half_depth_mm` (no box), a sphere of the half depth at each
-///   piece's start, all in `armor_color`; and `k_tube_stripe_count`
-///   stripes along it, 120 degrees apart: stripe `k` at angle `θ = 2πk / 3` about the tube is one
-///   continuous chain through the points `joint_j + across_j (half_width_j + ρ/2) cos θ + normal_j
-///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
-///   last piece's at the end), a sphere of `ρ = π r / k_tube_draw_sides` (one side wide) at each
-///   point and an oriented cylinder of `ρ` between consecutive points, in `body_color` glowing at
-///   `glowForAlpha(k_glow_tube_stripe, 1)`, so the bloom pass picks them up. That is
-///   `aux_style == k_striped_tube`; `k_mesh` with `k_telescoping` instead draws per curve `T`
+///   every piece's start and at the end) in `armor_color`. `k_mesh` with `aux_style ==
+///   k_striped_tube`: per curve, with `S = tubeDrawSegments(curve, true)` non-empty, one
+///   `addSkinnedTube(tubeArmSkinRings(S), {armor_color, armor_color, armor_color, body_color},
+///   glowForAlpha(k_glow_tube_stripe, 1))` (the skin's three emissive bands are the stripes, so
+///   the bloom pass picks them up); one `addOrientedEllipticCylinder` of `S[0]`'s across, normal,
+///   half width and half depth and half length `k_tube_root_cap_half_length_mm`, centred that far
+///   behind `S[0].start` along piece 0's axis (`cross(normal, across)` when piece 0 is shorter
+///   than 1e-6 mm), so its outer face lies on the first ring; and `addSphere(S.back().end,
+///   S.back().half_depth_mm, armor_color)`. Three draws per tube. `k_mesh` with `k_telescoping`
+///   instead draws per curve `T`
 ///   `addTelescopingTube(telescopeTube(sampleTube({CubicSpan{T.control_mm}}, k_tube_draw_segments,
 ///   T.radius_mm, T.radius_mm), k_telescope_aux_sleeves), armor_color, eyeOrbColor(body_color),
-///   k_glow_peak_telescope_ring)`. `k_capsule` and `k_body` ignore `aux_style`. From state alone,
+///   k_glow_peak_telescope_ring). `k_capsule` and `k_body` ignore `aux_style`. From state alone,
 ///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 /// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
