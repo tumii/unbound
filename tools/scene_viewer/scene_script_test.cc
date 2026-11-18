@@ -2500,4 +2500,54 @@ TEST(ParseSceneArgsNameTest, WithoutNameKeysNoAgentIsNamed) {
     EXPECT_FALSE(script.agents[1].name.has_value());
 }
 
+TEST(ParseSceneArgsTest, GpuDebugDefaultsOff) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).gpu_debug);
+}
+
+TEST(ParseSceneArgsTest, GpuDebugAnywhereInArgvTurnsOn) {
+    for (std::vector<std::string_view> const& args :
+         {std::vector<std::string_view>{"--gpu-debug", "--out", "/tmp/s"},
+          std::vector<std::string_view>{"--out", "/tmp/s", "--gpu-debug"}}) {
+        std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+        EXPECT_TRUE(std::get<SceneScript>(result).gpu_debug);
+    }
+}
+
+TEST(ParseSceneArgsTest, GpuDebugTwiceStaysOnWithoutError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--gpu-debug", "--gpu-debug"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).gpu_debug);
+}
+
+TEST(ParseSceneArgsTest, GpuDebugDoesNotConsumeNextArgument) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--gpu-debug", "--laser"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).gpu_debug);
+    EXPECT_TRUE(std::get<SceneScript>(result).laser);
+}
+
+// Smoke: a minimal valid argv plus --gpu-debug parses like the minimal argv except gpu_debug.
+TEST(ParseSceneArgsTest, GpuDebugSmokeLeavesOtherFieldsAtDefault) {
+    std::variant<SceneScript, std::string> const plain = parseSceneArgs({"--out", "/tmp/s"});
+    std::variant<SceneScript, std::string> const debug =
+        parseSceneArgs({"--out", "/tmp/s", "--gpu-debug"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(plain));
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(debug));
+    SceneScript const& a = std::get<SceneScript>(plain);
+    SceneScript const& b = std::get<SceneScript>(debug);
+    SceneScript const defaults{};
+    EXPECT_FALSE(a.gpu_debug);
+    EXPECT_TRUE(b.gpu_debug);
+    EXPECT_EQ(b.laser, defaults.laser);
+    EXPECT_EQ(b.knowledge, defaults.knowledge);
+    EXPECT_EQ(b.predict_agent, defaults.predict_agent);
+    EXPECT_EQ(b.shots_ms, a.shots_ms);
+    EXPECT_EQ(b.agents.size(), a.agents.size());
+}
+
 }  // namespace

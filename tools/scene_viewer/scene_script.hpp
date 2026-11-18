@@ -564,6 +564,11 @@ struct SceneScript {
     ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube
     ///   shows when the beam ends on one. Off by default.
     bool laser = false;
+    /// `--gpu-debug` (no value): the viewer sets `UNBOUND_GPU_DEBUG=1` for its own process before
+    /// the
+    ///   renderer boots, so the shots run with GPU debug mode (render/gpu_debug.hpp). Off by
+    ///   default.
+    bool gpu_debug = false;
     /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
     ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the
     ///   stepped world by a `visibility::KnowledgeTracker` and passed to the frame scene (corner
@@ -661,6 +666,7 @@ struct SceneScript {
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
 ///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
+///   `--gpu-debug` (no value),
 ///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
 ///   `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes back sorted ascending
 ///   and deduplicated, `agents[0]` is always present (built from
