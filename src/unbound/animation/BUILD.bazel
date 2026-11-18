@@ -361,6 +361,7 @@ cc_library(
         "//unbound/common:enum",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:look_rig",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
