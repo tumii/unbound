@@ -36,23 +36,38 @@ std::array<float, 3> entityLitColor(EntityLighting const& lighting,
                                     std::array<float, 3> const& normal,
                                     std::array<float, 3> const& light_dir,
                                     std::array<float, 3> const& view_dir) {
+    std::array<float, 3> const white{1.0f, 1.0f, 1.0f};
+    return entityLitColor(lighting, color, tone, normal, light_dir, view_dir, white, white);
+}
+
+std::array<float, 3> entityLitColor(EntityLighting const& lighting,
+                                    std::array<float, 3> const& color, int tone,
+                                    std::array<float, 3> const& normal,
+                                    std::array<float, 3> const& light_dir,
+                                    std::array<float, 3> const& view_dir,
+                                    std::array<float, 3> const& scene_key,
+                                    std::array<float, 3> const& scene_ambient) {
+    std::array<float, 3> const white{1.0f, 1.0f, 1.0f};
+    std::array<float, 3> const& key = lighting.scene_lit ? scene_key : white;
+    std::array<float, 3> const& fill = lighting.scene_lit ? scene_ambient : white;
     float const sky_weight = normal[2] * 0.5f + 0.5f;
     float const ambient =
         lighting.ambient_ground + (lighting.ambient_sky - lighting.ambient_ground) * sky_weight;
     float const lambert = std::max(dot3(normal, light_dir), 0.0f);
-    float const light = ambient + lighting.diffuse * lambert;
     float const added = highlight(lighting.tone_specular[static_cast<std::size_t>(tone)],
                                   lighting.shininess, normal, light_dir, view_dir);
     std::array<float, 3> exposed{};
     for (std::size_t channel = 0; channel < 3; ++channel) {
-        exposed[channel] = color[channel] * light * lighting.exposure;
+        exposed[channel] = color[channel] *
+                           (ambient * fill[channel] + lighting.diffuse * lambert * key[channel]) *
+                           lighting.exposure;
     }
     float const peak = std::max({exposed[0], exposed[1], exposed[2]});
     float const scale =
         lighting.white > 0.0f && peak > 0.0f ? softCapScale(peak, lighting.white) : 1.0f;
     std::array<float, 3> lit{};
     for (std::size_t channel = 0; channel < 3; ++channel) {
-        lit[channel] = std::min(exposed[channel] * scale + added, 1.0f);
+        lit[channel] = std::min(exposed[channel] * scale + added * key[channel], 1.0f);
     }
     return lit;
 }
