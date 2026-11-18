@@ -40,8 +40,9 @@ struct SpawnZoneFill {
     std::size_t zone_index = 0;
 
     // Surface-draped fill, TerrainVertex layout (world mm + the surface's normal
-    // there, so the 3D pass's lambert still shows the relief the fill covers).
-    // Triangle list, wound CCW seen from +z.
+    // there; the 3D pass draws it unlit, as a tint over the ground already
+    // drawn, so the normal does not shade it). Triangle list, wound CCW seen
+    // from +z.
     std::vector<TerrainVertex> vertices;
     std::vector<std::uint32_t> indices;
 

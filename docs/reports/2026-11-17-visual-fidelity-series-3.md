@@ -1,6 +1,6 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D6, O5
+Next: D6, O6
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
@@ -18,6 +18,7 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 
 ## Open points (for the developer)
 
+- O5: spawn zones now multiply the overview, so a zone's legibility follows its effect colour: a dark override turns it back into a dark block, a pale one leaves only the outline (ISSUE 26-11-18-02 (b)). This belongs to the colour-handling backlog item; yours to note there.
 - O3: `PLAN-look-neck-hip-mechanism.md` is merged but not deleted: it carries your uncommitted edit (the look-down-numbers follow-up line). Delete it once that edit has moved where you want it.
 - O4: the buckler's 2D view still draws the half-disc projector while 3D draws the lens (out of the plan's scope); `docs/backlog/ZZZ-housekeeping.md` line 18 still lists the closed buckler decision (ISSUE 26-11-14-10). Both are yours to put in the backlog.
 - O2: the rename is done; the item in `docs/backlog/ZZZ-housekeeping.md` (line 11) that asked for it is yours to remove.
@@ -64,3 +65,8 @@ Update: STATUS touched (pose rules: neck and hip at share 0); issues touched (26
 A raised buckler draws one glowing lens in the effect colour on the front of the left fist instead of the translucent half-orb; closes ISSUE 26-11-14-10. One fix round: the lens moved clear of the wrist-laser stud (D5), the tester pinned the clearance against the real stud. Art critic (ultra) mergeable on round 2: no blockers, the lens grows into the owner's view by 300 ms, reads from front and side; it cannot show from behind (the plan's "third" view); taste: reads as a ball rather than a lens, a tiny bead floats ahead of the knuckles for about 80 ms early in the setup (ISSUE 26-11-18-01). Reviewer mergeable (nits: one geometry claim about the fingers' top not backed by a fist contract; short-broken lines).
 MERGED c62dece, 750 unit + 2 smoke.
 Update: STATUS unchanged (no bullet describes the buckler projector); issues touched (26-11-14-10 closed by the coder, 26-11-18-01 filed with code link); PLAYTEST touched (P-REN-100; P-WPN-71 rewritten for the lens); KEYS unchanged; MAP touched (`buckler_pose`, `entity_effects`); plan deleted; worktree removed; journals none.
+
+### PLAN-spawn-zone-tint
+Map-select spawn zones multiply the overview by a team tint (serving at the effect colour, foreign washed toward white) in 3D and 2D, with a 1 px outline in 3D and 2D; the usable-zone glow is gone; closes ISSUE 26-10-27-06. One fix round: 2D drew each zone's outline before the next fill, so nested outlines were tinted; it now draws all fills, then all outlines, like 3D (I judged the reshot 2D frame and read the diff myself, no second critic or reviewer run). Art critic (ultra) mergeable on 15 shots, no blockers; the veil showing through zones on an inactive map reads right. Leftovers filed (ISSUE 26-11-18-02); four cases the viewer cannot stage went to P-FUNNEL-19.
+MERGED 768813f, 751 unit + 2 smoke.
+Update: STATUS unchanged (no bullet described the fills or glow); issues touched (26-10-27-06 closed by the coder, 26-11-18-02 filed with code link); PLAYTEST touched (P-FUNNEL-19 added, P-HUD-21 rewritten without the glow, one drag-arrow note reworded); KEYS unchanged; MAP unchanged; plan deleted; worktree removed; journals none.
