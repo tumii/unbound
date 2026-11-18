@@ -182,6 +182,7 @@ cc_library(
         "//unbound/kinematics:left_hand",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:rubber_patch",
+        "//unbound/kinematics:step_dip",
         "//unbound/kinematics:speed_lance",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",

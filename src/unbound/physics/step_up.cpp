@@ -6,9 +6,12 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/kinematics/step_dip.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
+
+static_assert(k_step_dip_cap_mm == k_step_height_mm, "the presentation dip cap is one full step");
 
 namespace {
 

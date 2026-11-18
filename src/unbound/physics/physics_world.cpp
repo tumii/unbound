@@ -773,6 +773,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         presentation.structure_supported = structure_supported_out;
     }
     presentation.dashed = dash_triggered;
+    presentation.step_rise = MilliMeterF64{contacts.step_lift};
 
     AgentStepOutput output;
     if (authored.applying()) {
