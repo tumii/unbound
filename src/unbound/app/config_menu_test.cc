@@ -194,6 +194,17 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
+// local_lights is listed among the live graphics fields (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, LocalLightsIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "local_lights") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "local_lights missing from the descriptor table";
+}
+
 // first_person_tilt_percent is read off `config` into every frame's
 // scene: a live game field, shown without the advanced tick.
 TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGameField) {
