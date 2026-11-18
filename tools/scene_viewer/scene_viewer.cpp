@@ -327,6 +327,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     SceneScript const script = std::get<SceneScript>(parsed);
+    if (script.menu_tab.has_value() && *script.menu_tab != "development" &&
+        !unbound::configSectionFromName(*script.menu_tab).has_value()) {
+        std::fprintf(stderr, "scene_viewer: unknown --menu-tab '%s'\n", script.menu_tab->c_str());
+        return 2;
+    }
     if (script.verify_determinism) {
         std::fprintf(stderr, "scene_viewer: --verify-determinism needs scene_trace\n");
         return 2;
@@ -565,6 +570,7 @@ int main(int argc, char** argv) {
     if (script.menu == SceneMenu::k_config) {
         unbound::app::openConfigMenu(&config_menu, config_dir);
         config_menu.show_advanced = script.menu_advanced;
+        config_menu.select_tab = script.menu_tab;
     }
     unbound::app::LoadoutScreen loadout_screen;
     if (script.menu == SceneMenu::k_loadout) {
