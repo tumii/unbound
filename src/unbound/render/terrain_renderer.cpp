@@ -19,7 +19,7 @@ namespace unbound::render3d {
 namespace {
 
 // std140 uniform blocks. Kept as trivially-aligned float arrays so the layout
-// matches the GLSL declarations (mat4 for the vertex block; five vec4s for
+// matches the GLSL declarations (mat4 for the vertex block; eight vec4s for
 // the fragment block -- see TerrainFragUniforms -- no vec3-straddling
 // scalars, so no padding surprises).
 struct VertUniforms {
