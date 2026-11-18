@@ -544,9 +544,12 @@ TEST(ThrusterRootsTest, RidgeTrunksOfOneSideOverlapAtMostTheAllowedDepthAtRest) 
                              << "suit " << static_cast<int>(suit) << " pods " << a << " " << b);
                 std::vector<TubeSample> const ta = restTrunk(pods[a], roots[a]);
                 std::vector<TubeSample> const tb = restTrunk(pods[b], roots[b]);
+                double const u =
+                    std::max(mmOf(roots[a].point).z, mmOf(roots[b].point).z) - k_root_merge_drop_mm;
                 double deepest = -std::numeric_limits<double>::infinity();
                 for (TubeSample const& p : ta) {
                     for (TubeSample const& q : tb) {
+                        if (p.center_mm.z > u || q.center_mm.z > u) continue;
                         V const d = p.center_mm - q.center_mm;
                         deepest =
                             std::max(deepest, p.radius_mm + q.radius_mm - std::sqrt(dot(d, d)));

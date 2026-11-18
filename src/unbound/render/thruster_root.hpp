@@ -22,8 +22,12 @@ inline constexpr double k_root_foot_rise_mm = 90.0;
 inline constexpr double k_root_sink_mm = 10.0;
 
 /// \brief How far a ridge pod's root cast sits below the lower edge of the small slot's carrier
-///   tube (mm): the trunk's root radius plus a gap (engineering).
+///   tube (mm): about one trunk radius (engineering).
 inline constexpr double k_root_tube_drop_mm = 24.0;
+/// \brief How far below the higher of their two roots (mm) two ridge trunks of one side may merge:
+///   above that height they sink into each other as one base, below it
+///   `k_root_pair_overlap_max_mm` bounds them (engineering).
+inline constexpr double k_root_merge_drop_mm = 40.0;
 /// \brief How far the innermost ridge root's centre sits beside the spine ridge's flank (mm):
 ///   about one root radius (engineering).
 inline constexpr double k_root_flank_gap_mm = 20.0;
@@ -43,11 +47,13 @@ inline constexpr double k_root_knee_stand_mm = 15.0;
 /// \brief The share of the surface normal in a main root's tangent beside straight down: the
 ///   trunk leaves the back gently and heads down (engineering).
 inline constexpr double k_root_lean = 0.5;
-/// \brief How far any two ridge trunks of one side may sink into each other at rest (mm)
-///   (engineering).
+/// \brief How far any two ridge trunks of one side may sink into each other at rest below their
+///   merge height (mm) (engineering).
 inline constexpr double k_root_pair_overlap_max_mm = 6.0;
 /// \brief How far an upper-layer root and knee stand further off the back than a lower-layer one
-///   (mm): the upper trunk lies in the groove between two lower trunks (engineering).
+///   (mm): the upper trunk lies in the groove between two lower trunks (engineering); with
+///   `k_root_sink_mm` an upper-layer root's centre stands less than one stalk radius
+///   (render/thruster_stalk.hpp) off the back, so its start reaches into the back.
 inline constexpr double k_root_layer_mm = 32.0;
 /// \brief How far a lower-layer main trunk's knee sits below the stow floor on a stacked side
 ///   (mm): it turns to its orb under the upper layer's trunks (engineering).
@@ -138,8 +144,10 @@ struct ThrusterRoot {
 ///     most `k_root_pack_sink_max_mm`;
 ///   - on a ridge pod's trunk no sample's surface (centre less radius) lies inside a stow solid of
 ///     `armLayoutStowsAt(suit, floor)` (animation/arm_layout.hpp), small or medium slot;
-///   - ridge trunks of one side overlap each other by at most `k_root_pair_overlap_max_mm` at
-///     `k_thruster_idle_axis` (sample surfaces).
+///   - two ridge trunks of one side at `k_thruster_idle_axis`, with `u` the higher of their two
+///     `point.up` less `k_root_merge_drop_mm`: every two samples, one of each, whose centres both
+///     lie at or below `u` overlap by at most `k_root_pair_overlap_max_mm` (sample surfaces);
+///     samples above `u` may merge.
 ///   The rest pose only; trunks on a posed body are not covered. A cast that misses is a
 ///   programming error on a shipped suit: the first call throws `std::bad_optional_access`.
 ///   Thread safe, deterministic.
