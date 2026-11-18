@@ -3,7 +3,7 @@
 // Entity fragment shader: an RGBA colour per tone, lit by the SAME fixed
 // directional key light as terrain.frag (identical k_light_dir) so entities
 // sit in the same light as the ground under them. Alpha passes through from
-// the pushed colour -- the translucent pipeline blends it, the opaque
+// the draw's colour -- the translucent pipeline blends it, the opaque
 // pipeline ignores it. Deliberately no distance fog: entities are gameplay
 // signals and must stay readable at range (the terrain behind them still
 // fogs, which reads as depth all the same).
@@ -16,8 +16,8 @@
 // over the face that covers the body.
 //
 // The colour is a four-entry palette indexed by the vertex tone's palette index (bits 0-1), and the emissive
-// term is weighted per tone by tone_glow. A one-colour draw pushes four equal entries and tone_glow
-// (1, 1, 1, 1), so its output is exactly the one-colour shader's.
+// term is weighted per tone by tone_glow. A one-colour draw carries four equal entries and
+// tone_glow (1, 1, 1, 1), so its output is exactly the one-colour shader's.
 //
 // The lighting is per draw. light = (ambient_ground, ambient_sky, diffuse, shininess); the ambient
 // blends from ground to sky with n.z, and tone_specular adds a highlight around the half vector of
@@ -67,9 +67,12 @@
 // render/entity_shader_uniforms.hpp halfSpaceKeeps is the written definition of this branch.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader):
-// fragment uniform buffers live in set = 3. Pushed per-draw via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...) -- a std140 vec4[4]
-// and seven vec4s (render/entity_shader_uniforms.hpp EntityFragUniforms).
+// fragment storage buffers live in set = 2. The draw's data is the fragment
+// part of record v_instance of the storage buffer `inst` (the vertex stage
+// picks the record; render/entity_instances.hpp EntityInstance) -- a vec4[4]
+// and seven vec4s at byte 144 of the 320-byte record
+// (render/entity_shader_uniforms.hpp EntityFragUniforms), copied into `u` at
+// the start of main().
 
 layout(location = 0) in vec3 v_normal;  // world space, not yet unit length
 layout(location = 1) flat in uint v_tone;

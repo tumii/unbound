@@ -37,8 +37,14 @@
 //
 // Draw API shape: begin(view_proj, camera) resets the per-frame submit
 // lists; add*() calls accumulate draws CPU-side (cheap -- one matrix build
-// each, no GPU work); render(cmd, pass) records everything into the caller's
-// render pass, all OPAQUE draws first, then the tube skins (own pipeline,
+// each, no GPU work); prepare(cmd) writes one EntityInstance record per draw
+// (render/entity_instances.hpp: the draw's vertex and fragment data) into one
+// storage buffer and uploads it on the frame's command buffer before the scene
+// pass; render(cmd, pass) records everything into the caller's render pass as
+// instanced batches: a run of consecutive draws of one mesh range is one GPU
+// draw whose instances read their records by index, and the opaque list is
+// ordered by mesh range, so each distinct range is one batch there. All OPAQUE
+// draws come first, then the tube skins (own pipeline,
 // see below), then the TRANSLUCENT draws sorted
 // back-to-front by view depth (dot(camera_forward, center - camera_pos)) so
 // alpha blending composes correctly, then the OUTLINE draws (own list, same
@@ -77,8 +83,9 @@
 // Tube skins (addSkinnedTube) draw one static grid mesh (render/tube_skin.hpp buildTubeSkinMesh)
 // through their own OPAQUE pipeline (cull back), built from shaders/tube.vert and the entity
 // fragment shader: the vertex shader places the grid's rings on up to k_tube_skin_max_rings path
-// rings pushed per draw as TubeVertUniforms, so a whole tube is one draw. They have their own
-// list, recorded after the opaque draws and before the translucent ones.
+// rings pushed per draw as TubeVertUniforms, so a whole tube is one draw; its fragment data is a
+// record like every other draw's, its index pushed next to the rings. They have their own list,
+// recorded after the opaque draws and before the translucent ones.
 //
 // Rigid-mesh draws (addRigidMesh, addTranslucentRigidMesh) and tube skin pieces (addSkinnedTube)
 // whose bounding sphere lies wholly outside the view volume of begin()'s `view_proj` are not
@@ -139,7 +146,7 @@ class EntityRenderer {
     ///   view volume of `view_proj` (`viewFrustum`, render/view_cull.hpp) for the rigid-mesh adds,
     ///   clears the submit lists, resets the lighting to `k_flat_entity_lighting`, resets the
     ///   detail scale to unset and resets the mesh view to `MeshView::k_shaded`.
-    /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
+    /// \detail `emissive` false makes prepare() write glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed (the `glow_percent` 0 path). It applies until
     ///   the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
@@ -181,7 +188,7 @@ class EntityRenderer {
     ///   before the call keep the lighting they were recorded with.
     /// \detail A draw also records the unit direction from its centre (its model matrix's
     ///   translation) to the camera of `begin()`, which the highlight uses; it is zero when the
-    ///   camera is on the centre. render() pushes both as `EntityFragUniforms::light`,
+    ///   camera is on the centre. prepare() writes both as `EntityFragUniforms::light`,
     ///   `tone_specular` and `view`.
     void setLighting(EntityLighting const& lighting);
 
@@ -321,7 +328,7 @@ class EntityRenderer {
     ///   aim directions, see below), `half_extents_mm` the box's half size along (right, up,
     ///   forward). Unlike every other add* above, this one is NOT uniform-scale: the per-instance
     ///   model matrix carries the basis with a different length baked into each column, so the
-    ///   normal transform pushed alongside it is a SEPARATE, correctly-derived matrix (right /
+    ///   normal transform carried alongside it is a SEPARATE, correctly-derived matrix (right /
     ///   half_extents.x, up / half_extents.y, forward / half_extents.z as columns -- the
     ///   inverse-transpose of a rotation-times-diagonal-scale matrix, precomputed here rather than
     ///   in the shader) instead of reusing the placement matrix itself the way the uniform-scale
@@ -407,7 +414,7 @@ class EntityRenderer {
     ///   mirrored through the axis); callers pass radii `>= 0`.
     /// \detail The shared unit cylinder mesh placed by `addOrientedCylinder`'s basis with unit
     ///   x/y columns; the two end radii are applied per ring in the vertex shader (`radius_range`,
-    ///   pushed for every opaque draw too). The lighting is approximate: the mesh's normals stay
+    ///   carried by every opaque draw too). The lighting is approximate: the mesh's normals stay
     ///   radial, so the slant of a frustum is lit like a cylinder's side.
     ///   Drawn with the unit mesh of `roundLevel((start_mm + end_mm) / 2, max(start_radius_mm,
     ///   end_radius_mm))`.
@@ -491,7 +498,7 @@ class EntityRenderer {
     ///   bounding sphere (`meshBoundingSphere`) placed on this basis (`placedSphere`) and grown by
     ///   1 mm is outside the view volume of the last `begin()` (`sphereOutside`); before the first
     ///   `begin()` nothing is outside. `skin`: the pattern
-    ///   drawn on the mesh's mail-toned vertices (`mailTone`), pushed as
+    ///   drawn on the mesh's mail-toned vertices (`mailTone`), written as
     ///   `EntityFragUniforms::view[3] = skinPatternSwitch(skin)`; `SkinPattern::k_none` draws them
     ///   as their palette tone; `k_milk_shell` and `k_glass_orb` shade every fragment of the draw,
     ///   whatever its tone.
@@ -575,13 +582,13 @@ class EntityRenderer {
         // Four rgba colours, one per MeshTone (EntityFragUniforms::palette): four copies of the
         // add* call's colour for every one-colour draw.
         float palette[16] = {};
-        // The add* call's trailing `glow`: the emissive peak before alpha, pushed as
+        // The add* call's trailing `glow`: the emissive peak before alpha, written as
         // EntityFragUniforms::glow[0].
         float glow = 0.0f;
         // The emissive weight per tone (EntityFragUniforms::tone_glow): all 1 for every one-colour
         // draw.
         float tone_glow[4] = {};
-        // The rim falloff pushed as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
+        // The rim falloff written as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
         // direction scaled by the rim exponent, or zero for a uniform glow.
         float rim[3] = {};
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
@@ -592,16 +599,16 @@ class EntityRenderer {
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
-        // The lighting current when the draw was recorded (setLighting), pushed as
+        // The lighting current when the draw was recorded (setLighting), written as
         // EntityFragUniforms::light and tone_specular.
         EntityLighting lighting = k_flat_entity_lighting;
         // The unit direction from the draw's centre to the camera, zero when the camera sits on
-        // the centre; pushed as EntityFragUniforms::view.
+        // the centre; written as EntityFragUniforms::view.
         float view[3] = {};
         // The pattern on mail-toned vertices, or on every fragment for k_milk_shell and
-        // k_glass_orb; pushed as EntityFragUniforms::view[3] (skinPatternSwitch).
+        // k_glass_orb; written as EntityFragUniforms::view[3] (skinPatternSwitch).
         SkinPattern skin = SkinPattern::k_none;
-        // The half-space clip pushed as EntityFragUniforms::clip: zero (no clip) for every draw
+        // The half-space clip written as EntityFragUniforms::clip: zero (no clip) for every draw
         // but addTranslucentHalfCapsule.
         float clip[4] = {};
     };

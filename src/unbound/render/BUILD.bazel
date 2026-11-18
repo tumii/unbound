@@ -2936,7 +2936,7 @@ cc_library(
     ],
 )
 
-# The one std140 uniform layout every entity-shader draw pass pushes: header-only, no deps, so
+# The one per-draw data layout every entity-shader draw pass writes: header-only, no deps, so
 # entity_renderer.cpp and spawn_zone_renderer.cpp share it instead of each keeping its own private
 # copy (the divergence that caused the spawn-zone-collapse bug this plan fixed).
 cc_library(

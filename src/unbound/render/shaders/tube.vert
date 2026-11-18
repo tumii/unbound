@@ -15,6 +15,11 @@
 // normal is the ellipse's outward normal in world space, normalized in the
 // fragment stage; the skin carries no mail, so the mail axis and the arc
 // direction are zero and the skin ring passes through as baked (zero).
+//
+// Slot 1 (binding 1) is the DrawParams block (render/entity_instances.hpp
+// EntityDrawParams), pushed next to it: `first_record.x` is the record of the
+// entity record buffer whose fragment part entity.frag reads, passed on as
+// v_instance.
 
 layout(location = 0) in vec3 in_position;
 layout(location = 2) in uint in_tone;
