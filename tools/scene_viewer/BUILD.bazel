@@ -308,6 +308,7 @@ cc_binary(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/render:gpu_debug",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",

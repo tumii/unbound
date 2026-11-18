@@ -287,6 +287,8 @@ render:bloom_renderer -> render:bloom_upsample_frag
 render:bloom_renderer -> render:fullscreen_vert
 render:gpu_context -> render:bloom_renderer
 render:gpu_context -> render:glow_tuning
+# The opt-in environment switch for GPU debug mode.
+render:gpu_context -> render:gpu_debug
 render:gpu_context -> render:present_mode
 # The render.acquire, render.passes and render.submit scopes of renderFrame.
 render:gpu_context -> profile
@@ -626,6 +628,8 @@ tools/scene_viewer -> platform
 tools/scene_viewer -> profile
 tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
+# --gpu-debug sets the render path's GPU debug environment variable.
+tools/scene_viewer -> render:gpu_debug
 tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
 # direct deps in tools/scene_viewer/BUILD.bazel:

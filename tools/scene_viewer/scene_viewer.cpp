@@ -29,6 +29,7 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -597,6 +598,9 @@ int main(int argc, char** argv) {
     std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
         script.profile_fixture ? unbound::tools::sceneLiveProfile("main") : nullptr;
 
+    if (script.gpu_debug) {
+        SDL_setenv_unsafe(unbound::render3d::k_gpu_debug_env, "1", 1);
+    }
     bool const backend_2d = script.backend == unbound::tools::SceneBackend::k_2d;
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
         unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height,
