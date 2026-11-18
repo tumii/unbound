@@ -7,6 +7,7 @@
 #include <span>
 
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
@@ -107,9 +108,15 @@ EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_inde
     Point const joint = boneJointOf(suit, drawn);
     double const cell = undersuitCellMm(suit, part_index);
     bool const seated = drawn.kind == BodyPartKind::k_pelvis;
+    bool const filleted = drawn.kind == BodyPartKind::k_yoke;
     auto const outside = [&](std::array<double, 3> const& local) {
         Point const p{local[0] + joint[0], local[2] + joint[1], local[1] + joint[2]};
         double const plain = undersuitOutsideMm(suit, part_index, p[0], p[1], p[2]);
+        if (filleted) {
+            double const form = neckFormOutsideMm(suit, p[0], p[1], p[2]);
+            double const h = std::max(k_neck_fillet_blend_mm - std::fabs(plain - form), 0.0);
+            return std::min(plain, form) - (h * h / (4.0 * k_neck_fillet_blend_mm));
+        }
         if (!seated) return plain;
         double const seat = seatJoinOutsideMm(suit, p[0], p[1], p[2]);
         double const h = std::max(k_seat_blend_mm - std::fabs(plain - seat), 0.0);
@@ -121,6 +128,13 @@ EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_inde
         for (std::size_t axis = 0; axis < 3; ++axis) {
             bounds.low[axis] = std::min(bounds.low[axis], seat.low[axis]);
             bounds.high[axis] = std::max(bounds.high[axis], seat.high[axis]);
+        }
+    }
+    if (filleted) {
+        NeckFormBounds const form = neckFormBounds(suit);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            bounds.low[axis] = std::min(bounds.low[axis], form.low[axis]);
+            bounds.high[axis] = std::max(bounds.high[axis], form.high[axis]);
         }
     }
     return buildSurfaceNets(outside, gridAround(bounds, joint, cell), MeshTone::k_undersuit);

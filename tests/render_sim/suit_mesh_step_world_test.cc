@@ -27,6 +27,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -247,6 +248,17 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                                     v.position[2] + rest_joint.forward.numerical_value_in(mm),
                                     v.position[1] + rest_joint.up.numerical_value_in(mm)) -
                                     (render3d::k_seat_blend_mm / 4.0));
+                        }
+                        if (p.kind == BodyPartKind::k_yoke) {
+                            // The yoke base carries the neck fillets, blended in; they ride the
+                            // chest bone, so the vertex is read in that bone's rest frame.
+                            drawn = std::min(
+                                drawn,
+                                render3d::neckFormOutsideMm(
+                                    suit, v.position[0] + rest_joint.right.numerical_value_in(mm),
+                                    v.position[2] + rest_joint.forward.numerical_value_in(mm),
+                                    v.position[1] + rest_joint.up.numerical_value_in(mm)) -
+                                    (render3d::k_neck_fillet_blend_mm / 4.0));
                         }
                         EXPECT_LE(drawn, cell + k_envelope_mm) << "tick " << tick << " part " << i;
                     }

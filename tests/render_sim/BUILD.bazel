@@ -151,6 +151,7 @@ cc_test(
         "//src/unbound/render:faction_style",
         "//src/unbound/render:mannequin_mesh",
         "//src/unbound/render:mount_mesh",
+        "//src/unbound/render:neck_form",
         "//src/unbound/render:seat_form",
         "//src/unbound/render:suit_mesh",
         "//src/unbound/testing:map_fixtures",
