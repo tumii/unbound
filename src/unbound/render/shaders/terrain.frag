@@ -270,7 +270,9 @@ void main() {
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, u.light_dir.xyz), 0.0);
     vec3 light = overview ? vec3(1.0)
-                          : k_ambient * u.light_ambient.rgb + k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
+                          : k_ambient * u.light_ambient.rgb +
+                                k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) *
+                                    u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
 
     if (overview) {
