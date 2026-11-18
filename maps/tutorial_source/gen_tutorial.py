@@ -1105,6 +1105,7 @@ def half_pipe():
                                   groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)] + north)
 
 
+# ISSUE 26-11-18-10 Tutorial half-pipe ramps: no outline where the ramp meets the pipe
 def lane_end_ramps():
     """Per lane end a box ramp filling the groove: x the lane's centre line +- R_OUT clipped to
     the tunnel's inner faces, PIPE_DEPTH / tan(HALF_PIPE_RAMP_DEG) + HALF_PIPE_RAMP_TOP long and
