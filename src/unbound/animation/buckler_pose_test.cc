@@ -1,5 +1,6 @@
 // The raised buckler as drawn: bucklerOpenShare over the setup, the two radii's relations, the
 // projector shell over the left fist (formula, containment of the fist and the grip, translation),
+// the emitter lens on the knuckles (growth, placement, size relations, translation),
 // the dome shell (formula, the block's half) and the slice arc; humanArmPoses' buckler rule and
 // weaponBoxPoses' melee slot while the buckler is up. Relations only: every distance is read off
 // the suit tables and the named functions.
@@ -330,6 +331,208 @@ TEST(BucklerProjectorShell, TranslatingTheArmTranslatesTheCentre) {
         expectSameDir(a->pole, b->pole, 1e-12);
         EXPECT_QUANTITY_NEAR(a->radius, b->radius, 1e-9 * mm);
     }
+}
+
+// --- bucklerEmitter ---
+
+// The time at which the setup has run share `s` (in [0, 1]) of `k_buckler_setup`, rounded to the
+// nanosecond.
+TickPoint setupAt(double s) {
+    double const setup_ns = static_cast<double>(k_buckler_setup.numerical_value_in(ns));
+    return k_deploy + static_cast<std::int64_t>(std::llround(s * setup_ns)) * ns;
+}
+
+// Where the closed fist's foremost plane meets the back of the hand, on the hand's middle line.
+Vec3<Length> emitterCrease(suit::SuitType suit, HumanArmPose const& arm) {
+    auto const& hand = suitHand(suit);
+    Length const ahead =
+        MilliMeterF64{hand.wrist_to_palm + hand.palm_half.forward +
+                      hand.digits[static_cast<std::size_t>(Digit::k_index)].half_thickness};
+    Length const above = MilliMeterF64{hand.palm_half.up};
+    return arm.wrist + arm.hand_forward * ahead + arm.hand_up * above;
+}
+
+// A left arm built by hand, away from any pose function: the wrist off the origin, the hand
+// pointing up and to the side.
+HumanArmPose handBuiltArm() {
+    HumanArmPose arm = HumanArmPose{};
+    arm.shoulder = Vec3<Length>{100.0 * mm, 200.0 * mm, 1500.0 * mm};
+    arm.elbow = Vec3<Length>{250.0 * mm, 150.0 * mm, 1300.0 * mm};
+    arm.wrist = Vec3<Length>{400.0 * mm, -50.0 * mm, 1200.0 * mm};
+    arm.hand_forward = normalized(Vec3<double>{1.0, 2.0, 2.0});
+    arm.hand_up = normalized(Vec3<double>{-2.0, 1.0, 0.0});
+    return arm;
+}
+
+// Per suit: the buckler arm from humanArmPoses and the hand-built arm.
+template <typename F>
+void forEachEmitterArm(F&& f) {
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const state = agent(suit);
+        HumanArmPose const raised = humanArmPoses(state, weaponAimOf(state), k_now).left;
+        ASSERT_EQ(raised.hold, HandHold::k_buckler);
+        for (HumanArmPose const& arm : {raised, handBuiltArm()}) {
+            SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit));
+            f(state, arm);
+        }
+    }
+}
+
+TEST(BucklerEmitter, NoneWhenDownUnstampedOrAtTheCommit) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        EXPECT_FALSE(bucklerEmitter(state, arm, k_deploy).has_value());
+        EXPECT_FALSE(bucklerEmitter(state, arm, k_deploy - 1 * ns).has_value());
+        PlayerState down = state;
+        down.live.melee.deployed = false;
+        EXPECT_FALSE(bucklerEmitter(down, arm, k_now).has_value());
+        PlayerState unstamped = state;
+        unstamped.live.melee.deployed_at.reset();
+        EXPECT_FALSE(bucklerEmitter(unstamped, arm, k_now).has_value());
+    });
+}
+
+TEST(BucklerEmitter, RadiusAndCentreOffsetAreLinearInTheShare) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        std::optional<BucklerEmitter> const full = bucklerEmitter(state, arm, setupAt(1.0));
+        ASSERT_TRUE(full.has_value());
+        EXPECT_DOUBLE_EQ(full->open, 1.0);
+        TickPoint const quarter = k_deploy + k_buckler_setup / 4;
+        for (TickPoint now : {setupAt(0.5), quarter, k_deploy + k_buckler_setup - 1 * ns}) {
+            double const s = bucklerOpenShare(state, now);
+            ASSERT_GT(s, 0.0);
+            ASSERT_LT(s, 1.0);
+            std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, now);
+            ASSERT_TRUE(e.has_value());
+            EXPECT_DOUBLE_EQ(e->open, s);
+            EXPECT_QUANTITY_NEAR(e->radius, full->radius * s, 1e-9 * mm);
+            Vec3<Length> const crease = emitterCrease(state.spawn.suit_type, arm);
+            expectSamePoint(e->center - crease, (full->center - crease) * s, 1e-9 * mm);
+        }
+    });
+}
+
+TEST(BucklerEmitter, FullLensIsSmallAndInsideTheProjectorShell) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        suit::SuitType const suit = state.spawn.suit_type;
+        TickPoint const now = setupAt(1.0);
+        std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, now);
+        std::optional<BucklerShell> const shell = bucklerProjectorShell(state, arm, now);
+        ASSERT_TRUE(e && shell);
+        EXPECT_GT(e->radius, 0.0 * mm);
+        EXPECT_LT(e->radius, bucklerProjectorRadius(suit) / 4.0);
+        EXPECT_LE(magnitude(e->center - shell->center), shell->radius + 1e-6 * mm);
+        EXPECT_GE(dot(e->center - shell->center, shell->pole), -1e-6 * mm);
+    });
+}
+
+TEST(BucklerEmitter, FullRadiusGrowsWithTheSuit) {
+    HumanArmPose const arm = handBuiltArm();
+    auto full = [&](suit::SuitType suit) {
+        std::optional<BucklerEmitter> const e = bucklerEmitter(agent(suit), arm, setupAt(1.0));
+        EXPECT_TRUE(e.has_value());
+        return e ? e->radius : Length{0.0 * mm};
+    };
+    EXPECT_LT(full(suit::SuitType::k_light), full(suit::SuitType::k_medium));
+    EXPECT_LT(full(suit::SuitType::k_medium), full(suit::SuitType::k_heavy));
+}
+
+TEST(BucklerEmitter, SeatedOnTheFistFrontUnderTheBackOfTheHand) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        Vec3<Length> const crease = emitterCrease(state.spawn.suit_type, arm);
+        for (double s : {0.5, 1.0}) {
+            std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, setupAt(s));
+            ASSERT_TRUE(e.has_value());
+            Vec3<Length> const offset = e->center - crease;
+            EXPECT_QUANTITY_NEAR(dot(offset, arm.hand_up), -e->radius, k_exact);
+            EXPECT_QUANTITY_NEAR(dot(offset, arm.hand_forward),
+                                 e->radius * k_buckler_emitter_proud_share, k_exact);
+            EXPECT_QUANTITY_NEAR(dot(offset, cross(arm.hand_forward, arm.hand_up)), 0.0 * mm,
+                                 k_exact);
+            EXPECT_GT(magnitude(offset), e->radius);
+        }
+    });
+}
+
+TEST(BucklerEmitter, TranslatingTheArmTranslatesTheCentre) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        Vec3<Length> const delta{1234.0 * mm, -567.0 * mm, 89.0 * mm};
+        HumanArmPose moved = arm;
+        moved.shoulder = moved.shoulder + delta;
+        moved.elbow = moved.elbow + delta;
+        moved.wrist = moved.wrist + delta;
+        std::optional<BucklerEmitter> const a = bucklerEmitter(state, arm, k_now);
+        std::optional<BucklerEmitter> const b = bucklerEmitter(state, moved, k_now);
+        ASSERT_TRUE(a && b);
+        expectSamePoint(a->center + delta, b->center);
+        EXPECT_QUANTITY_NEAR(a->radius, b->radius, 1e-9 * mm);
+        EXPECT_DOUBLE_EQ(a->open, b->open);
+    });
+}
+
+// Distance from `p` to the solid box `box` (half extents: x right, y up, z forward).
+Length distanceToBox(Vec3<Length> const& p, WeaponBoxPose const& box) {
+    Vec3<Length> const d = p - box.center;
+    auto excess = [](Length along, Length half) {
+        Length const a = along < 0.0 * mm ? -along : along;
+        return a > half ? a - half : Length{0.0 * mm};
+    };
+    Length const x = excess(dot(d, box.right), box.half_extents.x);
+    Length const y = excess(dot(d, box.up), box.half_extents.y);
+    Length const z = excess(dot(d, box.forward), box.half_extents.z);
+    return magnitude(Vec3<Length>{x, y, z});
+}
+
+TEST(BucklerEmitter, ClearOfTheWristLaserStudByTheDocumentedMargin) {
+    for (suit::SuitType suit : k_suits) {
+        for (double pitch : {-60.0, 0.0, 60.0}) {
+            PlayerState state = agent(suit);
+            look(state, 0.0, pitch);
+            for (TickPoint now : {setupAt(0.1), setupAt(0.5), setupAt(1.0), k_now}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " pitch " << pitch << " share "
+                             << bucklerOpenShare(state, now));
+                WeaponAim const aim = weaponAimOf(state);
+                HumanArmPose const left = humanArmPoses(state, aim, now).left;
+                std::optional<BucklerEmitter> const e = bucklerEmitter(state, left, now);
+                ASSERT_TRUE(e.has_value());
+                WeaponBoxPose const stud = wristLaserBox(state, aim, now);
+                double const p = k_buckler_emitter_proud_share;
+                Length const gap = distanceToBox(e->center, stud) - e->radius;
+                EXPECT_GT(gap, 0.0 * mm);
+                EXPECT_QUANTITY_NEAR(gap, e->radius * (std::sqrt(1.0 + p * p) - 1.0), k_exact);
+                // The nearest point of the stud is the crease K.
+                EXPECT_QUANTITY_NEAR(magnitude(e->center - emitterCrease(suit, left)),
+                                     distanceToBox(e->center, stud), k_exact);
+            }
+        }
+    }
+}
+
+TEST(BucklerEmitter, NoPointAboveTheBackOfTheHand) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        Vec3<Length> const crease = emitterCrease(state.spawn.suit_type, arm);
+        for (double s : {0.1, 0.5, 1.0}) {
+            std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, setupAt(s));
+            ASSERT_TRUE(e.has_value());
+            EXPECT_QUANTITY_NEAR(dot(e->center - crease, arm.hand_up) + e->radius, 0.0 * mm,
+                                 k_exact);
+        }
+    });
+}
+
+TEST(BucklerEmitter, SunkIntoTheFingersFromHalfSetupOn) {
+    forEachEmitterArm([](PlayerState const& state, HumanArmPose const& arm) {
+        suit::SuitType const suit = state.spawn.suit_type;
+        Vec3<Length> const palm = palmCenter(suit, arm);
+        for (double s : {0.5, 0.75, 1.0}) {
+            SCOPED_TRACE(::testing::Message() << "s " << s);
+            std::optional<BucklerEmitter> const e = bucklerEmitter(state, arm, setupAt(s));
+            ASSERT_TRUE(e.has_value());
+            EXPECT_GT(2.0 * e->radius, MilliMeterF64{suitHand(suit).palm_half.up});
+            // The lens's lowest point lies below the fingers' top (the plane u = 0 about the palm).
+            EXPECT_LT(dot(e->center - palm, arm.hand_up) - e->radius, 0.0 * mm);
+        }
+    });
 }
 
 // --- bucklerDomeShell ---

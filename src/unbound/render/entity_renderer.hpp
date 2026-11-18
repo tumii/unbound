@@ -274,7 +274,7 @@ class EntityRenderer {
                             double long_radius_mm, double short_radius_mm, double height_mm,
                             SDL_FColor const& color, float glow = 0.0f);
 
-    /// \brief Submits a TRANSLUCENT hemisphere (the buckler's dome and projector shell): the unit
+    /// \brief Submits a TRANSLUCENT hemisphere (the buckler's dome): the unit
     ///   hemisphere mesh (render/hemisphere_mesh.hpp) scaled uniformly by `radius_mm` about
     ///   `center_mm` (the full sphere's centre, on the open rim's plane), its pole at `center_mm +
     ///   pole * radius_mm`. Drawn cull-none in the ghost-shell list (after the ordinary translucent
