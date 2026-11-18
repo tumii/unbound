@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <span>
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -13,6 +14,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -443,7 +445,8 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
     }
 }
 
-void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+void applyForcedFlagDrops(WorldState* next, std::span<PlayerState const> prev_agents,
+                          std::vector<DamageEvent> const& damage_events,
                           WorldStepEvents* events_out) {
     for (DamageEvent const& event : damage_events) {
         if (event.flag_drop == FlagDropKind::k_none) continue;
@@ -458,22 +461,29 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
         double vy = 0.0;
         double vz = 0.0;
         if (event.flag_drop == FlagDropKind::k_conc) {
-            double const ex = event.velocity.x.numerical_value_in(mm / s);
-            double const ey = event.velocity.y.numerical_value_in(mm / s);
-            double const ez = event.velocity.z.numerical_value_in(mm / s);
-            double const event_speed = std::sqrt(ex * ex + ey * ey + ez * ez);
-            double dir_x = 0.0;
-            double dir_y = 0.0;
-            double dir_z = 1.0;
-            if (event_speed > 1e-6) {
-                dir_x = ex / event_speed;
-                dir_y = ey / event_speed;
-                dir_z = ez / event_speed;
+            double hx = event.velocity.x.numerical_value_in(mm / s);
+            double hy = event.velocity.y.numerical_value_in(mm / s);
+            double const horizontal = std::sqrt(hx * hx + hy * hy);
+            if (horizontal >= 1.0) {
+                hx /= horizontal;
+                hy /= horizontal;
+            } else {
+                double const yaw = yawFromQuantum(carrier->live.look.view_yaw);
+                hx = std::cos(yaw);
+                hy = std::sin(yaw);
             }
+            Vec3<ExactSpeed> v0 = carrier->live.body.velocity;
+            for (PlayerState const& prev : prev_agents) {
+                if (prev.spawn.agent_id == carrier->spawn.agent_id) {
+                    v0 = prev.live.body.velocity;
+                    break;
+                }
+            }
+            double const elevation = k_flag_conc_elevation_deg * std::numbers::pi_v<double> / 180.0;
             double const conc_speed = static_cast<double>(k_flag_conc_speed_mm_s);
-            vx = dir_x * conc_speed + carrier->live.body.velocity.x.numerical_value_in(mm / s);
-            vy = dir_y * conc_speed + carrier->live.body.velocity.y.numerical_value_in(mm / s);
-            vz = dir_z * conc_speed + carrier->live.body.velocity.z.numerical_value_in(mm / s);
+            vx = v0.x.numerical_value_in(mm / s) + conc_speed * std::cos(elevation) * hx;
+            vy = v0.y.numerical_value_in(mm / s) + conc_speed * std::cos(elevation) * hy;
+            vz = v0.z.numerical_value_in(mm / s) + conc_speed * std::sin(elevation);
         }
 
         std::uint64_t const carrier_id = carrier->spawn.agent_id;

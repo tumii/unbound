@@ -757,7 +757,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // flag stands leaves next.flags empty and every call a no-op), before the death-attribution
     // block below so a carrier that died this tick already has its flag dropped (with its arm
     // restored) by the time that death is attributed and its body pruned.
-    applyForcedFlagDrops(&next, local_damage, events_out);
+    applyForcedFlagDrops(&next, prev.agents, local_damage, events_out);
     dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
     unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes);
