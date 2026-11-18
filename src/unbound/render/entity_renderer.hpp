@@ -157,8 +157,10 @@ class EntityRenderer {
     void setDetailScale(DetailScale const& scale);
 
     /// \todo ISSUE 26-11-14-16 Mesh inspection view leftovers
-    /// \brief Sets how `render()` draws what is recorded this frame, until the next `begin()`,
-    ///   which resets it to `MeshView::k_shaded`.
+    /// \brief Sets how `prepare()` and `render()` draw what is recorded this frame, until the next
+    ///   `begin()`, which resets it to `MeshView::k_shaded`.
+    /// \pre Called before `prepare()` of the frame: `prepare()` writes the view into the records
+    ///   and the translucent order, `render()` picks the pipelines by it.
     /// \detail `k_shaded`: every list, as recorded. `k_wireframe`: the opaque and translucent
     ///   draws (translucent in submission order) through a line-fill copy of the opaque pipeline
     ///   and the tube draws through a line-fill copy of the tube pipeline, each with
@@ -536,9 +538,10 @@ class EntityRenderer {
     /// \brief Writes this frame's records and uploads them on `cmd`: sorts the translucent list
     ///   (submission order kept in `MeshView::k_wireframe`), the outline and the ghost-shell lists
     ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
-    ///   `EntityInstance` per recorded draw and tube piece (the values `render` pushed per draw
-    ///   before: palette, glow and rim zero while begin()'s `emissive` is false, lighting, view
-    ///   direction and skin, clip, then `applyMeshView` of the current mesh view), grows the record
+    ///   `EntityInstance` per recorded draw and tube piece (the draw's mvp, normal matrix and
+    ///   radius range; its palette, glow and rim, zero while begin()'s `emissive` is false, tone
+    ///   glow, lighting, view direction and skin, clip, then `applyMeshView` of the current mesh
+    ///   view), grows the record
     ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
     ///   is recorded).
     /// \pre Called once per frame after the last add* and before `render`, on the frame's command
@@ -573,7 +576,7 @@ class EntityRenderer {
     // TerrainRenderer's ChunkDraw).
     using MeshRange = EntityMeshRange;
 
-    // One recorded draw: everything render() needs, precomputed at add time
+    // One recorded draw: everything prepare() packs into its record, precomputed at add time
     // (float32-narrowed matrices, upload-ready).
     struct PendingDraw {
         MeshRange mesh;
