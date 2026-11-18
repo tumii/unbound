@@ -25,11 +25,7 @@ constexpr double k_touch_eps_mm = 1e-6;
 
 // Clamping fractional-position lookup for one grid axis; mirrors
 // sampleGround's own walk so a layer-0 query lands on the identical cell and
-// (xp, yp) fraction. terrainSquareWeights/terrainSquareBlend (called below)
-// are what make the NaN-safety needed here: a zero-weight corner
-// is skipped structurally rather than folded into a 0.0 * NaN term, so a
-// query landing exactly on a lattice point diagonally adjacent to a legacy
-// NaN (hole) cell still comes back finite.
+// (xp, yp) fraction.
 void gridAxis(double world_mm, double cell_size_m, std::uint32_t grid_count, int* i0, int* i1,
               double* frac) {
     double const cell_size_mm = cell_size_m * 1000.0;
@@ -146,13 +142,13 @@ bool pointInRegionShape(GameMap const& map, Region const& r, double x, double y)
 // k_layer_offset read the named layer's height at (x_mm, y_mm), not at the
 // region's own plan-view center, so a curved slab's shaft meets the floor and
 // ceiling at the interpolated height wherever it is queried. `valid` is false
-// for a degenerate/empty span (an out-of-range base_layer, a non-finite
-// legacy height, or z_min >= z_max) -- never propagated as a bound.
+// for a degenerate/empty span (an out-of-range base_layer or z_min >= z_max)
+// -- never propagated as a bound.
 struct ResolvedSpan {
     double z0_mm = 0.0;
     double z1_mm = 0.0;
     bool valid = false;
-    // Both bounds exist, are finite and z0_mm <= z1_mm; `valid` additionally needs z0_mm < z1_mm.
+    // Both bounds exist and z0_mm <= z1_mm; `valid` additionally needs z0_mm < z1_mm.
     bool resolved = false;
     // Set only for k_layer_gap, where z0/z1 are a real layer's own surface --
     // nullopt means this bound is an analytic flat cut, not a layer.
@@ -201,11 +197,7 @@ LayerSquare layerSquareAt(GameMap const& map, std::size_t layer_index, double x_
     std::size_t const i11 = cell_index(ix1, iy1);
 
     // Two triangles per square, the least-deviation diagonal (world/
-    // terrain_square.hpp), not
-    // a smooth bilinear blend of all four corners: a query in the triangle
-    // NOT touching a legacy NaN (hole) corner comes back finite even though
-    // a bilinear blend would have propagated the hole there too (see
-    // layerSurfaceAt's contract).
+    // terrain_square.hpp), not a smooth bilinear blend of all four corners.
     bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],
                                               layer.heights_m[i01], layer.heights_m[i11]);
     square.valid = true;
@@ -263,7 +255,6 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
                 layerSurfaceAtImpl(map, r.base_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
             double const h1 =
                 layerSurfaceAtImpl(map, hi_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
-            if (!std::isfinite(h0) || !std::isfinite(h1)) return {};
             ResolvedSpan out;
             if (h0 < h1) {
                 out.z0_mm = h0;
@@ -284,7 +275,6 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
             if (r.base_layer >= map.layers.size()) return {};
             double const h =
                 layerSurfaceAtImpl(map, r.base_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
-            if (!std::isfinite(h)) return {};
             z0 = h + r.z_min_mm;
             z1 = h + r.z_max_mm;
             if (z0 > z1) std::swap(z0, z1);
@@ -323,16 +313,10 @@ struct WorkInterval {
     std::optional<WorkBound> upper;
 };
 
-// One layer's sample at this column, plus whether it was finite -- a legacy
-// NaN (the hole sentinel) must keep its own index's parity ROLE
-// (ceiling on an odd index, ground on an even one) rather than being dropped
-// from the sequence, which would promote the next layer into its slot and
-// invert solid/void for every pair after it. A NaN layer instead just
-// contributes no bound: the pair it would have closed off stays open.
+// One layer's height and normal at this column.
 struct LayerSample {
     double height_mm = 0.0;
     double normal_x = 0.0, normal_y = 0.0, normal_z = 1.0;
-    bool finite = false;
 };
 
 WorkBound layerBound(std::size_t layer_index, LayerSample const& s, bool upward) {
@@ -387,12 +371,10 @@ void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
     for (std::size_t li = 0; li < n; ++li) {
         LayerSurface const s = layerSurfaceAtImpl(map, li, x_mm, y_mm);
         double const h = s.height_mm.numerical_value_in(mm);
-        samples[li] = {h, s.normal_x, s.normal_y, s.normal_z, std::isfinite(h)};
+        samples[li] = {h, s.normal_x, s.normal_y, s.normal_z};
     }
 
-    // Layer 0 is all-surface by the format's guarantee (see layerSurfaceAt),
-    // never the hole sentinel -- always finite on a valid map.
-    if (n == 0 || !samples[0].finite) return;
+    if (n == 0) return;
 
     intervals.reserve(n / 2 + 1);
     // (-inf, h[0]]: bedrock, standable top is layer 0's own baked normal.
@@ -410,8 +392,7 @@ void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
         if (has_partner) {
             LayerSample const& lo = samples[i];
             LayerSample const& hi = samples[i + 1];
-            if (lo.finite && hi.finite && lo.height_mm < hi.height_mm &&
-                pairPresentAt(map, i, x_mm, y_mm)) {
+            if (lo.height_mm < hi.height_mm && pairPresentAt(map, i, x_mm, y_mm)) {
                 WorkInterval iv;
                 iv.lo_mm = lo.height_mm;
                 iv.hi_mm = hi.height_mm;
@@ -419,10 +400,8 @@ void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
                 iv.upper = layerBound(i + 1, hi, /*upward=*/true);
                 intervals.push_back(iv);
             }
-            // A NaN partner, or a degenerate/inverted authored pair (defensive;
-            // well-formed maps never hit the latter): contributes no slab, but
-            // i still advances by 2, keeping every later layer's parity slot.
-        } else if (samples[i].finite) {
+            // A degenerate or inverted pair contributes no slab; i still advances by 2.
+        } else {
             // Unpaired trailing odd layer: rock above it forever.
             WorkInterval iv;
             iv.lo_mm = samples[i].height_mm;
@@ -623,17 +602,15 @@ bool pointInLayerParity(GameMap const& map, double x, double y, double z) {
         return square.valid ? layerSquareHeightMm(map.layers[li], square) : 0.0;
     };
     double const ground = height_at(0);
-    if (!std::isfinite(ground)) return false;
     if (z <= ground) return true;
     for (std::size_t i = 1; i < n; i += 2) {
         double const lo = height_at(i);
         if (i + 1 < n) {
             double const hi = height_at(i + 1);
-            if (std::isfinite(lo) && std::isfinite(hi) && lo < hi && z >= lo && z <= hi &&
-                pairPresentAt(map, i, x, y)) {
+            if (lo < hi && z >= lo && z <= hi && pairPresentAt(map, i, x, y)) {
                 return true;
             }
-        } else if (std::isfinite(lo) && z >= lo) {
+        } else if (z >= lo) {
             return true;
         }
     }
@@ -1392,7 +1369,7 @@ std::vector<double> triangleEdgeCrossings(GameMap const& map,
 ///   `layers` along segment (ax, ay) -> (bx, by) (linear between layerSurfaceAt at the two ends)
 ///   equals `z0_mm` or `z1_mm`.
 /// \detail A height counts only when the two ends lie on opposite sides of it, each more than
-///   1e-6 mm from it; a layer with a non-finite height at either end adds nothing. Parameters
+///   1e-6 mm from it. Parameters
 ///   closer than 1e-9 grid units (of the map's cell size) to each other or to an end merge.
 std::vector<double> spanHeightCrossings(GameMap const& map, std::vector<std::size_t> const& layers,
                                         double ax, double ay, double bx, double by, double z0_mm,
@@ -1402,7 +1379,6 @@ std::vector<double> spanHeightCrossings(GameMap const& map, std::vector<std::siz
     for (std::size_t const li : layers) {
         double const ha = layerSurfaceAtImpl(map, li, ax, ay).height_mm.numerical_value_in(mm);
         double const hb = layerSurfaceAtImpl(map, li, bx, by).height_mm.numerical_value_in(mm);
-        if (!std::isfinite(ha) || !std::isfinite(hb)) continue;
         for (double const z : {z0_mm, z1_mm}) {
             double const da = ha - z;
             double const db = hb - z;

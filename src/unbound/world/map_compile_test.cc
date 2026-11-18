@@ -5179,6 +5179,13 @@ TEST(MapCompileNoKindMask, BakedLayersHaveNoKindsAndFiniteHeights) {
     }
 }
 
+TEST(MapCompileQuantize, ALayerWithoutSamplesIsZeroOriginUnitStepAndEmpty) {
+    QuantizedLayer const q = quantizeLayer(MapLayer{});
+    EXPECT_EQ(q.z_zero_mm, 0.0);
+    EXPECT_EQ(q.z_step_mm, 1.0);
+    EXPECT_TRUE(q.image.samples.empty());
+}
+
 TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOnly) {
     std::uint32_t const w = 4, h = 3;
     std::vector<std::uint16_t> floor(w * h), ceiling(w * h), top(w * h);
@@ -5216,45 +5223,6 @@ TEST(MapCompileNoKindMask, ExportOfThreeLayersWritesManifestAndThreeHeightmapsOn
             EXPECT_LE(delta_mm, step_mm + 1e-3) << "layer " << l << " sample " << i;
         }
     }
-}
-
-MapLayer handLayer(std::vector<float> heights) {
-    MapLayer layer;
-    layer.grid_width = static_cast<std::uint32_t>(heights.size());
-    layer.grid_height = 1;
-    layer.normals_xyz_m.assign(heights.size() * 3, 0.0f);
-    layer.heights_m = std::move(heights);
-    return layer;
-}
-
-TEST(MapCompileNoKindMask, QuantizeMapsANonFiniteHeightToZeroAndRangesOverTheFiniteOnes) {
-    float const nan = std::numeric_limits<float>::quiet_NaN();
-    float const inf = std::numeric_limits<float>::infinity();
-    for (float bad : {nan, inf, -inf}) {
-        MapLayer const layer = handLayer({1.0f, bad, 3.5f, 2.0f});
-        QuantizedLayer const q = quantizeLayer(layer);
-        ASSERT_EQ(q.image.samples.size(), 4u);
-        EXPECT_EQ(q.image.samples[1], 0u);
-        EXPECT_TRUE(std::isfinite(q.z_zero_mm));
-        EXPECT_GT(q.z_step_mm, 0.0);
-        for (std::size_t i : {std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
-            double const decoded = q.z_zero_mm + q.image.samples[i] * q.z_step_mm;
-            double const orig = static_cast<double>(layer.heights_m[i]) * 1000.0;
-            EXPECT_LE(std::abs(decoded - orig), q.z_step_mm / 2.0 + 1e-6) << i;
-        }
-        // The finite range alone sets the step: same as the layer with the bad sample removed.
-        EXPECT_DOUBLE_EQ(q.z_step_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_step_mm);
-        EXPECT_DOUBLE_EQ(q.z_zero_mm, quantizeLayer(handLayer({1.0f, 3.5f, 2.0f})).z_zero_mm);
-    }
-}
-
-TEST(MapCompileNoKindMask, QuantizeWithNoFiniteHeightIsZeroOriginUnitStep) {
-    float const nan = std::numeric_limits<float>::quiet_NaN();
-    QuantizedLayer const q =
-        quantizeLayer(handLayer({nan, std::numeric_limits<float>::infinity(), nan}));
-    EXPECT_DOUBLE_EQ(q.z_zero_mm, 0.0);
-    EXPECT_DOUBLE_EQ(q.z_step_mm, 1.0);
-    for (std::uint16_t sample : q.image.samples) EXPECT_EQ(sample, 0u);
 }
 
 // Smoke: the shipped testbed and tutorial sources, compiled by map_compile (compileMap) at build

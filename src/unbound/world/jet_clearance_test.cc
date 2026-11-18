@@ -527,18 +527,6 @@ TEST(ClearanceAlongReferenceTest, MultiLayerColumnsMatchTheReference) {
     }
 }
 
-TEST(ClearanceAlongReferenceTest, LegacyNanHoleMatchesTheReferenceAcrossItsEdge) {
-    GameMap const map = twoStackedGapsWithLegacyHole();
-    std::vector<Vec3<double>> starts = startsOver({1500.0, 3500.0, 6000.0, 9000.0});
-    // The hole covers the west half of the grid: start on and beside its edge too.
-    for (double z : {1500.0, 4500.0, 7500.0}) {
-        starts.push_back({0.0, 0.0, z});
-        starts.push_back({-1.0, 500.0, z});
-        starts.push_back({1.0, -500.0, z});
-    }
-    expectBothOutcomes(checkFan(map, starts, 20'000.0));
-}
-
 TEST(ClearanceAlongReferenceTest, RegionsMatchTheReferenceInAndBesideTheirFootprints) {
     for (GameMap const& map : {hillyGroundWithRoundShaft(), verticalSideCavern(),
                                halfHeightDivider(), flatSlabWithShaft()}) {

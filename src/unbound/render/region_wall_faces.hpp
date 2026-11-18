@@ -78,8 +78,7 @@ struct RegionFaces {
 ///     at the segment's midpoint composed without this region (`solidIntervalsWithout`, the column
 ///     nearestBoundaries judges an open void's wall by). Each of its solid intervals is taken with
 ///     these heights at a and at b: a bound whose face is a layer has `layerSurfaceAt` of that
-///     layer at the vertex (the bound's probed height at the midpoint where that is not finite);
-///     a bound whose face is a region has the probed height at both; a
+///     layer at the vertex; a bound whose face is a region has the probed height at both; a
 ///     missing bound is unbounded. Each height is clamped to [zlo, zhi], a top below its bottom
 ///     raised to it. An interval whose clamped top exceeds its clamped bottom by more than 1e-6 mm
 ///     at a or at b emits one WallQuad with those four heights (two coinciding corners at an end
@@ -100,6 +99,7 @@ struct RegionFaces {
 ///     A boundary of another region crossing the polygon is not a split line: a piece it crosses
 ///     is decided whole at its vertex average.
 ///   `pair_clips` is ignored for such a region. Pure.
+/// \pre Every layer height of `map` is finite (MapLayer).
 /// \todo ISSUE 26-10-11-13 Polygon region walls shaded with the next edge's normal
 [[nodiscard]] RegionFaces emitRegionFaces(GameMap const& map, Region const& region,
                                           std::vector<BoundaryLoopVertex> const& loop,

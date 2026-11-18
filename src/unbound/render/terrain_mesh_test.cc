@@ -423,17 +423,13 @@ namespace {
 
 constexpr std::uint32_t k_layered_grid = 5;  // 5x5 samples => 4x4 cells
 constexpr double k_layered_cell_m = 2.0;     // 2000 mm cells
-constexpr std::uint32_t k_shaft_ix = 2;      // the shaft column
-constexpr std::uint32_t k_shaft_iy = 2;
 constexpr float k_layer_height_m[3] = {0.0f, 10.0f, 20.0f};
 
 std::size_t layeredIndex(std::uint32_t ix, std::uint32_t iy) {
     return static_cast<std::size_t>(iy) * k_layered_grid + ix;
 }
 
-// Three flat layers with a one-column shaft through layers 1 and 2 (a hole on
-// both, no region -- the vertical face there is a render3d region-wall
-// mesher's job, not this fixture's).
+// Three flat layers.
 GameMap makeLayeredMap() {
     GameMap map;
     map.cell_size_m = k_layered_cell_m;
@@ -448,11 +444,6 @@ GameMap makeLayeredMap() {
         layer.heights_m.assign(cells, k_layer_height_m[li]);
         layer.normals_xyz_m.assign(cells * 3, 0.0f);
         for (std::size_t i = 0; i < cells; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
-
-        if (li > 0) {
-            std::size_t const hole = layeredIndex(k_shaft_ix, k_shaft_iy);
-            layer.heights_m[hole] = std::numeric_limits<float>::quiet_NaN();
-        }
         map.layers.push_back(std::move(layer));
     }
     return map;
@@ -536,33 +527,12 @@ TEST(TerrainMeshTest, EveryLayerIsMeshed) {
     EXPECT_EQ(chunks[1].layer, 1u);
     EXPECT_EQ(chunks[2].layer, 2u);
 
-    // Layer 0 has no non-finite height: the full 5x5 grid, all 16 cells.
+    // Layer 0: the full 5x5 grid, all 16 cells.
     EXPECT_EQ(chunks[0].vertices.size(), 25u);
     EXPECT_EQ(chunks[0].indices.size(), 16u * 6u);
 }
 
-TEST(TerrainMeshTest, HoleCellEmitsNoVertexAndDropsEveryQuadTouchingIt) {
-    GameMap const map = makeLayeredMap();
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    // Layer 2 has the hole but owns no wall record, so its counts isolate the
-    // hole's effect: one lattice point gone, and the four cells sharing that
-    // corner untriangulated.
-    ASSERT_EQ(chunks.size(), 3u);
-    TerrainChunk const& top = chunks[2];
-    ASSERT_EQ(top.layer, 2u);
-    EXPECT_EQ(top.vertices.size(), 24u);
-    EXPECT_EQ(top.indices.size(), (16u - 4u) * 6u);
-
-    // Nothing sits over the hole column.
-    double const hole_x_mm = -map.width_m * 1000.0 / 2.0 + k_shaft_ix * map.cell_size_m * 1000.0;
-    double const hole_y_mm = -map.depth_m * 1000.0 / 2.0 + k_shaft_iy * map.cell_size_m * 1000.0;
-    for (TerrainVertex const& v : top.vertices) {
-        EXPECT_FALSE(v.position[0] == hole_x_mm && v.position[1] == hole_y_mm);
-    }
-}
-
-TEST(TerrainMeshTest, NoNanReachesAVertexOrAChunksBounds) {
+TEST(TerrainMeshTest, VerticesAndChunkBoundsAreFiniteAndContained) {
     GameMap const map = makeLayeredMap();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 2);  // several chunks/layer
     ASSERT_FALSE(chunks.empty());
@@ -591,41 +561,9 @@ TEST(TerrainMeshTest, NoNanReachesAVertexOrAChunksBounds) {
     }
 }
 
-// The same on layer 0, where no layer lies below: a non-finite corner off the shaft column emits
-// no vertex and drops exactly the four cells around it, and every other cell is still drawn.
-TEST(TerrainMeshTest, ANonFiniteCornerOnLayerZeroDropsOnlyTheCellsAroundIt) {
-    GameMap map = makeLayeredMap();
-    constexpr std::uint32_t k_ix = 1;
-    constexpr std::uint32_t k_iy = 3;
-    map.layers[0].heights_m[layeredIndex(k_ix, k_iy)] = std::numeric_limits<float>::quiet_NaN();
-    std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
-
-    ASSERT_EQ(chunks.size(), 3u);
-    TerrainChunk const& ground = chunks[0];
-    ASSERT_EQ(ground.layer, 0u);
-    EXPECT_EQ(ground.vertices.size(), 24u);
-    EXPECT_EQ(ground.indices.size(), (16u - 4u) * 6u);
-    float const x_mm = static_cast<float>(-map.width_m * 500.0 + k_ix * map.cell_size_m * 1000.0);
-    float const y_mm = static_cast<float>(-map.depth_m * 500.0 + k_iy * map.cell_size_m * 1000.0);
-    for (TerrainVertex const& v : ground.vertices) {
-        EXPECT_FALSE(v.position[0] == x_mm && v.position[1] == y_mm);
-        for (int c = 0; c < 3; ++c) EXPECT_TRUE(std::isfinite(v.position[c]));
-    }
-    // The layers above keep exactly what they drew before.
-    std::vector<TerrainChunk> const before = buildTerrainChunks(makeLayeredMap(), 64);
-    ASSERT_EQ(before.size(), 3u);
-    for (std::size_t l = 1; l < 3; ++l) {
-        EXPECT_EQ(chunks[l].indices.size(), before[l].indices.size()) << "layer " << l;
-    }
-    for (TerrainChunk const& chunk : chunks) {
-        EXPECT_TRUE(std::isfinite(chunk.min_x_mm) && std::isfinite(chunk.max_x_mm));
-        EXPECT_TRUE(std::isfinite(chunk.min_y_mm) && std::isfinite(chunk.max_y_mm));
-    }
-}
-
 // --- Height range -------------------------------------------------------------
 
-TEST(TerrainMeshTest, HeightRangeSpansEveryLayerAndIgnoresHoles) {
+TEST(TerrainMeshTest, HeightRangeSpansEveryLayer) {
     GameMap const map = makeLayeredMap();
     HeightRangeMm const range = heightRangeMm(map);
 
@@ -635,37 +573,11 @@ TEST(TerrainMeshTest, HeightRangeSpansEveryLayerAndIgnoresHoles) {
     EXPECT_TRUE(std::isfinite(range.max_mm));
 }
 
-// A non-finite height on any layer, at the extreme or not, leaves the range of the finite ones.
-TEST(TerrainMeshTest, HeightRangeIgnoresANonFiniteHeightOnEveryLayer) {
-    for (float const odd :
-         {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
-          -std::numeric_limits<float>::infinity()}) {
-        GameMap map = makeLayeredMap();
-        map.layers[0].heights_m[layeredIndex(0, 0)] = odd;
-        map.layers[2].heights_m[layeredIndex(4, 4)] = odd;
-        HeightRangeMm const range = heightRangeMm(map);
-        EXPECT_FLOAT_EQ(range.min_mm, k_layer_height_m[0] * 1000.0f);
-        EXPECT_FLOAT_EQ(range.max_mm, k_layer_height_m[2] * 1000.0f);
-    }
-}
-
-TEST(TerrainMeshTest, HeightRangeOfAMapWithoutFiniteSamplesIsZero) {
+TEST(TerrainMeshTest, HeightRangeOfAMapWithoutLayersIsZero) {
     GameMap map;
     HeightRangeMm const empty = heightRangeMm(map);
     EXPECT_FLOAT_EQ(empty.min_mm, 0.0f);
     EXPECT_FLOAT_EQ(empty.max_mm, 0.0f);
-
-    MapLayer all_holes;
-    all_holes.grid_width = 2;
-    all_holes.grid_height = 2;
-    all_holes.heights_m.assign(4, std::numeric_limits<float>::quiet_NaN());
-    all_holes.normals_xyz_m.assign(12, 0.0f);
-    map.layers.push_back(std::move(all_holes));
-
-    HeightRangeMm const holed = heightRangeMm(map);
-    EXPECT_FLOAT_EQ(holed.min_mm, 0.0f);
-    EXPECT_FLOAT_EQ(holed.max_mm, 0.0f);
-    EXPECT_TRUE(buildTerrainChunks(map, 64).empty());  // no geometry, no empty chunk
 }
 
 // --- Region surface clip: no cell's area is ever silently dropped -----------

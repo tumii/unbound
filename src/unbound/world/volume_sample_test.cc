@@ -163,7 +163,6 @@ TEST(VolumeSampleProperty, IntervalsAreWellFormedOnEveryFixture) {
     fixtures.push_back(twoStackedGaps());
     fixtures.push_back(verticalSideCavern());
     fixtures.push_back(tiltedSlabWithSolidGapWall());
-    fixtures.push_back(twoStackedGapsWithLegacyHole());
     fixtures.push_back(thickSlabWithShaft());
 
     std::mt19937 rng(0xC0FFEE);
@@ -652,123 +651,6 @@ TEST(VolumeSampleBearing, ChosenSolidRegionFaceReportsCoincidentNormal) {
     EXPECT_NEAR(face.height_mm.numerical_value_in(mm), mid.height_mm.numerical_value_in(mm), 1e-6);
     EXPECT_NEAR(face.normal_x, mid.normal_x, 1e-9);
     EXPECT_GT(std::abs(face.normal_x), 1e-3);  // not the flat +z default
-}
-
-// ---------------------------------------------------------------------------
-// NaN legacy layer keeps its parity slot.
-// ---------------------------------------------------------------------------
-
-TEST(VolumeSampleParity, NaNLayerKeepsSlotInsteadOfShiftingPairing) {
-    GameMap const map = twoStackedGapsWithLegacyHole();
-
-    // East half: layer 3 is untouched, full twoStackedGaps parity intact --
-    // two slabs, the topmost exposed to open sky.
-    std::vector<SolidInterval> const east = solidIntervals(map, 3000.0 * mm, 0.0 * mm);
-    ASSERT_EQ(east.size(), 3u);
-    EXPECT_FALSE(east[0].lower.has_value());
-    EXPECT_DOUBLE_EQ(east[0].upper->height_mm.numerical_value_in(mm), 0.0);
-    EXPECT_DOUBLE_EQ(east[1].lower->height_mm.numerical_value_in(mm), 3000.0);
-    EXPECT_DOUBLE_EQ(east[1].upper->height_mm.numerical_value_in(mm), 3500.0);
-    EXPECT_DOUBLE_EQ(east[2].lower->height_mm.numerical_value_in(mm), 6500.0);
-    EXPECT_DOUBLE_EQ(east[2].upper->height_mm.numerical_value_in(mm), 7000.0);
-
-    // West half: layer 3 (index 3, the second slab's ceiling role) is NaN.
-    // Its slot must stay a ceiling slot -- the pair it would have formed with
-    // layer 4 contributes nothing, NOT a promoted pairing of layer 4 with
-    // whatever comes next (there is nothing next here, so a promotion bug
-    // would instead read as an unpaired trailing ground layer at 7000mm,
-    // "rock above it forever" -- the exact opposite of the true open-sky
-    // reading). The first slab (parity slots 1/2) is untouched.
-    std::vector<SolidInterval> const west = solidIntervals(map, -3000.0 * mm, 0.0 * mm);
-    ASSERT_EQ(west.size(), 2u);
-    EXPECT_FALSE(west[0].lower.has_value());
-    EXPECT_DOUBLE_EQ(west[0].upper->height_mm.numerical_value_in(mm), 0.0);
-    EXPECT_DOUBLE_EQ(west[1].lower->height_mm.numerical_value_in(mm), 3000.0);
-    EXPECT_DOUBLE_EQ(west[1].upper->height_mm.numerical_value_in(mm), 3500.0);
-}
-
-// ---------------------------------------------------------------------------
-// NaN-neighbour zero-weight lattice point (DEFECT, fixed here).
-// ---------------------------------------------------------------------------
-
-// A legacy NaN (hole) cell diagonally adjacent to a query that lands EXACTLY
-// on a valid neighbouring lattice point (fx == fy == 0, so the hole corner's
-// bilinear weight is exactly zero) must not poison the result: IEEE
-// arithmetic makes `0.0 * NaN` NaN, not 0, so a naive `a + (b - a) * t` blend
-// still propagates the hole into an exact-lattice-point query it never
-// actually touches -- the case cave.fpsmap hits at every rim column
-// diagonally touching a shaft.
-TEST(VolumeSampleTerrain, ExactLatticePointAdjacentToNaNHoleIsNotContaminated) {
-    GameMap map;
-    map.cell_size_m = 2.0;
-    map.width_m = 2.0;  // 2x2 grid, 1 cell each way
-    map.depth_m = 2.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    layer.heights_m = {1.5f, 2.5f, 3.5f, std::numeric_limits<float>::quiet_NaN()};
-    layer.normals_xyz_m.assign(4 * 3, 0.0f);
-    for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
-    map.layers.push_back(std::move(layer));
-    buildRegionIndex(&map);
-
-    // World (-1000, -1000) mm is the (0,0) lattice point exactly -- frac 0 on
-    // both axes -- while (1,1) (diagonally opposite) is the NaN hole. The
-    // hole's bilinear weight at this query is exactly zero on both axes.
-    LayerSurface const s = layerSurfaceAt(map, 0, -1000.0 * mm, -1000.0 * mm);
-    ASSERT_TRUE(std::isfinite(s.height_mm.numerical_value_in(mm)));
-    EXPECT_DOUBLE_EQ(s.height_mm.numerical_value_in(mm), 1500.0);
-
-    // The two lattice points that are NOT diagonally opposite the hole (each
-    // shares an edge, so one of their two weights is nonzero on the hole) are
-    // exact non-blended reads too and must also come back finite.
-    LayerSurface const s10 = layerSurfaceAt(map, 0, 1000.0 * mm, -1000.0 * mm);
-    EXPECT_DOUBLE_EQ(s10.height_mm.numerical_value_in(mm), 2500.0);
-    LayerSurface const s01 = layerSurfaceAt(map, 0, -1000.0 * mm, 1000.0 * mm);
-    EXPECT_DOUBLE_EQ(s01.height_mm.numerical_value_in(mm), 3500.0);
-
-    // The hole's own lattice point is genuinely NaN -- an actual hole query is never masked,
-    // only a zero-weight neighbour of one.
-    LayerSurface const s11 = layerSurfaceAt(map, 0, 1000.0 * mm, 1000.0 * mm);
-    EXPECT_FALSE(std::isfinite(s11.height_mm.numerical_value_in(mm)));
-}
-
-// The narrower NaN-hole edge case layerSurfaceAt's own Doxygen calls out: an
-// OFF-LATTICE interior point in the triangle that does not touch the NaN
-// corner must come back finite too -- not just the exact-lattice-point case
-// above. This is strictly narrower than a bilinear blend, where
-// ANY query anywhere in a cell touching a hole was NaN; the two-triangle
-// rule keeps half of such a cell (the triangle that excludes the hole
-// corner) finite even off-lattice.
-TEST(VolumeSampleTerrain, InteriorPointInTriangleAwayFromNaNHoleIsFiniteButTouchingItIsNaN) {
-    GameMap map;
-    map.cell_size_m = 2.0;
-    map.width_m = 2.0;  // 2x2 grid, 1 cell each way
-    map.depth_m = 2.0;
-    MapLayer layer;
-    layer.grid_width = 2;
-    layer.grid_height = 2;
-    // bl=1.5, br=2.5, tl=3.5, tr=NaN. dev45=|bl-tr|=NaN, dev135=|br-tl|=1.0:
-    // NaN comparisons are always false, so this square falls back to
-    // Split135 (terrain_square.hpp), whose two triangles are (br,bl,tl) and
-    // (br,tl,tr).
-    layer.heights_m = {1.5f, 2.5f, 3.5f, std::numeric_limits<float>::quiet_NaN()};
-    layer.normals_xyz_m.assign(4 * 3, 0.0f);
-    for (int i = 0; i < 4; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
-    map.layers.push_back(std::move(layer));
-    buildRegionIndex(&map);
-
-    // xp=0.2, yp=0.3: 1-xp=0.8 > yp, so this lands in the (br,bl,tl)
-    // triangle -- the NaN tr corner has exactly zero weight here.
-    LayerSurface const away = layerSurfaceAt(map, 0, -600.0 * mm, -400.0 * mm);
-    ASSERT_TRUE(std::isfinite(away.height_mm.numerical_value_in(mm)));
-    EXPECT_NEAR(away.height_mm.numerical_value_in(mm), 2300.0, 1e-6);  // 0.2*2.5+0.5*1.5+0.3*3.5
-
-    // xp=0.7, yp=0.5: 1-xp=0.3 <= yp, so this lands in the (br,tl,tr)
-    // triangle -- the NaN tr corner has a nonzero weight, so the result
-    // must genuinely be NaN, not masked.
-    LayerSurface const touching = layerSurfaceAt(map, 0, 400.0 * mm, 0.0 * mm);
-    EXPECT_FALSE(std::isfinite(touching.height_mm.numerical_value_in(mm)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1348,21 +1230,6 @@ TEST(RegionBoundaryLoopEmpty, LayerAboveBaseMissing) {
     EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty());
 }
 
-TEST(RegionBoundaryLoopEmpty, NonFiniteHeightUnderAVertex) {
-    GameMap map = pinchedGapMap(1000.0);
-    MapLayer& upper = map.layers[1];
-    for (std::uint32_t iy = 0; iy < upper.grid_height; ++iy) {
-        for (std::uint32_t ix = 6; ix < upper.grid_width; ++ix) {  // x >= 4000 mm
-            upper.heights_m[static_cast<std::size_t>(iy) * upper.grid_width + ix] =
-                std::numeric_limits<float>::quiet_NaN();
-        }
-    }
-    for (RegionShape const shape : k_all_shapes) {
-        Region const r = gapRegion(&map, shape, RegionSign::k_void, Coverage::k_all_zero);
-        EXPECT_TRUE(regionBoundaryLoop(map, r, 500.0).empty()) << static_cast<int>(shape);
-    }
-}
-
 TEST(RegionBoundaryLoopEmpty, ZSpanAndLayerOffsetWithEqualMinAndMax) {
     GameMap map = pinchedGapMap(1000.0);
     for (RegionExtent const extent : {RegionExtent::k_z_span, RegionExtent::k_layer_offset}) {
@@ -1820,26 +1687,6 @@ TEST(RegionBoundaryLoopResample, FlatMapStillInsertsAndKeepsTheSpanConstant) {
     }
 }
 
-// A NaN sample whose triangles hold an inserted vertex but no base vertex still empties the loop.
-TEST(RegionBoundaryLoopEmpty, NonFiniteHeightUnderOnlyAnInsertedVertex) {
-    std::vector<RegionPoint> const square = {
-        {-5000.0, -5000.0}, {5000.0, -5000.0}, {5000.0, 5000.0}, {-5000.0, 5000.0}};
-    GameMap map = undulatingPair();
-    Region const r = polygonRegion(&map, square, RegionExtent::k_layer_offset);
-    ASSERT_FALSE(regionBoundaryLoop(map, r, k_rs_arc_mm).empty());
-
-    // Sample (0, -4000): the south edge crosses lattice line x = 0 at (0, -5000), half way between
-    // it and sample (0, -6000).
-    MapLayer& base = map.layers[0];
-    base.heights_m[static_cast<std::size_t>(2) * base.grid_width + 4] =
-        std::numeric_limits<float>::quiet_NaN();
-    for (RegionPoint const& p : square) {
-        ASSERT_TRUE(std::isfinite(
-            layerSurfaceAt(map, 0, p.x_mm * mm, p.y_mm * mm).height_mm.numerical_value_in(mm)));
-    }
-    EXPECT_TRUE(regionBoundaryLoop(map, r, k_rs_arc_mm).empty());
-}
-
 TEST(PointInRegionFootprintTest, MatchesCircleMembership) {
     GameMap const map = flatSlabWithShaft();
     Region const& r = map.regions[0];
@@ -1952,11 +1799,10 @@ void expectColumnAgreement(GameMap const& map) {
 }
 
 TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsOnEveryFixtureBoundsInclusive) {
-    for (GameMap const& map :
-         {flatFloor(), flatSlabWithShaft(), thickSlabWithShaft(), hillyGroundWithRoundShaft(),
-          convergingGap(), halfHeightDivider(), twoStackedGaps(), verticalSideCavern(),
-          curvedFloorVerticalWall(), curvedFloorHalfHeightDivider(), tiltedSlabWithSolidGapWall(),
-          twoStackedGapsWithLegacyHole()}) {
+    for (GameMap const& map : {flatFloor(), flatSlabWithShaft(), thickSlabWithShaft(),
+                               hillyGroundWithRoundShaft(), convergingGap(), halfHeightDivider(),
+                               twoStackedGaps(), verticalSideCavern(), curvedFloorVerticalWall(),
+                               curvedFloorHalfHeightDivider(), tiltedSlabWithSolidGapWall()}) {
         expectColumnAgreement(map);
     }
 }

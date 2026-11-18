@@ -51,18 +51,10 @@ struct LayerSurface {
 /// blend of that triangle's three corners -- never a smooth bilinear blend
 /// of all four, and never a single flat cell height.
 ///
-/// Heights are total (there is no NO-SURFACE hole), so this is
-/// always defined for a valid layer index; an out-of-range index or an
-/// empty grid returns the degenerate default (0 height, +z normal) rather
-/// than a nullopt, since there is no such layer to have an opinion.
-///
-/// A layer can carry a non-finite height; a query in the triangle touching that corner still yields
-/// NaN here (the corner has nonzero weight), but a query in the OTHER triangle of the same cell
-/// (not touching it) comes back finite -- narrower than a bilinear blend's "any query in a cell
-/// touching a non-finite height is NaN", since only 3 of a cell's 4 corners ever contribute to one
-/// query. This function does not filter a genuine NaN result: solidIntervals and bearingFace, the
-/// only callers that build solid geometry from it, treat a non-finite result as that layer being
-/// absent at this column, never propagate it into a bound.
+/// Heights are total, so this is always defined for a valid layer index, and the returned height
+/// is finite; an out-of-range index or an empty grid returns the degenerate default (0 height, +z
+/// normal) rather than a nullopt, since there is no such layer to have an opinion.
+/// \pre Every layer height of `map` is finite (MapLayer).
 LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMeterF64 x_mm,
                             MilliMeterF64 y_mm);
 
@@ -98,9 +90,8 @@ struct SolidInterval {
 /// drops the interior bounds entirely -- where a ceiling has descended
 /// exactly onto its floor there is no zero-thickness face left to stand on,
 /// just solid rock).
-/// \detail Base solidity is layer parity: for finite heights h[0], h[1],
-/// ... (bottom to top; a non-finite height drops that layer from the
-/// sequence, see layerSurfaceAt), the solid set is (-inf, h[0]], then
+/// \detail Base solidity is layer parity: for the heights h[0], h[1],
+/// ... (bottom to top), the solid set is (-inf, h[0]], then
 /// [h[1], h[2]], [h[3], h[4]], ... pairing each odd (ceiling) layer with
 /// the next (ground) layer above it -- the slab between them. Void is
 /// everything else: the cave interior between a ground and the ceiling
@@ -132,6 +123,7 @@ struct SolidInterval {
 /// Pure -- a function of (map, position) only. Owned by value; not written
 /// through a caller-supplied scratch buffer (GUIDELINES: measure before
 /// optimizing, and region/layer counts per column are tiny).
+/// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm);
 
@@ -140,6 +132,7 @@ std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm
 /// \detail The column an open void's boundary is judged against (nearestBoundaries: a wall only
 ///   where this rock stands outside the void). A `region_id` that names no region, or a region
 ///   that does not contain the point, gives exactly `solidIntervals`. Pure.
+/// \pre Every layer height of `map` is finite (MapLayer).
 std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF64 x_mm,
                                                  MilliMeterF64 y_mm, std::uint32_t region_id);
 
@@ -156,6 +149,7 @@ std::vector<SolidInterval> solidIntervalsWithout(GameMap const& map, MilliMeterF
 ///   result, matching `solidIntervals` exactly; the layer-sample and interval scratch buffers are
 ///   reused per thread, but the span subtraction and merge still allocate. A bounded pair follows
 ///   the same rule in both paths. Pure in its result.
+/// \pre Every layer height of `map` is finite (MapLayer).
 [[nodiscard]] bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
                                       MilliMeterF64 z_mm);
 
@@ -219,6 +213,7 @@ struct BoundaryContact {
 /// face [-5, 0.5] is not held), and a zero-height cylinder at z is held exactly when
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
 /// face in open air. k_layer_gap voids and k_solid regions are not affected by this paragraph.
+/// \pre Every layer height of `map` is finite (MapLayer).
 /// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
@@ -266,6 +261,7 @@ struct BoundarySweep {
 /// sweep stops at the first crossing of its boundary, whether or not rock stands outside at
 /// that crossing. A sweep inside such a region whose three boundary points all lack rock at its
 /// height leaves it unhindered.
+/// \pre Every layer height of `map` is finite (MapLayer).
 BoundarySweep sweepBoundaries(GameMap const& map, FootprintCylinder const& start,
                               MilliMeterF64 end_x_mm, MilliMeterF64 end_y_mm);
 
@@ -358,6 +354,7 @@ struct BearingFace {
 ///
 /// Pure -- a function of (map, disc, z_mm, prev_face, rest_tolerance_mm)
 /// only.
+/// \pre Every layer height of `map` is finite (MapLayer).
 BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMeterF64 z_mm,
                         std::optional<FaceId> prev_face = std::nullopt,
                         MilliMeterF64 rest_tolerance_mm = 2.0 * mm);
@@ -419,7 +416,7 @@ struct BoundaryLoopVertex {
 ///   span of zero height, at some or at all vertices, is a legal vertex and does not empty the
 ///   loop. The result is EMPTY when the span is unresolvable at any vertex, base or inserted: a
 ///   k_layer_gap or k_layer_offset region whose layer (base_layer, and base_layer + 1 for
-///   k_layer_gap) does not exist or has a non-finite height there, or a k_layer_offset / k_z_span
+///   k_layer_gap) does not exist, or a k_layer_offset / k_z_span
 ///   region with z_min_mm == z_max_mm; and when the shape yields fewer than three distinct vertices
 ///   (a polygon with point_count < 3). Callers treat empty as "nothing to draw for this region".
 ///   The simulation queries (solidIntervals, nearestBoundaries, sweepBoundaries) are independent
@@ -429,6 +426,7 @@ struct BoundaryLoopVertex {
 ///   layers i and i + 1 (the flag does not apply), while the column queries add the slab only
 ///   where h(i) < h(i + 1); where the samples are left inverted inside a footprint, a wall is
 ///   reported with no solid behind it.
+/// \pre Every layer height of `map` is finite (MapLayer).
 [[nodiscard]] std::vector<BoundaryLoopVertex> regionBoundaryLoop(GameMap const& map,
                                                                  Region const& region,
                                                                  double arc_length_mm);
