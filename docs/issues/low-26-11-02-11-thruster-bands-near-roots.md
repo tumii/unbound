@@ -1,7 +1,7 @@
 # Thruster bands near the roots
 
 Area: render-3d, suits
-Where: `src/unbound/render/entity_effects.cpp` `addThrusters`, `src/unbound/render/thruster_stalk.hpp` `thrusterAntenna`, `thrusterTentaclePath`, `src/unbound/render/tube_path.hpp`
+Where: `src/unbound/render/entity_effects.cpp` `addThrusters`, `src/unbound/render/thruster_stalk.hpp` `thrusterAntenna`, `thrusterStalkPath`, `src/unbound/render/tube_path.hpp`
 
 - [ ] (a) [DEEP heavy, side] Main rings now sit whole past the knee, but in profile the bands of neighbouring lower mains overlap into one toothed cyan patch (`generated/sv/thruster-roots-ridge/r3/zoom/deep/heavy/side/450.png` about (386–425, 311–347)); below two pixels at 2.5 m. A faint speckled seam shows in clay where a DEEP main's root sleeve meets its knee ball (`r3/clay/deep/medium/back/450.png` about (525–550, 170–180)).
 - [ ] (b) [CORE, side] 1 px stripes on the main trunks break into dashes at 720p, worst at the waist where trunks narrow and gather into a broom on the pelvis (`r1/thrusters/core/jet_down/300.png`). A T-junction remains where an outer waist stripe stops against an outer main's.
