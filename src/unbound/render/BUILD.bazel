@@ -2853,8 +2853,9 @@ cc_test(
     ],
 )
 
-# Spawn-zone draw pass: uploads the zone fills once and records one flat-colour
-# indexed draw per zone (entity shaders), for the map-select camera only.
+# Spawn-zone draw pass: uploads the zone fills and outlines once and records one
+# multiplicative tint draw and one outline draw per zone (entity shaders), for the
+# map-select camera only.
 cc_library(
     name = "spawn_zone_renderer",
     srcs = ["spawn_zone_renderer.cpp"],
@@ -2865,8 +2866,6 @@ cc_library(
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
-        ":glow",
-        ":glow_tuning",
         ":spawn_zone_mesh",
         ":terrain_mesh",
         ":visuals",
