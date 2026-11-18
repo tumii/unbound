@@ -52,6 +52,7 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
+#include "src/unbound/render/jet_trail.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -477,6 +478,7 @@ class Renderer3d final : public Renderer {
 
     void clearTrails() override {
         m_projectile_trails.clear();
+        render::clearJetTrails(m_jet_trails);
         m_last_projectile_trail_tick_ns = -1;
     }
 
@@ -807,6 +809,32 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The mesh table `state` is drawn with: the one of `factionOfTeam` of its team.
+    /// \brief Feeds the firing pods of `poses` (pod index and drawn centre, `firing` only) to the
+    ///   jet trails as agent `agent_id`'s observation this frame, in effect colour `effect`.
+    void observeJetTrail(std::uint64_t agent_id, SDL_FColor effect,
+                         render::ThrusterPodPoses const& poses) {
+        std::vector<render::JetPodSample> samples;
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (poses.pods[i].firing) samples.push_back({i, poses.pods[i].center_mm});
+        }
+        render::observeJetPods(m_jet_trails, agent_id, effect, samples);
+    }
+
+    /// \brief The jet trail observation of an agent whose thrusters are not drawn this frame
+    ///   (culled, followed, or the ego in first person without body effects): nothing unless
+    ///   `thrusterDemand(state, presentation, {0, 0, 1}).lit`, else `observeJetTrail` of
+    ///   `drawnThrusterPodPoses` with the arguments `addThrusters` would take. So an agent that
+    ///   does not jet costs no pose.
+    void observeUndrawnJetTrail(PlayerState const& state, AgentPresentation const& presentation,
+                                WeaponAim const& aim, BodyMotion const& motion, SDL_FColor effect,
+                                std::int64_t pose_ns) {
+        if (!render::thrusterDemand(state, presentation, {0.0, 0.0, 1.0}).lit) return;
+        observeJetTrail(
+            state.spawn.agent_id, effect,
+            render::drawnThrusterPodPoses(state, presentation, aim, motion, meshesFor(state),
+                                          m_thruster_aim_hold, pose_ns));
+    }
+
     [[nodiscard]] render::SuitMeshTable const& meshesFor(PlayerState const& state) const {
         return m_suit_meshes[render::factionIndex(render::factionOfTeam(state.spawn.team_id))];
     }
@@ -1051,6 +1079,7 @@ class Renderer3d final : public Renderer {
         if (s.round_epoch != m_round_epoch) {
             m_projectile_trails.clear();
             m_beam_trails.clear();
+            render::clearJetTrails(m_jet_trails);
             m_round_epoch = s.round_epoch;
         }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
@@ -1664,8 +1693,14 @@ class Renderer3d final : public Renderer {
             }
             drawSigns(s, cam.position);
             phase.emplace("render.agents");
+            render::beginJetTrailFrame(m_jet_trails, s.pose_ns);
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) {
+                    observeUndrawnJetTrail(
+                        agent.state, agent.presentation,
+                        withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
+                        motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
+                        s.pose_ns);
                     render::addBucklerViewDome(*m_entity, agent.state, agent.presentation,
                                                frame_tick, cam, toFColor(agent.colors.effect));
                     continue;
@@ -1673,6 +1708,11 @@ class Renderer3d final : public Renderer {
                 Vec3 agent_center = toRenderVec3(agent.state.live.body.position);
                 agent_center.z += render::capsuleCenterUpMm(agent.state.spawn.suit_type);
                 if (render3d::agentOutsideView(view_frustum, agent_center)) {
+                    observeUndrawnJetTrail(
+                        agent.state, agent.presentation,
+                        withBallisticTilt(s, agent.state, weaponAimOf(agent.state, s.aim_clamp)),
+                        motionOf(agent.state.spawn.agent_id), toFColor(agent.colors.effect),
+                        s.pose_ns);
                     addContactShadow(agent.state, s.suit_model);
                     if (grappleCordVisible(agent.state)) {
                         render::addGrappleLine(
@@ -1719,9 +1759,11 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.spawn.agent_id), *m_map,
                                    effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation, frame_tick,
-                                     remote_aim, color, armor, effect, motion, s.suit_model,
-                                     meshesFor(agent.state), m_thruster_aim_hold, s.pose_ns);
+                observeJetTrail(agent.state.spawn.agent_id, effect,
+                                render::addThrusters(
+                                    *m_entity, *m_map, agent.state, agent.presentation, frame_tick,
+                                    remote_aim, color, armor, effect, motion, s.suit_model,
+                                    meshesFor(agent.state), m_thruster_aim_hold, s.pose_ns));
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
@@ -1798,10 +1840,12 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
-                                     ego_aim, player_color, player_armor_color, player_effect_color,
-                                     ego_motion, s.suit_model, meshesFor(s.ego),
-                                     m_thruster_aim_hold, s.pose_ns);
+                observeJetTrail(
+                    s.ego.spawn.agent_id, player_effect_color,
+                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
+                                         ego_aim, player_color, player_armor_color,
+                                         player_effect_color, ego_motion, s.suit_model,
+                                         meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns));
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (!hide_body) {
                     render::addBucklerDome(
@@ -1832,16 +1876,34 @@ class Renderer3d final : public Renderer {
                     render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                        player_effect_color,
                                        skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
-                                         ego_aim, player_color, player_armor_color,
-                                         player_effect_color, ego_motion, s.suit_model,
-                                         meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns);
+                    observeJetTrail(
+                        s.ego.spawn.agent_id, player_effect_color,
+                        render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
+                                             frame_tick, ego_aim, player_color, player_armor_color,
+                                             player_effect_color, ego_motion, s.suit_model,
+                                             meshesFor(s.ego), m_thruster_aim_hold, s.pose_ns));
                     render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
+                } else {
+                    observeUndrawnJetTrail(s.ego, s.ego_presentation, ego_aim, ego_motion,
+                                           player_effect_color, s.pose_ns);
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             phase.emplace("render.debris");
             updateDebris(s, ego_aim, player_color, player_armor_color, player_effect_color);
+            phase.emplace("render.jet_trails");
+            endSuitLighting();
+            render::finishJetTrailFrame(m_jet_trails);
+            for (render::JetTrailSegment const& g : render::jetTrailSegments(m_jet_trails)) {
+                Vec3 const start{g.start_mm.x, g.start_mm.y, g.start_mm.z};
+                Vec3 const end{g.end_mm.x, g.end_mm.y, g.end_mm.z};
+                Vec3 const half = (end - start) * 0.5;
+                double const bound_mm =
+                    std::sqrt(dot(half, half)) + std::max(g.start_radius_mm, g.end_radius_mm);
+                if (render3d::sphereOutside(view_frustum, start + half, bound_mm)) continue;
+                m_entity->addTranslucentFrustumSide(start, end, g.start_radius_mm, g.end_radius_mm,
+                                                    g.color);
+            }
             phase.emplace("render.ego");
             // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
             // The ego's own held/holstered boxes draw in every view mode, including first person
@@ -2358,6 +2420,7 @@ class Renderer3d final : public Renderer {
     ArmFollowHold m_arm_follow_hold;
     HandFollowHold m_hand_follow_hold;
     ThrusterAimHold m_thruster_aim_hold;
+    render::JetTrailField m_jet_trails;
     render::DebrisField m_debris;
     std::array<render::SuitMeshTable, render::k_faction_count> m_suit_meshes;
     /// \brief Each faction's `buildFlagMesh` index in the entity renderer's meshes, `Faction`
