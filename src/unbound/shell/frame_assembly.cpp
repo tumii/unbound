@@ -323,6 +323,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         OverviewSource{state.overview_agents, *view.projectiles, *view.explosions, flags,
                        tickFromNanos(snapshot_ns), overview_viewer_agent_id, in.knowledge},
         map);
+    if (context.tutorial != nullptr && !context.tutorial->show_flags) {
+        state.overview_frame.flags.clear();
+    }
     hud.overview = &state.overview_frame;
     hud.overview_terrain = context.overview_terrain;
     hud.overview_structures = context.overview_structures;

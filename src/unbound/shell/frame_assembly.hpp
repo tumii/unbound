@@ -288,7 +288,9 @@ void endHudDrags(AssemblyState& state);
 ///   in the world first, then every other) with the followed agent marked; otherwise they are
 ///   cleared. overview_agents and overview_frame are rebuilt the same way, the viewer being the
 ///   followed agent, else the ego in the world, else none, with `in.knowledge` as the source's
-///   knowledge; scene.knowledge = in.knowledge. The follow announcement shows the
+///   knowledge; while context.tutorial is non-null and its show_flags is false,
+///   overview_frame.flags is empty (the minimap and map screen show no flags before the
+///   tutorial's grab step); scene.knowledge = in.knowledge. The follow announcement shows the
 ///   followed name while ui::followAnnouncementAlpha of its age is above 0. Timing: hud.fps =
 ///   state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns = toNanos(view.local.world_tick),
 ///   scene.snapshot_arrival_ns = state.snapshot_arrival_ns, scene.tick_wall_ns =
