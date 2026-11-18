@@ -436,5 +436,140 @@ TEST(SuitLightingTest, MercPrimaryStaysBelowOneOnAFaceStraightUp) {
     }
 }
 
+// --- entityLitColor with a scene key and ambient (eight-argument overload) --------
+
+constexpr Rgb k_unit_rgb{1, 1, 1};
+
+Rgb lit8(EntityLighting const& l, Rgb const& color, int tone, Dir const& n, Dir const& light,
+         Dir const& view, Rgb const& key, Rgb const& ambient) {
+    return entityLitColor(l, color, tone, n, light, view, key, ambient);
+}
+
+TEST(SceneLitColorTest, NotSceneLitIgnoresTheSceneColours) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const normals[] = {light, normalized(0.4f, 0.3f, 0.0f), k_down};
+    Rgb const colours[] = {{0.9f, 0.3f, 0.5f}, {0, 0, 0}, {2.5f, 1.4f, 3.0f}};
+    Rgb const color{0.7f, 0.4f, 0.2f};
+    Dir const view = normalized(1, 1, 1);
+    for (EntityLighting const& l : {k_flat_entity_lighting, k_unlit_entity_lighting}) {
+        ASSERT_FALSE(l.scene_lit);
+        for (Dir const& n : normals)
+            for (int tone = 0; tone < 4; ++tone)
+                for (Rgb const& key : colours)
+                    for (Rgb const& amb : colours)
+                        expectRgbNear(lit8(l, color, tone, n, light, view, key, amb),
+                                      entityLitColor(l, color, tone, n, light, view));
+    }
+}
+
+TEST(SceneLitColorTest, WhiteSceneColoursEqualTheSixArgumentResult) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const normals[] = {
+        light,  normalized(0.4f, 0.3f, 0.0f), normalized(-0.3f, 0.4f, -0.8f), k_up,
+        k_down, normalized(0.5f, -0.2f, 0.9f)};
+    Dir const views[] = {k_zero, normalized(1, 1, 1), light, normalized(0, -1, 0.2f)};
+    Rgb const color{0.7f, 0.4f, 0.2f};
+    for (EntityLighting const& l : {k_suit_lighting, k_lit_entity_lighting}) {
+        ASSERT_TRUE(l.scene_lit);
+        for (Dir const& n : normals)
+            for (Dir const& v : views)
+                for (int tone = 0; tone < 4; ++tone)
+                    expectRgbNear(lit8(l, color, tone, n, light, v, k_unit_rgb, k_unit_rgb),
+                                  entityLitColor(l, color, tone, n, light, v));
+    }
+}
+
+TEST(SceneLitColorTest, LitSetWithoutHighlightIsColourTimesScaledFlatWeights) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const normals[] = {light, normalized(0.4f, 0.3f, 0.0f), k_up, k_down};
+    Rgb const color{0.8f, 0.5f, 0.3f};
+    Rgb const key{0.9f, 0.6f, 0.3f};
+    Rgb const amb{0.4f, 0.7f, 1.1f};
+    for (Dir const& n : normals) {
+        float const lam = lambertOf(n, light);
+        Rgb const got =
+            lit8(k_lit_entity_lighting, color, 0, n, light, normalized(1, 1, 1), key, amb);
+        for (int c = 0; c < 3; ++c) {
+            float const want = color[c] * (0.65f * amb[c] + 0.35f * lam * key[c]);
+            ASSERT_LE(want, 1.0f);
+            EXPECT_NEAR(got[c], want, k_tol) << c;
+        }
+    }
+}
+
+TEST(SceneLitColorTest, BlackKeyMakesFacingAndAwayEqualAndRemovesTheHighlight) {
+    // A horizontal light, so the facing and the away normal see the same sky/ground ambient.
+    Dir const light = normalized(0.6f, -0.8f, 0.0f);
+    Dir const away{-light[0], -light[1], -light[2]};
+    Dir const view = light;  // the highlight peaks with the normal along light and view
+    Rgb const color{0.6f, 0.5f, 0.4f};
+    Rgb const amb{0.7f, 0.8f, 0.9f};
+    Rgb const black{0, 0, 0};
+    ASSERT_GT(k_suit_lighting.tone_specular[0], 0.0f);
+    for (EntityLighting const& l : {k_suit_lighting, k_lit_entity_lighting}) {
+        expectRgbNear(lit8(l, color, 0, light, light, k_zero, black, amb),
+                      lit8(l, color, 0, away, light, k_zero, black, amb));
+    }
+    // no highlight: a black colour stays black on the highlighted tone at the highlight's peak
+    expectRgbNear(lit8(k_suit_lighting, black, 0, light, light, view, black, amb), black);
+}
+
+TEST(SceneLitColorTest, BlackAmbientLeavesAFaceTurnedAwayBlack) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const away{-light[0], -light[1], -light[2]};
+    Rgb const color{0.6f, 0.5f, 0.4f};
+    for (EntityLighting const& l : {k_suit_lighting, k_lit_entity_lighting})
+        for (Dir const& v : {k_zero, normalized(1, 1, 1)})
+            expectRgbNear(lit8(l, color, 0, away, light, v, Rgb{0.9f, 0.8f, 1.2f}, Rgb{0, 0, 0}),
+                          Rgb{0, 0, 0});
+}
+
+TEST(SceneLitColorTest, AColouredKeyTintsTheHighlight) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Rgb const key{0.6f, 0.3f, 0.15f};
+    Rgb const got =
+        lit8(k_suit_lighting, Rgb{0, 0, 0}, 0, light, light, light, key, Rgb{0.5f, 0.5f, 0.5f});
+    ASSERT_GT(got[0], 0.0f);
+    ASSERT_LT(got[0], 1.0f);
+    EXPECT_NEAR(got[1] / got[0], key[1] / key[0], 1e-4f);
+    EXPECT_NEAR(got[2] / got[0], key[2] / key[0], 1e-4f);
+}
+
+TEST(SceneLitColorTest, ScalingKeyOrAmbientUpNeverLowersAChannel) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const normals[] = {light, normalized(0.4f, 0.3f, 0.0f), k_up, k_down};
+    Rgb const color{0.7f, 0.4f, 0.2f};
+    Rgb const base{0.5f, 0.7f, 0.9f};
+    float const scales[] = {0.0f, 0.5f, 1.0f, 1.5f, 3.0f, 8.0f};
+    for (EntityLighting const& l : {k_suit_lighting, k_lit_entity_lighting})
+        for (Dir const& n : normals)
+            for (int tone = 0; tone < 4; ++tone) {
+                Rgb prev_k{-1, -1, -1};
+                Rgb prev_a{-1, -1, -1};
+                for (float const s : scales) {
+                    Rgb const sc{base[0] * s, base[1] * s, base[2] * s};
+                    Rgb const by_k = lit8(l, color, tone, n, light, normalized(1, 1, 1), sc, base);
+                    Rgb const by_a = lit8(l, color, tone, n, light, normalized(1, 1, 1), base, sc);
+                    for (int c = 0; c < 3; ++c) {
+                        EXPECT_GE(by_k[c], prev_k[c] - k_tol) << s << " " << c;
+                        EXPECT_GE(by_a[c], prev_a[c] - k_tol) << s << " " << c;
+                    }
+                    prev_k = by_k;
+                    prev_a = by_a;
+                }
+            }
+}
+
+TEST(SceneLitColorTest, BrightSceneColoursKeepEveryChannelAtMostOne) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Rgb const bright{6.0f, 4.0f, 9.0f};
+    for (Dir const& n : {light, k_up, normalized(0.4f, 0.3f, 0.0f)})
+        for (int tone = 0; tone < 4; ++tone)
+            for (Rgb const& color : {k_unit_rgb, Rgb{0.9f, 0.2f, 0.6f}}) {
+                Rgb const got = lit8(k_suit_lighting, color, tone, n, light, light, bright, bright);
+                for (int c = 0; c < 3; ++c) EXPECT_LE(got[c], 1.0f) << tone << " " << c;
+            }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
