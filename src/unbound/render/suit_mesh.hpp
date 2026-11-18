@@ -282,8 +282,12 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     form (one with `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest
 ///     exhaust column, by at most `k_seat_column_overlap_mm`
 ///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= k_seat_column_overlap_mm`), on every style: an
-///     accepted overlap, measured on the light only. The envelope clause below holds for the armour
-///     only;
+///     accepted overlap, measured on the light only; and `k_yoke`, whose base carries the neck
+///     fillets: every vertex of it lies within one cell of the drawn part or of the form
+///     (`neckFormOutsideMm`, render/neck_form.hpp) grown by `k_neck_fillet_blend_mm / 4`. A yoke
+///     base vertex of the form (one with `neckFormOutsideMm <= k_neck_fillet_blend_mm / 4`) keeps
+///     at least `k_neck_fillet_clear_mm` to the drawn helmet shell at every head pitch of the look
+///     rig's range, on every style. The envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
@@ -653,8 +657,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     every other base as above;
 ///   - every skin vertex lies within `coreMuscleReachMm(suit, kind) + coreSkinCellMm(suit, i)`
 ///     outside the drawn part `suitBody(suit)[i]` (on `k_pelvis` the reach covers the glutes the
-///     skin carries), or on `k_chest` within `coreSkinCellMm(suit, i)`
-///     of the spine ridge, which the chest's skin carries;
+///     skin carries, on `k_yoke` the neck fillets), or on `k_chest` within `coreSkinCellMm(suit,
+///     i)` of the spine ridge, which the chest's skin carries;
 ///   - `k_backpack`: base the arm pads alone (`buildArmPadMesh(·, chest_joint, quality,
 ///     ArmPadShading::k_smooth)` of every `armSockets(suit)` entry, in that order), armour empty:
 ///     the ridge is the chest skin's;

@@ -7,6 +7,7 @@
 
 #include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -198,7 +199,7 @@ SkinSolid skinSolid(suit::SuitType suit, std::size_t part_index) {
     return solid;
 }
 
-/// \brief `solid`'s `coreSkinOutsideMm` at `p` before the seat form is united.
+/// \brief `solid`'s `coreSkinOutsideMm` at `p` before the seat form or the neck form is united.
 double musclesOutsideMm(SkinSolid const& solid, Point const& p) {
     double plain = bodyPartOutsideMm(solid.host, p[0], p[1], p[2]);
     if (solid.carries_ridge) {
@@ -222,6 +223,10 @@ double musclesOutsideMm(SkinSolid const& solid, Point const& p) {
 /// \brief `solid`'s `coreSkinOutsideMm` at `p`.
 double skinOutsideMm(SkinSolid const& solid, Point const& p) {
     double const skin = musclesOutsideMm(solid, p);
+    if (solid.host.kind == BodyPartKind::k_yoke) {
+        return smoothMin(skin, neckFormOutsideMm(solid.suit, p[0], p[1], p[2]),
+                         k_neck_fillet_blend_mm);
+    }
     if (solid.host.kind != BodyPartKind::k_pelvis) return skin;
     return smoothMin(skin, seatFormOutsideMm(solid.suit, p[0], p[1], p[2]), k_seat_blend_mm);
 }
@@ -324,7 +329,15 @@ float coreMuscleReachMm(suit::SuitType suit, BodyPartKind kind) {
             }
         }
     }
-    return any ? static_cast<float>(reach + k_skin_margin_mm) : 0.0f;
+    if (!any) return 0.0f;
+    double const skin_reach = reach + k_skin_margin_mm;
+    if (kind != BodyPartKind::k_yoke) return static_cast<float>(skin_reach);
+    double const fillet_reach =
+        (k_neck_fillet_radius_share *
+         static_cast<double>(
+             suitGeometry(suit).body_proportions.neck_radius.numerical_value_in(mm))) +
+        (k_neck_fillet_blend_mm / 4.0);
+    return static_cast<float>(std::max(skin_reach, fillet_reach));
 }
 
 double coreSkinCellMm(suit::SuitType suit, std::size_t part_index) {
@@ -358,6 +371,13 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
         for (std::size_t axis = 0; axis < 3; ++axis) {
             bounds[0][axis] = std::min(bounds[0][axis], seat.low[axis]);
             bounds[1][axis] = std::max(bounds[1][axis], seat.high[axis]);
+        }
+    }
+    if (solid.host.kind == BodyPartKind::k_yoke) {
+        NeckFormBounds const form = neckFormBounds(suit);
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            bounds[0][axis] = std::min(bounds[0][axis], form.low[axis]);
+            bounds[1][axis] = std::max(bounds[1][axis], form.high[axis]);
         }
     }
     if (solid.carries_ridge) {
