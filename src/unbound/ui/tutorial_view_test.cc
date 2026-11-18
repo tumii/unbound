@@ -179,5 +179,22 @@ TEST(TutorialPopupOffersQuitTest, OnlyTheCompletePopupOffersQuit) {
     }
 }
 
+TEST(SubstituteKeyNamesTest, LaserPlaceholderTakesTheMarkerLaserName) {
+    TutorialKeyNames names = sampleNames();
+    names.marker_laser = "Mouse Middle";
+    EXPECT_EQ(substituteKeyNames("Aim with {laser}.", names), "Aim with Mouse Middle.");
+}
+
+TEST(SubstituteKeyNamesTest, AnUnboundLaserSubstitutesTheUnboundPlaceholderText) {
+    TutorialKeyNames const names = sampleNames();
+    EXPECT_EQ(substituteKeyNames("Aim with {laser}.", names), "Aim with (unbound).");
+}
+
+TEST(SubstituteKeyNamesTest, LaserMixedWithAnotherPlaceholderResolvesBoth) {
+    TutorialKeyNames names = sampleNames();
+    names.marker_laser = "Q";
+    EXPECT_EQ(substituteKeyNames("Hold {laser}, then {fire}.", names), "Hold Q, then Mouse Right.");
+}
+
 }  // namespace
 }  // namespace unbound::ui

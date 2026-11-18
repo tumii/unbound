@@ -34,6 +34,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -3628,6 +3629,169 @@ TEST(TutorialDirectorTest, TheCompletePopupWaitsBehindAStillQueuedPopup) {
     EXPECT_TRUE(h.director.view().completed);
     ASSERT_TRUE(h.director.view().popup.has_value());
     EXPECT_EQ(h.director.view().popup->kind, ui::TutorialPopupKind::k_complete);
+}
+
+// -- The targeting-laser popup of large-weapon booths -------------------------------------------
+
+// Every booth that raises k_laser_aim (boothRaisesLaserPopup), in booths() order.
+std::vector<std::size_t> laserBooths() {
+    std::vector<std::size_t> out;
+    std::span<Booth const> const all = booths();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (boothRaisesLaserPopup(all[i])) out.push_back(i);
+    }
+    return out;
+}
+
+constexpr char const* k_test_laser_key = "LASERKEY7";
+
+TEST(TutorialDirectorPopupTest, TheTargetingLaserFollowsBoomBlasterAndNamesTheLaserKey) {
+    Harness h;
+    h.app_state.key_names.marker_laser = k_test_laser_key;
+    if (!heavyAtTheBooths(h)) return;
+    stepOntoBooth(h, weaponBooth(W::k_boom_blaster));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(popupKind(h), PK::k_boom_blaster);
+    dismissPopup(h, PK::k_boom_blaster);
+    ASSERT_EQ(popupKind(h), PK::k_laser_aim);
+    std::optional<ui::TutorialPopup> const& p = h.director.view().popup;
+    EXPECT_EQ(p->title, "TARGETING LASER");
+    EXPECT_NE(p->body.find(k_test_laser_key), std::string::npos) << p->body;
+    expectPopupTextFreeOfBraces(h);
+}
+
+TEST(TutorialDirectorPopupTest, ASecondLargeBoothRaisesNoNewPopup) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    std::vector<std::size_t> const large = laserBooths();
+    std::size_t const boom = weaponBooth(W::k_boom_blaster);
+    auto const other = std::ranges::find_if(large, [boom](std::size_t b) { return b != boom; });
+    ASSERT_NE(other, large.end()) << "test premise: a large booth besides the boom blaster";
+    stepOntoBooth(h, boom);
+    if (HasFatalFailure()) return;
+    dismissPopup(h, PK::k_boom_blaster);
+    dismissPopup(h, PK::k_laser_aim);
+    ASSERT_EQ(popupKind(h), std::nullopt);
+    leaveBooths(h);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, *other);
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.loadout.weapons[h.ego()->live.slots.current], booths()[*other].weapon)
+        << "test premise: the heavy takes it";
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, ALargeBoothAsLightIsRefusedAndRaisesNoTargetingLaser) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    for (std::size_t const b : laserBooths()) {
+        stepOntoBooth(h, b);
+        if (HasFatalFailure()) return;
+        auto const& weapons = h.ego()->spawn.loadout.weapons;
+        ASSERT_EQ(std::ranges::find(weapons, booths()[b].weapon), weapons.end())
+            << "test premise: refused, " << boothZoneName(booths()[b]);
+        EXPECT_EQ(popupKind(h), std::nullopt) << boothZoneName(booths()[b]);
+        leaveBooths(h);
+        if (HasFatalFailure()) return;
+    }
+}
+
+// Smoke: a heavy passes every large booth, then finishes the course; TARGETING LASER shows once.
+TEST(TutorialDirectorPopupTest, SmokeAHeavyBoothPassRaisesTargetingLaserOnceThenCompletes) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    int laser_shown = 0;
+    auto drain = [&h, &laser_shown] {
+        for (int i = 0; i < static_cast<int>(ui::k_tutorial_popup_kind_count); ++i) {
+            std::optional<PK> const kind = popupKind(h);
+            if (!kind.has_value() || *kind == PK::k_complete) return;
+            if (*kind == PK::k_laser_aim) ++laser_shown;
+            dismissPopup(h, *kind);
+        }
+    };
+    std::vector<std::size_t> const large = laserBooths();
+    ASSERT_FALSE(large.empty());
+    for (std::size_t const b : large) {
+        stepOntoBooth(h, b);
+        if (HasFatalFailure()) return;
+        drain();
+        leaveBooths(h);
+        if (HasFatalFailure()) return;
+        drain();
+    }
+    EXPECT_EQ(laser_shown, 1);
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        drain();
+        completeActivePhase(h);
+    }
+    drain();
+    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(laser_shown, 1) << "no later step raises it again";
+}
+
+// -- Early grab: a flag carried before k_grab completes it on the first tick after its entry ----
+
+std::optional<FlagState> coreFlag(Harness const& h) {
+    for (FlagState const& f : h.server.state().flags) {
+        if (f.spawn.team_id == tutorial::k_core_team) return f;
+    }
+    return std::nullopt;
+}
+
+bool egoCarriesTheCoreFlag(Harness const& h) {
+    std::optional<FlagState> const f = coreFlag(h);
+    return f.has_value() && f->live.phase == FlagPhase::k_carried &&
+           f->live.holder == k_ego_agent_id;
+}
+
+TEST(TutorialDirectorFinaleTest, AFlagGrabbedDuringTheVolcanoStepCompletesTheGrabStepAtOnce) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_volcano);
+    if (HasFatalFailure()) return;
+    expectDefaultThrow(h, "test premise: the volcano step's default throw");
+    MapObjective const core = standOf(tutorial::k_core_team);
+    moveEgoTo(h, core.x_mm, core.y_mm);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 200 && !egoCarriesTheCoreFlag(h); ++t) h.tick();
+    ASSERT_TRUE(egoCarriesTheCoreFlag(h)) << "test premise: the ego grabbed CORE's flag";
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
+    moveEgoKeepingKit(h, targetZone(tutorial::Phase::k_volcano));
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_volcano; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+    ASSERT_TRUE(egoCarriesTheCoreFlag(h)) << "test premise: still carried at the entry";
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_capture);
+}
+
+// -- Suit props stand on the floor ---------------------------------------------------------------
+
+TEST(TutorialDirectorArmoryTest, SuitPropsCentreAtHalfTheSuitHeightAboveTheFloor) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::vector<ui::TutorialProp> const& props = h.director.view().props;
+    std::optional<double> weapon_lift;
+    std::size_t suits = 0;
+    for (ui::TutorialProp const& p : props) {
+        double const lift = p.center_z_mm - p.floor_z_mm;
+        if (p.is_suit) {
+            ++suits;
+            double const half =
+                0.5 *
+                suit::describe(static_cast<suit::SuitType>(p.suit)).height.numerical_value_in(mm);
+            EXPECT_NEAR(lift, half, 1.0) << "suit " << static_cast<int>(p.suit);
+        } else {
+            EXPECT_GT(lift, 0.0);
+            if (!weapon_lift.has_value()) weapon_lift = lift;
+            EXPECT_NEAR(lift, *weapon_lift, 1.0) << "every weapon prop at one height";
+        }
+    }
+    EXPECT_GT(suits, 0U);
+    EXPECT_TRUE(weapon_lift.has_value());
 }
 
 }  // namespace
