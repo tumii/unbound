@@ -163,6 +163,7 @@ void finishJetTrailFrame(JetTrailField& field);
 ///   both 0 or whose alpha is 0 is left out, so every returned segment has `start_mm != end_mm`,
 ///   `max(start_radius_mm, end_radius_mm) > 0` and alpha > 0. A trail yields at most
 ///   `k_jet_trail_lifetime_ns / k_jet_trail_sample_interval_ns + 2` segments. Pure.
+/// \todo ISSUE 26-11-18-12 Jet trails: blunt open ends read as hoops and bands
 [[nodiscard]] std::vector<JetTrailSegment> jetTrailSegments(JetTrailField const& field);
 
 }  // namespace unbound::render
