@@ -49,11 +49,20 @@ layout(location = 3) in vec2 in_skin_ring;  // (cos, sin) of the angle around th
 layout(location = 4) in float in_skin_girth_mm;
 layout(location = 5) in float in_skin_t_mm;
 
-layout(set = 1, binding = 0) uniform VertParams {
+struct EntityInstance {
     mat4 mvp;             // view_proj * model
     mat4 normal_matrix;   // see above
     vec4 radius_range;    // x = start-ring radius, y = end-ring radius, zw unused
-} u;
+    vec4 frag[11];        // entity.frag's block, not read here
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer EntityInstances {
+    EntityInstance inst[];
+};
+
+layout(set = 1, binding = 0) uniform DrawParams {
+    uvec4 first_record;  // x: the record of instance 0
+} d;
 
 layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragment stage
 layout(location = 1) flat out uint v_tone;
@@ -63,6 +72,7 @@ layout(location = 4) out vec2 v_skin_ring;
 layout(location = 5) flat out float v_skin_girth_mm;
 layout(location = 6) out vec3 v_around;  // world space, not unit; zero off mail vertices
 layout(location = 7) out float v_skin_t_mm;
+layout(location = 8) flat out uint v_instance;  // the record entity.frag reads
 
 // render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
 const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
@@ -70,11 +80,16 @@ const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
                                     vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
 
 void main() {
-    v_normal = mat3(u.normal_matrix) * in_normal;
+    uint record = d.first_record.x + uint(gl_InstanceIndex);
+    mat4 mvp = inst[record].mvp;
+    mat4 normal_matrix = inst[record].normal_matrix;
+    vec4 radius_range = inst[record].radius_range;
+    v_instance = record;
+    v_normal = mat3(normal_matrix) * in_normal;
     v_tone = in_tone;
-    float radial_scale = in_position.z < 0.0 ? u.radius_range.x : u.radius_range.y;
+    float radial_scale = in_position.z < 0.0 ? radius_range.x : radius_range.y;
     vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
-    gl_Position = u.mvp * vec4(scaled_position, 1.0);
+    gl_Position = mvp * vec4(scaled_position, 1.0);
     v_model_position = scaled_position;
     v_mail_axis = vec3(0.0);
     v_around = vec3(0.0);
@@ -83,7 +98,7 @@ void main() {
     v_skin_t_mm = in_skin_t_mm;
     if ((in_tone & 4u) != 0u) {
         vec3 axis = k_mesh_axes[min((in_tone >> 3) & 7u, 5u)];
-        v_mail_axis = normalize(mat3(u.normal_matrix) * axis);
-        v_around = mat3(u.normal_matrix) * cross(axis, in_normal);
+        v_mail_axis = normalize(mat3(normal_matrix) * axis);
+        v_around = mat3(normal_matrix) * cross(axis, in_normal);
     }
 }

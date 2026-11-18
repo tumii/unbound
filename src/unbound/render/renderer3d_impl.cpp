@@ -1961,15 +1961,21 @@ class Renderer3d final : public Renderer {
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
-                    m_spawn_zones->render(cmd, pass, mvp_f, palette, s.spawn_zone_team,
-                                          s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed,
-                                          s.spawn_zone_veil);
+                    m_spawn_zones->render(cmd, pass);
                 }
                 m_entity->render(cmd, pass);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
                                       bounds_focus_z, map_select, cam_x, cam_y, cam_z);
             },
-            want_screenshot ? &screenshot_buf : nullptr);
+            want_screenshot ? &screenshot_buf : nullptr,
+            [&](SDL_GPUCommandBuffer* cmd) {
+                if (map_select && s.show_spawn_zones) {
+                    m_spawn_zones->prepare(cmd, mvp_f, palette, s.spawn_zone_team,
+                                           s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed,
+                                           s.spawn_zone_veil);
+                }
+                m_entity->prepare(cmd);
+            });
         if (!screenshot_buf.empty()) {
             m_screenshot_result = std::make_unique<unbound::ScreenshotPixels>(
                 unbound::ScreenshotPixels{std::move(screenshot_buf), m_width, m_height});

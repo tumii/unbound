@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/render/entity_frag.spv.h"
+#include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -32,6 +33,12 @@ constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f
 constexpr float k_veil_margin_mm = 1'000'000.0f;
 constexpr float k_veil_lift_mm = 1'000.0f;
 
+/// \brief The records of a pass over `zone_count` zones: the veil, then one fill and one outline
+///   per zone.
+constexpr std::uint32_t recordCount(std::size_t zone_count) {
+    return 1 + 2 * static_cast<std::uint32_t>(zone_count);
+}
+
 /// \brief The fragment uniforms of a one-colour draw whose output is exactly `color`: unlit
 ///   (k_unlit_entity_lighting), no emissive.
 EntityFragUniforms unlitColorFragUniforms(SDL_FColor color) {
@@ -45,15 +52,20 @@ EntityFragUniforms unlitColorFragUniforms(SDL_FColor color) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
 
+/// \brief Creates the SPIR-V shader `code` for `stage` with `num_uniform_buffers` uniform buffers
+///   and `num_storage_buffers` storage buffers in that stage's sets.
+/// \throws std::runtime_error when SDL cannot create it.
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
-                            unsigned char const* code, std::size_t code_len) {
+                            unsigned char const* code, std::size_t code_len,
+                            std::uint32_t num_uniform_buffers, std::uint32_t num_storage_buffers) {
     SDL_GPUShaderCreateInfo info = {};
     info.code = code;
     info.code_size = code_len;
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    info.num_uniform_buffers = 1;
+    info.num_uniform_buffers = num_uniform_buffers;
+    info.num_storage_buffers = num_storage_buffers;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -173,10 +185,24 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     SDL_SubmitGPUCommandBuffer(cmd);
     SDL_ReleaseGPUTransferBuffer(device, transfer);
 
-    SDL_GPUShader* vert =
-        createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv, k_entity_vert_spv_len);
+    std::uint32_t const record_bytes = recordCount(m_zones.size()) * sizeof(EntityInstance);
+    SDL_GPUBufferCreateInfo record_info = {};
+    record_info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    record_info.size = record_bytes;
+    m_instance_buffer = SDL_CreateGPUBuffer(device, &record_info);
+    if (m_instance_buffer == nullptr) fail("SDL_CreateGPUBuffer (spawn zone records) failed");
+    SDL_GPUTransferBufferCreateInfo record_upload_info = {};
+    record_upload_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    record_upload_info.size = record_bytes;
+    m_instance_upload = SDL_CreateGPUTransferBuffer(device, &record_upload_info);
+    if (m_instance_upload == nullptr) {
+        fail("SDL_CreateGPUTransferBuffer (spawn zone records) failed");
+    }
+
+    SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_entity_vert_spv,
+                                       k_entity_vert_spv_len, 1, 1);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_entity_frag_spv,
-                                       k_entity_frag_spv_len);
+                                       k_entity_frag_spv_len, 0, 1);
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
@@ -276,21 +302,15 @@ SpawnZoneRenderer::~SpawnZoneRenderer() {
     if (m_blend_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_blend_pipeline);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
+    if (m_instance_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_instance_buffer);
+    if (m_instance_upload != nullptr) SDL_ReleaseGPUTransferBuffer(m_device, m_instance_upload);
 }
 
-void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
-                               float const mvp[16], ColorPalette const& palette,
-                               std::uint8_t viewer_team,
-                               std::span<std::uint8_t const> effective_teams, bool own_dimmed,
-                               float veil_alpha) {
+void SpawnZoneRenderer::prepare(SDL_GPUCommandBuffer* cmd, float const mvp[16],
+                                ColorPalette const& palette, std::uint8_t viewer_team,
+                                std::span<std::uint8_t const> effective_teams, bool own_dimmed,
+                                float veil_alpha) {
     if (m_multiply_pipeline == nullptr || m_zones.empty()) return;
-
-    SDL_GPUBufferBinding vbind = {};
-    vbind.buffer = m_vertex_buffer;
-    vbind.offset = 0;
-    SDL_GPUBufferBinding ibind = {};
-    ibind.buffer = m_index_buffer;
-    ibind.offset = 0;
 
     EntityVertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
@@ -298,24 +318,9 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     // only to rotate the normal).
     std::memcpy(vert_uniforms.normal_matrix, k_identity, sizeof(vert_uniforms.normal_matrix));
     // Every zone fill is an ordinary flat mesh, not a tracer's truncated-cone segment: the no-op
-    // radial scale (a missing field would read as zero-initialized past the block's end and
-    // collapse every zone's in_position.xy onto 0).
+    // radial scale (a zero field would collapse every zone's in_position.xy onto 0).
     std::memcpy(vert_uniforms.radius_range, k_entity_unit_radius_range,
                 sizeof(vert_uniforms.radius_range));
-
-    if (veil_alpha > 0.0f) {
-        SDL_BindGPUGraphicsPipeline(pass, m_blend_pipeline);
-        SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
-        SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        float const veil_color[4] = {k_spawn_veil_rgb.r, k_spawn_veil_rgb.g, k_spawn_veil_rgb.b,
-                                     veil_alpha};
-        EntityFragUniforms const veil_uniforms =
-            uniformColorFragUniforms(veil_color, k_no_emissive);
-        SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-        SDL_PushGPUFragmentUniformData(cmd, 0, &veil_uniforms, sizeof(veil_uniforms));
-        SDL_DrawGPUIndexedPrimitives(pass, m_veil.num_indices, 1, m_veil.first_index,
-                                     m_veil.vertex_offset, 0);
-    }
 
     auto const colors_of = [&](ZoneDraw const& zone) {
         std::uint8_t const dim_team =
@@ -326,25 +331,84 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                          spawnZoneOutlineColor(effect, serves_viewer)};
     };
 
-    SDL_BindGPUGraphicsPipeline(pass, m_multiply_pipeline);
-    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
-    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-    for (ZoneDraw const& zone : m_zones) {
-        EntityFragUniforms const frag_uniforms = unlitColorFragUniforms(colors_of(zone).first);
-        SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-        SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
-        SDL_DrawGPUIndexedPrimitives(pass, zone.num_indices, 1, zone.first_index,
-                                     zone.vertex_offset, 0);
+    std::uint32_t const record_count = recordCount(m_zones.size());
+    std::vector<EntityInstance> records(record_count, EntityInstance{vert_uniforms, {}});
+    float const veil_color[4] = {k_spawn_veil_rgb.r, k_spawn_veil_rgb.g, k_spawn_veil_rgb.b,
+                                 veil_alpha};
+    records[0].frag = uniformColorFragUniforms(veil_color, k_no_emissive);
+    for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
+        auto const [tint, outline] = colors_of(m_zones[zone]);
+        records[1 + zone].frag = unlitColorFragUniforms(tint);
+        records[1 + m_zones.size() + zone].frag = unlitColorFragUniforms(outline);
     }
 
-    SDL_BindGPUGraphicsPipeline(pass, m_outline_pipeline);
+    std::uint32_t const record_bytes = record_count * sizeof(EntityInstance);
+    void* mapped = SDL_MapGPUTransferBuffer(m_device, m_instance_upload, /*cycle=*/true);
+    if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer (spawn zone records) failed");
+    std::memcpy(mapped, records.data(), record_bytes);
+    SDL_UnmapGPUTransferBuffer(m_device, m_instance_upload);
+
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    SDL_GPUTransferBufferLocation source = {};
+    source.transfer_buffer = m_instance_upload;
+    source.offset = 0;
+    SDL_GPUBufferRegion destination = {};
+    destination.buffer = m_instance_buffer;
+    destination.offset = 0;
+    destination.size = record_bytes;
+    SDL_UploadToGPUBuffer(copy, &source, &destination, /*cycle=*/true);
+    SDL_EndGPUCopyPass(copy);
+
+    m_draw_veil = veil_alpha > 0.0f;
+    m_prepared = true;
+}
+
+void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
+    if (!m_prepared) return;
+    m_prepared = false;
+
+    SDL_GPUBufferBinding vbind = {};
+    vbind.buffer = m_vertex_buffer;
+    vbind.offset = 0;
+    SDL_GPUBufferBinding ibind = {};
+    ibind.buffer = m_index_buffer;
+    ibind.offset = 0;
+
+    auto const bind_pipeline = [&](SDL_GPUGraphicsPipeline* pipeline) {
+        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &m_instance_buffer, 1);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, &m_instance_buffer, 1);
+    };
+    auto const push_record = [&](std::size_t record) {
+        EntityDrawParams const params{static_cast<std::uint32_t>(record)};
+        SDL_PushGPUVertexUniformData(cmd, 0, &params, sizeof(params));
+    };
+
+    if (m_draw_veil) {
+        bind_pipeline(m_blend_pipeline);
+        SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+        SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        push_record(0);
+        SDL_DrawGPUIndexedPrimitives(pass, m_veil.num_indices, 1, m_veil.first_index,
+                                     m_veil.vertex_offset, 0);
+    }
+
+    bind_pipeline(m_multiply_pipeline);
     SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
-    for (ZoneDraw const& zone : m_zones) {
-        if (zone.outline_vertex_count < 2) continue;
-        EntityFragUniforms const frag_uniforms = unlitColorFragUniforms(colors_of(zone).second);
-        SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-        SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
-        SDL_DrawGPUPrimitives(pass, zone.outline_vertex_count, 1, zone.outline_first_vertex, 0);
+    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
+        push_record(1 + zone);
+        SDL_DrawGPUIndexedPrimitives(pass, m_zones[zone].num_indices, 1, m_zones[zone].first_index,
+                                     m_zones[zone].vertex_offset, 0);
+    }
+
+    bind_pipeline(m_outline_pipeline);
+    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+    for (std::size_t zone = 0; zone < m_zones.size(); ++zone) {
+        if (m_zones[zone].outline_vertex_count < 2) continue;
+        push_record(1 + m_zones.size() + zone);
+        SDL_DrawGPUPrimitives(pass, m_zones[zone].outline_vertex_count, 1,
+                              m_zones[zone].outline_first_vertex, 0);
     }
 }
 
