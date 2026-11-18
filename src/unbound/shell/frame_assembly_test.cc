@@ -46,6 +46,7 @@
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/state/rules.hpp"
 
 // frame_assembly.hpp's Doxygen: the fps window, the snapshot arrival stamp, the bot suit memory,
@@ -830,6 +831,34 @@ TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
     FrameAssembly const shown = assemble();
     EXPECT_TRUE(shown.overlays.show_flag_markers);
     EXPECT_TRUE(buildAssembledScene(shown, ColorPalette{}).show_flag_markers);
+}
+
+// The overview (minimap and map screen) shows no flags inside a tutorial whose show_flags is
+// false; with show_flags true, and outside a tutorial, every flag of the view is in it.
+TEST_F(FrameAssemblyTest, OverviewFlagsAreEmptyOnlyInATutorialWithShowFlagsFalse) {
+    FlagState deep;
+    deep.spawn.team_id = 0;
+    FlagState core;
+    core.spawn.team_id = 1;
+    m_view->flags =
+        std::make_shared<std::vector<FlagState> const>(std::vector<FlagState>{deep, core});
+    m_view->local.has_body = true;
+    begin();
+    (void)assemble();
+    ASSERT_EQ(m_state.overview_frame.flags.size(), 2U) << "outside a tutorial";
+    EXPECT_EQ(m_state.overview_frame.flags[0].team_id, 0) << "the view's flags, in order";
+    EXPECT_EQ(m_state.overview_frame.flags[1].team_id, 1);
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.show_flags = false;
+    m_context.tutorial = &tutorial;
+    (void)assemble();
+    EXPECT_TRUE(m_state.overview_frame.flags.empty());
+
+    tutorial.show_flags = true;
+    (void)assemble();
+    EXPECT_EQ(m_state.overview_frame.flags.size(), 2U);
 }
 
 // Equal in r, g and b (sign tints ignore alpha).

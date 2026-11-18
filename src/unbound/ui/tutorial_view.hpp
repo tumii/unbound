@@ -75,10 +75,11 @@ struct TutorialTask {
 ///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`), `melee` = bind_melee
 ///   (placeholder `{melee}`), `map` = bind_map (placeholder `{map}`), `loadout` =
 ///   bind_loadout_screen (placeholder `{loadout}`), `forward` = bind_move_forward (placeholder
-///   `{forward}`); the rest as their names say.
+///   `{forward}`), `marker_laser` = bind_marker_laser (placeholder `{laser}`); the rest as their
+///   names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat, throw_grenade, melee, map, loadout, forward;
+        chat, throw_grenade, melee, map, loadout, forward, marker_laser;
 };
 
 /// \brief Which teaching popup the tutorial shows.
@@ -94,13 +95,16 @@ enum class TutorialPopupKind : std::uint8_t {
     /// range, extension<weapon::Shockwave>(weapon::WeaponType::k_boom_blaster)->range, in whole
     /// metres rounded down.
     k_boom_blaster,
+    /// The first applied large-weapon booth's popup, titled "TARGETING LASER"; its body names the
+    /// laser key through `{laser}` (TutorialKeyNames::marker_laser).
+    k_laser_aim,
     /// The course's end, raised on entering tutorial::Phase::k_done; titled "TUTORIAL COMPLETE";
     /// offers "Roam on" and "Quit" (tutorialPopupOffersQuit).
     k_complete
 };
 
 /// \brief Number of TutorialPopupKind values.
-inline constexpr std::size_t k_tutorial_popup_kind_count = 9;
+inline constexpr std::size_t k_tutorial_popup_kind_count = 10;
 
 /// \brief Whether the popup of `kind` offers a Quit answer beside its dismiss: true for
 ///   k_complete only. Pure.
@@ -207,8 +211,10 @@ struct TutorialView {
     /// \brief One prop per live booth (tutorial/course.hpp's booths(), in that order; the light
     ///   armour only while the ego is not light), from the first view on once booths are live
     ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
-    ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y, its z_span min + 1.2 m;
-    ///   half_x_mm / half_y_mm: half that AABB's x / y extent; floor_z_mm: the z_span min.
+    ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y; z its z_span min + 1.2 m
+    ///   for a weapon, + half the suit's height (suit::describe(suit).height) for an armour, so a
+    ///   suit capsule stands on the floor; half_x_mm / half_y_mm: half that AABB's x / y extent;
+    ///   floor_z_mm: the z_span min.
     std::vector<TutorialProp> props;
     /// \brief The front of the director's popup queue (TutorialDirector::afterTick): the oldest
     ///   raised kind the shell has not reported dismissed (TutorialAppState::popups_dismissed),
@@ -222,7 +228,8 @@ struct TutorialView {
     /// \brief Whether HUD flag markers show: the k_flags unlock (from k_grab on; true once
     ///   completed). While false in a tutorial session the shell sets
     ///   FrameScene::show_flag_markers false, so the 3D view skips the flag highlights; the flags
-    ///   still draw as world objects.
+    ///   still draw as world objects. While false it also empties the minimap and map-screen
+    ///   flags (the assembled overview_frame.flags).
     bool show_flags = false;
     /// \brief The course's glowing discs, from the first view on at every phase and once
     ///   completed: one per glow zone (tutorial/course.hpp's crater_glow), centre = the zone

@@ -76,6 +76,7 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.map = bindingKeyLabel(config.bind_map);
     names.loadout = bindingKeyLabel(config.bind_loadout_screen);
     names.forward = bindingKeyLabel(config.bind_move_forward);
+    names.marker_laser = bindingKeyLabel(config.bind_marker_laser);
     return names;
 }
 
