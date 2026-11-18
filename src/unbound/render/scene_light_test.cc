@@ -23,14 +23,14 @@ GameMap withFaces(GameMap map) {
 
 GameMap withSun(SkySun const& sun, bool stars = true, bool faces = false) {
     GameMap map;
-    map.skybox.stars = stars;
+    map.skybox.stars = stars ? 1.0f : 0.0f;
     map.skybox.sun = sun;
     return faces ? withFaces(map) : map;
 }
 
 GameMap withStars(bool stars, bool faces = false) {
     GameMap map;
-    map.skybox.stars = stars;
+    map.skybox.stars = stars ? 1.0f : 0.0f;
     return faces ? withFaces(map) : map;
 }
 
@@ -125,9 +125,32 @@ TEST(SceneLightTest, SunTakesItsDirectionAndColoursFromTheSunTables) {
     for (bool const faces : {false, true}) {
         SceneLight const l = sceneLight(withSun(k_sun, true, faces), false);
         expectRgbNear(l.direction, sunDirection(k_sun), "direction");
-        expectRgbNear(l.key, scaled(k_sun_color, k_sun_key_level), "key");
+        expectRgbNear(l.key, scaled(k_default_sun_color, k_sun_key_level), "key");
         expectRgbNear(l.ambient, scaled(k_sun_ambient_tint, k_sun_ambient_level), "ambient");
     }
+}
+
+TEST(SceneLightTest, TheSunsKeyHasTheChannelRatiosOfItsColour) {
+    for (Rgb const& colour :
+         {Rgb{0.4f, 0.8f, 0.6f}, Rgb{1.0f, 0.5f, 0.25f}, Rgb{0.9f, 0.9f, 1.0f}}) {
+        SkySun sun = k_sun;
+        sun.color = colour;
+        SceneLight const l = sceneLight(withSun(sun), false);
+        ASSERT_GT(l.key[0], 0.0f);
+        for (int c = 1; c < 3; ++c)
+            EXPECT_NEAR(l.key[c] / l.key[0], colour[c] / colour[0], 1e-5) << "channel " << c;
+    }
+}
+
+TEST(SceneLightTest, ASunWithTheDefaultColourLightsLikeADefaultSunAtThatPosition) {
+    SkySun sun{0.6, 0.7, 0.05};
+    sun.color = k_default_sun_color;
+    SkySun plain;
+    plain.azimuth_rad = sun.azimuth_rad;
+    plain.elevation_rad = sun.elevation_rad;
+    for (bool const faces : {false, true})
+        expectLightEq(sceneLight(withSun(sun, true, faces), false),
+                      sceneLight(withSun(plain, true, faces), false));
 }
 
 TEST(SceneLightTest, TwoSunAzimuthsGiveDifferentDirectionsAndEqualColours) {

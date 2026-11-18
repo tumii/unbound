@@ -65,13 +65,14 @@ enum class SkyLightKind : std::uint8_t { k_neutral, k_sun, k_moon, k_overcast };
 /// \pre When `map.skybox.sun` has a value, its azimuth and elevation are finite.
 /// \detail By `skyLightKind(map, overview)`:
 ///   `k_neutral` and `k_overcast`: `k_neutral_scene_light`.
-///   `k_sun`: `direction = sunDirection(*map.skybox.sun)`, `key = k_sun_color * k_sun_key_level`
-///   (render/sky.hpp), `ambient = k_sun_ambient_tint * k_sun_ambient_level`.
+///   `k_sun`: `direction = sunDirection(*map.skybox.sun)`, `key = sun.color * k_sun_key_level`
+///   (the sun's `color`, world/map_data.hpp), `ambient = k_sun_ambient_tint * k_sun_ambient_level`.
 ///   `k_moon`: `direction = k_default_light_direction`, `key = k_moon_tint * k_moon_key_level`,
 ///   `ambient = k_moon_tint * k_moon_ambient_level`.
 ///   So for every map `k_world_ambient_weight * max(ambient) + k_world_diffuse_weight * max(key)
 ///   <= 1`; the moon's key and ambient are below the neutral ones in every channel; the sun's
-///   ambient is below the neutral one in every channel and its key's peak above 1. Pure.
+///   ambient is below the neutral one in every channel and with the default sun colour its key's
+///   peak above 1. Pure.
 [[nodiscard]] SceneLight sceneLight(GameMap const& map, bool overview);
 
 /// \brief The light factor terrain.frag and structure.frag multiply a surface colour with, before

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -62,26 +63,36 @@ struct MapLayer {
     bool pair_bounded = false;
 };
 
-/// \brief A sun in a map's sky: where it stands and how large it is, in the baked map's frame.
+/// \brief The colour of a sun whose manifest gives none (r, g, b in 0..1).
+inline constexpr std::array<float, 3> k_default_sun_color = {1.0f, 0.96f, 0.84f};
+
+/// \brief The light source in a map's sky: where it stands, how large its disc is, its colour and
+///   how much light it gives, in the baked map's frame.
 /// \detail `azimuth_rad` is counter-clockwise from +x seen from +z, `elevation_rad` up from the
-///   horizon, `diameter_rad` the disc's apparent diameter. Plain data: `saveMap` and `loadMap`
-///   keep the three values exactly.
+///   horizon, `diameter_rad` the disc's apparent diameter (0: no disc is drawn; the light is
+///   unchanged). `color` (r, g, b in 0..1) is the disc's colour and the key light's tint.
+///   `intensity` is the key light's level and `ambient` the ambient light's level, both >= 0,
+///   where 1 is the level of a map without a sun. Plain data: `saveMap` and `loadMap` keep every
+///   field exactly.
 struct SkySun {
     double azimuth_rad = 0.0;
     double elevation_rad = 0.0;
     double diameter_rad = 0.0;
+    std::array<float, 3> color = k_default_sun_color;
+    float intensity = 1.0f;
+    float ambient = 1.0f;
 };
 
 /// \brief A map's sky: an optional baked cubemap and what the 3D view draws over it.
 /// \detail Six square RGBA8 faces in SDL_GPU layer order +X,-X,+Y,-Y,+Z,-Z, z-up world (+Z face is
-///   the zenith). `face_size == 0` means the map has no skybox and `rgba` is empty. `stars` says
-///   whether the 3D view draws its fixed star field over this sky; it is true for a default
-///   `Skybox` and independent of `face_size`. `saveMap` and `loadMap` keep all three: a loaded
-///   map's `skybox.stars` equals the saved map's, with and without faces.
+///   the zenith). `face_size == 0` means the map has no skybox and `rgba` is empty. `stars` is
+///   the level of the star field the 3D view draws over this sky, in [0, 1]: 0 draws none, 1 the
+///   full field. It is 1 for a default `Skybox` and independent of `face_size`. `saveMap` and
+///   `loadMap` keep it exactly, with and without faces.
 struct Skybox {
     std::uint32_t face_size = 0;
     std::vector<std::uint8_t> rgba;
-    bool stars = true;
+    float stars = 1.0f;
     /// The map's sun, if it has one. Independent of `stars`; `saveMap` and `loadMap` keep its
     /// presence and its values, with and without faces.
     std::optional<SkySun> sun;
@@ -101,7 +112,7 @@ struct GameMap {
 
     // Render-only: when set, the 3D sky is this one colour (no stars, no skybox). Not part of the
     // map file format: loadMap leaves it empty, so every loaded map draws its skybox, and its stars
-    // unless skybox.stars is false.
+    // unless skybox.stars is 0.
     std::optional<LayerRgba> sky_color;
 
     // Absent = the whole extent (see effectivePlayBounds); bounds_style is read by render only.
