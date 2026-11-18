@@ -774,6 +774,11 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: the mains' flames run down behind the hips as before; at most a brush of a main's flame along the rear edge of the hip tasset.
   - Wrong: a flame visibly through the middle of a tasset plate; a pack or ridge drawn lower or shorter than before.
   - Known: the mains still go dark as soon as the body leans forward further.
+- P-REN-101 Neck fillets (scene viewer or the game, suit model `mesh`, each faction, each suit, no gun): look at the neck from the front, from behind, from rear-above and from above the shoulder, at a level look, looking fully up and fully down.
+  - Correct: from the neck's sides a ridge runs down and outward onto the shoulders and fades there; the neck no longer stands as a post on a flat step; nothing touches the helmet at any look; the back and the front of the neck look as before.
+  - Wrong: a lump or horn beside the neck; a visible notch where the helmet's sweep cut the form; the helmet or chin entering the form; a seam between the fillet and the yoke; the CORE beard lying in or floating off the changed skin.
+  - Judge: on the heavy from straight behind and rear-above, the two crests beside the neck and the double band at the yoke's rear edge (ISSUE 26-11-18-06 (a), (b)).
+  - Over-corrected: the shoulders read as a collar or pads, or the neck disappears.
 - P-REN-92 Arm pads and tube bases. Scene viewer `tools/scene_viewer/scenes/arm_pad_a_roots.sh` (stills `generated/sv/arm-pad-round-tube-base/{before2,after2}/`), then CORE, DEEP and MERC agents of each suit in game, from behind and above the shoulders at 1 m.
   - Correct: on CORE and DEEP the utility arm (and the heavy's large arm) rises from a low flat round pad, soft-rimmed on CORE, crisp-edged on DEEP; no cup. CORE's gun-carrier tubes leave the back as flattened round tubes, also with guns stowed. MERC still has its cups.
   - Wrong: a gap between pad and arm, box edges on a CORE tube.
