@@ -1,11 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/hand_slot.hpp"
 #include "unbound/kinematics/slot_path.hpp"
+#include "unbound/kinematics/step_dip.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/events.hpp"
@@ -34,7 +36,12 @@ namespace unbound {
 ///   dash, so a respawn within a dash flash's window does not show the previous life's flash; a
 ///   body moved without a spawn hold keeps it); `last_buckler_block` and `last_buckler_break` are
 ///   cleared when `after.live.vitals.spawn_hold_remaining_ns > 0` (a respawned body does not show
-///   the previous life's block or break).
+///   the previous life's block or break). With `sample` and `sample->step_rise > 0`, and
+///   `prev.step_dip_at` empty or `now > *prev.step_dip_at`: `step_dip = min(stepDipAt(prev, now) +
+///   sample->step_rise, k_step_dip_cap_mm)` and `step_dip_at = now` (kinematics/step_dip.hpp); a
+///   sample whose `now` is at or before `prev.step_dip_at` keeps both fields, so a re-folded tick
+///   does not deepen the dip. Then `step_dip` and `step_dip_at` are cleared (0 and empty) when
+///   `after.live.vitals.spawn_hold_remaining_ns > 0`, whether or not a rise came with the sample.
 ///   Last, `slot_paths = foldSlotPaths(prev, before, after, next)` (kinematics/slot_path.hpp),
 ///   `next` being the result so far: at every new switch stamp each slot's interrupted path is
 ///   recorded, and a state whose `switched_at` is empty has none. Pure.
@@ -56,12 +63,20 @@ namespace unbound {
         if (sample->buckler_blocked) next.last_buckler_block = now;
         if (sample->buckler_broke) next.last_buckler_break = now;
         if (sample->damage_yaw.has_value()) next.last_damage_yaw = *sample->damage_yaw;
+        if (sample->step_rise > 0.0 * mm &&
+            (!prev.step_dip_at.has_value() || now > *prev.step_dip_at)) {
+            next.step_dip =
+                std::min(stepDipAt(prev, now) + sample->step_rise, k_step_dip_cap_mm * mm);
+            next.step_dip_at = now;
+        }
     }
     if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
     if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) {
         next.last_dash_at.reset();
         next.last_buckler_block.reset();
         next.last_buckler_break.reset();
+        next.step_dip = 0.0 * mm;
+        next.step_dip_at.reset();
     }
     bool const slot_changed = after.live.slots.current != before.live.slots.current;
     if (slot_changed) {

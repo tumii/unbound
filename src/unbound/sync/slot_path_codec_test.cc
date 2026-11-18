@@ -97,7 +97,7 @@ TEST(SlotPathCodecTest, ANegativePathTimeIsRejected) {
 }
 
 TEST(SlotPathCodecTest, ABufferOfThePreviousFormatVersionIsRejected) {
-    EXPECT_EQ(k_snapshot_format_version, 81);
+    EXPECT_EQ(k_snapshot_format_version, 82);
     WorldPresentation const p = presentationWith({});
     std::vector<std::byte> bytes = serializeWorldState(worldOf(), k_replay, &p);
     // the version byte follows the 4-byte magic
