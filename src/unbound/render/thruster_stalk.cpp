@@ -1,6 +1,8 @@
 #include "src/unbound/render/thruster_stalk.hpp"
 
 #include <algorithm>
+#include <span>
+#include <vector>
 
 namespace unbound::render {
 
@@ -67,19 +69,6 @@ TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path, double knee_
     tube.sleeves.insert(tube.sleeves.end(), lower.sleeves.begin(), lower.sleeves.end());
     tube.rings = lower.rings;
     return tube;
-}
-
-std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path) {
-    TubeSample const& last = path.back();
-    double const end_arc_mm = last.arc_mm - last.radius_mm - k_thruster_tentacle_end_clearance_mm;
-    std::vector<TubeSample> trunk;
-    if (end_arc_mm <= 0.0) return trunk;
-    for (TubeSample const& sample : path) {
-        if (sample.arc_mm >= end_arc_mm) break;
-        trunk.push_back(sample);
-    }
-    trunk.push_back(tubeSampleAt(path, end_arc_mm));
-    return trunk;
 }
 
 }  // namespace unbound::render

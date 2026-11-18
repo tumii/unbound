@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <span>
-#include <vector>
 
 #include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/vec3.hpp"
@@ -37,9 +36,6 @@ inline constexpr std::size_t k_thruster_antenna_sleeves = 2;
 ///   at least 65% of the spacing clear of both path ends, so sleeve shows beside it on a folded
 ///   stalk (engineering).
 inline constexpr double k_thruster_ring_max_spacing_share = 0.35;
-/// \brief How far (mm) a trunk's last ball stops short of touching the nozzle disc along the path,
-///   so the whole disc shows on a trunk arriving within about 45 degrees of the axis (engineering).
-inline constexpr double k_thruster_tentacle_end_clearance_mm = 12.0;
 /// \brief The nozzle bell's length (mm): as long as the stalk radius, so the ball that ends a
 ///   trunk on the bell's back reaches the disc's plane and no further (engineering).
 inline constexpr double k_thruster_nozzle_length_mm = 25.0;
@@ -122,15 +118,5 @@ struct ThrusterStalk {
 ///   the path's last centre. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path,
                                                 double knee_arc_mm);
-
-/// \brief `path` cut short for a trunk of either faction: a tube ending on the path's end would
-///   cross the nozzle disc, and a striped tube ends in a ball of the path's radius on its last
-///   sample.
-/// \pre `path` non-empty, as `sampleTube` makes it.
-/// \detail With `L` the last sample's `arc_mm`, `R` its `radius_mm` and `A = L - R -
-///   k_thruster_tentacle_end_clearance_mm`: `A <= 0` gives an empty path; otherwise every sample
-///   with `arc_mm < A`, in order, then `tubeSampleAt(path, A)`. So the last ball's centre is `R +
-///   k_thruster_tentacle_end_clearance_mm` of arc before the path's end. Pure, deterministic.
-[[nodiscard]] std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path);
 
 }  // namespace unbound::render
