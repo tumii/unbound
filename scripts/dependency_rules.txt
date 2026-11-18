@@ -426,6 +426,15 @@ render:backend_3d -> render:sky
 # The skybox pass draws the map's sun disc that the sky rule derives.
 render:skybox_renderer -> render:sky
 
+# The scene light derives from the map's sky (sun, stars, sky colour) through the sky rule; the
+# terrain and structure renderers pack it into their fragment uniforms, and backend_3d picks it
+# per frame.
+render:scene_light -> world
+render:scene_light -> render:sky
+render:terrain_renderer -> render:scene_light
+render:structure_renderer -> render:scene_light
+render:backend_3d -> render:scene_light
+
 render:star_renderer -> render:camera3d
 render:star_renderer -> render:star_frag
 render:star_renderer -> render:star_vert
