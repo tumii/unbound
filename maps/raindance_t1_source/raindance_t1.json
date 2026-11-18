@@ -344,7 +344,19 @@
     "equirect": "skybox/raindance_t1_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
-    "stars": false
+    "stars": false,
+    "sun": {
+      "azimuth_deg": 51,
+      "elevation_deg": 50,
+      "diameter_deg": 0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 1.05
+    }
   },
   "rotate_quarter_turns": 2
 }

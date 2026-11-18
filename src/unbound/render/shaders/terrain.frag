@@ -79,6 +79,7 @@ const float k_blue_attenuation = 0.9;
 // FragParams, the frame's scene light (render/scene_light.hpp worldLightAt is the
 // written definition). Ambient keeps shadowed slopes legible; diffuse is
 // deliberately gentle so the height palette still leads.
+// ISSUE 26-11-18-16 Distant ridges read near-black against a bright sky
 // ISSUE 26-07-16-00 Improve scene lighting and shading contrast
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;

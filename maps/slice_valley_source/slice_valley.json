@@ -1,5 +1,21 @@
 {
   "name": "slice_valley",
+  "skybox": {
+    "equirect": "slice_valley_sky.png",
+    "face_size": 64,
+    "sun": {
+      "azimuth_deg": 45,
+      "elevation_deg": 45,
+      "diameter_deg": 1.06,
+      "color": [
+        0.8,
+        0.86,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 0.65
+    }
+  },
   "cell_size_mm": 2000,
   "refine": 2,
   "layers": [

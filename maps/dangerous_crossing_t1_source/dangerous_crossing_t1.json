@@ -216,7 +216,19 @@
     "equirect": "skybox/dangerous_crossing_t1_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
-    "stars": false
+    "stars": false,
+    "sun": {
+      "azimuth_deg": 51,
+      "elevation_deg": 50,
+      "diameter_deg": 0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 1.1,
+      "ambient": 0.9
+    }
   },
   "rotate_quarter_turns": 1
 }

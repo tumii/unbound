@@ -26,6 +26,13 @@ import os
 import struct
 import zlib
 
+MOON_AZIMUTH_DEG = 51
+MOON_ELEVATION_DEG = 50
+MOON_DIAMETER_DEG = 0
+MOON_COLOR = [0.80, 0.86, 1.0]
+MOON_INTENSITY = 0.6
+MOON_AMBIENT = 0.65
+
 W = H = 101
 CELL_MM = 4000
 CX = CY = (W - 1) / 2.0
@@ -180,6 +187,9 @@ def main():
 
     manifest = {
         "name": "cave",
+        "skybox": {"sun": {"azimuth_deg": MOON_AZIMUTH_DEG, "elevation_deg": MOON_ELEVATION_DEG,
+                           "diameter_deg": MOON_DIAMETER_DEG, "color": MOON_COLOR,
+                           "intensity": MOON_INTENSITY, "ambient": MOON_AMBIENT}},
         "cell_size_mm": CELL_MM,
         "refine": 4,
         "layers": [
