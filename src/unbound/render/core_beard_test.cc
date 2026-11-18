@@ -21,6 +21,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/look_rig.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -80,7 +81,8 @@ void expectHeld(suit::SuitType suit, double pitch) {
     std::span<CoreBeardRoot const> const roots = coreBeardRoots(suit);
     std::vector<CoreBeardStrand> const strands = coreBeardStrands(suit, pitch);
     ASSERT_EQ(strands.size(), 2 * roots.size());
-    double const clamped = std::clamp(pitch, rad(-49.0), rad(63.0));
+    double const clamped =
+        std::clamp(pitch, rad(-k_look_neck_down_limit_deg), rad(k_look_neck_up_limit_deg));
     for (std::size_t k = 0; k < strands.size(); ++k) {
         CoreBeardStrand const& s = strands[k];
         CoreBeardRoot const& root = roots[k % roots.size()];
@@ -217,8 +219,9 @@ TEST(CoreBeardTorso, IsTheSmallestOfNeckYokeAndChestSkinsNearTheYoke) {
 TEST(CoreBeardStrands, HeldAtEveryPitchClass) {
     // Up, level, shallow down, deep down, beyond both limits, between two table entries.
     for (suit::SuitType const suit : k_suits) {
-        for (double deg : {10.0, 40.0, 63.0, 0.0, -1.0, -4.0, -10.0, -30.0, -49.0, 80.0, -70.0, 0.7,
-                           -20.3, 33.5}) {
+        for (double deg :
+             {10.0, 40.0, 63.0, 0.0, -1.0, -4.0, -10.0, -30.0, -k_look_neck_down_limit_deg, 80.0,
+              -k_look_neck_down_limit_deg - 5.0, 0.7, -20.3, 33.5}) {
             expectHeld(suit, rad(deg));
         }
     }
@@ -226,7 +229,9 @@ TEST(CoreBeardStrands, HeldAtEveryPitchClass) {
 
 TEST(CoreBeardStrands, ClampedBeyondTheHeadRange) {
     for (suit::SuitType const suit : k_suits) {
-        for (auto const& [beyond, limit] : {std::array{80.0, 63.0}, std::array{-70.0, -49.0}}) {
+        for (auto const& [beyond, limit] :
+             {std::array{k_look_neck_up_limit_deg + 5.0, k_look_neck_up_limit_deg},
+              std::array{-k_look_neck_down_limit_deg - 5.0, -k_look_neck_down_limit_deg}}) {
             std::vector<CoreBeardStrand> const a = coreBeardStrands(suit, rad(beyond));
             std::vector<CoreBeardStrand> const b = coreBeardStrands(suit, rad(limit));
             ASSERT_EQ(a.size(), b.size());
@@ -255,8 +260,10 @@ TEST(CoreBeardStrands, BendAtMostSixtyDegreesAtTablePitches) {
 
 TEST(CoreBeardStrands, KnotsMoveAtMostEightMmPerDegree) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<CoreBeardStrand> prev = coreBeardStrands(suit, rad(-50.0));
-        for (int deg = -49; deg <= 64; ++deg) {
+        std::vector<CoreBeardStrand> prev =
+            coreBeardStrands(suit, rad(-k_look_neck_down_limit_deg - 1.0));
+        for (int deg = -static_cast<int>(k_look_neck_down_limit_deg);
+             deg <= static_cast<int>(k_look_neck_up_limit_deg) + 1; ++deg) {
             std::vector<CoreBeardStrand> const now = coreBeardStrands(suit, rad(deg));
             ASSERT_EQ(now.size(), prev.size());
             for (std::size_t k = 0; k < now.size(); ++k) {
@@ -283,7 +290,9 @@ TEST(CoreBeardStrands, RootOutsideTheTorsoAtLevelAndUp) {
 TEST(CoreBeardStrands, ClearOfTheTorsoWhereverTheRootIsOutside) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<double> pitches;
-        for (int deg = -49; deg <= 63; ++deg) pitches.push_back(deg);
+        for (int deg = -static_cast<int>(k_look_neck_down_limit_deg);
+             deg <= static_cast<int>(k_look_neck_up_limit_deg); ++deg)
+            pitches.push_back(deg);
         for (double extra : {0.5, -0.5, -1.5, 12.3}) pitches.push_back(extra);
         for (double deg : pitches) {
             SCOPED_TRACE(testing::Message()

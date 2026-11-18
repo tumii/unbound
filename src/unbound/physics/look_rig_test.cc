@@ -110,9 +110,10 @@ TEST(LookPoseTest, TheHeadStaysWithinTheNeckLimits) {
     }
 }
 
-// The head's world pitch is the look's on the documented follow range [-(D + B), 65] degrees.
+// The head's world pitch is the look's on the follow range [max(-(D + B), -C), 65] degrees.
 TEST(LookPoseTest, OnTheFollowRangeTheHeadsWorldPitchIsTheLook) {
-    double const low = -(k_look_neck_down_limit + k_look_bend_down_max);
+    double const low =
+        std::max(-(k_look_neck_down_limit + k_look_bend_down_max), -k_aim_frame_max_elevation);
     for (double const d : degrees(-89.0, 65.0, 1.0)) {
         double const theta = d * k_deg;
         if (theta < low) continue;
