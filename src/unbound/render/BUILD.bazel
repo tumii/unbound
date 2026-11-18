@@ -2764,6 +2764,7 @@ cc_library(
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:debug",
         "//unbound/kinematics:explosion",
+        "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:tuning",
         "//unbound/modelling:suit",
