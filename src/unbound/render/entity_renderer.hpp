@@ -553,6 +553,7 @@ class EntityRenderer {
     ///   skin or clip.
     /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
     ///   or mapped.
+    /// \todo ISSUE 26-11-18-07 Entity record upload: size wrap, extra copy, leftover comments
     void prepare(SDL_GPUCommandBuffer* cmd);
 
     /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer
