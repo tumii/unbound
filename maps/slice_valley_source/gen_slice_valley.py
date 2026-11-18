@@ -19,6 +19,16 @@ import os
 import struct
 import zlib
 
+SKY_SIZE = (64, 32)
+SKY_COLOR = (20, 20, 30)
+SKY_FACE_SIZE = 64
+MOON_AZIMUTH_DEG = 45
+MOON_ELEVATION_DEG = 45
+MOON_DIAMETER_DEG = 1.06
+MOON_COLOR = [0.80, 0.86, 1.0]
+MOON_INTENSITY = 0.6
+MOON_AMBIENT = 0.65
+
 # ISSUE 26-09-13-09 Slice-wars map: featureless sight line, dark low-contrast grid, no play bounds
 W = 61
 H = 151
@@ -197,6 +207,22 @@ def spawn_zones_for(i):
     ]
 
 
+def write_sky(path):
+    """Writes the flat night-sky equirect PNG (8-bit RGB, SKY_SIZE, every pixel SKY_COLOR)."""
+    width, height = SKY_SIZE
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    rows = [b"\x00" + bytes(SKY_COLOR) * width for _ in range(height)]
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(b"".join(rows), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
 def main():
     out_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -213,6 +239,7 @@ def main():
 
     heights = [[height_mm(world_x_mm(ix), world_y_mm(iy)) for ix in range(W)] for iy in range(H)]
     write_png16(os.path.join(out_dir, "slice_valley_layer0.png"), heights)
+    write_sky(os.path.join(out_dir, "slice_valley_sky.png"))
 
     zones = [zone(i) for i in range(ZONE_COUNT)]
     spawn_zones = []
@@ -221,6 +248,10 @@ def main():
 
     manifest = {
         "name": "slice_valley",
+        "skybox": {"equirect": "slice_valley_sky.png", "face_size": SKY_FACE_SIZE,
+                   "sun": {"azimuth_deg": MOON_AZIMUTH_DEG, "elevation_deg": MOON_ELEVATION_DEG,
+                           "diameter_deg": MOON_DIAMETER_DEG, "color": MOON_COLOR,
+                           "intensity": MOON_INTENSITY, "ambient": MOON_AMBIENT}},
         "cell_size_mm": CELL_MM,
         "refine": 2,
         "layers": [

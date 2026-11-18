@@ -291,6 +291,19 @@
   "skybox": {
     "equirect": "skybox/arx_novena_ta_sky.png",
     "face_size": 512,
-    "yaw_deg": 0.0
+    "yaw_deg": 0.0,
+    "sun": {
+      "azimuth_deg": 250,
+      "elevation_deg": 8,
+      "diameter_deg": 0.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "intensity": 0.9,
+      "ambient": 0.7
+    },
+    "stars": 0.4
   }
 }
