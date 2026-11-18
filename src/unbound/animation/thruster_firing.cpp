@@ -60,8 +60,8 @@ bool climbsPastLeg(ThrusterRole role, Vec3<double> const& center, Vec3<double> c
 
 namespace {
 
-/// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test at
-///   rest.
+/// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test of
+///   `exhaustClearsPack`.
 ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> parts,
                                 std::span<ThrusterGeometry const> pods, MilliMeterF64 length) {
     ThrusterClearance table = buildThrusterClearance(parts, pods, length);
@@ -79,75 +79,10 @@ ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> p
     return table;
 }
 
-/// \brief `p` turned by `phi` about the right axis through `hip`, a point below it swinging
-///   forward for `phi > 0`, unrounded.
-Vec3<double> turnedAboutHip(Vec3<double> const& p, Vec3<double> const& hip, double phi) {
-    double const f = p.y - hip.y;
-    double const u = p.z - hip.z;
-    double const c = std::cos(phi);
-    double const s = std::sin(phi);
-    return {p.x, hip.y + (f * c) - (u * s), hip.z + (f * s) + (u * c)};
-}
-
-/// \brief `p` rounded to whole millimetres.
-FrameOffsetMm roundedOffset(Vec3<double> const& p) {
-    return {.right = static_cast<I32>(std::lround(p.x)) * mm,
-            .forward = static_cast<I32>(std::lround(p.y)) * mm,
-            .up = static_cast<I32>(std::lround(p.z)) * mm};
-}
-
-/// \brief `o` moved by `shift` mm, rounded to whole millimetres.
-FrameOffsetMm shiftedOffset(FrameOffsetMm const& o, Vec3<double> const& shift) {
-    return roundedOffset(pointOf(o) + shift);
-}
-
 }  // namespace
 
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length) {
     return suitClearance(suit, suitBody(suit), suitThrusters(suit), length);
-}
-
-ThrusterTuckedBody thrusterTuckedBody(suit::SuitType suit, double phi) {
-    std::span<BodyPart const> const rest_parts = suitBody(suit);
-    std::span<ThrusterGeometry const> const rest_pods = suitThrusters(suit);
-    ThrusterTuckedBody tucked{.parts = {rest_parts.begin(), rest_parts.end()},
-                              .pods = {rest_pods.begin(), rest_pods.end()}};
-    if (phi == 0.0) return tucked;
-    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
-        auto const find = [&](BodyPartKind kind) {
-            return std::ranges::find_if(
-                rest_parts, [&](BodyPart const& p) { return p.kind == kind && p.side == side; });
-        };
-        Vec3<double> const hip = pointOf(find(BodyPartKind::k_hip_joint)->a);
-        Vec3<double> const knee = pointOf(find(BodyPartKind::k_knee_joint)->a);
-        Vec3<double> const shift = turnedAboutHip(knee, hip, phi) - knee;
-        for (BodyPart& part : tucked.parts) {
-            if (part.side != side) continue;
-            switch (part.kind) {
-                case BodyPartKind::k_thigh:
-                case BodyPartKind::k_knee_joint:
-                    part.a = roundedOffset(turnedAboutHip(pointOf(part.a), hip, phi));
-                    part.b = roundedOffset(turnedAboutHip(pointOf(part.b), hip, phi));
-                    break;
-                case BodyPartKind::k_shin:
-                case BodyPartKind::k_ankle_joint:
-                case BodyPartKind::k_foot:
-                    part.a = shiftedOffset(part.a, shift);
-                    part.b = shiftedOffset(part.b, shift);
-                    break;
-                default:
-                    break;
-            }
-        }
-        ThrusterSide const pod_side =
-            side == BodySide::k_left ? ThrusterSide::k_left : ThrusterSide::k_right;
-        for (ThrusterGeometry& pod : tucked.pods) {
-            bool const foot =
-                pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
-            if (foot && pod.side == pod_side) pod.center = shiftedOffset(pod.center, shift);
-        }
-    }
-    return tucked;
 }
 
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, std::size_t tuck_step,
