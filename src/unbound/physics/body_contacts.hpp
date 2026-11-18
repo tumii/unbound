@@ -76,9 +76,13 @@ struct BodyContacts {
 ///   `stepLift(solids, feet, volume, k_step_height_mm + max(start_feet.z - feet.z, 0))` with a
 ///   contact along (0, 0, 1) when the lift is > 0; when stepLift gives std::nullopt (no
 ///   headroom), every k_step contact resolves as a k_wall instead. A step contact's response is
-///   `resolveContactVelocity` along (0, 0, 1): it removes only downward speed and adds to
-///   `impact_demand` and `removed_normal_speed` like any contact. A wall contact's response is
-///   along the horizontal unit normal. Horizontal velocity is unchanged by a step.
+///   `resolveContactVelocity(velocity, (0, 0, 1), k_impact_bounce_fraction)`: a body moving down
+///   at `w = -velocity.z > 0` leaves with `velocity.z = k_impact_bounce_fraction * w` (the small
+///   rebound of every contact) and adds `w` to `removed_normal_speed` and its contactHitpoints to
+///   `impact_demand` like any contact; a body with `velocity.z >= 0` keeps its velocity and adds
+///   nothing. A rubber patch takes the reflection instead, as for every contact (below). A wall
+///   contact's response is along the horizontal unit normal. Horizontal velocity is unchanged by
+///   a step.
 ///   Region boundaries: a body whose footprint already touches a region boundary at tick start
 ///   (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces no longer
 ///   than half its capsule radius, each followed by the push-outs of every region boundary the
