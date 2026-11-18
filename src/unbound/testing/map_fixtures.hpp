@@ -453,23 +453,6 @@ inline MapLayer buildTiltedLayer(std::uint32_t grid_width, std::uint32_t grid_he
     return map;
 }
 
-/// \brief twoStackedGaps, but layer index 3 (the second slab's ceiling role)
-/// is the retired NO-SURFACE NaN sentinel over the west half of the grid.
-/// \detail The legacy-hole case: layer 3 must keep its ceiling parity slot
-/// there rather than layer 4 being promoted into it, which would flip
-/// solid/void for the whole column above it.
-[[nodiscard]] inline GameMap twoStackedGapsWithLegacyHole() {
-    GameMap map = twoStackedGaps();
-    MapLayer& layer3 = map.layers[3];
-    for (std::uint32_t iy = 0; iy < layer3.grid_height; ++iy) {
-        for (std::uint32_t ix = 0; ix < layer3.grid_width / 2; ++ix) {
-            layer3.heights_m[static_cast<std::size_t>(iy) * layer3.grid_width + ix] =
-                std::numeric_limits<float>::quiet_NaN();
-        }
-    }
-    return map;
-}
-
 // Exact plan-view overlap, shape vs. an axis-aligned cell square -----------
 //
 // A test reference for the region index's safety property (below): each

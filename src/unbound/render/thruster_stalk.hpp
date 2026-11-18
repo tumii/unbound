@@ -2,13 +2,12 @@
 
 #include <cstddef>
 #include <span>
-#include <vector>
 
 #include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/vec3.hpp"
 
 // The trunk that takes a thruster orb's place on the CORE and DEEP suits: pure geometry from a root
-// on the body and a pod pose. Its nozzle sits on the orb's outlet, so a flame starts where an orb's
+// on the body and a pod pose. Its bell ends on the orb's outlet, so a flame starts where an orb's
 // flame starts. World millimetres throughout.
 namespace unbound::render {
 
@@ -37,11 +36,8 @@ inline constexpr std::size_t k_thruster_antenna_sleeves = 2;
 ///   at least 65% of the spacing clear of both path ends, so sleeve shows beside it on a folded
 ///   stalk (engineering).
 inline constexpr double k_thruster_ring_max_spacing_share = 0.35;
-/// \brief How far (mm) a trunk's last ball stops short of touching the nozzle disc along the path,
-///   so the whole disc shows on a trunk arriving within about 45 degrees of the axis (engineering).
-inline constexpr double k_thruster_tentacle_end_clearance_mm = 12.0;
-/// \brief The nozzle bell's length (mm): as long as the stalk radius, so a neck tilted against the
-///   axis never reaches the disc's plane and the bell reads as the trunk's end (engineering).
+/// \brief The nozzle bell's length (mm): as long as the stalk radius, so the ball that ends a
+///   trunk on the bell's back reaches the disc's plane and no further (engineering).
 inline constexpr double k_thruster_nozzle_length_mm = 25.0;
 /// \brief The nozzle disc's half thickness (mm), proud of the bell's mouth by this much
 ///   (engineering).
@@ -49,30 +45,34 @@ inline constexpr double k_thruster_disc_half_thickness_mm = 2.5;
 /// \brief The nozzle bell's mouth radius as a share of the stalk radius (engineering).
 inline constexpr double k_thruster_nozzle_mouth_share = 1.2;
 
-/// \brief A thruster stalk: its curve from the root to the nozzle, the root and the nozzle (world
-///   mm), its unit exhaust axis and the tip radius.
+/// \brief A thruster stalk: its curve from the root to the bell's back, the root, the bell's back
+///   and the nozzle (world mm), its unit exhaust axis and the tip radius.
 struct ThrusterStalk {
     CubicSpan curve;
     Vec3<double> root_mm{};
+    Vec3<double> bell_mm{};
     Vec3<double> nozzle_mm{};
     Vec3<double> axis{};
     double radius_mm = 0.0;
 };
 
-/// \brief The trunk from `root_mm`, leaving along `root_tangent`, to the outlet of the pod at
-///   `center_mm` with exhaust `axis`.
+/// \brief The trunk from `root_mm`, leaving along `root_tangent`, to the back of the nozzle bell
+///   of the pod at `center_mm` with exhaust `axis`.
 /// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`; every input
-///   finite. A root on the nozzle gives a curve of four equal points.
-/// \detail `nozzle_mm = center_mm + outlet_depth_mm axis`, `L = |nozzle_mm - root_mm|`, `s =
-///   k_thruster_stiffness`, `u = (nozzle_mm - root_mm) / L`, `c = axis · u`, the arrival `a = axis`
-///   when `c >= 0` or `L == 0`, else `a = unit(axis - (1 + k_thruster_arrival_lead) c u)`; `curve =
-///   (root_mm, root_mm + s L root_tangent, nozzle_mm - s L a, nozzle_mm)`, `axis` and `radius_mm`
-///   as given. Consequences: the curve starts on the root along `root_tangent`; it ends on the
-///   nozzle moving along `axis` when the exhaust does not point back at the root, and otherwise
-///   moving forward along the chord (`a · u > 0`), so no hairpin forms and `a` varies continuously
-///   with `axis`; the nozzle lies on the orb's outlet sphere exactly as an orb's does, so a flame
-///   starts where an orb's flame starts; the nozzle moves continuously with `axis`. For
-///   `root_tangent == axis` along the chord the curve is straight. Pure, deterministic.
+///   finite. A root on the bell's back gives a curve of four equal points.
+/// \detail `nozzle_mm = center_mm + outlet_depth_mm axis`, `bell_mm = nozzle_mm -
+///   k_thruster_nozzle_length_mm axis`, `L = |bell_mm - root_mm|`, `s = k_thruster_stiffness`, `u =
+///   (bell_mm - root_mm) / L`, `c = axis · u`, the arrival `a = axis` when `c >= 0` or `L == 0`,
+///   else `a = unit(axis - (1 + k_thruster_arrival_lead) c u)`; `curve = (root_mm, root_mm + s L
+///   root_tangent, bell_mm - s L a, bell_mm)`, `axis` and `radius_mm` as given. Consequences: the
+///   curve starts on the root along `root_tangent`; it ends on the bell's back moving along `axis`
+///   when the exhaust does not point back at the root, so the bell, the straight piece from
+///   `bell_mm` to `nozzle_mm`, continues it without a turn; otherwise it ends moving forward along
+///   the chord (`a · u > 0`), so no hairpin forms, `a` varies continuously with `axis`, and the
+///   trunk turns into the bell by the angle between `a` and `axis`. The nozzle lies on the orb's
+///   outlet sphere exactly as an orb's does, so a flame starts where an orb's flame starts;
+///   `bell_mm` and `nozzle_mm` move continuously with `axis`. For `root_tangent == axis` along the
+///   chord the curve is straight. Pure, deterministic.
 [[nodiscard]] ThrusterStalk thrusterStalk(Vec3<double> const& root_mm,
                                           Vec3<double> const& root_tangent,
                                           Vec3<double> const& center_mm, Vec3<double> const& axis,
@@ -118,15 +118,5 @@ struct ThrusterStalk {
 ///   the path's last centre. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path,
                                                 double knee_arc_mm);
-
-/// \brief `path` cut short for a trunk of either faction: a tube ending on the path's end would
-///   cross the nozzle disc, and a striped tube ends in a ball of the path's radius on its last
-///   sample.
-/// \pre `path` non-empty, as `sampleTube` makes it.
-/// \detail With `L` the last sample's `arc_mm`, `R` its `radius_mm` and `A = L - R -
-///   k_thruster_tentacle_end_clearance_mm`: `A <= 0` gives an empty path; otherwise every sample
-///   with `arc_mm < A`, in order, then `tubeSampleAt(path, A)`. So the last ball's centre is `R +
-///   k_thruster_tentacle_end_clearance_mm` of arc before the path's end. Pure, deterministic.
-[[nodiscard]] std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path);
 
 }  // namespace unbound::render

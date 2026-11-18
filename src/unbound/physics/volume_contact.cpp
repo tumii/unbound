@@ -128,7 +128,6 @@ MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer, MilliMeter
         layerSurfaceAt(map, floor_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
     double const ceiling_mm =
         layerSurfaceAt(map, ceiling_layer, x_mm, y_mm).height_mm.numerical_value_in(mm);
-    if (!std::isfinite(floor_mm) || !std::isfinite(ceiling_mm)) return 0.0 * mm;
     MilliMeterF64 const depth = body_height - (ceiling_mm - floor_mm) * mm;
     if (depth <= 0.0 * mm) return depth;
     double const reach_mm = (bottom_z_mm + body_height).numerical_value_in(mm);

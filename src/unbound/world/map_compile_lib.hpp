@@ -729,10 +729,10 @@ struct QuantizedLayer {
 };
 
 /// \brief Quantize a baked layer's heights into 16-bit samples plus the
-/// affine parameters that decode them, spanning the finite height range
+/// affine parameters that decode them, spanning the layer's height range
 /// (the full [0, 65535] pixel range -- no reserved sentinel value).
-/// \detail A non-finite height quantizes to sample 0; with no finite height the range is empty,
-/// giving z_zero_mm 0 and z_step_mm 1. Pure.
+/// \pre Every height of `layer` is finite.
+/// \detail A layer without samples gives z_zero_mm 0, z_step_mm 1 and no samples. Pure.
 QuantizedLayer quantizeLayer(MapLayer const& layer);
 
 /// \brief Serialize a manifest to JSON text -- the inverse of
