@@ -147,6 +147,8 @@ render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
 render:backend_3d -> render:camera3d
 render:backend_3d -> render:ski_dish
+# The mouselook cameras and drawn bodies sink by the drawn step dip.
+render:backend_3d -> render:step_dip_view
 render:backend_3d -> render:disc_pose
 render:backend_3d -> render:entity_effects
 render:backend_3d -> render:entity_renderer
@@ -745,6 +747,8 @@ render:entity_effects -> animation
 # The ski disc's ground lift is capped by the knee range the body can absorb
 # (animation/body_motion_drive.hpp maxSkiFootLift).
 render:ski_dish -> animation
+# The drawn step dip is capped by the same knee range (maxSkiFootLift).
+render:step_dip_view -> animation
 # The drawn-weapon poses and sizes live in //src/unbound/animation:weapon. The melee trail reads
 # meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
 render:melee_trail -> animation
