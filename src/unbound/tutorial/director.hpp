@@ -91,7 +91,8 @@ class TutorialDirector {
     ///   pouch). Each applied booth satisfies k_booth_used and makes the respawn suit the ego's
     ///   suit and the respawn tools the ego's resulting set (loadout form) and slot; those tools
     ///   survive later anchor moves until the next booth or accepted pick. Each applied booth
-    ///   also raises boothPopup(booth) when set (afterTick's popup queue); a refused one raises
+    ///   also raises boothPopup(booth) when set, then k_laser_aim when
+    ///   boothRaisesLaserPopup(booth) (afterTick's popup queue); a refused one raises
     ///   nothing.
     ///   Target bots: k_booths' entry (EntryEffect::k_spawn_bots) assigns every k_after_delay bot
     ///   of k_scripted_agents k_core_team and spawns it with its roster loadout through
@@ -197,15 +198,18 @@ class TutorialDirector {
     ///   that phase's message as a tutor line; entering the step after the k_name_answered row
     ///   first queues "Nice to meet you, <name>!" (name, or "friend" when empty). Popups: entering
     ///   a row with `Step::popup` raises that kind; applying a booth (not refused, beforeTick)
-    ///   raises boothPopup(booth) when set; raising a kind not raised before this run appends it to
+    ///   raises boothPopup(booth) when set, then k_laser_aim when boothRaisesLaserPopup(booth);
+    ///   raising a kind not raised before this run appends it to
     ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
     ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
     ///   The k_boom_blaster body names extension<weapon::Shockwave>(k_boom_blaster)->range in
-    ///   whole metres, rounded down. Entering k_done raises ui::TutorialPopupKind::k_complete (its
-    ///   Step::popup) in the same afterTick that sets view().completed; its title is "TUTORIAL
-    ///   COMPLETE" and its body names free play, roaming on and quitting, with key names
-    ///   substituted like the other popups. When an earlier popup is still queued, view().popup
-    ///   stays that popup and k_complete shows after it, while view().completed is already set.
+    ///   whole metres, rounded down. The k_laser_aim title is "TARGETING LASER" and its body
+    ///   contains the substituted marker_laser key name. Entering k_done raises
+    ///   ui::TutorialPopupKind::k_complete (its Step::popup) in the same afterTick that sets
+    ///   view().completed; its title is "TUTORIAL COMPLETE" and its body names free play, roaming
+    ///   on and quitting, with key names substituted like the other popups. When an earlier popup
+    ///   is still queued, view().popup stays that popup and k_complete shows after it, while
+    ///   view().completed is already set.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 

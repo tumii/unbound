@@ -188,6 +188,11 @@ BoothResult boothEquip(Booth const& booth, suit::SuitType suit,
     return BoothResult{reason, weapons, current_slot};
 }
 
+bool boothRaisesLaserPopup(Booth const& booth) {
+    return booth.kind == BoothKind::k_weapon &&
+           weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_large;
+}
+
 std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth) {
     if (booth.kind == BoothKind::k_suit) return std::nullopt;
     weapon::WeaponType const w = booth.weapon;
