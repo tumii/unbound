@@ -554,6 +554,18 @@ TEST_F(RoutingTest, FlyNeedsMouselookAndNotSpectating) {
     EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
 }
 
+TEST_F(RoutingTest, FlyDoesNotToggleDebugSpectateInTheTutorial) {
+    m_in.supports_mouselook = true;
+    m_session.tutorial_active = true;
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
+}
+
+TEST_F(RoutingTest, FlyTogglesDebugSpectateOnceOutsideTheTutorial) {
+    m_in.supports_mouselook = true;
+    m_session.tutorial_active = false;
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 1u);
+}
+
 TEST_F(RoutingTest, ViewAndSideViewKeysFollowTheirPolicyGates) {
     EXPECT_EQ(countOf<ToggleView>(route(down(k_z)).commands), 1u);
     EventRoute first = route(down(k_key_1));
