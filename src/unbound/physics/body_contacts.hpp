@@ -48,8 +48,9 @@ struct BodyContacts {
 /// \detail Order: (1) `feet = start_feet + velocity * k_physics_tick`; (2) the play area;
 ///   (3) region boundaries: a swept footprint stops at the first boundary crossing, a footprint
 ///   already touching one slides in pieces, then push-outs; (4) structures and deployables in
-///   `solids`: a swept capsule stops at its first contact and is pushed out of each contacted
-///   face, one already overlapping at the start is pushed out at the end pose; (5) the layer
+///   `solids`: a swept capsule stops at its first contact and resolves each contact by its ledge
+///   kind (below), one already overlapping at the start resolves the contacts of its end pose;
+///   (5) the layer
 ///   pinch clip (only while `start_face` is a layer face); (6) the ceiling, then the ground, of
 ///   `end_contact`; (7) in a clamped session, `projectOntoSlice`.
 ///   Contacts: every surface contact this tick (the map-edge walls and chord ends, a structure,
@@ -60,6 +61,28 @@ struct BodyContacts {
 ///   above, so a later contact in the same tick sees the velocity the earlier ones left; a tick
 ///   with no contact leaves both sums 0. Nothing else (the ski field's layer spring, edge or lock
 ///   assist, friction, drag) contributes.
+///   Structure ledges (step 4): every structure contact is classified by classifyLedgeContact
+///   (step_up.hpp) against `volume`, with base feet = the pose the contacts were found at (the
+///   hit pose of a mid-sweep hit, else the end pose) with z raised to max(that z, start_feet.z).
+///   A mid-sweep hit (sweptStructureContacts `hit_t > 0`) whose contacts are all k_step, and for
+///   which `steppedSweepLift(solids, start_feet, integrated feet, volume)` has a value, keeps the
+///   whole move (no stop at the hit), lifts the feet by that value and resolves a contact along
+///   (0, 0, 1) when it is > 0. Otherwise the body stops at the hit pose (or stays at the end pose
+///   when it overlapped at the start) and the contacts resolve in `solids` order by kind:
+///   k_face pushes along the contact normal by its penetration and resolves along that normal;
+///   k_wall pushes along the unit horizontal part `out` of the normal by
+///   `wallSeparation(solid, feet, volume, out)` and resolves along `out`; k_step is deferred.
+///   After them, when any k_step contact was seen, the feet are lifted by
+///   `stepLift(solids, feet, volume, k_step_height_mm + max(start_feet.z - feet.z, 0))` with a
+///   contact along (0, 0, 1) when the lift is > 0; when stepLift gives std::nullopt (no
+///   headroom), every k_step contact resolves as a k_wall instead. A step contact's response is
+///   `resolveContactVelocity(velocity, (0, 0, 1), k_impact_bounce_fraction)`: a body moving down
+///   at `w = -velocity.z > 0` leaves with `velocity.z = k_impact_bounce_fraction * w` (the small
+///   rebound of every contact) and adds `w` to `removed_normal_speed` and its contactHitpoints to
+///   `impact_demand` like any contact; a body with `velocity.z >= 0` keeps its velocity and adds
+///   nothing. A rubber patch takes the reflection instead, as for every contact (below). A wall
+///   contact's response is along the horizontal unit normal. Horizontal velocity is unchanged by
+///   a step.
 ///   Region boundaries: a body whose footprint already touches a region boundary at tick start
 ///   (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces no longer
 ///   than half its capsule radius, each followed by the push-outs of every region boundary the
@@ -79,9 +102,10 @@ struct BodyContacts {
 ///   These normals are horizontal, so vertical velocity is never touched. A structure push-out
 ///   resolved after the clamp in the same tick is not re-clamped: the body can end outside the play
 ///   area by that push-out's horizontal correction. No bound on that correction is part of this
-///   contract: a single contact pushes along its normal by its penetration (the capsule radius
-///   minus the gap, or the capsule radius plus the depth when the capsule axis is already inside
-///   the solid), and several contacts in one tick add up. A slice through a point inside the play
+///   contract: a single face contact pushes along its normal by its penetration (the capsule
+///   radius minus the gap, or the capsule radius plus the depth when the capsule axis is already
+///   inside the solid), a wall contact by up to twice the capsule radius, and several contacts in
+///   one tick add up. A slice through a point inside the play
 ///   area always crosses it, with that point on the chord. A caller-supplied clamped line that
 ///   misses the play area entirely first gets the free-heading clamp above, but the slice
 ///   projection then wins: the body ends on the line, outside the play area (a slice at y = 30 m

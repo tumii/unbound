@@ -113,6 +113,7 @@ cc_library(
         "ski_field.cpp",
         "ski_step.cpp",
         "speed_lance.cpp",
+        "step_up.cpp",
         "surface_contact.cpp",
         "vitals_step.cpp",
         "volume_contact.cpp",
@@ -139,6 +140,7 @@ cc_library(
         "ski_field.hpp",
         "ski_step.hpp",
         "speed_lance.hpp",
+        "step_up.hpp",
         "vitals_step.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -148,6 +150,7 @@ cc_library(
         "//src/unbound/world:floor_under",
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_contains",
         "//src/unbound/world:volume_sample",
         "//unbound/common:angle",
         "//unbound/common:extension",
@@ -2225,6 +2228,48 @@ cc_test(
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# step_up.hpp's ledge rule and its effect on contacts, support and the ski field.
+cc_test(
+    name = "step_up_test",
+    srcs = ["step_up_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:volume",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The step-up rule end to end through step(), every suit, against the bare-floor run.
+cc_test(
+    name = "step_up_run_test",
+    srcs = ["step_up_run_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -204,7 +204,6 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 /// \pre `box.kind == StructureKind::k_box`.
 /// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
-/// \todo ISSUE 26-10-28-02 A 0.1 m box launches a walking suit
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point);
