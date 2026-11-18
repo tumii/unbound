@@ -2064,6 +2064,23 @@ cc_test(
     ],
 )
 
+# The neck form: the fillets beside a mesh suit's neck, cut by the helmet's sweep. Pure leaf.
+cc_library(
+    name = "neck_form",
+    srcs = ["neck_form.cpp"],
+    hdrs = ["neck_form.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:look_rig",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The seat form: the glutes behind a mesh suit's hips. Pure leaf.
 cc_library(
     name = "seat_form",
