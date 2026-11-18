@@ -2749,6 +2749,8 @@ cc_library(
         ":mount_mesh",
         ":rubber_patch_visual",
         ":scene_light",
+        ":shadow_fit",
+        ":shadow_map",
         ":screen_edge_beam",
         ":self_view",
         ":shield_flash",
@@ -2828,11 +2830,14 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":depth_only_frag",
         ":gpu_context",
         ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
         ":scene_light",
+        ":shadow_fit",
+        ":shadow_map",
         ":terrain_chunk_cull",
         ":terrain_frag",
         ":terrain_mesh",
@@ -2850,6 +2855,7 @@ cc_test(
     srcs = ["terrain_renderer_test.cc"],
     deps = [
         ":scene_light",
+        ":shadow_fit",
         ":sky",
         ":terrain_renderer",
         "//src/unbound/world:map_data",
@@ -4354,5 +4360,26 @@ cc_test(
         "//src/unbound/world:map_data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# The fragment stage of depth-only passes (the sun shadow map): an empty main.
+glsl_shader(
+    name = "depth_only_frag",
+    spv = "shaders/depth_only.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# A map's sun shadow map on the GPU: the depth texture drawn once per map and its comparison
+# sampler.
+cc_library(
+    name = "shadow_map",
+    srcs = ["shadow_map.cpp"],
+    hdrs = ["shadow_map.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":gpu_context",
+        ":shadow_fit",
+        "//third_party/sdl3",
     ],
 )

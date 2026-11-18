@@ -9,6 +9,8 @@
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/shadow_fit.hpp"
+#include "src/unbound/render/shadow_map.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/view_cull.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -59,6 +61,9 @@
 // lies in rock and is never a visible surface; drawn, it would sit a hair
 // behind a ceiling that ends at the wall and take pixels beside the shared
 // edge from that ceiling, which is biased away from the camera.
+//
+// Sun shadow map: a fifth pipeline (m_pipeline_shadow) draws every chunk and region wall depth
+// only, unculled and unbiased, into the map's shadow map (render/shadow_map.hpp, renderDepth).
 
 namespace unbound::render3d {
 
@@ -108,10 +113,11 @@ inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
                                  : k_layer_depth_bias_constant_factor;
 }
 
-/// \brief The terrain fragment uniform block, std140-trivial (eight vec4, 128 bytes): camera xyz
-///   plus the overview flag in w, height range min/max in xy, the layer's fill, grid and
+/// \brief The terrain fragment uniform block, std140-trivial (thirteen vec4, 208 bytes): camera
+///   xyz plus the overview flag in w, height range min/max in xy, the layer's fill, grid and
 ///   height-line colours as straight RGBA, then the scene light: `light_dir` (xyz direction, w 0),
-///   `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0).
+///   `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then `shadow`
+///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params).
 struct TerrainFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -121,8 +127,9 @@ struct TerrainFragUniforms {
     float light_dir[4];
     float light_key[4];
     float light_ambient[4];
+    render::ShadowFragUniforms shadow;
 };
-static_assert(sizeof(TerrainFragUniforms) == 128);
+static_assert(sizeof(TerrainFragUniforms) == 208);
 
 /// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
@@ -130,14 +137,16 @@ static_assert(sizeof(TerrainFragUniforms) == 128);
 ///   and `height_line_color[3] = 0` (their rgb still copied): the map-select view shows neither
 ///   the x/y grid nor the height lines. And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
-///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is.
+///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; and `shadow` copied
+///   unchanged, whatever `overview` is.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against the GLSL declaration without a GPU.
 [[nodiscard]] TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm,
                                                           float camera_z_mm, bool overview,
                                                           HeightRangeMm range,
                                                           LayerStyle const& style,
-                                                          render::SceneLight const& light);
+                                                          render::SceneLight const& light,
+                                                          render::ShadowFragUniforms const& shadow);
 
 class TerrainRenderer {
    public:
@@ -173,12 +182,29 @@ class TerrainRenderer {
     ///   (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is always
     ///   drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed one
     ///   draws every chunk. `light` is the frame's scene light (render/scene_light.hpp), written
-    ///   into every slot 0 block; ignored by the shader in overview.
+    ///   into every slot 0 block; ignored by the shader in overview. `shadow.texture` and
+    ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
+    ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
+    ///   terrain draws as without shadows.
+    /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ViewFrustum const& frustum, float camera_x_mm, float camera_y_mm, float camera_z_mm,
                 bool overview, render::RubberPatchFragUniforms const& rubber,
-                render::LocalLightFragUniforms const& lights, render::SceneLight const& light);
+                render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
+                ShadowBinding const& shadow);
+
+    /// \brief The box of every vertex this renderer draws (chunks and region walls), world mm;
+    ///   empty (`min > max`) for a map without terrain geometry.
+    [[nodiscard]] render::ShadowBounds boundsMm() const { return m_bounds; }
+
+    /// \brief Records every chunk and region wall into `pass` as depth only, transformed by
+    ///   `matrix` (16 floats, column-major, world mm to clip; `render::ShadowFit::matrix`).
+    /// \pre `pass` has a depth target of `k_depth_format` and no colour target.
+    /// \detail No culling of any kind and no depth bias: both sides of every surface are drawn,
+    ///   with depth test and write on and `k_depth_compare_op`. Pushes `matrix` as vertex uniform
+    ///   slot 0 on `cmd`. Records nothing for a map without terrain geometry.
+    void renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const matrix[16]);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base
@@ -208,9 +234,14 @@ class TerrainRenderer {
     SDL_GPUGraphicsPipeline* m_pipeline_biased = nullptr;  // even layer > 0 terrain
     SDL_GPUGraphicsPipeline* m_pipeline_ceiling =
         nullptr;  // odd-layer terrain: biased away from the camera, upper side culled
+    SDL_GPUGraphicsPipeline* m_pipeline_shadow =
+        nullptr;  // depth only, no colour target, nothing culled, unbiased (renderDepth)
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ChunkDraw> m_chunks;
+
+    // The box of every uploaded vertex position, world mm; empty (min > max) without geometry.
+    render::ShadowBounds m_bounds{};
 
     // Min/max terrain height in millimetres, passed to the fragment shader for
     // the height palette (computed once from the map at construction).
