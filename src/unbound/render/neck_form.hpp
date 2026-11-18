@@ -13,17 +13,17 @@ namespace unbound::render3d {
 /// \brief The fillet's radius at the neck, in neck radii (engineering).
 inline constexpr double k_neck_fillet_radius_share = 0.5;
 /// \brief The fillet's radius toward the shoulder, in neck radii (engineering).
-inline constexpr double k_neck_fillet_end_radius_share = 0.35;
+inline constexpr double k_neck_fillet_end_radius_share = 0.3;
 /// \brief How far `right` of the mirror plane the fillet's neck end lies, in neck radii
 ///   (engineering).
-inline constexpr double k_neck_fillet_out_share = 1.05;
+inline constexpr double k_neck_fillet_out_share = 1.15;
 /// \brief How far behind the neck's axis the fillet's neck end lies, in neck radii (engineering).
-inline constexpr double k_neck_fillet_back_share = 0.25;
+inline constexpr double k_neck_fillet_back_share = 0.6;
 /// \brief How far below the yoke's top the fillet's neck end lies, in neck radii (engineering).
 inline constexpr double k_neck_fillet_sink_share = 0.3;
 /// \brief The `right` of the fillet's shoulder end as a share of `shoulder_half_width`
 ///   (engineering).
-inline constexpr double k_neck_fillet_reach_share = 0.6;
+inline constexpr double k_neck_fillet_reach_share = 0.8;
 /// \brief The distance (mm) the form keeps from the helmet's sweep (engineering).
 inline constexpr double k_neck_fillet_gap_mm = 8.0;
 /// \brief The width (mm) of the smooth maximum that cuts the form by the helmet's sweep
