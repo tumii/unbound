@@ -2167,3 +2167,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A manifest sun with every key and a star level reach the drawn sky through parse, bake, save, load.
+cc_test(
+    name = "sky_light_keys_smoke_test",
+    srcs = ["sky_light_keys_smoke_test.cc"],
+    deps = [
+        "//src/unbound/render:sky",
+        "//src/unbound/world:map_compile_lib",
+        "//src/unbound/world:map_data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
