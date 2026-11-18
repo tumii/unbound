@@ -96,10 +96,11 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
-/// \brief How long after a flag's launch its launcher (the flying flag projectile's
-///   `spawn.owner`) cannot catch or intercept it: every launch starts at the launcher's own
-///   position, so without it a thrower would re-catch its own throw on the launch tick.
-inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 250'000'000 * ns;
+/// \brief How long after a flag's launch its launcher (the flying flag projectile's `spawn.owner`)
+///   cannot catch or intercept it: 1.1 s. Every launch starts at the launcher's own position, and a
+///   conc'd flag's flight on level ground lasts about 1.02 s next to a carrier the hit barely
+///   moved, so a shorter grace hands the flag straight back. A planted flag is not covered.
+inline constexpr NanosecondI64 k_flag_owner_catch_grace_ns = 1'100'000'000 * ns;
 
 /// \brief Resolves this tick's flag touches, agents then flags in vector order, at most one action
 ///   per agent per tick, first match wins; only agents with `armor > 0`,
@@ -204,24 +205,28 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
 ///   != k_none` (see `FlagDropKind`, state/events.hpp): the carrier's arm is released (as a
 ///   capture/throw/death does) and its flag is launched through `launchFlagProjectile` at pole
-///   base `carrier.live.body.position`, owner the carrier, the return timer reset, with velocity
-///   `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.live.body.velocity` for `k_conc`
-///   (`(0, 0, 1) * k_flag_conc_speed_mm_s + carrier.live.body.velocity` when `event.velocity` is
-///   the zero vector) or the zero vector for `k_in_place`; a `FlagEvent{k_dropped, carrier_id,
-///   flag_team, 0}` is emitted. The carrier's `armor` does not matter (a carrier the hit or a blast
-///   killed this tick still drops the flag this way). An event naming an agent that is missing,
-///   does not have `arm_item == k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a
-///   second event on the same carrier this same tick, after the first has already dropped it) does
-///   nothing.
+///   base `carrier.live.body.position`, owner the carrier, the return timer reset; a
+///   `FlagEvent{k_dropped, carrier_id, flag_team, 0}` is emitted.
+///   - `k_in_place`: velocity zero.
+///   - `k_conc`: velocity `v0 + k_flag_conc_speed_mm_s * (cos e * h.x, cos e * h.y, sin e)`,
+///     rounded to whole mm/s, with `e = k_flag_conc_elevation_deg` (radians), `v0` the carrier's
+///     `live.body.velocity` in `prev_agents` (the agent with the same `agent_id`; the carrier's own
+///     velocity in `*next` when `prev_agents` has none), and `h` the unit horizontal direction of
+///     `event.velocity`'s x and y; when that horizontal part is shorter than 1 mm/s, `h = (cos y,
+///     sin y)` with `y = yawFromQuantum(carrier.live.look.view_yaw)` of the carrier in `*next`.
+///   The carrier's `armor` does not matter (a carrier the hit or a blast killed this tick still
+///   drops the flag this way). An event naming an agent that is missing, does not have `arm_item ==
+///   k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a second event on the same
+///   carrier this tick) does nothing.
 /// \pre `next->flags.size() < 2^30`.
-/// \detail `events_out` may be null. Pure over its inputs. Called by stepWorld after the explosion
-///   passes and before
-///   `dropFlagsOfOverchargedCarriers`, so no blast of the tick -- the forcing grenade's own
-///   included -- pushes the dropped flag: a `k_in_place` drop stays where it is, a `k_conc` one
-///   leaves with the conc speed plus the carrier's velocity after this tick's blasts. The flag
-///   projectile takes its first step on the next tick.
+/// \detail `events_out` may be null. Pure over its inputs. `stepWorld` passes `prev.agents`, the
+///   agents at the start of the tick, and calls this after the explosion passes and before
+///   `dropFlagsOfOverchargedCarriers`: no blast of the tick pushes the dropped flag, and the
+///   blasts that move the carrier do not move the flag's launch either. The vertical part of the
+///   event's velocity never matters. The flag projectile takes its first step on the next tick.
 /// \todo ISSUE 26-09-19-03 Flag pushes: shock drop and grapple drag
-void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+void applyForcedFlagDrops(WorldState* next, std::span<PlayerState const> prev_agents,
+                          std::vector<DamageEvent> const& damage_events,
                           WorldStepEvents* events_out);
 
 /// \brief Every living (`armor > 0`), NOT currently spawn-held (`spawn_hold_remaining_ns == 0`)

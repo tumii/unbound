@@ -114,11 +114,14 @@ inline constexpr DegreeI32 k_flag_unearth_min_elevation = 10 * deg;
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 
-/// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
-///   the carrier's own velocity) -- engineering value: 8 m/s, so a
-///   conced flag lands a few metres away, "flies away" without being launched across the map. See
-///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
-inline constexpr std::int64_t k_flag_conc_speed_mm_s = 8000;
+/// \brief Speed a kinetic ("conc") direct hit adds to a carried flag on top of the carrier's
+///   velocity before the hit, at `k_flag_conc_elevation_deg` above the grenade's heading: 7200
+///   mm/s, so on level ground the flag of a resting carrier lands about 5 m from where it was hit
+///   (5027 mm measured). See `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
+inline constexpr std::int64_t k_flag_conc_speed_mm_s = 7200;
+
+/// \brief The conc kick's elevation above the horizontal, in degrees: 45.
+inline constexpr double k_flag_conc_elevation_deg = 45.0;
 
 /// \brief Whether an arm holding `item` may grab, return or capture a flag: true for
 ///   `k_grenade`, `k_protector_turret` and `k_marker_turret` (the normal arm; a deployable still
