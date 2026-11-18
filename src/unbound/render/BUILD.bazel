@@ -1796,6 +1796,18 @@ cc_library(
     ],
 )
 
+# The per-map scene light (sun, moon, overcast, neutral) terrain and structures are lit by.
+cc_library(
+    name = "scene_light",
+    srcs = ["scene_light.cpp"],
+    hdrs = ["scene_light.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sky",
+        "//src/unbound/world:map_data",
+    ],
+)
+
 cc_test(
     name = "sky_test",
     srcs = ["sky_test.cc"],
