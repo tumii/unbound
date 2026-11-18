@@ -2122,8 +2122,12 @@ std::vector<LaneEndRamp> laneEndRamps() {
         if (std::abs(cx - k_tunnel_x) > k_tunnel_half_w) continue;
         if (cy < k_tunnel_y0 - 1.0 || cy > k_tunnel_y1 + 1.0) continue;
         double const dir = st.top_inset_neg_y_mm > 0.0 ? 1.0 : -1.0;  // inset away from the end
+        // The box is clipped to the tunnel's inner face, so its centre is off the lane; the lane
+        // whose centre line it straddles is the south (east) or north (west) one.
+        double const lane_x = cx > k_tunnel_x ? k_tunnel_x + k_lane_dx : k_tunnel_x - k_lane_dx;
+        EXPECT_LT(std::abs(cx - lane_x), st.half_x_mm / 1000.0) << "ramp off its lane";
         ramps.push_back(
-            {.lane_x = cx, .end_y = cy + dir * hy, .dir = dir, .foot_y = cy - dir * hy});
+            {.lane_x = lane_x, .end_y = cy + dir * hy, .dir = dir, .foot_y = cy - dir * hy});
     }
     std::sort(ramps.begin(), ramps.end(),
               [](LaneEndRamp const& a, LaneEndRamp const& b) { return a.end_y < b.end_y; });
