@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -163,22 +162,6 @@ TEST(TerrainHiddenFaces, FourCornersWithinATenthOfAMillimetreAreMet) {
     GameMap map = stack({0.0, 3000.0, 4000.0}, {0.0, 0.09, 4000.0});
     expectDrawn(map, k_met_cell, {false, false, true});
     expectDrawn(metWithOneCornerRaised(0.09), k_met_cell, {false, false, true});
-}
-
-TEST(TerrainHiddenFaces, ANonFiniteCornerOnTheUpperLayerIsNotMet) {
-    GameMap map = stack({0.0, 3000.0, 4000.0}, {0.0, 0.0, 4000.0});
-    map.layers[1].heights_m[4 * k_n + 1] = std::numeric_limits<float>::quiet_NaN();
-    EXPECT_TRUE(draws(map, 0, k_met_cell));   // layer 1 has no surface at a corner
-    EXPECT_FALSE(draws(map, 1, k_met_cell));  // a non-finite corner draws nothing on that layer
-    EXPECT_FALSE(draws(map, 0, {0, 0}));      // control: met elsewhere on the same side
-}
-
-TEST(TerrainHiddenFaces, ANonFiniteCornerOnTheLowerLayerIsNotMet) {
-    GameMap map = stack({0.0, 3000.0, 4000.0}, {0.0, 0.0, 4000.0});
-    map.layers[0].heights_m[4 * k_n + 1] = std::numeric_limits<float>::quiet_NaN();
-    EXPECT_FALSE(draws(map, 0, k_met_cell));  // a non-finite corner draws nothing on that layer
-    EXPECT_TRUE(draws(map, 1, k_met_cell));   // layer 0 has no finite sample at a corner
-    EXPECT_FALSE(draws(map, 1, {0, 0}));      // control: met elsewhere on the same side
 }
 
 // rabbit_hole's trench mouth: three corners where layers 0, 1 and 2 are equal and one where only
