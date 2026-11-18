@@ -1,6 +1,8 @@
 #include "src/unbound/render/thruster_stalk.hpp"
 
 #include <algorithm>
+#include <span>
+#include <vector>
 
 namespace unbound::render {
 
@@ -8,11 +10,12 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
                             Vec3<double> const& center_mm, Vec3<double> const& axis,
                             double outlet_depth_mm, double radius_mm) {
     Vec3<double> const nozzle = center_mm + axis * outlet_depth_mm;
-    double const span_mm = magnitude(nozzle - root_mm);
+    Vec3<double> const bell = nozzle - axis * k_thruster_nozzle_length_mm;
+    double const span_mm = magnitude(bell - root_mm);
     double const handle = k_thruster_stiffness * span_mm;
     Vec3<double> arrival = axis;
     if (span_mm > 0.0) {
-        Vec3<double> const chord = (nozzle - root_mm) / span_mm;
+        Vec3<double> const chord = (bell - root_mm) / span_mm;
         double const along_chord = dot(axis, chord);
         if (along_chord < 0.0) {
             Vec3<double> const turned =
@@ -21,8 +24,9 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
         }
     }
     return ThrusterStalk{.curve = {.control_mm = {root_mm, root_mm + root_tangent * handle,
-                                                  nozzle - arrival * handle, nozzle}},
+                                                  bell - arrival * handle, bell}},
                          .root_mm = root_mm,
+                         .bell_mm = bell,
                          .nozzle_mm = nozzle,
                          .axis = axis,
                          .radius_mm = radius_mm};
@@ -65,19 +69,6 @@ TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path, double knee_
     tube.sleeves.insert(tube.sleeves.end(), lower.sleeves.begin(), lower.sleeves.end());
     tube.rings = lower.rings;
     return tube;
-}
-
-std::vector<TubeSample> thrusterTentaclePath(std::span<TubeSample const> path) {
-    TubeSample const& last = path.back();
-    double const end_arc_mm = last.arc_mm - last.radius_mm - k_thruster_tentacle_end_clearance_mm;
-    std::vector<TubeSample> trunk;
-    if (end_arc_mm <= 0.0) return trunk;
-    for (TubeSample const& sample : path) {
-        if (sample.arc_mm >= end_arc_mm) break;
-        trunk.push_back(sample);
-    }
-    trunk.push_back(tubeSampleAt(path, end_arc_mm));
-    return trunk;
 }
 
 }  // namespace unbound::render

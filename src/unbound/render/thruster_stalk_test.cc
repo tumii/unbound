@@ -1,4 +1,4 @@
-// render/thruster_stalk.hpp against its Doxygen: the stalk's root, nozzle and curve for every
+// render/thruster_stalk.hpp against its Doxygen: the stalk's root, bell and curve for every
 // relation of the exhaust axis to the root's tangent, the drop span to a knee, and the DEEP
 // antenna's capped rings.
 #include "src/unbound/render/thruster_stalk.hpp"
@@ -34,6 +34,8 @@ V scaled(V const& a, double s) { return {a.x * s, a.y * s, a.z * s}; }
 double length(V const& a) { return std::sqrt((a.x * a.x) + (a.y * a.y) + (a.z * a.z)); }
 V unit(V const& a) { return scaled(a, 1.0 / length(a)); }
 
+double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+
 void expectNear(V const& got, V const& want, double tol = k_exact_tol) {
     EXPECT_NEAR(got.x, want.x, tol);
     EXPECT_NEAR(got.y, want.y, tol);
@@ -62,9 +64,9 @@ void forEveryStalkClass(Check const& check) {
     }
 }
 
-// The direction the documented curve arrives at its nozzle.
+// The direction the documented curve arrives at its bell's back.
 V arrivalOf(ThrusterStalk const& stalk) {
-    V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+    V const chord = unit(minus(stalk.bell_mm, stalk.root_mm));
     double const c = (stalk.axis.x * chord.x) + (stalk.axis.y * chord.y) + (stalk.axis.z * chord.z);
     if (c >= 0.0) return stalk.axis;
     return unit(minus(stalk.axis, scaled(chord, c * (1.0 + k_thruster_arrival_lead))));
@@ -77,15 +79,17 @@ TEST(ThrusterStalkTest, TheNozzleIsTheOutletAlongTheCurrentAxis) {
     });
 }
 
-TEST(ThrusterStalkTest, TheCurveRunsFromRootToNozzleWithStiffnessHandles) {
+TEST(ThrusterStalkTest, TheCurveRunsFromRootToTheBellsBackWithStiffnessHandles) {
     forEveryStalkClass([](V const& axis, double, double depth) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
-        double const handle = k_thruster_stiffness * length(minus(stalk.nozzle_mm, stalk.root_mm));
+        double const handle = k_thruster_stiffness * length(minus(stalk.bell_mm, stalk.root_mm));
         expectNear(stalk.curve.control_mm[0], stalk.root_mm);
         expectNear(stalk.curve.control_mm[1], plus(stalk.root_mm, scaled(k_rest, handle)));
         expectNear(stalk.curve.control_mm[2],
-                   minus(stalk.nozzle_mm, scaled(arrivalOf(stalk), handle)));
-        expectNear(stalk.curve.control_mm[3], stalk.nozzle_mm);
+                   minus(stalk.bell_mm, scaled(arrivalOf(stalk), handle)));
+        expectNear(stalk.curve.control_mm[3], stalk.bell_mm);
+        expectNear(stalk.bell_mm,
+                   minus(stalk.nozzle_mm, scaled(axis, k_thruster_nozzle_length_mm)));
     });
 }
 
@@ -121,7 +125,7 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
         expectNear(unit(minus(control[1], control[0])), k_rest);
         V const arrival = unit(minus(control[3], control[2]));
         expectNear(arrival, arrivalOf(stalk));
-        V const chord = unit(minus(stalk.nozzle_mm, stalk.root_mm));
+        V const chord = unit(minus(stalk.bell_mm, stalk.root_mm));
         double const c = (axis.x * chord.x) + (axis.y * chord.y) + (axis.z * chord.z);
         if (c >= 0.0) {
             expectNear(arrival, axis);
@@ -131,7 +135,7 @@ TEST(ThrusterStalkTest, TheCurveLeavesAlongTheTangentAndNeverArrivesBackward) {
     });
 }
 
-// A chord `u` from the root to a nozzle at outlet depth 0, and the unit `w` across it.
+// A chord `u` from the root to a bell's back, and the unit `w` across it.
 constexpr V k_chord{3.0 / 7.0, -2.0 / 7.0, 6.0 / 7.0};
 constexpr V k_across{6.0 / 7.0, 3.0 / 7.0, -2.0 / 7.0};
 
@@ -141,8 +145,10 @@ V axisAt(double angle) {
 }
 
 V arrivalAt(double angle) {
-    ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, plus(k_root, scaled(k_chord, 400.0)),
-                                              axisAt(angle), 0.0, 25.0);
+    V const axis = axisAt(angle);
+    V const center =
+        plus(plus(k_root, scaled(k_chord, 400.0)), scaled(axis, k_thruster_nozzle_length_mm));
+    ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, center, axis, 0.0, 25.0);
     return unit(minus(stalk.curve.control_mm[3], stalk.curve.control_mm[2]));
 }
 
@@ -189,10 +195,57 @@ TEST(ThrusterStalkTest, AnAxisAlongTheChordGivesAStraightCurve) {
     }
 }
 
-TEST(ThrusterStalkTest, ARootOnTheNozzleGivesFourEqualFinitePoints) {
+TEST(ThrusterStalkTest, TheBellsBackMovesContinuouslyOverTheWholeTurn) {
+    double const step = 1e-3;
+    for (double angle = 0.0; angle + step <= 2.0 * std::numbers::pi; angle += step) {
+        V const before = thrusterStalk(k_root, k_rest, k_center, axisAt(angle), 22.0, 25.0).bell_mm;
+        V const after =
+            thrusterStalk(k_root, k_rest, k_center, axisAt(angle + step), 22.0, 25.0).bell_mm;
+        EXPECT_LE(length(minus(after, before)), 2.0 * step * (k_thruster_nozzle_length_mm + 22.0))
+            << angle;
+    }
+}
+
+TEST(ThrusterStalkTest, AStraightCurveHasItsPointsInOrderAlongTheChord) {
+    V const chord = unit(V{3.0, -2.0, 6.0});
+    double const depth = 22.0;
+    V const center = plus(k_root, scaled(chord, 400.0 - depth));
+    ThrusterStalk const stalk = thrusterStalk(k_root, chord, center, chord, depth, 25.0);
+    double previous = -1.0;
+    for (V const& control : stalk.curve.control_mm) {
+        double const along = dotOf(minus(control, k_root), chord);
+        EXPECT_GT(along, previous);
+        previous = along;
+    }
+}
+
+TEST(ThrusterStalkTest, AnOutletDeeperThanTheBellPutsTheBellsBackAheadOfTheCentre) {
+    for (V const& axis : exhaustAxes()) {
+        for (double const depth : {0.0, 2.0 * k_thruster_nozzle_length_mm}) {
+            ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
+            double const ahead = dotOf(minus(stalk.bell_mm, k_center), axis);
+            if (depth > k_thruster_nozzle_length_mm) {
+                EXPECT_GT(ahead, 0.0);
+            } else {
+                EXPECT_LT(ahead, 0.0);
+            }
+            expectNear(stalk.curve.control_mm[3], stalk.bell_mm);
+            expectNear(stalk.bell_mm,
+                       minus(stalk.nozzle_mm, scaled(axis, k_thruster_nozzle_length_mm)));
+        }
+    }
+}
+
+TEST(ThrusterStalkTest, TheRootComesBackUnchanged) {
+    forEveryStalkClass([](V const& axis, double, double depth) {
+        expectNear(thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0).root_mm, k_root, 0.0);
+    });
+}
+
+TEST(ThrusterStalkTest, ARootOnTheBellsBackGivesFourEqualFinitePoints) {
     for (V const& axis : exhaustAxes()) {
         double const depth = 22.0;
-        V const root = plus(k_center, scaled(axis, depth));
+        V const root = plus(k_center, scaled(axis, depth - k_thruster_nozzle_length_mm));
         ThrusterStalk const stalk = thrusterStalk(root, k_rest, k_center, axis, depth, 25.0);
         for (V const& control : stalk.curve.control_mm) {
             EXPECT_TRUE(std::isfinite(control.x));
@@ -317,92 +370,10 @@ TEST(ThrusterAntennaTest, APathThatGivesTheTelescopeNothingGivesAnEmptyTube) {
     }
 }
 
-// --- thrusterTentaclePath ---
-
-// The arc kept of `path`: its length less the last radius and the end clearance.
-double keptArc(std::vector<TubeSample> const& path) {
-    return path.back().arc_mm - path.back().radius_mm - k_thruster_tentacle_end_clearance_mm;
-}
-
-void expectSameSample(TubeSample const& got, TubeSample const& want) {
-    expectNear(got.center_mm, want.center_mm, 0.0);
-    expectNear(got.tangent, want.tangent, 0.0);
-    expectNear(got.normal, want.normal, 0.0);
-    expectNear(got.across, want.across, 0.0);
-    EXPECT_EQ(got.radius_mm, want.radius_mm);
-    EXPECT_EQ(got.arc_mm, want.arc_mm);
-}
-
-// Checks the cut against `path`: the samples before the kept arc, then the sample at it.
-void expectCutAtTheKeptArc(std::vector<TubeSample> const& path) {
-    double const kept = keptArc(path);
-    ASSERT_GT(kept, 0.0);
-    std::vector<TubeSample> const cut = thrusterTentaclePath(path);
-    auto const before = static_cast<std::size_t>(
-        std::ranges::count_if(path, [&](TubeSample const& s) { return s.arc_mm < kept; }));
-    ASSERT_EQ(cut.size(), before + 1);
-    for (std::size_t i = 0; i < before; ++i) expectSameSample(cut[i], path[i]);
-    expectSameSample(cut.back(), tubeSampleAt(path, kept));
-    EXPECT_DOUBLE_EQ(path.back().arc_mm - cut.back().arc_mm,
-                     path.back().radius_mm + k_thruster_tentacle_end_clearance_mm);
-}
-
-TEST(ThrusterTentaclePathTest, AStraightPathLosesTheBallAndTheClearanceFromItsEnd) {
-    for (double const length_mm : {38.0, 62.0, 200.0, 2000.0}) {
-        SCOPED_TRACE(length_mm);
-        expectCutAtTheKeptArc(straightPath(length_mm));
-    }
-}
-
-TEST(ThrusterTentaclePathTest, ATaperedPathIsCutByItsLastRadius) {
-    std::array<CubicSpan, 1> const spans{
-        CubicSpan{.control_mm = {V{}, V{70.0, 0.0, 0.0}, V{140.0, 0.0, 0.0}, V{210.0, 0.0, 0.0}}}};
-    expectCutAtTheKeptArc(sampleTube(spans, k_thruster_stalk_samples, 30.0, 12.0));
-}
-
-TEST(ThrusterTentaclePathTest, ABentStalkStartsOnItsRootAndEndsOnItsOwnCurve) {
-    double const r = 400.0;
-    ThrusterStalk const stalk =
-        thrusterStalk(k_root, k_rest, k_center, k_orthogonal, k_pod_outlet_depth_share * r, 25.0);
-    std::array<CubicSpan, 1> const spans{stalk.curve};
-    std::vector<TubeSample> const path = sampleTube(spans, 6, 25.0, 25.0);
-    expectCutAtTheKeptArc(path);
-    expectNear(thrusterTentaclePath(path).front().center_mm, stalk.root_mm, 0.0);
-}
-
-TEST(ThrusterTentaclePathTest, ACutOnASampleKeepsThatSampleOnce) {
-    double const spacing = 25.0 + k_thruster_tentacle_end_clearance_mm;
-    std::vector<TubeSample> path(7);
-    for (std::size_t i = 0; i < path.size(); ++i) {
-        double const arc = spacing * static_cast<double>(i);
-        path[i] = TubeSample{.center_mm = {arc, 0.0, 0.0},
-                             .tangent = {1.0, 0.0, 0.0},
-                             .normal = {0.0, 0.0, 1.0},
-                             .across = {0.0, -1.0, 0.0},
-                             .radius_mm = 25.0,
-                             .arc_mm = arc};
-    }
-    std::vector<TubeSample> const cut = thrusterTentaclePath(path);
-    ASSERT_EQ(cut.size(), path.size() - 1);
-    expectSameSample(cut.back(), path[path.size() - 2]);
-}
-
-TEST(ThrusterTentaclePathTest, APathNoLongerThanTheBallAndClearanceGivesNothing) {
-    double const exact = 25.0 + k_thruster_tentacle_end_clearance_mm;
-    std::vector<TubeSample> const at_the_boundary = {
-        TubeSample{.radius_mm = 25.0},
-        TubeSample{.center_mm = {exact, 0.0, 0.0}, .radius_mm = 25.0, .arc_mm = exact}};
-    EXPECT_TRUE(thrusterTentaclePath(at_the_boundary).empty());
-    EXPECT_TRUE(thrusterTentaclePath(straightPath(exact / 2.0)).empty());
-    EXPECT_TRUE(thrusterTentaclePath(straightPath(0.0)).empty());
-}
-
 // --- thrusterDropSpan ---
 
 constexpr V k_knee{1030.0, -870.0, 120.0};
 constexpr V k_down{0.0, 0.0, -1.0};
-
-double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
 
 // The tangent pairs at the root and the knee: equal, orthogonal, arbitrary.
 std::array<std::array<V, 2>, 3> dropTangents() {
