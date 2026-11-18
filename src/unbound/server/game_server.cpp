@@ -649,7 +649,6 @@ bool GameServer::setAgentWeapons(
     return false;
 }
 
-// ISSUE 26-10-26-20 Tutorial legs: leftovers from review (arm-slot magazine not reset)
 bool GameServer::setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entry) {
     constexpr auto k_arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
     for (PlayerState& agent : m_world.agents) {
