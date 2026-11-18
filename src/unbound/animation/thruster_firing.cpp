@@ -60,8 +60,8 @@ bool climbsPastLeg(ThrusterRole role, Vec3<double> const& center, Vec3<double> c
 
 namespace {
 
-/// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test at
-///   rest.
+/// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test of
+///   `exhaustClearsPack`.
 ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> parts,
                                 std::span<ThrusterGeometry const> pods, MilliMeterF64 length) {
     ThrusterClearance table = buildThrusterClearance(parts, pods, length);

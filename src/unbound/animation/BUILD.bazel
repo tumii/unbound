@@ -1063,6 +1063,7 @@ cc_library(
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_mount",
+        ":thruster_tuck",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
