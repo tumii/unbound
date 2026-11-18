@@ -992,9 +992,8 @@ void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry cons
                                       k_thruster_stalk_radius_mm)
                             .curve);
     }
-    std::vector<TubeSample> const trunk =
-        sampleTube(spans, k_thruster_stalk_samples,
-                   k_thruster_root_share * k_thruster_stalk_radius_mm, k_thruster_stalk_radius_mm);
+    std::vector<TubeSample> const trunk = sampleTube(
+        spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm, k_thruster_stalk_radius_mm);
     for (std::size_t j = 1; j < trunk.size(); ++j) {
         EXPECT_GT(dot(trunk[j].center_mm - pod.root_mm, pod.root_tangent), 0.0) << "sample " << j;
     }
