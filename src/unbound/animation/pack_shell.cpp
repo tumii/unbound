@@ -8,10 +8,12 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/animation/thruster_tuck.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -306,8 +308,11 @@ double bodyOutsideMm(PackModel const& model, V const& p);
 ///   is open for its role (`thrusterCellOpen`), clears the body at `k_thruster_flame_length`
 ///   (`flameObstaclePart`) and that the pack body of `model` blocks, as cut rays, in cell order;
 ///   none whose direction is already one of `rays`.
+/// \detail The body test passes on `suitBody(suit)` or, for a pod riding the chest, on any of the
+///   `tucked` part lists (the legs seated at the tuck steps above rest).
 std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, PackModel const& model,
-                                    std::span<JetRay const> rays) {
+                                    std::span<JetRay const> rays,
+                                    std::span<std::vector<BodyPart> const> tucked) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
     V const center = pointOf(pod.center);
     double const radius = mmOf(pod.radius);
@@ -323,7 +328,14 @@ std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, Pack
                    ray.direction.z == direction.z;
         });
         if (known || !thrusterCellOpen(suit, pod.role, pod.side, c)) continue;
-        if (flameObstaclePart(suitBody(suit), center, pod.radius, direction, length).has_value()) {
+        auto const clears = [&](std::span<BodyPart const> parts) {
+            return !flameObstaclePart(parts, center, pod.radius, direction, length).has_value();
+        };
+        bool const chest = thrusterBone(pod) == Bone::k_chest;
+        if (!clears(suitBody(suit)) &&
+            !(chest && std::ranges::any_of(tucked, [&](std::vector<BodyPart> const& parts) {
+                  return clears(parts);
+              }))) {
             continue;
         }
         if (exhaustClearsSolid(center, pod.radius, direction, length, model.bounds.low,
@@ -407,9 +419,14 @@ PackModel buildModel(suit::SuitType suit) {
     model.bounds.low[0] = -half_right;
     model.bounds.high[0] = half_right;
     for (OrbCuts& orb : model.cuts) indexCuts(orb);
+    std::vector<std::vector<BodyPart>> tucked;
+    for (std::size_t n = 1; n < k_thruster_tuck_steps; ++n) {
+        tucked.push_back(
+            thrusterTuckedBody(suit, static_cast<double>(n) * k_thruster_tuck_step).parts);
+    }
     std::vector<std::vector<JetRay>> added(pods.size());
     for (std::size_t i = 0; i < pods.size(); ++i) {
-        added[i] = blockedOpenRays(suit, i, model, model.cuts[i].rays);
+        added[i] = blockedOpenRays(suit, i, model, model.cuts[i].rays, tucked);
     }
     for (std::size_t i = 0; i < pods.size(); ++i) {
         if (added[i].empty()) continue;
