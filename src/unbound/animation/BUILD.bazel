@@ -1883,6 +1883,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:look_rig",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "@googletest//:gtest",
