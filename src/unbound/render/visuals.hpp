@@ -374,35 +374,53 @@ inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // team's resolved effect colour (`paletteTeam(palette, zone_team).effect`; an
 // UNBOUND zone, team 0, takes MERC's effect colour).
 // A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
-// other team comes up is map knowledge -- but sunk toward the dark overview
-// ground by this factor, so the zones that ARE yours read first.
+// other team comes up is map knowledge -- but weaker, so the zones that ARE
+// yours read first.
+// The fill MULTIPLIES the overview under it (spawnZoneTint), so the ground's
+// relief and the structure tops inside a zone stay legible in the zone's hue.
+// The outline is the crisp footprint edge: the zone's hue (sunk toward black by
+// this factor for a zone the viewer may not use), then lifted toward white.
 /// \todo ISSUE 26-10-18-01 Fixed presentation colours collide with the CORE/DEEP palette
 inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
-// The fill is drawn OPAQUE: a zone is a small landmark on a whole-map overview
-// and a wash at that scale reads as haze. Its outline is the same hue lifted
-// toward white, so the exact footprint edge stays crisp against the fill.
 inline constexpr float k_spawn_zone_outline_lift = 0.45f;
+
+/// \brief How far a foreign zone's tint goes from white toward its hue (engineering value).
+inline constexpr float k_spawn_zone_foreign_tint = 0.40f;
 
 /// \brief The refused-pick veil's colour over the map view (engineering: a neutral grey that reads
 ///   as "not here" with the terrain still recognisable beneath).
 inline constexpr SDL_FColor k_spawn_veil_rgb{0.30f, 0.30f, 0.32f, 1.0f};
 
-/// \brief A spawn zone's fill: `zone_effect` (the zone team's resolved effect) for a zone that
-///   serves the viewer, else `zone_effect`'s RGB scaled by `k_spawn_zone_foreign_dim`. Alpha is
-///   always 1: opacity is the point.
+/// \brief The multiplicative tint a spawn zone lays over the map overview: the overview colour
+/// under
+///   the zone is multiplied channel by channel with it.
+/// \detail `serves_viewer` true: `zone_effect`'s RGB. False: each channel `1 - (1 - c) *
+///   k_spawn_zone_foreign_tint` of `zone_effect`'s channel `c`, so the tint lies between the
+///   serving tint and white per channel, and a white effect gives white either way. Alpha is 1 in
+///   both cases. Pure, constexpr.
+/// \pre every channel of `zone_effect` in [0, 1].
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneTint(SDL_FColor zone_effect,
+                                                        bool serves_viewer) {
+    if (serves_viewer) return SDL_FColor{zone_effect.r, zone_effect.g, zone_effect.b, 1.0f};
+    auto const wash = [](float c) { return 1.0f - (1.0f - c) * k_spawn_zone_foreign_tint; };
+    return SDL_FColor{wash(zone_effect.r), wash(zone_effect.g), wash(zone_effect.b), 1.0f};
+}
+
+/// \brief The outline's base colour: `zone_effect` for a zone that serves the viewer, else its RGB
+///   scaled by `k_spawn_zone_foreign_dim`; alpha 1. Only `spawnZoneOutlineColor` builds on it.
 [[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(SDL_FColor zone_effect,
                                                          bool serves_viewer) {
     float const k = serves_viewer ? 1.0f : k_spawn_zone_foreign_dim;
     return SDL_FColor{zone_effect.r * k, zone_effect.g * k, zone_effect.b * k, 1.0f};
 }
 
-/// \brief The footprint outline colour for the `spawnZoneColor(zone_effect, serves_viewer)` fill:
-///   that fill lifted `k_spawn_zone_outline_lift` of the way toward white, alpha 1.
+/// \brief The footprint outline colour: `spawnZoneColor(zone_effect, serves_viewer)` lifted
+///   `k_spawn_zone_outline_lift` of the way toward white, alpha 1.
 [[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(SDL_FColor zone_effect,
                                                                 bool serves_viewer) {
-    SDL_FColor const fill = spawnZoneColor(zone_effect, serves_viewer);
+    SDL_FColor const base = spawnZoneColor(zone_effect, serves_viewer);
     auto const lift = [](float c) { return c + (1.0f - c) * k_spawn_zone_outline_lift; };
-    return SDL_FColor{lift(fill.r), lift(fill.g), lift(fill.b), 1.0f};
+    return SDL_FColor{lift(base.r), lift(base.g), lift(base.b), 1.0f};
 }
 
 // --- Shield visuals --------------------------------------------------------
