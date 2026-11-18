@@ -3405,6 +3405,16 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
+# The entity shaders' per-frame record buffer: record layout, per-batch draw parameters, the batch
+# rule, the opaque record order and the capacity rule. Pure, no SDL.
+cc_library(
+    name = "entity_instances",
+    srcs = ["entity_instances.cpp"],
+    hdrs = ["entity_instances.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_shader_uniforms"],
+)
+
 # Entity draw pass (item 2b): uploads the shared per-suit capsule + unit sphere meshes once, owns
 # the opaque/translucent pipelines, and records per-entity draws (translucents depth-sorted).
 cc_library(
