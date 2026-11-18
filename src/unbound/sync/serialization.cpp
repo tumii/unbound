@@ -1276,6 +1276,8 @@ void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation co
         putBool(b, path.reversed);
         putNanos(b, path.at);
     }
+    putF64(b, p.step_dip.numerical_value_in(mm));
+    putOptTick(b, p.step_dip_at);
 }
 AgentPresentation getAgentPresentation(Reader& r) {
     AgentPresentation p;
@@ -1304,6 +1306,12 @@ AgentPresentation getAgentPresentation(Reader& r) {
         path.at = getNanos(r);
         if (path.at < 0 * ns) throw std::runtime_error("deserialize: negative slot path time");
     }
+    double const step_dip = r.f64();
+    if (!std::isfinite(step_dip) || step_dip < 0.0) {
+        throw std::runtime_error("deserialize: bad presentation step dip");
+    }
+    p.step_dip = step_dip * mm;
+    p.step_dip_at = getOptTick(r);
     return p;
 }
 

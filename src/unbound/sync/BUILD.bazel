@@ -447,6 +447,22 @@ cc_test(
 )
 
 cc_test(
+    name = "step_dip_codec_test",
+    srcs = ["step_dip_codec_test.cc"],
+    deps = [
+        ":serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/kinematics:step_dip",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "slot_path_smoke_test",
     srcs = ["slot_path_smoke_test.cc"],
     deps = [
