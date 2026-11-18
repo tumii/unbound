@@ -1082,3 +1082,8 @@ render:shadow_map -> render:gpu_context
 # reads its shadow uniforms through shadow_fit.
 render:terrain_renderer -> render:shadow_fit
 render:terrain_renderer -> render:depth_only_frag
+render:terrain_renderer -> render:shadow_map
+
+# The backend owns the map's sun shadow map: it fits it to the terrain and binds it each frame.
+render:backend_3d -> render:shadow_map
+render:backend_3d -> render:shadow_fit
