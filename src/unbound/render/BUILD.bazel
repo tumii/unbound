@@ -772,6 +772,7 @@ cc_test(
         ":thruster_root",
         ":thruster_stalk",
         ":tube_path",
+        ":tube_skin",
         ":visuals",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",

@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -1342,6 +1341,22 @@ std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve, b
     return segments;
 }
 
+std::vector<unbound::render3d::TubeRing> tubeArmSkinRings(
+    std::span<TubeDrawSegment const> segments) {
+    std::vector<unbound::render3d::TubeRing> rings;
+    if (segments.empty()) return rings;
+    rings.reserve(segments.size() + 1);
+    for (TubeDrawSegment const& segment : segments) {
+        rings.push_back({toRenderVec3(segment.start),
+                         toRenderDir(segment.across) * segment.half_width_mm,
+                         toRenderDir(segment.normal) * segment.half_depth_mm});
+    }
+    TubeDrawSegment const& last = segments.back();
+    rings.push_back({toRenderVec3(last.end), toRenderDir(last.across) * last.half_width_mm,
+                     toRenderDir(last.normal) * last.half_depth_mm});
+    return rings;
+}
+
 void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now,
@@ -1353,8 +1368,27 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
          unbound::tubeCurves(state, aim, now, motion, presentation)) {
         if (mesh) {
             switch (aux_style) {
-                case AuxArmStyle::k_striped_tube:
-                    break;
+                case AuxArmStyle::k_striped_tube: {
+                    std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, true);
+                    if (segments.empty()) continue;
+                    entity_renderer.addSkinnedTube(
+                        tubeArmSkinRings(segments),
+                        {armor_color, armor_color, armor_color, body_color}, stripe_glow);
+                    TubeDrawSegment const& first = segments.front();
+                    unbound::Vec3<double> const delta = first.end - first.start;
+                    double const length = unbound::magnitude(delta);
+                    unbound::Vec3<double> const axis =
+                        length > 1e-6 ? delta * (1.0 / length)
+                                      : unbound::cross(first.normal, first.across);
+                    entity_renderer.addOrientedEllipticCylinder(
+                        toRenderVec3(first.start - axis * k_tube_root_cap_half_length_mm),
+                        toRenderDir(axis), toRenderDir(first.across), toRenderDir(first.normal),
+                        first.half_width_mm, first.half_depth_mm, k_tube_root_cap_half_length_mm,
+                        armor_color);
+                    entity_renderer.addSphere(toRenderVec3(segments.back().end),
+                                              segments.back().half_depth_mm, armor_color);
+                    continue;
+                }
                 case AuxArmStyle::k_telescoping: {
                     CubicSpan const span{.control_mm = {curve.control_mm[0], curve.control_mm[1],
                                                         curve.control_mm[2], curve.control_mm[3]}};
@@ -1368,8 +1402,6 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
             }
         }
         std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
-        double const stripe_radius =
-            std::numbers::pi * curve.radius_mm / static_cast<double>(k_tube_draw_sides);
         for (TubeDrawSegment const& segment : segments) {
             unbound::Vec3<double> const delta = segment.end - segment.start;
             double const length = unbound::magnitude(delta);
@@ -1388,37 +1420,6 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                     toRenderVec3(middle), toRenderDir(axis), toRenderDir(segment.across),
                     toRenderDir(segment.normal), segment.half_width_mm, segment.half_depth_mm,
                     length * 0.5, armor_color);
-            }
-        }
-        if (mesh && !segments.empty()) {
-            for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
-                double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
-                                     static_cast<double>(k_tube_stripe_count);
-                std::optional<unbound::Vec3<double>> previous;
-                for (std::size_t j = 0; j <= segments.size(); ++j) {
-                    TubeDrawSegment const& frame = segments[std::min(j, segments.size() - 1)];
-                    unbound::Vec3<double> const joint =
-                        j < segments.size() ? frame.start : frame.end;
-                    unbound::Vec3<double> const point =
-                        joint +
-                        frame.across *
-                            ((frame.half_width_mm + (0.5 * stripe_radius)) * std::cos(angle)) +
-                        frame.normal *
-                            ((frame.half_depth_mm + (0.5 * stripe_radius)) * std::sin(angle));
-                    entity_renderer.addSphere(toRenderVec3(point), stripe_radius, body_color,
-                                              stripe_glow);
-                    if (previous.has_value()) {
-                        unbound::Vec3<double> const delta = point - *previous;
-                        double const length = unbound::magnitude(delta);
-                        if (length > 1e-6) {
-                            entity_renderer.addOrientedCylinder(
-                                toRenderVec3(*previous + delta * 0.5),
-                                toRenderDir(delta * (1.0 / length)), stripe_radius, length * 0.5,
-                                body_color, stripe_glow);
-                        }
-                    }
-                    previous = point;
-                }
             }
         }
         if (!segments.empty()) {
