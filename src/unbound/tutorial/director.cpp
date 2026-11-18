@@ -21,6 +21,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound::tutorial {
 
@@ -50,7 +51,7 @@ constexpr double k_booth_prop_height_mm = 1200.0;
 ///   (engineering choice: clear of the floor so it does not z-fight).
 constexpr double k_glow_disc_lift_mm = 50.0;
 
-/// \brief The tutor line EntryEffect::k_flag_arm queues when it swaps the ego's arm.
+/// \brief The tutor line ensureFlagArm queues when it swaps the ego's arm.
 constexpr std::string_view k_flag_arm_line =
     "Your arm can't hold a flag with that in it -- it is back to its default throw.";
 
@@ -155,6 +156,15 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                 "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
             break;
         }
+        case ui::TutorialPopupKind::k_laser_aim:
+            title = "TARGETING LASER";
+            body =
+                "Large weapons carry a targeting laser that is on while you hold one. Once it has "
+                "warmed up, arcing rounds like mortar shells land on its dot, not on your "
+                "crosshair. Press {laser} to switch it off and fire at the crosshair; press it "
+                "again to switch it back on. With any other weapon in hand, {laser} works your "
+                "wrist laser: it marks enemies for your team.";
+            break;
         case ui::TutorialPopupKind::k_complete:
             title = "TUTORIAL COMPLETE";
             body =
@@ -404,6 +414,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         if (!applied) continue;
         m_booth_used = true;
         if (std::optional<ui::TutorialPopupKind> const kind = boothPopup(booth)) raisePopup(*kind);
+        if (boothRaisesLaserPopup(booth)) raisePopup(ui::TutorialPopupKind::k_laser_aim);
         for (PlayerState const& a : server.state().agents) {
             if (a.spawn.agent_id != 0) continue;
             std::array<weapon::WeaponType, k_inventory_slot_count> tools = a.spawn.loadout.weapons;
@@ -441,7 +452,6 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
     }
 }
 
-// ISSUE 26-10-27-05 Tutorial finale: leftovers from review and art critique
 void TutorialDirector::ensureFlagArm(GameServer& server) {
     if (m_completed ||
         (m_phase != Phase::k_volcano && m_phase != Phase::k_grab && m_phase != Phase::k_capture)) {
@@ -484,7 +494,6 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     RegionAabbMm const box = planShapeAabbMm(m_map->zones[*face].footprint, m_map->region_points);
     double const dx = 0.5 * (box.min_x_mm + box.max_x_mm) - anchor.x_mm;
     double const dy = 0.5 * (box.min_y_mm + box.max_y_mm) - anchor.y_mm;
-    // ISSUE 26-10-27-09 Tutorial respawn facing: test coverage gaps
     if (std::hypot(dx, dy) >= k_respawn_face_min_mm) m_respawn_yaw = std::atan2(dy, dx);
 }
 
@@ -648,7 +657,6 @@ void TutorialDirector::advancePhase() {
     m_flag_arm_line_shown = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
-        // ISSUE 26-10-26-23 Armory booths: leftovers from review (anchor-move rule untested)
         if (!m_respawn_tools.has_value() || !m_respawn_tools->keep_on_anchor_move) {
             m_respawn_tools = std::nullopt;
         }
@@ -742,6 +750,13 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
 
     for (FireEvent const& f : events.fires) {
         if (f.owner == 0) m_fired = true;
+    }
+    if (row.rule == CompletionRule::k_flag_grabbed &&
+        std::ranges::any_of(state.flags, [](FlagState const& f) {
+            return f.spawn.team_id == k_core_team && f.live.phase == FlagPhase::k_carried &&
+                   f.live.holder == 0;
+        })) {
+        m_flag_grabbed = true;
     }
     for (FlagEvent const& f : events.flags) {
         if (f.agent != 0) continue;
@@ -910,7 +925,10 @@ void TutorialDirector::rebuildView() {
         ui::TutorialProp prop;
         prop.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
         prop.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
-        prop.center_z_mm = span.min_mm + k_booth_prop_height_mm;
+        prop.center_z_mm =
+            booth.kind == BoothKind::k_suit
+                ? span.min_mm + 0.5 * suit::describe(booth.suit).height.numerical_value_in(mm)
+                : span.min_mm + k_booth_prop_height_mm;
         prop.half_x_mm = 0.5 * (box.max_x_mm - box.min_x_mm);
         prop.half_y_mm = 0.5 * (box.max_y_mm - box.min_y_mm);
         prop.floor_z_mm = span.min_mm;

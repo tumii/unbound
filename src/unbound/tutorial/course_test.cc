@@ -483,7 +483,6 @@ TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
-// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review
 // The deployables come from the map's own blocker zones (blockerDeployables), the stations from
 // its course zones.
 
@@ -1596,6 +1595,25 @@ TEST(BoothPopupTest, TheMeleeBladeAndEveryArmourRaiseNothing) {
     EXPECT_EQ(boothPopup(weaponBooth(W::k_sword)), std::nullopt);
     for (suit::SuitType const s : k_suits_lmh) {
         EXPECT_EQ(boothPopup(suitBooth(s)), std::nullopt) << +toUnderlying(s);
+    }
+}
+
+TEST(BoothRaisesLaserPopupTest, ExactlyTheLargeWeaponBoothsRaiseTheTargetingLaser) {
+    std::size_t large = 0;
+    for (Booth const& b : booths()) {
+        bool const expected = b.kind == BoothKind::k_weapon &&
+                              weapon::category(b.weapon) == weapon::WeaponCategoryType::k_large;
+        if (expected) ++large;
+        EXPECT_EQ(boothRaisesLaserPopup(b), expected) << boothZoneName(b);
+    }
+    EXPECT_GT(large, 0U) << "test premise: the armory has a large-weapon booth";
+    EXPECT_TRUE(boothRaisesLaserPopup(weaponBooth(W::k_boom_blaster)));
+}
+
+TEST(BoothRaisesLaserPopupTest, SuitAndArmWeaponBoothsNeverRaiseIt) {
+    for (Booth const& b : booths()) {
+        if (b.kind == BoothKind::k_weapon) continue;
+        EXPECT_FALSE(boothRaisesLaserPopup(b)) << boothZoneName(b);
     }
 }
 

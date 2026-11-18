@@ -467,5 +467,21 @@ TEST(TutorialKeyNamesTest, JetPrefersBindJetOverUpJumpJet) {
     EXPECT_EQ(tutorialKeyNames(config).jet, "J");
 }
 
+TEST(TutorialKeyNamesTest, MarkerLaserTakesBindMarkerLaserPrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_marker_laser = {"Keypad 5", "Q"};
+    EXPECT_EQ(tutorialKeyNames(config).marker_laser, "Keypad 5");
+    config.bind_marker_laser = {"", "Q"};
+    EXPECT_EQ(tutorialKeyNames(config).marker_laser, "Q");
+    config.bind_marker_laser = {"", ""};
+    EXPECT_TRUE(tutorialKeyNames(config).marker_laser.empty());
+}
+
+TEST(TutorialKeyNamesTest, MarkerLaserMatchesTheBindingLabelAndTheDefaultIsBound) {
+    GameConfig const defaults;
+    EXPECT_FALSE(tutorialKeyNames(defaults).marker_laser.empty());
+    EXPECT_EQ(tutorialKeyNames(defaults).marker_laser, bindingKeyLabel(defaults.bind_marker_laser));
+}
+
 }  // namespace
 }  // namespace unbound::app

@@ -23,6 +23,7 @@ std::optional<std::string_view> placeholderValue(std::string_view token,
     if (token == "map") return names.map;
     if (token == "loadout") return names.loadout;
     if (token == "forward") return names.forward;
+    if (token == "laser") return names.marker_laser;
     return std::nullopt;
 }
 

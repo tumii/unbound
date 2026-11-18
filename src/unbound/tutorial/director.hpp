@@ -91,7 +91,8 @@ class TutorialDirector {
     ///   pouch). Each applied booth satisfies k_booth_used and makes the respawn suit the ego's
     ///   suit and the respawn tools the ego's resulting set (loadout form) and slot; those tools
     ///   survive later anchor moves until the next booth or accepted pick. Each applied booth
-    ///   also raises boothPopup(booth) when set (afterTick's popup queue); a refused one raises
+    ///   also raises boothPopup(booth) when set, then k_laser_aim when
+    ///   boothRaisesLaserPopup(booth) (afterTick's popup queue); a refused one raises
     ///   nothing.
     ///   Target bots: k_booths' entry (EntryEffect::k_spawn_bots) assigns every k_after_delay bot
     ///   of k_scripted_agents k_core_team and spawns it with its roster loadout through
@@ -155,8 +156,10 @@ class TutorialDirector {
     ///   app_state.loadout_screen_visited; k_tunnel and k_volcano in their target zones
     ///   ("tunnel_entrance", "volcano_bottom"; completing k_volcano makes the volcano bottom the
     ///   respawn anchor and pickable); k_grab (k_flag_grabbed) on an events.flags entry of kind
-    ///   k_grabbed with agent 0 and flag_team k_core_team, in any tick since its entry (the
-    ///   entering tick's events excluded); k_capture (k_flag_captured) on an events.flags entry of
+    ///   k_grabbed with agent 0 and flag_team k_core_team, or on state.flags holding a
+    ///   k_core_team flag in FlagPhase::k_carried with holder 0, in any tick since its entry (the
+    ///   entering tick excluded) -- so a flag grabbed before k_grab completes it on the first tick
+    ///   after its entry; k_capture (k_flag_captured) on an events.flags entry of
     ///   kind k_captured with agent 0 since its entry (the entering tick's events excluded
     ///   likewise; any flag_team; a timed k_returned has agent 0 too and never counts). While
     ///   k_volcano, k_grab or k_capture is active (k_volcano is entered by reaching
@@ -169,8 +172,9 @@ class TutorialDirector {
     ///   flag rules; the director does nothing special. Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
-    ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
-    ///   resting, else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
+    ///   own (CORE) protector turret at its next grounded rest at home: starting at once when the
+    ///   heavy is resting (the turret appears when the arm's throw swing releases it, not on that
+    ///   tick), else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
     ///   hover to empty, fall) plus any walk home. A pending request is dropped when the heavy dies
     ///   before placing (its respawn resets its script). Booths are live from k_booths on and once
     ///   completed; the light armour booth only while the ego's suit is not light. Each tick with
@@ -197,15 +201,18 @@ class TutorialDirector {
     ///   that phase's message as a tutor line; entering the step after the k_name_answered row
     ///   first queues "Nice to meet you, <name>!" (name, or "friend" when empty). Popups: entering
     ///   a row with `Step::popup` raises that kind; applying a booth (not refused, beforeTick)
-    ///   raises boothPopup(booth) when set; raising a kind not raised before this run appends it to
+    ///   raises boothPopup(booth) when set, then k_laser_aim when boothRaisesLaserPopup(booth);
+    ///   raising a kind not raised before this run appends it to
     ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
     ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
     ///   The k_boom_blaster body names extension<weapon::Shockwave>(k_boom_blaster)->range in
-    ///   whole metres, rounded down. Entering k_done raises ui::TutorialPopupKind::k_complete (its
-    ///   Step::popup) in the same afterTick that sets view().completed; its title is "TUTORIAL
-    ///   COMPLETE" and its body names free play, roaming on and quitting, with key names
-    ///   substituted like the other popups. When an earlier popup is still queued, view().popup
-    ///   stays that popup and k_complete shows after it, while view().completed is already set.
+    ///   whole metres, rounded down. The k_laser_aim title is "TARGETING LASER" and its body
+    ///   contains the substituted marker_laser key name. Entering k_done raises
+    ///   ui::TutorialPopupKind::k_complete (its Step::popup) in the same afterTick that sets
+    ///   view().completed; its title is "TUTORIAL COMPLETE" and its body names free play, roaming
+    ///   on and quitting, with key names substituted like the other popups. When an earlier popup
+    ///   is still queued, view().popup stays that popup and k_complete shows after it, while
+    ///   view().completed is already set.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
