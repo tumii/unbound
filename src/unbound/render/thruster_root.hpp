@@ -29,7 +29,7 @@ inline constexpr double k_root_tube_drop_mm = 24.0;
 ///   `k_root_pair_overlap_max_mm` bounds them (engineering).
 inline constexpr double k_root_merge_drop_mm = 40.0;
 /// \brief How far the innermost ridge root's centre sits beside the spine ridge's flank (mm):
-///   about one root radius (engineering).
+///   a little under one trunk radius (engineering).
 inline constexpr double k_root_flank_gap_mm = 20.0;
 /// \brief The distance between neighbouring ridge roots of a flat side (mm): trunks lie side by
 ///   side; on a stacked side neighbouring lanes lie half of it apart, so the roots of one layer
@@ -133,8 +133,8 @@ struct ThrusterRoot {
 ///   The trunk of a pod is `sampleTube` over `{thrusterStalk(point, tangent, c, e, ...).curve}`
 ///   without a knee and over `{thrusterDropSpan(point, tangent, knee, (0, 0, -1)),
 ///   thrusterStalk(knee, (0, 0, -1), c, e, ...).curve}` with one, `k_thruster_stalk_samples`
-///   pieces per span, radius `k_thruster_root_share k_thruster_stalk_radius_mm` to
-///   `k_thruster_stalk_radius_mm` (render/thruster_stalk.hpp). At rest, for every jet direction
+///   pieces per span, radius `k_thruster_stalk_radius_mm` throughout
+///   (render/thruster_stalk.hpp). At rest, for every jet direction
 ///   `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
