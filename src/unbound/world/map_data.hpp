@@ -34,9 +34,11 @@ struct GroundSample {
 /// samples covering the map's full horizontal extent, row-major (y outer, x
 /// inner).
 /// \detail A single heightmap can't represent multiple floors/overhangs (only
-/// one height per (x, y)), so a map is a *list* of layers instead. Every sample is a surface; a
-/// baked layer's heights are finite. Where a slab ends is said by `pair_bounded` and by regions,
-/// never per sample; every vertical face is a region's boundary (world/region.hpp).
+/// one height per (x, y)), so a map is a *list* of layers instead. Every sample is a surface, and
+/// every height is finite: loadMap rejects a file holding a non-finite one, and the column queries
+/// (world/volume_sample.hpp), clearanceAlong, pinchDepth and quantizeLayer take finite heights as a
+/// precondition. Where a slab ends is said by `pair_bounded` and by regions, never per sample;
+/// every vertical face is a region's boundary (world/region.hpp).
 struct MapLayer {
     std::uint32_t grid_width = 0;
     std::uint32_t grid_height = 0;
@@ -194,10 +196,12 @@ void buildRegionIndex(GameMap* map);
 
 /// \brief Loads a .fpsmap file written by saveMap().
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
-///   bit for bit (a non-finite height included). A file written by a build with a different
-///   layout fails to load or yields a wrong map.
-/// \throws std::runtime_error on any read/format error. Throws when a callout's name count exceeds
-///   k_max_callout_name_bytes or its vertex count exceeds k_max_callout_vertices.
+///   bit for bit. A file written by a build with a different layout fails to load or yields a
+///   wrong map.
+/// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
+///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
+///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
+///   vertex count exceeds k_max_callout_vertices.
 /// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
 
@@ -208,7 +212,8 @@ GameMap loadMap(std::string const& path);
 ///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
 ///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
 ///   follow the terrain paints). A layer round-trips as its grid size,
-///   heights, normals, style and `pair_bounded`, each bit for bit (a non-finite height included).
+///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
+///   are, a non-finite one included; loadMap rejects such a file.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

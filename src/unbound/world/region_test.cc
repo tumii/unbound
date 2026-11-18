@@ -403,8 +403,7 @@ std::vector<GameMap> everyRegionFixture() {
             verticalSideCavern(),
             curvedFloorVerticalWall(),
             curvedFloorHalfHeightDivider(),
-            tiltedSlabWithSolidGapWall(),
-            twoStackedGapsWithLegacyHole()};
+            tiltedSlabWithSolidGapWall()};
 }
 
 TEST(RegionIndex, InteriorVerticesOfEveryFixtureListOnlyShapesReachingTheirSquare) {
