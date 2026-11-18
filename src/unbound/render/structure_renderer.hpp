@@ -31,10 +31,11 @@
 
 namespace unbound::render3d {
 
-/// \brief The structure fragment uniform block, std140-trivial (eight vec4, 128 bytes): camera xyz
-///   plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
+/// \brief The structure fragment uniform block, std140-trivial (thirteen vec4, 208 bytes): camera
+///   xyz plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
 ///   straight RGBA, then the scene light: `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0)
-///   and `light_ambient` (rgb, a 0).
+///   and `light_ambient` (rgb, a 0); then `shadow` (render/shadow_fit.hpp ShadowFragUniforms: the
+///   shadow matrix and its params).
 struct StructureFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -44,8 +45,9 @@ struct StructureFragUniforms {
     float light_dir[4];
     float light_key[4];
     float light_ambient[4];
+    render::ShadowFragUniforms shadow;
 };
-static_assert(sizeof(StructureFragUniforms) == 128);
+static_assert(sizeof(StructureFragUniforms) == 208);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
@@ -57,14 +59,14 @@ static_assert(sizeof(StructureFragUniforms) == 128);
 ///   authored outline still shows a crease edge on the map-select camera instead of reading as a
 ///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes. And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
-///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is.
+///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; and `shadow` copied
+///   unchanged, whatever `overview` is.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
-[[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
-                                                              float camera_z_mm, bool overview,
-                                                              HeightRangeMm const& range,
-                                                              StructureStyle const& style,
-                                                              render::SceneLight const& light);
+[[nodiscard]] StructureFragUniforms makeStructureFragUniforms(
+    float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
+    HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,
+    render::ShadowFragUniforms const& shadow);
 
 /// \brief The draw runs a mesh's batches collapse to: consecutive batches with equal style merge,
 ///   empty batches drop. Pure; what StructureRenderer records in order.
@@ -116,11 +118,16 @@ class StructureRenderer {
     ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
     ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
     ///   (the shader's `LocalLights`). `light` is the frame's scene light (render/scene_light.hpp),
-    ///   written into every slot 0 block; ignored by the shader in overview.
+    ///   written into every slot 0 block; ignored by the shader in overview. `shadow.texture` and
+    ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
+    ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
+    ///   structures draw as without shadows.
+    /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
                 render::RubberPatchFragUniforms const& rubber,
-                render::LocalLightFragUniforms const& lights, render::SceneLight const& light);
+                render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
+                ShadowBinding const& shadow);
 
    private:
     SDL_GPUDevice* m_device = nullptr;

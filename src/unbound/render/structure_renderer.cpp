@@ -39,17 +39,20 @@ LayerRgba overviewFallbackRim(LayerRgba const& fill) {
 
 SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
                             unsigned char const* code, std::size_t code_len,
-                            Uint32 num_fragment_uniform_buffers = 3) {
+                            Uint32 num_fragment_uniform_buffers = 3,
+                            Uint32 num_fragment_samplers = 1) {
     SDL_GPUShaderCreateInfo info = {};
     info.code = code;
     info.code_size = code_len;
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    // Fragment slots: 0 fog/palette params, 1 rubber patches, 2 local lights.
+    // Fragment slots: 0 fog/palette params, 1 rubber patches, 2 local lights; the fragment stage
+    // also reads one sampler (set = 2), the sun shadow map.
     // The depth-only fragment stage reads nothing and is created with 0.
     info.num_uniform_buffers =
         stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_uniform_buffers : 1;
+    info.num_samplers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? num_fragment_samplers : 0;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -61,7 +64,8 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
                                                 float camera_z_mm, bool overview,
                                                 HeightRangeMm const& range,
                                                 StructureStyle const& style,
-                                                render::SceneLight const& light) {
+                                                render::SceneLight const& light,
+                                                render::ShadowFragUniforms const& shadow) {
     StructureFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -89,6 +93,7 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
         u.light_key[c] = light.key[c];
         u.light_ambient[c] = light.ambient[c];
     }
+    u.shadow = shadow;
     return u;
 }
 
@@ -266,8 +271,9 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
 
     // Shadow-map pipeline: the vertex stage and layout above with the empty depth-only fragment
     // stage, no colour target and no culling, for the sun shadow map (renderDepth).
-    SDL_GPUShader* depth_frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT,
-                                             k_depth_only_frag_spv, k_depth_only_frag_spv_len, 0);
+    SDL_GPUShader* depth_frag =
+        createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_depth_only_frag_spv,
+                     k_depth_only_frag_spv_len, 0, 0);
     SDL_GPUGraphicsPipelineCreateInfo pipe_shadow = pipe;
     pipe_shadow.fragment_shader = depth_frag;
     pipe_shadow.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -318,7 +324,7 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                float camera_z_mm, bool overview,
                                render::RubberPatchFragUniforms const& rubber,
                                render::LocalLightFragUniforms const& lights,
-                               render::SceneLight const& light) {
+                               render::SceneLight const& light, ShadowBinding const& shadow) {
     if (m_pipeline == nullptr || (m_draws.empty() && m_wall_draws.empty())) return;
 
     VertUniforms vert_uniforms;
@@ -335,6 +341,9 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     HeightRangeMm const range{m_min_height_mm, m_max_height_mm};
+    SDL_GPUTextureSamplerBinding shadow_bind = {};
+    shadow_bind.texture = shadow.texture;
+    shadow_bind.sampler = shadow.sampler;
     // Two passes over the one buffer pair: structures from both sides, then
     // the styled region walls with their back side culled. A pipeline with
     // nothing to draw is not bound.
@@ -342,11 +351,13 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                std::vector<StructureBatch> const& draws) {
         if (draws.empty()) return;
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
         SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
         SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
-            StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
-                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style, light);
+            StructureFragUniforms const frag_uniforms =
+                makeStructureFragUniforms(camera_x_mm, camera_y_mm, camera_z_mm, overview, range,
+                                          draw.style, light, shadow.uniforms);
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }
