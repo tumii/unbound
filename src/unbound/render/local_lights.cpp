@@ -68,6 +68,26 @@ std::optional<LocalLight> projectileLight(Vec3d const& head_mm, std::array<float
                       .color = scaled(*hue, k_projectile_light_intensity * std::min(fade, 1.0f))};
 }
 
+std::optional<LocalLight> thrusterLight(std::span<Vec3d const> firing_mm,
+                                        std::array<float, 3> const& rgb, bool dash) {
+    if (firing_mm.empty()) return std::nullopt;
+    Vec3d sum{0.0, 0.0, 0.0};
+    for (Vec3d const& p : firing_mm) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return std::nullopt;
+        sum = sum + p;
+    }
+    std::optional<std::array<float, 3>> const hue = lightHue(rgb);
+    if (!hue) return std::nullopt;
+    double const count = static_cast<double>(firing_mm.size());
+    std::size_t const lit = std::min(firing_mm.size(), k_thruster_light_full_flames);
+    float const share =
+        std::sqrt(static_cast<float>(lit) / static_cast<float>(k_thruster_light_full_flames));
+    float const gain = dash ? k_thruster_light_dash_gain : 1.0f;
+    return LocalLight{.position_mm = {sum.x / count, sum.y / count, sum.z / count},
+                      .radius_mm = k_thruster_light_radius_mm,
+                      .color = scaled(*hue, k_thruster_light_intensity * share * gain)};
+}
+
 double localLightImportance(LocalLight const& light, Vec3d const& camera_mm) {
     double const peak =
         static_cast<double>(std::max({light.color[0], light.color[1], light.color[2]}));
