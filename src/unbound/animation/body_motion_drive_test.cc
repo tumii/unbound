@@ -134,8 +134,8 @@ TEST(BodyMotionTargetTest, TheLookFieldsAreApplyLookPoseOfTheAimsPitch) {
 }
 
 // The head bone's world pitch is the look's pitch wherever the neck limit does not clamp, whether
-// the torso bends or the body leans forward (root_roll zero); standing that is the whole
-// documented follow range [-74, +65] degrees.
+// the torso bends or the body leans forward (root_roll zero); standing it is the clamped look for
+// every view pitch up to lookPose's F.
 TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotClamp) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
@@ -155,17 +155,17 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotC
             }
         }
         PlayerState const standing = grounded(suit);
-        // lookPose's follow range [-(D + B), F] (kinematics/look_rig.hpp), whole degrees inside it.
+        // Every whole degree up to lookPose's F (kinematics/look_rig.hpp).
         double const lean_rate =
             k_look_lean_back_max / (k_aim_frame_max_elevation - k_look_bend_knee);
-        double const low_deg = -(k_look_neck_down_limit + k_look_bend_down_max) / k_deg;
         double const high_deg =
             ((k_look_neck_up_limit - k_look_bend_knee * lean_rate) / (1.0 - lean_rate)) / k_deg;
-        for (double pitch_deg = std::ceil(low_deg - 1e-9); pitch_deg <= high_deg;
-             pitch_deg += 1.0) {
+        for (double pitch_deg = -89.0; pitch_deg <= high_deg; pitch_deg += 1.0) {
             WeaponAim const aim = aimAt(pitch_deg);
             EXPECT_NEAR(headWorldPitch(standing, aim, bodyMotionTarget(standing, aim)),
-                        std::asin(aim.frame.z), 1e-9)
+                        std::clamp(std::asin(aim.frame.z), -k_aim_frame_max_elevation,
+                                   k_aim_frame_max_elevation),
+                        1e-9)
                 << suit::name(suit) << " standing, pitch " << pitch_deg;
         }
     }
@@ -178,7 +178,6 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
         PlayerState const state = grounded(suit);
         double previous = -std::numbers::pi;
         int clamped_up = 0;
-        int clamped_down = 0;
         for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
             WeaponAim const aim = aimAt(pitch_deg);
             BodyMotion const motion = bodyMotionTarget(state, aim);
@@ -194,14 +193,11 @@ TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
                 ++clamped_up;
                 EXPECT_EQ(motion.head_pitch, k_look_neck_up_limit);
                 EXPECT_LT(world, theta + 1e-12);
-            } else if (unclamped < -k_look_neck_down_limit) {
-                ++clamped_down;
-                EXPECT_EQ(motion.head_pitch, -k_look_neck_down_limit);
-                EXPECT_GT(world, theta - 1e-12);
             }
+            // Looking down the neck limit is never reached without a backward lean.
+            if (motion.root_pitch >= 0.0) EXPECT_GT(motion.head_pitch, -k_look_neck_down_limit);
         }
         EXPECT_GT(clamped_up, 0) << suit::name(suit);
-        EXPECT_GT(clamped_down, 0) << suit::name(suit);
     }
 }
 
@@ -1333,6 +1329,8 @@ TEST(ApplyLookPoseTest, EveryOtherFieldIsCopiedBitForBit) {
         BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
         out.torso_pitch = in.torso_pitch;
         out.head_pitch = in.head_pitch;
+        out.neck_pitch = in.neck_pitch;
+        out.hip_back = in.hip_back;
         EXPECT_EQ(out, in) << pitch_deg;
     }
 }
@@ -1363,6 +1361,53 @@ TEST(ApplyLookPoseTest, TheNeckLimitsHoldForAFullLeanEitherWayAtEveryPitch) {
             EXPECT_GE(head, -k_look_neck_down_limit) << lean << " " << pitch_deg;
             EXPECT_LE(head, k_look_neck_up_limit) << lean << " " << pitch_deg;
         }
+    }
+}
+
+// A backward lean is where the down limit is reached: the head never passes it and holds it
+// exactly wherever the look plus bend plus lean would.
+TEST(ApplyLookPoseTest, ABackwardLeanHoldsTheHeadAtTheDownLimitWhereTheLookPassesIt) {
+    for (double const lean : {-k_air_lean_max, -k_air_lean_max / 2.0}) {
+        for (int pitch_deg = -90; pitch_deg <= 90; ++pitch_deg) {
+            double const theta = pitch_deg * k_deg;
+            double const head = applyLookPose(BodyMotion{.root_pitch = lean}, theta).head_pitch;
+            double const reached =
+                std::clamp(theta, -k_aim_frame_max_elevation, k_aim_frame_max_elevation) +
+                lookPose(theta).torso_pitch + lean;
+            SCOPED_TRACE(::testing::Message() << "lean " << lean << " pitch " << pitch_deg);
+            EXPECT_LE(-k_look_neck_down_limit, head);
+            if (reached < -k_look_neck_down_limit) EXPECT_EQ(head, -k_look_neck_down_limit);
+        }
+    }
+}
+
+// Smoke: a grounded player of every suit aiming straight down bends the neck, moves the hips
+// back with the feet planted, and carries the head ahead of and below where it is at a level aim.
+TEST(BodyMotionTargetTest, AGroundedPlayerAimingStraightDownBendsTheNeckAndMovesTheHipsBack) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = grounded(suit);
+        WeaponAim const level_aim = aimAt(0.0);
+        // ISSUE 26-11-18-05 Looking down: support hand, chin on yoke, beard, aim-path eye
+        WeaponAim const down_aim = aimAt(-89.0);
+        BodyMotion const motion = bodyMotionTarget(state, down_aim);
+        EXPECT_LT(motion.neck_pitch, 0.0);
+        EXPECT_GT(motion.hip_back, 0.0);
+        SkeletonPose const level =
+            torsoSkeletonPose(state, level_aim.frame, bodyMotionTarget(state, level_aim));
+        SkeletonPose const down = torsoSkeletonPose(state, down_aim.frame, motion);
+        for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+            Vec3<Length> const a = level.bones[toUnderlying(foot)].origin;
+            Vec3<Length> const b = down.bones[toUnderlying(foot)].origin;
+            EXPECT_QUANTITY_NEAR(a.x, b.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(a.y, b.y, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(a.z, b.z, 1e-6 * mm);
+        }
+        // Yaw 0: the heading is +x.
+        Vec3<Length> const head_level = level.bones[toUnderlying(Bone::k_head)].origin;
+        Vec3<Length> const head_down = down.bones[toUnderlying(Bone::k_head)].origin;
+        EXPECT_GT(head_down.x, head_level.x);
+        EXPECT_LT(head_down.z, head_level.z);
     }
 }
 
