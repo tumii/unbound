@@ -9,14 +9,17 @@
 #include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/scene_light.hpp"
+#include "src/unbound/render/shadow_fit.hpp"
+#include "src/unbound/render/shadow_map.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Structure draw pass for the 3D render path.
 //
-// Owns two structure graphics pipelines (structures drawn from both sides;
-// styled region walls after them with the back side culled) plus one vertex + one index GPU buffer
+// Owns three structure graphics pipelines (structures drawn from both sides;
+// styled region walls after them with the back side culled; a depth-only one for the sun shadow
+// map) plus one vertex + one index GPU buffer
 // holding the whole buildStructureMesh(map) followed by buildStyledRegionWallMesh(map)
 // (structures and styled regions are few -- no chunking), uploaded once at construction. render()
 // records one indexed draw per run of equal style (mergeStructureBatches) into a caller-provided
@@ -28,10 +31,11 @@
 
 namespace unbound::render3d {
 
-/// \brief The structure fragment uniform block, std140-trivial (eight vec4, 128 bytes): camera xyz
-///   plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
+/// \brief The structure fragment uniform block, std140-trivial (thirteen vec4, 208 bytes): camera
+///   xyz plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
 ///   straight RGBA, then the scene light: `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0)
-///   and `light_ambient` (rgb, a 0).
+///   and `light_ambient` (rgb, a 0); then `shadow` (render/shadow_fit.hpp ShadowFragUniforms: the
+///   shadow matrix and its params).
 struct StructureFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -41,8 +45,9 @@ struct StructureFragUniforms {
     float light_dir[4];
     float light_key[4];
     float light_ambient[4];
+    render::ShadowFragUniforms shadow;
 };
-static_assert(sizeof(StructureFragUniforms) == 128);
+static_assert(sizeof(StructureFragUniforms) == 208);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
@@ -54,14 +59,14 @@ static_assert(sizeof(StructureFragUniforms) == 128);
 ///   authored outline still shows a crease edge on the map-select camera instead of reading as a
 ///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes. And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
-///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is.
+///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; and `shadow` copied
+///   unchanged, whatever `overview` is.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
-[[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
-                                                              float camera_z_mm, bool overview,
-                                                              HeightRangeMm const& range,
-                                                              StructureStyle const& style,
-                                                              render::SceneLight const& light);
+[[nodiscard]] StructureFragUniforms makeStructureFragUniforms(
+    float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
+    HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,
+    render::ShadowFragUniforms const& shadow);
 
 /// \brief The draw runs a mesh's batches collapse to: consecutive batches with equal style merge,
 ///   empty batches drop. Pure; what StructureRenderer records in order.
@@ -74,10 +79,11 @@ static_assert(sizeof(StructureFragUniforms) == 128);
 class StructureRenderer {
    public:
     /// \brief Builds the structure mesh and the styled region wall mesh from `map` (the walls'
-    ///   batches after the structures'), uploads them, and creates two pipelines matching
+    ///   batches after the structures'), uploads them, and creates three pipelines matching
     ///   `color_format`/`depth_format`: one drawing structures from both sides, one drawing the
-    ///   styled region walls and caps with their back side (the side in rock) culled. A map with no
-    ///   structures and no styled region yields an empty renderer whose render() is a no-op.
+    ///   styled region walls and caps with their back side (the side in rock) culled, and one
+    ///   depth-only pipeline for the sun shadow map. A map with no structures and no styled region
+    ///   yields an empty renderer whose render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error on any GPU-object failure.
     StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
@@ -88,6 +94,17 @@ class StructureRenderer {
     StructureRenderer& operator=(StructureRenderer const&) = delete;
     StructureRenderer(StructureRenderer&&) = delete;
     StructureRenderer& operator=(StructureRenderer&&) = delete;
+
+    /// \brief The box of every vertex this renderer draws (structures and styled region walls),
+    ///   world mm; empty (`min > max`) for an empty renderer.
+    [[nodiscard]] render::ShadowBounds boundsMm() const { return m_bounds; }
+
+    /// \brief Records every structure and styled region wall into `pass` as depth only,
+    ///   transformed by `matrix` (16 floats, column-major, world mm to clip).
+    /// \pre `pass` has a depth target of `k_depth_format` and no colour target.
+    /// \detail No culling and no depth bias. Pushes `matrix` as vertex uniform slot 0 on `cmd`. A
+    ///   no-op for an empty renderer.
+    void renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const matrix[16]);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
     ///   structures first through the double-sided pipeline, then the styled region walls through
@@ -101,16 +118,23 @@ class StructureRenderer {
     ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
     ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
     ///   (the shader's `LocalLights`). `light` is the frame's scene light (render/scene_light.hpp),
-    ///   written into every slot 0 block; ignored by the shader in overview.
+    ///   written into every slot 0 block; ignored by the shader in overview. `shadow.texture` and
+    ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
+    ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
+    ///   structures draw as without shadows.
+    /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
                 render::RubberPatchFragUniforms const& rubber,
-                render::LocalLightFragUniforms const& lights, render::SceneLight const& light);
+                render::LocalLightFragUniforms const& lights, render::SceneLight const& light,
+                ShadowBinding const& shadow);
 
    private:
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;        // structures: both sides
     SDL_GPUGraphicsPipeline* m_pipeline_walls = nullptr;  // styled region walls: back culled
+    SDL_GPUGraphicsPipeline* m_pipeline_shadow =
+        nullptr;  // depth only, unculled, for the shadow map
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<StructureBatch> m_draws;       // mergeStructureBatches(structure batches)
@@ -119,6 +143,8 @@ class StructureRenderer {
     // Terrain height range in mm, for the shared height palette (from the map).
     float m_min_height_mm = 0.0f;
     float m_max_height_mm = 0.0f;
+
+    render::ShadowBounds m_bounds{};  // box of every uploaded vertex position
 };
 
 }  // namespace unbound::render3d
