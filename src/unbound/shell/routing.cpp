@@ -188,8 +188,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 state.voice_menu.reset();
                 break;
             }
-            // ISSUE 26-10-26-21 Tutorial map step: leftovers from review (chat commands in a
-            // tutorial)
             case RouteStage::k_chat_open: {
                 if (!session.replay_mode && no_panel && chat_key_down) {
                     if (after_death_view) {
@@ -513,8 +511,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_fly: {
                 stage = RouteStage::k_spectator_keys;
-                if (no_panel && in.supports_mouselook && !context.spectating && playing &&
-                    fresh_down && key_event->key == k_key_f5) {
+                if (no_panel && !session.tutorial_active && in.supports_mouselook &&
+                    !context.spectating && playing && fresh_down && key_event->key == k_key_f5) {
                     return fired(RouteConsumer::k_shell, {ToggleDebugSpectate{}}, stage);
                 }
                 break;

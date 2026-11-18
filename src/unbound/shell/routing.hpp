@@ -477,8 +477,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_map: the map key down, not a repeat, outside a replay, outside the tutorial or with
 ///     tutorial_map_screen, no panel open: MapKey in play, SpawnScreenExit{k_map} on the spawn
 ///     screen, nothing while connecting.
-///   - k_fly: F5 down, not a repeat, in play, no panel open, a mouselook backend, not spectating:
-///     ToggleDebugSpectate.
+///   - k_fly: F5 down, not a repeat, in play, not in the tutorial, no panel open, a
+///     mouselook backend, not spectating: ToggleDebugSpectate.
 ///   - k_spectator_keys: a non-repeat down while spectating or in debug spectate, in play on a
 ///     mouselook backend, no
 ///     panel or chat field open: SpectatorKey per matching spec binding (Shift recorded), in

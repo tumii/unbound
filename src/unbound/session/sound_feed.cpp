@@ -227,7 +227,6 @@ void LedExplosions::clear() { m_leads.clear(); }
 
 std::size_t LedExplosions::size() const { return m_leads.size(); }
 
-// ISSUE 26-10-29-06 Tutorial map: own shots made no sound
 bool ShotCueFilter::admits(weapon::WeaponType weapon, std::uint64_t owner, TickPoint tick) {
     if (!hasExtension<weapon::Shockwave>(weapon)) return true;
     std::pair<std::uint64_t, TickPoint> const key{owner, tick};

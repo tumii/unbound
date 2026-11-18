@@ -7,6 +7,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/server/bot_roster.hpp"
@@ -98,5 +99,17 @@ struct LocalCommandOutcome {
 ///   - Any other command, or none: `reply` unchanged.
 ///   In the four rewritten cases the reply's previous lines are replaced, not kept. Pure.
 [[nodiscard]] CommandReply localCommandReply(CommandReply reply);
+
+/// \brief The line a tutorial session answers to any command that would change the session.
+inline constexpr std::string_view k_tutorial_command_refused_line = "not in the tutorial";
+
+/// \brief `reply` as a tutorial session answers it: the tutorial's team, mode, map and roster are
+///   the director's, so no command runs.
+/// \detail Applied after localCommandReply. With a command (any ServerCommand alternative): lines
+///   {std::string(k_tutorial_command_refused_line)} and no command; the previous lines are
+///   replaced, not kept (so a vote's "vote passed: ..." line is gone too). Without a command
+///   (listings, /help, usage and refusal lines, and the lines localCommandReply already answered
+///   for /record, /ready and /n): `reply` unchanged. Pure.
+[[nodiscard]] CommandReply tutorialCommandReply(CommandReply reply);
 
 }  // namespace unbound
