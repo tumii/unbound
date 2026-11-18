@@ -288,6 +288,32 @@ TEST(StepRiseTest, EverySuitRunningOntoAStepBoxRisesByAboutTheBoxTop) {
     }
 }
 
+// The pose one tick before a live run first reports a step rise; a spawn hold on that same pose
+// reports none (physics_world.hpp AgentStep: a held body's step_rise is 0).
+TEST(StepRiseTest, ASpawnHeldBodyReportsNoRiseWhereALiveOneIsLifted) {
+    GameMap const map = wideFlatFloor();
+    std::vector<StructurePrimitive> const solids{boxOfTop(k_step_height_mm)};
+    AgentInput const in = inputFor(Drive::k_run);
+    for (suit::SuitType const type : k_suits) {
+        PlayerState p = agentAt(type, k_walk_start_mm, 0.0, k_run_mm_s, true);
+        bool found = false;
+        for (int t = 0; t < ticksFor(k_walk_s) && !found; ++t) {
+            TickPoint const now = tickFromNanos(k_physics_tick_ns * (t + 1));
+            AgentStep const live = step(p, in, now, map, freeHeading(), solids);
+            if (live.presentation.step_rise > 0.0 * mm) {
+                found = true;
+                PlayerState held = p;
+                held.live.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+                AgentStep const out = step(held, in, now, map, freeHeading(), solids);
+                EXPECT_EQ(0.0 * mm, out.presentation.step_rise) << static_cast<int>(type);
+            }
+            p = live.state;
+        }
+        EXPECT_TRUE(found) << "setup: the live run must step onto the box "
+                           << static_cast<int>(type);
+    }
+}
+
 // The plan's smoke scenario: run onto a step-height box, then ski into a 300 mm box.
 TEST(StepUpRunSmoke, EverySuitStepsOntoALowBoxAndIsNotLaunchedByATallerOne) {
     GameMap const map = wideFlatFloor();
