@@ -40,9 +40,14 @@ inline constexpr double k_look_neck_up_limit_deg = 63.0;
 ///   0.05 mm deep).
 inline constexpr double k_look_neck_down_limit_deg = 49.0;
 
+/// \brief The head pitch down, whole degrees, from which the torso takes the rest of a downward
+///   look (`lookPose`). At most `k_look_neck_down_limit_deg`.
+inline constexpr double k_look_bend_start_deg = 49.0;
+static_assert(k_look_bend_start_deg <= k_look_neck_down_limit_deg);
+
 /// \brief The look pitch, whole degrees, beyond which the upper body leans back looking up (the
 ///   knee of the bend). Looking up only: looking down the bend
-///   takes over from the neck where the neck reaches its down limit, at `-k_look_neck_down_limit /
+///   takes over from the neck where the head reaches `k_look_bend_start`, at `-k_look_bend_start /
 ///   (1 - k_torso_look_down_share)` (currently -58.8 degrees, `lookPose`).
 inline constexpr double k_look_bend_knee_deg = 60.0;
 
@@ -61,6 +66,27 @@ inline constexpr double k_look_neck_up_limit = k_look_neck_up_limit_deg * k_look
 
 /// \brief `k_look_neck_down_limit_deg` in radians: the largest `-head_pitch` of `lookPose`.
 inline constexpr double k_look_neck_down_limit = k_look_neck_down_limit_deg * k_look_degree;
+
+/// \brief `k_look_bend_start_deg` in radians.
+inline constexpr double k_look_bend_start = k_look_bend_start_deg * k_look_degree;
+
+/// \brief The share of the head's downward pitch the neck bone takes (`lookNeckPitch`).
+inline constexpr double k_look_neck_share = 0.0;
+
+/// \brief The downward look, whole degrees, from which the hips move back (`lookPose`).
+inline constexpr double k_look_hip_back_start_deg = 45.0;
+
+/// \brief `k_look_hip_back_start_deg` in radians.
+inline constexpr double k_look_hip_back_start = k_look_hip_back_start_deg * k_look_degree;
+
+/// \brief `LookPose::hip_back` at the steepest downward look (`lookPose`).
+inline constexpr double k_look_hip_back_share = 0.0;
+
+/// \brief The largest `hip_back` `lookHipOffset` accepts.
+inline constexpr double k_look_hip_back_limit = 0.3;
+
+/// \brief How far short of straight (mm) the legs stay under `lookHipOffset`.
+inline constexpr double k_look_hip_reach_margin_mm = 0.5;
 
 /// \brief `k_look_bend_knee_deg` in radians.
 inline constexpr double k_look_bend_knee = k_look_bend_knee_deg * k_look_degree;
@@ -84,12 +110,17 @@ inline constexpr double k_torso_look_down_share = 15.0 / 90.0;
 ///   steps. A first value.
 inline constexpr double k_waist_abdomen_share = 0.45;
 
-/// \brief The upper body's bend and the head's pitch for one look: `torso_pitch` as
-///   `BodyMotion::torso_pitch` (radians, positive bending forward at the waist), `head_pitch` as
-///   `BodyMotion::head_pitch` (radians, the head relative to the chest, positive up).
+/// \brief The upper body's bend, the head's and the neck's pitch and the hips' shift for one look.
+///   `torso_pitch` as `BodyMotion::torso_pitch` (radians, positive bending forward at the waist),
+///   `head_pitch` as `BodyMotion::head_pitch` (radians, the head's axes relative to the chest,
+///   positive up), `neck_pitch` as `BodyMotion::neck_pitch` (radians, the neck bone relative to
+///   the chest about the neck joint, positive up), `hip_back` as `BodyMotion::hip_back` (a share
+///   of the leg height, `lookHipOffset`). All zero at a level look.
 struct LookPose {
     double torso_pitch = 0.0;
     double head_pitch = 0.0;
+    double neck_pitch = 0.0;
+    double hip_back = 0.0;
     constexpr bool operator==(LookPose const&) const = default;
 };
 
@@ -103,40 +134,93 @@ struct LookOffset {
     Length up{};
 };
 
-/// \brief The torso bend and head pitch a body standing upright (no root motion) takes to look at
-///   elevation `view_pitch` (radians, positive up).
+/// \brief The neck's pitch for a head pitch of `head_pitch` (both radians, relative to the chest,
+///   positive up): `k_look_neck_share * min(head_pitch, 0)`.
+/// \pre `head_pitch` finite.
+/// \detail Zero for every `head_pitch >= 0` (the neck bends only looking down); never positive;
+///   non-decreasing in `head_pitch`; `|result| <= |head_pitch|`. Pure.
+[[nodiscard]] constexpr double lookNeckPitch(double head_pitch) {
+    return k_look_neck_share * std::min(head_pitch, 0.0);
+}
+
+/// \brief How far everything above the legs of `suit` moves for a hip shift of `hip_back`:
+///   `forward` along the body's horizontal forward and `up` along world up (mm), both `<= 0`.
+/// \pre `suit` valid; `0 <= hip_back <= k_look_hip_back_limit`. Outside that the result is
+///   unspecified.
+/// \detail With `j = suitSkeleton(suit).joint`, the right leg's hip `P = j[k_right_thigh]`, knee
+///   `K = j[k_right_shin]`, ankle `A = j[k_right_foot]` (they lie in one sagittal plane), `h =
+///   P.up - A.up`, `r = |K - P| + |A - K| - k_look_hip_reach_margin_mm` (lengths in the
+///   forward/up plane), `b = hip_back * h` and `x = (A.forward - P.forward) + b`:
+///   `forward = -b`, `up = -max(0, h - sqrt(r * r - x * x))`. `hip_back == 0` gives exactly
+///   `(0, 0)`. Continuous; `forward` is linear in `hip_back`; `up` is non-increasing in
+///   `hip_back`. Consequence: with the hips moved by the result and the ankle at rest, the ankle
+///   is within `|K - P| + |A - K|` of the hip (the leg reaches the planted foot). Pure.
+[[nodiscard]] inline LookOffset lookHipOffset(suit::SuitType suit, double hip_back) {
+    if (hip_back == 0.0)
+        return LookOffset{.forward = milliMetersF64(0.0), .up = milliMetersF64(0.0)};
+    std::array<FrameOffsetMm, k_bone_count> const& joint = suitSkeleton(suit).joint;
+    auto const sagittal = [&](Bone bone) {
+        FrameOffsetMm const& offset = joint[toUnderlying(bone)];
+        return std::pair<double, double>{static_cast<double>(offset.forward.numerical_value_in(mm)),
+                                         static_cast<double>(offset.up.numerical_value_in(mm))};
+    };
+    auto const [hip_forward, hip_up] = sagittal(Bone::k_right_thigh);
+    auto const [knee_forward, knee_up] = sagittal(Bone::k_right_shin);
+    auto const [ankle_forward, ankle_up] = sagittal(Bone::k_right_foot);
+    double const height = hip_up - ankle_up;
+    double const reach = std::hypot(knee_forward - hip_forward, knee_up - hip_up) +
+                         std::hypot(ankle_forward - knee_forward, ankle_up - knee_up) -
+                         k_look_hip_reach_margin_mm;
+    double const back = hip_back * height;
+    double const along = (ankle_forward - hip_forward) + back;
+    double const drop = std::max(0.0, height - std::sqrt((reach * reach) - (along * along)));
+    return LookOffset{.forward = milliMetersF64(-back), .up = milliMetersF64(-drop)};
+}
+
+/// \brief The torso bend, head pitch, neck pitch and hip shift a body standing upright (no root
+///   motion) takes to look at elevation `view_pitch` (radians, positive up).
 /// \pre `view_pitch` finite.
 /// \detail With `θ = clamp(view_pitch, -C, C)` (`C = k_aim_frame_max_elevation`), `K =
-///   k_look_bend_knee`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`, `B =
-///   k_look_bend_down_max`:
+///   k_look_bend_knee`, `S = k_look_bend_start`, `D = k_look_neck_down_limit`, `U =
+///   k_look_neck_up_limit`, `B = k_look_bend_down_max`, `H = k_look_hip_back_start`:
 ///   - `torso_pitch`: `0` for `0 <= θ <= K`; for `θ < 0`, `max(-θ * k_torso_look_down_share,
-///     min(B, -θ - D))` (the bend takes `k_torso_look_down_share` of the look while the neck
-///     follows, and from the pitch where the neck reaches `D`, `-D / (1 -
+///     min(B, -θ - S))` (the bend takes `k_torso_look_down_share` of the look while the neck
+///     follows, and from the pitch where the head reaches `S`, `-S / (1 -
 ///     k_torso_look_down_share)` (currently -58.8 degrees), the whole rest of the look until it
-///     reaches `B`, at `-(D + B)` (currently -74 degrees)); for `θ > K`,
+///     reaches `B`, at `-(S + B)` (currently -74 degrees)); for `θ > K`,
 ///     `-(θ - K) * k_look_lean_back_max / (C - K)`.
 ///   - `head_pitch = clamp(θ + torso_pitch, -D, U)`.
-///   Consequences: both fields are continuous in `view_pitch`; `torso_pitch` is non-increasing in
-///   `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(D + B)]`, `-k_look_lean_back_max` at
-///   `+C`, and constant beyond `±C`; `head_pitch` lies in `[-D, U]`; `lookPose(0)` is `LookPose{}`
-///   exactly. `head_pitch - torso_pitch` (the head's world pitch) equals `θ` (1e-12) for every `θ`
-///   with `-D <= θ + torso_pitch <= U`, which holds on all of `[-(D + B), F]` with `F = (U - K *
-///   k_look_lean_back_max / (C - K)) / (1 - k_look_lean_back_max / (C - K))` (currently [-74,
-///   65.4] degrees); below that it is `-(D + B)` (the eyes look the rest of the way down), above it
-///   `U - torso_pitch`, which is increasing and below `θ`. Pure; independent of the suit.
+///   - `neck_pitch = lookNeckPitch(head_pitch)`.
+///   - `hip_back = k_look_hip_back_share * t * t * (3 - 2 * t)` with `t = clamp((-θ - H) / (C -
+///     H), 0, 1)`.
+///   Consequences: every field is continuous in `view_pitch` and constant beyond `±C`;
+///   `torso_pitch` is non-increasing in `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(S +
+///   B)]`, `-k_look_lean_back_max` at `+C`; `head_pitch` lies in `[-D, U]`; `neck_pitch` is `0`
+///   for `view_pitch >= 0`; `hip_back` is `0` for `view_pitch >= -H`, non-increasing in
+///   `view_pitch`, within `[0, k_look_hip_back_share]` and `k_look_hip_back_share` at `-C`;
+///   `lookPose(0)` is `LookPose{}` exactly. `head_pitch - torso_pitch` (the head's world pitch)
+///   equals `θ` (1e-12) for every `θ` with `-D <= θ + torso_pitch <= U`; with `S == D` (currently)
+///   that holds on all of `[-(D + B), F]` with `F = (U - K * k_look_lean_back_max / (C - K)) / (1
+///   - k_look_lean_back_max / (C - K))` (currently [-74, 65.4] degrees); below that it is `-(D +
+///   B)` (the eyes look the rest of the way down), above it `U - torso_pitch`, which is
+///   increasing and below `θ`. Pure; independent of the suit.
 [[nodiscard]] inline LookPose lookPose(double view_pitch) {
     double const cap = k_aim_frame_max_elevation;
     double const theta = std::clamp(view_pitch, -cap, cap);
     double torso = 0.0;
     if (theta < 0.0) {
         torso = std::max(-theta * k_torso_look_down_share,
-                         std::min(k_look_bend_down_max, -theta - k_look_neck_down_limit));
+                         std::min(k_look_bend_down_max, -theta - k_look_bend_start));
     } else if (theta > k_look_bend_knee) {
         torso = -(theta - k_look_bend_knee) * k_look_lean_back_max / (cap - k_look_bend_knee);
     }
-    return LookPose{
-        .torso_pitch = torso,
-        .head_pitch = std::clamp(theta + torso, -k_look_neck_down_limit, k_look_neck_up_limit)};
+    double const head = std::clamp(theta + torso, -k_look_neck_down_limit, k_look_neck_up_limit);
+    double const t =
+        std::clamp((-theta - k_look_hip_back_start) / (cap - k_look_hip_back_start), 0.0, 1.0);
+    return LookPose{.torso_pitch = torso,
+                    .head_pitch = head,
+                    .neck_pitch = lookNeckPitch(head),
+                    .hip_back = k_look_hip_back_share * t * t * (3.0 - (2.0 * t))};
 }
 
 namespace detail {
@@ -161,9 +245,11 @@ struct LookVector {
 ///   bent by `pose` with the feet at the origin and no root motion: its offset from the feet along
 ///   the body's forward and world up (mm). The sideways component is unchanged by any pitch and is
 ///   not returned.
-/// \pre `suit` valid; both fields of `pose` finite.
+/// \pre `suit` valid; every field of `pose` finite; `0 <= pose.hip_back <=
+///   k_look_hip_back_limit`.
 /// \detail The sagittal form of `torsoSkeletonPose` (animation/body_motion.hpp) for `BodyMotion{
-///   .torso_pitch = pose.torso_pitch, .head_pitch = pose.head_pitch}` with `root_pitch ==
+///   .torso_pitch = pose.torso_pitch, .head_pitch = pose.head_pitch, .neck_pitch =
+///   pose.neck_pitch, .hip_back = pose.hip_back}` with `root_pitch ==
 ///   root_roll == 0` and no drop or stride (that function's waist rule, restated here because the
 ///   simulation cannot call animation; a test ties the two to 1e-6 mm). Write `rot_x(f, u) = (f
 ///   cos x + u sin x, u cos x - f sin x)` for the pitch by `x` (positive forward) of a vector
@@ -175,13 +261,21 @@ struct LookVector {
 ///     j[k_abdomen].up) + rot_q(s a, 0) - (s a, 0)`; `J = A + rot_q(0, j[k_chest].up -
 ///     j[k_abdomen].up)`; `C = J - rot_q(s c, 0) + rot_p(s c, 0)`.
 ///   - `k_chest`: `C + rot_p(r.forward, r.up - j[k_chest].up)`.
-///   - `k_head`: with the head joint `H = C + rot_p(0, j[k_head].up - j[k_chest].up)`, `H +
-///     rot_{p - pose.head_pitch}(r.forward, r.up - j[k_head].up)`.
-///   (`r = rest_point`; `rest_point.right` is ignored.) For `LookPose{}` the result is
-///   `(rest_point.forward, rest_point.up)` within rounding (`Length` is metres, so the mm values
-///   pass through one unit conversion). Distances between two points on the same carrier are
-///   preserved; `head_pitch` moves no `k_chest` point and turns a `k_head` point about the head
-///   joint `H` (`rest_point = j[k_head]` gives `H` itself). Pure.
+///   - `k_head`: with `n = pose.neck_pitch`, the neck joint `N = C + rot_p(0, j[k_neck].up -
+///     j[k_chest].up)`, the head joint `H = N + rot_{p - n}(0, j[k_head].up - j[k_neck].up)`, the
+///     point is `H + rot_{p - pose.head_pitch}(r.forward, r.up - j[k_head].up)`. With `n == 0`
+///     the head joint is computed as `H = C + rot_p(0, j[k_head].up - j[k_chest].up)`.
+///   - Either carrier: the point is then moved by `lookHipOffset(suit, pose.hip_back)`.
+///   (`r = rest_point`; `rest_point.right` is ignored.) With `neck_pitch == 0` and `hip_back ==
+///   0` the result is what it is for a `LookPose` of the same `torso_pitch` and `head_pitch`,
+///   bit for bit (the neck and hip terms are skipped, not added as zeros). For `LookPose{}` the
+///   result is `(rest_point.forward, rest_point.up)` within rounding (`Length` is metres, so the
+///   mm values pass through one unit conversion). Distances between two points on the same
+///   carrier are preserved; `head_pitch` moves no `k_chest` point and turns a `k_head` point
+///   about the head joint `H` (`rest_point = j[k_head]` gives `H` itself); `neck_pitch` moves no
+///   `k_chest` point, and a `k_head` point at the head joint moves on a circle about `N`; a
+///   negative `neck_pitch` moves it forward and down. `hip_back` moves every point of either
+///   carrier by the same vector. Pure.
 [[nodiscard]] inline LookOffset lookPointOffset(suit::SuitType suit, LookPose const& pose,
                                                 LookCarrier carrier, FrameOffsetMm rest_point) {
     std::array<FrameOffsetMm, k_bone_count> const& joint = suitSkeleton(suit).joint;
@@ -219,11 +313,26 @@ struct LookVector {
         point = detail::LookVector{.forward = chest.forward + arm.forward, .up = chest.up + arm.up};
     } else {
         double const head_up = up_of(Bone::k_head);
-        detail::LookVector const neck = detail::lookPitched(p, 0.0, head_up - chest_up);
+        detail::LookVector neck{};
+        if (pose.neck_pitch != 0.0) {
+            double const neck_up = up_of(Bone::k_neck);
+            detail::LookVector const base = detail::lookPitched(p, 0.0, neck_up - chest_up);
+            detail::LookVector const bone =
+                detail::lookPitched(p - pose.neck_pitch, 0.0, head_up - neck_up);
+            neck =
+                detail::LookVector{.forward = base.forward + bone.forward, .up = base.up + bone.up};
+        } else {
+            neck = detail::lookPitched(p, 0.0, head_up - chest_up);
+        }
         detail::LookVector const arm =
             detail::lookPitched(p - pose.head_pitch, rest_forward, rest_up - head_up);
         point = detail::LookVector{.forward = chest.forward + neck.forward + arm.forward,
                                    .up = chest.up + neck.up + arm.up};
+    }
+    if (pose.hip_back != 0.0) {
+        LookOffset const hip = lookHipOffset(suit, pose.hip_back);
+        point.forward += static_cast<double>(hip.forward.numerical_value_in(mm));
+        point.up += static_cast<double>(hip.up.numerical_value_in(mm));
     }
     return LookOffset{.forward = milliMetersF64(point.forward), .up = milliMetersF64(point.up)};
 }
