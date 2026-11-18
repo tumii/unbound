@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <vector>
@@ -8,9 +9,9 @@
 #include "src/unbound/render/local_light.hpp"
 #include "unbound/common/types.hpp"
 
-// The frame's local lights: the lights explosions and rounds emit, which of them a frame draws and
-// how they are packed for the shaders, the written definition of the shaders' light term, and the
-// development grid of test lights. Pure.
+// The frame's local lights: the lights explosions, rounds and thrusters emit, which of them a frame
+// draws and how they are packed for the shaders, the written definition of the shaders' light term,
+// and the development grid of test lights. Pure.
 namespace unbound::render {
 
 /// \brief An explosion's light radius per blast radius.
@@ -25,6 +26,16 @@ inline constexpr double k_projectile_light_min_radius_mm = 1500.0;
 inline constexpr double k_projectile_light_max_radius_mm = 5000.0;
 /// \brief A round's light colour as a multiple of its hue.
 inline constexpr float k_projectile_light_intensity = 0.8f;
+/// \brief The radius of a thruster light.
+inline constexpr double k_thruster_light_radius_mm = 6000.0;
+/// \brief A thruster light's colour at `k_thruster_light_full_flames` firing pods, as a multiple of
+///   its hue.
+inline constexpr float k_thruster_light_intensity = 1.2f;
+/// \brief The firing pod count from which a thruster light stops getting brighter (the heavy suit's
+///   pod count).
+inline constexpr std::size_t k_thruster_light_full_flames = 16;
+/// \brief The factor on a thruster light's colour while the agent's dash flash is on.
+inline constexpr float k_thruster_light_dash_gain = 2.0f;
 /// \brief Columns of the test light grid (12 x 11 cells hold `k_max_local_lights`).
 inline constexpr int k_test_light_side = 12;
 /// \brief Distance between neighbouring test lights; below their radius, so several reach every
@@ -61,6 +72,20 @@ inline constexpr double k_test_light_radius_mm = 6000.0;
 [[nodiscard]] std::optional<LocalLight> projectileLight(Vec3d const& head_mm,
                                                         std::array<float, 3> const& rgb,
                                                         double drawn_radius_mm, float fade);
+
+/// \brief The one light of an agent's firing thrusters: `firing_mm` are the centres (world mm) of
+///   the pods that fire this frame, `rgb` the agent's effect colour, `dash` whether its dash flash
+///   is on.
+/// \detail nullopt when `firing_mm` is empty, when any coordinate is not finite and when
+///   `lightHue(rgb)` is nullopt. Otherwise position the arithmetic mean of `firing_mm`, radius
+///   `k_thruster_light_radius_mm`, colour `lightHue(rgb) * k_thruster_light_intensity * sqrt(n /
+///   k_thruster_light_full_flames) * g` with `n = min(firing_mm.size(),
+///   k_thruster_light_full_flames)` and `g = k_thruster_light_dash_gain` when `dash`, else 1. So
+///   the colour is strictly brighter with each further pod up to `k_thruster_light_full_flames`
+///   and the same beyond, `dash` scales it by the gain and changes nothing else, and neither the
+///   order of `firing_mm` nor the scale of `rgb` changes the result. Pure.
+[[nodiscard]] std::optional<LocalLight> thrusterLight(std::span<Vec3d const> firing_mm,
+                                                      std::array<float, 3> const& rgb, bool dash);
 
 /// \brief How much `light` matters to a camera at `camera_mm`: `peak * radius_mm / max(distance,
 ///   radius_mm)`, `peak` the largest colour channel, `distance` from the camera to the light.

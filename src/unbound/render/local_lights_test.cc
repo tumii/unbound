@@ -7,7 +7,9 @@
 #include <cmath>
 #include <limits>
 #include <set>
+#include <span>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/local_light.hpp"
@@ -174,6 +176,137 @@ TEST(ProjectileLightTest, NonPositiveFadeOrDrawnRadiusGivesNone) {
         EXPECT_FALSE(projectileLight(k_origin, k_orange, 50.0, fade).has_value()) << fade;
     }
     EXPECT_FALSE(projectileLight(k_origin, k_orange, 0.0, 1.0f).has_value());
+}
+
+// thrusterLight
+
+std::vector<Vec3d> pods(std::size_t n) {
+    std::vector<Vec3d> v;
+    for (std::size_t i = 0; i < n; ++i) {
+        v.push_back({static_cast<double>(i) * 100.0, 50.0, 1000.0 + static_cast<double>(i)});
+    }
+    return v;
+}
+
+void expectSameLight(LocalLight const& a, LocalLight const& b) {
+    EXPECT_NEAR(a.position_mm.x, b.position_mm.x, 1e-9);
+    EXPECT_NEAR(a.position_mm.y, b.position_mm.y, 1e-9);
+    EXPECT_NEAR(a.position_mm.z, b.position_mm.z, 1e-9);
+    EXPECT_DOUBLE_EQ(a.radius_mm, b.radius_mm);
+    for (int k = 0; k < 3; ++k) EXPECT_FLOAT_EQ(a.color[k], b.color[k]);
+}
+
+TEST(ThrusterLightTest, NoFiringPodsGivesNone) {
+    EXPECT_FALSE(thrusterLight({}, k_orange, false).has_value());
+    EXPECT_FALSE(thrusterLight({}, k_orange, true).has_value());
+}
+
+TEST(ThrusterLightTest, OnePodIsThePosition) {
+    std::vector<Vec3d> const one{{100.0, -200.0, 300.0}};
+    auto const l = thrusterLight(one, k_orange, false);
+    ASSERT_TRUE(l.has_value());
+    EXPECT_DOUBLE_EQ(l->position_mm.x, 100.0);
+    EXPECT_DOUBLE_EQ(l->position_mm.y, -200.0);
+    EXPECT_DOUBLE_EQ(l->position_mm.z, 300.0);
+}
+
+TEST(ThrusterLightTest, SeveralPodsArePositionedAtTheirMean) {
+    std::vector<Vec3d> const ps{{0.0, 0.0, 0.0}, {300.0, 600.0, 900.0}, {-600.0, 300.0, 0.0}};
+    auto const l = thrusterLight(ps, k_orange, false);
+    ASSERT_TRUE(l.has_value());
+    EXPECT_NEAR(l->position_mm.x, -100.0, 1e-9);
+    EXPECT_NEAR(l->position_mm.y, 300.0, 1e-9);
+    EXPECT_NEAR(l->position_mm.z, 300.0, 1e-9);
+}
+
+TEST(ThrusterLightTest, PodOrderDoesNotChangeTheLight) {
+    auto ps = pods(5);
+    auto const a = thrusterLight(ps, k_orange, false);
+    std::reverse(ps.begin(), ps.end());
+    std::swap(ps[1], ps[3]);
+    auto const b = thrusterLight(ps, k_orange, false);
+    ASSERT_TRUE(a && b);
+    expectSameLight(*a, *b);
+}
+
+TEST(ThrusterLightTest, NonFiniteCoordinateGivesNone) {
+    double const nan = std::numeric_limits<double>::quiet_NaN();
+    double const inf = std::numeric_limits<double>::infinity();
+    for (Vec3d bad : {Vec3d{nan, 0.0, 0.0}, Vec3d{0.0, inf, 0.0}, Vec3d{0.0, 0.0, -inf}}) {
+        auto ps = pods(3);
+        ps[1] = bad;
+        EXPECT_FALSE(thrusterLight(ps, k_orange, false).has_value());
+    }
+}
+
+TEST(ThrusterLightTest, BlackOrNonFiniteColourGivesNone) {
+    auto const ps = pods(2);
+    EXPECT_FALSE(thrusterLight(ps, k_black, false).has_value());
+    EXPECT_FALSE(thrusterLight(ps, {1.0f, k_nan, 0.5f}, false).has_value());
+    EXPECT_FALSE(
+        thrusterLight(ps, {std::numeric_limits<float>::infinity(), 0.0f, 0.0f}, true).has_value());
+}
+
+TEST(ThrusterLightTest, ColourScaleDoesNotChangeTheLight) {
+    auto const ps = pods(4);
+    auto const a = thrusterLight(ps, k_orange, false);
+    auto const b =
+        thrusterLight(ps, {k_orange[0] * 3.5f, k_orange[1] * 3.5f, k_orange[2] * 3.5f}, false);
+    ASSERT_TRUE(a && b);
+    expectSameLight(*a, *b);
+}
+
+TEST(ThrusterLightTest, BrighterWithEachPodUpToFullThenTheSame) {
+    std::size_t const full = k_thruster_light_full_flames;
+    float prev = 0.0f;
+    for (std::size_t n : {std::size_t{1}, std::size_t{2}, full - 1, full}) {
+        auto const l = thrusterLight(pods(n), k_orange, false);
+        ASSERT_TRUE(l.has_value()) << n;
+        EXPECT_GT(l->color[0], prev) << n;
+        prev = l->color[0];
+    }
+    auto const at_full = thrusterLight(pods(full), k_orange, false);
+    auto const beyond = thrusterLight(pods(full + 1), k_orange, false);
+    ASSERT_TRUE(at_full && beyond);
+    for (int k = 0; k < 3; ++k) EXPECT_FLOAT_EQ(beyond->color[k], at_full->color[k]);
+}
+
+TEST(ThrusterLightTest, PeakRatioOfTwoCountsIsTheSquareRootOfTheirRatio) {
+    std::size_t const full = k_thruster_light_full_flames;
+    for (auto [a, b] : {std::pair<std::size_t, std::size_t>{1, full}, {2, full - 1}, {1, 2}}) {
+        auto const la = thrusterLight(pods(a), k_orange, false);
+        auto const lb = thrusterLight(pods(b), k_orange, false);
+        ASSERT_TRUE(la && lb);
+        double const expected = std::sqrt(static_cast<double>(a) / static_cast<double>(b));
+        EXPECT_NEAR(la->color[0] / lb->color[0], expected, 1e-5) << a << " " << b;
+    }
+}
+
+TEST(ThrusterLightTest, DashScalesEveryChannelByTheGainAndNothingElse) {
+    auto const ps = pods(6);
+    auto const off = thrusterLight(ps, k_orange, false);
+    auto const on = thrusterLight(ps, k_orange, true);
+    ASSERT_TRUE(off && on);
+    for (int k = 0; k < 3; ++k) {
+        EXPECT_FLOAT_EQ(on->color[k], off->color[k] * k_thruster_light_dash_gain);
+    }
+    EXPECT_DOUBLE_EQ(on->radius_mm, off->radius_mm);
+    EXPECT_DOUBLE_EQ(on->position_mm.x, off->position_mm.x);
+    EXPECT_DOUBLE_EQ(on->position_mm.y, off->position_mm.y);
+    EXPECT_DOUBLE_EQ(on->position_mm.z, off->position_mm.z);
+}
+
+TEST(ThrusterLightTest, RadiusIsTheNamedRadiusAndHueIsTheColoursHue) {
+    std::array<float, 3> const rgb{0.2f, 0.6f, 1.0f};
+    for (std::size_t n : {std::size_t{1}, std::size_t{7}, k_thruster_light_full_flames + 3}) {
+        for (bool dash : {false, true}) {
+            auto const l = thrusterLight(pods(n), rgb, dash);
+            ASSERT_TRUE(l.has_value());
+            EXPECT_DOUBLE_EQ(l->radius_mm, k_thruster_light_radius_mm);
+            EXPECT_NEAR(l->color[0] / l->color[2], rgb[0] / rgb[2], 1e-5);
+            EXPECT_NEAR(l->color[1] / l->color[2], rgb[1] / rgb[2], 1e-5);
+        }
+    }
 }
 
 // localLightImportance
@@ -494,6 +627,27 @@ TEST(LocalLightsSmokeTest, BlastAndRoundsLightTheFloorUnderTheBlastOnly) {
     double reach = 0.0;
     for (auto const& l : ls) reach = std::max(reach, std::abs(l.position_mm.x) + l.radius_mm);
     auto const far = localLightAt(block, {reach + 1000.0, reach + 1000.0, 0.0}, k_up, blast);
+    for (float v : far) EXPECT_EQ(v, 0.0f);
+}
+
+// Smoke: four firing pods 1 m above a floor light the floor under them, not beyond the radius.
+TEST(LocalLightsSmokeTest, ThrusterLightLightsTheFloorUnderThePodsOnly) {
+    std::array<float, 3> const rgb{0.2f, 0.6f, 1.0f};
+    std::vector<Vec3d> const ps{{-200.0, -200.0, 1000.0},
+                                {200.0, -200.0, 1000.0},
+                                {-200.0, 200.0, 1000.0},
+                                {200.0, 200.0, 1000.0}};
+    auto const l = thrusterLight(ps, rgb, false);
+    ASSERT_TRUE(l.has_value());
+    std::vector<LocalLight> const ls{*l};
+    Vec3d const camera{0.0, -3000.0, 4000.0};
+    auto const block = packLocalLights(ls, camera, k_local_lights_default, false);
+    auto const under = localLightAt(block, {0.0, 0.0, 0.0}, k_up, camera);
+    EXPECT_GT(under[2], 0.0f);
+    EXPECT_NEAR(under[0] / under[2], rgb[0] / rgb[2], 1e-4);
+    EXPECT_NEAR(under[1] / under[2], rgb[1] / rgb[2], 1e-4);
+    auto const far =
+        localLightAt(block, {k_thruster_light_radius_mm + 1000.0, 0.0, 0.0}, k_up, camera);
     for (float v : far) EXPECT_EQ(v, 0.0f);
 }
 
