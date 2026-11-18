@@ -34,6 +34,8 @@ V scaled(V const& a, double s) { return {a.x * s, a.y * s, a.z * s}; }
 double length(V const& a) { return std::sqrt((a.x * a.x) + (a.y * a.y) + (a.z * a.z)); }
 V unit(V const& a) { return scaled(a, 1.0 / length(a)); }
 
+double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
+
 void expectNear(V const& got, V const& want, double tol = k_exact_tol) {
     EXPECT_NEAR(got.x, want.x, tol);
     EXPECT_NEAR(got.y, want.y, tol);
@@ -193,6 +195,53 @@ TEST(ThrusterStalkTest, AnAxisAlongTheChordGivesAStraightCurve) {
     }
 }
 
+TEST(ThrusterStalkTest, TheBellsBackMovesContinuouslyOverTheWholeTurn) {
+    double const step = 1e-3;
+    for (double angle = 0.0; angle + step <= 2.0 * std::numbers::pi; angle += step) {
+        V const before = thrusterStalk(k_root, k_rest, k_center, axisAt(angle), 22.0, 25.0).bell_mm;
+        V const after =
+            thrusterStalk(k_root, k_rest, k_center, axisAt(angle + step), 22.0, 25.0).bell_mm;
+        EXPECT_LE(length(minus(after, before)), 2.0 * step * (k_thruster_nozzle_length_mm + 22.0))
+            << angle;
+    }
+}
+
+TEST(ThrusterStalkTest, AStraightCurveHasItsPointsInOrderAlongTheChord) {
+    V const chord = unit(V{3.0, -2.0, 6.0});
+    double const depth = 22.0;
+    V const center = plus(k_root, scaled(chord, 400.0 - depth));
+    ThrusterStalk const stalk = thrusterStalk(k_root, chord, center, chord, depth, 25.0);
+    double previous = -1.0;
+    for (V const& control : stalk.curve.control_mm) {
+        double const along = dotOf(minus(control, k_root), chord);
+        EXPECT_GT(along, previous);
+        previous = along;
+    }
+}
+
+TEST(ThrusterStalkTest, AnOutletDeeperThanTheBellPutsTheBellsBackAheadOfTheCentre) {
+    for (V const& axis : exhaustAxes()) {
+        for (double const depth : {0.0, 2.0 * k_thruster_nozzle_length_mm}) {
+            ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
+            double const ahead = dotOf(minus(stalk.bell_mm, k_center), axis);
+            if (depth > k_thruster_nozzle_length_mm) {
+                EXPECT_GT(ahead, 0.0);
+            } else {
+                EXPECT_LT(ahead, 0.0);
+            }
+            expectNear(stalk.curve.control_mm[3], stalk.bell_mm);
+            expectNear(stalk.bell_mm,
+                       minus(stalk.nozzle_mm, scaled(axis, k_thruster_nozzle_length_mm)));
+        }
+    }
+}
+
+TEST(ThrusterStalkTest, TheRootComesBackUnchanged) {
+    forEveryStalkClass([](V const& axis, double, double depth) {
+        expectNear(thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0).root_mm, k_root, 0.0);
+    });
+}
+
 TEST(ThrusterStalkTest, ARootOnTheBellsBackGivesFourEqualFinitePoints) {
     for (V const& axis : exhaustAxes()) {
         double const depth = 22.0;
@@ -325,8 +374,6 @@ TEST(ThrusterAntennaTest, APathThatGivesTheTelescopeNothingGivesAnEmptyTube) {
 
 constexpr V k_knee{1030.0, -870.0, 120.0};
 constexpr V k_down{0.0, 0.0, -1.0};
-
-double dotOf(V const& a, V const& b) { return (a.x * b.x) + (a.y * b.y) + (a.z * b.z); }
 
 // The tangent pairs at the root and the knee: equal, orthogonal, arbitrary.
 std::array<std::array<V, 2>, 3> dropTangents() {

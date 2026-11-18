@@ -435,6 +435,41 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     }
 }
 
+// Smoke: every trunk of every suit, composed as the header composes it, ends on its bell's back
+// and, unless the exhaust points back at the stalk's start, its curve arrives along the axis.
+TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
+    double const cos_1_degree = std::cos(std::numbers::pi / 180.0);
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        std::vector<V> axes{k_thruster_idle_axis};
+        U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if (((forbidden >> k) & 1U) == 0U) axes.push_back(thrusterJetDirection(k, pod.side));
+        }
+        V const down{0.0, 0.0, -1.0};
+        V const start = root.knee.has_value() ? mmOf(*root.knee) : mmOf(root.point);
+        V const start_tangent = root.knee.has_value() ? down : root.tangent;
+        for (V const& axis : axes) {
+            SCOPED_TRACE(::testing::Message()
+                         << "axis " << axis.x << " " << axis.y << " " << axis.z);
+            ThrusterStalk const stalk = thrusterStalk(start, start_tangent, mmOf(pod.center), axis,
+                                                      k_pod_outlet_depth_share * whole(pod.radius),
+                                                      k_thruster_stalk_radius_mm);
+            std::vector<TubeSample> const trunk = trunkAlong(pod, root, axis);
+            ASSERT_FALSE(trunk.empty());
+            V const end = trunk.back().center_mm;
+            EXPECT_NEAR(end.x, stalk.bell_mm.x, 1e-9);
+            EXPECT_NEAR(end.y, stalk.bell_mm.y, 1e-9);
+            EXPECT_NEAR(end.z, stalk.bell_mm.z, 1e-9);
+            // The curve's own arrival, not the sampled last chord: sampleTube's last tangent is a
+            // chord over the last piece, which the headers do not bound against the arrival.
+            if (dot(axis, stalk.bell_mm - start) >= 0.0) {
+                V const arrival = normalized(stalk.curve.control_mm[3] - stalk.curve.control_mm[2]);
+                EXPECT_GE(dot(arrival, axis), cos_1_degree);
+            }
+        }
+    });
+}
+
 TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         std::span<BodyPart const> const body = suitBody(suit);
