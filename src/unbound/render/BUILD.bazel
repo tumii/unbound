@@ -2923,6 +2923,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_frag",
+        ":entity_instances",
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",
@@ -3427,6 +3428,7 @@ cc_library(
         ":camera3d",
         ":detail_level",
         ":entity_frag",
+        ":entity_instances",
         ":entity_shader_uniforms",
         ":entity_vert",
         ":entity_vertex",

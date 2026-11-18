@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/detail_level.hpp"
+#include "src/unbound/render/entity_instances.hpp"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
@@ -525,25 +526,45 @@ class EntityRenderer {
     void addSkinnedTube(std::span<TubeRing const> rings, std::array<SDL_FColor, 4> const& palette,
                         float emissive_glow = 0.0f);
 
-    /// \brief Records the accumulated draws into `pass`.
-    /// \pre `pass` is already begun by the caller with the matching color + depth targets.
-    /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the tube
-    ///   pipeline + the tube skins (vertex uniforms `TubeVertUniforms`), then the
-    ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    ///   normal_matrix + radius_range) and fragment (set=3: `EntityFragUniforms`: the palette, glow
-    ///   and rim falloff, zero while begin()'s `emissive` is false, the per-tone emissive weights,
-    ///   and the draw's recorded lighting and view direction) uniforms on `cmd`.
+    /// \brief Writes this frame's records and uploads them on `cmd`: sorts the translucent list
+    ///   (submission order kept in `MeshView::k_wireframe`), the outline and the ghost-shell lists
+    ///   back to front by view depth, orders the opaque list by `opaqueRecordOrder`, packs one
+    ///   `EntityInstance` per recorded draw and tube piece (the values `render` pushed per draw
+    ///   before: palette, glow and rim zero while begin()'s `emissive` is false, lighting, view
+    ///   direction and skin, clip, then `applyMeshView` of the current mesh view), grows the record
+    ///   buffer by `entityInstanceCapacity`, and records one copy pass on `cmd` (none when nothing
+    ///   is recorded).
+    /// \pre Called once per frame after the last add* and before `render`, on the frame's command
+    ///   buffer outside any render pass.
+    /// \detail Records are written opaque first (in `opaqueRecordOrder`), then one per tube piece
+    ///   in submission order, then the translucent, outline and ghost-shell lists, each in its
+    ///   sorted order; each list's `runBatches` batches start at the list's first record. A tube
+    ///   piece's record has the vertex part zero and the fragment part of a rigid draw with no rim,
+    ///   skin or clip.
+    /// \throws std::runtime_error when the record buffer or its transfer buffer cannot be created
+    ///   or mapped.
+    void prepare(SDL_GPUCommandBuffer* cmd);
+
+    /// \brief Records the accumulated draws into `pass` as instanced batches over the record buffer
+    ///   `prepare` uploaded: the lists, pipelines and mesh-view rules of the class comment, one
+    ///   `SDL_DrawGPUIndexedPrimitives` per `runBatches` batch (one per tube piece), the batch's
+    ///   `EntityDrawParams` pushed on vertex slot 0 (slot 1 for tube pieces, after their
+    ///   `TubeVertUniforms` on slot 0). No fragment uniforms are pushed.
+    /// \pre `pass` is begun by the caller with the matching colour and depth targets.
+    /// \detail Draws nothing when `prepare` has not run since the last `begin()`. Binds the shared
+    ///   buffers once, then the opaque pipeline (the opaque wire pipeline in
+    ///   `MeshView::k_wireframe`) and the opaque batches, then the tube pipeline (tube wire) and
+    ///   the tube pieces; `MeshView::k_clay` stops there; `MeshView::k_wireframe` then draws the
+    ///   translucent batches through the opaque wire pipeline and stops; otherwise the translucent,
+    ///   outline and ghost-shell pipelines follow, each with its batches. After every pipeline bind
+    ///   the record buffer is bound as vertex and fragment storage buffer 0.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base
     // vertex offset (mesh indices are mesh-local, same scheme as
     // TerrainRenderer's ChunkDraw).
-    struct MeshRange {
-        std::uint32_t first_index = 0;
-        std::uint32_t num_indices = 0;
-        std::int32_t vertex_offset = 0;
-    };
+    using MeshRange = EntityMeshRange;
 
     // One recorded draw: everything render() needs, precomputed at add time
     // (float32-narrowed matrices, upload-ready).
@@ -620,6 +641,18 @@ class EntityRenderer {
         float view[3] = {};
     };
 
+    /// \brief The record `render` draws `draw` with: `vert` its mvp, normal matrix and radius
+    ///   range `{start, end, 0, 0}`; `frag` its palette, glow and rim (zero while `!m_emissive`),
+    ///   tone glow, lighting, view with `skinPatternSwitch(skin)` in w and clip, then
+    ///   `applyMeshView` of `m_mesh_view`.
+    [[nodiscard]] EntityInstance drawRecord(PendingDraw const& draw) const;
+
+    /// \brief The record `render` draws tube piece `draw` with: `vert` zero; `frag` its palette,
+    ///   glow (zero while `!m_emissive`), tone glow, lighting, view with
+    ///   `skinPatternSwitch(SkinPattern::k_none)` in w, rim and clip zero, then `applyMeshView` of
+    ///   `m_mesh_view`.
+    [[nodiscard]] EntityInstance tubeRecord(TubeDraw const& draw) const;
+
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
     ///   at `center_mm`.
@@ -646,6 +679,12 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_tube_wire_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
+    /// \brief The per-frame record buffer the entity shaders read (`EntityInstance` records).
+    SDL_GPUBuffer* m_instance_buffer = nullptr;
+    /// \brief The upload buffer `prepare` writes the records into, as large as the record buffer.
+    SDL_GPUTransferBuffer* m_instance_upload = nullptr;
+    /// \brief Records `m_instance_buffer` and `m_instance_upload` hold.
+    std::uint32_t m_instance_capacity = 0;
 
     std::array<MeshRange, k_suit_mesh_count> m_capsule_meshes{};
     // Feet -> mesh-center z offset per suit (the mesh is origin-centered;
@@ -689,6 +728,14 @@ class EntityRenderer {
     std::vector<PendingDraw> m_ghost_shell;
     std::vector<PendingDraw> m_outline;
     std::vector<TubeDraw> m_tubes;
+    /// \brief Whether `prepare` has run since the last `begin()`.
+    bool m_prepared = false;
+    std::vector<EntityDrawBatch> m_opaque_batches;
+    std::vector<EntityDrawBatch> m_translucent_batches;
+    std::vector<EntityDrawBatch> m_outline_batches;
+    std::vector<EntityDrawBatch> m_ghost_shell_batches;
+    /// \brief The record of the first tube piece; piece `k` reads record `m_tube_first_record + k`.
+    std::uint32_t m_tube_first_record = 0;
 };
 
 }  // namespace unbound::render3d

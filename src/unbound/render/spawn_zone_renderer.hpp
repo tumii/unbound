@@ -16,16 +16,17 @@
 // and nowhere else.
 //
 // Owns three graphics pipelines -- the ENTITY shaders (per-draw MVP + one flat
-// RGBA) but NOT the entity depth state: depth test and depth write are both
-// off, so the overlay wins against terrain and structures whatever their
+// RGBA, read from this pass's own record buffer) but NOT the entity depth state: depth test and
+// depth write are both off, so the overlay wins against terrain and structures whatever their
 // height. That is what makes it an overlay: on a multi-layer map the zone lies
 // on the cave floor, under slabs the overview camera looks straight through,
 // and its own world height cannot save it. The map-select camera is
 // orthographic and top-down, so nothing else about the overlay's depth or
 // height matters. Plus one vertex + one index buffer holding every
 // buildSpawnZoneFills(map) fill, the veil quad and every fill's outline,
-// uploaded once at construction -- zones are static map data, so nothing here
-// is rebuilt per frame.
+// uploaded once at construction -- zones are static map data, so only the
+// per-draw records (render/entity_instances.hpp EntityInstance: the MVP and the
+// colours) are rewritten per frame, by prepare().
 //
 // The fill is a TINT: it multiplies the colour already in the target by
 // render/visuals.hpp's spawnZoneTint, unlit, so the ground's relief and the
@@ -54,8 +55,12 @@ class SpawnZoneRenderer {
     SpawnZoneRenderer(SpawnZoneRenderer&&) = delete;
     SpawnZoneRenderer& operator=(SpawnZoneRenderer&&) = delete;
 
-    /// \brief Records the veil (when `veil_alpha > 0`), then every zone's fill, then every zone's
-    ///   outline into `pass`, as an overlay over whatever is already there.
+    /// \brief Writes this frame's draw records for `render` and uploads them on `cmd`: one record
+    ///   for the veil, one per zone fill and one per zone outline, as specified below. A map
+    ///   without spawn zones records nothing.
+    /// \pre `veil_alpha` in [0, 1]; called on the frame's command buffer outside any render pass,
+    ///   before `render`.
+    /// \throws std::runtime_error when the record upload buffer cannot be mapped.
     /// \detail `mvp` is 16 floats, column-major (projection * view; fills are world space).
     ///   Fill: multiplies the colour already in the target by `spawnZoneTint(effect, serves)`
     ///   (unlit, no emissive; the target's alpha is kept), so ground and structures drawn before it
@@ -71,12 +76,20 @@ class SpawnZoneRenderer {
     ///   every side, at 1 m above the highest terrain sample or structure top, in k_spawn_veil_rgb
     ///   at `veil_alpha`, alpha-blended; `veil_alpha` 0 draws none. Nothing carries an emissive
     ///   term. Depth test and depth write are off for all three, which is why this pass is
-    ///   picker-only. A map without spawn zones draws nothing.
-    /// \pre `veil_alpha` in [0, 1].
-    void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                ColorPalette const& palette, std::uint8_t viewer_team,
-                std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false,
-                float veil_alpha = 0.0F);
+    ///   picker-only.
+    void prepare(SDL_GPUCommandBuffer* cmd, float const mvp[16], ColorPalette const& palette,
+                 std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams = {},
+                 bool own_dimmed = false, float veil_alpha = 0.0F);
+
+    /// \brief Records the veil (when the last `prepare`'s `veil_alpha > 0`), then every zone's
+    ///   fill, then every zone's outline into `pass`, as an overlay over whatever is already
+    ///   there, with the records the last `prepare` uploaded (see there for what each draw shows).
+    /// \pre `pass` is begun by the caller with the matching colour and depth targets.
+    /// \detail Each draw pushes its record index (render/entity_instances.hpp EntityDrawParams)
+    ///   on vertex slot 0, with the record buffer bound as vertex and fragment storage buffer 0
+    ///   after every pipeline bind. Draws nothing when no `prepare` ran since the last `render`,
+    ///   or for a map without spawn zones.
+    void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
     // One zone's index range within the shared buffers, drawn with a base
@@ -104,6 +117,15 @@ class SpawnZoneRenderer {
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ZoneDraw> m_zones;
+    /// \brief The draw records the entity shaders read: record 0 the veil, `1 + k` zone `k`'s
+    ///   fill, `1 + m_zones.size() + k` its outline.
+    SDL_GPUBuffer* m_instance_buffer = nullptr;
+    /// \brief The upload buffer `prepare` writes the records into, as large as the record buffer.
+    SDL_GPUTransferBuffer* m_instance_upload = nullptr;
+    /// \brief Whether `prepare` ran since the last `render`.
+    bool m_prepared = false;
+    /// \brief Whether the last `prepare` asked for the veil.
+    bool m_draw_veil = false;
 };
 
 }  // namespace unbound::render3d

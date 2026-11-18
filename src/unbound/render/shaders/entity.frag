@@ -79,9 +79,10 @@ layout(location = 4) in vec2 v_skin_ring;  // (cos, sin) of the angle around the
 layout(location = 5) flat in float v_skin_girth_mm;
 layout(location = 6) in vec3 v_around;  // world space, toward increasing arc; zero off mail vertices
 layout(location = 7) in float v_skin_t_mm;
+layout(location = 8) flat in uint v_instance;  // the draw's record
 layout(location = 0) out vec4 out_color;
 
-layout(set = 3, binding = 0) uniform FragParams {
+struct EntityFragBlock {
     vec4 palette[4];     // rgba per tone, straight (unpremultiplied) alpha
     vec4 glow;           // x: emissive peak before alpha; yzw: view dir * rim exponent, or 0
     vec4 tone_glow;      // emissive weight per tone
@@ -90,7 +91,20 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
     vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
     vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); zw: 0
-} u;
+};
+
+struct EntityInstance {
+    mat4 mvp;
+    mat4 normal_matrix;
+    vec4 radius_range;
+    EntityFragBlock frag;
+};
+
+layout(std430, set = 2, binding = 0) readonly buffer EntityInstances {
+    EntityInstance inst[];
+};
+
+EntityFragBlock u;
 
 // Same key light direction as terrain.frag -- keep the two in sync so
 // entities and terrain share one light direction.
@@ -295,6 +309,7 @@ vec3 halfVector(vec3 a, vec3 b) {
 }
 
 void main() {
+    u = inst[v_instance].frag;
     if (u.clip.w > 0.5 && dot(v_model_position, u.clip.xyz) < 0.0) {
         discard;
     }
