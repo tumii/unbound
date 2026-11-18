@@ -15,6 +15,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/mesh_view.hpp"
+#include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/tube_skin.hpp"
 #include "src/unbound/render/view_cull.hpp"
 
@@ -94,6 +95,8 @@
 // Every draw carries the lighting (render/entity_shader_uniforms.hpp EntityLighting) that was
 // current when it was recorded -- k_flat_entity_lighting unless setLighting chose another since
 // begin() -- and the unit direction from its centre to the camera, which the highlight uses.
+// prepare() also writes the lighting's EntityLighting::scene_lit into
+// EntityFragUniforms::exposure.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
@@ -191,7 +194,8 @@ class EntityRenderer {
     /// \detail A draw also records the unit direction from its centre (its model matrix's
     ///   translation) to the camera of `begin()`, which the highlight uses; it is zero when the
     ///   camera is on the centre. prepare() writes both as `EntityFragUniforms::light`,
-    ///   `tone_specular` and `view`.
+    ///   `tone_specular` and `view`, and also writes `EntityLighting::scene_lit` (with exposure
+    ///   and white) into `EntityFragUniforms::exposure`.
     void setLighting(EntityLighting const& lighting);
 
     /// \brief Submits an OPAQUE suit capsule.
@@ -576,7 +580,10 @@ class EntityRenderer {
     ///   `prepare` uploaded: the lists, pipelines and mesh-view rules of the class comment, one
     ///   `SDL_DrawGPUIndexedPrimitives` per `runBatches` batch (one per tube piece), the batch's
     ///   `EntityDrawParams` pushed on vertex slot 0 (slot 1 for tube pieces, after their
-    ///   `TubeVertUniforms` on slot 0). No fragment uniforms are pushed.
+    ///   `TubeVertUniforms` on slot 0). After every pipeline bind `packSceneLight(light)` is pushed
+    ///   on fragment uniform slot 0 (the shader's `SceneLight` block): the frame's scene light,
+    ///   whose direction lights every draw and whose colours light the draws recorded with a
+    ///   `scene_lit` lighting.
     /// \pre `pass` is begun by the caller with the matching colour and depth targets.
     /// \detail Draws nothing when `prepare` has not run since the last `begin()`. Binds the shared
     ///   buffers once, then the opaque pipeline (the opaque wire pipeline in
@@ -585,7 +592,8 @@ class EntityRenderer {
     ///   translucent batches through the opaque wire pipeline and stops; otherwise the translucent,
     ///   outline and ghost-shell pipelines follow, each with its batches. After every pipeline bind
     ///   the record buffer is bound as vertex and fragment storage buffer 0.
-    void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
+    void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
+                render::SceneLight const& light);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base

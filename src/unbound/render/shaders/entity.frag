@@ -1,8 +1,8 @@
 #version 450
 
-// Entity fragment shader: an RGBA colour per tone, lit by the SAME fixed
-// directional key light as terrain.frag (identical k_light_dir) so entities
-// sit in the same light as the ground under them. Alpha passes through from
+// Entity fragment shader: an RGBA colour per tone, lit from the frame's scene light direction
+// (render/scene_light.hpp, the direction terrain and structures take) so entities sit in the same
+// light as the ground under them. Alpha passes through from
 // the draw's colour -- the translucent pipeline blends it, the opaque
 // pipeline ignores it. Deliberately no distance fog: entities are gameplay
 // signals and must stay readable at range (the terrain behind them still
@@ -22,14 +22,16 @@
 // The lighting is per draw. light = (ambient_ground, ambient_sky, diffuse, shininess); the ambient
 // blends from ground to sky with n.z, and tone_specular adds a highlight around the half vector of
 // the light and view (the unit centre-to-camera direction of the draw, zero when unknown: no
-// highlight). The lit colour before the highlight is multiplied by exposure.x; with exposure.y > 0
-// it is then scaled by one factor on all three channels, (1 + p / white^2) / (1 + p) with p its
+// highlight). A draw whose exposure.z is 1 takes the scene light's colours: its key colour
+// multiplies the Lambert term and the highlight, its ambient colour the ambient term; a draw whose
+// exposure.z is 0 takes only the scene light's direction. The lit colour before the highlight is
+// multiplied by exposure.x; with exposure.y > 0 it is then scaled by one factor on all three channels, (1 + p / white^2) / (1 + p) with p its
 // peak channel, an extended Reinhard soft cap that maps p == white to 1 and keeps the hue. The
 // highlight is added after the cap. The lit colour is capped at 1 before the emissive term, so only
 // emissive faces bloom.
 // render/entity_lighting.hpp entityLitColor is the written definition of this formula. With the
 // flat set (0.65, 0.65, 0.35, 1) and no highlight the output equals the unlit-plus-key-light
-// shader's for every colour within [0, 1].
+// shader's for every colour within [0, 1], under the neutral scene light or with exposure.z 0.
 //
 // Skin patterns. A vertex with tone bit 2 set is mail, its rows running along the axis in bits 3-5
 // (render/entity_vertex.hpp mailTone). view.w selects the draw's pattern (render/mail_pattern.hpp
@@ -93,7 +95,7 @@ struct EntityFragBlock {
     vec4 tone_specular;  // highlight strength per tone
     vec4 view;           // xyz: unit draw-centre-to-camera direction, or 0; w: SkinPattern
     vec4 clip;           // xyz: model-space half-space normal; w > 0.5: discard where dot < 0
-    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); zw: 0
+    vec4 exposure;       // x: gain on the lit colour; y: white (0 or less: no soft cap); z: 1 when the draw takes the scene light's colours; w: 0
 };
 
 struct EntityInstance {
@@ -107,11 +109,16 @@ layout(std430, set = 2, binding = 0) readonly buffer EntityInstances {
     EntityInstance inst[];
 };
 
-EntityFragBlock u;
+// The frame's scene light, pushed at fragment slot 0 (render/scene_light.hpp
+// SceneLightFragUniforms). The direction lights every draw; key and ambient only draws whose
+// exposure.z is 1.
+layout(set = 3, binding = 0) uniform SceneLight {
+    vec4 light_dir;      // xyz: unit direction from a surface to the key light, world axes
+    vec4 light_key;      // rgb: key light colour
+    vec4 light_ambient;  // rgb: ambient colour
+} scene;
 
-// Same key light direction as terrain.frag -- keep the two in sync so
-// entities and terrain share one light direction.
-const vec3 k_light_dir = vec3(0.4, 0.5, 0.75);  // normalized in main()
+EntityFragBlock u;
 
 // The self-glow share; source: render/entity_vertex.hpp. Keep the two in sync.
 const float k_tone_self_glow_weight = 0.1;
@@ -339,7 +346,7 @@ void main() {
     }
     if (skin_pattern == k_skin_milk_shell) {
         vec3 pale = mix(color.rgb, vec3(1.0), k_milk_pale_share);
-        vec3 milk_half = halfVector(normalize(k_light_dir), u.view.xyz);
+        vec3 milk_half = halfVector(scene.light_dir.xyz, u.view.xyz);
         float gloss = k_milk_gloss * pow(max(dot(n, milk_half), 0.0), k_milk_gloss_power);
         float facing = smoothstep(0.1, 0.8, abs(dot(n, u.view.xyz)));
         float edge = 1.0 - smoothstep(k_milk_edge_start, 1.0, v_skin_t_mm);
@@ -353,7 +360,7 @@ void main() {
     if (skin_pattern == k_skin_glass_orb) {
         float orb_peak = max(max(color.r, color.g), color.b);
         vec3 hue = orb_peak > 0.0 ? color.rgb / orb_peak : vec3(0.0);
-        vec3 orb_light = normalize(k_light_dir);
+        vec3 orb_light = scene.light_dir.xyz;
         float orb_facing = abs(dot(n, u.view.xyz));
         float orb_shade = max(dot(n, orb_light), 0.0);
         float orb_sat = sqrt(1.0 - min(min(hue.r, hue.g), hue.b));
@@ -410,7 +417,7 @@ void main() {
             }
         }
     }
-    vec3 light_dir = normalize(k_light_dir);
+    vec3 light_dir = scene.light_dir.xyz;
     float lambert = max(dot(n, light_dir), 0.0);
     float ambient = u.light.x + (u.light.y - u.light.x) * (n.z * 0.5 + 0.5);
     float highlight = 0.0;
@@ -422,12 +429,14 @@ void main() {
             highlight = specular * pow(max(dot(n, half_sum / half_length), 0.0), u.light.w);
         }
     }
-    vec3 exposed = color.rgb * (ambient + u.light.z * lambert) * u.exposure.x;
+    vec3 scene_key = mix(vec3(1.0), scene.light_key.rgb, u.exposure.z);
+    vec3 scene_fill = mix(vec3(1.0), scene.light_ambient.rgb, u.exposure.z);
+    vec3 exposed = color.rgb * (ambient * scene_fill + u.light.z * lambert * scene_key) * u.exposure.x;
     float exposed_peak = max(max(exposed.r, exposed.g), exposed.b);
     if (u.exposure.y > 0.0 && exposed_peak > 0.0) {
         exposed *= (1.0 + exposed_peak / (u.exposure.y * u.exposure.y)) / (1.0 + exposed_peak);
     }
-    vec3 lit = min(exposed + highlight, vec3(1.0));
+    vec3 lit = min(exposed + highlight * scene_key, vec3(1.0));
     float peak_channel = max(max(color.r, color.g), color.b);
     float rim_exponent = length(u.glow.yzw);
     float rim_weight = 1.0;

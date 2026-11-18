@@ -171,6 +171,8 @@ render:backend_3d -> render:self_view
 render:backend_3d -> render:shield_flash
 render:backend_3d -> render:skybox_renderer
 render:backend_3d -> render:spawn_zone_renderer
+# The neutral scene light the spawn zones push to entity.frag's SceneLight block.
+render:spawn_zone_renderer -> render:scene_light
 render:backend_3d -> render:star_renderer
 render:backend_3d -> render:structure_renderer
 render:backend_3d -> render:suit_render
@@ -250,6 +252,8 @@ render:entity_renderer -> render:entity_shader_uniforms
 # The mesh inspection views: the view setting and its per-draw uniform override.
 render:entity_renderer -> render:mesh_view
 render:entity_renderer -> render:mesh_view_uniforms
+# The frame's scene light pushed to entity.frag's SceneLight block.
+render:entity_renderer -> render:scene_light
 
 # The mesh inspection views' uniform override reads the fragment block and the view setting.
 render:mesh_view_uniforms -> render:entity_shader_uniforms
