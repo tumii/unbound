@@ -1,10 +1,12 @@
 # Visual fidelity series, run 3 (2026-11-17)
 
-Next: D5, O3
+Next: D6, O5
 
 Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after another; runs alongside the role lane (docs/reports/2026-11-17-role-series.md).
 
 ## Decisions (taken without the developer)
+
+- D5: PLAN-buckler-emitter's lens moved off the plan's placement. At the plan's knuckle centre the full lens intersected the wrist-laser stud on every suit (art critic blocker), and neither plan lever (share 0.75, `k_faint`) fixed it; I chose to keep it on the knuckles but seat it on the fist front, top level with the back of the hand, about 3 mm clear of the stud, still seen by the owner. The centre now grows out of the crease instead of staying fixed. Reopen if you want a flatter lens or the plan's original spot.
 
 - D4: on the instruction to run ready plans unattended, I opened a second lane beside the visual one for ready plans outside the role lane: look-neck-hip-mechanism (then joint-limits-neck), blast-yield-rename, then spawn-zone-tint and buckler-emitter (both `art-ultra`). The blast-yield coder's final report was refused by the harness; I briefed the tester from its branch (one commit, clean tree) instead of resuming it.
 
@@ -16,6 +18,8 @@ Lane: continues docs/plans/PLAN-RUNWAY-visual-fidelity.md, plans run one after a
 
 ## Open points (for the developer)
 
+- O3: `PLAN-look-neck-hip-mechanism.md` is merged but not deleted: it carries your uncommitted edit (the look-down-numbers follow-up line). Delete it once that edit has moved where you want it.
+- O4: the buckler's 2D view still draws the half-disc projector while 3D draws the lens (out of the plan's scope); `docs/backlog/ZZZ-housekeeping.md` line 18 still lists the closed buckler decision (ISSUE 26-11-14-10). Both are yours to put in the backlog.
 - O2: the rename is done; the item in `docs/backlog/ZZZ-housekeeping.md` (line 11) that asked for it is yours to remove.
 - O1: `docs/STATUS.md` is at about 48.8 KB, over the 45 KB cap (it was over before this run); it needs a trim pass, which I did not do mid-series.
 
@@ -50,3 +54,13 @@ Update: STATUS unchanged (no bullet states the tasset depth); issues unchanged (
 `Explosion::explosive_damage` and its derived names are `blast_yield` throughout (13 files, Doxygen and static_assert texts included); no behaviour, data or hash change. No fix rounds; tester audit: the six test files changed by the rename only, three TEST names renamed, none deleted, no new tests (the plan adds no behaviour); reviewer_low mergeable, no stale name left in code or knowledge docs. No art critic (nothing visible).
 MERGED 2b10a12, 750 unit + 2 smoke.
 Update: STATUS unchanged (names no explosion field); issues unchanged; PLAYTEST unchanged (nothing to confirm); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree removed; journals none.
+
+### PLAN-look-neck-hip-mechanism
+`LookPose` and `BodyMotion` carry `neck_pitch` and `hip_back` with the shared rules `lookNeckPitch` and `lookHipOffset`; the torso's take-over point is `k_look_bend_start_deg` (49), the hold frame's pivot follows the hips; both shares are 0, so nothing moves on screen and the zero path is bit-exact by branch. No fix rounds; reviewer mergeable with four nits (two Doxygen wordings and the `levelStanceDrop` follow-up filed as ISSUE 26-11-18-00; the plan's test contract asks for a `detail::` read its own must-not list forbids, for the planner). No art critic (no picture change). Merged `main` into the branch first; `suit_mesh_test` timed out once at 300 s under load and passed alone.
+MERGED 1b867e6, 750 unit + 2 smoke.
+Update: STATUS touched (pose rules: neck and hip at share 0); issues touched (26-11-18-00 filed with code link); PLAYTEST unchanged (nothing visible); KEYS unchanged; MAP unchanged (no new header); plan kept (O3); worktree removed; journals none.
+
+### PLAN-buckler-emitter
+A raised buckler draws one glowing lens in the effect colour on the front of the left fist instead of the translucent half-orb; closes ISSUE 26-11-14-10. One fix round: the lens moved clear of the wrist-laser stud (D5), the tester pinned the clearance against the real stud. Art critic (ultra) mergeable on round 2: no blockers, the lens grows into the owner's view by 300 ms, reads from front and side; it cannot show from behind (the plan's "third" view); taste: reads as a ball rather than a lens, a tiny bead floats ahead of the knuckles for about 80 ms early in the setup (ISSUE 26-11-18-01). Reviewer mergeable (nits: one geometry claim about the fingers' top not backed by a fist contract; short-broken lines).
+MERGED c62dece, 750 unit + 2 smoke.
+Update: STATUS unchanged (no bullet describes the buckler projector); issues touched (26-11-14-10 closed by the coder, 26-11-18-01 filed with code link); PLAYTEST touched (P-REN-100; P-WPN-71 rewritten for the lens); KEYS unchanged; MAP touched (`buckler_pose`, `entity_effects`); plan deleted; worktree removed; journals none.
