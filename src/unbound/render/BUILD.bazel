@@ -1771,6 +1771,21 @@ cc_library(
     ],
 )
 
+# drawnStepDip clamps the presentation step dip to each suit's knee budget.
+cc_test(
+    name = "step_dip_view_test",
+    srcs = ["step_dip_view_test.cc"],
+    deps = [
+        ":step_dip_view",
+        "//src/unbound/animation:body_motion_drive",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "ski_dish_test",
     srcs = ["ski_dish_test.cc"],
