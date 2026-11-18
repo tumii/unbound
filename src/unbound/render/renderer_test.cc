@@ -389,7 +389,7 @@ TEST(SpawnZoneColorTest, AServingZoneIsItsEffectColourOpaque) {
     EXPECT_EQ(c.r, k_zone_effect.r);
     EXPECT_EQ(c.g, k_zone_effect.g);
     EXPECT_EQ(c.b, k_zone_effect.b);
-    EXPECT_EQ(c.a, 1.0f) << "the fill is opaque by intent";
+    EXPECT_EQ(c.a, 1.0f) << "the outline base is opaque";
 }
 
 TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
@@ -404,13 +404,13 @@ TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
     EXPECT_EQ(foreign.a, 1.0f);
 }
 
-TEST(SpawnZoneColorTest, TheOutlineIsTheFillsOwnColourLiftedTowardWhite) {
+TEST(SpawnZoneColorTest, TheOutlineIsItsBaseColourLiftedTowardWhite) {
     for (bool const serves : {true, false}) {
-        SDL_FColor const fill = spawnZoneColor(k_zone_effect, serves);
+        SDL_FColor const base = spawnZoneColor(k_zone_effect, serves);
         SDL_FColor const outline = spawnZoneOutlineColor(k_zone_effect, serves);
-        EXPECT_GE(outline.r, fill.r);
-        EXPECT_GE(outline.g, fill.g);
-        EXPECT_GE(outline.b, fill.b);
+        EXPECT_GE(outline.r, base.r);
+        EXPECT_GE(outline.g, base.g);
+        EXPECT_GE(outline.b, base.b);
         EXPECT_LE(outline.r, 1.0f);
         EXPECT_LE(outline.g, 1.0f);
         EXPECT_LE(outline.b, 1.0f);
