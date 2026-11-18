@@ -55,33 +55,30 @@ VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& dis
 /// \brief How much taller a body of `body_height`, whose lowest point is at `bottom_z_mm`, is than
 ///   the void between layer `floor_layer` and the layer directly above it at one column. Positive
 ///   means the body does not fit there and the column blocks it laterally.
+/// \pre Every layer height of `map` is finite (MapLayer).
 /// \detail Read from the two layers' own heights (`body_height - (h[k+1] - h[k])`), never from the
 ///   merged solid intervals, so it stays continuous -- and keeps growing -- past the column where
 ///   the two faces cross. Exactly zero in each of these cases:
-///   (1) there is no layer `floor_layer + 1`, or either height is non-finite (a hole); a
-///   single-layer map therefore reports zero everywhere and never enters the pinch path;
-///   (2) the raw depth is not positive: the body fits, and the negative raw depth is returned, not
-///   zero;
-///   (3) the raw depth is positive, but at this column `solidIntervals` holds no interval whose
-///   lower bound is layer `floor_layer + 1` (a void region carved it, or it merged into the rock
-///   below), AND the solid interval holding layer `floor_layer`'s height (within
-///   `k_ground_epsilon_mm`) has a finite top at or below `bottom_z_mm + body_height`. Such a pair
-///   encloses nothing the body could be in;
-///   (4) the raw depth is positive, the solid interval of `solidIntervals` at this column whose
-///   lower bound is layer `floor_layer + 1` has a finite top, and `bottom_z_mm` is at or above the
-///   middle of that interval (`(lower + upper) / 2`): the body's lowest point is on the upper side
-///   of the slab that closes the void, where bearingFace resolves it onto the slab's top, so it
-///   passes over the void, not into it. Below the middle case (4) does not apply;
-///   (5) the raw depth is positive and layer `floor_layer`'s own height at this column lies in no
-///   interval of `solidIntervals` (each widened by `k_ground_epsilon_mm` at both ends, the
-///   widened ends included): a void region removed the floor surface there, so the pair encloses
-///   nothing the body could be in.
-///   A floor surface buried in rock (two layers that converged and crossed) is inside an
-///   interval and keeps the positive depth.
-///   Outside the footprints of a bounded pair (MapLayer::pair_bounded) whose ceiling is
-///   `floor_layer + 1`, that layer bounds no void, so the result is 0 by the same rule as for a
-///   carved or merged pair.
-///   Otherwise the positive raw depth. Pure -- a function of (map, query) only.
+///   (1) there is no layer `floor_layer + 1`; a single-layer map therefore reports zero everywhere
+///   and never enters the pinch path; (2) the raw depth is not positive: the body fits, and the
+///   negative raw depth is returned, not zero; (3) the raw depth is positive, but at this column
+///   `solidIntervals` holds no interval whose lower bound is layer `floor_layer + 1` (a void region
+///   carved it, or it merged into the rock below), AND the solid interval holding layer
+///   `floor_layer`'s height (within `k_ground_epsilon_mm`) has a finite top at or below
+///   `bottom_z_mm + body_height`. Such a pair encloses nothing the body could be in; (4) the raw
+///   depth is positive, the solid interval of `solidIntervals` at this column whose lower bound is
+///   layer `floor_layer + 1` has a finite top, and `bottom_z_mm` is at or above the middle of that
+///   interval (`(lower + upper) / 2`): the body's lowest point is on the upper side of the slab
+///   that closes the void, where bearingFace resolves it onto the slab's top, so it passes over the
+///   void, not into it. Below the middle case (4) does not apply; (5) the raw depth is positive and
+///   layer `floor_layer`'s own height at this column lies in no interval of `solidIntervals` (each
+///   widened by `k_ground_epsilon_mm` at both ends, the widened ends included): a void region
+///   removed the floor surface there, so the pair encloses nothing the body could be in. A floor
+///   surface buried in rock (two layers that converged and crossed) is inside an interval and keeps
+///   the positive depth. Outside the footprints of a bounded pair (MapLayer::pair_bounded) whose
+///   ceiling is `floor_layer + 1`, that layer bounds no void, so the result is 0 by the same rule
+///   as for a carved or merged pair. Otherwise the positive raw depth. Pure -- a function of (map,
+///   query) only.
 /// \pre `body_height > 0`.
 [[nodiscard]] MilliMeterF64 pinchDepth(GameMap const& map, std::size_t floor_layer,
                                        MilliMeterF64 x_mm, MilliMeterF64 y_mm,
