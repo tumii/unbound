@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -2014,6 +2015,21 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+namespace {
+
+/// \brief The radius of the largest sphere on `end`'s centre that stays inside the tube skin's
+///   piece between `end` and its neighbour sample `next`, as `addStripedTube` documents.
+double tubeEndCapRadius(TubeSample const& end, TubeSample const& next) {
+    double const length_mm = unbound::magnitude(next.center_mm - end.center_mm);
+    double const flare =
+        length_mm > 1e-9 ? length_mm / std::hypot(length_mm, next.radius_mm - end.radius_mm) : 1.0;
+    return end.radius_mm *
+           std::cos(std::numbers::pi / static_cast<double>(unbound::render3d::k_tube_skin_sides)) *
+           flare;
+}
+
+}  // namespace
+
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow) {
@@ -2034,9 +2050,10 @@ void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
     entity_renderer.addSkinnedTube(
         rings, {body_color, body_color, body_color, striped ? stripe_color : body_color},
         striped ? stripe_glow : 0.0f);
-    entity_renderer.addSphere(toRenderVec3(thinned.front().center_mm), thinned.front().radius_mm,
-                              body_color);
-    entity_renderer.addSphere(toRenderVec3(thinned.back().center_mm), thinned.back().radius_mm,
+    entity_renderer.addSphere(toRenderVec3(thinned.front().center_mm),
+                              tubeEndCapRadius(thinned.front(), thinned[1]), body_color);
+    entity_renderer.addSphere(toRenderVec3(thinned.back().center_mm),
+                              tubeEndCapRadius(thinned.back(), thinned[thinned.size() - 2]),
                               body_color);
 }
 
