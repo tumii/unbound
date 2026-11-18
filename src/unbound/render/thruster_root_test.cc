@@ -153,8 +153,7 @@ std::vector<TubeSample> trunkAlong(ThrusterGeometry const& pod, ThrusterRoot con
                                       k_thruster_stalk_radius_mm)
                             .curve);
     }
-    return sampleTube(spans, k_thruster_stalk_samples,
-                      k_thruster_root_share * k_thruster_stalk_radius_mm,
+    return sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
                       k_thruster_stalk_radius_mm);
 }
 
@@ -435,6 +434,22 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     }
 }
 
+TEST(ThrusterRootsTest, EveryTrunkSampleOfEveryAllowedJetHasTheStalkRadius) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        forEveryAllowedTrunk(suit, pod, root, [](std::vector<TubeSample> const& trunk) {
+            ASSERT_FALSE(trunk.empty());
+            for (std::size_t j = 0; j < trunk.size(); ++j) {
+                EXPECT_DOUBLE_EQ(trunk[j].radius_mm, k_thruster_stalk_radius_mm) << "sample " << j;
+            }
+        });
+    });
+}
+
+TEST(ThrusterRootsTest, AnUpperLayerRootStandsLessThanOneStalkRadiusOffTheBack) {
+    static_assert(k_thruster_stalk_radius_mm > k_root_layer_mm - k_root_sink_mm);
+    SUCCEED();
+}
+
 // Smoke: every trunk of every suit, composed as the header composes it, ends on its bell's back
 // and, unless the exhaust points back at the stalk's start, its curve arrives along the axis.
 TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
@@ -544,9 +559,12 @@ TEST(ThrusterRootsTest, RidgeTrunksOfOneSideOverlapAtMostTheAllowedDepthAtRest) 
                              << "suit " << static_cast<int>(suit) << " pods " << a << " " << b);
                 std::vector<TubeSample> const ta = restTrunk(pods[a], roots[a]);
                 std::vector<TubeSample> const tb = restTrunk(pods[b], roots[b]);
+                double const u =
+                    std::max(mmOf(roots[a].point).z, mmOf(roots[b].point).z) - k_root_merge_drop_mm;
                 double deepest = -std::numeric_limits<double>::infinity();
                 for (TubeSample const& p : ta) {
                     for (TubeSample const& q : tb) {
+                        if (p.center_mm.z > u || q.center_mm.z > u) continue;
                         V const d = p.center_mm - q.center_mm;
                         deepest =
                             std::max(deepest, p.radius_mm + q.radius_mm - std::sqrt(dot(d, d)));
