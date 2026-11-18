@@ -1046,6 +1046,36 @@ TEST(DerivedThrusterLayoutTest,
     EXPECT_LE(waist->center.forward, 0 * mm);
 }
 
+// On a suit with a waist twin the shoulder twin sits at least `K` further out than it, on the 5 mm
+// grid, and the derived orbs keep the shoulder pair mirrored.
+TEST(DerivedThrusterLayoutTest, TheShoulderSitsAtLeastTheClearanceOutboardOfTheWaist) {
+    using placement::mmOf;
+    std::size_t with_waist = 0;
+    for (suit::SuitType const t : k_suits) {
+        ThrusterLayout const layout = layoutOf(t);
+        std::optional<ThrusterPlacement> const shoulder =
+            placement::twinOf(layout, ThrusterRole::k_shoulder);
+        ASSERT_TRUE(shoulder.has_value()) << suit::name(t);
+        EXPECT_TRUE(placement::onFive(mmOf(shoulder->center.right))) << suit::name(t);
+        std::optional<ThrusterPlacement> const waist =
+            placement::twinOf(layout, ThrusterRole::k_waist);
+        if (waist) {
+            ++with_waist;
+            EXPECT_GE(mmOf(shoulder->center.right) - mmOf(waist->center.right),
+                      placement::kClearance())
+                << suit::name(t);
+        }
+        std::array<ThrusterGeometry, k_max_thrusters> const orbs = derivedThrusters(layout);
+        for (std::size_t q = 0; q < layout.pair_count; ++q) {
+            if (layout.right[q].role != ThrusterRole::k_shoulder) continue;
+            EXPECT_EQ(orbs[2 * q].center, mirroredAcrossRight(orbs[(2 * q) + 1].center))
+                << suit::name(t);
+            EXPECT_EQ(orbs[(2 * q) + 1].center, shoulder->center) << suit::name(t);
+        }
+    }
+    EXPECT_GT(with_waist, 0U) << "a shipped suit carries a waist twin";
+}
+
 // A suit without an outer foot orb: the rear one sits on the back-outward diagonal of the shin
 // axis by `k_foot_diagonal_offset`, at the ankle's height.
 TEST(DerivedThrusterLayoutTest, ALoneRearFootOrbSitsOnTheShinsBackOutwardDiagonal) {
