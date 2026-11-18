@@ -34,7 +34,8 @@ SkyLightKind skyLightKind(GameMap const& map, bool overview) {
 SceneLight sceneLight(GameMap const& map, bool overview) {
     switch (skyLightKind(map, overview)) {
         case SkyLightKind::k_sun:
-            return SceneLight{sunDirection(*map.skybox.sun), scaled(k_sun_color, k_sun_key_level),
+            return SceneLight{sunDirection(*map.skybox.sun),
+                              scaled(map.skybox.sun->color, k_sun_key_level),
                               scaled(k_sun_ambient_tint, k_sun_ambient_level)};
         case SkyLightKind::k_moon:
             return SceneLight{k_default_light_direction, scaled(k_moon_tint, k_moon_key_level),

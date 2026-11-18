@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -1324,51 +1325,105 @@ SkyboxImage smallSkyImage() {
     return img;
 }
 
-TEST(MapCompileParse, SkyboxStarsAbsentMeansTrue) {
+TEST(MapCompileParse, SkyboxStarsAbsentIsTheFullLevel) {
     ManifestSpec const spec = parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg")"));
     ASSERT_TRUE(spec.skybox.has_value());
-    EXPECT_TRUE(spec.skybox->stars);
+    EXPECT_DOUBLE_EQ(spec.skybox->stars, 1.0);
 }
 
-TEST(MapCompileParse, SkyboxStarsTrueParses) {
+TEST(MapCompileParse, SkyboxStarsTrueIsOne) {
     ManifestSpec const spec =
         parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg", "stars": true)"));
     ASSERT_TRUE(spec.skybox.has_value());
-    EXPECT_TRUE(spec.skybox->stars);
+    EXPECT_DOUBLE_EQ(spec.skybox->stars, 1.0);
 }
 
-TEST(MapCompileParse, SkyboxStarsFalseParses) {
+TEST(MapCompileParse, SkyboxStarsFalseIsZero) {
     ManifestSpec const spec =
         parseManifest(manifestWithSkybox(R"("equirect": "sky.jpg", "stars": false)"));
     ASSERT_TRUE(spec.skybox.has_value());
-    EXPECT_FALSE(spec.skybox->stars);
+    EXPECT_DOUBLE_EQ(spec.skybox->stars, 0.0);
 }
 
-TEST(MapCompileParse, RejectsSkyboxStarsThatIsNotABool) {
-    for (char const* value : {"0", "1", "\"false\"", "null", "[]"}) {
+TEST(MapCompileParse, SkyboxStarsKeepsANumberInTheUnitInterval) {
+    struct Case {
+        char const* text;
+        double level;
+    };
+    for (Case const& c : {Case{"0", 0.0}, Case{"1", 1.0}, Case{"0.35", 0.35}}) {
+        std::string const body = std::string(R"("equirect": "sky.jpg", "stars": )") + c.text;
+        ManifestSpec const spec = parseManifest(manifestWithSkybox(body));
+        ASSERT_TRUE(spec.skybox.has_value()) << c.text;
+        EXPECT_DOUBLE_EQ(spec.skybox->stars, c.level) << c.text;
+    }
+}
+
+TEST(MapCompileParse, RejectsSkyboxStarsThatIsNotABoolOrALevel) {
+    for (char const* value : {"-0.001", "1.001", "\"false\"", "null", "[]"}) {
         std::string const body = std::string(R"("equirect": "sky.jpg", "stars": )") + value;
-        EXPECT_THROW(parseManifest(manifestWithSkybox(body)), std::runtime_error) << value;
+        try {
+            (void)parseManifest(manifestWithSkybox(body));
+            ADD_FAILURE() << "expected a throw for stars " << value;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(
+                          "manifest.skybox.stars must be a bool or a number in [0, 1]"),
+                      std::string::npos)
+                << value << " -> " << e.what();
+        }
     }
 }
 
-TEST(MapCompileParse, RejectsSkyboxStarsWithoutEquirect) {
-    try {
-        parseManifest(manifestWithSkybox(R"("stars": false)"));
-        FAIL() << "expected a throw for the missing equirect";
-    } catch (std::runtime_error const& e) {
-        EXPECT_NE(std::string(e.what()).find("equirect"), std::string::npos) << e.what();
+TEST(MapCompileParse, ASkyboxWithoutEquirectKeepsItsStarsAndSun) {
+    ManifestSpec const spec = parseManifest(
+        manifestWithSkybox(R"("stars": 0.5, "sun": { "azimuth_deg": 30, "elevation_deg": 20 })"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    EXPECT_TRUE(spec.skybox->equirect_path.empty());
+    EXPECT_DOUBLE_EQ(spec.skybox->stars, 0.5);
+    ASSERT_TRUE(spec.skybox->sun.has_value());
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->azimuth_deg, 30.0);
+    EXPECT_DOUBLE_EQ(spec.skybox->sun->elevation_deg, 20.0);
+}
+
+TEST(MapCompileParse, AnEmptySkyboxTakesEveryDefault) {
+    ManifestSpec const spec = parseManifest(manifestWithSkybox(""));
+    ASSERT_TRUE(spec.skybox.has_value());
+    SkyboxSource const defaults;
+    EXPECT_TRUE(spec.skybox->equirect_path.empty());
+    EXPECT_EQ(spec.skybox->face_size, defaults.face_size);
+    EXPECT_DOUBLE_EQ(spec.skybox->yaw_deg, defaults.yaw_deg);
+    EXPECT_DOUBLE_EQ(spec.skybox->stars, 1.0);
+    EXPECT_FALSE(spec.skybox->sun.has_value());
+}
+
+TEST(MapCompileParse, RejectsSkyboxFaceSizeOrYawWithoutEquirect) {
+    for (char const* key : {"face_size", "yaw_deg"}) {
+        std::string const body = std::string(R"("stars": false, ")") + key + R"(": 64)";
+        try {
+            (void)parseManifest(manifestWithSkybox(body));
+            ADD_FAILURE() << "expected a throw for " << key << " without equirect";
+        } catch (std::runtime_error const& e) {
+            std::string const want =
+                std::string("manifest.skybox: \"") + key + "\" needs \"equirect\"";
+            EXPECT_NE(std::string(e.what()).find(want), std::string::npos)
+                << key << " -> " << e.what();
+        }
     }
 }
 
-TEST(MapCompileExport, SerializeRoundTripsSkyboxStarsOff) {
+TEST(MapCompileExport, SerializeWritesStarsZeroAsFalseAndRoundTripsIt) {
     ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
     SkyboxSource src;
     src.equirect_path = "sky.jpg";
-    src.stars = false;
+    src.stars = 0.0;
     spec.skybox = src;
-    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    std::string const json = serializeManifest(spec);
+    std::string compact;
+    for (char const ch : json)
+        if (ch != ' ' && ch != '\n' && ch != '\t') compact += ch;
+    EXPECT_NE(compact.find(R"("stars":false)"), std::string::npos) << json;
+    ManifestSpec const p = parseManifest(json);
     ASSERT_TRUE(p.skybox.has_value());
-    EXPECT_FALSE(p.skybox->stars);
+    EXPECT_DOUBLE_EQ(p.skybox->stars, 0.0);
     EXPECT_EQ(p.skybox->equirect_path, "sky.jpg");
 }
 
@@ -1381,11 +1436,38 @@ TEST(MapCompileExport, SerializeOmitsSkyboxStarsWhenOn) {
     EXPECT_EQ(json.find("stars"), std::string::npos) << json;
     ManifestSpec const p = parseManifest(json);
     ASSERT_TRUE(p.skybox.has_value());
-    EXPECT_TRUE(p.skybox->stars);
+    EXPECT_DOUBLE_EQ(p.skybox->stars, 1.0);
+}
+
+// Every SkyboxSource field survives serialize then parse, for each stars class, with and
+// without an equirect.
+TEST(MapCompileExport, SerializeRoundTripsEverySkyboxField) {
+    for (bool const with_equirect : {false, true}) {
+        for (double const stars : {1.0, 0.0, 0.4}) {
+            ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+            SkyboxSource src;
+            if (with_equirect) {
+                src.equirect_path = "sky.jpg";
+                src.face_size = 128;
+                src.yaw_deg = 12.5;
+            }
+            src.stars = stars;
+            spec.skybox = src;
+            ManifestSpec const p = parseManifest(serializeManifest(spec));
+            SCOPED_TRACE(::testing::Message()
+                         << "equirect " << with_equirect << " stars " << stars);
+            ASSERT_TRUE(p.skybox.has_value());
+            EXPECT_EQ(p.skybox->equirect_path, src.equirect_path);
+            if (with_equirect) EXPECT_EQ(p.skybox->face_size, src.face_size);
+            EXPECT_DOUBLE_EQ(p.skybox->yaw_deg, src.yaw_deg);
+            EXPECT_DOUBLE_EQ(p.skybox->stars, stars);
+            EXPECT_FALSE(p.skybox->sun.has_value());
+        }
+    }
 }
 
 TEST(MapCompileBake, BakedSkyboxTakesTheSpecsStars) {
-    for (bool const stars : {true, false}) {
+    for (double const stars : {1.0, 0.0, 0.3}) {
         ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
         SkyboxSource src;
         src.equirect_path = "sky.jpg";
@@ -1393,15 +1475,20 @@ TEST(MapCompileBake, BakedSkyboxTakesTheSpecsStars) {
         src.stars = stars;
         spec.skybox = src;
         GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
-        EXPECT_EQ(map.skybox.stars, stars);
+        EXPECT_FLOAT_EQ(map.skybox.stars, static_cast<float>(stars));
         EXPECT_GT(map.skybox.face_size, 0u);
     }
 }
 
-TEST(MapCompileBake, ASpecWithoutASkyboxBakesStarsOn) {
-    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
-    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
-    EXPECT_TRUE(map.skybox.stars);
+// No spec.skybox: the map's skybox equals a default Skybox.
+TEST(MapCompileBake, ASpecWithoutASkyboxBakesADefaultSkybox) {
+    GameMap const map =
+        bakeMap(specWithLayers(4000.0, {{0.0, 1.0}}), {makeImage(2, 2, {0, 0, 0, 0})});
+    Skybox const defaults;
+    EXPECT_EQ(map.skybox.face_size, defaults.face_size);
+    EXPECT_EQ(map.skybox.rgba, defaults.rgba);
+    EXPECT_EQ(map.skybox.stars, defaults.stars);
+    EXPECT_EQ(map.skybox.sun.has_value(), defaults.sun.has_value());
 }
 
 // End to end through the compile pipeline and the file format. render::drawsStars/drawsSkybox
@@ -1418,7 +1505,7 @@ TEST(MapCompileSmoke, StarsOffSurvivesParseBakeSaveLoad) {
     saveMap(baked, path);
     GameMap const loaded = loadMap(path);
     EXPECT_FALSE(loaded.sky_color.has_value());
-    EXPECT_FALSE(loaded.skybox.stars);
+    EXPECT_EQ(loaded.skybox.stars, 0.0f);
     EXPECT_EQ(loaded.skybox.face_size, baked.skybox.face_size);
     EXPECT_GT(loaded.skybox.face_size, 0u);
     EXPECT_EQ(loaded.skybox.rgba, baked.skybox.rgba);
@@ -1481,7 +1568,7 @@ TEST(MapCompileParse, RejectsASunThatBreaksItsRules) {
              R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": "1")",  // string
              R"("azimuth_deg": 10, "elevation_deg": -0.001)",
              R"("azimuth_deg": 10, "elevation_deg": 90.001)",
-             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)",
+             R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
              R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 10.001)",
          }) {
         EXPECT_THROW(parseManifest(manifestWithSun(body)), std::runtime_error) << body;
@@ -1500,7 +1587,8 @@ TEST(MapCompileParse, ARejectedSunNamesTheOffendingKey) {
              Case{R"("azimuth_deg": 10, "elevation_deg": 10, "size_deg": 1)", "size_deg"},
              Case{R"("azimuth_deg": "10", "elevation_deg": 10)", "azimuth_deg"},
              Case{R"("azimuth_deg": 10, "elevation_deg": 90.001)", "elevation_deg"},
-             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": 0)", "diameter_deg"},
+             Case{R"("azimuth_deg": 10, "elevation_deg": 10, "diameter_deg": -0.001)",
+                  "diameter_deg"},
          }) {
         try {
             (void)parseManifest(manifestWithSun(c.body));
@@ -1655,6 +1743,260 @@ TEST(MapCompileBake, ASpecWithoutASunBakesNone) {
     GameMap const no_sky =
         bakeMap(specWithLayers(4000.0, {{0.0, 1.0}}), {makeImage(2, 2, {0, 0, 0, 0})});
     EXPECT_FALSE(no_sky.skybox.sun.has_value());
+}
+
+// --- skybox.sun: colour, intensity, ambient ------------------------------------------
+
+std::string sunWith(std::string const& extra) {
+    return manifestWithSun(R"("azimuth_deg": 10, "elevation_deg": 10, )" + extra);
+}
+
+TEST(MapCompileParse, ASunWithOnlyTheRequiredKeysTakesEveryDocumentedDefault) {
+    ManifestSpec const spec =
+        parseManifest(manifestWithSun(R"("azimuth_deg": 10, "elevation_deg": 10)"));
+    ASSERT_TRUE(spec.skybox.has_value());
+    ASSERT_TRUE(spec.skybox->sun.has_value());
+    SkySunSource const& sun = *spec.skybox->sun;
+    EXPECT_DOUBLE_EQ(sun.diameter_deg, k_default_sun_diameter_deg);
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_FLOAT_EQ(static_cast<float>(sun.color[c]), k_default_sun_color[c]) << c;
+    }
+    EXPECT_DOUBLE_EQ(sun.intensity, 1.0);
+    EXPECT_DOUBLE_EQ(sun.ambient, 1.0);
+}
+
+TEST(MapCompileParse, SunDiameterKeepsTheClosedRangeZeroToTen) {
+    for (char const* d : {"0", "10", "4.25"}) {
+        ManifestSpec const spec = parseManifest(sunWith(std::string("\"diameter_deg\": ") + d));
+        ASSERT_TRUE(spec.skybox->sun.has_value()) << d;
+        EXPECT_DOUBLE_EQ(spec.skybox->sun->diameter_deg, std::stod(d));
+    }
+}
+
+TEST(MapCompileParse, SunIntensityAndAmbientKeepTheClosedRangeZeroToFour) {
+    for (std::string const key : {"intensity", "ambient"}) {
+        for (char const* v : {"0", "4", "0.75"}) {
+            ManifestSpec const spec = parseManifest(sunWith("\"" + key + "\": " + v));
+            ASSERT_TRUE(spec.skybox->sun.has_value()) << key << " " << v;
+            SkySunSource const& sun = *spec.skybox->sun;
+            double const got = key == "intensity" ? sun.intensity : sun.ambient;
+            double const other = key == "intensity" ? sun.ambient : sun.intensity;
+            EXPECT_DOUBLE_EQ(got, std::stod(v)) << key;
+            EXPECT_DOUBLE_EQ(other, 1.0) << key;
+        }
+    }
+}
+
+TEST(MapCompileParse, RejectsASunNumberOutsideItsRangeNamingTheKey) {
+    struct Case {
+        char const* extra;
+        char const* message;
+    };
+    for (Case const& c : {
+             Case{R"("diameter_deg": -0.001)", "manifest.skybox.sun.diameter_deg"},
+             Case{R"("diameter_deg": 10.001)", "manifest.skybox.sun.diameter_deg"},
+             Case{R"("intensity": -0.001)", "manifest.skybox.sun.intensity"},
+             Case{R"("intensity": 4.001)", "manifest.skybox.sun.intensity"},
+             Case{R"("intensity": "1")", "manifest.skybox.sun.intensity"},
+             Case{R"("ambient": -0.001)", "manifest.skybox.sun.ambient"},
+             Case{R"("ambient": 4.001)", "manifest.skybox.sun.ambient"},
+             Case{R"("ambient": "1")", "manifest.skybox.sun.ambient"},
+         }) {
+        try {
+            (void)parseManifest(sunWith(c.extra));
+            ADD_FAILURE() << "expected a throw for " << c.extra;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(c.message), std::string::npos)
+                << c.extra << " -> " << e.what();
+        }
+    }
+}
+
+TEST(MapCompileParse, SunColourKeepsThreeChannelsInTheUnitInterval) {
+    struct Case {
+        char const* text;
+        std::array<double, 3> rgb;
+    };
+    for (Case const& c : {Case{"[0, 0, 0]", {0.0, 0.0, 0.0}}, Case{"[1, 1, 1]", {1.0, 1.0, 1.0}},
+                          Case{"[0.9, 0.5, 0.25]", {0.9, 0.5, 0.25}}}) {
+        ManifestSpec const spec = parseManifest(sunWith(std::string("\"color\": ") + c.text));
+        ASSERT_TRUE(spec.skybox->sun.has_value()) << c.text;
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_DOUBLE_EQ(spec.skybox->sun->color[i], c.rgb[i]) << c.text << " channel " << i;
+        }
+    }
+}
+
+TEST(MapCompileParse, RejectsABadSunColourWithTheColourMessage) {
+    for (char const* value : {"[1, 1]", "[1, 1, 1, 1]", "[1, -0.001, 1]", "[1, 1, 1.001]",
+                              R"([1, "1", 1])", "1", R"("white")"}) {
+        try {
+            (void)parseManifest(sunWith(std::string("\"color\": ") + value));
+            ADD_FAILURE() << "expected a throw for color " << value;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(
+                          "manifest.skybox.sun.color: expected [r, g, b] in [0, 1]"),
+                      std::string::npos)
+                << value << " -> " << e.what();
+        }
+    }
+}
+
+TEST(MapCompileParse, RejectsASeventhSunKeyAsUnknown) {
+    std::string const six_and_one =
+        R"("diameter_deg": 1, "color": [1, 1, 1], "intensity": 1, "ambient": 1, "glow": 1)";
+    try {
+        (void)parseManifest(sunWith(six_and_one));
+        FAIL() << "expected a throw for the seventh key";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find(R"(manifest.skybox.sun: unknown field "glow")"),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+void expectSameSun(SkySunSource const& a, SkySunSource const& b) {
+    EXPECT_DOUBLE_EQ(a.azimuth_deg, b.azimuth_deg);
+    EXPECT_DOUBLE_EQ(a.elevation_deg, b.elevation_deg);
+    EXPECT_DOUBLE_EQ(a.diameter_deg, b.diameter_deg);
+    for (int c = 0; c < 3; ++c) EXPECT_DOUBLE_EQ(a.color[c], b.color[c]) << "channel " << c;
+    EXPECT_DOUBLE_EQ(a.intensity, b.intensity);
+    EXPECT_DOUBLE_EQ(a.ambient, b.ambient);
+}
+
+ManifestSpec withoutEquirect(ManifestSpec spec) {
+    spec.skybox->equirect_path.clear();
+    spec.skybox->face_size = SkyboxSource{}.face_size;
+    return spec;
+}
+
+TEST(MapCompileExport, SerializeRoundTripsASunAtDefaultsAndWritesNoOptionalKey) {
+    SkySunSource sun;
+    sun.azimuth_deg = 20.0;
+    sun.elevation_deg = 50.0;
+    for (bool const with_equirect : {false, true}) {
+        ManifestSpec const spec =
+            with_equirect ? specWithSun(sun) : withoutEquirect(specWithSun(sun));
+        std::string const json = serializeManifest(spec);
+        for (char const* key : {"diameter_deg", "color", "intensity", "ambient"}) {
+            EXPECT_EQ(json.find(std::string("\"") + key + "\""), std::string::npos)
+                << key << " in " << json;
+        }
+        ManifestSpec const p = parseManifest(json);
+        ASSERT_TRUE(p.skybox.has_value());
+        ASSERT_TRUE(p.skybox->sun.has_value());
+        expectSameSun(*p.skybox->sun, sun);
+    }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsASunWithEveryOptionalKeySet) {
+    SkySunSource sun;
+    sun.azimuth_deg = -37.25;
+    sun.elevation_deg = 12.5;
+    sun.diameter_deg = 2.75;
+    sun.color = {0.8, 0.85, 0.95};
+    sun.intensity = 0.6;
+    sun.ambient = 1.7;
+    for (bool const with_equirect : {false, true}) {
+        for (double const stars : {1.0, 0.0, 0.45}) {
+            ManifestSpec spec =
+                with_equirect ? specWithSun(sun) : withoutEquirect(specWithSun(sun));
+            spec.skybox->stars = stars;
+            ManifestSpec const p = parseManifest(serializeManifest(spec));
+            SCOPED_TRACE(::testing::Message()
+                         << "equirect " << with_equirect << " stars " << stars);
+            ASSERT_TRUE(p.skybox.has_value());
+            EXPECT_EQ(p.skybox->equirect_path, spec.skybox->equirect_path);
+            EXPECT_DOUBLE_EQ(p.skybox->stars, stars);
+            ASSERT_TRUE(p.skybox->sun.has_value());
+            expectSameSun(*p.skybox->sun, sun);
+        }
+    }
+}
+
+// A skybox with stars and a sun but no equirect bakes without an image: no faces, the stars
+// and the sun copied.
+TEST(MapCompileBake, ASkyboxWithoutEquirectBakesWithoutAnImage) {
+    SkySunSource sun;
+    sun.azimuth_deg = 0.0;
+    sun.elevation_deg = 30.0;
+    sun.diameter_deg = 2.0;
+    sun.color = {0.5, 0.6, 0.7};
+    sun.intensity = 0.5;
+    sun.ambient = 2.0;
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.stars = 0.25;
+    src.sun = sun;
+    spec.skybox = src;
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    EXPECT_EQ(map.skybox.face_size, 0u);
+    EXPECT_TRUE(map.skybox.rgba.empty());
+    EXPECT_FLOAT_EQ(map.skybox.stars, 0.25f);
+    ASSERT_TRUE(map.skybox.sun.has_value());
+    EXPECT_NEAR(angleDistance(map.skybox.sun->azimuth_rad, orientedAzimuthRad(0.0, false, 0)), 0.0,
+                1e-9);
+    EXPECT_NEAR(map.skybox.sun->elevation_rad, degToRad(30.0), 1e-12);
+    EXPECT_NEAR(map.skybox.sun->diameter_rad, degToRad(2.0), 1e-12);
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_FLOAT_EQ(map.skybox.sun->color[c], static_cast<float>(sun.color[c])) << c;
+    }
+    EXPECT_FLOAT_EQ(map.skybox.sun->intensity, 0.5f);
+    EXPECT_FLOAT_EQ(map.skybox.sun->ambient, 2.0f);
+}
+
+TEST(MapCompileBake, RejectsAnEquirectWithoutAnImageAndAnImageWithoutAnEquirect) {
+    std::string const message =
+        "bake: manifest skybox image and skybox equirect must both be present or both absent";
+    ManifestSpec with_path = specWithLayers(4000.0, {{0.0, 1.0}});
+    SkyboxSource src;
+    src.equirect_path = "sky.jpg";
+    with_path.skybox = src;
+    ManifestSpec without_path = specWithLayers(4000.0, {{0.0, 1.0}});
+    without_path.skybox = SkyboxSource{};
+    struct Case {
+        char const* what;
+        ManifestSpec const* spec;
+        std::optional<SkyboxImage> image;
+    };
+    for (Case const& c : {Case{"path, no image", &with_path, std::nullopt},
+                          Case{"image, no path", &without_path, smallSkyImage()}}) {
+        try {
+            (void)bakeMap(*c.spec, {makeImage(2, 2, {0, 0, 0, 0})}, c.image);
+            ADD_FAILURE() << "expected a throw for " << c.what;
+        } catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(message), std::string::npos)
+                << c.what << " -> " << e.what();
+        }
+    }
+}
+
+// Orientation moves the sun's azimuth only: colour, intensity and ambient bake unchanged.
+TEST(MapCompileBake, OrientationTurnsTheSunButNotItsColourOrLevels) {
+    SkySunSource sun;
+    sun.azimuth_deg = 25.0;
+    sun.elevation_deg = 40.0;
+    sun.color = {0.7, 0.8, 0.9};
+    sun.intensity = 1.5;
+    sun.ambient = 0.4;
+    for (bool const flip : {false, true}) {
+        for (int turns = 0; turns <= 3; ++turns) {
+            ManifestSpec spec = specWithSun(sun);
+            spec.flip_x = flip;
+            spec.rotate_quarter_turns = turns;
+            GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})}, smallSkyImage());
+            SCOPED_TRACE(::testing::Message() << "flip " << flip << " turns " << turns);
+            ASSERT_TRUE(map.skybox.sun.has_value());
+            EXPECT_NEAR(angleDistance(map.skybox.sun->azimuth_rad,
+                                      orientedAzimuthRad(degToRad(25.0), flip, turns)),
+                        0.0, 1e-9);
+            for (int c = 0; c < 3; ++c) {
+                EXPECT_FLOAT_EQ(map.skybox.sun->color[c], static_cast<float>(sun.color[c]));
+            }
+            EXPECT_FLOAT_EQ(map.skybox.sun->intensity, 1.5f);
+            EXPECT_FLOAT_EQ(map.skybox.sun->ambient, 0.4f);
+        }
+    }
 }
 
 TEST(MapCompileParse, ParsesMirrorAndPlacementFlags) {

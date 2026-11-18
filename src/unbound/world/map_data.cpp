@@ -90,9 +90,10 @@ namespace {
 //   uint32    skybox_face_size (0 = no skybox, and no bytes follow)
 //   6 * skybox_face_size * skybox_face_size * 4 bytes: RGBA8 cube faces,
 //     SDL_GPU cube layer order +X,-X,+Y,-Y,+Z,-Z
-//   uint8     skybox_stars (1 = the 3D view draws the star field; always written)
+//   float     skybox_stars (the star field's level in [0, 1]; always written)
 //   uint8     skybox_has_sun (1 = a sun follows; always written; the last field without a sun)
-//   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad (the last fields)
+//   if skybox_has_sun: 3x double azimuth_rad, elevation_rad, diameter_rad,
+//     3x float color r, g, b, float intensity, float ambient (the last fields)
 // Single unversioned DEV format -- the repo (git) is the version of record, so
 // no in-file version or backward-compat path is kept (a release pipeline, out
 // of scope here, would stamp a versioned magic); a file of a different build
@@ -401,12 +402,15 @@ void saveMap(GameMap const& map, std::string const& path) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
                   static_cast<std::streamsize>(map.skybox.rgba.size()));
     }
-    writeRaw(out, static_cast<std::uint8_t>(map.skybox.stars ? 1 : 0));
+    writeRaw(out, map.skybox.stars);
     writeRaw(out, static_cast<std::uint8_t>(map.skybox.sun ? 1 : 0));
     if (map.skybox.sun) {
         writeRaw(out, map.skybox.sun->azimuth_rad);
         writeRaw(out, map.skybox.sun->elevation_rad);
         writeRaw(out, map.skybox.sun->diameter_rad);
+        for (float const channel : map.skybox.sun->color) writeRaw(out, channel);
+        writeRaw(out, map.skybox.sun->intensity);
+        writeRaw(out, map.skybox.sun->ambient);
     }
 
     if (!out) throw std::runtime_error("SaveMap: write error for " + path);
@@ -770,9 +774,7 @@ GameMap loadMap(std::string const& path) {
         in.read(reinterpret_cast<char*>(map.skybox.rgba.data()),
                 static_cast<std::streamsize>(byte_count));
     }
-    std::uint8_t skybox_stars = 0;
-    readRaw(in, skybox_stars);
-    map.skybox.stars = skybox_stars != 0;
+    readRaw(in, map.skybox.stars);
     std::uint8_t skybox_has_sun = 0;
     readRaw(in, skybox_has_sun);
     if (skybox_has_sun != 0) {
@@ -780,6 +782,9 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, sun.azimuth_rad);
         readRaw(in, sun.elevation_rad);
         readRaw(in, sun.diameter_rad);
+        for (float& channel : sun.color) readRaw(in, channel);
+        readRaw(in, sun.intensity);
+        readRaw(in, sun.ambient);
         map.skybox.sun = sun;
     }
 

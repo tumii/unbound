@@ -1,5 +1,6 @@
 #include "src/unbound/world/map_data.hpp"
 
+#include <array>
 #include <bit>
 #include <cfloat>
 #include <cmath>
@@ -124,7 +125,7 @@ TEST(MapDataTest, LoadLeavesTheSkyColourEmptyEvenWhenTheSavedMapHadOne) {
 
 // skybox.stars round-trips beside the faces, whether or not the map has any.
 TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
-    for (bool const stars : {true, false}) {
+    for (float const stars : {1.0f, 0.0f, 0.37f}) {
         for (std::uint32_t const face_size : {0u, 4u}) {
             GameMap map = makeMap();
             map.skybox.stars = stars;
@@ -143,13 +144,27 @@ TEST(MapDataTest, RoundTripPreservesSkyboxStarsWithAndWithoutFaces) {
     }
 }
 
-// skybox.sun keeps its presence and its three values exactly, with and without faces, and
+TEST(MapDataTest, RoundTripKeepsADefaultSunsColourAndLevels) {
+    GameMap map = makeMap();
+    map.skybox.sun = SkySun{0.5, 0.25, 0.01};
+    std::string const path = tempPath("default_sun.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_TRUE(loaded.skybox.sun.has_value());
+    EXPECT_EQ(loaded.skybox.sun->color, k_default_sun_color);
+    EXPECT_EQ(loaded.skybox.sun->intensity, SkySun{}.intensity);
+    EXPECT_EQ(loaded.skybox.sun->ambient, SkySun{}.ambient);
+}
+
+// skybox.sun keeps its presence and every field exactly, with and without faces, and
 // leaves skybox.stars as saved.
 TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
-    SkySun const sun{-2.718281828459045, 0.1234567890123, 0.0092502450355};
+    SkySun const sun{-2.718281828459045, 0.1234567890123,
+                     0.0092502450355,    {0.123456f, 0.654321f, 0.999f},
+                     1.2345678f,         0.0076543f};
     for (bool const has_sun : {false, true}) {
         for (std::uint32_t const face_size : {0u, 4u}) {
-            for (bool const stars : {true, false}) {
+            for (float const stars : {1.0f, 0.0f, 0.61f}) {
                 GameMap map = makeMap();
                 map.skybox.stars = stars;
                 map.skybox.face_size = face_size;
@@ -168,6 +183,9 @@ TEST(MapDataTest, RoundTripPreservesSkyboxSunWithAndWithoutFaces) {
                     EXPECT_EQ(loaded.skybox.sun->azimuth_rad, sun.azimuth_rad);
                     EXPECT_EQ(loaded.skybox.sun->elevation_rad, sun.elevation_rad);
                     EXPECT_EQ(loaded.skybox.sun->diameter_rad, sun.diameter_rad);
+                    EXPECT_EQ(loaded.skybox.sun->color, sun.color);
+                    EXPECT_EQ(loaded.skybox.sun->intensity, sun.intensity);
+                    EXPECT_EQ(loaded.skybox.sun->ambient, sun.ambient);
                 }
             }
         }
