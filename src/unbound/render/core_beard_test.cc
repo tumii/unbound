@@ -216,6 +216,13 @@ TEST(CoreBeardTorso, IsTheSmallestOfNeckYokeAndChestSkinsNearTheYoke) {
     }
 }
 
+// The table's pitch entries run from the head's up limit to its down limit.
+TEST(CoreBeardTable, EntriesSpanTheHeadsRange) {
+    EXPECT_EQ(k_core_beard_first_down_deg, -static_cast<int>(k_look_neck_up_limit_deg));
+    EXPECT_EQ(k_core_beard_first_down_deg + k_core_beard_step_deg * (k_core_beard_entries - 1),
+              static_cast<int>(k_look_neck_down_limit_deg));
+}
+
 TEST(CoreBeardStrands, HeldAtEveryPitchClass) {
     // Up, level, shallow down, deep down, beyond both limits, between two table entries.
     for (suit::SuitType const suit : k_suits) {
