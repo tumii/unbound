@@ -239,6 +239,13 @@ struct BoothResult {
 ///   blade included) and every k_suit booth. Pure.
 [[nodiscard]] std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth);
 
+/// \brief Whether applying `booth` also raises ui::TutorialPopupKind::k_laser_aim (after
+///   boothPopup(booth), when that is set).
+/// \detail True for a BoothKind::k_weapon booth whose weapon has
+///   weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_large (the boom blaster
+///   included); false for every k_suit and k_arm_weapon booth and every other weapon. Pure.
+[[nodiscard]] bool boothRaisesLaserPopup(Booth const& booth);
+
 /// \brief The set and slot after swapping to `suit`: every position k_weapon_n with n >
 ///   suit::weaponPositionCount(suit) emptied; then, if validateLoadout(Loadout{suit, set}) still
 ///   fails, the k_arm entry emptied too; current slot = `current_slot` when it is still occupied

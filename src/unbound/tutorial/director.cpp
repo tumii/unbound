@@ -413,6 +413,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         if (!applied) continue;
         m_booth_used = true;
         if (std::optional<ui::TutorialPopupKind> const kind = boothPopup(booth)) raisePopup(*kind);
+        if (boothRaisesLaserPopup(booth)) raisePopup(ui::TutorialPopupKind::k_laser_aim);
         for (PlayerState const& a : server.state().agents) {
             if (a.spawn.agent_id != 0) continue;
             std::array<weapon::WeaponType, k_inventory_slot_count> tools = a.spawn.loadout.weapons;
