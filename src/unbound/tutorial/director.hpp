@@ -156,8 +156,10 @@ class TutorialDirector {
     ///   app_state.loadout_screen_visited; k_tunnel and k_volcano in their target zones
     ///   ("tunnel_entrance", "volcano_bottom"; completing k_volcano makes the volcano bottom the
     ///   respawn anchor and pickable); k_grab (k_flag_grabbed) on an events.flags entry of kind
-    ///   k_grabbed with agent 0 and flag_team k_core_team, in any tick since its entry (the
-    ///   entering tick's events excluded); k_capture (k_flag_captured) on an events.flags entry of
+    ///   k_grabbed with agent 0 and flag_team k_core_team, or on state.flags holding a
+    ///   k_core_team flag in FlagPhase::k_carried with holder 0, in any tick since its entry (the
+    ///   entering tick excluded) -- so a flag grabbed before k_grab completes it on the first tick
+    ///   after its entry; k_capture (k_flag_captured) on an events.flags entry of
     ///   kind k_captured with agent 0 since its entry (the entering tick's events excluded
     ///   likewise; any flag_team; a timed k_returned has agent 0 too and never counts). While
     ///   k_volcano, k_grab or k_capture is active (k_volcano is entered by reaching
@@ -170,8 +172,9 @@ class TutorialDirector {
     ///   flag rules; the director does nothing special. Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
-    ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
-    ///   resting, else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
+    ///   own (CORE) protector turret at its next grounded rest at home: starting at once when the
+    ///   heavy is resting (the turret appears when the arm's throw swing releases it, not on that
+    ///   tick), else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
     ///   hover to empty, fall) plus any walk home. A pending request is dropped when the heavy dies
     ///   before placing (its respawn resets its script). Booths are live from k_booths on and once
     ///   completed; the light armour booth only while the ego's suit is not light. Each tick with

@@ -21,6 +21,7 @@
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound::tutorial {
 
@@ -50,7 +51,7 @@ constexpr double k_booth_prop_height_mm = 1200.0;
 ///   (engineering choice: clear of the floor so it does not z-fight).
 constexpr double k_glow_disc_lift_mm = 50.0;
 
-/// \brief The tutor line EntryEffect::k_flag_arm queues when it swaps the ego's arm.
+/// \brief The tutor line ensureFlagArm queues when it swaps the ego's arm.
 constexpr std::string_view k_flag_arm_line =
     "Your arm can't hold a flag with that in it -- it is back to its default throw.";
 
@@ -753,6 +754,13 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     for (FireEvent const& f : events.fires) {
         if (f.owner == 0) m_fired = true;
     }
+    if (row.rule == CompletionRule::k_flag_grabbed &&
+        std::ranges::any_of(state.flags, [](FlagState const& f) {
+            return f.spawn.team_id == k_core_team && f.live.phase == FlagPhase::k_carried &&
+                   f.live.holder == 0;
+        })) {
+        m_flag_grabbed = true;
+    }
     for (FlagEvent const& f : events.flags) {
         if (f.agent != 0) continue;
         if (row.rule == CompletionRule::k_flag_grabbed && f.kind == FlagEventKind::k_grabbed &&
@@ -920,7 +928,10 @@ void TutorialDirector::rebuildView() {
         ui::TutorialProp prop;
         prop.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
         prop.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
-        prop.center_z_mm = span.min_mm + k_booth_prop_height_mm;
+        prop.center_z_mm =
+            booth.kind == BoothKind::k_suit
+                ? span.min_mm + 0.5 * suit::describe(booth.suit).height.numerical_value_in(mm)
+                : span.min_mm + k_booth_prop_height_mm;
         prop.half_x_mm = 0.5 * (box.max_x_mm - box.min_x_mm);
         prop.half_y_mm = 0.5 * (box.max_y_mm - box.min_y_mm);
         prop.floor_z_mm = span.min_mm;
