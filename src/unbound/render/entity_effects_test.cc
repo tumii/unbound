@@ -34,6 +34,7 @@
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/helmet_style_mesh.hpp"
 #include "src/unbound/render/hemisphere_mesh.hpp"
+#include "src/unbound/render/jet_trail.hpp"
 #include "src/unbound/render/mail_pattern.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/thruster_root.hpp"
@@ -2576,6 +2577,156 @@ TEST(BucklerViewDomeBandAlphaTest, IsTheRampAtTheBandsMidAngle) {
                             bucklerViewDomeRampAlpha(palette, mid))
                 << band;
         }
+    }
+}
+
+// --- drawnThrusterPodPoses ---------------------------------
+
+// A mesh table with only the clearance tables filled, every suit and tuck step, as addThrusters
+// needs them.
+SuitMeshTable const& clearanceMeshTable() {
+    static SuitMeshTable const k_table = [] {
+        SuitMeshTable t;
+        for (suit::SuitType const suit : k_pod_suits) {
+            for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+                t.clearance[static_cast<std::size_t>(suit)][n] =
+                    buildThrusterClearance(suit, n, k_thruster_flame_length_mm * mm);
+            }
+        }
+        return t;
+    }();
+    return k_table;
+}
+
+void expectSameHold(ThrusterAimHold const& want, ThrusterAimHold const& got) {
+    ASSERT_EQ(want.size(), got.size());
+    for (auto const& [id, w] : want) {
+        auto const it = got.find(id);
+        ASSERT_NE(it, got.end()) << id;
+        ThrusterAimHoldEntry const& g = it->second;
+        EXPECT_EQ(w.count, g.count);
+        EXPECT_EQ(w.last_ns, g.last_ns);
+        EXPECT_EQ(w.seen, g.seen);
+        for (std::size_t i = 0; i < w.count; ++i) {
+            EXPECT_EQ(w.axis_in_bone[i].x, g.axis_in_bone[i].x);
+            EXPECT_EQ(w.axis_in_bone[i].y, g.axis_in_bone[i].y);
+            EXPECT_EQ(w.axis_in_bone[i].z, g.axis_in_bone[i].z);
+        }
+    }
+}
+
+void expectSamePods(ThrusterPodPoses const& want, ThrusterPodPoses const& got) {
+    ASSERT_EQ(want.count, got.count);
+    for (std::size_t i = 0; i < want.count; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(want.pods[i].center_mm.x, got.pods[i].center_mm.x);
+        EXPECT_EQ(want.pods[i].center_mm.y, got.pods[i].center_mm.y);
+        EXPECT_EQ(want.pods[i].center_mm.z, got.pods[i].center_mm.z);
+        EXPECT_EQ(want.pods[i].axis.x, got.pods[i].axis.x);
+        EXPECT_EQ(want.pods[i].axis.y, got.pods[i].axis.y);
+        EXPECT_EQ(want.pods[i].axis.z, got.pods[i].axis.z);
+        EXPECT_EQ(want.pods[i].firing, got.pods[i].firing);
+    }
+}
+
+TEST(DrawnThrusterPodPosesTest, EqualsTheSlewedPosesOfTheTuckTableAndStepsTheHoldAlike) {
+    SuitMeshTable const& meshes = clearanceMeshTable();
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState state = jettingUpState(suit);
+        state.spawn.agent_id = 9;
+        BodyMotion const motion = flightPose(suit, 0.1);
+        WeaponAim const aim = aimAt(90, 0);
+        ThrusterAimHold hold;
+        ThrusterAimHold copy;
+        // Several frames, so the slew carries state from one call to the next.
+        for (int f = 0; f < 30; ++f) {
+            std::int64_t const pose_ns = k_pose_ns + f * 16'666'667;
+            std::size_t const n = thrusterTuckStep(flightTuckOf(suit, motion));
+            ThrusterPodPoses const want = slewedThrusterPodPoses(
+                copy, state,
+                thrusterPodPoses(state, AgentPresentation{}, aim, motion,
+                                 meshes.clearance[static_cast<std::size_t>(suit)][n]),
+                pose_ns);
+            ThrusterPodPoses const got = drawnThrusterPodPoses(state, AgentPresentation{}, aim,
+                                                               motion, meshes, hold, pose_ns);
+            expectSamePods(want, got);
+            expectSameHold(copy, hold);
+        }
+    }
+}
+
+TEST(DrawnThrusterPodPosesTest, ANonJettingStateHasNoFiringPod) {
+    SuitMeshTable const& meshes = clearanceMeshTable();
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = podState(suit);
+        ASSERT_FALSE(thrusterDemand(state, AgentPresentation{}, k_level_board).lit);
+        ThrusterAimHold hold;
+        for (int f = 0; f < 30; ++f) {
+            ThrusterPodPoses const poses =
+                drawnThrusterPodPoses(state, AgentPresentation{}, aimAt(0, 0), BodyMotion{}, meshes,
+                                      hold, k_pose_ns + f * 16'666'667);
+            for (std::size_t i = 0; i < poses.count; ++i) EXPECT_FALSE(poses.pods[i].firing) << i;
+        }
+    }
+}
+
+// --- jet trails from drawn pods (smoke) ---------------------
+
+// As the renderer drives the trails: per frame, the firing pods of drawnThrusterPodPoses.
+TEST(JetTrailSmokeTest, AJettingSuitLaysOneTrailPerFiringPodThatWidensAndFadesAway) {
+    SuitMeshTable const& meshes = clearanceMeshTable();
+    constexpr std::int64_t k_frame_ns = 16'666'667;
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState state = jettingUpState(suit);
+        state.spawn.agent_id = 4;
+        SDL_FColor const effect{0.2f, 0.6f, 0.9f, 1.0f};
+        ThrusterAimHold hold;
+        JetTrailField field;
+        bool saw_full_width = false;
+        for (int f = 0; f <= 726; ++f) {  // 12.1 s at 60 Hz
+            std::int64_t const now_ns = f * k_frame_ns;
+            if (f == 120) state.live.body.jetting = false;  // 2 s
+            Vec3Point<ExactLength> const p{1200 * mm, -800 * mm,
+                                           (450 + 20 * std::min(f, 120)) * mm};
+            state.live.body.prev_position = state.live.body.position;
+            state.live.body.position = p;
+            beginJetTrailFrame(field, now_ns);
+            ThrusterPodPoses const poses = drawnThrusterPodPoses(
+                state, AgentPresentation{}, aimAt(0, 0), BodyMotion{}, meshes, hold, now_ns);
+            std::vector<JetPodSample> firing;
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                if (poses.pods[i].firing) firing.push_back({i, poses.pods[i].center_mm});
+            }
+            observeJetPods(field, state.spawn.agent_id, effect, firing);
+            finishJetTrailFrame(field);
+            if (f == 119) {
+                ASSERT_FALSE(firing.empty());
+                std::size_t open = 0;
+                for (JetTrail const& t : field.trails) open += t.head.has_value() ? 1 : 0;
+                EXPECT_EQ(open, firing.size());
+                for (JetPodSample const& s : firing) {
+                    EXPECT_EQ(std::count_if(field.trails.begin(), field.trails.end(),
+                                            [&](JetTrail const& t) {
+                                                return t.pod == s.pod && t.head.has_value();
+                                            }),
+                              1)
+                        << s.pod;
+                }
+            }
+            if (f == 420) {  // 7 s
+                for (JetTrailSegment const& s : jetTrailSegments(field)) {
+                    if (std::max(s.start_radius_mm, s.end_radius_mm) == k_jet_trail_max_radius_mm) {
+                        saw_full_width = true;
+                    }
+                }
+            }
+        }
+        EXPECT_TRUE(saw_full_width);
+        EXPECT_TRUE(field.trails.empty());
+        EXPECT_TRUE(jetTrailSegments(field).empty());
     }
 }
 

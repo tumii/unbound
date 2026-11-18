@@ -431,6 +431,20 @@ class EntityRenderer {
     void addOrientedFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
                                 double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
 
+    /// \brief `addOrientedFrustumSide`'s translucent twin (the jet trails' segments): the side wall
+    ///   of the frustum from `start_mm` (radius `start_radius_mm`) to `end_mm` (radius
+    ///   `end_radius_mm`), no end caps, submitted to the translucent pass (alpha-blended, back-face
+    ///   culled, depth-sorted back to front by the midpoint). Same placement and ignore rules as
+    ///   `addOrientedFrustum`: ignored when both radii are `<= 0` or `start_mm == end_mm`; callers
+    ///   pass radii `>= 0`.
+    /// \detail Draws the side range of the unit cylinder mesh of `roundLevel((start_mm + end_mm) /
+    ///   2, max(start_radius_mm, end_radius_mm))` (`m_cylinder_side_meshes`) with the per-ring
+    ///   radii of `addOrientedFrustum`, so consecutive segments that share an end point and its
+    ///   radius read as one skin with no disc at the joint.
+    void addTranslucentFrustumSide(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
+                                   double end_radius_mm, SDL_FColor const& color,
+                                   float glow = 0.0f);
+
     /// \brief `addOrientedCylinder`'s placement and ignore rules on a coarse capless mesh: a thin
     /// glowing line along a surface.
     /// \todo ISSUE 26-11-10-09 Stripe-piece and frustum helpers without callers
@@ -600,8 +614,9 @@ class EntityRenderer {
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
-        // rings need independent radii a single affine model matrix cannot express, and its opaque
-        // twin addOrientedFrustum.
+        // rings need independent radii a single affine model matrix cannot express, its opaque
+        // twin addOrientedFrustum and the capless addOrientedFrustumSide and
+        // addTranslucentFrustumSide.
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
