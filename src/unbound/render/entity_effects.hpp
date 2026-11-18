@@ -448,6 +448,18 @@ struct ThrusterPodPoses {
                                                       ThrusterPodPoses const& poses,
                                                       std::int64_t pose_ns);
 
+/// \brief The pods `addThrusters` draws for `state` this frame, without drawing them:
+///   `slewedThrusterPodPoses(aim_hold, state, thrusterPodPoses(state, presentation, aim, motion,
+///   meshes.clearance[s][n]), pose_ns)` with `s = state.spawn.suit_type` as an index and `n =
+///   thrusterTuckStep(flightTuckOf(state.spawn.suit_type, motion))`. Steps `aim_hold` exactly as
+///   that call does.
+/// \pre `aim.frame` unit; every field of `motion` finite; `meshes.clearance` filled (as for
+///   `addThrusters`).
+[[nodiscard]] ThrusterPodPoses drawnThrusterPodPoses(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
+    unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
+
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
 ///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n]), pose_ns)` with
@@ -505,7 +517,9 @@ struct ThrusterPodPoses {
 ///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
 ///   `kinematics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
-///   it passes to `addSuitBody` for that agent, so the pods ride the drawn torso.
+///   it passes to `addSuitBody` for that agent, so the pods ride the drawn torso. Returns the
+///   poses it drew from, `drawnThrusterPodPoses` of its arguments (it calls that function once):
+///   pod `i`'s flame is drawn exactly when `pods[i].firing`.
 /// \pre `aim.frame` unit; every field of `motion` finite. `meshes` filled for the `EntityRenderer`
 /// drawn into.
 /// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look
@@ -517,12 +531,14 @@ struct ThrusterPodPoses {
 /// \todo ISSUE 26-11-16-06 DEEP feet shots: leftovers seen around the boots
 /// \todo ISSUE 26-11-16-03 addThrusters piece counts are untestable
 /// \todo ISSUE 26-11-16-04 Thruster roots float when the camera is inside a suit
-void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
-                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
-                  SDL_FColor armor_color, SDL_FColor effect_color,
-                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
-                  unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
+ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer,
+                              unbound::GameMap const& map, unbound::PlayerState const& state,
+                              unbound::AgentPresentation const& presentation,
+                              unbound::TickPoint now, unbound::WeaponAim const& aim,
+                              SDL_FColor body_color, SDL_FColor armor_color,
+                              SDL_FColor effect_color, unbound::BodyMotion const& motion,
+                              SuitModel model, SuitMeshTable const& meshes,
+                              unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
