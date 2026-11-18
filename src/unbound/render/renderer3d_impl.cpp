@@ -330,15 +330,18 @@ class Renderer3d final : public Renderer {
                             render3d::k_depth_format, map);
         m_shadow.emplace(m_gpu->device());
         // The sun shadow map is drawn once, here: only for a map whose light casts a shadow and
-        // with the environment switch off, and not for a map without terrain geometry.
-        render::ShadowBounds const terrain_bounds = m_terrain->boundsMm();
+        // with the environment switch off, and not for a map without terrain or structure
+        // geometry.
+        render::ShadowBounds const shadow_bounds =
+            render::unionBounds(m_terrain->boundsMm(), m_structure->boundsMm());
         if (render::castsSunShadow(map, false) &&
             !render::sunShadowsDisabled(std::getenv(render::k_no_sun_shadows_env)) &&
-            terrain_bounds.min[0] <= terrain_bounds.max[0]) {
+            shadow_bounds.min[0] <= shadow_bounds.max[0]) {
             render::ShadowFit const fit =
-                render::shadowFit(terrain_bounds, render::sunDirection(*map.skybox.sun));
+                render::shadowFit(shadow_bounds, render::sunDirection(*map.skybox.sun));
             m_shadow->render(fit.size, [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
                 m_terrain->renderDepth(cmd, pass, fit.matrix.data());
+                m_structure->renderDepth(cmd, pass, fit.matrix.data());
             });
             m_shadow_uniforms = render::packShadow(fit);
         }
@@ -2105,7 +2108,7 @@ class Renderer3d final : public Renderer {
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
                                   rubber, lights, scene_light, shadow);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber,
-                                    lights, scene_light);
+                                    lights, scene_light, shadow);
                 if (map_select && s.show_spawn_zones) {
                     // ISSUE 26-11-01-01 The veil ends past the map edge, inside the screen.
                     m_spawn_zones->render(cmd, pass);
