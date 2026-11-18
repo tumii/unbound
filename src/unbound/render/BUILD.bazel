@@ -2997,6 +2997,16 @@ cc_library(
     deps = [":entity_shader_uniforms"],
 )
 
+cc_test(
+    name = "entity_instances_test",
+    srcs = ["entity_instances_test.cc"],
+    deps = [
+        ":entity_instances",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # entityLitColor and the two lighting sets, relations only.
 cc_test(
     name = "entity_lighting_test",
