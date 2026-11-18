@@ -2733,6 +2733,7 @@ cc_library(
         ":minimap_layout",
         ":mount_mesh",
         ":rubber_patch_visual",
+        ":scene_light",
         ":screen_edge_beam",
         ":self_view",
         ":shield_flash",
