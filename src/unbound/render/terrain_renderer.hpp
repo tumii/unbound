@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/render/local_light.hpp"
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/view_cull.hpp"
@@ -156,7 +157,8 @@ class TerrainRenderer {
     ///   layers biased away from the camera with the upper side culled; the other layers above 0
     ///   biased towards the camera. `overview` selects the shadeless grayscale-by-height, fog-free
     ///   look for the map-select camera. `rubber` is pushed as fragment uniform slot 1 for every
-    ///   draw this frame (the shader's `RubberParams`). Pushes fragment slot 2 with
+    ///   draw this frame (the shader's `RubberParams`). `lights` is pushed as fragment uniform
+    ///   slot 3 for every draw this frame (the shader's `LocalLights`). Pushes fragment slot 2 with
     ///   makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot 0 is pushed
     ///   for a layer; the region-wall draws get a slot-2 block with count 0, so walls are never
     ///   painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside `frustum`
@@ -166,7 +168,8 @@ class TerrainRenderer {
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ViewFrustum const& frustum, float camera_x_mm, float camera_y_mm, float camera_z_mm,
-                bool overview, render::RubberPatchFragUniforms const& rubber);
+                bool overview, render::RubberPatchFragUniforms const& rubber,
+                render::LocalLightFragUniforms const& lights);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base

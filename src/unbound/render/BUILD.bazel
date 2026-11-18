@@ -2714,6 +2714,8 @@ cc_library(
         ":hud_overlays_3d",
         ":imgui_ui_scale",
         ":jet_trail",
+        ":local_light",
+        ":local_lights",
         ":mannequin_mesh",
         ":mesh_quality",
         ":minimap_layout",
@@ -2798,6 +2800,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":gpu_context",
+        ":local_light",
         ":region_wall_mesh",
         ":rubber_patch_visual",
         ":terrain_chunk_cull",
@@ -2875,6 +2878,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":gpu_context",
+        ":local_light",
         ":rubber_patch_visual",
         ":structure_frag",
         ":structure_mesh",
@@ -4059,6 +4063,40 @@ cc_test(
     srcs = ["ui_scale_test.cc"],
     deps = [
         ":ui_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Data leaf: one local point light and the fragment uniform block the terrain and structure
+# shaders read the frame's lights from.
+cc_library(
+    name = "local_light",
+    hdrs = ["local_light.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:types"],
+)
+
+# Pure local lights: emitters, ranking, packing, the shaders' light term, the test grid.
+cc_library(
+    name = "local_lights",
+    srcs = ["local_lights.cpp"],
+    hdrs = ["local_lights.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":local_light",
+        "//unbound/common:types",
+    ],
+)
+
+cc_test(
+    name = "local_lights_test",
+    srcs = ["local_lights_test.cc"],
+    deps = [
+        ":api",
+        ":local_light",
+        ":local_lights",
+        "//unbound/common:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
