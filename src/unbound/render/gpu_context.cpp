@@ -5,20 +5,28 @@
 #include <imgui_impl_sdlgpu3.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/present_mode.hpp"
 #include "unbound/profile/thread_profile.hpp"
 
 namespace unbound::render3d {
 
 GpuContext::GpuContext(SDL_Window* window) : m_window(window) {
-    // SPIR-V only: the shader toolchain emits SPIR-V, and Vulkan is the
-    // SDL_GPU backend on Linux. debug_mode = true is best-effort -- SDL
-    // silently drops it if no validation layers are installed.
-    m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, /*debug_mode=*/true, nullptr);
+    // SPIR-V only: the shader toolchain emits SPIR-V, and Vulkan is the SDL_GPU backend on Linux.
+    // Debug mode (SDL's call checks, Vulkan validation when the layer is installed) runs at debug
+    // speed, so it is on only when UNBOUND_GPU_DEBUG asks for it.
+    bool const debug = gpuDebugRequested(std::getenv(k_gpu_debug_env));
+    if (debug) {
+        std::fprintf(stderr,
+                     "[render] GPU debug mode on (UNBOUND_GPU_DEBUG): SDL call checks, Vulkan "
+                     "validation if the layer is installed\n");
+    }
+    m_device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, debug, nullptr);
     if (m_device == nullptr) {
         throw std::runtime_error(std::string("SDL_CreateGPUDevice failed: ") + SDL_GetError());
     }
