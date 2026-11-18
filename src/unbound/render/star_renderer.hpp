@@ -17,6 +17,8 @@
 // direction * k_star_distance_mm (the distance constant lives in the
 // shader, documented there) -- translating the camera never moves a star,
 // only rotating it does, exactly a skybox's parallax-free convention.
+// The fragment stage writes white at the star level's alpha and the pipeline
+// alpha-blends the points over the sky.
 // Depth test stays ON (terrain/entities occlude stars naturally) but write
 // is OFF (stars never occlude each other in a meaningful way, and skip the
 // cost).
@@ -62,9 +64,11 @@ class StarRenderer {
     ///   is off regardless, but drawing first keeps the ordering intent obvious).
     /// \detail `view_proj` is 16 floats, column-major (projection * view, camera3d.hpp --
     ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the active camera's world
-    ///   position in millimetres.
+    ///   position in millimetres. `level` is the weight each star is blended over the sky with
+    ///   (`render::starLevel`): clamped to [0, 1]; at 0 or below, and for a NaN, nothing is drawn;
+    ///   at 1 the points are opaque white.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const view_proj[16],
-                float camera_x_mm, float camera_y_mm, float camera_z_mm);
+                float camera_x_mm, float camera_y_mm, float camera_z_mm, float level);
 
    private:
     SDL_GPUDevice* m_device = nullptr;
