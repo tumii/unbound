@@ -234,29 +234,29 @@ render::SceneLight lightFromBlock(TerrainFragUniforms const& u) {
                               {u.light_ambient[0], u.light_ambient[1], u.light_ambient[2]}};
 }
 
-TEST(SceneLightSmokeTest, NightGroundIsDarkerThanSunGroundAndSunFacingIsBrighter) {
+TEST(SceneLightSmokeTest, DimmerSunGroundIsDarkerAndSunFacingIsBrighter) {
     constexpr double k_pi = 3.14159265358979323846;
     GameMap sun_map;
     sun_map.skybox.stars = false;
     sun_map.skybox.sun = SkySun{1.0, 40.0 * k_pi / 180.0, 0.01};
-    GameMap night_map = sun_map;
-    night_map.skybox.sun.reset();
-    night_map.skybox.stars = true;
+    GameMap dim_map = sun_map;
+    dim_map.skybox.sun->intensity = 0.5f;
+    dim_map.skybox.sun->ambient = 0.5f;
 
     auto const block = [](GameMap const& map) {
         return makeTerrainFragUniforms(0.0f, 0.0f, 5000.0f, false, HeightRangeMm{}, LayerStyle{},
                                        render::sceneLight(map, false));
     };
     render::SceneLight const sun = lightFromBlock(block(sun_map));
-    render::SceneLight const moon = lightFromBlock(block(night_map));
+    render::SceneLight const dim = lightFromBlock(block(dim_map));
 
     std::array<float, 3> const flat{0.0f, 0.0f, 1.0f};
     std::array<float, 3> const sun_flat = render::worldLightAt(sun, flat);
-    std::array<float, 3> const moon_flat = render::worldLightAt(moon, flat);
+    std::array<float, 3> const dim_flat = render::worldLightAt(dim, flat);
     std::array<float, 3> const sun_facing =
         render::worldLightAt(sun, render::sunDirection(*sun_map.skybox.sun));
     for (int c = 0; c < 3; ++c) {
-        EXPECT_LT(moon_flat[c], sun_flat[c]) << c;
+        EXPECT_LT(dim_flat[c], sun_flat[c]) << c;
         EXPECT_GT(sun_facing[c], sun_flat[c]) << c;
     }
 }
