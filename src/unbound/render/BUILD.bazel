@@ -4356,3 +4356,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The fragment stage of depth-only passes (the sun shadow map): an empty main.
+glsl_shader(
+    name = "depth_only_frag",
+    spv = "shaders/depth_only.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# A map's sun shadow map on the GPU: the depth texture drawn once per map and its comparison
+# sampler.
+cc_library(
+    name = "shadow_map",
+    srcs = ["shadow_map.cpp"],
+    hdrs = ["shadow_map.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":gpu_context",
+        ":shadow_fit",
+        "//third_party/sdl3",
+    ],
+)
