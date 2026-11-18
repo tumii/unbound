@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/step_up.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/floor_under.hpp"
@@ -93,8 +94,10 @@ SkiSurface skiSurfaceWithin(GameMap const& map, std::span<StructurePrimitive con
                              volume, bottom, top);
         for (SurfaceContact const& contact :
              queryStructureContacts(solids, bottom, top, radius + range)) {
-            consider(SkiSurfaceKind::k_structure, contact.normal, range - contact.penetration,
-                     contact.solid_index);
+            consider(SkiSurfaceKind::k_structure,
+                     ledgeAwareNormal(solids[contact.solid_index], contact, feet, radius,
+                                      volume.heightMm()),
+                     range - contact.penetration, contact.solid_index);
         }
     }
 
