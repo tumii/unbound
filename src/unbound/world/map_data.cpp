@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "src/unbound/world/plan_shape.hpp"
@@ -463,7 +464,8 @@ GameMap loadMap(std::string const& path) {
     readRaw(in, layer_count);
     map.layers.resize(layer_count);
 
-    for (MapLayer& layer : map.layers) {
+    for (std::size_t l = 0; l < map.layers.size(); ++l) {
+        MapLayer& layer = map.layers[l];
         readRaw(in, layer.grid_width);
         readRaw(in, layer.grid_height);
         std::size_t const cell_count =
@@ -472,6 +474,11 @@ GameMap loadMap(std::string const& path) {
         layer.normals_xyz_m.resize(cell_count * 3);
         for (std::size_t i = 0; i < cell_count; ++i) {
             readRaw(in, layer.heights_m[i]);
+            if (in && !std::isfinite(layer.heights_m[i])) {
+                throw std::runtime_error("LoadMap: non-finite height at layer " +
+                                         std::to_string(l) + " sample " + std::to_string(i) +
+                                         " in " + path);
+            }
             readRaw(in, layer.normals_xyz_m[i * 3 + 0]);
             readRaw(in, layer.normals_xyz_m[i * 3 + 1]);
             readRaw(in, layer.normals_xyz_m[i * 3 + 2]);
