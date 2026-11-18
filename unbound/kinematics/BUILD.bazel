@@ -209,11 +209,21 @@ cc_library(
     deps = [
         ":hand_slot",
         ":slot_path",
+        ":step_dip",
         "//unbound/common:units",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:events",
         "//unbound/state:world",
+    ],
+)
+
+cc_library(
+    name = "step_dip",
+    hdrs = ["step_dip.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/state:agent_presentation",
     ],
 )
 
