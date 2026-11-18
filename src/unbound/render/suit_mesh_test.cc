@@ -7803,17 +7803,20 @@ TEST_P(NeckFormSuitMeshTest, TheFilletRisesBesideTheNeck) {
 }
 
 TEST_P(NeckFormSuitMeshTest, NothingIsAddedBehindTheNeck) {
-    // Behind the neck's axis near the mirror plane, no vertex the form can move stands more than
-    // 2 mm over the yoke's top outside the core neck capsule (2 mm margin). The smooth union of the
-    // headers leaves the base unchanged wherever the form's value is at least the blend width, so
-    // a vertex there is the base's own (CORE's skin carries muscle behind the neck).
+    // Behind the neck's axis near the mirror plane, no vertex the form can move by the margin
+    // stands more than 2 mm over the yoke's top outside the core neck capsule (2 mm margin). With
+    // `k` the blend width, the smooth union of the headers puts a surface point where the form's
+    // value is `F` at a base value of `(k - F + s)² / (4 k)`, `s` that value itself: under 0.09 k
+    // (1.8 mm) from `F = k / 2` on. So a vertex there is the base's own to within the margin
+    // (CORE's skin carries muscle behind the neck).
     double const r = neckRadius();
     std::span<BodyPart const> const core = suitCoreBody(suitType());
     BodyPart const& neck = core[partIndex(core, BodyPartKind::k_neck)];
     double const axis_forward = rfu(neck.a)[1];
     for (V3 const& p : yokeBase()) {
         if (std::fabs(p[0]) > 0.6 * r || p[1] >= axis_forward || p[2] <= yokeTop() + 2.0) continue;
-        if (neckFormOutsideMm(suitType(), p[0], p[1], p[2]) >= k_neck_fillet_blend_mm) continue;
+        if (neckFormOutsideMm(suitType(), p[0], p[1], p[2]) >= k_neck_fillet_blend_mm / 2.0)
+            continue;
         EXPECT_LE(outside(neck, p), 2.0) << p[0] << ", " << p[1] << ", " << p[2];
     }
 }

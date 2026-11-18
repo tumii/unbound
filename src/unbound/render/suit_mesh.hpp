@@ -287,7 +287,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (`neckFormOutsideMm`, render/neck_form.hpp) grown by `k_neck_fillet_blend_mm / 4`. A yoke
 ///     base vertex of the form (one with `neckFormOutsideMm <= k_neck_fillet_blend_mm / 4`) keeps
 ///     at least `k_neck_fillet_clear_mm` to the drawn helmet shell at every head pitch of the look
-///     rig's range, on every style. The envelope clause below holds for the armour only;
+///     rig's range, on every style. The within-one-cell sentences of this clause bind the
+///     undersuit base only: with `k_grown_muscle` the yoke's skin is bounded by the
+///     `coreMuscleReachMm` clause of that block instead, while the helmet clearance binds its
+///     skin as well. The envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
