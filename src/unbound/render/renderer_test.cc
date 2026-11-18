@@ -389,7 +389,7 @@ TEST(SpawnZoneColorTest, AServingZoneIsItsEffectColourOpaque) {
     EXPECT_EQ(c.r, k_zone_effect.r);
     EXPECT_EQ(c.g, k_zone_effect.g);
     EXPECT_EQ(c.b, k_zone_effect.b);
-    EXPECT_EQ(c.a, 1.0f) << "the fill is opaque by intent";
+    EXPECT_EQ(c.a, 1.0f) << "the outline base is opaque";
 }
 
 TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
@@ -404,13 +404,13 @@ TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
     EXPECT_EQ(foreign.a, 1.0f);
 }
 
-TEST(SpawnZoneColorTest, TheOutlineIsTheFillsOwnColourLiftedTowardWhite) {
+TEST(SpawnZoneColorTest, TheOutlineIsItsBaseColourLiftedTowardWhite) {
     for (bool const serves : {true, false}) {
-        SDL_FColor const fill = spawnZoneColor(k_zone_effect, serves);
+        SDL_FColor const base = spawnZoneColor(k_zone_effect, serves);
         SDL_FColor const outline = spawnZoneOutlineColor(k_zone_effect, serves);
-        EXPECT_GE(outline.r, fill.r);
-        EXPECT_GE(outline.g, fill.g);
-        EXPECT_GE(outline.b, fill.b);
+        EXPECT_GE(outline.r, base.r);
+        EXPECT_GE(outline.g, base.g);
+        EXPECT_GE(outline.b, base.b);
         EXPECT_LE(outline.r, 1.0f);
         EXPECT_LE(outline.g, 1.0f);
         EXPECT_LE(outline.b, 1.0f);
@@ -424,6 +424,90 @@ TEST(SpawnZoneColorTest, WhichZonesAreYoursFollowsTheServersOwnRule) {
     EXPECT_TRUE(zoneTeamServes(/*zone_team=*/2, /*team_id=*/2));
     EXPECT_FALSE(zoneTeamServes(/*zone_team=*/1, /*team_id=*/2));
 }
+
+// --- spawnZoneTint: the multiplicative fill --------------------------------
+
+// The equivalence classes the tint must handle: a saturated hue (one channel 0),
+// a near-grey effect, and white.
+constexpr SDL_FColor k_saturated_effect{0.0f, 0.8f, 1.0f, 1.0f};
+constexpr SDL_FColor k_near_grey_effect{0.48f, 0.5f, 0.52f, 1.0f};
+constexpr SDL_FColor k_white_effect{1.0f, 1.0f, 1.0f, 1.0f};
+
+TEST(SpawnZoneTintTest, AServingZoneTintsInItsEffectsOwnRgbWithAlphaOne) {
+    for (SDL_FColor const effect :
+         {k_zone_effect, k_saturated_effect, k_near_grey_effect, k_white_effect}) {
+        SDL_FColor const t = spawnZoneTint(effect, /*serves_viewer=*/true);
+        EXPECT_EQ(t.r, effect.r);
+        EXPECT_EQ(t.g, effect.g);
+        EXPECT_EQ(t.b, effect.b);
+        EXPECT_EQ(t.a, 1.0f);
+    }
+}
+
+TEST(SpawnZoneTintTest, AServingZonesAlphaIsOneEvenForATranslucentEffect) {
+    SDL_FColor const effect{0.3f, 0.6f, 0.9f, 0.25f};
+    EXPECT_EQ(spawnZoneTint(effect, true).a, 1.0f);
+    EXPECT_EQ(spawnZoneTint(effect, false).a, 1.0f);
+}
+
+TEST(SpawnZoneTintTest, AForeignZonesChannelsLieBetweenTheEffectAndWhite) {
+    for (SDL_FColor const effect :
+         {k_zone_effect, k_saturated_effect, k_near_grey_effect, k_white_effect}) {
+        SDL_FColor const t = spawnZoneTint(effect, /*serves_viewer=*/false);
+        EXPECT_GE(t.r, effect.r);
+        EXPECT_GE(t.g, effect.g);
+        EXPECT_GE(t.b, effect.b);
+        EXPECT_LE(t.r, 1.0f);
+        EXPECT_LE(t.g, 1.0f);
+        EXPECT_LE(t.b, 1.0f);
+        EXPECT_EQ(t.a, 1.0f);
+    }
+}
+
+TEST(SpawnZoneTintTest, AForeignChannelAtOneStaysOne) {
+    SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
+    EXPECT_EQ(t.b, 1.0f);
+}
+
+TEST(SpawnZoneTintTest, AForeignChannelAtZeroBecomesStrictlyBetweenZeroAndOne) {
+    SDL_FColor const t = spawnZoneTint(k_saturated_effect, /*serves_viewer=*/false);
+    EXPECT_GT(t.r, 0.0f);
+    EXPECT_LT(t.r, 1.0f);
+}
+
+TEST(SpawnZoneTintTest, AWhiteEffectTintsWhiteEitherWay) {
+    for (bool const serves : {true, false}) {
+        SDL_FColor const t = spawnZoneTint(k_white_effect, serves);
+        EXPECT_EQ(t.r, 1.0f);
+        EXPECT_EQ(t.g, 1.0f);
+        EXPECT_EQ(t.b, 1.0f);
+        EXPECT_EQ(t.a, 1.0f);
+    }
+}
+
+TEST(SpawnZoneTintTest, AForeignTintIsNeverDarkerThanTheServingTintOfTheSameEffect) {
+    for (SDL_FColor const effect :
+         {k_zone_effect, k_saturated_effect, k_near_grey_effect, k_white_effect}) {
+        SDL_FColor const own = spawnZoneTint(effect, /*serves_viewer=*/true);
+        SDL_FColor const foreign = spawnZoneTint(effect, /*serves_viewer=*/false);
+        EXPECT_GE(foreign.r, own.r);
+        EXPECT_GE(foreign.g, own.g);
+        EXPECT_GE(foreign.b, own.b);
+    }
+}
+
+TEST(SpawnZoneTintTest, AForeignTintFollowsTheDocumentedWashTowardWhite) {
+    // Documented rule: each channel 1 - (1 - c) * k_spawn_zone_foreign_tint.
+    for (SDL_FColor const effect : {k_zone_effect, k_saturated_effect, k_near_grey_effect}) {
+        SDL_FColor const t = spawnZoneTint(effect, /*serves_viewer=*/false);
+        EXPECT_NEAR(t.r, 1.0f - (1.0f - effect.r) * k_spawn_zone_foreign_tint, 1e-6);
+        EXPECT_NEAR(t.g, 1.0f - (1.0f - effect.g) * k_spawn_zone_foreign_tint, 1e-6);
+        EXPECT_NEAR(t.b, 1.0f - (1.0f - effect.b) * k_spawn_zone_foreign_tint, 1e-6);
+    }
+}
+
+static_assert(spawnZoneTint(SDL_FColor{0.5f, 0.5f, 0.5f, 1.0f}, true).r == 0.5f,
+              "spawnZoneTint is documented constexpr");
 
 TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
     // The funnel's fixed dialog column (main.cpp) reserves a right-hand strip:
