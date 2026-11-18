@@ -145,4 +145,11 @@ CommandReply localCommandReply(CommandReply reply) {
     return reply;
 }
 
+CommandReply tutorialCommandReply(CommandReply reply) {
+    if (!reply.command) return reply;
+    reply.lines = {std::string(k_tutorial_command_refused_line)};
+    reply.command.reset();
+    return reply;
+}
+
 }  // namespace unbound

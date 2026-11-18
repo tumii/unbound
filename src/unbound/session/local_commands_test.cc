@@ -8,6 +8,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -491,6 +492,79 @@ TEST(LocalCommandReplyTest, AReplyWithoutCommandPassesThroughUnchanged) {
     CommandReply const empty = localCommandReply(CommandReply{});
     EXPECT_TRUE(empty.lines.empty());
     EXPECT_FALSE(empty.command.has_value());
+}
+
+// --- tutorialCommandReply -----------------------------------------------------------------
+
+std::vector<ServerCommand> everyCommandAlternative() {
+    return {ServerCommand{ChangeMapCommand{.stem = "drop", .mode = std::nullopt}},
+            ServerCommand{SetModeCommand{.kind = ModeKind::k_roam}},
+            ServerCommand{RestartCommand{}},
+            ServerCommand{SpawnBotsCommand{.team = 1, .count = 2, .suit = std::nullopt}},
+            ServerCommand{KickCommand{.agent_id = 42}},
+            ServerCommand{SpectateCommand{.agent_id = k_ego_agent_id}},
+            ServerCommand{MoveTeamCommand{.agent_id = k_ego_agent_id, .team = 1}},
+            ServerCommand{RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = {}}},
+            ServerCommand{ForfeitCommand{.agent_id = k_ego_agent_id}},
+            ServerCommand{ReadyCommand{.agent_id = k_ego_agent_id}},
+            ServerCommand{ForceReadyCommand{.agent_id = k_ego_agent_id}},
+            ServerCommand{CallVoteCommand{.caller = k_ego_agent_id,
+                                          .proposal = KickCommand{.agent_id = 42},
+                                          .question = "kick?"}},
+            ServerCommand{CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true}}};
+}
+
+TEST(TutorialCommandReplyTest, EveryCommandIsRefusedWithOnlyTheRefusalLine) {
+    std::vector<ServerCommand> const commands = everyCommandAlternative();
+    ASSERT_EQ(commands.size(), std::variant_size_v<ServerCommand>);
+    std::vector<bool> seen(std::variant_size_v<ServerCommand>, false);
+    for (ServerCommand const& command : commands) {
+        seen[command.index()] = true;
+        CommandReply const r = tutorialCommandReply(
+            CommandReply{.lines = {"earlier line", "another"}, .command = command});
+        EXPECT_EQ(r.lines, std::vector<std::string>{std::string(k_tutorial_command_refused_line)})
+            << command.index();
+        EXPECT_FALSE(r.command.has_value()) << command.index();
+    }
+    EXPECT_EQ(std::count(seen.begin(), seen.end(), true), static_cast<std::ptrdiff_t>(seen.size()));
+}
+
+TEST(TutorialCommandReplyTest, ACommandWithoutPriorLinesIsStillRefused) {
+    CommandReply const r =
+        tutorialCommandReply(CommandReply{.lines = {}, .command = ServerCommand{RestartCommand{}}});
+    EXPECT_EQ(r.lines, std::vector<std::string>{std::string(k_tutorial_command_refused_line)});
+    EXPECT_FALSE(r.command.has_value());
+}
+
+TEST(TutorialCommandReplyTest, TheRefusalLineReadsNotInTheTutorial) {
+    EXPECT_EQ(k_tutorial_command_refused_line, "not in the tutorial");
+}
+
+TEST(TutorialCommandReplyTest, RepliesWithoutCommandComeBackUnchanged) {
+    for (std::vector<std::string> const& lines :
+         {std::vector<std::string>{}, std::vector<std::string>{"usage: /map <name>"},
+          std::vector<std::string>{"maps:", "drop", "cave"}}) {
+        CommandReply const r =
+            tutorialCommandReply(CommandReply{.lines = lines, .command = std::nullopt});
+        EXPECT_EQ(r.lines, lines);
+        EXPECT_FALSE(r.command.has_value());
+    }
+}
+
+TEST(TutorialCommandReplyTest, AfterLocalCommandReplyAVoteIsRefusedWithoutItsPassedLine) {
+    CommandReply const r = tutorialCommandReply(localCommandReply(replyWith(
+        CallVoteCommand{.caller = k_ego_agent_id,
+                        .proposal = ChangeMapCommand{.stem = "cave", .mode = std::nullopt},
+                        .question = "map cave?"})));
+    EXPECT_EQ(r.lines, std::vector<std::string>{std::string(k_tutorial_command_refused_line)});
+    EXPECT_FALSE(r.command.has_value());
+}
+
+TEST(TutorialCommandReplyTest, AfterLocalCommandReplyRecordKeepsItsLocalAnswer) {
+    CommandReply const r = tutorialCommandReply(localCommandReply(
+        replyWith(RecordCommand{.action = RecordCommand::Action::k_start, .fidelity = {}})));
+    EXPECT_EQ(r.lines, std::vector<std::string>{"local play does not record"});
+    EXPECT_FALSE(r.command.has_value());
 }
 
 }  // namespace

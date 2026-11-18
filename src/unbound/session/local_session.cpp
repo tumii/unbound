@@ -487,6 +487,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
                 CommandReply local_reply = localCommandReply(std::move(*reply));
+                if (tutorial.director != nullptr) {
+                    local_reply = tutorialCommandReply(std::move(local_reply));
+                }
                 for (std::string const& text : local_reply.lines) {
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
                                     nowNs(), &chat_ring, &session_view);
