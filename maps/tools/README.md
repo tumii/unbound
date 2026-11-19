@@ -212,6 +212,92 @@ These live only in the checked-in classic sources (the default variants inherit 
 
 Unresolved: `ta_katabatic` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `t1_raindance` and `t1_dangerous_crossing` (`--flip-rows`) could not be confirmed against their T2 twins.
 
+## t1_to_source.py
+
+Converts an original Tribes 1 mission into the source format above, reading
+the terrain, flags and interiors from the Tribes 1 files themselves. Stdlib
+only. Helpers: `darkstar_volume.py` (LZH, PVOL/zip volumes, `.dtf`, `.dtb`,
+`.dis`, `.dig` decoders) and `classic_placement.py` (interior boxes, flag
+clearance, quarter turns, flag stands and pedestals).
+
+### Inputs
+
+Per map, from the Tribes 1.41 `GameData` tree: `missions/<Map>.mis` (text
+mission; Raindance's is `Raindance.MIS`), `missions/<Map>.ted` (terrain
+volume), `missions/<Map>.zip` (the map's `.dis` interior shapes), and
+`human1DML.zip` and `lushDML.zip` (the `.dig` geometry). Nothing is checked in.
+
+```sh
+GD=https://raw.githubusercontent.com/shaykbake/Tribes-1.41-Server/HEAD/GameData
+mkdir -p maps/classic_import/t1gd/missions
+for m in Raindance.MIS DangerousCrossing.mis Rollercoaster.mis Stonehenge.mis Scarabrae.mis; do
+  curl -fsSL -o maps/classic_import/t1gd/missions/$m $GD/missions/$m
+done
+for m in Raindance DangerousCrossing Rollercoaster Stonehenge Scarabrae; do
+  curl -fsSL -o maps/classic_import/t1gd/missions/$m.ted $GD/missions/$m.ted
+  curl -fsSL -o maps/classic_import/t1gd/missions/$m.zip $GD/missions/$m.zip
+done
+for z in human1DML.zip lushDML.zip; do
+  curl -fsSL -o maps/classic_import/t1gd/$z $GD/$z
+done
+```
+
+### CLI
+
+```sh
+python3 maps/tools/t1_to_source.py --game-data maps/classic_import/t1gd \
+    --mission Raindance --name t1_raindance --out maps/t1_raindance_source \
+    --skybox skybox/t1_raindance_sky.png
+```
+
+`--game-data` is searched by case-insensitive file name, first in
+`missions/`, then at the top (a `GameData` tree or a flat copy both work).
+`--skybox` is written verbatim as `skybox.equirect`. Prints one line: the
+terrain block's height range, the grid size, the interiors kept and skipped.
+Exit 0 on success, 2 with a message on any input or validation error.
+
+### Rules
+
+- Terrain: the `.ted` holds `<stem>.dtf` (index: `unit` = 1 << scale metres
+  per square, block map) and `<stem>#<n>.dtb` (one block of `size` squares; `n` is the block-map value).
+  Exactly one distinct block is supported; it repeats endlessly from the
+  `SimTerrain` position.
+- Crop: the `MissionCenterPos` rectangle grown by 64 m per side and snapped
+  outward to the terrain lattice; heights sampled at lattice points, no
+  interpolation; row 0 south; the map origin is the crop's centre;
+  `cell_size_mm` = `unit` x 1000.
+- Height encoding: `z_step_mm` 31.25; `z_zero_mm` = 1000 x floor(lowest
+  height in m) when that is negative, else 0; a level above 65535 is an error.
+- Interior boxes: rocks (`classify_interior`) are skipped. Each other
+  `InteriorShape` loads its `.dis` (from `<Map>.zip`, then every other zip) and
+  the first `.dig` it lists; a missing one is an error. The box has half
+  extents (max - min)/2 of the `.dig` bounds, centre position +
+  Rz(rz)·(min + max)/2, `yaw_deg` = degrees(rz), absolute z. Tilt (rx, ry) is
+  ignored with a warning. Boxes centred outside the crop, or whose top is at
+  or below the terrain at their centre, are skipped.
+- Flag clearance: a box whose footprint holds a flag's (x, y) and whose
+  bottom is below the flag gets its top lowered to flag z - 1 m; otherwise a
+  bottom under flag z + 3 m is raised to flag z + 3 m. A box left without
+  height is dropped. Each flag gets an absolute `flag_stand` at the mission
+  position and an 8 x 8 x 1 m pedestal under it (exempt from clearance).
+- Spawn zones: `spawn_boxes` behind each flag; `rotate_quarter_turns` from
+  `flag2 - flag1` by the rule above.
+- Layer style by the `.dtf` material list (any other is an error):
+
+  | Material list | `fill_color` | `grid_color` | `height_line_color` |
+  |---|---|---|---|
+  | `lush.dml` | [0.42, 0.46, 0.4, 0.5] | [0.65, 0.78, 0.6, 0.25] | [0.2, 0.24, 0.2, 0.4] |
+  | `mars.dml` | [0.55, 0.36, 0.27, 0.5] | [0.78, 0.55, 0.42, 0.25] | [0.3, 0.18, 0.12, 0.4] |
+
+- Sky and sun: `face_size` 512, `yaw_deg` 0, `stars` false. From the
+  `Planet`: `elevation_deg` = incidence, `azimuth_deg` = (90 - azimuth) mod
+  360 (DarkStar azimuth taken as clockwise from north), white. With a
+  `Snowfall`: `diameter_deg` 0, `intensity` 0.6, `ambient` 1.05; without:
+  default diameter, `intensity` 1.35, `ambient` 0.8. No `Planet`: no `sun`.
+- Drop-point check: every `Marker` under a `DropPointGroup` or a group named
+  `DropPoints` (not `ObserverDropPoints`) must sit no more than 0.5 m under
+  the terrain (bilinear), else exit 2: a wrong terrain frame buries spawns.
+
 ## gen_sky.py
 
 `python3 maps/tools/gen_sky.py [name ...]` writes each classic map's small
