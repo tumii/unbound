@@ -569,6 +569,8 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
 
         auto const pod_stalk = [&] { return thrusterPodStalk(pod, e, outlet_depth_mm); };
+        // ISSUE 26-11-19-15 heel orbs: below the sole, heavy inner orbs merge from behind, boot not
+        // carved
         bool const heel = unbound::isHeelThruster(spec.role);
         switch (heel ? ThrusterStyle::k_orb : style) {
             case ThrusterStyle::k_orb: {
