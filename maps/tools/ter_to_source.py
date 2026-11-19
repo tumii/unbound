@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ISSUE 26-11-19-10 Classic import tooling still describes the old map layout
 """Converts a freeware Tribes 2 mission (.mis TorqueScript + .ter heightfield)
 into this engine's authorable map source: a 16-bit grayscale PNG heightmap
 layer plus a JSON manifest (flag-stand objectives, pedestal/base-block

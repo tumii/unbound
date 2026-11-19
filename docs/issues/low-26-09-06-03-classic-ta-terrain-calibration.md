@@ -1,7 +1,7 @@
 # Classic ta maps: terrain sources and test calibration
 
 Area: maps/world
-Where: maps/katabatic_ta_source, classic_maps_test.cc; maps/raindance_ta_source; maps/katabatic_ta_source, KATA_height585_529.r16; classic_maps_test.cc:SpawnZonesSitBehindTheirFlag
+Where: maps/ta_katabatic_source, classic_maps_test.cc; maps/ta_raindance_source; maps/ta_katabatic_source, KATA_height585_529.r16; classic_maps_test.cc:SpawnZonesSitBehindTheirFlag
 
 Fix the terrain sources and base-size calibration of the ported ta maps; done when each item below is resolved.
 
