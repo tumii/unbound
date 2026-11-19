@@ -212,6 +212,121 @@ TEST_F(FunnelTest, ModeChangeReturnsToTheTeamStepAndForgetsTheRealSpawn) {
     EXPECT_FALSE(m_death.had_real_spawn);
 }
 
+// --- mode change through beginFunnelFrame ---
+
+// Spot, pending respawn and death fields all set, as after a spawn and a death.
+void setSpotAndDeath(FunnelState& funnel, DeathState& death, std::int64_t now_ns) {
+    funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    funnel.published_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    funnel.reopen_with_spot = true;
+    death.had_real_spawn = true;
+    death.awaiting_respawn = true;
+    death.death_respawn_published = true;
+    death.killcam_grace_until_ns = now_ns;
+    death.death_zoom = DeathZoom{};
+}
+
+void expectSpotAndDeathCleared(FunnelState const& funnel, DeathState const& death) {
+    EXPECT_FALSE(funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(funnel.published_spawn.has_value());
+    EXPECT_FALSE(funnel.reopen_with_spot);
+    EXPECT_FALSE(death.had_real_spawn);
+    EXPECT_FALSE(death.awaiting_respawn);
+    EXPECT_FALSE(death.death_respawn_published);
+    EXPECT_FALSE(death.killcam_grace_until_ns.has_value());
+    EXPECT_FALSE(death.death_zoom.has_value());
+}
+
+TEST_F(FunnelTest, ModeChangeCtfToTdmKeepsTeamTwo) {
+    m_funnel.join_funnel.team = 2;
+    m_funnel.join_funnel.loadout_confirmed = true;
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+TEST_F(FunnelTest, ModeChangeTdmToFfaDropsTheTeam) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    auto view = freshView();
+    view->team_count = 0;
+    view->match.mode = ModeKind::k_ffa;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+TEST_F(FunnelTest, ModeChangeWhileWatchingDropsTheTeamAndTheWatch) {
+    m_funnel.join_funnel.team = 1;
+    m_funnel.join_funnel.watching = true;
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.watching);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+// --- restartFunnelForMapChange ---
+
+TEST_F(FunnelTest, MapChangeFromPlayRestartsAtTheTeamStepWithNoSpot) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.has_body = true;
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    m_death.death_zoom.reset();
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+TEST_F(FunnelTest, MapChangeDuringTheDeathZoomRestartsAtTheTeamStepWithNoSpot) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+TEST_F(FunnelTest, MapChangeOnTheSpawnScreenForgetsTheRememberedSpot) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    m_funnel.reopen_with_spot = true;
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+    expectSpotAndDeathCleared(m_funnel, m_death);
+}
+
+TEST_F(FunnelTest, AfterAMapChangeTheRespawnKeyPublishesNoSpawn) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setSpotAndDeath(m_funnel, m_death, m_in.now_ns);
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    command(RespawnKey{});
+    command(ConfirmRememberedSpawn{});
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_EQ(g_bodies_made, 0);
+}
+
 TEST_F(FunnelTest, TeamCountWithoutThePickedTeamReturnsToTheTeamStep) {
     m_funnel.join_funnel.team = 2;
     m_funnel.join_funnel.loadout_confirmed = true;
