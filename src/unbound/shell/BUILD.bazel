@@ -739,7 +739,9 @@ cc_library(
         "//src/unbound/world:map_data",
         "//unbound/common:types",
         "//unbound/common:vec3",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
+        "//unbound/game:mode_change",
     ],
 )
 
