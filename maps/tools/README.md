@@ -87,7 +87,7 @@ terrain density with no `refine` key, named by a generation prefix:
 |---|---|---|
 | `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae` | 8 m Torque triangles (`cell_size_mm` 8000) |
 | `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
-| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | the raw `.r16` grid at 4 m (`cell_size_mm` 4000) |
+| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every `.r16` sample at 5.12 m (`cell_size_mm` 5120) |
 
 The default playtest set (`:default_fpsmaps`, the only maps `//dist` ships)
 keeps the smoothed postfix maps, but none has a source folder of its own: each
@@ -96,7 +96,7 @@ so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
 `katabatic_t2`, `dangerous_crossing_t2` and `raindance_t2` bake their
 `t1_`/`t2_` source with `--refine 8` (1 m cells); `katabatic_ta`,
 `raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` bake their `ta_`
-source with `--refine 2` (2 m cells). `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
+source with `--refine 2` (2.56 m cells). `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
 default variant. `:all` is the default set plus the three packs.
 
 Behaviour worth knowing:
@@ -166,44 +166,38 @@ for m in Raindance:t1_raindance DangerousCrossing:t1_dangerous_crossing \
       --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png
 done
 
-# Tribes: Ascend (route D, stub missions; cell pitch 4 m).
+# Tribes: Ascend: every .r16 sample at 5.12 m (256 uu at 0.02 m/uu), z = (raw - raw_min) * Q.
 # KATA is 529 columns x 585 rows: its file name reads height585_529.
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 529 585 \
-    --cell-m 4 --height-range-m 50 275 --name ta_katabatic \
-    --skybox skybox/ta_katabatic_sky.png --out maps/ta_katabatic_source
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/rain.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 48.4 144.5 --name ta_raindance \
-    --skybox skybox/ta_raindance_sky.png --out maps/ta_raindance_source
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/DX.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 2.8 247.2 --name ta_dangerous_crossing \
-    --skybox skybox/ta_dangerous_crossing_sky.png --out maps/ta_dangerous_crossing_source
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/arx.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 160 --name ta_arx_novena \
-    --skybox skybox/ta_arx_novena_sky.png --out maps/ta_arx_novena_source
-python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/drydock.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 200 --name ta_drydock \
-    --skybox skybox/ta_drydock_sky.png --out maps/ta_drydock_source
+R=$I/ta/outs
+python3 maps/tools/r16_to_layer.py --r16 $R/KATA_height585_529.r16 --size 529 585 --m-per-unit 0.0666 \
+    --out maps/ta_katabatic_source/ta_katabatic_layer0.png
+python3 maps/tools/r16_to_layer.py --r16 $R/rain.r16 --size 513 513 --m-per-unit 0.01 \
+    --out maps/ta_raindance_source/ta_raindance_layer0.png
+python3 maps/tools/r16_to_layer.py --r16 $R/DX.r16 --size 513 513 --m-per-unit 0.01 \
+    --out maps/ta_dangerous_crossing_source/ta_dangerous_crossing_layer0.png
+python3 maps/tools/r16_to_layer.py --r16 $R/arx.r16 --size 513 513 --m-per-unit 0.01 \
+    --out maps/ta_arx_novena_source/ta_arx_novena_layer0.png
+python3 maps/tools/r16_to_layer.py --r16 $R/drydock.r16 --size 513 513 --m-per-unit 0.01 \
+    --out maps/ta_drydock_source/ta_drydock_layer0.png
 ```
 
 Gotchas:
 
 - `.r16` files are headerless little-endian u16 (big-endian decodes as noise). Every file except KATA is 513x513 (526,338 bytes); KATA is 529 x 585 x 2 = 618,930 bytes. Getting the axes wrong shows up as near-vertical walls along one axis.
-- `--height-range-m` for the `_ta` maps reuses the T2/T1 homonym's measured relief; Arx Novena (40-160 m) and Drydock (40-200 m) have no original, so those ranges are engineering seeds.
-- Route D keeps the raw 4 m mesh, faceted by design in the `ta_` pack; the `_ta` defaults smooth it with `--refine 2`. `ta_katabatic` (north edge) and `ta_drydock` (outer rows and columns) contain genuine flat plateaus in the source data.
+- TA scale: 0.02 m per uu, so a 256-uu heightmap sample is 5.12 m (`cell_size_mm` 5120); every TA playfield is a whole number of samples. Height: `--m-per-unit` 0.01 (UE3's DrawScale.Z 64) on the four 513-square maps, which makes their slopes about as steep as their T2 twins'; Katabatic's `.r16` (529x585, a much smaller raw span) uses 0.0666, matched to the T2 twin's slopes, since a `.r16` carries no height scale. The layer decodes at `z_zero_mm` 0 and `z_step_mm` 31.25.
+- The `ta_` pack keeps the raw 5.12 m mesh, faceted by design; the `_ta` defaults smooth it with `--refine 2`. `ta_katabatic` (north of y = +1137 m, outside its `play_bounds`) and `ta_drydock` (outer rows and columns) contain genuine flat plateaus in the source data.
+- Route D (`ter_to_source.py --r16`) converts no shipped map; it crops a stub mission at a chosen pitch and stays for experiments.
 
 ### Hand-edited content
 
 These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1 and T2 maps have none: every T1 and T2 source is exactly what its conversion command writes (the T2 colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
 
-- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every T:A classic map and `rolling_hills`.
-- On the T:A maps, base-block dimensions taken from per-map placement research (not the converter's generic guesses), matched to the converter's structures by nearest position.
-- Moved `_ta` bases: `ta_dangerous_crossing`, `ta_drydock`, `ta_raindance` and `ta_arx_novena` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `ta_drydock` has one absolute-z building (the dock floor); `ta_dangerous_crossing` and `ta_arx_novena` have a bridge deck; `ta_arx_novena` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
-- Spawn vertices of `ta_katabatic` sit on the map edge.
+- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) on every T:A classic map, and `rotate_quarter_turns` on `rolling_hills`.
+- Every T:A manifest except its layer PNG: `r16_to_layer.py` writes only the PNG. The placements are hand-authored from the TA placement probes (flag distances from the TA playfield table, sites from the terrain): each flag is a ground-relative `flag_stand` 1 m up on an 8 x 8 x 1 m ground-relative pedestal, in front of a small ground-relative base kit mirrored by the map's symmetry (Katabatic, without symmetry, has the same offsets along its own axis); each spawn zone is a rectangle from 60 m to 260 m behind its flag along the flag axis and up to 300 m across, clipped to `play_bounds`; `rotate_quarter_turns` puts team 1 south. `ta_katabatic`, `ta_drydock` and `ta_arx_novena` carry `play_bounds`.
+- Absolute heights on the T:A maps, read from the layer PNG at the nearest sample every 5.12 m along a run: the bridge decks of `ta_dangerous_crossing` and `ta_arx_novena` have their top at the highest terrain under their centre line; the two aqueduct arcs of `ta_arx_novena` share one centre z, 6 m above the highest terrain under either 400 m run, and are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 - The `sun` of `ta_katabatic` and `ta_drydock`.
-
-Unresolved: `ta_katabatic` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell) and the generic fallback buildings.
 
 ## t1_to_source.py
 
