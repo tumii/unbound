@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/boot_form.hpp"
 #include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -70,27 +71,6 @@ std::array<float, 3> toFloat3(P3 const& v) {
 /// \brief The angle a sphere loft's end rings keep from its poles (5 degrees): small enough that
 ///   the flat end caps read as the sphere's poles.
 constexpr double k_pole_angle_rad = std::numbers::pi / 36.0;
-
-/// \brief One ring of a lofted profile: where it sits along the part (0 at the start, 1 at the
-///   end) and its two half axes as shares of the part's half sizes.
-struct ProfileRing {
-    double along;
-    double width;
-    double depth;
-};
-
-using Profile = std::array<ProfileRing, static_cast<std::size_t>(k_loft_rings)>;
-
-/// \brief The foot from its rear face (along 0) to its front face (along 1): `width` a share of
-///   the box's half width, `depth` the ring's full height as a share of the box's full height.
-constexpr Profile k_foot_profile{{
-    {0.0, 0.6, 0.75},
-    {0.1, 0.88, 0.95},
-    {0.35, 0.95, 1.0},
-    {0.65, 1.0, 0.7},
-    {0.88, 0.85, 0.5},
-    {1.0, 0.5, 0.3},
-}};
 
 LoftRing makeRing(P3 const& center, P3 const& axis_a, P3 const& axis_b) {
     return LoftRing{toFloat3(center), toFloat3(axis_a), toFloat3(axis_b)};
@@ -158,7 +138,7 @@ std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> footRings(P3 const&
     double const sole = center.y - half.y;
     double const rear = center.z - half.z;
     for (std::size_t i = 0; i < rings.size(); ++i) {
-        ProfileRing const& ring = k_foot_profile[i];
+        BootProfileRing const& ring = k_boot_profile[i];
         double const half_height = half.y * ring.depth;
         rings[i] = makeRing(P3{center.x, sole + half_height, rear + 2.0 * half.z * ring.along},
                             P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, half_height, 0.0});
@@ -1366,28 +1346,9 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
     return mesh;
 }
 
-/// \brief One ring of the foot profile on the boot box: centre, half width, half height.
-struct BootRing {
-    P3 center;
-    double half_width = 0.0;
-    double half_height = 0.0;
-};
-
-/// \brief The ring at foot-profile along `along` of the boot in its box (centre `center`, half
-///   sizes `half`), interpolated linearly between the profile's neighbouring rings.
-BootRing bootRingAt(P3 const& center, P3 const& half, double along) {
-    std::size_t next = 1;
-    while (next + 1 < k_foot_profile.size() && k_foot_profile[next].along < along) ++next;
-    ProfileRing const& low = k_foot_profile[next - 1];
-    ProfileRing const& high = k_foot_profile[next];
-    double const share = (along - low.along) / (high.along - low.along);
-    double const width = low.width + ((high.width - low.width) * share);
-    double const depth = low.depth + ((high.depth - low.depth) * share);
-    double const half_height = half.y * depth;
-    return BootRing{.center = P3{center.x, center.y - half.y + half_height,
-                                 center.z - half.z + (2.0 * half.z * along)},
-                    .half_width = half.x * width,
-                    .half_height = half_height};
+/// \brief The boot box of centre `center` and half sizes `half`.
+BootBox bootBox(P3 const& center, P3 const& half) {
+    return BootBox{.center = {center.x, center.y, center.z}, .half = {half.x, half.y, half.z}};
 }
 
 /// \brief The boot shell plate over the instep and toe of the boot in its box (centre `center`,
@@ -1404,10 +1365,10 @@ EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double 
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
     for (double const along : alongs) {
-        BootRing const ring = bootRingAt(center, half, along);
+        BootRing const ring = bootRingAt(bootBox(center, half), along);
         double const half_width = ring.half_width;
         double const half_height = ring.half_height;
-        P3 const ring_center = ring.center;
+        P3 const ring_center{ring.center[0], ring.center[1], ring.center[2]};
         for (double const across : acrosses) {
             double const up = std::sqrt(1.0 - (across * across));
             P3 const n = unitOrZero(P3{across / half_width, up / half_height, 0.0});
@@ -2731,16 +2692,17 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
                           half.z + context.foot_growth};
             P3 const low{a.x, a.y - boot.y, a.z - boot.z + (2.0 * boot.z * k_dome_boot_centre)};
             double const rise =
-                k_dome_boot_rise * bootRingAt(a, boot, k_dome_boot_centre).half_height;
+                k_dome_boot_rise * bootRingAt(bootBox(a, boot), k_dome_boot_centre).half_height;
             return coreDome(rise, [&](double rho, double theta, double lift) {
                 double const along =
                     k_dome_boot_centre + (k_dome_boot_reach * rho * std::sin(theta));
                 double const share = k_dome_boot_across * rho * std::cos(theta);
-                BootRing const ring = bootRingAt(a, boot, along);
+                BootRing const ring = bootRingAt(bootBox(a, boot), along);
+                P3 const ring_center{ring.center[0], ring.center[1], ring.center[2]};
                 double const up = std::sqrt(1.0 - (share * share));
                 P3 const normal =
                     unitOrZero(P3{share / ring.half_width, up / ring.half_height, 0.0});
-                P3 const target = ring.center +
+                P3 const target = ring_center +
                                   P3{share * ring.half_width, ring.half_height * up, 0.0} +
                                   (normal * lift);
                 return std::optional<DomeSpoke>(DomeSpoke{.origin = low,
