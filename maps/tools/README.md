@@ -259,7 +259,7 @@ Exit 0 on success, 2 with a message on any input or validation error.
 ### Rules
 
 - Terrain: the `.ted` holds `<stem>.dtf` (index: `unit` = 1 << scale metres
-  per square, block map) and `<stem>#<n>.dtb` (one block of `size` squares).
+  per square, block map) and `<stem>#<n>.dtb` (one block of `size` squares; `n` is the block-map value).
   Exactly one distinct block is supported; it repeats endlessly from the
   `SimTerrain` position.
 - Crop: the `MissionCenterPos` rectangle grown by 64 m per side and snapped

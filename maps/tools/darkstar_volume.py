@@ -33,7 +33,7 @@ _LZH_POSITION_CODES = {3: (0, 0, 0), 4: (2, 4, 1), 5: (10, 17, 6), 6: (36, 47, 2
 
 def lzh_expand(data, offset, length):
     """\\brief Expands one DarkStar LZH stream (LZHUF: 4096-byte window, 60-byte lookahead,
-    adaptive Huffman) starting at `data[offset]` until `length` bytes are produced.
+    adaptive Huffman, match threshold 2) starting at `data[offset]` until `length` bytes are produced.
     \\return (the `length` expanded bytes, the number of input bytes consumed); (b"", 0) for
     `length` 0.
     \\throws ValueError("Truncated LZH block") when the input ends first; ValueError on an
@@ -159,6 +159,8 @@ def _read_volume_block(data, offset, size, compression):
     (0 stored, 1 run-length, 3 LZH).
     \\throws ValueError for any other compression code."""
     if compression == 0:
+        if offset + size > len(data):
+            raise ValueError("Truncated volume member")
         return data[offset:offset + size]
     if compression == 3:
         return lzh_expand(data, offset, size)[0]
@@ -166,6 +168,8 @@ def _read_volume_block(data, offset, size, compression):
         raise ValueError("Unsupported volume compression {}".format(compression))
     output = bytearray()
     while len(output) < size:
+        if offset >= len(data):
+            raise ValueError("Truncated volume member")
         control = data[offset]
         count = control & 0x7f
         if control & 0x80:
@@ -174,18 +178,20 @@ def _read_volume_block(data, offset, size, compression):
         else:
             output += data[offset + 1:offset + 1 + count]
             offset += 1 + count
-    return bytes(output)
+    if len(output) < size:
+        raise ValueError("Truncated volume member")
+    return bytes(output[:size])
 
 
 def open_volume(path):
     """\\brief The members of a zip or PVOL volume by lower-case file name (directories
     stripped), each a function that returns the member's bytes.
-    \\detail PVOL: 'PVOL', u32 offset of the 'vols' name block (u32 size, NUL-separated names,
-    padded to an even size), then a 'voli' index (u32 size = 17 per name) of 17 bytes per name
-    (8 skipped, u32 offset of a 'VBLK' block whose data starts 8 bytes later, u32 size, u8
-    compression: 0 stored, 1 run-length (control byte, top bit set: repeat the next byte
+    \\detail PVOL: 'PVOL', u32 offset of the 'vols' name block (u32 size of the NUL-separated
+    names, excluding the one pad byte that follows an odd size), then a 'voli' index (u32 size = 17 per name) of 17 bytes per name
+    (8 skipped, u32 offset of a 'VBLK' block whose data starts 8 bytes later, u32 size (the expanded length for
+    run-length and LZH members), u8 compression: 0 stored, 1 run-length (control byte, top bit set: repeat the next byte
     `control & 0x7f` times, else copy that many bytes), 3 LZH). The PVOL check happens at open;
-    a bad compression code raises when the member is read.
+    a bad compression code or a truncated member raises ValueError when the member is read.
     \\throws ValueError for any other layout or compression code."""
     if zipfile.is_zipfile(path):
         archive = zipfile.ZipFile(path)
@@ -206,8 +212,6 @@ def open_volume(path):
     members = {}
     for number, name in enumerate(names):
         offset, size, compression = struct.unpack_from("<IIB", data, index_at + 8 + number * 17 + 8)
-        if compression not in (0, 1, 3):
-            raise ValueError("Unsupported volume compression {}".format(compression))
         if data[offset:offset + 4] != b"VBLK":
             raise ValueError("Volume {} member {!r} has no 'VBLK'".format(path, name))
         members[name.decode("cp1252").lower()] = (
@@ -229,7 +233,8 @@ def read_terrain_index(data):
     """\\brief Parses a GFIL terrain index (.dtf).
     \\detail i32 version at byte 8, i32 name length at 12, the material list name at 16; then
     i32 (skipped), detail count, scale (`unit_m` = 1 << scale); columns and rows 52 bytes after
-    the name; the i32 block map (columns x rows) 60 bytes after the name, 64 for version 1.
+    the name's end; the i32 block map (columns x rows) 60 bytes after the name's end, 64 for
+    version 1.
     \\throws ValueError when the data does not start with b'GFIL'."""
     if data[:4] != b"GFIL":
         raise ValueError("Unsupported terrain index (head {!r})".format(data[:4]))

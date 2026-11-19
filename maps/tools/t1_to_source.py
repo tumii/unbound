@@ -50,7 +50,12 @@ _TEAM_RE = re.compile(r"^team(\d+)$")
 
 @dataclass(frozen=True)
 class T1Mission:
-    """\\brief The parts of a T1 mission the converter reads; positions in mission metres."""
+    """\\brief The parts of a T1 mission the converter reads; positions in mission metres.
+    \\detail terrain_position_m: SimTerrain (px, py, pz). ted_stem: tedFileName without directory
+    and extension. area_m: MissionCenterPos (x, y, w, h). flags: ((team 1|2, x, y, z), ...)
+    sorted by team. interiors: ((fileName, (x, y, z), (rx, ry, rz) radians), ...) in file order.
+    drop_points: ((x, y, z), ...). sun: Planet (azimuth, incidence) in degrees, or None.
+    has_snowfall: True when the mission has a Snowfall object."""
     terrain_position_m: tuple
     ted_stem: str
     area_m: tuple
@@ -64,6 +69,8 @@ class T1Mission:
 def _vector(text, count):
     """\\brief `count` floats from a space-separated mission value.
     \\throws ValueError when the value does not hold exactly `count` numbers."""
+    if text is None:
+        raise ValueError("Missing vector value")
     values = tuple(float(part) for part in text.split())
     if len(values) != count:
         raise ValueError("Expected {} numbers, got {!r}".format(count, text))
@@ -117,9 +124,13 @@ def parse_t1_mission(text):
     is the first Planet's (azimuth, incidence) in degrees, None without a Planet; `has_snowfall`
     is True when a Snowfall object exists. `ted_stem` is the SimTerrain's tedFileName without
     directory and extension.
-    \\throws ValueError (exit 2 in main) without a SimTerrain or MissionCenterPos, or unless the
-    flags are exactly one for team 1 and one for team 2 (a flag outside both teams counts
-    against that)."""
+    Keys read: SimTerrain tedFileName and position (default "0 0 0"); MissionCenterPos x, y, w, h;
+    Item dataBlock and position; InteriorShape fileName (default ""), position and rotation;
+    Marker position; Planet azimuth and incidence (each default 0).
+    \\throws ValueError (exit 2 in main) without a SimTerrain (or its tedFileName) or
+    MissionCenterPos, when MissionCenterPos lacks x, y, w or h, when a flag Item, InteriorShape or
+    drop-point Marker lacks a position, on a malformed number, or unless the flags are exactly
+    one for team 1 and one for team 2 (a flag outside both teams counts against that)."""
     objects = _parse_objects(text)
     terrain = next((o for o in objects if o[0] == "simterrain"), None)
     if terrain is None:
@@ -128,6 +139,9 @@ def parse_t1_mission(text):
     if center is None:
         raise ValueError("Mission has no MissionCenterPos")
     fields = center[2]
+    missing = [key for key in ("x", "y", "w", "h") if key not in fields]
+    if missing:
+        raise ValueError("MissionCenterPos lacks {}".format(", ".join(missing)))
     area = (float(fields["x"]), float(fields["y"]), float(fields["w"]), float(fields["h"]))
     ted_file = terrain[2].get("tedfilename", "")
     ted_stem = os.path.splitext(os.path.basename(ted_file.replace("\\", "/")))[0]
@@ -137,7 +151,7 @@ def parse_t1_mission(text):
     flags = []
     for cls, _name, item, path in objects:
         if cls == "item" and item.get("datablock", "").lower() == "flag":
-            flags.append((_team_of(path),) + _vector(item["position"], 3))
+            flags.append((_team_of(path),) + _vector(item.get("position"), 3))
     teams = sorted(str(flag[0]) for flag in flags)
     if teams != ["1", "2"]:
         raise ValueError("Mission needs exactly one flag for team 1 and one for team 2, found "
@@ -145,11 +159,11 @@ def parse_t1_mission(text):
     flags.sort(key=lambda flag: flag[0])
 
     interiors = tuple(
-        (shape.get("filename", ""), _vector(shape["position"], 3),
+        (shape.get("filename", ""), _vector(shape.get("position"), 3),
          _vector(shape.get("rotation", "0 0 0"), 3))
         for cls, _name, shape, _path in objects if cls == "interiorshape")
     drop_points = tuple(
-        _vector(marker["position"], 3)
+        _vector(marker.get("position"), 3)
         for cls, _name, marker, path in objects if cls == "marker" and _is_drop_point_path(path))
     planet = next((o for o in objects if o[0] == "planet"), None)
     sun = None
