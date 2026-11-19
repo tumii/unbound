@@ -14,6 +14,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/buckler.hpp"
 #include "unbound/kinematics/buckler.hpp"
+#include "unbound/kinematics/buckler_dome.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -36,9 +37,6 @@ inline constexpr double k_buckler_emitter_palm_share = 0.5;
 /// \brief How far ahead of the closed fist's foremost plane the emitter lens's centre sits, over
 ///   the lens's radius: 0.5, so three quarters of its diameter stand proud of the fingers.
 inline constexpr double k_buckler_emitter_proud_share = 0.5;
-
-/// \brief The dome's radius over half the suit capsule's height: 1.1.
-inline constexpr double k_buckler_dome_margin_scale = 1.1;
 
 /// \brief A half-orb: the points `x` with `|x - center| <= radius` and `dot(x - center, pole) >=
 ///   0`. `open` is the setup share it was built at (`bucklerOpenShare`).
@@ -87,14 +85,6 @@ struct BucklerEmitter {
     return (static_cast<double>(k_buckler_projector_radius_palm_halves) *
             MilliMeterF64{hand.palm_half.forward}) +
            MilliMeterF64{hand.wrist_to_palm - hand.palm_half.forward};
-}
-
-/// \brief The dome's radius for `suit`: `suitCapsule(suit).heightMm() / 2 *
-///   k_buckler_dome_margin_scale`. Larger than half the capsule's height, so every point of the
-///   capsule lies within it of the capsule's centre (`bucklerCentreMm`). Pure.
-/// \pre `suit` valid.
-[[nodiscard]] inline Length bucklerDomeRadius(suit::SuitType suit) {
-    return suitCapsule(suit).heightMm() / 2.0 * k_buckler_dome_margin_scale;
 }
 
 /// \todo ISSUE 26-11-19-05 Buckler projector bubble: large in first person, outside the dome at a
