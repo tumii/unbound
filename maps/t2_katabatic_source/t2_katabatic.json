@@ -1,11 +1,10 @@
 {
-  "name": "katabatic_t2",
+  "name": "t2_katabatic",
   "cell_size_mm": 8000,
-  "refine": 8,
   "mirror": "none",
   "layers": [
     {
-      "heightmap": "katabatic_t2_layer0.png",
+      "heightmap": "t2_katabatic_layer0.png",
       "z_zero_mm": 0.0,
       "z_step_mm": 31.25,
       "fill_color": [

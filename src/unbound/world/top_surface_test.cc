@@ -219,7 +219,7 @@ TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
                                             "katabatic_t2",
                                             "dangerous_crossing_t2",
                                             "raindance_t2",
-                                            "riverdance_t2",
+                                            "t2_riverdance",
                                             "raindance_t1",
                                             "dangerous_crossing_t1",
                                             "katabatic_ta",
