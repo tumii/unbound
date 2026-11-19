@@ -234,9 +234,15 @@ struct LayerImage {
 /// "sun": <optional object> }`; a "face_size" or "yaw_deg" without "equirect", a "face_size" that
 /// is not a power of two in [64, 2048], a "stars" that breaks `SkyboxSource`'s rules, a "sun" that
 /// breaks `SkySunSource`'s rules, or an unknown key fails.
-/// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`: an array of
-/// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
-/// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
+/// Each layer object may carry `fill_color`, `grid_color`, `height_line_color`, `fade_color`: an
+/// array of exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
+/// otherwise); a missing key keeps LayerStyle's default. `fade_color` and `fade_heights_mm` come
+/// together: `fade_heights_mm` is `[start, full]`, two finite numbers in world millimetres with
+/// start < full (`layer.fade_heights_mm: expected [start, full] with start < full` otherwise),
+/// both checked after narrowing to float and stored as LayerStyle::fade_start_mm and fade_full_mm;
+/// `fade_color` without it fails with `layer.fade_color: requires fade_heights_mm`,
+/// `fade_heights_mm` without it with `layer.fade_heights_mm: requires fade_color`. Export writes
+/// both exactly when fade_color differs from the default. The top level may carry `flip_x`
 /// (boolean) and `rotate_quarter_turns` (integer in [0, 3]; `manifest.rotate_quarter_turns:
 /// expected an integer in [0, 3]` otherwise). The top level may also carry `structure_fill_color`,
 /// `structure_grid_color`, `structure_outline_color` (each parsed with the same [r, g, b, a] in
