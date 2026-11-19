@@ -22,7 +22,7 @@ namespace unbound::render3d {
 namespace {
 
 // std140 uniform blocks. Kept as trivially-aligned float arrays so the layout
-// matches the GLSL declarations (mat4 for the vertex block; thirteen vec4s for
+// matches the GLSL declarations (mat4 for the vertex block; fifteen vec4s for
 // the fragment block -- see TerrainFragUniforms -- no vec3-straddling
 // scalars, so no padding surprises).
 struct VertUniforms {
@@ -89,6 +89,12 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
         u.light_ambient[c] = light.ambient[c];
     }
     u.shadow = shadow;
+    u.fade_color[0] = style.fade_color.r;
+    u.fade_color[1] = style.fade_color.g;
+    u.fade_color[2] = style.fade_color.b;
+    u.fade_color[3] = style.fade_color.a;
+    u.fade_range_mm[0] = style.fade_start_mm;
+    u.fade_range_mm[1] = style.fade_full_mm;
     return u;
 }
 

@@ -125,9 +125,9 @@ TEST(LayerDepthBiasConstantFactorTest, IsUsableInAConstantExpression) {
 
 // --- makeTerrainFragUniforms: the host-side packing pinned against the GLSL layout ------------
 
-TEST(MakeTerrainFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
+TEST(MakeTerrainFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
     EXPECT_EQ(sizeof(TerrainFragUniforms),
-              8 * sizeof(float[4]) + sizeof(render::ShadowFragUniforms));
+              10 * sizeof(float[4]) + sizeof(render::ShadowFragUniforms));
 }
 
 TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
