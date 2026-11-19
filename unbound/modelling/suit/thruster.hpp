@@ -24,8 +24,9 @@ enum class ThrusterSide : U8 { k_left, k_right };
 ///   `k_main_upper` up and out of the outermost bottom-row pair (medium, heavy); `k_main_rear`
 ///   behind and above the bottom row, between its two pairs (heavy); `k_shoulder` behind and beside
 ///   the shoulders, above the joint; `k_waist` beside the waist above the mains (heavy);
-///   `k_heel_outer` at the ankle: behind and outside the shin (medium), the rear orb of the foot
-///   pair on the boot's outer side (heavy); `k_heel_inner` the pair's front orb (heavy).
+///   `k_heel_outer`: set into the boot at the heel's rear, bottom, outer corner (medium, heavy);
+///   `k_heel_inner`: at the heel's rear, bottom, inner corner (heavy). Heel orbs have no trunk and
+///   turn in place.
 enum class ThrusterRole : U8 {
     k_main_lower,
     k_main_upper,

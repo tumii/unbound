@@ -70,21 +70,18 @@ struct ThrusterLayout {
     return thrusters;
 }
 
-/// \brief The bone that carries `g`: `k_left_shin`/`k_right_shin` (by `g.side`) for the foot
-///   roles (`k_heel_outer`, `k_heel_inner`), `k_chest` otherwise (the mains, `k_shoulder`,
-///   `k_waist`, which ride the chest with the pack).
+/// \brief Whether `role` is an orb set into a boot: true exactly for `k_heel_outer` and
+///   `k_heel_inner`. Pure, constexpr.
+[[nodiscard]] constexpr bool isHeelThruster(ThrusterRole role) {
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+}
+
+/// \brief The bone that carries `g`: `k_left_foot`/`k_right_foot` (by `g.side`) for the heel roles
+///   (`isHeelThruster`), so a heel orb stays in its boot; `k_chest` otherwise (the mains,
+///   `k_shoulder`, `k_waist`, which ride the chest with the pack).
 [[nodiscard]] constexpr Bone thrusterBone(ThrusterGeometry const& g) {
-    switch (g.role) {
-        case ThrusterRole::k_heel_outer:
-        case ThrusterRole::k_heel_inner:
-            return g.side == ThrusterSide::k_left ? Bone::k_left_shin : Bone::k_right_shin;
-        case ThrusterRole::k_main_lower:
-        case ThrusterRole::k_main_upper:
-        case ThrusterRole::k_main_lower_outer:
-        case ThrusterRole::k_main_rear:
-        case ThrusterRole::k_shoulder:
-        case ThrusterRole::k_waist:
-            return Bone::k_chest;
+    if (isHeelThruster(g.role)) {
+        return g.side == ThrusterSide::k_left ? Bone::k_left_foot : Bone::k_right_foot;
     }
     return Bone::k_chest;
 }
@@ -171,16 +168,32 @@ inline namespace modelling {
     return 4 * k_thruster_pod_radius;
 }
 
-/// \brief How far out and how far back of the shin axis a lone rear foot orb sits: on the
-///   back-outward diagonal, clear of the boot and outside the lane the mains fire down through
-///   (engineering).
-inline constexpr MilliMeterI32 k_foot_diagonal_offset = 105 * mm;
-/// \brief How far a foot pair sits further out than the outer foot rule's offset (engineering).
-inline constexpr MilliMeterI32 k_foot_pair_outset = 20 * mm;
-/// \brief How far ahead of the shin axis the rear orb of a foot pair sits (engineering).
-inline constexpr MilliMeterI32 k_foot_pair_lead = 15 * mm;
-/// \brief How far ahead of the pair's rear orb its front orb sits (engineering).
-inline constexpr MilliMeterI32 k_foot_pair_pitch = 130 * mm;
+/// \brief A heel orb's move from the core foot box's rear-bottom corner (mm): `setback` toward
+///   `-forward`, `outset` away from the foot's axis (`+right` for the outer orb, `-right` for the
+///   inner one, right twins), `lift` up.
+struct HeelThrusterOffset {
+    MilliMeterI32 setback;
+    MilliMeterI32 outset;
+    MilliMeterI32 lift;
+    constexpr bool operator==(HeelThrusterOffset const&) const = default;
+};
+
+/// \brief The heel orbs' offset on suit `type`: medium `{0, 0, 10}` mm, heavy `{25, 10, 0}` mm
+///   (engineering: the least move from the corner that keeps every allowed direction clear of
+///   the ankle, shin and other orbs at rest); light `{0, 0, 0}` (no heel orb). Pure, constexpr.
+/// \pre `type` valid.
+[[nodiscard]] constexpr HeelThrusterOffset heelThrusterOffset(suit::SuitType type) {
+    switch (type) {
+        case suit::SuitType::k_light:
+            return {.setback = 0 * mm, .outset = 0 * mm, .lift = 0 * mm};
+        case suit::SuitType::k_medium:
+            return {.setback = 0 * mm, .outset = 0 * mm, .lift = 10 * mm};
+        case suit::SuitType::k_heavy:
+        case suit::SuitType::k_count:
+            break;
+    }
+    return {.setback = 25 * mm, .outset = 10 * mm, .lift = 0 * mm};
+}
 
 /// \brief How far the shoulder orbs sit behind the depth the shoulder rule's capsule bound gives:
 /// \todo ISSUE 26-10-12-02 Suit back and up-jet read after the pack was removed
@@ -219,19 +232,17 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward = s0 -
 ///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
 ///     the largest multiple of 5 such that `q² + right² <= (describe(type).radius - R)²`.
-///   - `k_heel_outer` on a suit without `k_heel_inner`: `(hip_half_width + k_foot_diagonal_offset,
-///     -k_foot_diagonal_offset, ankle_up)`: behind and outside the shin, the orb's centre at the
-///     ankle joint's height.
-///   - On a suit with `k_heel_inner` the two foot orbs are a pair on the boot's outer side, ahead
-///     of the ankle: with `x = hip_half_width + ⌈max(shin_radius.end + inflation / 2 + R,
-///     foot_half.right + inflation + c)⌉₅ + k_foot_pair_outset`, `k_heel_outer = (x,
-///     k_foot_pair_lead, ankle_up)` and `k_heel_inner = (x, k_foot_pair_lead + k_foot_pair_pitch,
-///     ankle_up)`.
+///   - heel roles, with `(s, o, h) = heelThrusterOffset(type)`, `X = p.foot_half.right`, `Y =
+///     p.foot_forward - p.foot_half.forward`: `k_heel_outer = (p.hip_half_width + X + o, Y - s,
+///     p.inflation + h)`; `k_heel_inner = (p.hip_half_width - X - o, Y - s, p.inflation + h)`: the
+///     core foot box's rear-bottom corner on the orb's side moved by the offset. Every heel
+///     `right` is positive on the rows.
 ///   Rules a role lacks on `type` are skipped; the waist and the shoulder are evaluated after the
-///   mains. `inflation / 2` truncates. So every `right` and `forward` is a multiple of 5 except the
-///   foot pods' `right` (the skeleton's `hip_half_width` plus a multiple of 5), and every `up`
-///   differs from `abdomen_joint_up` (the mains, the waist) or `ankle_up` (the feet) by a multiple
-///   of 5, the shoulder's `up` being a multiple of 5 itself (`D` is a multiple of 5). An orb may
+///   mains. `inflation / 2` truncates. So every main, waist and shoulder `right` and `forward` is a
+///   multiple of 5, every main and waist `up` differs from `abdomen_joint_up` by a multiple of 5,
+///   and the shoulder's `up` is a multiple of 5 itself (`D` is a multiple of 5); the heel orbs'
+///   `right` is `hip_half_width ± (foot_half.right + outset)`, their `forward` `foot_forward -
+///   foot_half.forward - setback` and their `up` `inflation + lift`. An orb may
 ///   lie outside the hit capsule (presentation only; measured, not promised). Pure, constexpr.
 /// \pre `type` valid; `p` is a row's proportions (`k_suit_geometry_inputs`), on which every
 ///   `right` is positive and `right + R <= describe(type).radius` (static_asserted per row).
@@ -328,19 +339,14 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
         shoulder_right, capsule_forward - wholeMm(k_shoulder_thruster_setback), shoulder_up);
     waist.forward = static_cast<I32>(capsule_forward) * mm;
 
-    I64 const shin = wholeMm(p.shin_radius.end) + half_inflation + r;
-    I64 const foot_up = wholeMm(p.ankle_up);
-    I64 const outer_off =
-        ceilToFive(std::max(shin, wholeMm(p.foot_half.right) + wholeMm(p.inflation) + c));
+    HeelThrusterOffset const heel = heelThrusterOffset(type);
     I64 const hip = wholeMm(p.hip_half_width);
-    I64 const diagonal = wholeMm(k_foot_diagonal_offset);
-    bool const paired = has(ThrusterRole::k_heel_inner);
-    I64 const pair_right = hip + outer_off + wholeMm(k_foot_pair_outset);
-    I64 const pair_lead = wholeMm(k_foot_pair_lead);
-    FrameOffsetMm const foot_rear = paired ? offsetMm(pair_right, pair_lead, foot_up)
-                                           : offsetMm(hip + diagonal, -diagonal, foot_up);
-    FrameOffsetMm const foot_outer =
-        offsetMm(pair_right, pair_lead + wholeMm(k_foot_pair_pitch), foot_up);
+    I64 const heel_side = wholeMm(p.foot_half.right) + wholeMm(heel.outset);
+    I64 const heel_forward =
+        wholeMm(p.foot_forward) - wholeMm(p.foot_half.forward) - wholeMm(heel.setback);
+    I64 const heel_up = wholeMm(p.inflation) + wholeMm(heel.lift);
+    FrameOffsetMm const heel_outer = offsetMm(hip + heel_side, heel_forward, heel_up);
+    FrameOffsetMm const heel_inner = offsetMm(hip - heel_side, heel_forward, heel_up);
 
     ThrusterLayout layout{
         .pod_radius = k_thruster_pod_radius, .right = {}, .pair_count = static_cast<U8>(count)};
@@ -366,10 +372,10 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
                 center = waist;
                 break;
             case ThrusterRole::k_heel_outer:
-                center = foot_rear;
+                center = heel_outer;
                 break;
             case ThrusterRole::k_heel_inner:
-                center = foot_outer;
+                center = heel_inner;
                 break;
         }
         layout.right[i] = {.role = roles[i], .center = center};
