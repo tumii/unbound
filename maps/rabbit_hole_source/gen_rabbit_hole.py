@@ -59,7 +59,7 @@ Map contract:
   24 m.
 - 62 structures (4 x 14 of the skate squares, 2 walls, 4 spheres); only the spheres carry colour
   keys. Each skate square is halfpipe_square(c, LIFT_M - 3): its lips and table top lie at the
-  apron height LIFT_M. The spheres are at (+-255, +-255) m, 35 m over the surface, radius 8 m, in
+  apron height LIFT_M. The spheres are at (+-229.5, +-229.5) m, 35 m over the surface, radius 8 m, in
   the quadrant hues; each lies inside the play bounds with its radius.
 - 6 terrain paints, all on layers 0 and 1 (see paints()): the four cross tunnels in their
   mouth hues, the W-E tunnel with its mouths and the cavern in brown. Every 1 m terrain cell
@@ -616,6 +616,9 @@ def halfpipe_square(cx, cy, z0):
     return out
 
 
+SPHERE_XY_M = 229.5
+
+
 # ISSUE 26-11-14-04 the floating walls are plain grey, weak as landmarks
 def structures():
     out = []
@@ -625,7 +628,7 @@ def structures():
         out.append({"kind": "box", "center_mm": [0, mm(c[1]), mm(h + LIFT_M + 27.5)],
                     "half_mm": [25000, 250, 2500]})
     for name, sx, sy in (("NE", 1, 1), ("NW", -1, 1), ("SW", -1, -1), ("SE", 1, -1)):
-        x, y = sx * 255.0, sy * 255.0
+        x, y = sx * SPHERE_XY_M, sy * SPHERE_XY_M
         out.append({"kind": "sphere", "center_mm": [mm(x), mm(y), mm(surface_m(x, y) + LIFT_M + 35.0)],
                     "radius_mm": 8000, "fill_color": HUES[name], "grid_color": darker(HUES[name])})
     return out
