@@ -34,7 +34,17 @@
       ],
       "heightmap": "rabbit_hole_layer0.png",
       "z_zero_mm": -20000,
-      "z_step_mm": 4
+      "z_step_mm": 4,
+      "fade_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "fade_heights_mm": [
+        113367,
+        138367
+      ]
     },
     {
       "fill_color": [
@@ -58,6 +68,16 @@
       "heightmap": "rabbit_hole_layer1.png",
       "z_zero_mm": -20000,
       "z_step_mm": 4,
+      "fade_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "fade_heights_mm": [
+        113367,
+        138367
+      ],
       "bounded": true
     },
     {
@@ -81,7 +101,17 @@
       ],
       "heightmap": "rabbit_hole_layer2.png",
       "z_zero_mm": -20000,
-      "z_step_mm": 4
+      "z_step_mm": 4,
+      "fade_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "fade_heights_mm": [
+        113367,
+        138367
+      ]
     }
   ],
   "regions": [

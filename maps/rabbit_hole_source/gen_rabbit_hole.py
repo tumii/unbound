@@ -20,9 +20,14 @@ Map contract:
 - Outer rule, with c = max(|x|, |y|): for 300 < c <= 350 m the rolling hills fade out
   (smoothstep over the 50 m) while a 20 m ramp comes in, so the terrain rises toward the bounds;
   beyond the bounds it rises 1 m per metre outward from the height at the nearest bounds point,
-  100 m in all to the map edge. At least 90 % of the bounds' perimeter samples have a layer 2 that
-  is non-decreasing outward over the last 20 m, and no sample beyond the bounds is higher than its
-  outward neighbour along the axis of the larger coordinate.
+  100 m in all to the map edge. The bounds' perimeter samples are the 701 samples at 1 m steps
+  along each of the four sides (2804; a corner is counted once per side, stepping along that
+  side's normal). At least 90 % of them have a layer 2 that is non-decreasing outward over the
+  last 20 m, and no sample beyond the bounds is higher than its outward neighbour along the axis
+  of the larger coordinate (the x axis where |x| = |y|).
+- Height fade: every layer carries fade_color white (alpha 1) and fade_heights_mm [start, full]
+  with start 5 m above the highest lifted layer 2 sample inside the bounds and full 25 m above
+  start, so no playable sample is faded.
 - Hill + apron ellipse (x/112)^2 + (y/48.5)^2 = 1, with the outer terrain ramping in over
   0.4 of the ellipse parameter outside it; the hill a cos^2 dome of semi-axes 100 m (x) and
   37.5 m (y), 30 m high.
@@ -36,8 +41,11 @@ Map contract:
   (6 m, smoothstep) of a junction, depth and rise trade by delta, so the axis floor and the axis
   ceiling are unchanged while the seam moves: a cross tunnel's seam at |y| <= 5 m meets the main
   seam at that x, and the main tunnel's seam at |x| <= sqrt(12^2 - 5^2) m lies at the cavern rim,
-  -6 m (a flat floor). No junction opening has a vertical slot at its sides: at (+-47, +-5) and
-  (+-53, +-5) m layer 1 - layer 0 is at most 4 mm.
+  -6 m (a flat floor). Through the blend the main tunnel's side floor at the cavern band edge,
+  (+-11, +-5) and (+-12, +-5) m, lies within 500 mm of the rim floor. No junction opening has a
+  vertical slot at its sides: at (+-47, +-5) and (+-53, +-5) m layer 1 - layer 0 is at most 4 mm.
+  Every junction stays open: just inside each band, at (+-47.5, +-5), (+-52.5, +-5) and
+  (+-12, +-2.5) m, layer 0 lies below layer 1.
 - Mouths: with a the distance along a tunnel outward and d across it, a mouth spans the tunnel's
   band |d| <= w (main w = 5 m to a = 100 m, cross w = 3 m to a = 37.5 m). Its inner edge is the
   lip: at each d from -w to w in LIP_STEP_M steps, the outermost a (scanned inward in 0.05 m
@@ -668,10 +676,29 @@ LAYER_STYLE = {"fill_color": [0.28, 0.52, 0.20, 0.65], "grid_color": [0.45, 0.95
                "height_line_color": [0.50, 0.32, 0.15, 0.50]}
 
 
-def manifest():
-    """The manifest. Layer 1 carries "bounded": true; the three layers share LAYER_STYLE."""
+FADE_COLOR = [1.0, 1.0, 1.0, 1.0]
+FADE_MARGIN_M = 5.0
+FADE_SPAN_M = 25.0
+
+
+def max_play_m(layers):
+    """The highest lifted layer 2 sample with max(|x|, |y|) <= PLAY_HALF_M, metres."""
+    lo, hi = idx(-PLAY_HALF_M), idx(PLAY_HALF_M)
+    return max(max(row[lo:hi + 1]) for row in layers[2][lo:hi + 1])
+
+
+def fade_mm(max_play):
+    """The [start, full] fade heights in mm: FADE_MARGIN_M and FADE_MARGIN_M + FADE_SPAN_M above
+    max_play (metres)."""
+    return [mm(max_play + FADE_MARGIN_M), mm(max_play + FADE_MARGIN_M + FADE_SPAN_M)]
+
+
+def manifest(max_play):
+    """The manifest for the highest playable lifted ground max_play (metres). Layer 1 carries
+    "bounded": true; the three layers share LAYER_STYLE and the white fade from fade_mm(max_play)."""
     layers = [dict(LAYER_STYLE, heightmap="{}_layer{}.png".format(NAME, i), z_zero_mm=Z_ZERO_MM,
-                   z_step_mm=Z_STEP_MM) for i in range(3)]
+                   z_step_mm=Z_STEP_MM, fade_color=FADE_COLOR, fade_heights_mm=fade_mm(max_play))
+              for i in range(3)]
     layers[1]["bounded"] = True
     p = mm(PLAY_HALF_M)
     spawn = mm(0.6 * PLAY_HALF_M)
@@ -737,6 +764,8 @@ def edge_stats(layers):
             if l2[ny][nx] < l2[iy][ix]:
                 decreasing += 1
     return rising / total, decreasing
+
+
 JUNCTION_SAMPLES = [(sx * ax, sy * 5.0) for ax in (47.0, 53.0) for sx in (1, -1) for sy in (1, -1)]
 
 
@@ -750,11 +779,12 @@ def junction_slot_m(layers):
 def build():
     """The outputs as {file name: bytes} (the manifest and the three layer heightmaps) and the
     grid stats (min_slab_m, slab_samples, order_violations, quantise_clamps, roof_border_faults,
-    roof_cover_faults, lowered, and _layers holding the lifted layers)."""
+    roof_cover_faults, lowered, max_play_m, and _layers holding the lifted layers)."""
     layers, stats = grid()
     stats["_layers"] = layers
+    stats["max_play_m"] = max_play_m(layers)
     clamps = [0]
-    outputs = {NAME + ".json": (json.dumps(manifest(), indent=2) + "\n").encode()}
+    outputs = {NAME + ".json": (json.dumps(manifest(stats["max_play_m"]), indent=2) + "\n").encode()}
     for i in range(3):
         q = [[quantise(layers[i][iy][ix], clamps) for ix in range(N)] for iy in range(N)]
         outputs["{}_layer{}.png".format(NAME, i)] = png16_bytes(q)
@@ -800,8 +830,8 @@ def main():
         return 1
     slot = junction_slot_m(stats["_layers"])
     rise, outer_dec = edge_stats(stats["_layers"])
-    print("rabbit_hole: edge_rise_fraction={:.3f} outer_decreasing={} junction_slot_m={:.3f}".format(
-        rise, outer_dec, slot))
+    print("rabbit_hole: edge_rise_fraction={:.3f} outer_decreasing={} junction_slot_m={:.3f} max_play_m={:.3f} "
+          "fade_mm=[{},{}]".format(rise, outer_dec, slot, stats["max_play_m"], *fade_mm(stats["max_play_m"])))
     if rise < EDGE_RISE_MIN:
         print("rabbit_hole: refusing to write: edge guard failed (the terrain does not rise toward the bounds)")
         return 1
