@@ -148,6 +148,24 @@ TEST_P(ClassicMapsTest, EveryStructureIsWellFormedAndInsideTheMap) {
     }
 }
 
+// The spawn zone contract for one vertex: at least 50 m behind its own flag (south of it for
+// team 1, north of it for team 2). The tolerance is float rounding of the baked coordinates, not a
+// calibration: a vertex 2 mm short fails. Zones may span the map's width, so there is no bound
+// across.
+bool vertexSitsBehindFlag(int team_id, double vertex_y_mm, double flag_y_mm) {
+    constexpr double k_min_behind_mm = 50000.0;
+    constexpr double k_rounding_tolerance_mm = 1.0;
+    return team_id == 1 ? vertex_y_mm <= flag_y_mm - k_min_behind_mm + k_rounding_tolerance_mm
+                        : vertex_y_mm >= flag_y_mm + k_min_behind_mm - k_rounding_tolerance_mm;
+}
+
+TEST(SpawnZoneBehindFlagPredicateTest, ExactlyFiftyMetresPassesTwoMillimetresShortFails) {
+    EXPECT_TRUE(vertexSitsBehindFlag(1, 10000.0 - 50000.0, 10000.0));
+    EXPECT_FALSE(vertexSitsBehindFlag(1, 10000.0 - 50000.0 + 2.0, 10000.0));
+    EXPECT_TRUE(vertexSitsBehindFlag(2, 10000.0 + 50000.0, 10000.0));
+    EXPECT_FALSE(vertexSitsBehindFlag(2, 10000.0 + 50000.0 - 2.0, 10000.0));
+}
+
 TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     // The spawn zone contract: every vertex of a team's zone is at least 50 m behind its own
     // flag (south of it for team 1, north of it for team 2).
@@ -162,21 +180,14 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     }
     ASSERT_NE(team1, nullptr);
     ASSERT_NE(team2, nullptr);
-    constexpr double k_min_behind_mm = 50000.0;
-    // Float rounding of the baked coordinates, not a calibration: a vertex 2 mm short fails.
-    // Zones may span the map's width, so there is no bound across.
-    constexpr double k_rounding_tolerance_mm = 1.0;
-
     for (SpawnZone const& zone : map.spawn_zones) {
         MapObjective const* own = zone.team_id == 1 ? team1 : team2;
         ASSERT_NE(own, nullptr);
         for (std::uint32_t i = 0; i < zone.footprint.point_count; ++i) {
             RegionPoint const& p = map.region_points[zone.footprint.first_point + i];
-            if (zone.team_id == 1) {
-                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm + k_rounding_tolerance_mm);
-            } else {
-                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm - k_rounding_tolerance_mm);
-            }
+            EXPECT_TRUE(vertexSitsBehindFlag(int{zone.team_id}, p.y_mm, own->y_mm))
+                << "team " << int{zone.team_id} << " vertex y " << p.y_mm << ", flag y "
+                << own->y_mm;
         }
     }
 }
