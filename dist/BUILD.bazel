@@ -13,7 +13,7 @@ package(default_visibility = ["//visibility:private"])
 pkg_files(
     name = "data_maps",
     srcs = [
-        "//maps:all_fpsmaps",
+        "//maps:default_fpsmaps",
         "//maps:internal_maps",
     ],
     prefix = "unbound/maps",
@@ -132,7 +132,7 @@ pkg_files(
 #   unbound/unbound, unbound/libSDL3.so.0,
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
-#   and everything :data holds: unbound/maps/<file> for each file of //maps:all_fpsmaps and
+#   and everything :data holds: unbound/maps/<file> for each file of //maps:default_fpsmaps and
 #   //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
 #   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
@@ -158,7 +158,7 @@ pkg_zip(
     srcs = [":data"],
 )
 
-# Asserts :data_zip's entry list against the same //maps:all_fpsmaps, //maps:internal_maps,
+# Asserts :data_zip's entry list against the same //maps:default_fpsmaps, //maps:internal_maps,
 # //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
 # hard-coded file list -- see the test's own docstring.
 py_test(
@@ -167,7 +167,7 @@ py_test(
     data = [
         ":data_zip",
         "//configs:default_cfgs",
-        "//maps:all_fpsmaps",
+        "//maps:default_fpsmaps",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
@@ -188,7 +188,7 @@ py_test(
         "README-linux.txt",
         ":unbound_linux_tar",
         "//configs:default_cfgs",
-        "//maps:all_fpsmaps",
+        "//maps:default_fpsmaps",
         "//maps:internal_maps",
         "//sounds:voice_samples",
     ],
@@ -203,7 +203,7 @@ py_test(
 pkg_files(
     name = "server_maps",
     srcs = [
-        "//maps:all_fpsmaps",
+        "//maps:default_fpsmaps",
         "//maps:internal_maps",
     ],
     prefix = "unbound-server/maps",
@@ -251,7 +251,7 @@ pkg_files(
 # bazel-bin/dist/unbound-server-linux-x64.tar.gz, a gzip tar. Its file entries are exactly:
 #   unbound-server/unbound-server,
 #   unbound-server/README.txt (the bytes of dist/README-server.txt),
-#   unbound-server/maps/<file> for each file of //maps:all_fpsmaps and //maps:internal_maps,
+#   unbound-server/maps/<file> for each file of //maps:default_fpsmaps and //maps:internal_maps,
 #   unbound-server/configs/<file> for each file of //configs:default_cfgs.
 # It also holds the directory entry unbound-server/replays/ with nothing under it. It holds no
 # sounds, no unbound.portable and no libSDL3. No entry appears twice. Unpacked anywhere,
@@ -283,7 +283,7 @@ py_test(
         "README-server.txt",
         ":unbound_server_linux_tar",
         "//configs:default_cfgs",
-        "//maps:all_fpsmaps",
+        "//maps:default_fpsmaps",
         "//maps:internal_maps",
     ],
     legacy_create_init = False,

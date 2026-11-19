@@ -3,7 +3,7 @@
 Raindance/Riverdance get a uniform rainy grey with a slightly darker
 zenith, Katabatic a cold blue-black icy winter night sky (near-black zenith, a deep blue horizon
 band), and the rest a table-driven two-colour vertical gradient picked for the map's vibe (SKIES
-below). dangerous_crossing_t2 is not in SKIES: it keeps its fetched Poly Haven photo (see
+below). t2_dangerous_crossing is not in SKIES: it keeps its fetched Poly Haven photo (see
 maps/tools/README.md). Gradient only -- no star sprinkle: render/star_renderer.hpp already draws
 sharp per-pixel stars over the baked sky, and a sprinkle baked into this small a texture upscales
 into large blurry blobs instead of points once it is stretched across the sky dome. Pure stdlib
@@ -73,21 +73,21 @@ def gradient_pixel(zenith_rgb, horizon_rgb):
 
 
 # Map name -> pixel function; the target path is
-# maps/<name>_source/skybox/<name>_sky.png (katabatic_t2/raindance_t2 keep
+# maps/<name>_source/skybox/<name>_sky.png (t2_katabatic/t2_raindance keep
 # their pre-existing katabatic_sky.png/raindance_sky.png names, see
-# main()/_target_path). dangerous_crossing_t2 is deliberately absent -- it
+# main()/_target_path). t2_dangerous_crossing is deliberately absent -- it
 # keeps its fetched Poly Haven photo.
 SKIES = {
-    "raindance_t2": raindance_pixel,
-    "riverdance_t2": raindance_pixel,
-    "raindance_t1": raindance_pixel,
-    "raindance_ta": raindance_pixel,
-    "katabatic_t2": katabatic_pixel,
-    "katabatic_ta": gradient_pixel((120, 150, 200), (200, 215, 230)),
-    "dangerous_crossing_t1": gradient_pixel((110, 120, 135), (170, 178, 190)),
-    "dangerous_crossing_ta": gradient_pixel((110, 120, 135), (170, 178, 190)),
-    "arx_novena_ta": gradient_pixel((60, 70, 110), (200, 150, 110)),
-    "drydock_ta": gradient_pixel((70, 110, 180), (190, 200, 210)),
+    "t2_raindance": raindance_pixel,
+    "t2_riverdance": raindance_pixel,
+    "t1_raindance": raindance_pixel,
+    "ta_raindance": raindance_pixel,
+    "t2_katabatic": katabatic_pixel,
+    "ta_katabatic": gradient_pixel((120, 150, 200), (200, 215, 230)),
+    "t1_dangerous_crossing": gradient_pixel((110, 120, 135), (170, 178, 190)),
+    "ta_dangerous_crossing": gradient_pixel((110, 120, 135), (170, 178, 190)),
+    "ta_arx_novena": gradient_pixel((60, 70, 110), (200, 150, 110)),
+    "ta_drydock": gradient_pixel((70, 110, 180), (190, 200, 210)),
     "rabbit_hole": gradient_pixel((40, 95, 200), (150, 195, 240)),
 }
 
@@ -125,8 +125,8 @@ def write_png_rgb8(path, pixels):
 # Pre-existing file names, kept so already-authored manifests do not need to
 # change their skybox.equirect field.
 _LEGACY_FILENAMES = {
-    "katabatic_t2": "katabatic_sky.png",
-    "raindance_t2": "raindance_sky.png",
+    "t2_katabatic": "katabatic_sky.png",
+    "t2_raindance": "raindance_sky.png",
 }
 
 
@@ -137,7 +137,7 @@ def _target_path(maps_dir, name):
 
 def main(argv=None):
     """`gen_sky.py [name ...]`: writes the listed maps' skies (all of SKIES
-    when none given). Existing file names for katabatic_t2/raindance_t2 are
+    when none given). Existing file names for t2_katabatic/t2_raindance are
     unchanged (`katabatic_sky.png`, `raindance_sky.png`); every other map's
     file is `<name>_sky.png`. Exit 2 on an unknown name."""
     parser = argparse.ArgumentParser(description=__doc__)

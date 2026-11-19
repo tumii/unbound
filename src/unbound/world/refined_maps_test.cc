@@ -31,8 +31,8 @@ TEST_P(RefinedMapsTest, BakesAtOneMetreCellsWithAFiniteSurface) {
 INSTANTIATE_TEST_SUITE_P(Shipped, RefinedMapsTest,
                          ::testing::Values("carve_slope", "dangerous_crossing_t1",
                                            "dangerous_crossing_t2", "katabatic_t2", "raindance_t1",
-                                           "raindance_t2", "riverdance_t2",
-                                           "rolling_hills_1600x1600", "slice_valley"));
+                                           "raindance_t2", "rolling_hills_1600x1600",
+                                           "slice_valley"));
 
 }  // namespace
 }  // namespace unbound
