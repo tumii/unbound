@@ -200,7 +200,8 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    // A default "_ta" map bakes at 2 m cells, every other default map at 1 m. A classic pack map
+    // A default "_ta" map bakes at 2.56 m cells (its 5.12 m source refined by 2), every other
+    // default map at 1 m. A classic pack map
     // ("t1_", "t2_", "ta_" prefix) is pinned by ClassicPairTest against its default; here every
     // stem of the T1 and TA packs, the unpaired ta_drydock included, shares the pitch of that
     // pack's paired stems. A T2 stem keeps its mission's own terrain square, 8 or 9 m.
@@ -212,7 +213,7 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
             name.starts_with("t1_") ? "t1_raindance" : "ta_katabatic";
         EXPECT_DOUBLE_EQ(map.cell_size_m, loadMap(mapPath(pack_reference)).cell_size_m);
     } else {
-        EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.0 : 1.0);
+        EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.56 : 1.0);
     }
     // Not a tight bound (extents follow each mission's own area plus the
     // crop margin, never pinned exactly) -- just above the flag-to-flag
