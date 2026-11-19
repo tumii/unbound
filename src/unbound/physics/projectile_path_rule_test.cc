@@ -183,6 +183,21 @@ TEST(ProjectilePathRuleTest, ReTakenContactLiesJustShortOfTheFaceAlongThePath) {
         << "a few mm further along S is already solid";
 }
 
+// Unlike an ordinary contact (surface on the face), a re-taken contact puts the centre on the face:
+// the round's leading surface point along S lies inside the rock.
+TEST(ProjectilePathRuleTest, ReTakenContactPutsTheCentreOnTheFaceNotTheSurface) {
+    ProjectileState const prev = tunnelRound(WeaponType::k_chaingun_s, 60.0, 45.0,
+                                             launchSpeedMmPerSecond(WeaponType::k_chaingun_s));
+    ProjectileState const next = stepProjectile(prev, rabbitHole(), k_first_step);
+    ASSERT_TRUE(next.live.should_despawn);
+    Segment const s = sweptSegment(prev);
+    P3 const dir = (s.b - s.a) * (1.0 / norm(s.b - s.a));
+    P3 const c = posOf(next.live.position);
+    EXPECT_FALSE(buried(rabbitHole(), c, k_ground_epsilon_mm));
+    EXPECT_TRUE(buried(rabbitHole(), c + dir * radiusMm(prev), k_ground_epsilon_mm))
+        << "the surface point ahead along S reaches into the rock";
+}
+
 // --- start in rock -----------------------------------------------------------------------------
 
 TEST(ProjectilePathRuleTest, DiscStartedInsideTheSkateparkEntranceWallIsHeldAtItsStart) {
