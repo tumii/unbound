@@ -342,6 +342,11 @@ flag more than 0.5 m under the terrain.
 - Terrain origin: the 256-square terrain starts at x = y = -128 x
   `squareSize` m, whatever the `TerrainBlock` position says (the same for
   8 m maps; at 9 m the mission's -1024 would bury one base in a hill).
+- Full resolution: the `MissionArea` is shifted by less than half a square
+  so every crop sample lands on a `.ter` vertex; neighbouring heightmap
+  samples are neighbouring `.ter` samples. Without that shift an even crop
+  count samples midway between vertices, and rounding doubles every other
+  value.
 - Known limitation: a `MissionArea` that reaches past the terrain's edge
   (Scarabrae_nef starts at x -1215, about 127 m west of -1152 with the crop
   margin) reads the clamped edge heights there.

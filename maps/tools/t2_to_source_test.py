@@ -220,11 +220,17 @@ class MainSmokeTest(unittest.TestCase):
         doc = self.doc()
         self.assertEqual(doc["skybox"]["equirect"], "skybox/t2_test_sky.png")
 
-        # MissionArea is centred on the world origin, so local mm = world m * 1000.
-        flags_mm = [(1, -300000.0, 0.0, FLAG_Z * 1000.0), (2, 300000.0, 0.0, FLAG_Z * 1000.0)]
-        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+        # MissionArea is centred on the world origin; the converter shifts it by less than half a
+        # square (8 m) so the crop samples sit on .ter vertices. Read that shift off team 1's flag.
         got_objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         self.assertEqual(len(got_objectives), 2)
+        ox = -(got_objectives[0]["position_mm"][0] + 300000.0) / 1000.0
+        oy = -got_objectives[0]["position_mm"][1] / 1000.0
+        self.assertLessEqual(abs(ox), 4.0)
+        self.assertLessEqual(abs(oy), 4.0)
+        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
+                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
+        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
         for got, want in zip(got_objectives, want_objectives):
             self.assertEqual(got["kind"], "flag_stand")
             self.assertEqual(got["team"], want["team"])
@@ -233,9 +239,9 @@ class MainSmokeTest(unittest.TestCase):
                 self.assertAlmostEqual(g, w, places=2)
 
         building = cp.interior_box(tuple(map(float, BUILDING[1].split())), m.t2_yaw(tuple(map(float, BUILDING[2].split()))),
-                                   BUILDING[3], (0.0, 0.0))
+                                   BUILDING[3], (ox, oy))
         deck = cp.interior_box(tuple(map(float, BRIDGE[1].split())), 0.0,
-                               m.bridge_deck_bounds(BRIDGE[3], (1.0, 1.0, 1.0)), (0.0, 0.0))
+                               m.bridge_deck_bounds(BRIDGE[3], (1.0, 1.0, 1.0)), (ox, oy))
         self.assertAlmostEqual(deck["half_mm"][2], 750.0)
         want = cp.clear_flags([building, deck], flags_mm) + list(pedestals)
         self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, want)))
@@ -243,8 +249,8 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(doc["rotate_quarter_turns"], cp.quarter_turns(flags_mm))
         zones = {z["team"]: z for z in doc["spawn_zones"]}
         self.assertEqual(set(zones), {1, 2})
-        self.assertTrue(all(p[0] < -300000.0 for p in zones[1]["points_mm"]))
-        self.assertTrue(all(p[0] > 300000.0 for p in zones[2]["points_mm"]))
+        self.assertTrue(all(p[0] < flags_mm[0][1] for p in zones[1]["points_mm"]))
+        self.assertTrue(all(p[0] > flags_mm[1][1] for p in zones[2]["points_mm"]))
 
     def test_style_from_copies_only_the_style_keys(self):
         build_t2_data(self.data)
@@ -383,9 +389,13 @@ class SquareSizeTest(unittest.TestCase):
         self.assertEqual(doc["cell_size_mm"], 9000)
         objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         self.assertEqual(len(objectives), 2)
+        # The area may shift by up to half a 9 m square to sit on the .ter vertices.
         for got, want in zip(objectives, [(-150000.0, 0.0, 20000.0), (150000.0, 0.0, 20000.0)]):
-            for g, w in zip(got["position_mm"], want):
-                self.assertAlmostEqual(g, w, places=2)
+            for g, w in zip(got["position_mm"][:2], want[:2]):
+                self.assertLessEqual(abs(g - w), 4500.0)
+            self.assertAlmostEqual(got["position_mm"][2], want[2], places=2)
+        self.assertAlmostEqual(objectives[1]["position_mm"][0] - objectives[0]["position_mm"][0],
+                               300000.0, places=2)
 
     def test_ten_metre_squares_exit_2(self):
         code, stderr = self.convert("10", "-1280 -1280 0")
