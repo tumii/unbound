@@ -1,6 +1,6 @@
 # PLAN-classic-t2-converter: convert Tribes 2 missions with real interior boxes
 
-Status: ready (after PLAN-classic-t1-converter has landed: it creates `maps/tools/classic_placement.py`)
+Status: ready
 Pair: normal
 Backlog source: docs/backlog/classic-maps-refit.md (T2 generation; part 4a of the draft; the maps are PLAN-classic-t2-maps)
 Concept sources: none (no `guidance/` row covers classic maps).
