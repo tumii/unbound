@@ -426,23 +426,36 @@ TEST(VolumeSampleBoundary, ShaftInteriorNormalPointsTowardAxis) {
     EXPECT_LT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);  // clear, not penetrating
 }
 
-TEST(VolumeSampleBoundary, OutsideShaftNormalPointsOutwardAndPenetrationIsPositive) {
+TEST(VolumeSampleBoundary, CylinderOutsideShaftReachingTheRimGetsNoContact) {
     GameMap const map = flatSlabWithShaft();
-    // A point just outside the shaft rim (radius 3000): in the rock, the
-    // "solid" side for a void region -- signed distance is positive there.
+    // Axis just outside the shaft rim (radius 3000), in the slab rock, the cylinder reaching
+    // across the rim: a void never pushes a body whose axis is outside its footprint.
     FootprintCylinder cyl;
     cyl.x_mm = 3200.0 * mm;
     cyl.y_mm = 0.0 * mm;
     cyl.radius_mm = 400.0 * mm;
     cyl.z_bottom_mm = 3200.0 * mm;
     cyl.z_top_mm = 3800.0 * mm;
+    EXPECT_TRUE(nearestBoundaries(map, cyl).empty());
+}
+
+TEST(VolumeSampleBoundary, CylinderInsideShaftOverlappingTheRimIsPushedTowardAxis) {
+    GameMap const map = flatSlabWithShaft();
+    // Axis inside the shaft, the cylinder overlapping the rim at slab height.
+    FootprintCylinder cyl;
+    cyl.x_mm = 2800.0 * mm;
+    cyl.y_mm = 0.0 * mm;
+    cyl.radius_mm = 400.0 * mm;
+    cyl.z_bottom_mm = 3200.0 * mm;
+    cyl.z_top_mm = 3800.0 * mm;
     std::vector<BoundaryContact> const hits = nearestBoundaries(map, cyl);
     ASSERT_EQ(hits.size(), 1u);
-    // Still the void's inward convention (see ShaftInteriorNormalPointsToward
-    // Axis) -- outside the rim is the region's SOLID side, so the normal still
-    // points inward, toward the axis, away from the rock the body is in.
     EXPECT_NEAR(hits[0].normal_x, -1.0, 1e-9);
-    EXPECT_GT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);
+    EXPECT_NEAR(hits[0].normal_y, 0.0, 1e-9);
+    // The axis is on the open side (negative signed distance), but less than a radius from the
+    // rim, so the cylinder penetrates the rock by radius + signed distance > 0.
+    EXPECT_LT(hits[0].signed_distance_mm.numerical_value_in(mm), 0.0);
+    EXPECT_GT((cyl.radius_mm + hits[0].signed_distance_mm).numerical_value_in(mm), 0.0);
 }
 
 // ---------------------------------------------------------------------------
