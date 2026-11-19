@@ -36,13 +36,11 @@ struct DeathZoom {
 ///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
 ///   publishes), and every spawn pick field forgetSpawnPicks clears (spawn_veil_at_ns too). The
 ///   funnel writes into DeathState: every field forgetSpawnPicks clears (on a map or mode change),
-///   had_real_spawn,
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
 ///   loadout_repick_pending (a loadout pick while the body is spawn-held or a respawn is awaited),
-///   spawn_release_latched
-///   (a release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
-///   pending_crater_zoom (releaseSpawn and openSpawnScreen, which it calls for K, M, SPAWN NOW and
-///   the release).
+///   spawn_release_latched (a release asked for before the body is ready), and
+///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
+///   which it calls for K, M, SPAWN NOW and the release).
 /// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct DeathState {
     /// A respawn was published and its body has not arrived alive yet: the stale dead snapshots
