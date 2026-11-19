@@ -365,6 +365,50 @@ INSTANTIATE_TEST_SUITE_P(
                       "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
+// T:A seating (maps/tools/README "Hand-edited content"): no box's top lies below the terrain
+// anywhere under its footprint. The footprint is the box's yawed rectangle, sampled at a quarter of
+// the cell pitch plus its edges, against the baked terrain of the map and of its refined default.
+class TaSeatingTest : public ::testing::TestWithParam<std::string> {};
+
+TEST_P(TaSeatingTest, NoBoxTopLiesBelowTheTerrainUnderItsFootprint) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    double const step_mm = map.cell_size_m * 250.0;
+    std::size_t boxes = 0;
+    for (StructurePrimitive const& structure : map.structures) {
+        if (structure.kind != StructureKind::k_box) continue;
+        ++boxes;
+        double const top_mm = structure.center_z_mm + structure.half_z_mm;
+        double const c = std::cos(structure.yaw_rad);
+        double const s = std::sin(structure.yaw_rad);
+        int const nx = static_cast<int>(std::ceil(2.0 * structure.half_x_mm / step_mm));
+        int const ny = static_cast<int>(std::ceil(2.0 * structure.half_y_mm / step_mm));
+        double worst_mm = -1e300;
+        for (int i = 0; i <= nx; ++i) {
+            double const lx = -structure.half_x_mm + 2.0 * structure.half_x_mm * i / nx;
+            for (int j = 0; j <= ny; ++j) {
+                double const ly = -structure.half_y_mm + 2.0 * structure.half_y_mm * j / ny;
+                double const x = structure.center_x_mm + c * lx - s * ly;
+                double const y = structure.center_y_mm + s * lx + c * ly;
+                GroundSample const ground = sampleGround(map, x * mm, y * mm);
+                worst_mm = std::max(worst_mm, ground.height_mm.numerical_value_in(mm));
+            }
+        }
+        EXPECT_GE(top_mm, worst_mm)
+            << "box at (" << structure.center_x_mm << ", " << structure.center_y_mm << "): top "
+            << top_mm << " under terrain " << worst_mm;
+    }
+    EXPECT_GT(boxes, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(ClassicMaps, TaSeatingTest,
+                         ::testing::Values("ta_katabatic", "ta_raindance", "ta_dangerous_crossing",
+                                           "ta_arx_novena", "ta_drydock", "katabatic_ta",
+                                           "raindance_ta", "dangerous_crossing_ta",
+                                           "arx_novena_ta"),
+                         [](::testing::TestParamInfo<std::string> const& info) {
+                             return info.param;
+                         });
+
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
