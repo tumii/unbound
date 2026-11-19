@@ -14,7 +14,10 @@
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/peer.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
@@ -570,6 +573,109 @@ TEST_F(HostCommandsTest, AFailedMapLoadStillRefreshesTheFacts) {
     (void)localLines();
     m_host.postLocalChat(ChatScope::k_all, "/force bot spawn 1 2");
     EXPECT_TRUE(contains(localLines(), botLimitLine(k_max_bots - 1)));
+}
+
+// --- Smoke: a mode change keeps a joiner's team -------------------------------------------
+
+// A hosted ctf session over the loopback link with one joiner on team 2. The test plays the
+// session thread: `/force mode tdm` runs through executeHostCommand, then the joiner asks for a
+// body with a plain SpawnRequest and no new TeamRequest.
+TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
+    GameMap const flat = makeFlatMap();
+    LoopbackLink link;
+    GameHost host(
+        flat, WorldState{}, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    replay::RecordingSession recording(replay::Role::k_server, replaySettings());
+    recording.beginMap("flat", 0);
+    ModeRules const configured = rulesFor(ModeKind::k_ctf);
+    ModeRules mode_rules = configured;
+    host.setModeRules(mode_rules);
+
+    Channel* joiner = &link.client();
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::uint64_t agent_id = k_unspawned_agent_id;
+    bool ask_for_body = true;
+    auto const pump = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now_ticks)) {
+                joiner->send(std::move(out));
+            }
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : joiner->receive()) {
+                try {
+                    stream.unwrap(std::move(dg), &inner);
+                } catch (std::exception const&) {
+                }
+            }
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) != MessageType::k_welcome) continue;
+                std::uint64_t const id = decodeWelcomeAgentId(dg);
+                if (id != k_unspawned_agent_id) {
+                    agent_id = id;
+                } else if (ask_for_body) {
+                    joiner->send(encodeSpawnRequest(
+                        SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                }
+            }
+        }
+    };
+    auto const team_of = [&](std::uint64_t id) -> std::optional<std::uint8_t> {
+        for (CommandPlayer const& p : host.commandPlayers()) {
+            if (p.agent_id == id) return p.team;
+        }
+        return std::nullopt;
+    };
+
+    joiner->send(encodeHello());
+    stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    for (int t = 0; t < 200 && agent_id == k_unspawned_agent_id; ++t) pump(1);
+    ask_for_body = false;
+    ASSERT_NE(agent_id, k_unspawned_agent_id) << "test setup: the joiner never spawned";
+    ASSERT_EQ(team_of(agent_id), std::optional<std::uint8_t>{2});
+
+    std::vector<BotEntry> roster;
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = &flat;
+    std::string map_stem = "flat";
+    MovementConstraint constraint{};
+    std::mt19937 bot_rng{7};
+    HostCommandTarget target{
+        .host = host,
+        .roster = roster,
+        .owned_map = owned_map,
+        .active_map = active_map,
+        .map_stem = map_stem,
+        .mode_rules = mode_rules,
+        .configured_rules = configured,
+        .ctf_overtime_min = 7,
+        .constraint = constraint,
+        .bot_rng = bot_rng,
+        .spawn_hold = NanosecondI64{},
+        .log_tag = "test",
+        .replay = recording,
+        .replay_fidelity = replay::Fidelity::k_low,
+    };
+    HostCommandOutcome const o = executeHostCommand(
+        target, PendingCommand{k_ego_agent_id, SetModeCommand{.kind = ModeKind::k_tdm}});
+    ASSERT_TRUE(o.mode_changed);
+    ASSERT_EQ(host.match().rules.kind, ModeKind::k_tdm);
+    pump(4);
+    ASSERT_FALSE(hasAgent(host.state(), agent_id)) << "test setup: the rebuild kept the body";
+
+    joiner->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 200 && !hasAgent(host.state(), agent_id); ++t) pump(1);
+    EXPECT_TRUE(hasAgent(host.state(), agent_id)) << "the SpawnRequest gave no body";
+    EXPECT_EQ(team_of(agent_id), std::optional<std::uint8_t>{2});
+    for (PlayerState const& p : host.state().agents) {
+        if (p.spawn.agent_id == agent_id) EXPECT_EQ(p.spawn.team_id, 2);
+    }
 }
 
 }  // namespace
