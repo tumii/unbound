@@ -57,6 +57,7 @@ genrule(
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
+# ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
     name = "t2_dangerous_crossing_fpsmap_gen",
     srcs = glob(["t2_dangerous_crossing_source/**"]),
@@ -97,10 +98,9 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes 1 homonyms of two of the T2 imports above (8 m source, defaults
-# --refine 8), converted from the T1 heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
-# maps/tools/README.md).
-# ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
+# The Tribes 1 pack (8 m source; the defaults raindance_t1 and dangerous_crossing_t1
+# are --refine 8), converted from the original T1 mission and terrain with
+# maps/tools/t1_to_source.py (see maps/tools/README.md).
 genrule(
     name = "t1_raindance_fpsmap_gen",
     srcs = glob(["t1_raindance_source/**"]),
@@ -130,6 +130,30 @@ genrule(
     srcs = glob(["t1_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_t1.fpsmap"],
     cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t1_rollercoaster_fpsmap_gen",
+    srcs = glob(["t1_rollercoaster_source/**"]),
+    outs = ["t1_rollercoaster.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_rollercoaster_source/t1_rollercoaster.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t1_stonehenge_fpsmap_gen",
+    srcs = glob(["t1_stonehenge_source/**"]),
+    outs = ["t1_stonehenge.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_stonehenge_source/t1_stonehenge.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t1_scarabrae_fpsmap_gen",
+    srcs = glob(["t1_scarabrae_source/**"]),
+    outs = ["t1_scarabrae.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_scarabrae_source/t1_scarabrae.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -499,6 +523,24 @@ filegroup(
 )
 
 filegroup(
+    name = "t1_rollercoaster_fpsmap",
+    srcs = [":t1_rollercoaster.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "t1_stonehenge_fpsmap",
+    srcs = [":t1_stonehenge.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "t1_scarabrae_fpsmap",
+    srcs = [":t1_scarabrae.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "ta_katabatic_fpsmap",
     srcs = [":ta_katabatic.fpsmap"],
     visibility = ["//visibility:public"],
@@ -593,6 +635,9 @@ filegroup(
     srcs = [
         ":t1_dangerous_crossing.fpsmap",
         ":t1_raindance.fpsmap",
+        ":t1_rollercoaster.fpsmap",
+        ":t1_scarabrae.fpsmap",
+        ":t1_stonehenge.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )

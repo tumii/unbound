@@ -85,7 +85,7 @@ terrain density with no `refine` key, named by a generation prefix:
 
 | pack (`//maps` filegroup) | stems | source density |
 |---|---|---|
-| `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing` | 8 m Torque triangles (`cell_size_mm` 8000) |
+| `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae` | 8 m Torque triangles (`cell_size_mm` 8000) |
 | `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance` | 8 m Torque triangles (`cell_size_mm` 8000) |
 | `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | the raw `.r16` grid at 4 m (`cell_size_mm` 4000) |
 
@@ -113,8 +113,9 @@ Behaviour worth knowing:
 Nothing from Tribes is checked in; everything under `maps/classic_import/` is
 gitignored and only the derived PNG / JSON source is committed. T2 missions
 come from `exogen/t2-mapper` (MIT-licensed viewer hosting the extracted
-freeware base game and Classic mod files); T1 heightmaps from
-`levizoesch/tribes.mapping`; the Tribes: Ascend `.r16` pack (`outs.zip`) is
+freeware base game and Classic mod files); the T1 missions and terrains come
+from the Tribes 1.41 server repository (download under "t1_to_source.py",
+"Inputs"); the Tribes: Ascend `.r16` pack (`outs.zip`) is
 supplied by the developer and unpacked to `maps/classic_import/ta/outs/`.
 
 ```sh
@@ -128,13 +129,7 @@ for f in DangerousCrossing_nef Raindance_nef; do
   curl -fsSL -o maps/classic_import/t2mis/$f.mis $B/Classic_maps_v1.vl2/missions/$f.mis
   curl -fsSL -o maps/classic_import/t2mis/$f.ter $B/Classic_maps_v1.vl2/terrains/$f.ter
 done
-T1=https://raw.githubusercontent.com/levizoesch/tribes.mapping/main/v1.0.8/heightmaps/CTF
-mkdir -p maps/classic_import/t1
-curl -fsSL -o maps/classic_import/t1/Raindance.png $T1/Raindance.png
-curl -fsSL -o maps/classic_import/t1/DangerousCrossing.png $T1/DangerousCrossing.png
 ```
-
-Sanity check: the T1 PNGs are 257x257 (row 256 equals row 0, column 256 equals column 0).
 
 ### Conversion commands
 
@@ -160,16 +155,12 @@ python3 maps/tools/ter_to_source.py --mis $I/t2mis/Raindance_nef.mis --ter $I/t2
     --name t2_raindance --flag-tolerance-m 25 \
     --skybox skybox/raindance_sky.png --out maps/t2_raindance_source
 
-# T1 (route C): heightmap from the T1 pack, flags and interiors from the T2 port's .mis.
-# --flip-rows is required: the T1 pack's row 0 is north.
-python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/Raindance.png \
-    --height-range-m 48.4 144.5 --mis $I/t2mis/Raindance_nef.mis --flag-tolerance-m 15 \
-    --flip-rows --name t1_raindance \
-    --skybox skybox/t1_raindance_sky.png --out maps/t1_raindance_source
-python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/DangerousCrossing.png \
-    --height-range-m 2.8 247.2 --mis $I/t2mis/DangerousCrossing_nef.mis --flag-tolerance-m 25 \
-    --flip-rows --name t1_dangerous_crossing \
-    --skybox skybox/t1_dangerous_crossing_sky.png --out maps/t1_dangerous_crossing_source
+# T1: the original missions and terrains, converted by t1_to_source.py.
+for m in Raindance:t1_raindance DangerousCrossing:t1_dangerous_crossing \
+         Rollercoaster:t1_rollercoaster Stonehenge:t1_stonehenge Scarabrae:t1_scarabrae; do
+  python3 maps/tools/t1_to_source.py --game-data $I/t1gd --mission ${m%%:*} --name ${m#*:} \
+      --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png
+done
 
 # Tribes: Ascend (route D, stub missions; cell pitch 4 m).
 # KATA is 529 columns x 585 rows: its file name reads height585_529.
@@ -195,22 +186,21 @@ Gotchas:
 - `.r16` files are headerless little-endian u16 (big-endian decodes as noise). Every file except KATA is 513x513 (526,338 bytes); KATA is 529 x 585 x 2 = 618,930 bytes. Getting the axes wrong shows up as near-vertical walls along one axis.
 - `--height-range-m` for the `_ta` maps reuses the T2/T1 homonym's measured relief; Arx Novena (40-160 m) and Drydock (40-200 m) have no original, so those ranges are engineering seeds.
 - Route D keeps the raw 4 m mesh, faceted by design in the `ta_` pack; the `_ta` defaults smooth it with `--refine 2`. `ta_katabatic` (north edge) and `ta_drydock` (outer rows and columns) contain genuine flat plateaus in the source data.
-- The T1 maps share the T2 port's `.mis`, so their flag distances and interiors match their T2 twins; only the terrain differs.
 
 ### Hand-edited content
 
-These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion:
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1 maps have none: their sources are the converter's output as written.
 
-- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every classic map and `rolling_hills`.
+- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every T2 and T:A classic map and `rolling_hills`.
 - Base-block dimensions taken from per-map placement research (not the converter's generic guesses), matched to the converter's structures by nearest position.
-- Bridges: `t2_dangerous_crossing` has two hand-built decks (`d1`, `d2`, 10 m wide) instead of per-piece boxes; `t2_riverdance` has one flat deck at 119 m (the original span is sloped 109.6 to 128.6 m, so a step remains at each end); `t2_raindance` / `t1_raindance` have no bridge (the encoded slab would float over open ground); `t1_dangerous_crossing` has none (the T2 deck would sit buried in the T1 terrain). When copying structures from a T2 twin to a T1 map, exclude every `ground_relative: false` structure.
+- Bridges: `t2_dangerous_crossing` has two hand-built decks (`d1`, `d2`, 10 m wide) instead of per-piece boxes; `t2_riverdance` has one flat deck at 119 m (the original span is sloped 109.6 to 128.6 m, so a step remains at each end); `t2_raindance` has no bridge (the encoded slab would float over open ground).
 - Moved `_ta` bases: `ta_dangerous_crossing`, `ta_drydock`, `ta_raindance` and `ta_arx_novena` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `ta_drydock` has one absolute-z building (the dock floor); `ta_dangerous_crossing` and `ta_arx_novena` have a bridge deck; `ta_arx_novena` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
 - `t2_dangerous_crossing` spawn zones: full map width, from 51 m behind each flag to the map edge behind it. Spawn vertices of `t2_dangerous_crossing`, `t2_riverdance` and `ta_katabatic` sit on the map edge.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 - The `sun` of `ta_katabatic` and `ta_drydock`.
 
-Unresolved: `ta_katabatic` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `t1_raindance` and `t1_dangerous_crossing` (`--flip-rows`) could not be confirmed against their T2 twins.
+Unresolved: `ta_katabatic` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell) and the generic fallback buildings.
 
 ## t1_to_source.py
 
