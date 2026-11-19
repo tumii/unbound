@@ -97,6 +97,8 @@ struct BucklerEmitter {
     return suitCapsule(suit).heightMm() / 2.0 * k_buckler_dome_margin_scale;
 }
 
+/// \todo ISSUE 26-11-19-05 Buckler projector bubble: large in first person, outside the dome at a
+///   steep upward look
 /// \brief The projector's half-orb over the left fist of `left_arm` (the caller's `humanArmPoses(
 ///   state, aim, now, motion, presentation).left`, animation/human_arm_pose.hpp): `nullopt` when
 ///   `s = bucklerOpenShare(state, now)` is 0 (not up, `deployed_at` unset, or at and before the
@@ -151,7 +153,6 @@ struct BucklerEmitter {
 ///   `bucklerProjectorShell(state, left_arm, now)`, for every suit. Full radius grows with the
 ///   suit (light < medium < heavy). Reads only `left_arm`'s wrist, hand forward and hand up, so
 ///   translating `left_arm` translates `center` by the same vector. Pure.
-/// \todo ISSUE 26-11-18-01 Buckler emitter bead floats ahead of the knuckles early in the setup
 [[nodiscard]] inline std::optional<BucklerEmitter> bucklerEmitter(PlayerState const& state,
                                                                   HumanArmPose const& left_arm,
                                                                   TickPoint now) {

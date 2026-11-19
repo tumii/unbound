@@ -231,6 +231,7 @@ class EntityRenderer {
     ///   camera inside the shell sees it. `glow` and `rim_exponent` as for addTranslucentCapsule.
     /// \pre `pole` unit.
     /// \detail `suit_index` out of range or `color.a <= 0` draws nothing.
+    /// \todo ISSUE 26-11-19-03 Buckler half-capsule draw path has no caller
     void addTranslucentHalfCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
                                    Vec3 const& pole, SDL_FColor const& color, float glow = 0.0f,
                                    float rim_exponent = 0.0f);
