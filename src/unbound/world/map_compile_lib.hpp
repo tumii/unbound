@@ -19,7 +19,7 @@
 //   parseManifest(json)                 -- pure, text in, spec out
 //   loadHeightmapPng(path)              -- the only file/PNG I/O
 //   bakeMap(spec, images)               -- pure: decode + normals + validate
-//   compileMap(manifest_path)           -- the three composed with file I/O
+//   compileMap(manifest_path, refine)   -- the three composed with file I/O
 namespace unbound {
 
 /// \brief The mirror axis (edge) or mirror point (corner) of the authored
@@ -736,8 +736,18 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures);
 /// \brief Full pipeline: read the manifest file, parse it, load each
 /// layer's PNG (resolved relative to the manifest's directory), load the
 /// skybox's equirect image when the manifest names one, and bake.
-/// \throws std::runtime_error on any failure.
-GameMap compileMap(std::string const& manifest_path);
+/// \param refine_override When set, used in place of the manifest's `refine` (absent counts as 1).
+/// \detail With `refine_override` unset the result is what the manifest alone describes. With it
+///   set to `k`, the bake is exactly the one the manifest would give with `"refine": k`: the
+///   baked `cell_size_m` is the manifest's cell divided by `k`, each layer axis has
+///   `(authored - 1) * k + 1` samples, `width_m`/`depth_m` stay as authored, and every authored
+///   sample keeps its height. `k == 1` bakes at the authored cell even if the manifest refines.
+/// \throws std::runtime_error on any failure. Also throws when `refine_override` is outside
+///   [1, 16] ("refine override must be an integer in [1, 16]"), and with the messages the
+///   manifest key gives when the manifest with `"refine": k` would not bake (for `k > 1`, a
+///   `cell_size_mm` that is not a multiple of `k`; an even layer count fails for every `k`).
+GameMap compileMap(std::string const& manifest_path,
+                   std::optional<int> refine_override = std::nullopt);
 
 /// \brief A layer image plus the integer-mm affine parameters that decode
 /// it.
