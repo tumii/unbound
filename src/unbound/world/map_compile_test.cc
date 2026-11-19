@@ -5651,6 +5651,20 @@ TEST(MapCompileFade, HeightsOfWrongLengthOrNonNumberFail) {
     }
 }
 
+TEST(MapCompileFade, HeightsThatNarrowToTheSameFloatFail) {
+    expectManifestError(fadeLayerManifest(R"(, "fade_color": [1, 1, 1, 0.5], )"
+                                          R"("fade_heights_mm": [100000.001, 100000.002])"),
+                        k_fade_range_error);
+}
+
+TEST(MapCompileFade, HeightsAboveTheFloatRangeFail) {
+    for (char const* heights : {"[0, 1e39]", "[-1e39, 0]"}) {
+        expectManifestError(fadeLayerManifest(std::string(R"(, "fade_color": [1, 1, 1, 0.5], )") +
+                                              R"("fade_heights_mm": )" + heights),
+                            k_fade_range_error);
+    }
+}
+
 TEST(MapCompileFade, FadeColorComponentJustOutsideTheUnitRangeFails) {
     for (char const* color : {"[1.0001, 0.5, 0.5, 0.5]", "[0.5, 0.5, 0.5, -0.0001]"}) {
         expectManifestError(fadeLayerManifest(std::string(R"(, "fade_heights_mm": [0, 1000], )") +
