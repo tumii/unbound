@@ -101,6 +101,23 @@ void noteRespawnPublished(DeathState& state) {
     state.automatic_respawn_in_flight = false;
 }
 
+void forgetSpawnPicks(FunnelState& funnel, DeathState& death) {
+    funnel.remembered_spawn.reset();
+    funnel.published_spawn.reset();
+    funnel.spawn_veil_at_ns.reset();
+    funnel.have_live_pick = false;
+    funnel.reopen_with_spot = false;
+    funnel.map_edit_mode = false;
+    funnel.spawn_pick_refused = SpawnPickRefusal::k_none;
+    death.awaiting_respawn = false;
+    death.automatic_respawn_in_flight = false;
+    death.spawn_release_latched = false;
+    death.loadout_repick_pending = false;
+    death.death_respawn_published = false;
+    death.had_real_spawn = false;
+    death.killcam_grace_until_ns.reset();
+}
+
 void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel) {
     state.killcam_grace_until_ns.reset();
     state.death_zoom.reset();
