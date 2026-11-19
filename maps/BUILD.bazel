@@ -76,18 +76,34 @@ genrule(
 # maps/tools/README.md).
 # ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
+    name = "t1_raindance_fpsmap_gen",
+    srcs = glob(["t1_raindance_source/**"]),
+    outs = ["t1_raindance.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_raindance_source/t1_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "raindance_t1_fpsmap_gen",
-    srcs = glob(["raindance_t1_source/**"]),
+    srcs = glob(["t1_raindance_source/**"]),
     outs = ["raindance_t1.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t1_source/raindance_t1.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t1_raindance_source/t1_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t1_dangerous_crossing_fpsmap_gen",
+    srcs = glob(["t1_dangerous_crossing_source/**"]),
+    outs = ["t1_dangerous_crossing.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
     name = "dangerous_crossing_t1_fpsmap_gen",
-    srcs = glob(["dangerous_crossing_t1_source/**"]),
+    srcs = glob(["t1_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_t1.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t1_source/dangerous_crossing_t1.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -382,8 +398,20 @@ filegroup(
 )
 
 filegroup(
+    name = "t1_raindance_fpsmap",
+    srcs = [":t1_raindance.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "raindance_t1_fpsmap",
     srcs = [":raindance_t1.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "t1_dangerous_crossing_fpsmap",
+    srcs = [":t1_dangerous_crossing.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -429,8 +457,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The default playtest set: every baked map that is not part of a classic pack. The postfix
+# classic maps in it (`katabatic_t2`, ...) are their classic pack source baked with `--refine`.
 filegroup(
-    name = "all",
+    name = "default_fpsmaps",
     srcs = [
         ":arx_novena_ta.fpsmap",
         ":carve_slope.fpsmap",
@@ -454,6 +484,26 @@ filegroup(
         ":slice_valley.fpsmap",
         ":testbed.fpsmap",
         ":tutorial.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The classic packs: the classic ports at their original terrain density, one per generation.
+filegroup(
+    name = "classic_t1",
+    srcs = [
+        ":t1_dangerous_crossing.fpsmap",
+        ":t1_raindance.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# Every baked map: the default set plus the classic packs.
+filegroup(
+    name = "all",
+    srcs = [
+        ":classic_t1",
+        ":default_fpsmaps",
     ],
     visibility = ["//visibility:public"],
 )

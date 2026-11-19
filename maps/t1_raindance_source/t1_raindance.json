@@ -1,11 +1,10 @@
 {
-  "name": "raindance_t1",
+  "name": "t1_raindance",
   "cell_size_mm": 8000,
-  "refine": 8,
   "mirror": "none",
   "layers": [
     {
-      "heightmap": "raindance_t1_layer0.png",
+      "heightmap": "t1_raindance_layer0.png",
       "z_zero_mm": 0.0,
       "z_step_mm": 31.25,
       "fill_color": [
@@ -341,7 +340,7 @@
     }
   ],
   "skybox": {
-    "equirect": "skybox/raindance_t1_sky.png",
+    "equirect": "skybox/t1_raindance_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
     "stars": false,

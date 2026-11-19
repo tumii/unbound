@@ -225,15 +225,25 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    // A "_ta" map bakes at its 2 m source grid; every other classic map's manifest refines its
-    // grid to 1 m cells.
+    // A default "_ta" map bakes at 2 m cells, every other default classic map at 1 m. A classic
+    // pack map ("t1_", "t2_", "ta_" prefix) keeps its original, coarser source grid: a whole
+    // multiple of its generation's default pitch.
     std::string const& name = GetParam();
-    bool const is_ta = name.size() >= 3 && name.compare(name.size() - 3, 3, "_ta") == 0;
-    EXPECT_DOUBLE_EQ(map.cell_size_m, is_ta ? 2.0 : 1.0);
+    bool const is_classic =
+        name.starts_with("t1_") || name.starts_with("t2_") || name.starts_with("ta_");
+    bool const is_ta = is_classic ? name.starts_with("ta_") : name.ends_with("_ta");
+    double const default_pitch_m = is_ta ? 2.0 : 1.0;
+    if (is_classic) {
+        double const ratio = map.cell_size_m / default_pitch_m;
+        EXPECT_GT(ratio, 1.0);
+        EXPECT_DOUBLE_EQ(ratio, std::round(ratio));
+    } else {
+        EXPECT_DOUBLE_EQ(map.cell_size_m, default_pitch_m);
+    }
     // Not a tight bound (extents follow each mission's own area plus the
     // crop margin, never pinned exactly) -- just above the flag-to-flag
     // distance floor above, so the map is not degenerate. The smallest real
-    // T2 mission measured here, riverdance_t2, is 840 x 1416 m.
+    // T2 mission measured here, t2_riverdance, is 840 x 1416 m.
     EXPECT_GT(map.width_m, 600.0);
     EXPECT_GT(map.depth_m, 600.0);
 }
@@ -257,7 +267,7 @@ TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) 
     for (StructurePrimitive const& structure : map.structures) {
         if (structure.kind == StructureKind::k_arc) arcs.push_back(&structure);
     }
-    if (GetParam() != "arx_novena_ta") {
+    if (GetParam() != "arx_novena_ta" && GetParam() != "ta_arx_novena") {
         EXPECT_TRUE(arcs.empty());
         return;
     }
@@ -419,7 +429,8 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                          ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
                                            "riverdance_t2", "raindance_t1", "dangerous_crossing_t1",
                                            "katabatic_ta", "raindance_ta", "dangerous_crossing_ta",
-                                           "arx_novena_ta", "drydock_ta"),
+                                           "arx_novena_ta", "drydock_ta", "t1_raindance",
+                                           "t1_dangerous_crossing"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });
