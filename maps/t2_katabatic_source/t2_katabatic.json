@@ -1,0 +1,295 @@
+{
+  "name": "t2_katabatic",
+  "cell_size_mm": 8000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "t2_katabatic_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25,
+      "fill_color": [
+        0.86,
+        0.9,
+        0.96,
+        0.6
+      ],
+      "grid_color": [
+        0.45,
+        0.6,
+        0.9,
+        0.25
+      ],
+      "height_line_color": [
+        0.3,
+        0.38,
+        0.55,
+        0.35
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        467373.0,
+        -173553.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -434317.0,
+        384576.0,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        491539.0,
+        -170518.0,
+        4000.0
+      ],
+      "half_mm": [
+        11000.0,
+        9000.0,
+        4000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -89.9544
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        395986.99999999994,
+        -242184.0,
+        750.0
+      ],
+      "half_mm": [
+        11000.0,
+        11000.0,
+        750.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": 30.3667
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        323548.0,
+        -100806.0,
+        3500.0
+      ],
+      "half_mm": [
+        8000.0,
+        7000.0,
+        3500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        300976.0,
+        -270011.0,
+        11000.0
+      ],
+      "half_mm": [
+        6000.0,
+        6000.0,
+        11000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -68.7549
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -96494.0,
+        -70229.0,
+        13000.0
+      ],
+      "half_mm": [
+        6000.0,
+        6000.0,
+        13000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -132.536
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -431345.0,
+        360355.0,
+        4000.0
+      ],
+      "half_mm": [
+        11000.0,
+        9000.0,
+        4000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -179.909
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -461436.00000000006,
+        538968.0,
+        750.0
+      ],
+      "half_mm": [
+        11000.0,
+        11000.0,
+        750.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -115.92
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -308561.0,
+        355816.0,
+        3500.0
+      ],
+      "half_mm": [
+        8000.0,
+        7000.0,
+        3500.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -90.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -350498.0,
+        585022.0,
+        11000.0
+      ],
+      "half_mm": [
+        6000.0,
+        6000.0,
+        11000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -33.2315
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        190597.19999999998,
+        304809.0,
+        13000.0
+      ],
+      "half_mm": [
+        6000.0,
+        6000.0,
+        13000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": 44.6907
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          517373.00000000006,
+          -438665.3390118093
+        ],
+        [
+          732485.3390118093,
+          -438665.3390118093
+        ],
+        [
+          732485.3390118093,
+          91559.3390118093
+        ],
+        [
+          517373.00000000006,
+          91559.3390118093
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -699429.3390118093,
+          119463.66098819072
+        ],
+        [
+          -484317.0,
+          119463.66098819072
+        ],
+        [
+          -484317.0,
+          649688.3390118093
+        ],
+        [
+          -699429.3390118093,
+          649688.3390118093
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        467373.0,
+        -173553.0,
+        1002.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        -434317.0,
+        384576.0,
+        1781.9
+      ],
+      "ground_relative": true
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/katabatic_sky.png",
+    "face_size": 512,
+    "yaw_deg": 0.0,
+    "sun": {
+      "azimuth_deg": 60,
+      "elevation_deg": 35,
+      "diameter_deg": 1.06,
+      "color": [
+        0.8,
+        0.86,
+        1.0
+      ],
+      "intensity": 0.6,
+      "ambient": 0.65
+    }
+  },
+  "rotate_quarter_turns": 3
+}

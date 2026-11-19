@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <optional>
@@ -642,6 +643,135 @@ TEST(MapCompileRefineExport, RefinedBakeExportsItsFineGridAndBakesBack) {
     for (std::size_t i = 0; i < src.layers[0].heights_m.size(); ++i) {
         EXPECT_NEAR(re.layers[0].heights_m[i], src.layers[0].heights_m[i], step_m + 1e-4) << i;
     }
+}
+
+// --- compileMap refine_override ---------------------------------------------
+
+// Writes `images` as l0.png, l1.png, ... and a manifest naming them into a fresh directory under
+// the test temp dir; returns the manifest path. `refine_json` empty leaves the key out.
+std::string writeManifest(std::string const& name, std::vector<LayerImage> const& images,
+                          int cell_mm, std::string const& refine_json) {
+    std::string const dir = tempDir() + "/" + name;
+    std::filesystem::create_directories(dir);
+    std::string layers;
+    for (std::size_t i = 0; i < images.size(); ++i) {
+        std::string const png = "l" + std::to_string(i) + ".png";
+        writeHeightmapPng(dir + "/" + png, images[i]);
+        if (i > 0) layers += ", ";
+        layers += R"({"heightmap": ")" + png + R"(", "z_zero_mm": 0, "z_step_mm": 1})";
+    }
+    std::string json = "{\"cell_size_mm\": " + std::to_string(cell_mm) + ", \"layers\": [" +
+                       layers + "]" +
+                       (refine_json.empty() ? std::string() : ", \"refine\": " + refine_json) + "}";
+    std::string const path = dir + "/" + name + ".json";
+    std::ofstream(path) << json;
+    return path;
+}
+
+void expectSameBake(GameMap const& a, GameMap const& b) {
+    EXPECT_EQ(a.cell_size_m, b.cell_size_m);
+    EXPECT_EQ(a.width_m, b.width_m);
+    EXPECT_EQ(a.depth_m, b.depth_m);
+    ASSERT_EQ(a.layers.size(), b.layers.size());
+    for (std::size_t i = 0; i < a.layers.size(); ++i) {
+        EXPECT_EQ(a.layers[i].grid_width, b.layers[i].grid_width) << i;
+        EXPECT_EQ(a.layers[i].grid_height, b.layers[i].grid_height) << i;
+        EXPECT_EQ(a.layers[i].heights_m, b.layers[i].heights_m) << i;
+    }
+}
+
+std::string compileError(std::string const& path, std::optional<int> k) {
+    try {
+        (void)compileMap(path, k);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
+TEST(MapCompileRefineOverride, UnsetOverrideIsTheManifestAlone) {
+    for (std::string const refine : {"", "2"}) {
+        std::string const path =
+            writeManifest("unset_" + (refine.empty() ? std::string("none") : refine),
+                          {bumpyImage()}, 16000, refine);
+        expectSameBake(compileMap(path, std::nullopt), compileMap(path));
+    }
+}
+
+TEST(MapCompileRefineOverride, OverrideRefinesTheAuthoredGrid) {
+    LayerImage const image = bumpyImage();
+    std::string const path = writeManifest("override_k", {image}, 16000, "");
+    GameMap const authored = compileMap(path);
+    for (int k : {1, 2, 16}) {
+        SCOPED_TRACE(::testing::Message() << "k " << k);
+        GameMap const map = compileMap(path, k);
+        EXPECT_DOUBLE_EQ(map.cell_size_m, 16.0 / k);
+        ASSERT_EQ(map.layers.size(), 1u);
+        auto const uk = static_cast<std::uint32_t>(k);
+        std::uint32_t const w = map.layers[0].grid_width;
+        EXPECT_EQ(w, (image.width - 1) * uk + 1);
+        EXPECT_EQ(map.layers[0].grid_height, (image.height - 1) * uk + 1);
+        EXPECT_DOUBLE_EQ(map.width_m, authored.width_m);
+        EXPECT_DOUBLE_EQ(map.depth_m, authored.depth_m);
+        for (std::uint32_t j = 0; j < image.height; ++j) {
+            for (std::uint32_t i = 0; i < image.width; ++i) {
+                EXPECT_NEAR(map.layers[0].heights_m[(j * uk) * w + i * uk],
+                            image.samples[j * image.width + i] / 1000.0, 1e-6)
+                    << i << "," << j;
+            }
+        }
+    }
+}
+
+TEST(MapCompileRefineOverride, OverrideOneBakesAtTheAuthoredCellOfARefiningManifest) {
+    LayerImage const image = bumpyImage();
+    std::string const path = writeManifest("override_one", {image}, 16000, "4");
+    GameMap const map = compileMap(path, 1);
+    EXPECT_DOUBLE_EQ(map.cell_size_m, 16.0);
+    ASSERT_EQ(map.layers.size(), 1u);
+    EXPECT_EQ(map.layers[0].grid_width, image.width);
+    EXPECT_EQ(map.layers[0].grid_height, image.height);
+    expectSameBake(map, compileMap(writeManifest("override_one_plain", {image}, 16000, "")));
+}
+
+TEST(MapCompileRefineOverride, OverrideEqualsTheManifestKeySetToIt) {
+    std::string const plain = writeManifest("eq_plain", {bumpyImage()}, 16000, "");
+    for (int k : {2, 4}) {
+        std::string const keyed =
+            writeManifest("eq_key" + std::to_string(k), {bumpyImage()}, 16000, std::to_string(k));
+        expectSameBake(compileMap(plain, k), compileMap(keyed));
+    }
+}
+
+// The header promises the override bake equals the manifest with "refine": k for any layer count
+// that bakes; three ordered layers bake refined.
+TEST(MapCompileRefineOverride, ThreeLayerOverrideEqualsTheManifestKeySetToIt) {
+    std::string const plain = writeManifest("eq3_plain", threeOrderedLayers(), 4000, "");
+    std::string const keyed = writeManifest("eq3_key", threeOrderedLayers(), 4000, "2");
+    expectSameBake(compileMap(plain, 2), compileMap(keyed));
+}
+
+TEST(MapCompileRefineOverride, OverrideOutsideOneToSixteenIsRejected) {
+    std::string const path = writeManifest("range", {bumpyImage()}, 16000, "");
+    for (int k : {0, 17}) {
+        EXPECT_NE(compileError(path, k).find("refine override must be an integer in [1, 16]"),
+                  std::string::npos)
+            << k << ": " << compileError(path, k);
+    }
+}
+
+TEST(MapCompileRefineOverride, OverrideOnATwoLayerManifestIsRejected) {
+    std::vector<LayerImage> images = threeOrderedLayers();
+    images.pop_back();
+    std::string const path = writeManifest("two_layers", images, 4000, "");
+    EXPECT_THROW((void)compileMap(path, 2), std::runtime_error);
+}
+
+TEST(MapCompileRefineOverride, OverrideThatDoesNotDivideTheCellIsRejected) {
+    std::string const path = writeManifest("indivisible", {flatImage(5, 5, 0)}, 1000, "");
+    EXPECT_NE(compileError(path, 3).find("bake: cell_size_mm must be a multiple of refine"),
+              std::string::npos)
+        << compileError(path, 3);
 }
 
 }  // namespace

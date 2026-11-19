@@ -35,104 +35,179 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# The three classic Tribes 2 terrain imports, converted
-# by maps/tools/ter_to_source.py from a heightmap pack -- see
+# The classic packs: each classic port (`t1_`, `t2_`, `ta_` stem) is baked at its
+# original terrain density, and each default postfix map (`katabatic_t2`, ...)
+# is the same source baked again with `map_compile --refine N`. The Tribes 2
+# imports, converted by maps/tools/ter_to_source.py from a heightmap pack -- see
 # maps/tools/README.md for provenance and the exact convert commands.
 genrule(
+    name = "t2_katabatic_fpsmap_gen",
+    srcs = glob(["t2_katabatic_source/**"]),
+    outs = ["t2_katabatic.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_katabatic_source/t2_katabatic.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "katabatic_t2_fpsmap_gen",
-    srcs = glob(["katabatic_t2_source/**"]),
+    srcs = glob(["t2_katabatic_source/**"]),
     outs = ["katabatic_t2.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location katabatic_t2_source/katabatic_t2.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t2_katabatic_source/t2_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
 genrule(
+    name = "t2_dangerous_crossing_fpsmap_gen",
+    srcs = glob(["t2_dangerous_crossing_source/**"]),
+    outs = ["t2_dangerous_crossing.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_dangerous_crossing_source/t2_dangerous_crossing.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "dangerous_crossing_t2_fpsmap_gen",
-    srcs = glob(["dangerous_crossing_t2_source/**"]),
+    srcs = glob(["t2_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_t2.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t2_source/dangerous_crossing_t2.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t2_dangerous_crossing_source/t2_dangerous_crossing.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t2_raindance_fpsmap_gen",
+    srcs = glob(["t2_raindance_source/**"]),
+    outs = ["t2_raindance.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_raindance_source/t2_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
     name = "raindance_t2_fpsmap_gen",
-    srcs = glob(["raindance_t2_source/**"]),
+    srcs = glob(["t2_raindance_source/**"]),
     outs = ["raindance_t2.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t2_source/raindance_t2.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t2_raindance_source/t2_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "riverdance_t2_fpsmap_gen",
-    srcs = glob(["riverdance_t2_source/**"]),
-    outs = ["riverdance_t2.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location riverdance_t2_source/riverdance_t2.json) $@",
+    name = "t2_riverdance_fpsmap_gen",
+    srcs = glob(["t2_riverdance_source/**"]),
+    outs = ["t2_riverdance.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_riverdance_source/t2_riverdance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes 1 homonyms of two of the T2 imports above, converted from the T1
-# heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
+# Tribes 1 homonyms of two of the T2 imports above (8 m source, defaults
+# --refine 8), converted from the T1 heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
 # maps/tools/README.md).
 # ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
+    name = "t1_raindance_fpsmap_gen",
+    srcs = glob(["t1_raindance_source/**"]),
+    outs = ["t1_raindance.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_raindance_source/t1_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "raindance_t1_fpsmap_gen",
-    srcs = glob(["raindance_t1_source/**"]),
+    srcs = glob(["t1_raindance_source/**"]),
     outs = ["raindance_t1.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_t1_source/raindance_t1.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t1_raindance_source/t1_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t1_dangerous_crossing_fpsmap_gen",
+    srcs = glob(["t1_dangerous_crossing_source/**"]),
+    outs = ["t1_dangerous_crossing.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
     name = "dangerous_crossing_t1_fpsmap_gen",
-    srcs = glob(["dangerous_crossing_t1_source/**"]),
+    srcs = glob(["t1_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_t1.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t1_source/dangerous_crossing_t1.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t1_dangerous_crossing_source/t1_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack (no
-# mission data exists; stub missions). See maps/tools/README.md.
+# Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack at its
+# 4 m grid (no mission data exists; stub missions); defaults --refine 2. See
+# maps/tools/README.md.
 # ISSUE 26-09-06-03 Classic ta maps: terrain sources and test calibration
+genrule(
+    name = "ta_katabatic_fpsmap_gen",
+    srcs = glob(["ta_katabatic_source/**"]),
+    outs = ["ta_katabatic.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ta_katabatic_source/ta_katabatic.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 genrule(
     name = "katabatic_ta_fpsmap_gen",
-    srcs = glob(["katabatic_ta_source/**"]),
+    srcs = glob(["ta_katabatic_source/**"]),
     outs = ["katabatic_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location katabatic_ta_source/katabatic_ta.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_katabatic_source/ta_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-06-03 Classic ta maps: terrain sources and test calibration
 genrule(
+    name = "ta_raindance_fpsmap_gen",
+    srcs = glob(["ta_raindance_source/**"]),
+    outs = ["ta_raindance.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ta_raindance_source/ta_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
     name = "raindance_ta_fpsmap_gen",
-    srcs = glob(["raindance_ta_source/**"]),
+    srcs = glob(["ta_raindance_source/**"]),
     outs = ["raindance_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location raindance_ta_source/raindance_ta.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_raindance_source/ta_raindance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "ta_dangerous_crossing_fpsmap_gen",
+    srcs = glob(["ta_dangerous_crossing_source/**"]),
+    outs = ["ta_dangerous_crossing.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
     name = "dangerous_crossing_ta_fpsmap_gen",
-    srcs = glob(["dangerous_crossing_ta_source/**"]),
+    srcs = glob(["ta_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_ta_source/dangerous_crossing_ta.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 # ISSUE 26-09-06-01 Classic ports: sloped bridge deck and aqueduct arches
 genrule(
-    name = "arx_novena_ta_fpsmap_gen",
-    srcs = glob(["arx_novena_ta_source/**"]),
-    outs = ["arx_novena_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location arx_novena_ta_source/arx_novena_ta.json) $@",
+    name = "ta_arx_novena_fpsmap_gen",
+    srcs = glob(["ta_arx_novena_source/**"]),
+    outs = ["ta_arx_novena.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ta_arx_novena_source/ta_arx_novena.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
 genrule(
-    name = "drydock_ta_fpsmap_gen",
-    srcs = glob(["drydock_ta_source/**"]),
-    outs = ["drydock_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location drydock_ta_source/drydock_ta.json) $@",
+    name = "arx_novena_ta_fpsmap_gen",
+    srcs = glob(["ta_arx_novena_source/**"]),
+    outs = ["arx_novena_ta.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_arx_novena_source/ta_arx_novena.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "ta_drydock_fpsmap_gen",
+    srcs = glob(["ta_drydock_source/**"]),
+    outs = ["ta_drydock.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location ta_drydock_source/ta_drydock.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -358,8 +433,20 @@ filegroup(
 )
 
 filegroup(
+    name = "t2_katabatic_fpsmap",
+    srcs = [":t2_katabatic.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "katabatic_t2_fpsmap",
     srcs = [":katabatic_t2.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "t2_dangerous_crossing_fpsmap",
+    srcs = [":t2_dangerous_crossing.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -370,14 +457,26 @@ filegroup(
 )
 
 filegroup(
+    name = "t2_raindance_fpsmap",
+    srcs = [":t2_raindance.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "raindance_t2_fpsmap",
     srcs = [":raindance_t2.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "riverdance_t2_fpsmap",
-    srcs = [":riverdance_t2.fpsmap"],
+    name = "t2_riverdance_fpsmap",
+    srcs = [":t2_riverdance.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "t1_raindance_fpsmap",
+    srcs = [":t1_raindance.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -388,8 +487,20 @@ filegroup(
 )
 
 filegroup(
+    name = "t1_dangerous_crossing_fpsmap",
+    srcs = [":t1_dangerous_crossing.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "dangerous_crossing_t1_fpsmap",
     srcs = [":dangerous_crossing_t1.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "ta_katabatic_fpsmap",
+    srcs = [":ta_katabatic.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -400,8 +511,20 @@ filegroup(
 )
 
 filegroup(
+    name = "ta_raindance_fpsmap",
+    srcs = [":ta_raindance.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "raindance_ta_fpsmap",
     srcs = [":raindance_ta.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "ta_dangerous_crossing_fpsmap",
+    srcs = [":ta_dangerous_crossing.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -412,14 +535,20 @@ filegroup(
 )
 
 filegroup(
+    name = "ta_arx_novena_fpsmap",
+    srcs = [":ta_arx_novena.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "arx_novena_ta_fpsmap",
     srcs = [":arx_novena_ta.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
 filegroup(
-    name = "drydock_ta_fpsmap",
-    srcs = [":drydock_ta.fpsmap"],
+    name = "ta_drydock_fpsmap",
+    srcs = [":ta_drydock.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -429,8 +558,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The default playtest set: every baked map that is not part of a classic pack. The postfix
+# classic maps in it (`katabatic_t2`, ...) are their classic pack source baked with `--refine`.
 filegroup(
-    name = "all",
+    name = "default_fpsmaps",
     srcs = [
         ":arx_novena_ta.fpsmap",
         ":carve_slope.fpsmap",
@@ -440,7 +571,6 @@ filegroup(
         ":dangerous_crossing_t2.fpsmap",
         ":dangerous_crossing_ta.fpsmap",
         ":drop.fpsmap",
-        ":drydock_ta.fpsmap",
         ":katabatic_t2.fpsmap",
         ":katabatic_ta.fpsmap",
         ":pipe_park.fpsmap",
@@ -448,12 +578,56 @@ filegroup(
         ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
         ":raindance_ta.fpsmap",
-        ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":skatepark.fpsmap",
         ":slice_valley.fpsmap",
         ":testbed.fpsmap",
         ":tutorial.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The classic packs: the classic ports at their original terrain density, one per generation.
+filegroup(
+    name = "classic_t1",
+    srcs = [
+        ":t1_dangerous_crossing.fpsmap",
+        ":t1_raindance.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "classic_t2",
+    srcs = [
+        ":t2_dangerous_crossing.fpsmap",
+        ":t2_katabatic.fpsmap",
+        ":t2_raindance.fpsmap",
+        ":t2_riverdance.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "classic_ta",
+    srcs = [
+        ":ta_arx_novena.fpsmap",
+        ":ta_dangerous_crossing.fpsmap",
+        ":ta_drydock.fpsmap",
+        ":ta_katabatic.fpsmap",
+        ":ta_raindance.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# Every baked map: the default set plus the classic packs.
+filegroup(
+    name = "all",
+    srcs = [
+        ":classic_t1",
+        ":classic_t2",
+        ":classic_ta",
+        ":default_fpsmaps",
     ],
     visibility = ["//visibility:public"],
 )

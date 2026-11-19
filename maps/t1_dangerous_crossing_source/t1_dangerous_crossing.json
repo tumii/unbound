@@ -1,0 +1,233 @@
+{
+  "name": "t1_dangerous_crossing",
+  "cell_size_mm": 8000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "t1_dangerous_crossing_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25,
+      "fill_color": [
+        0.42,
+        0.46,
+        0.4,
+        0.5
+      ],
+      "grid_color": [
+        0.65,
+        0.78,
+        0.6,
+        0.25
+      ],
+      "height_line_color": [
+        0.2,
+        0.24,
+        0.2,
+        0.4
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -277940.0,
+        205419.1,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        221149.99999999997,
+        -125137.99999999997,
+        500.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -276909.0,
+        207192.99999999997,
+        12000.0
+      ],
+      "half_mm": [
+        8000.0,
+        8000.0,
+        12000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -30.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -400425.0,
+        15389.000000000011,
+        2500.0
+      ],
+      "half_mm": [
+        7000.0,
+        7000.0,
+        2500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        222192.0,
+        -123442.99999999999,
+        12000.0
+      ],
+      "half_mm": [
+        8000.0,
+        8000.0,
+        12000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -30.0
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        320797.0,
+        -369162.00000000006,
+        2500.0
+      ],
+      "half_mm": [
+        7000.0,
+        7000.0,
+        2500.0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        364643.0,
+        -87368.0,
+        4000.0
+      ],
+      "half_mm": [
+        7000.0,
+        7000.0,
+        4000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -179.909
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -387843.0,
+        290376.0,
+        4000.0
+      ],
+      "half_mm": [
+        7000.0,
+        7000.0,
+        4000.0
+      ],
+      "ground_relative": true,
+      "yaw_deg": -60.0
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -427597.6978600687,
+          55761.40213993126
+        ],
+        [
+          -327940.0,
+          55761.40213993126
+        ],
+        [
+          -327940.0,
+          355076.79786006873
+        ],
+        [
+          -427597.6978600687,
+          355076.79786006873
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          271150.0,
+          -274795.6978600687
+        ],
+        [
+          370807.69786006876,
+          -274795.6978600687
+        ],
+        [
+          370807.69786006876,
+          24519.69786006876
+        ],
+        [
+          271150.0,
+          24519.69786006876
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -277940.0,
+        205419.1,
+        82593.75
+      ]
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        221149.99999999997,
+        -125137.99999999997,
+        90312.5
+      ]
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/t1_dangerous_crossing_sky.png",
+    "face_size": 512,
+    "yaw_deg": 0.0,
+    "stars": false,
+    "sun": {
+      "azimuth_deg": 51,
+      "elevation_deg": 50,
+      "diameter_deg": 0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 1.1,
+      "ambient": 0.9
+    }
+  },
+  "rotate_quarter_turns": 1
+}

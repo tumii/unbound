@@ -536,14 +536,14 @@ std::vector<char const*> const k_shipped_maps = {"cave",
                                                  "katabatic_t2",
                                                  "dangerous_crossing_t2",
                                                  "raindance_t2",
-                                                 "riverdance_t2",
+                                                 "t2_riverdance",
                                                  "raindance_t1",
                                                  "dangerous_crossing_t1",
                                                  "katabatic_ta",
                                                  "raindance_ta",
                                                  "dangerous_crossing_ta",
                                                  "arx_novena_ta",
-                                                 "drydock_ta",
+                                                 "ta_drydock",
                                                  "rabbit_hole"};
 
 TEST(SpawnZoneMesh, EveryFillVertexOfEveryShippedMapSitsOnTheSpawnSurface) {
