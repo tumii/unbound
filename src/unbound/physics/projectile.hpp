@@ -706,6 +706,16 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   of a direct hit carries `midair = removed > 0 && isMidairHit(HitDelivery::k_direct, round's
 ///   weapon, owner, the round's owner_team, the hit agent)` (physics/midair.hpp), read on the
 ///   agent as stepped this tick.
+/// \detail Buckler dome: an agent with `bucklerBlocking(agent, now)` also offers its dome's front
+///   cap (`sweptSphereDomeEntry` (physics/buckler_dome_hit.hpp) with the capsule centres at tick
+///   start and end, radius `bucklerDomeRadius(suit)` (kinematics/buckler_dome.hpp) and pole
+///   `aimDirFromViewAngles(agent)`). The owner grace applies to it as to the capsule. Every
+///   round that can hit a capsule here can hit a dome. The earliest touch over all capsules and
+///   domes wins, a dome on a tie with a capsule. A dome touch is that agent's hit at the touch
+///   point with the cap's outward normal and no penetration: stop, bounce, impulse, attach and
+///   damage exactly as a capsule hit, except that `applyFrontalDamage` receives that normal
+///   (times 1000 mm) as `toward_source_mm`, so the buckler takes the damage whatever the round's
+///   direction.
 /// \detail `block_out` (optional) receives one `BucklerBlockEvent` (state/events.hpp) per hit whose
 ///   `applyFrontalDamage` absorbed > 0, appended in the same order as its `DamageEvent`s; nullptr
 ///   skips it. Never changes the agents.

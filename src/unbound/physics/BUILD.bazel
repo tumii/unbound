@@ -177,6 +177,7 @@ cc_library(
         "//unbound/game:weapon_ttk",
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:buckler",
+        "//unbound/kinematics:buckler_dome",
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag_standing_pose",
