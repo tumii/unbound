@@ -371,6 +371,86 @@ TEST(ResetFunnelForModeTest, PutsTheFunnelOnTheTeamStepWithTheNewCount) {
     EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
 }
 
+TEST(ResetFunnelForModeTest, AKeptTeamStaysAndEverythingElseClears) {
+    JoinFunnel funnel = playingOn(2);
+    funnel.roles = true;
+    funnel.role = PlayerRole::k_defense;
+    funnel.auto_pending = true;
+    resetFunnelForMode(&funnel, 2, true);
+    EXPECT_EQ(funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_FALSE(funnel.role.has_value());
+    EXPECT_FALSE(funnel.loadout_confirmed);
+    EXPECT_FALSE(funnel.has_body);
+    EXPECT_FALSE(funnel.watching);
+    EXPECT_FALSE(funnel.auto_pending);
+}
+
+TEST(ResetFunnelForModeTest, AKeptTeamLandsOnTheLoadoutStepWithoutRoles) {
+    JoinFunnel funnel = playingOn(1);
+    funnel.roles = false;
+    resetFunnelForMode(&funnel, 2, true);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_loadout);
+}
+
+TEST(ResetFunnelForModeTest, AKeptTeamLandsOnTheRoleStepWithRoles) {
+    JoinFunnel funnel = playingOn(1);
+    funnel.roles = true;
+    funnel.role = PlayerRole::k_defense;
+    resetFunnelForMode(&funnel, 2, true);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_role);
+}
+
+TEST(ResetFunnelForModeTest, ADroppedTeamIsUnset) {
+    JoinFunnel funnel = playingOn(1);
+    resetFunnelForMode(&funnel, 2, false);
+    EXPECT_FALSE(funnel.team.has_value());
+    EXPECT_EQ(funnel.team_count, 2);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+}
+
+// --- restartFunnelForMap ---
+
+TEST(RestartFunnelForMapTest, EveryFunnelStepReturnsToTheTeamStep) {
+    JoinFunnel playing = playingOn(1);
+    JoinFunnel spawn = playingOn(1);
+    spawn.has_body = false;
+    JoinFunnel loadout = spawn;
+    loadout.loadout_confirmed = false;
+    JoinFunnel role = loadout;
+    role.roles = true;
+    for (JoinFunnel funnel : {playing, spawn, loadout, role}) {
+        JoinStage const before = joinStage(funnel);
+        bool const roles = funnel.roles;
+        restartFunnelForMap(&funnel);
+        EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team) << static_cast<int>(before);
+        EXPECT_EQ(funnel.team_count, 2);
+        EXPECT_EQ(funnel.roles, roles);
+        EXPECT_FALSE(funnel.team.has_value());
+        EXPECT_FALSE(funnel.role.has_value());
+    }
+    EXPECT_EQ(joinStage(role), JoinStage::k_pick_role);  // the fixtures cover each stage
+    EXPECT_EQ(joinStage(loadout), JoinStage::k_pick_loadout);
+    EXPECT_EQ(joinStage(spawn), JoinStage::k_pick_spawn);
+}
+
+TEST(RestartFunnelForMapTest, ADeliberateSpectatorKeepsWatching) {
+    JoinFunnel funnel = playingOn(1);
+    pickWatch(&funnel);
+    ASSERT_EQ(joinStage(funnel), JoinStage::k_watching);
+    restartFunnelForMap(&funnel);
+    EXPECT_EQ(joinStage(funnel), JoinStage::k_watching);
+    EXPECT_TRUE(funnel.watching);
+    EXPECT_EQ(funnel.team_count, 2);
+}
+
+TEST(RestartFunnelForMapTest, ClearsAutoPending) {
+    JoinFunnel funnel;
+    funnel.team_count = 2;
+    requestAutoTeam(&funnel);
+    restartFunnelForMap(&funnel);
+    EXPECT_FALSE(funnel.auto_pending);
+}
+
 // -- isLocalDuelist / spectateActionWord / teamOutOfLives -------------------------------------
 
 MatchViewState duelView(std::vector<std::uint64_t> queue, std::uint64_t local) {
