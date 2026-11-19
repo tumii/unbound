@@ -266,6 +266,7 @@ void main() {
         grid_pm = mix(grid_pm, vec4(g.rgb * g.a, g.a), cov);
     }
     vec3 base = palette * (1.0 - fill_pm.a) + fill_pm.rgb;
+    // ISSUE 26-11-19-01 Height fade reads grey from the playing field
     if (u.fade_color.a > 0.0) {
         base = mix(base, u.fade_color.rgb,
                    u.fade_color.a *
