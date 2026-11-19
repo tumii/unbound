@@ -1,6 +1,6 @@
 # PLAN-carved-heel-boots: carve the medium and heavy boots around their heel orbs and flames
 
-Status: ready (starts after `PLAN-heel-thrusters` has merged)
+Status: ready
 Pair: art-ultra
 Backlog source: none (the developer's request in the planning session; see `PLAN-heel-thrusters`)
 Concept sources:
