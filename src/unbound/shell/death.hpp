@@ -120,6 +120,14 @@ void noteRespawnPublished(DeathState& state);
 ///   ends, the map view reset is pending).
 void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel);
 
+/// \brief Forgets every spawn pick and every pending respawn. In `funnel`: remembered_spawn,
+///   published_spawn and spawn_veil_at_ns unset; have_live_pick, reopen_with_spot and
+///   map_edit_mode false; spawn_pick_refused k_none. In `death`: awaiting_respawn,
+///   automatic_respawn_in_flight, spawn_release_latched, loadout_repick_pending,
+///   death_respawn_published and had_real_spawn false; killcam_grace_until_ns unset. Nothing else
+///   changes (pending_loadout, its row and loadout_picks stay).
+void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
+
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
 /// \detail A set `killcam_death_ns` is recorded as dismissed; the death zoom-out, a waiting crater
 ///   zoom and the start grace end; app_mode becomes k_playing and the funnel's picks end
