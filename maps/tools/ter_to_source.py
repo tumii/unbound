@@ -656,7 +656,13 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     let a caller crop an already-`upsample_grid`-refined `heights` (finer
     spacing than the mission's own) into an equally fine output grid by
     passing both as the refined spacing; `factor` (an integer >= 1, the same
-    factor `upsample_grid` was given) must accompany them.
+    factor `upsample_grid` was given) must accompany them. `output_cell_m`
+    is a whole multiple of `source_cell_m` for the vertex guarantee below
+    (otherwise samples still start on a vertex but later ones may fall
+    between vertices and round to the nearest). With `wrap` True, `heights`
+    holds exactly one period of the terrain (a 256-square .ter), and an
+    out-of-range index repeats with that period, `len(heights)` rows and
+    `len(heights[0])` columns.
     \\detail The per-axis sample
     count is `(base - 1) * factor + 1`, where `base = round(span /
     mission.square_size_m)` is the factor=1 sample count -- the
@@ -686,7 +692,9 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     origin_m)`; `origin_m` is the centre of the snapped samples, `(x0 +
     (cols - 1) / 2 * output_cell_m, y0 + (rows - 1) / 2 * output_cell_m)`,
     within half a source cell of the MissionArea's centre;
-    `grid_u16[row][col]` is a u16 in [0, 65535].
+    `grid_u16[row][col] = clamp(round(h * TER_HEIGHT_UNITS_PER_METER), 0,
+    65535)`, `h` the sampled height in metres (Python's round, half to
+    even).
     """
     ax, ay, aw, ah = mission.area_m
     ox, oy, _oz = mission.terrain_origin_m
