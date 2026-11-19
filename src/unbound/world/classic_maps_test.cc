@@ -436,6 +436,87 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                              return info.param;
                          });
 
+// T1 flag reach: on every T1 map each flag stands on a structure, has standing headroom clear of
+// every structure, and the terrain under it lies below it (not buried, not inside a block).
+constexpr double k_t1_support_probe_mm = 250.0;
+constexpr double k_t1_headroom_min_mm = 100.0;
+constexpr double k_t1_headroom_max_mm = 2500.0;
+constexpr double k_t1_headroom_step_mm = 100.0;
+
+bool anyStructureContains(std::vector<StructurePrimitive> const& structures,
+                          Vec3<double> const& p) {
+    return std::ranges::any_of(structures, [&](StructurePrimitive const& structure) {
+        return structureContainsPoint(structure, p);
+    });
+}
+
+bool flagHasHeadroom(std::vector<StructurePrimitive> const& structures, double x_mm, double y_mm,
+                     double z_mm) {
+    for (double h = k_t1_headroom_min_mm; h <= k_t1_headroom_max_mm; h += k_t1_headroom_step_mm) {
+        if (anyStructureContains(structures, {x_mm, y_mm, z_mm + h})) return false;
+    }
+    return true;
+}
+
+bool flagHasSupport(std::vector<StructurePrimitive> const& structures, double x_mm, double y_mm,
+                    double z_mm) {
+    return anyStructureContains(structures, {x_mm, y_mm, z_mm - k_t1_support_probe_mm});
+}
+
+StructurePrimitive axisBox(double center_z_mm, double half_z_mm) {
+    StructurePrimitive box{};
+    box.kind = StructureKind::k_box;
+    box.center_z_mm = center_z_mm;
+    box.half_x_mm = 2000.0;
+    box.half_y_mm = 2000.0;
+    box.half_z_mm = half_z_mm;
+    return box;
+}
+
+// The predicate's boundaries, on a flag at the origin standing on a pedestal: a ceiling whose
+// bottom face sits exactly at flag + 3000 mm (the converter's kept clearance) passes; one
+// reaching 1 mm into the 2500 mm column fails.
+TEST(T1FlagReachPredicateTest, CeilingAtThreeMetresPassesOneMillimetreIntoTheColumnFails) {
+    StructurePrimitive const pedestal = axisBox(-1000.0, 1000.0);
+    std::vector<StructurePrimitive> const clear{pedestal, axisBox(3000.0 + 1000.0, 1000.0)};
+    EXPECT_TRUE(flagHasSupport(clear, 0.0, 0.0, 0.0));
+    EXPECT_TRUE(flagHasHeadroom(clear, 0.0, 0.0, 0.0));
+    std::vector<StructurePrimitive> const intruding{pedestal, axisBox(2499.0 + 1000.0, 1000.0)};
+    EXPECT_FALSE(flagHasHeadroom(intruding, 0.0, 0.0, 0.0));
+}
+
+TEST(T1FlagReachPredicateTest, AFlagInTheAirHasNoSupportAndABuriedFlagNoHeadroom) {
+    std::vector<StructurePrimitive> const floating{axisBox(-5000.0, 1000.0)};
+    EXPECT_FALSE(flagHasSupport(floating, 0.0, 0.0, 0.0));
+    std::vector<StructurePrimitive> const buried{axisBox(0.0, 5000.0)};
+    EXPECT_FALSE(flagHasHeadroom(buried, 0.0, 0.0, 0.0));
+}
+
+class T1FlagReachTest : public ::testing::TestWithParam<std::string> {};
+
+TEST_P(T1FlagReachTest, EachFlagStandsOnAStructureWithHeadroomAndAboveTheTerrain) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    for (MapObjective const& objective : map.objectives) {
+        int const team = int{objective.team_id};
+        EXPECT_TRUE(flagHasSupport(map.structures, objective.x_mm, objective.y_mm, objective.z_mm))
+            << "team " << team << ": no structure under the flag";
+        EXPECT_TRUE(flagHasHeadroom(map.structures, objective.x_mm, objective.y_mm, objective.z_mm))
+            << "team " << team << ": a structure inside the flag's headroom column";
+        GroundSample const ground = sampleGround(map, objective.x_mm * mm, objective.y_mm * mm);
+        EXPECT_LT(ground.height_mm, objective.z_mm * mm)
+            << "team " << team << ": the terrain is above the flag";
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(T1Maps, T1FlagReachTest,
+                         ::testing::Values("t1_raindance", "t1_dangerous_crossing",
+                                           "t1_rollercoaster", "t1_stonehenge", "t1_scarabrae",
+                                           "raindance_t1", "dangerous_crossing_t1"),
+                         [](::testing::TestParamInfo<std::string> const& info) {
+                             return info.param;
+                         });
+
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
