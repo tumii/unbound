@@ -30,19 +30,25 @@ namespace unbound::shell {
 /// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing unless
 ///   screen.spawn_screen_by_map_key (M opened the spawn screen, which stays up). The server's
 ///   announced respawn delay and reservation distance are copied from the view's session info. A
-///   changed LocalPlayerView::mode_changes resets the funnel to the team step for the view's team
-///   count (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the
+///   changed LocalPlayerView::mode_changes resets the funnel with
+///   ui::resetFunnelForMode(join_funnel, view.team_count, keep), keep =
+///   teamKeptAcrossModeChange(view.match.mode, rulesFor(view.match.mode).life, view.team_count, t),
+///   where t is k_spectator_team while watching, else the funnel's team (k_spectator_team when
+///   none). It then forgets every spawn pick and pending respawn (forgetSpawnPicks) and opens the
+///   spawn screen (openSpawnScreen), from whatever screen was up. The funnel then follows the
 ///   view's team count (ui::syncTeamCount: a picked team the count lacks returns to the team
 ///   step).
 ///   The funnel and the death module write each other's state, the accepted design (unlike a
 ///   single writer per datum): the funnel writes DeathState's had_real_spawn, awaiting_respawn,
 ///   automatic_respawn_in_flight, loadout_repick_pending and spawn_release_latched, and, through
-///   releaseSpawn and openSpawnScreen, its kill-cam grace and death zoom; the death module writes
+///   forgetSpawnPicks, releaseSpawn and openSpawnScreen, death_respawn_published, its kill-cam
+///   grace and death zoom; the death module writes
 ///   FunnelState's map_edit_mode, the gesture flags, the exit nag, the map-view reset and, for the
 ///   held re-spawn, remembered_spawn, spawn_pick_refused and published_spawn (DeathState lists
 ///   them field by field).
-///   Frame order (shell::stepShell): this runs before the frame's map change and followSessionMap
-///   (a mode change resets the funnel before a new map is followed onto the spawn screen).
+///   Frame order (shell::stepShell): this runs before the frame's map change
+///   (restartFunnelForMapChange) and followSessionMap, so a map change in the same frame as a
+///   mode change ends at the team step either way.
 ///   In a tutorial session (`session.tutorial_active`) whose view names a playable server team
 ///   (ui::teamPlayable(view.local.server_team, view.team_count)), the funnel takes that team as
 ///   its own (`join_funnel.team`), counts the loadout step as done (`loadout_confirmed`) and is
@@ -56,19 +62,25 @@ namespace unbound::shell {
 ///   until the next match state) leaves join_funnel.roles and join_funnel.role as they were, so
 ///   a map change keeps the picked role; only a mode change (resetFunnelForMode) or an announced
 ///   mode without roles drops it.
-///   When join_funnel.team ends this call different from how it began (a mode change, a team the
-///   count lacks), remembered_spawn and reopen_with_spot reset; the tutorial's write of an
-///   unchanged team resets nothing.
+///   When join_funnel.team ends this call different from how it began (a mode change that drops
+///   the team, a team the count lacks), remembered_spawn and reopen_with_spot reset; the tutorial's
+///   write of an unchanged team resets nothing.
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session);
 
+/// \brief The app loaded another map: the funnel starts over (ui::restartFunnelForMap), every
+///   spawn pick and pending respawn is forgotten (forgetSpawnPicks), team_panel_open clears and
+///   the spawn screen opens (openSpawnScreen) from whatever screen was up.
+/// \detail Afterwards no command publishes a spawn until a team (unless watching), a loadout and
+///   a spot have been picked on the new map: RespawnKey, SpawnScreenExit and
+///   ConfirmRememberedSpawn find no remembered spot, and the death module has nothing in flight.
+void restartFunnelForMapChange(FunnelState& state, ScreenState& screen, DeathState& death);
+
 /// \brief The screen after the session's map is known: from k_connecting, a session info with a
-///   map name opens the spawn screen; a `map_changed` (the app loaded another map) in play opens
-///   it too, as a fresh join does. Either way the map pan ends, team_panel_open and
-///   reopen_with_spot clear (this screen is not a reopen) and the map view reset is pending.
-///   Nothing happens otherwise.
-void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,
-                      bool map_changed);
+///   map name opens the spawn screen; the map pan ends, team_panel_open and reopen_with_spot
+///   clear (this screen is not a reopen) and the map view reset is pending. Nothing happens
+///   otherwise. (A map change in play is restartFunnelForMapChange's.)
+void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view);
 
 /// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with
 ///   death.had_real_spawn and `after`; a published one is noted with the death module

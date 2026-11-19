@@ -13,6 +13,8 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/mode_change.hpp"
 #include "unbound/game/player_role.hpp"
 
 namespace unbound::shell {
@@ -102,8 +104,14 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
     state.client_reservation_distance_m = view.session.spawn_reservation_distance_m;
     if (view.local.mode_changes != state.seen_mode_changes) {
         state.seen_mode_changes = view.local.mode_changes;
-        ui::resetFunnelForMode(&state.join_funnel, view.team_count, false);
-        death.had_real_spawn = false;
+        std::uint8_t const team = state.join_funnel.watching
+                                      ? k_spectator_team
+                                      : state.join_funnel.team.value_or(k_spectator_team);
+        bool const keep = teamKeptAcrossModeChange(view.match.mode, rulesFor(view.match.mode).life,
+                                                   view.team_count, team);
+        ui::resetFunnelForMode(&state.join_funnel, view.team_count, keep);
+        forgetSpawnPicks(state, death);
+        openSpawnScreen(death, screen, state);
     }
     ui::syncTeamCount(&state.join_funnel, view.team_count);
     if (view.match.mode_announced || session.tutorial_active) {
@@ -119,11 +127,15 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
     forgetSpotOnTeamChange(state, team_before);
 }
 
-void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,
-                      bool map_changed) {
-    bool const joined = screen.app_mode == AppMode::k_connecting && !view.session.map_name.empty();
-    bool const map_reset = map_changed && screen.app_mode == AppMode::k_playing;
-    if (!joined && !map_reset) return;
+void restartFunnelForMapChange(FunnelState& state, ScreenState& screen, DeathState& death) {
+    ui::restartFunnelForMap(&state.join_funnel);
+    forgetSpawnPicks(state, death);
+    state.team_panel_open = false;
+    openSpawnScreen(death, screen, state);
+}
+
+void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view) {
+    if (screen.app_mode != AppMode::k_connecting || view.session.map_name.empty()) return;
     screen.app_mode = AppMode::k_birds_eye_select_spawn;
     state.map_pan_active = false;
     state.team_panel_open = false;
