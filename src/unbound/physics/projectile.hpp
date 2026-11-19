@@ -548,13 +548,15 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
 ///   and a direct hit's damage through `applyFrontalDamage` (physics/buckler_block.hpp) with
-///   `toward_source` = the round's velocity relative to the agent, negated, in mm/s, so a
-///   blocking buckler facing the round pays in energy before the shield; friendly fire is decided
+///   `toward_source` = for a capsule touch the round's velocity relative to the agent, negated,
+///   in mm/s, so a blocking buckler facing the round pays in energy before the shield, and for a
+///   dome touch the cap's outward normal times 1000 (see Buckler dome); friendly fire is decided
 ///   first, so the buckler never pays for a hit that would not land). Two kinds of contact:
 ///   - A direct hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
 ///     body (and not a `k_landing` round, which never reaches an agent). With `n` the contact
-///     normal (from the capsule toward the round) and `w = -dot(round velocity − agent velocity,
-///     n)` the normal closing speed, the agent's velocity changes by
+///     normal (from the capsule toward the round; for a dome touch the cap's outward normal) and
+///     `w = -dot(round velocity − agent velocity, n)` the normal closing speed, the agent's
+///     velocity changes by
 ///     `-n · directImpactImpulse(weapon, agent mass, w) / agent mass` (game/direct_hit.hpp; the
 ///     suit's mass), whether or not `damageLands`, before a sticky round attaches, so the attached
 ///     round takes the pushed velocity. Its damage is `directImpactHitpoints(weapon, agent mass,
