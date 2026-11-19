@@ -224,8 +224,9 @@ struct LocalPlayerView {
     /// \detail Published by all three thread mains (SessionViewBuilder::setForcedTeamMoves).
     std::uint32_t forced_team_moves = 0;
     /// \brief How many `/mode` commands have taken effect for this player this session; the render
-    ///   thread resets the join funnel whenever the value changes (the server moved everyone to
-    ///   spectators, even when the new mode equals the old one).
+    ///   thread resets the join funnel whenever the value changes, even when the new mode equals
+    ///   the old one (the server keeps each player's team where teamKeptAcrossModeChange holds and
+    ///   moves the rest to spectators).
     /// \detail Published by all three thread mains (SessionViewBuilder::setModeChanges): local and
     ///   host count the SetModeCommands they execute; a client counts how far
     ///   MatchStateData::mode_changes has advanced since the first k_match_state it received.
