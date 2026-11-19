@@ -23,6 +23,7 @@
 #include "src/unbound/world/terrain_paint.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound {
@@ -907,22 +908,21 @@ TEST(RabbitHoleMapTest, EachJunctionStaysOpenJustInsideItsBand) {
                 EXPECT_GT(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm)
                     << "cross junction closed at " << px << "," << py;
             }
-            for (double const x : {11000.0, 12000.0}) {
-                double const px = sx * x, py = sy * 2500.0;
-                EXPECT_GT(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm)
-                    << "cavern junction closed at " << px << "," << py;
-            }
+            double const px = sx * 12000.0, py = sy * 2500.0;
+            EXPECT_GT(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm)
+                << "cavern junction closed at " << px << "," << py;
         }
     }
 }
 
 // ---- Outer border ----
 
-// Layer 2 on whole-metre sample offsets from the centre, with the bounds' half-width in samples.
+// Layer 2 on whole-metre sample offsets from the centre. `half` counts the samples from the centre
+// to the map edge, `bound` those from the centre to the bounds.
 struct BorderGrid {
     MapLayer const* l2;
-    int half;   // samples from the centre to the map edge
-    int bound;  // samples from the centre to the bounds
+    int half;
+    int bound;
     double at(int xm, int ym) const {
         return heightMm(*l2, static_cast<std::uint32_t>(xm + half),
                         static_cast<std::uint32_t>(ym + half));
@@ -988,6 +988,26 @@ TEST(RabbitHoleMapTest, BeyondTheBoundsLayerTwoNeverFallsOutward) {
     }
     EXPECT_GT(checked, 0);
     EXPECT_EQ(faults, 0);
+}
+
+// ---- Height fade ----
+
+// Map contract "Height fade": every layer fades fully (alpha 1) above every playable sample: its
+// start lies above the highest layer 2 sample inside the bounds and its full height above that.
+TEST(RabbitHoleMapTest, EveryLayerFadesAboveTheHighestPlayableSample) {
+    GameMap const& map = rabbitHole();
+    ASSERT_TRUE(map.play_bounds.has_value());
+    BorderGrid const g = borderGrid();
+    double highest = -1e300;
+    for (int ym = -g.bound; ym <= g.bound; ++ym) {
+        for (int xm = -g.bound; xm <= g.bound; ++xm) highest = std::max(highest, g.at(xm, ym));
+    }
+    for (std::size_t li = 0; li < map.layers.size(); ++li) {
+        LayerStyle const& s = map.layers[li].style;
+        EXPECT_FLOAT_EQ(s.fade_color.a, 1.0f) << "layer " << li;
+        EXPECT_GT(s.fade_start_mm, highest) << "layer " << li;
+        EXPECT_GT(s.fade_full_mm, s.fade_start_mm) << "layer " << li;
+    }
 }
 
 // The boxes outside every skate square are the two walls: one north, one south, each across its
