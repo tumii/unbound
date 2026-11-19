@@ -3,7 +3,7 @@
 
 Opens the Linux-buildable :data_zip and checks its entry list is exactly:
 unbound/unbound.portable, one unbound/maps/<name>.fpsmap
-per file the test's own //maps:all_fpsmaps data dep provides plus
+per file the test's own //maps:default_fpsmaps data dep provides plus
 unbound/maps/internal_maps.txt from its //maps:internal_maps data dep, one
 unbound/sounds/<path> per file its own //sounds:voice_samples data dep provides, and one
 unbound/configs/<name> per file its own //configs:default_cfgs data dep
