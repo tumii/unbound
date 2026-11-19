@@ -226,7 +226,7 @@ TEST(TopSurfaceHeight, IsTheHighestBoundedIntervalTopOnEveryShippedMap) {
                                             "raindance_ta",
                                             "dangerous_crossing_ta",
                                             "arx_novena_ta",
-                                            "drydock_ta",
+                                            "ta_drydock",
                                             "rabbit_hole"};
     constexpr int k_steps = 24;
     for (std::string const& name : names) {

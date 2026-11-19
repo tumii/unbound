@@ -1,10 +1,10 @@
 {
-  "name": "dangerous_crossing_ta",
+  "name": "ta_dangerous_crossing",
   "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
-      "heightmap": "dangerous_crossing_ta_layer0.png",
+      "heightmap": "ta_dangerous_crossing_layer0.png",
       "z_zero_mm": 0.0,
       "z_step_mm": 31.25,
       "fill_color": [
@@ -226,7 +226,7 @@
     }
   ],
   "skybox": {
-    "equirect": "skybox/dangerous_crossing_ta_sky.png",
+    "equirect": "skybox/ta_dangerous_crossing_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
     "stars": false,

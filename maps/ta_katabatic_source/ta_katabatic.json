@@ -1,10 +1,10 @@
 {
-  "name": "katabatic_ta",
+  "name": "ta_katabatic",
   "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
-      "heightmap": "katabatic_ta_layer0.png",
+      "heightmap": "ta_katabatic_layer0.png",
       "z_zero_mm": 0.0,
       "z_step_mm": 31.25,
       "fill_color": [
@@ -152,7 +152,7 @@
     }
   ],
   "skybox": {
-    "equirect": "skybox/katabatic_ta_sky.png",
+    "equirect": "skybox/ta_katabatic_sky.png",
     "face_size": 512,
     "yaw_deg": 0.0,
     "stars": false,

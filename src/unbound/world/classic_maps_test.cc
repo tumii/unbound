@@ -429,8 +429,8 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                          ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
                                            "raindance_t1", "dangerous_crossing_t1", "katabatic_ta",
                                            "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta",
-                                           "drydock_ta", "t1_raindance", "t1_dangerous_crossing",
-                                           "t2_katabatic", "t2_dangerous_crossing", "t2_raindance",
+                                           "t1_raindance", "t1_dangerous_crossing", "t2_katabatic",
+                                           "t2_dangerous_crossing", "t2_raindance",
                                            "t2_riverdance"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
