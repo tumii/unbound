@@ -701,6 +701,81 @@ TEST(FlameObstaclePartTest, AZeroLengthSamplesOnlyTheOutlet) {
               std::optional<std::size_t>{0});
 }
 
+// --- isThrusterObstacle(kind, role) / flameObstaclePart(..., role) ---
+
+TEST(IsThrusterObstacleTest, TheRoleFormDiffersFromTheKindFormExactlyAtAHeelOrbAndTheFoot) {
+    for (int k = 0; k <= static_cast<int>(BodyPartKind::k_foot); ++k) {
+        auto const kind = static_cast<BodyPartKind>(k);
+        for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner,
+                                        ThrusterRole::k_main_lower, ThrusterRole::k_shoulder}) {
+            bool const heel_foot = isHeelThruster(role) && kind == BodyPartKind::k_foot;
+            EXPECT_EQ(isThrusterObstacle(kind, role), isThrusterObstacle(kind) && !heel_foot)
+                << k << " role " << static_cast<int>(role);
+        }
+    }
+    EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_foot));
+    EXPECT_FALSE(isThrusterObstacle(BodyPartKind::k_foot, ThrusterRole::k_heel_outer));
+    EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_shin, ThrusterRole::k_heel_outer));
+}
+
+// A synthetic leg: one foot box below the orb (index 0), one shin capsule to its right (index 1).
+std::array<BodyPart, 2> footAndShin() {
+    BodyPart const foot{.kind = BodyPartKind::k_foot,
+                        .side = BodySide::k_right,
+                        .shape = BodyPartShape::k_box,
+                        .a = {.right = 0 * mm, .forward = 0 * mm, .up = -200 * mm},
+                        .b = {},
+                        .radius = 0 * mm,
+                        .half_extents = {.right = 50 * mm, .forward = 50 * mm, .up = 30 * mm}};
+    BodyPart const shin{.kind = BodyPartKind::k_shin,
+                        .side = BodySide::k_right,
+                        .shape = BodyPartShape::k_capsule,
+                        .a = {.right = 250 * mm, .forward = 0 * mm, .up = -300 * mm},
+                        .b = {.right = 250 * mm, .forward = 0 * mm, .up = 300 * mm},
+                        .radius = 40 * mm,
+                        .end_radius = 40 * mm,
+                        .half_extents = {}};
+    return {foot, shin};
+}
+
+Vec3<double> const k_right_dir{1.0, 0.0, 0.0};
+
+TEST(FlameObstaclePartRoleTest, AHeelOrbsColumnThroughTheFootOnlyClears) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const heel : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
+        EXPECT_FALSE(
+            flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame, heel).has_value());
+    }
+}
+
+TEST(FlameObstaclePartRoleTest, AMainOrbsColumnThroughTheFootReturnsTheFoot) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const main : {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper}) {
+        EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame, main),
+                  std::optional<std::size_t>{0});
+    }
+    EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame,
+                                ThrusterRole::k_main_lower),
+              flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame));
+}
+
+TEST(FlameObstaclePartRoleTest, AColumnThroughTheShinReturnsTheShinForAHeelAndAMainRole) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const role :
+         {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner, ThrusterRole::k_main_lower}) {
+        EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_right_dir, k_flame, role),
+                  std::optional<std::size_t>{1})
+            << static_cast<int>(role);
+    }
+}
+
+TEST(FlameObstaclePartRoleTest, AnEmptySpanClearsForEveryRole) {
+    for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_main_lower}) {
+        EXPECT_FALSE(
+            flameObstaclePart({}, k_origin, k_orb_r * mm, k_down, k_flame, role).has_value());
+    }
+}
+
 // --- exhaustClearsBody ---
 
 TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {

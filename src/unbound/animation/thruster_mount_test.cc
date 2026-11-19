@@ -33,6 +33,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound {
 namespace {
@@ -264,6 +265,27 @@ TEST(ThrusterStalksTest, EveryAnchorLiesStrictlyInsideTheDrawnBody) {
             EXPECT_LT(best, 0.0) << suit::name(suit) << " pod " << s.pod;
         }
     }
+}
+
+TEST(ThrusterStalksTest, AHeelStalksAnchorLiesInsideTheDrawnFootOfItsSide) {
+    int heels = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterStalk const& s : thrusterStalks(suit)) {
+            ThrusterGeometry const& pod = suitThrusters(suit)[s.pod];
+            if (!isHeelThruster(pod.role)) continue;
+            ++heels;
+            BodySide const side =
+                pod.side == ThrusterSide::k_left ? BodySide::k_left : BodySide::k_right;
+            int feet = 0;
+            for (BodyPart const& part : suitBody(suit)) {
+                if (part.kind != BodyPartKind::k_foot || part.side != side) continue;
+                ++feet;
+                EXPECT_LT(outside(part, s.to), 0.0) << suit::name(suit) << " pod " << s.pod;
+            }
+            EXPECT_EQ(feet, 1) << suit::name(suit);
+        }
+    }
+    EXPECT_GT(heels, 0);
 }
 
 TEST(ThrusterStalksTest, MirrorPairsGiveMirroredStalks) {

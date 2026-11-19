@@ -296,6 +296,39 @@ TEST(ThrusterRootsTest, EveryRootSinksUnderTheDrawnSurfaceOfItsParts) {
     });
 }
 
+// A heel pod roots at the core foot box's centre on its side, inside that side's drawn foot, on
+// its foot bone, with no knee and the tangent pointing from the point to the pod's centre.
+TEST(ThrusterRootsTest, AHeelRootIsTheFootBoxCentreOnItsFootPointingAtThePod) {
+    int heels = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isHeelThruster(pod.role)) return;
+        ++heels;
+        Bone const foot = pod.side == ThrusterSide::k_left ? Bone::k_left_foot : Bone::k_right_foot;
+        EXPECT_EQ(root.bone, foot);
+        EXPECT_EQ(root.bone, thrusterBone(pod));
+        EXPECT_FALSE(root.knee.has_value());
+        BodyProportions const& p =
+            k_suit_geometry_inputs[static_cast<std::size_t>(suit)].body_proportions;
+        MilliMeterI32 const sigma_hip =
+            pod.center.right < 0 * mm ? -p.hip_half_width : p.hip_half_width;
+        EXPECT_EQ(root.point.right, sigma_hip);
+        EXPECT_EQ(root.point.forward, p.foot_forward);
+        EXPECT_EQ(root.point.up, p.inflation + p.foot_half.up);
+        BodySide const side =
+            pod.side == ThrusterSide::k_left ? BodySide::k_left : BodySide::k_right;
+        V const point = mmOf(root.point);
+        for (BodyPart const& part : suitBody(suit)) {
+            if (part.kind != BodyPartKind::k_foot || part.side != side) continue;
+            EXPECT_LT(bodyPartOutsideMm(part, point.x, point.y, point.z), 0.0);
+        }
+        V const toward = mmOf(pod.center) - point;
+        EXPECT_NEAR(magnitude(root.tangent), 1.0, 1e-9);
+        EXPECT_GT(dot(root.tangent, toward), 0.0);
+        EXPECT_NEAR(dot(root.tangent, toward), magnitude(toward), 1e-6);
+    });
+    EXPECT_GT(heels, 0);
+}
+
 TEST(ThrusterRootsTest, TangentsAreUnit) {
     forEveryRoot([](suit::SuitType, ThrusterGeometry const&, ThrusterRoot const& root) {
         EXPECT_NEAR(dot(root.tangent, root.tangent), 1.0, 1e-9);
