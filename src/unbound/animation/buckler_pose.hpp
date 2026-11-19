@@ -97,6 +97,8 @@ struct BucklerEmitter {
     return suitCapsule(suit).heightMm() / 2.0 * k_buckler_dome_margin_scale;
 }
 
+/// \todo ISSUE 26-11-19-05 Buckler projector bubble: large in first person, outside the dome at a
+///   steep upward look
 /// \brief The projector's half-orb over the left fist of `left_arm` (the caller's `humanArmPoses(
 ///   state, aim, now, motion, presentation).left`, animation/human_arm_pose.hpp): `nullopt` when
 ///   `s = bucklerOpenShare(state, now)` is 0 (not up, `deployed_at` unset, or at and before the
