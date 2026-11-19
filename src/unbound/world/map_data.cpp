@@ -212,6 +212,12 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, layer.style.height_line_color.g);
         writeRaw(out, layer.style.height_line_color.b);
         writeRaw(out, layer.style.height_line_color.a);
+        writeRaw(out, layer.style.fade_color.r);
+        writeRaw(out, layer.style.fade_color.g);
+        writeRaw(out, layer.style.fade_color.b);
+        writeRaw(out, layer.style.fade_color.a);
+        writeRaw(out, layer.style.fade_start_mm);
+        writeRaw(out, layer.style.fade_full_mm);
         writeRaw(out, static_cast<std::uint8_t>(layer.pair_bounded ? 1 : 0));
     }
 
@@ -499,6 +505,12 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, layer.style.height_line_color.g);
         readRaw(in, layer.style.height_line_color.b);
         readRaw(in, layer.style.height_line_color.a);
+        readRaw(in, layer.style.fade_color.r);
+        readRaw(in, layer.style.fade_color.g);
+        readRaw(in, layer.style.fade_color.b);
+        readRaw(in, layer.style.fade_color.a);
+        readRaw(in, layer.style.fade_start_mm);
+        readRaw(in, layer.style.fade_full_mm);
         std::uint8_t pair_bounded = 0;
         readRaw(in, pair_bounded);
         layer.pair_bounded = pair_bounded != 0;
