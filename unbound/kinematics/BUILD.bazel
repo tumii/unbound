@@ -339,6 +339,18 @@ cc_library(
     ],
 )
 
+# The raised buckler's dome radius: sim-visible geometry the drawing shares.
+cc_library(
+    name = "buckler_dome",
+    hdrs = ["buckler_dome.hpp"],
+    deps = [
+        ":buckler",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
 cc_library(
     name = "left_hand",
     hdrs = ["left_hand.hpp"],
@@ -532,6 +544,20 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:rope",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# buckler_dome.hpp's radius against the suit capsule.
+cc_test(
+    name = "buckler_dome_test",
+    srcs = ["buckler_dome_test.cc"],
+    deps = [
+        ":buckler_dome",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
