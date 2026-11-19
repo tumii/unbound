@@ -224,15 +224,18 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                 break;
             case FlagPhase::k_carried: {
                 PlayerState* holder = findAgentMutable(next->agents, flag.live.holder);
-                if (holder != nullptr && holder->live.vitals.armor > 0) {
+                bool const holds_flag =
+                    holder != nullptr && holder->live.arm.item == ArmItem::k_flag;
+                if (holds_flag && holder->live.vitals.armor > 0) {
                     flag.live.position = holder->live.body.position;
                     break;
                 }
                 std::uint64_t const old_holder = flag.live.holder;
                 std::uint8_t const flag_team = flag.spawn.team_id;
                 Vec3Point<ExactLength> const pole_base =
-                    holder != nullptr ? holder->live.body.position : flag.live.position;
-                if (holder != nullptr) releaseFlagArm(*holder);
+                    holder != nullptr && holder->live.vitals.armor <= 0 ? holder->live.body.position
+                                                                        : flag.live.position;
+                if (holds_flag) releaseFlagArm(*holder);
                 launchFlagProjectile(next, i, pole_base, Vec3<ExactSpeed>{}, old_holder);
                 if (events_out != nullptr) {
                     events_out->flags.push_back(
