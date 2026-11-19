@@ -132,9 +132,9 @@ std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t co
     double const d_mm = map.depth_m * 1000.0;
     std::vector<double> heights;
     for (std::uint32_t r = 0; r < rows; ++r) {
-        double const y = -d_mm / 2.0 + (r + 0.5) * d_mm / rows;
+        double const y = -d_mm / 2.0 + (r + 0.5) * (d_mm / rows);
         for (std::uint32_t c = 0; c < cols; ++c) {
-            double const x = -w_mm / 2.0 + (c + 0.5) * w_mm / cols;
+            double const x = -w_mm / 2.0 + (c + 0.5) * (w_mm / cols);
             heights.push_back(
                 toMillimetersF64(topSurfaceHeight(map, milliMetersF64(x), milliMetersF64(y))));
         }
@@ -208,8 +208,8 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
         std::uint32_t const n = k_overview_terrain_cells;
         for (std::uint32_t r = 0; r < n; ++r) {
             for (std::uint32_t c = 0; c < n; ++c) {
-                MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * w_mm / n);
-                MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * d_mm / n);
+                MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * (w_mm / n));
+                MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * (d_mm / n));
                 EXPECT_QUANTITY_EQ(sampleGround(map, x, y).height_mm, topSurfaceHeight(map, x, y))
                     << path << " cell " << c << "," << r;
             }
