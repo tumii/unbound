@@ -48,7 +48,7 @@ double radiusOf(ThrusterGeometry const& pod) {
 V mirrored(V const& v) { return {-v.x, v.y, v.z}; }
 double len(V const& v) { return std::sqrt(dot(v, v)); }
 bool isFoot(ThrusterRole role) {
-    return role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
 }
 void expectNear(V const& a, V const& b, double tol = 1e-6) {
     EXPECT_NEAR(a.x, b.x, tol);
@@ -191,8 +191,8 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
                 if (!table.clear[i].test(c)) continue;
                 V const e = thrusterClearanceCellRepresentative(c);
-                bool const foot = pods[i].role == ThrusterRole::k_foot_rear ||
-                                  pods[i].role == ThrusterRole::k_foot_outer;
+                bool const foot = pods[i].role == ThrusterRole::k_heel_outer ||
+                                  pods[i].role == ThrusterRole::k_heel_inner;
                 double const centre_right =
                     static_cast<double>(pods[i].center.right.numerical_value_in(mm));
                 if (foot && e.z > 0.0 && e.y > 0.0 && e.x * centre_right < 0.0) continue;

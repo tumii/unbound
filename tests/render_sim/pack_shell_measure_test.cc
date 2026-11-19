@@ -83,10 +83,10 @@ char const* roleName(ThrusterRole role) {
             return "shoulder";
         case ThrusterRole::k_waist:
             return "waist";
-        case ThrusterRole::k_foot_rear:
-            return "foot_rear";
-        case ThrusterRole::k_foot_outer:
-            return "foot_outer";
+        case ThrusterRole::k_heel_outer:
+            return "heel_outer";
+        case ThrusterRole::k_heel_inner:
+            return "heel_inner";
     }
     return "?";
 }

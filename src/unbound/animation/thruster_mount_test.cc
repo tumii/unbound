@@ -241,8 +241,8 @@ TEST(ThrusterStalksTest, AnchorsFollowTheRole) {
                 case ThrusterRole::k_shoulder:
                     expected = {sigma * toMm(p.shoulder_half_width), 0.0, toMm(p.shoulder_up)};
                     break;
-                case ThrusterRole::k_foot_rear:
-                case ThrusterRole::k_foot_outer:
+                case ThrusterRole::k_heel_outer:
+                case ThrusterRole::k_heel_inner:
                     expected = {sigma * toMm(p.hip_half_width), 0.0, up};
                     break;
                 default:

@@ -76,8 +76,8 @@ std::vector<ThrusterStalk> thrusterStalks(suit::SuitType suit) {
             case ThrusterRole::k_shoulder:
                 to = {sign * mmOf(body.shoulder_half_width), 0.0, mmOf(body.shoulder_up)};
                 break;
-            case ThrusterRole::k_foot_rear:
-            case ThrusterRole::k_foot_outer:
+            case ThrusterRole::k_heel_outer:
+            case ThrusterRole::k_heel_inner:
                 to = {sign * mmOf(body.hip_half_width), 0.0, from.z};
                 break;
             case ThrusterRole::k_main_lower:

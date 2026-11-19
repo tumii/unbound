@@ -52,7 +52,7 @@ namespace {
 /// \brief Whether exhaust along `e` of an orb of `role` at `center` climbs inward past the leg:
 ///   a foot-role orb and `e` up, forward and toward the body's mid plane.
 bool climbsPastLeg(ThrusterRole role, Vec3<double> const& center, Vec3<double> const& e) {
-    bool const foot = role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+    bool const foot = role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
     return foot && e.z > 0.0 && e.y > 0.0 && (e.x * center.x) < 0.0;
 }
 

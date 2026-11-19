@@ -538,8 +538,8 @@ std::vector<std::array<std::size_t, 2>> footOrbs() {
     for (std::size_t s = 0; s < k_suits.size(); ++s) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(k_suits[s]);
         for (std::size_t i = 0; i < pods.size(); ++i) {
-            if (pods[i].role == ThrusterRole::k_foot_rear ||
-                pods[i].role == ThrusterRole::k_foot_outer) {
+            if (pods[i].role == ThrusterRole::k_heel_outer ||
+                pods[i].role == ThrusterRole::k_heel_inner) {
                 out.push_back({s, i});
             }
         }
