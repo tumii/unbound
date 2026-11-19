@@ -34,7 +34,9 @@ struct DeathZoom {
 ///   play or opens the spawn screen), spawn_exit_refused_at_ns and map_view_reset_pending
 ///   (noteSpawnScreenOpened, when it opens the spawn screen), and remembered_spawn,
 ///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
-///   publishes). The funnel writes into DeathState: had_real_spawn (cleared on a mode change),
+///   publishes), and every spawn pick field forgetSpawnPicks clears (spawn_veil_at_ns too). The
+///   funnel writes into DeathState: every field forgetSpawnPicks clears (on a map or mode change),
+///   had_real_spawn,
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
 ///   loadout_repick_pending (a loadout pick while the body is spawn-held or a respawn is awaited),
 ///   spawn_release_latched
