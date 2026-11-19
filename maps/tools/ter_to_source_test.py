@@ -444,6 +444,20 @@ class ParseMisTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.parse_mis(self._mission_text(square_size="4"))
 
+    def test_default_rejects_square_size_9(self):
+        with self.assertRaises(m.ConverterError):
+            m.parse_mis(self._mission_text(square_size="9"))
+
+    def test_square_sizes_accepts_listed_values(self):
+        mission = m.parse_mis(self._mission_text(square_size="9"), square_sizes=(8.0, 9.0))
+        self.assertEqual(mission.square_size_m, 9.0)
+
+    def test_square_size_outside_square_sizes_names_the_allowed_values(self):
+        with self.assertRaises(m.ConverterError) as ctx:
+            m.parse_mis(self._mission_text(square_size="10"), square_sizes=(8.0, 9.0))
+        self.assertIn("8", str(ctx.exception))
+        self.assertIn("9", str(ctx.exception))
+
     def _real_mission_header(self):
         return (
             'new SimGroup(MissionGroup) {\n'

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 import t2_to_source as m
+from ter_to_source import TER_HEADER_BYTES
 
 
 def dif_bytes(lo=(-10.0, -8.0, -5.0), hi=(10.0, 8.0, 10.0), version=44, preview=0, details=1):
@@ -323,6 +324,91 @@ class MainSmokeTest(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
+
+
+LOW = 0x0101   # both bytes equal: a byte shift inside a run of samples keeps the value
+HIGH = 0x7F7F
+
+
+def split_ter():
+    """Columns < 128 (world x < 0 under the engine's -128-square origin) are HIGH, the rest LOW."""
+    row = struct.pack("<128H", *([HIGH] * 128)) + struct.pack("<128H", *([LOW] * 128))
+    return b"\0" * TER_HEADER_BYTES + row * 256
+
+
+def square_mission(square_size, terrain_position):
+    """Flags at x 100 and 400 (east half), 20 m up; area x -200..700 centred on (250, 0)."""
+    return (
+        'new SimGroup(MissionGroup) {\n'
+        '  new TerrainBlock(Terrain) {\n'
+        '    position = "%s";\n'
+        '    squareSize = "%s";\n'
+        '    terrainFile = "Sq.ter";\n'
+        '  };\n'
+        '  new MissionArea(MissionArea) {\n'
+        '    area = "-200 -300 900 600";\n'
+        '  };\n'
+        '  new SimGroup(Team1) {\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "100 0 20";\n    };\n'
+        '  };\n'
+        '  new SimGroup(Team2) {\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "400 0 20";\n    };\n'
+        '  };\n'
+        '};\n' % (terrain_position, square_size))
+
+
+class SquareSizeTest(unittest.TestCase):
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.out = self.root / "out"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def convert(self, square_size, terrain_position):
+        (self.root / "Sq.mis").write_text(square_mission(square_size, terrain_position))
+        (self.root / "Sq.ter").write_bytes(split_ter())
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = m.main(["--t2-data", str(self.root), "--mission", "Sq", "--name", "sq",
+                           "--out", str(self.out), "--skybox", "skybox/sq.png"])
+        return code, stderr.getvalue()
+
+    def test_nine_metre_squares_set_the_cell_size(self):
+        code, stderr = self.convert("9", "-1024 -1024 0")
+        self.assertEqual(code, 0, stderr)
+        doc = json.loads((self.out / "sq.json").read_text())
+        self.assertEqual(doc["cell_size_mm"], 9000)
+        objectives = sorted(doc["objectives"], key=lambda o: o["team"])
+        self.assertEqual(len(objectives), 2)
+        for got, want in zip(objectives, [(-150000.0, 0.0, 20000.0), (150000.0, 0.0, 20000.0)]):
+            for g, w in zip(got["position_mm"], want):
+                self.assertAlmostEqual(g, w, places=2)
+
+    def test_ten_metre_squares_exit_2(self):
+        code, stderr = self.convert("10", "-1280 -1280 0")
+        self.assertEqual(code, 2)
+        self.assertTrue(stderr.strip())
+
+    def test_terrain_origin_ignores_the_terrain_block_position(self):
+        # Honouring "200 200 0" would put the flags over the HIGH columns and bury them (exit 2);
+        # the engine origin -128 squares puts them over the LOW half.
+        for square_size in ("8", "9"):
+            with self.subTest(square_size=square_size):
+                code, stderr = self.convert(square_size, "200 200 0")
+                self.assertEqual(code, 0, stderr)
+
+    def test_flag_over_the_high_half_is_buried(self):
+        # Control for the test above: the same terrain does bury a flag west of x 0.
+        (self.root / "Sq.mis").write_text(
+            square_mission("8", "-1024 -1024 0").replace('"100 0 20"', '"-100 0 20"'))
+        (self.root / "Sq.ter").write_bytes(split_ter())
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = m.main(["--t2-data", str(self.root), "--mission", "Sq", "--name", "sq",
+                           "--out", str(self.out), "--skybox", "skybox/sq.png"])
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":
