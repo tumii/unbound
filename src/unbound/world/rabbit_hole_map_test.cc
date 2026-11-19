@@ -28,7 +28,7 @@
 namespace unbound {
 namespace {
 
-constexpr double k_quant_mm = 3.0;  // one 16-bit quantisation step
+constexpr double k_quant_mm = 4.0;  // one 16-bit quantisation step
 
 GameMap const& rabbitHole() {
     static GameMap const k_map = loadMap("maps/rabbit_hole.fpsmap");
@@ -46,27 +46,27 @@ double heightMm(MapLayer const& layer, std::uint32_t ix, std::uint32_t iy) {
            1000.0;
 }
 
-TEST(RabbitHoleMapTest, HasThreeLayersOverEightHundredMetresAtOneMetreCells) {
+TEST(RabbitHoleMapTest, HasThreeLayersOverNineHundredMetresAtOneMetreCells) {
     GameMap const& map = rabbitHole();
     ASSERT_EQ(map.layers.size(), 3u);
-    EXPECT_DOUBLE_EQ(map.width_m, 800.0);
-    EXPECT_DOUBLE_EQ(map.depth_m, 800.0);
+    EXPECT_DOUBLE_EQ(map.width_m, 900.0);
+    EXPECT_DOUBLE_EQ(map.depth_m, 900.0);
     EXPECT_DOUBLE_EQ(map.cell_size_m, 1.0);
     for (MapLayer const& layer : map.layers) {
-        EXPECT_EQ(layer.grid_width, 801u);
-        EXPECT_EQ(layer.grid_height, 801u);
-        EXPECT_EQ(layer.heights_m.size(), 801u * 801u);
+        EXPECT_EQ(layer.grid_width, 901u);
+        EXPECT_EQ(layer.grid_height, 901u);
+        EXPECT_EQ(layer.heights_m.size(), 901u * 901u);
     }
 }
 
-TEST(RabbitHoleMapTest, PlayBoundsAreTheCentredSquareOfHalfWidthThreeHundredMetres) {
+TEST(RabbitHoleMapTest, PlayBoundsAreTheCentredSquareOfHalfWidthThreeHundredFiftyMetres) {
     GameMap const& map = rabbitHole();
     ASSERT_TRUE(map.play_bounds.has_value());
     EXPECT_EQ(map.play_bounds->shape, PlayBoundsShape::k_rectangle);
-    EXPECT_DOUBLE_EQ(map.play_bounds->min_x_mm, -300000.0);
-    EXPECT_DOUBLE_EQ(map.play_bounds->max_x_mm, 300000.0);
-    EXPECT_DOUBLE_EQ(map.play_bounds->min_y_mm, -300000.0);
-    EXPECT_DOUBLE_EQ(map.play_bounds->max_y_mm, 300000.0);
+    EXPECT_DOUBLE_EQ(map.play_bounds->min_x_mm, -350000.0);
+    EXPECT_DOUBLE_EQ(map.play_bounds->max_x_mm, 350000.0);
+    EXPECT_DOUBLE_EQ(map.play_bounds->min_y_mm, -350000.0);
+    EXPECT_DOUBLE_EQ(map.play_bounds->max_y_mm, 350000.0);
 }
 
 TEST(RabbitHoleMapTest, EverySampleKeepsTheLayerOrder) {
@@ -344,7 +344,7 @@ TEST(RabbitHoleMapTest, EachTeamsSpawnZoneSpansTheWidthInsideItsTwentyPercentStr
     ASSERT_TRUE(map.play_bounds.has_value());
     PlayBoundsMm const& b = *map.play_bounds;
     ASSERT_EQ(map.spawn_zones.size(), 2u);
-    double const strip = b.max_y_mm - 0.2 * (b.max_y_mm - b.min_y_mm);  // 180000 mm
+    double const strip = b.max_y_mm - 0.2 * (b.max_y_mm - b.min_y_mm);
     for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
         SpawnZone const* zone = zoneOf(team);
         ASSERT_NE(zone, nullptr) << "team " << int{team};
@@ -488,9 +488,11 @@ bool inSkatePit(double x_mm, double y_mm) {
 // Outside the footprint the bounded pair is absent: every column off the skate pits is layer 0
 // alone.
 TEST(RabbitHoleMapTest, OutsideTheFootprintEveryColumnIsLayerZeroAlone) {
+    ASSERT_TRUE(rabbitHole().play_bounds.has_value());
+    PlayBoundsMm const& b = *rabbitHole().play_bounds;
     int checked = 0;
-    for (double y = -300000.0; y <= 300000.0; y += 3000.0) {
-        for (double x = -300000.0; x <= 300000.0; x += 3000.0) {
+    for (double y = b.min_y_mm; y <= b.max_y_mm; y += 3000.0) {
+        for (double x = b.min_x_mm; x <= b.max_x_mm; x += 3000.0) {
             if (inRoof(x, y) || inSkatePit(x, y)) continue;
             ++checked;
             expectOneRunToLayer(x, y, 0);
@@ -849,6 +851,143 @@ TEST(RabbitHoleMapTest, EverySphereLiesInsideThePlayBoundsWithItsRadius) {
             << "sphere in the ground at " << s.center_x_mm << "," << s.center_y_mm;
     }
     EXPECT_EQ(spheres, 4);
+}
+
+// Map contract: the spheres sit at (+-229.5, +-229.5) m, one per quadrant.
+TEST(RabbitHoleMapTest, TheFourSpheresSitAtTheDocumentedQuadrantCentres) {
+    GameMap const& map = rabbitHole();
+    std::array<int, 4> per_quadrant{};
+    for (StructurePrimitive const& s : map.structures) {
+        if (s.kind != StructureKind::k_sphere) continue;
+        EXPECT_NEAR(std::abs(s.center_x_mm), 229500.0, 1.0)
+            << s.center_x_mm << "," << s.center_y_mm;
+        EXPECT_NEAR(std::abs(s.center_y_mm), 229500.0, 1.0)
+            << s.center_x_mm << "," << s.center_y_mm;
+        ++per_quadrant[(s.center_x_mm > 0.0 ? 1 : 0) + (s.center_y_mm > 0.0 ? 2 : 0)];
+    }
+    for (int const n : per_quadrant) EXPECT_EQ(n, 1);
+}
+
+// ---- Junctions ----
+
+// Map contract "Junctions": at a cross tunnel's side samples on the main band edge, (+-47, +-5)
+// and (+-53, +-5) m, layer 1 - layer 0 is at most one step: no vertical slot.
+TEST(RabbitHoleMapTest, NoCrossJunctionHasAVerticalSlotAtItsSides) {
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            for (double const x : {47000.0, 53000.0}) {
+                double const px = sx * x, py = sy * 5000.0;
+                EXPECT_LE(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm + 1e-3)
+                    << "slot at " << px << "," << py;
+            }
+        }
+    }
+}
+
+// Map contract "Junctions": the main tunnel's seam at the cavern lies at the rim floor, -6 m,
+// lifted by 1 m: at (+-11, +-5) and (+-12, +-5) m layer 0 lies within 500 mm of -5000 mm.
+TEST(RabbitHoleMapTest, TheMainTunnelSidesMeetTheCavernAtItsRimFloor) {
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            for (double const x : {11000.0, 12000.0}) {
+                EXPECT_NEAR(layerMm(0, sx * x, sy * 5000.0), -5000.0, 500.0)
+                    << "at " << sx * x << "," << sy * 5000.0;
+            }
+        }
+    }
+}
+
+// The junctions stay open: 2.5 m inside each junction band (toward a cross tunnel's axis, or
+// toward the main axis beside the cavern) the column still has a void between layers 0 and 1.
+TEST(RabbitHoleMapTest, EachJunctionStaysOpenJustInsideItsBand) {
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            for (double const x : {47500.0, 52500.0}) {
+                double const px = sx * x, py = sy * 5000.0;
+                EXPECT_GT(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm)
+                    << "cross junction closed at " << px << "," << py;
+            }
+            for (double const x : {11000.0, 12000.0}) {
+                double const px = sx * x, py = sy * 2500.0;
+                EXPECT_GT(layerMm(1, px, py) - layerMm(0, px, py), k_quant_mm)
+                    << "cavern junction closed at " << px << "," << py;
+            }
+        }
+    }
+}
+
+// ---- Outer border ----
+
+// Layer 2 on whole-metre sample offsets from the centre, with the bounds' half-width in samples.
+struct BorderGrid {
+    MapLayer const* l2;
+    int half;   // samples from the centre to the map edge
+    int bound;  // samples from the centre to the bounds
+    double at(int xm, int ym) const {
+        return heightMm(*l2, static_cast<std::uint32_t>(xm + half),
+                        static_cast<std::uint32_t>(ym + half));
+    }
+};
+
+BorderGrid borderGrid() {
+    GameMap const& map = rabbitHole();
+    return {&map.layers[2], static_cast<int>((map.layers[2].grid_width - 1) / 2),
+            static_cast<int>(std::lround(map.play_bounds->max_x_mm / (map.cell_size_m * 1000.0)))};
+}
+
+// Map contract "Outer rule": at least 90 % of the bounds' perimeter samples have a layer 2 that is
+// non-decreasing outward over the last 20 m, walked along the axis normal to their side (a corner
+// counted once, on its x side).
+TEST(RabbitHoleMapTest, MostBoundsPerimeterSamplesRiseOutwardOverTheLastTwentyMetres) {
+    GameMap const& map = rabbitHole();
+    ASSERT_TRUE(map.play_bounds.has_value());
+    BorderGrid const g = borderGrid();
+    int const last = static_cast<int>(std::lround(20.0 / map.cell_size_m));
+    int perimeter = 0, rising = 0;
+    for (int i = -g.bound; i <= g.bound; ++i) {
+        for (int side = 0; side < 4; ++side) {
+            int const sign = side % 2 == 0 ? 1 : -1;
+            bool const along_x = side < 2;
+            if (!along_x && std::abs(i) == g.bound) continue;
+            ++perimeter;
+            bool ok = true;
+            for (int k = g.bound - last; k < g.bound && ok; ++k) {
+                double const inner = along_x ? g.at(sign * k, i) : g.at(i, sign * k);
+                double const outer = along_x ? g.at(sign * (k + 1), i) : g.at(i, sign * (k + 1));
+                ok = outer >= inner;
+            }
+            rising += ok ? 1 : 0;
+        }
+    }
+    ASSERT_GT(perimeter, 0);
+    EXPECT_GE(static_cast<double>(rising) / perimeter, 0.90)
+        << rising << " of " << perimeter << " perimeter samples rise outward";
+}
+
+// Map contract "Outer rule": no sample beyond the bounds is higher than its outward neighbour
+// along the axis of the larger coordinate (both axes on a diagonal).
+TEST(RabbitHoleMapTest, BeyondTheBoundsLayerTwoNeverFallsOutward) {
+    BorderGrid const g = borderGrid();
+    int faults = 0, checked = 0;
+    for (int ym = -g.half; ym <= g.half; ++ym) {
+        for (int xm = -g.half; xm <= g.half; ++xm) {
+            int const ax = std::abs(xm), ay = std::abs(ym);
+            if (std::max(ax, ay) <= g.bound) continue;
+            double const h = g.at(xm, ym);
+            if (ax >= ay && ax < g.half) {
+                ++checked;
+                if (h > g.at(xm + (xm > 0 ? 1 : -1), ym) && ++faults <= 5)
+                    ADD_FAILURE() << "falls outward in x at " << xm << "," << ym << " m";
+            }
+            if (ay >= ax && ay < g.half) {
+                ++checked;
+                if (h > g.at(xm, ym + (ym > 0 ? 1 : -1)) && ++faults <= 5)
+                    ADD_FAILURE() << "falls outward in y at " << xm << "," << ym << " m";
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+    EXPECT_EQ(faults, 0);
 }
 
 // The boxes outside every skate square are the two walls: one north, one south, each across its
