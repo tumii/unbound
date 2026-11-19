@@ -3,6 +3,7 @@
 import contextlib
 import io
 import struct
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,14 @@ import r16_to_layer as m
 from ter_to_source import write_png16
 
 TOOL = Path(__file__).resolve().parent / "r16_to_layer.py"
+
+
+def run_tool(args):
+    """Runs the CLI as a subprocess with its own directory importable (Bazel runs Python with
+    safe-path, so the script's directory is not on sys.path by itself)."""
+    env = dict(os.environ, PYTHONPATH=str(TOOL.parent))
+    return subprocess.run([sys.executable, str(TOOL)] + args, capture_output=True, text=True,
+                          check=False, env=env)
 
 
 def read_png16_gray(path):
@@ -128,9 +137,8 @@ class MainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r16, out = Path(tmp) / "s.r16", Path(tmp) / "s.png"
             self._write_r16(r16, levels)
-            proc = subprocess.run([sys.executable, str(TOOL), "--r16", str(r16), "--size", "3", "2",
-                                   "--m-per-unit", str(q), "--out", str(out)],
-                                  capture_output=True, text=True, check=False)
+            proc = run_tool(["--r16", str(r16), "--size", "3", "2", "--m-per-unit", str(q),
+                             "--out", str(out)])
             self.assertEqual(proc.returncode, 0, proc.stderr)
             width, height, rows = read_png16_gray(out)
         self.assertEqual((width, height), (3, 2))
@@ -139,8 +147,7 @@ class MainTest(unittest.TestCase):
         self.assertIn("relief_m {:.2f}".format((300 - 100) * q), proc.stdout)
 
     def test_help_documents_the_flags(self):
-        proc = subprocess.run([sys.executable, str(TOOL), "--help"], capture_output=True, text=True,
-                              check=False)
+        proc = run_tool(["--help"])
         self.assertEqual(proc.returncode, 0)
         for flag in ("--r16", "--size", "--m-per-unit", "--out"):
             self.assertIn(flag, proc.stdout)
