@@ -86,7 +86,7 @@ terrain density with no `refine` key, named by a generation prefix:
 | pack (`//maps` filegroup) | stems | source density |
 |---|---|---|
 | `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae` | 8 m Torque triangles (`cell_size_mm` 8000) |
-| `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance` | 8 m Torque triangles (`cell_size_mm` 8000) |
+| `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
 | `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | the raw `.r16` grid at 4 m (`cell_size_mm` 4000) |
 
 The default playtest set (`:default_fpsmaps`, the only maps `//dist` ships)
@@ -96,11 +96,12 @@ so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
 `katabatic_t2`, `dangerous_crossing_t2` and `raindance_t2` bake their
 `t1_`/`t2_` source with `--refine 8` (1 m cells); `katabatic_ta`,
 `raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` bake their `ta_`
-source with `--refine 2` (2 m cells). `t2_riverdance` and `ta_drydock` have no
+source with `--refine 2` (2 m cells). `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
 default variant. `:all` is the default set plus the three packs.
 
 Behaviour worth knowing:
 
+- Route A (`--mis`/`--ter`) converts no shipped map: every T2 map comes from `t2_to_source.py`, every T1 map from `t1_to_source.py`; route A stays for experiments.
 - Exit code 2 with a message when the mission lacks `MissionArea` / `TerrainBlock`, `squareSize` does not match `--cell-m`, there are not exactly two flag stands (one per team), or the terrain height under a flag differs from the flag's authored z by more than `--flag-tolerance-m` (the self-check). Routes B, D and C without `--mis` always pass it.
 - A real T2 flag sits on top of an elevated base structure, 10-30 m above bare terrain, so route A needs a generous per-map `--flag-tolerance-m` (a failing self-check is not evidence of a wrong `.ter` header length; the header is 1 byte). Find the value by running with a large throwaway tolerance and reading the diagnostic.
 - `spawn_boxes`: a rectangle behind each team's flag (0.5 L wide, from 0.25 L behind the flag to at least 50 m behind it, clipped to the map).
@@ -140,20 +141,23 @@ Every command converts at the source's own density (no `--upsample`, no
 `refine` key); the default variants refine at bake time through `--refine`.
 
 ```sh
-# T2 (route A). Flag tolerance is per map.
-python3 maps/tools/ter_to_source.py --mis $I/t2mis/Katabatic.mis --ter $I/t2mis/Katabatic.ter \
-    --name t2_katabatic --flag-tolerance-m 20 \
-    --skybox skybox/katabatic_sky.png --out maps/t2_katabatic_source
-python3 maps/tools/ter_to_source.py --mis $I/t2mis/RiverDance.mis --ter $I/t2mis/RiverDance.ter \
-    --name t2_riverdance --flag-tolerance-m 35 \
-    --skybox skybox/t2_riverdance_sky.png --out maps/t2_riverdance_source
-python3 maps/tools/ter_to_source.py --mis $I/t2mis/DangerousCrossing_nef.mis \
-    --ter $I/t2mis/DangerousCrossing_nef.ter --name t2_dangerous_crossing \
-    --flag-tolerance-m 30 --skybox skybox/kloofendal_overcast_puresky.jpg \
-    --out maps/t2_dangerous_crossing_source
-python3 maps/tools/ter_to_source.py --mis $I/t2mis/Raindance_nef.mis --ter $I/t2mis/Raindance_nef.ter \
-    --name t2_raindance --flag-tolerance-m 25 \
-    --skybox skybox/raindance_sky.png --out maps/t2_raindance_source
+# T2: the original missions, converted by t2_to_source.py (inputs under "t2_to_source.py").
+# --style-from names the map's own manifest, read before it is overwritten.
+T=$I/t2
+python3 maps/tools/t2_to_source.py --t2-data $T --mission Katabatic --name t2_katabatic \
+    --out maps/t2_katabatic_source --skybox skybox/katabatic_sky.png \
+    --style-from maps/t2_katabatic_source/t2_katabatic.json
+python3 maps/tools/t2_to_source.py --t2-data $T --mission DangerousCrossing_nef --name t2_dangerous_crossing \
+    --out maps/t2_dangerous_crossing_source --skybox skybox/kloofendal_overcast_puresky.jpg \
+    --style-from maps/t2_dangerous_crossing_source/t2_dangerous_crossing.json
+python3 maps/tools/t2_to_source.py --t2-data $T --mission Raindance_nef --name t2_raindance \
+    --out maps/t2_raindance_source --skybox skybox/raindance_sky.png \
+    --style-from maps/t2_raindance_source/t2_raindance.json
+python3 maps/tools/t2_to_source.py --t2-data $T --mission RiverDance --name t2_riverdance \
+    --out maps/t2_riverdance_source --skybox skybox/t2_riverdance_sky.png \
+    --style-from maps/t2_riverdance_source/t2_riverdance.json
+python3 maps/tools/t2_to_source.py --t2-data $T --mission Scarabrae_nef --name t2_scarabrae \
+    --out maps/t2_scarabrae_source --skybox skybox/t2_scarabrae_sky.png
 
 # T1: the original missions and terrains, converted by t1_to_source.py.
 for m in Raindance:t1_raindance DangerousCrossing:t1_dangerous_crossing \
@@ -189,13 +193,12 @@ Gotchas:
 
 ### Hand-edited content
 
-These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1 maps have none: their sources are the converter's output as written.
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1 and T2 maps have none: every T1 and T2 source is exactly what its conversion command writes (the T2 colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
 
-- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every T2 and T:A classic map and `rolling_hills`.
-- Base-block dimensions taken from per-map placement research (not the converter's generic guesses), matched to the converter's structures by nearest position.
-- Bridges: `t2_dangerous_crossing` has two hand-built decks (`d1`, `d2`, 10 m wide) instead of per-piece boxes; `t2_riverdance` has one flat deck at 119 m (the original span is sloped 109.6 to 128.6 m, so a step remains at each end); `t2_raindance` has no bridge (the encoded slab would float over open ground).
+- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every T:A classic map and `rolling_hills`.
+- On the T:A maps, base-block dimensions taken from per-map placement research (not the converter's generic guesses), matched to the converter's structures by nearest position.
 - Moved `_ta` bases: `ta_dangerous_crossing`, `ta_drydock`, `ta_raindance` and `ta_arx_novena` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `ta_drydock` has one absolute-z building (the dock floor); `ta_dangerous_crossing` and `ta_arx_novena` have a bridge deck; `ta_arx_novena` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
-- `t2_dangerous_crossing` spawn zones: full map width, from 51 m behind each flag to the map edge behind it. Spawn vertices of `t2_dangerous_crossing`, `t2_riverdance` and `ta_katabatic` sit on the map edge.
+- Spawn vertices of `ta_katabatic` sit on the map edge.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 - The `sun` of `ta_katabatic` and `ta_drydock`.
@@ -339,6 +342,11 @@ flag more than 0.5 m under the terrain.
 - Terrain origin: the 256-square terrain starts at x = y = -128 x
   `squareSize` m, whatever the `TerrainBlock` position says (the same for
   8 m maps; at 9 m the mission's -1024 would bury one base in a hill).
+- Full resolution: the `MissionArea` is shifted by less than half a square
+  so every crop sample lands on a `.ter` vertex; neighbouring heightmap
+  samples are neighbouring `.ter` samples. Without that shift an even crop
+  count samples midway between vertices, and rounding doubles every other
+  value.
 - Known limitation: a `MissionArea` that reaches past the terrain's edge
   (Scarabrae_nef starts at x -1215, about 127 m west of -1152 with the crop
   margin) reads the clamped edge heights there.

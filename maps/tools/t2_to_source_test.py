@@ -12,12 +12,14 @@ import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 import t2_to_source as m
+import ter_to_source
 from ter_to_source import TER_HEADER_BYTES
 
 
@@ -220,11 +222,17 @@ class MainSmokeTest(unittest.TestCase):
         doc = self.doc()
         self.assertEqual(doc["skybox"]["equirect"], "skybox/t2_test_sky.png")
 
-        # MissionArea is centred on the world origin, so local mm = world m * 1000.
-        flags_mm = [(1, -300000.0, 0.0, FLAG_Z * 1000.0), (2, 300000.0, 0.0, FLAG_Z * 1000.0)]
-        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+        # MissionArea is centred on the world origin; the converter shifts it by less than half a
+        # square (8 m) so the crop samples sit on .ter vertices. Read that shift off team 1's flag.
         got_objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         self.assertEqual(len(got_objectives), 2)
+        ox = -(got_objectives[0]["position_mm"][0] + 300000.0) / 1000.0
+        oy = -got_objectives[0]["position_mm"][1] / 1000.0
+        self.assertLessEqual(abs(ox), 4.0)
+        self.assertLessEqual(abs(oy), 4.0)
+        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
+                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
+        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
         for got, want in zip(got_objectives, want_objectives):
             self.assertEqual(got["kind"], "flag_stand")
             self.assertEqual(got["team"], want["team"])
@@ -233,9 +241,9 @@ class MainSmokeTest(unittest.TestCase):
                 self.assertAlmostEqual(g, w, places=2)
 
         building = cp.interior_box(tuple(map(float, BUILDING[1].split())), m.t2_yaw(tuple(map(float, BUILDING[2].split()))),
-                                   BUILDING[3], (0.0, 0.0))
+                                   BUILDING[3], (ox, oy))
         deck = cp.interior_box(tuple(map(float, BRIDGE[1].split())), 0.0,
-                               m.bridge_deck_bounds(BRIDGE[3], (1.0, 1.0, 1.0)), (0.0, 0.0))
+                               m.bridge_deck_bounds(BRIDGE[3], (1.0, 1.0, 1.0)), (ox, oy))
         self.assertAlmostEqual(deck["half_mm"][2], 750.0)
         want = cp.clear_flags([building, deck], flags_mm) + list(pedestals)
         self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, want)))
@@ -243,8 +251,8 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(doc["rotate_quarter_turns"], cp.quarter_turns(flags_mm))
         zones = {z["team"]: z for z in doc["spawn_zones"]}
         self.assertEqual(set(zones), {1, 2})
-        self.assertTrue(all(p[0] < -300000.0 for p in zones[1]["points_mm"]))
-        self.assertTrue(all(p[0] > 300000.0 for p in zones[2]["points_mm"]))
+        self.assertTrue(all(p[0] < flags_mm[0][1] for p in zones[1]["points_mm"]))
+        self.assertTrue(all(p[0] > flags_mm[1][1] for p in zones[2]["points_mm"]))
 
     def test_style_from_copies_only_the_style_keys(self):
         build_t2_data(self.data)
@@ -383,9 +391,13 @@ class SquareSizeTest(unittest.TestCase):
         self.assertEqual(doc["cell_size_mm"], 9000)
         objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         self.assertEqual(len(objectives), 2)
+        # The area may shift by up to half a 9 m square to sit on the .ter vertices.
         for got, want in zip(objectives, [(-150000.0, 0.0, 20000.0), (150000.0, 0.0, 20000.0)]):
-            for g, w in zip(got["position_mm"], want):
-                self.assertAlmostEqual(g, w, places=2)
+            for g, w in zip(got["position_mm"][:2], want[:2]):
+                self.assertLessEqual(abs(g - w), 4500.0)
+            self.assertAlmostEqual(got["position_mm"][2], want[2], places=2)
+        self.assertAlmostEqual(objectives[1]["position_mm"][0] - objectives[0]["position_mm"][0],
+                               300000.0, places=2)
 
     def test_ten_metre_squares_exit_2(self):
         code, stderr = self.convert("10", "-1280 -1280 0")
@@ -409,6 +421,140 @@ class SquareSizeTest(unittest.TestCase):
             code = m.main(["--t2-data", str(self.root), "--mission", "Sq", "--name", "sq",
                            "--out", str(self.out), "--skybox", "skybox/sq.png"])
         self.assertEqual(code, 2)
+
+
+def read_png16_gray(path):
+    """`grid[row][col]` of a 16-bit grayscale PNG, row 0 = the image's top row (north)."""
+    data = Path(path).read_bytes()
+    pos, idat, width, height = 8, b"", 0, 0
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack(">IIBB", body[:10])
+            assert (depth, color) == (16, 0), (depth, color)
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + length
+    raw, stride, bpp = zlib.decompress(idat), width * 2, 2
+    rows, prev, i = [], bytearray(stride), 0
+    for _ in range(height):
+        ftype, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if ftype == 1:
+                line[x] = (line[x] + a) & 0xFF
+            elif ftype == 2:
+                line[x] = (line[x] + b) & 0xFF
+            elif ftype == 3:
+                line[x] = (line[x] + (a + b) // 2) & 0xFF
+            elif ftype == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 0xFF
+        rows.append(list(struct.unpack(">%dH" % width, bytes(line))))
+        prev = line
+    return rows
+
+
+# A ramp in both axes: neighbours along a row differ by RAMP_DC, along a column by RAMP_DR, and the
+# highest vertex stays below FLAG_Z so the flags are not buried.
+RAMP_DC, RAMP_DR = 7, 3
+
+
+def ramp_ter():
+    return b"\0" * TER_HEADER_BYTES + b"".join(
+        struct.pack("<256H", *(RAMP_DC * c + RAMP_DR * r for c in range(256))) for r in range(256))
+
+
+class FullResolutionTest(unittest.TestCase):
+    """The smoke mission's area (1024 m on an 8 m grid) crops an even sample count on both axes."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.data = self.root / "t2"
+        self.out = self.root / "out"
+        build_t2_data(self.data)
+        (self.data / "terrains" / "Test.ter").write_bytes(ramp_ter())
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
+                                "--out", str(self.out), "--skybox", "skybox/t2_test_sky.png"])
+        self.stderr = err.getvalue()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def grid(self):
+        self.assertEqual(self.code, 0, self.stderr)
+        return read_png16_gray(self.out / "t2_test_layer0.png")[::-1]   # row 0 = south
+
+    def test_neighbouring_samples_are_distinct(self):
+        grid = self.grid()
+        for row in range(len(grid)):
+            for col in range(len(grid[0])):
+                if col + 1 < len(grid[0]):
+                    self.assertNotEqual(grid[row][col], grid[row][col + 1], (row, col))
+                if row + 1 < len(grid):
+                    self.assertNotEqual(grid[row][col], grid[row + 1][col], (row, col))
+
+    def test_each_sample_is_the_ter_vertex_at_one_integer_offset(self):
+        grid = self.grid()
+        rows, cols = len(grid), len(grid[0])
+        self.assertEqual(rows % 2, 0)
+        self.assertEqual(cols % 2, 0)
+        # Heights may be stored with a constant offset; the steps carry the full-resolution claim.
+        base = grid[0][0]
+        for row in range(rows):
+            for col in range(cols):
+                self.assertEqual(grid[row][col] - base, RAMP_DC * col + RAMP_DR * row, (row, col))
+
+    def test_the_area_moves_by_at_most_half_a_square(self):
+        self.assertEqual(self.code, 0, self.stderr)
+        doc = json.loads((self.out / "t2_test.json").read_text())
+        flag1 = next(o for o in doc["objectives"] if o["team"] == 1)
+        self.assertLessEqual(abs(flag1["position_mm"][0] + 300000.0), 4000.0)
+        self.assertLessEqual(abs(flag1["position_mm"][1]), 4000.0)
+
+
+def snap_mission(area_m, square_m=8.0):
+    return ter_to_source.Mission(terrain_origin_m=(-128 * square_m, -128 * square_m, 0.0),
+                                 square_size_m=square_m, area_m=area_m, flags=[], interiors=[])
+
+
+class SnapAreaTest(unittest.TestCase):
+
+    def test_size_is_kept_and_the_shift_is_at_most_half_a_square(self):
+        for square in (8.0, 9.0):
+            for x in (-512.0, -510.0, -509.0, -506.0, -333.3):
+                with self.subTest(square=square, x=x):
+                    area = (x, x + 1.0, 1024.0, 900.0)
+                    got = m.snap_area_to_terrain_squares(snap_mission(area, square)).area_m
+                    self.assertEqual(got[2:], area[2:])
+                    self.assertLessEqual(abs(got[0] - area[0]), square / 2)
+                    self.assertLessEqual(abs(got[1] - area[1]), square / 2)
+
+    def test_snapped_area_is_unchanged_by_a_second_snap(self):
+        for x in (-512.0, -510.0, -333.3):
+            with self.subTest(x=x):
+                once = m.snap_area_to_terrain_squares(snap_mission((x, x, 1024.0, 1000.0)))
+                twice = m.snap_area_to_terrain_squares(once)
+                for a, b in zip(once.area_m, twice.area_m):
+                    self.assertAlmostEqual(a, b, places=6)
+
+    def test_an_already_aligned_area_is_unchanged(self):
+        area = (-508.0, -508.0, 1024.0, 1024.0)
+        got = m.snap_area_to_terrain_squares(snap_mission(area)).area_m
+        for a, b in zip(got, area):
+            self.assertAlmostEqual(a, b, places=6)
+
+    def test_half_square_tie_moves_towards_plus_x_and_plus_y(self):
+        # 1024 m + 2 x margin on 8 m squares is an even count: an area on the vertices is the tie.
+        got = m.snap_area_to_terrain_squares(snap_mission((-512.0, -512.0, 1024.0, 1024.0))).area_m
+        self.assertAlmostEqual(got[0], -508.0)
+        self.assertAlmostEqual(got[1], -508.0)
 
 
 if __name__ == "__main__":

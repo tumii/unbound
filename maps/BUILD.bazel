@@ -57,7 +57,6 @@ genrule(
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
-# ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
     name = "t2_dangerous_crossing_fpsmap_gen",
     srcs = glob(["t2_dangerous_crossing_source/**"]),
@@ -95,6 +94,14 @@ genrule(
     srcs = glob(["t2_riverdance_source/**"]),
     outs = ["t2_riverdance.fpsmap"],
     cmd = "$(location //src/unbound/world:map_compile) $(location t2_riverdance_source/t2_riverdance.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+genrule(
+    name = "t2_scarabrae_fpsmap_gen",
+    srcs = glob(["t2_scarabrae_source/**"]),
+    outs = ["t2_scarabrae.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_scarabrae_source/t2_scarabrae.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -499,6 +506,12 @@ filegroup(
 )
 
 filegroup(
+    name = "t2_scarabrae_fpsmap",
+    srcs = [":t2_scarabrae.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "t1_raindance_fpsmap",
     srcs = [":t1_raindance.fpsmap"],
     visibility = ["//visibility:public"],
@@ -649,6 +662,7 @@ filegroup(
         ":t2_katabatic.fpsmap",
         ":t2_raindance.fpsmap",
         ":t2_riverdance.fpsmap",
+        ":t2_scarabrae.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )
