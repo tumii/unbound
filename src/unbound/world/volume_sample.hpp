@@ -201,9 +201,11 @@ struct BoundaryContact {
 /// supports or grabs the body is the sim's classification job, not this
 /// probe's. Pure -- a function of (map, cylinder) only.
 ///
-/// A k_void region whose extent is k_z_span or k_layer_offset is a wall only where rock stands
-/// outside it: it yields no contact for a cylinder whose axis lies outside its footprint, and
-/// for one inside only when the rock test holds at the closest boundary point. There, a face is
+/// A k_void region (any extent) yields no contact for a cylinder whose axis lies outside its
+/// footprint: a body standing or embedded on the rock side of a void's boundary is never pushed
+/// toward the void (an embedded one is lifted by bearingFace). A k_void region whose extent is
+/// k_z_span or k_layer_offset is, besides, a wall for a cylinder inside only where rock stands
+/// outside it: only when the rock test holds at the closest boundary point. There, a face is
 /// a solid interval of the column built without this region (layer parity, then every other
 /// region in stored order) intersected with the region's span (closed; a single height
 /// counts). The test holds when some face [fa, fb] has fa <= z_top_mm and
@@ -212,7 +214,7 @@ struct BoundaryContact {
 /// face whose top lies above the cylinder's TOP (fb > z_top_mm; a cylinder [0, 1] against a
 /// face [-5, 0.5] is not held), and a zero-height cylinder at z is held exactly when
 /// fa <= z < fb for some face. Such a region whose span reaches far above the terrain has no
-/// face in open air. k_layer_gap voids and k_solid regions are not affected by this paragraph.
+/// face in open air. k_solid regions are not affected by this paragraph.
 /// \pre Every layer height of `map` is finite (MapLayer).
 /// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
