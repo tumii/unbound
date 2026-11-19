@@ -272,6 +272,7 @@ constexpr double k_seat_sample_slack_mm = 0.5;
 
 TEST(ThrusterRootsTest, EveryRootSinksUnderTheDrawnSurfaceOfItsParts) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
         std::vector<BodyPart> const parts = castParts(suit, pod);
         ASSERT_FALSE(parts.empty());
         V const p = mmOf(root.point);
@@ -310,6 +311,7 @@ TEST(ThrusterRootsTest, MainTangentsHeadDown) {
 
 TEST(ThrusterRootsTest, TangentsWithoutAKneeLeaveTheSurfaceOutward) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
         if (isMain(pod)) return;
         std::vector<BodyPart> const parts = castParts(suit, pod);
         EXPECT_GT(dot(root.tangent, surfaceNormal(parts, mmOf(root.point))), 0.0);
@@ -373,6 +375,7 @@ TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
 
 TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
         std::span<BodyPart const> const body = suitBody(suit);
         for (TubeSample const& sample : restTrunk(pod, root)) {
             EXPECT_GE(outsideMm(body, sample.center_mm), -(sample.radius_mm + k_root_sink_mm))
@@ -487,6 +490,7 @@ TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
 
 TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
         std::span<BodyPart const> const body = suitBody(suit);
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (TubeSample const& sample : trunk) {

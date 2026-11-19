@@ -15,8 +15,6 @@ namespace unbound::render {
 /// \brief A shoulder root's distance from the mirror plane as a share of the shoulder joint's
 ///   (engineering).
 inline constexpr double k_root_shoulder_share = 0.75;
-/// \brief How far above its pod's centre a foot pod's root cast starts (mm) (engineering).
-inline constexpr double k_root_foot_rise_mm = 90.0;
 /// \brief How far under the drawn surface a root sits (mm), so a muscle or plate never leaves a gap
 ///   (engineering).
 inline constexpr double k_root_sink_mm = 10.0;
@@ -120,11 +118,13 @@ struct ThrusterRoot {
 ///   - `k_shoulder`: `bone == k_chest`, `knee` nullopt. Cast from `c` toward
 ///     `(k_root_shoulder_share |J.right|, Y.forward, Y.up)` on its side, `J` the drawn shoulder
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;
-///   - foot roles: `bone` the pod's shin (`thrusterBone`), `knee` nullopt. Cast from `c + (0, 0,
-///     k_root_foot_rise_mm)` horizontally toward the axis of the drawn `k_shin` of that side at
-///     that height, onto that shin;
+///   - heel pods (`isHeelThruster(role)`): no cast; `bone = thrusterBone(pod)` (the pod's foot),
+///     `point` the core foot box's centre on the pod's side `(σ hip_half_width, foot_forward,
+///     inflation + foot_half.up)`, `knee` nullopt, `tangent = unit(c - point)`. No trunk is drawn
+///     for a heel pod; the trunk clauses below hold for every other pod;
 ///   - left and right twins mirror exactly in `right` (`point`, `knee`, `tangent`);
-///   - without a knee: off the ridge `point` is the hit moved `k_root_sink_mm` inward along the
+///   - without a knee, off the ridge and off the heel: `point` is the hit moved `k_root_sink_mm`
+///   inward along the
 ///     outward normal `n`, rounded to whole mm, so it lies that deep inside the drawn surface
 ///     within 1 mm; with `w` the unit direction from `point` to the pod's rest nozzle `c +
 ///     k_pod_outlet_depth_share radius k_thruster_idle_axis`: `tangent = unit(n + w)` when `n · w
@@ -134,7 +134,7 @@ struct ThrusterRoot {
 ///   without a knee and over `{thrusterDropSpan(point, tangent, knee, (0, 0, -1)),
 ///   thrusterStalk(knee, (0, 0, -1), c, e, ...).curve}` with one, `k_thruster_stalk_samples`
 ///   pieces per span, radius `k_thruster_stalk_radius_mm` throughout
-///   (render/thruster_stalk.hpp). At rest, for every jet direction
+///   (render/thruster_stalk.hpp). At rest, for every pod but a heel pod and every jet direction
 ///   `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its

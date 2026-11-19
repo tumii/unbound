@@ -569,8 +569,8 @@ Vec3<double> podInItsPart(PlayerState const& state, WeaponAim const& aim, BodyMo
     BodyPartPoses const parts = posedBodyPartPoses(state, aim, TickPoint{}, motion);
     Bone const bone = thrusterBone(spec);
     BodyPartKind const kind =
-        bone == Bone::k_chest ? BodyPartKind::k_backpack : BodyPartKind::k_shin;
-    BodySide const side = bone == Bone::k_left_shin ? BodySide::k_left : BodySide::k_right;
+        bone == Bone::k_chest ? BodyPartKind::k_backpack : BodyPartKind::k_foot;
+    BodySide const side = bone == Bone::k_left_foot ? BodySide::k_left : BodySide::k_right;
     for (std::size_t i = 0; i < parts.count; ++i) {
         BodyPartPose const& part = parts.parts[i];
         if (part.kind != kind || (bone != Bone::k_chest && part.side != side)) continue;
