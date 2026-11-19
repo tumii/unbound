@@ -30,7 +30,7 @@ docstring.
 
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
-        --name t2_katabatic --skybox skybox/t2_katabatic_sky.png --out maps/t2_katabatic_source
+        --name t2_katabatic --skybox skybox/katabatic_sky.png --out maps/t2_katabatic_source
 """
 import argparse
 import copy
@@ -466,7 +466,7 @@ class Mission:
     interiors: list = field(default_factory=list)  # (x, y, z, yaw_deg, file)
 
 
-def parse_mis(text):
+def parse_mis(text, square_sizes=(8.0,)):
     """Parses a Tribes 2 .mis TorqueScript mission file.
 
     \\detail As before for TerrainBlock/MissionArea/InteriorInstance. A flag
@@ -477,9 +477,11 @@ def parse_mis(text):
     ignored. Nested groups are tracked by brace depth, so a flag inside
     `Team1 > MainBase1 > MainBase1Misc` is team 1. Item object names are
     irrelevant (`new Item()` is fine).
+    \\pre `square_sizes`: the accepted TerrainBlock.squareSize values in
+    metres; the default (8.0,) accepts only the 8 m grid.
     \\throws ValueError (ConverterError) if MissionArea or TerrainBlock is
-    missing, squareSize != 8, or the flags are not exactly one per team 1 and
-    2.
+    missing, squareSize is not in `square_sizes` (the message lists the
+    accepted values), or the flags are not exactly one per team 1 and 2.
 
     \\detail Yaw sign: a `.mis`
     InteriorInstance's `rotation "0 0 1 <deg>"` angle is NOT the same sign as this converter's own
@@ -545,9 +547,9 @@ def parse_mis(text):
         raise ConverterError("mission has no MissionArea block")
     if terrain_origin_m is None or square_size_m is None:
         raise ConverterError("mission has no TerrainBlock block")
-    if square_size_m != 8.0:
-        raise ConverterError(
-            "TerrainBlock.squareSize is {}, expected 8".format(square_size_m))
+    if square_size_m not in square_sizes:
+        raise ConverterError("TerrainBlock.squareSize is {}, expected one of {}".format(
+            square_size_m, ", ".join("{:g}".format(size) for size in square_sizes)))
     teams = sorted(f[0] for f in flags)
     if len(flags) != 2 or teams != [1, 2]:
         raise ConverterError(

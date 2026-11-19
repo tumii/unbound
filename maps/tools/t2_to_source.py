@@ -5,13 +5,14 @@ stands, pedestals, interior boxes, spawn zones, layer style, skybox, sun).
 
 Usage:
     python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 --mission Katabatic \\
-        --name t2_katabatic --out maps/t2_katabatic_source --skybox skybox/t2_katabatic_sky.png \\
+        --name t2_katabatic --out maps/t2_katabatic_source --skybox skybox/katabatic_sky.png \\
         [--style-from maps/t2_katabatic_source/t2_katabatic.json]
 
 maps/tools/README.md describes the inputs, the rules and the exit codes.
 """
 import argparse
 import copy
+import dataclasses
 import json
 import math
 import os
@@ -20,7 +21,7 @@ import struct
 import sys
 
 from classic_placement import clear_flags, flag_objectives_and_pedestals, interior_box, quarter_turns
-from ter_to_source import (CELL_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, Z_ZERO_MM,
+from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
                            spawn_boxes, write_png16)
 
@@ -29,6 +30,8 @@ DIF_BOX_OFFSET = 21
 DIF_BOX_END = DIF_BOX_OFFSET + 24
 BRIDGE_DECK_THICKNESS_M = 1.5
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
+SQUARE_SIZES_M = (8.0, 9.0)
+TERRAIN_ORIGIN_SQUARES = -128
 DEFAULT_LAYER_STYLE = {
     "fill_color": [0.42, 0.46, 0.4, 0.5],
     "grid_color": [0.65, 0.78, 0.6, 0.25],
@@ -79,8 +82,9 @@ def dif_bounds(data):
 
 
 def t2_yaw(rotation):
-    """\\brief The heading in radians (CCW from +x) of a T2 `rotation` "ax ay az deg".
-    \\detail The interior turns by -deg about the normalised axis (probe classic-t2-1). The yaw
+    """\\brief The heading in radians (CCW from +x) of a T2 rotation, the four numbers
+    (ax, ay, az, deg) of a mission's `rotation` field.
+    \\detail The interior turns by -deg about the normalised axis. The yaw
     is atan2 of the (x, y) of that rotation applied to local +x (Rodrigues), so axis (0, 0, 1)
     gives -radians(deg), axis (0, 0, -1) gives +radians(deg), a zero angle gives 0 (whatever the
     axis), and a tilted axis gives its heading.
@@ -180,17 +184,20 @@ def _convert(args):
     \\throws ValueError on any input or validation error."""
     layer_style, skybox_style = _style(args.style_from)
     mis_text = _read_required(args.t2_data, args.mission + ".mis").decode("latin-1")
-    mission = parse_mis(mis_text)
+    mission = parse_mis(mis_text, square_sizes=SQUARE_SIZES_M)
+    cell_m = mission.square_size_m
+    terrain_xy_m = TERRAIN_ORIGIN_SQUARES * cell_m
+    mission = dataclasses.replace(
+        mission, terrain_origin_m=(terrain_xy_m, terrain_xy_m, mission.terrain_origin_m[2]))
     placements = parse_t2_interiors(mis_text)
     ter_path = _find_file(args.t2_data, args.mission + ".ter")
     if ter_path is None:
         raise ValueError("No {}.ter in {}".format(args.mission, args.t2_data))
     with open(ter_path, "rb") as handle:
         heights = read_ter(handle.read())
-    grid, origin = crop_grid(heights, mission)
+    grid, origin = crop_grid(heights, mission, output_cell_m=cell_m)
     rows, cols = len(grid), len(grid[0])
-    crop_w, crop_h = (cols - 1) * CELL_M, (rows - 1) * CELL_M
-    origin3 = (origin[0], origin[1], 0.0)
+    crop_w, crop_h = (cols - 1) * cell_m, (rows - 1) * cell_m
 
     boxes = []
     skipped = 0
@@ -202,20 +209,20 @@ def _convert(args):
         bounds = dif_bounds(_read_required(args.t2_data, name))
         if kind == "bridge":
             bounds = bridge_deck_bounds(bounds, scale)
-        box = interior_box(position, t2_yaw(rotation), bounds, origin3, scale)
+        box = interior_box(position, t2_yaw(rotation), bounds, origin, scale)
         cx, cy, cz = box["center_mm"]
         if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
             skipped += 1
             continue
         ground_m = sample_grid_height_m(grid, origin, cx / 1000.0 + origin[0],
-                                        cy / 1000.0 + origin[1])
+                                        cy / 1000.0 + origin[1], cell_m=cell_m)
         if cz + box["half_mm"][2] <= ground_m * 1000.0:
             skipped += 1
             continue
         boxes.append(box)
 
     for team, x, y, z in mission.flags:
-        ground_m = sample_grid_height_m(grid, origin, x, y)
+        ground_m = sample_grid_height_m(grid, origin, x, y, cell_m=cell_m)
         if z - ground_m < FLAG_MIN_ABOVE_TERRAIN_M:
             raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) lies {:.2f} m under the "
                              "terrain".format(team, x, y, z, ground_m - z))
@@ -240,7 +247,7 @@ def _convert(args):
     skybox.update(skybox_style)
     manifest = {
         "name": args.name,
-        "cell_size_mm": int(round(CELL_M * 1000.0)),
+        "cell_size_mm": int(round(cell_m * 1000.0)),
         "mirror": "none",
         "layers": [layer],
         "structures": pedestals + cleared,
@@ -266,9 +273,12 @@ def main(argv=None):
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no
     defaults are added for keys it lacks. Without it the lush seed colours, stars false and the
-    default sun are written.
+    default sun are written. The mission's squareSize (8 or 9 m) is the cell size of the grid and
+    of cell_size_mm; the terrain's origin x and y are both -128 squares (-128 x squareSize m), the
+    engine's placement of the 256-square terrain, whatever the TerrainBlock position says.
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
-    .mis, .ter or .dif, a .dif that is not version 44 or carries a preview, a parse_mis check, a
+    .mis, .ter or .dif, a .dif that is not version 44 or carries a preview, a parse_mis check
+    with squareSize 8 or 9 accepted, a
     flag more than 0.5 m under the terrain, an unreadable --style-from)."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -329,7 +329,7 @@ curl -fsSL -o maps/classic_import/t2/interiors/sbunk2.dif $B/<pack>.vl2/interior
 ```sh
 python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
     --mission Katabatic --name t2_katabatic --out maps/t2_katabatic_source \
-    --skybox skybox/t2_katabatic_sky.png \
+    --skybox skybox/katabatic_sky.png \
     [--style-from maps/t2_katabatic_source/t2_katabatic.json]
 ```
 
@@ -338,13 +338,20 @@ python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
 Prints one line: the grid size and the interiors kept and skipped. Exit 0 on
 success, 2 with a message on any input or validation error: a missing `.mis`,
 `.ter` or `.dif`, a `.dif` that is not version 44 or carries a preview image,
-a `parse_mis` check (exactly one flag per team 1 and 2, `squareSize` 8), or a
+a `parse_mis` check (exactly one flag per team 1 and 2, `squareSize` 8 or 9), or a
 flag more than 0.5 m under the terrain.
 
 ### Rules
 
-- Terrain: `read_ter` and `crop_grid` as route A at its own 8 m density;
-  `z_zero_mm` 0, `z_step_mm` 31.25, `cell_size_mm` 8000.
+- Terrain: `read_ter` and `crop_grid` as route A at the mission's own
+  `squareSize` (8 or 9 m); `z_zero_mm` 0, `z_step_mm` 31.25, `cell_size_mm`
+  = `squareSize` x 1000.
+- Terrain origin: the 256-square terrain starts at x = y = -128 x
+  `squareSize` m, whatever the `TerrainBlock` position says (the same for
+  8 m maps; at 9 m the mission's -1024 would bury one base in a hill).
+- Known limitation: a `MissionArea` that reaches past the terrain's edge
+  (Scarabrae_nef starts at x -1215, about 127 m west of -1152 with the crop
+  margin) reads the clamped edge heights there.
 - Interior bounds: detail 0's box of the `.dif` (u32 version 44, u8 preview
   flag 0, u32 detail count, then per detail u32 interior version, u32 detail
   level, u32 min pixels and a Box3F, so the box is at bytes 21..45).
