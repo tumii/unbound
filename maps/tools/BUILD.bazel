@@ -98,3 +98,20 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Tribes 2 .mis/.ter/.dif -> map source converter, run end to end on a
+# synthetic data folder.
+py_test(
+    name = "t2_to_source_test",
+    srcs = [
+        "classic_placement.py",
+        "t2_to_source.py",
+        "t2_to_source_test.py",
+        "ter_to_source.py",
+    ],
+    legacy_create_init = False,
+    main = "t2_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
