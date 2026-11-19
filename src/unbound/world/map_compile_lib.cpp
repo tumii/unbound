@@ -104,8 +104,8 @@ LayerRgba parseLayerRgba(json const& value, std::string const& ctx) {
     return LayerRgba{components[0], components[1], components[2], components[3]};
 }
 
-// A layer's optional fill_color/grid_color/height_line_color keys; a missing key keeps
-// LayerStyle's own default.
+// A layer's optional fill_color/grid_color/height_line_color keys and the fade_color /
+// fade_heights_mm pair; a missing key keeps LayerStyle's own default.
 LayerStyle parseLayerStyle(json const& layer) {
     LayerStyle style;
     if (layer.contains("fill_color")) {
@@ -117,6 +117,25 @@ LayerStyle parseLayerStyle(json const& layer) {
     if (layer.contains("height_line_color")) {
         style.height_line_color =
             parseLayerRgba(layer.at("height_line_color"), "layer.height_line_color");
+    }
+    bool const has_fade_color = layer.contains("fade_color");
+    bool const has_fade_heights = layer.contains("fade_heights_mm");
+    if (has_fade_color && !has_fade_heights) fail("layer.fade_color: requires fade_heights_mm");
+    if (has_fade_heights && !has_fade_color) fail("layer.fade_heights_mm: requires fade_color");
+    if (has_fade_color) {
+        style.fade_color = parseLayerRgba(layer.at("fade_color"), "layer.fade_color");
+        json const& heights = layer.at("fade_heights_mm");
+        char const* const heights_error =
+            "layer.fade_heights_mm: expected [start, full] with start < full";
+        if (!heights.is_array() || heights.size() != 2 || !heights[0].is_number() ||
+            !heights[1].is_number()) {
+            fail(heights_error);
+        }
+        float const start = static_cast<float>(heights[0].get<double>());
+        float const full = static_cast<float>(heights[1].get<double>());
+        if (!std::isfinite(start) || !std::isfinite(full) || !(start < full)) fail(heights_error);
+        style.fade_start_mm = start;
+        style.fade_full_mm = full;
     }
     return style;
 }
@@ -2446,6 +2465,10 @@ void layerStyleToJson(LayerStyle const& style, json* j) {
     }
     if (!(style.height_line_color == default_style.height_line_color)) {
         (*j)["height_line_color"] = layerRgbaToJson(style.height_line_color);
+    }
+    if (!(style.fade_color == default_style.fade_color)) {
+        (*j)["fade_color"] = layerRgbaToJson(style.fade_color);
+        (*j)["fade_heights_mm"] = {style.fade_start_mm, style.fade_full_mm};
     }
 }
 

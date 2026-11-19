@@ -5584,5 +5584,152 @@ TEST(MapCompileSmoke, ShippedSourcesCompileToAllSurfaceLayersWithFiniteHeights) 
     }
 }
 
+// --- layer height fade: fade_color + fade_heights_mm --------------------------
+
+std::string fadeLayerManifest(std::string const& extra_keys) {
+    return R"json({ "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1)json" +
+           extra_keys + " } ] }";
+}
+
+void expectManifestError(std::string const& text, std::string const& message) {
+    try {
+        parseManifest(text);
+        ADD_FAILURE() << "expected a rejection with '" << message << "' for " << text;
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find(message), std::string::npos) << e.what();
+    }
+}
+
+constexpr char const* k_fade_range_error =
+    "layer.fade_heights_mm: expected [start, full] with start < full";
+
+TEST(MapCompileFade, BothKeysAbsentKeepTheDefaultFade) {
+    ManifestSpec const spec = parseManifest(fadeLayerManifest(""));
+    ASSERT_EQ(spec.layers.size(), 1u);
+    LayerStyle const defaults{};
+    EXPECT_EQ(spec.layers[0].style.fade_color, defaults.fade_color);
+    EXPECT_FLOAT_EQ(spec.layers[0].style.fade_start_mm, defaults.fade_start_mm);
+    EXPECT_FLOAT_EQ(spec.layers[0].style.fade_full_mm, defaults.fade_full_mm);
+}
+
+TEST(MapCompileFade, DefaultFadeAlphaIsZero) { EXPECT_EQ(LayerStyle{}.fade_color.a, 0.0f); }
+
+TEST(MapCompileFade, BothKeysPresentStoreColourAndRangeAsGiven) {
+    ManifestSpec const spec = parseManifest(fadeLayerManifest(
+        R"(, "fade_color": [0.1, 0.2, 0.3, 0.4], "fade_heights_mm": [-2500, 12000])"));
+    ASSERT_EQ(spec.layers.size(), 1u);
+    LayerStyle const& s = spec.layers[0].style;
+    EXPECT_EQ(s.fade_color, (LayerRgba{0.1f, 0.2f, 0.3f, 0.4f}));
+    EXPECT_FLOAT_EQ(s.fade_start_mm, -2500.0f);
+    EXPECT_FLOAT_EQ(s.fade_full_mm, 12000.0f);
+}
+
+TEST(MapCompileFade, FadeColorAloneFails) {
+    expectManifestError(fadeLayerManifest(R"(, "fade_color": [0.1, 0.2, 0.3, 0.4])"),
+                        "layer.fade_color: requires fade_heights_mm");
+}
+
+TEST(MapCompileFade, FadeHeightsAloneFails) {
+    expectManifestError(fadeLayerManifest(R"(, "fade_heights_mm": [0, 1000])"),
+                        "layer.fade_heights_mm: requires fade_color");
+}
+
+TEST(MapCompileFade, StartEqualToOrAboveFullFails) {
+    for (char const* heights : {"[1000, 1000]", "[2000, 1000]"}) {
+        expectManifestError(fadeLayerManifest(std::string(R"(, "fade_color": [1, 1, 1, 0.5], )") +
+                                              R"("fade_heights_mm": )" + heights),
+                            k_fade_range_error);
+    }
+}
+
+TEST(MapCompileFade, HeightsOfWrongLengthOrNonNumberFail) {
+    for (char const* heights : {"[]", "[1000]", "[0, 1000, 2000]", R"([0, "x"])", "[null, 1000]"}) {
+        expectManifestError(fadeLayerManifest(std::string(R"(, "fade_color": [1, 1, 1, 0.5], )") +
+                                              R"("fade_heights_mm": )" + heights),
+                            k_fade_range_error);
+    }
+}
+
+TEST(MapCompileFade, HeightsThatNarrowToTheSameFloatFail) {
+    expectManifestError(fadeLayerManifest(R"(, "fade_color": [1, 1, 1, 0.5], )"
+                                          R"("fade_heights_mm": [100000.001, 100000.002])"),
+                        k_fade_range_error);
+}
+
+TEST(MapCompileFade, HeightsAboveTheFloatRangeFail) {
+    for (char const* heights : {"[0, 1e39]", "[-1e39, 0]"}) {
+        expectManifestError(fadeLayerManifest(std::string(R"(, "fade_color": [1, 1, 1, 0.5], )") +
+                                              R"("fade_heights_mm": )" + heights),
+                            k_fade_range_error);
+    }
+}
+
+TEST(MapCompileFade, FadeColorComponentJustOutsideTheUnitRangeFails) {
+    for (char const* color : {"[1.0001, 0.5, 0.5, 0.5]", "[0.5, 0.5, 0.5, -0.0001]"}) {
+        expectManifestError(fadeLayerManifest(std::string(R"(, "fade_heights_mm": [0, 1000], )") +
+                                              R"("fade_color": )" + color),
+                            "layer.fade_color: expected [r, g, b, a] in [0, 1]");
+    }
+}
+
+TEST(MapCompileFade, FadeColorAtTheUnitRangeEndsIsAccepted) {
+    ManifestSpec const spec = parseManifest(
+        fadeLayerManifest(R"(, "fade_color": [0, 1, 0, 1], "fade_heights_mm": [0, 1])"));
+    ASSERT_EQ(spec.layers.size(), 1u);
+    EXPECT_EQ(spec.layers[0].style.fade_color, (LayerRgba{0.0f, 1.0f, 0.0f, 1.0f}));
+}
+
+TEST(MapCompileFade, BakeSaveLoadKeepsTheWholeStyle) {
+    ManifestSpec const spec = parseManifest(fadeLayerManifest(
+        R"(, "fill_color": [0.2, 0.3, 0.4, 0.5], "fade_color": [0.6, 0.7, 0.8, 0.9],)"
+        R"( "fade_heights_mm": [500, 40000])"));
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 10, 20, 30})});
+    ASSERT_EQ(baked.layers.size(), 1u);
+    EXPECT_EQ(baked.layers[0].style, spec.layers[0].style);
+    std::string const path = tempDir() + "/fade_round_trip.fpsmap";
+    saveMap(baked, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_EQ(loaded.layers.size(), 1u);
+    EXPECT_EQ(loaded.layers[0].style, spec.layers[0].style);
+}
+
+TEST(MapCompileFade, ExportWritesBothKeysForAFadeAndParsesBack) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.layers[0].style.fade_color = LayerRgba{0.25f, 0.5f, 0.75f, 0.6f};
+    spec.layers[0].style.fade_start_mm = 1000.0f;
+    spec.layers[0].style.fade_full_mm = 9000.0f;
+    std::string const json = serializeManifest(spec);
+    EXPECT_NE(json.find("\"fade_color\""), std::string::npos) << json;
+    EXPECT_NE(json.find("\"fade_heights_mm\""), std::string::npos) << json;
+    ManifestSpec const p = parseManifest(json);
+    ASSERT_EQ(p.layers.size(), 1u);
+    EXPECT_EQ(p.layers[0].style, spec.layers[0].style);
+}
+
+TEST(MapCompileFade, ExportOfADefaultStyleWritesNeitherKey) {
+    ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    std::string const json = serializeManifest(spec);
+    EXPECT_EQ(json.find("fade_color"), std::string::npos) << json;
+    EXPECT_EQ(json.find("fade_heights_mm"), std::string::npos) << json;
+}
+
+// End to end through the path map_compile uses: parse, bake, save, load.
+TEST(MapCompileSmoke, LayerZeroFadeSurvivesParseBakeSaveLoad) {
+    std::string const text = R"json({ "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "a.png", "z_zero_mm": 0, "z_step_mm": 1,
+                    "fade_color": [0.9, 0.95, 1.0, 0.7], "fade_heights_mm": [0, 20000] } ] })json";
+    ManifestSpec const spec = parseManifest(text);
+    GameMap const baked = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    std::string const path = tempDir() + "/fade_smoke.fpsmap";
+    saveMap(baked, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_EQ(loaded.layers.size(), 1u);
+    LayerStyle const& s = loaded.layers[0].style;
+    EXPECT_EQ(s.fade_color, (LayerRgba{0.9f, 0.95f, 1.0f, 0.7f}));
+    EXPECT_FLOAT_EQ(s.fade_start_mm, 0.0f);
+    EXPECT_FLOAT_EQ(s.fade_full_mm, 20000.0f);
+}
+
 }  // namespace
 }  // namespace unbound

@@ -113,11 +113,13 @@ inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
                                  : k_layer_depth_bias_constant_factor;
 }
 
-/// \brief The terrain fragment uniform block, std140-trivial (thirteen vec4, 208 bytes): camera
+/// \brief The terrain fragment uniform block, std140-trivial (fifteen vec4, 240 bytes): camera
 ///   xyz plus the overview flag in w, height range min/max in xy, the layer's fill, grid and
 ///   height-line colours as straight RGBA, then the scene light: `light_dir` (xyz direction, w 0),
 ///   `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then `shadow`
-///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params).
+///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params); then
+///   `fade_color` (straight rgba) and `fade_range_mm` (x: start, y: full, z = w = 0), the layer
+///   style's fade.
 struct TerrainFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -128,8 +130,10 @@ struct TerrainFragUniforms {
     float light_key[4];
     float light_ambient[4];
     render::ShadowFragUniforms shadow;
+    float fade_color[4];
+    float fade_range_mm[4];
 };
-static_assert(sizeof(TerrainFragUniforms) == 208);
+static_assert(sizeof(TerrainFragUniforms) == 240);
 
 /// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
@@ -137,8 +141,10 @@ static_assert(sizeof(TerrainFragUniforms) == 208);
 ///   and `height_line_color[3] = 0` (their rgb still copied): the map-select view shows neither
 ///   the x/y grid nor the height lines. And
 ///   `light_dir = {light.direction, 0}`, `light_key = {light.key, 0}` and
-///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; and `shadow` copied
-///   unchanged, whatever `overview` is.
+///   `light_ambient = {light.ambient, 0}`, copied whatever `overview` is; `shadow` copied
+///   unchanged, whatever `overview` is; and `fade_color` = the style's fade_color r, g, b, a and
+///   `fade_range_mm = {fade_start_mm, fade_full_mm, 0, 0}`, copied unchanged whatever `overview`
+///   is.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against the GLSL declaration without a GPU.
 [[nodiscard]] TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm,
