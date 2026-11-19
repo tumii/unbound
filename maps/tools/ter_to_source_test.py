@@ -665,7 +665,7 @@ def _patterned(rows, cols):
 
 
 def _u16(h):
-    return max(0, min(65535, int(round(h * 32.0))))
+    return max(0, min(65535, int(round(h * m.TER_HEIGHT_UNITS_PER_METER))))
 
 
 class CropGridVertexSnapTest(unittest.TestCase):
@@ -771,7 +771,6 @@ class CropGridWrapTest(unittest.TestCase):
                          m.crop_grid(heights, mission, wrap=False))
 
 
-
 class CropGridU16RuleTest(unittest.TestCase):
     """grid_u16 = clamp(round(h * TER_HEIGHT_UNITS_PER_METER), 0, 65535), half to even."""
 
@@ -797,6 +796,7 @@ class CropGridU16RuleTest(unittest.TestCase):
     def test_heights_above_the_u16_range_clamp_to_65535(self):
         self.assertEqual(self._constant(70000.0 / m.TER_HEIGHT_UNITS_PER_METER), 65535)
         self.assertEqual(self._constant(65535.0 / m.TER_HEIGHT_UNITS_PER_METER), 65535)
+
 
 class SpawnBoxesTest(unittest.TestCase):
 
@@ -983,7 +983,6 @@ class MainCliTest(unittest.TestCase):
                 "--name", "x", "--skybox", "skybox/x.png", "--out", str(Path(tmp) / "out"),
             ])
             self.assertEqual(rc, 2)
-
 
 
 def _grid(rows, cols):
