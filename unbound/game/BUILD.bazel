@@ -87,6 +87,16 @@ cc_library(
     ],
 )
 
+# The rule for which team a player keeps when the game mode changes.
+cc_library(
+    name = "mode_change",
+    hdrs = ["mode_change.hpp"],
+    deps = [
+        ":game_mode",
+        ":round_roster",
+    ],
+)
+
 cc_test(
     name = "round_roster_test",
     srcs = ["round_roster_test.cc"],
