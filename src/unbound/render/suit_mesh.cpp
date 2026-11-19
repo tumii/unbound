@@ -992,8 +992,7 @@ constexpr double k_shin_chevron_extent_share = 3.0 / 2.0;
 constexpr double k_shin_chevron_mid_share = 3.0 / 4.0;
 /// \brief DEEP's shin shell, one up-pointing chevron: its grid (rows along the shin, columns
 ///   across), its point's start as a share of the length above `a`, the rise of its point over its
-///   ends as a share of the length, and its half arc about the front (rad), wide over the shin yet
-///   off the foot pods.
+///   ends as a share of the length, and its half arc about the front (rad), wide over the shin.
 constexpr int k_deep_shin_shell_rows = 6;
 constexpr int k_deep_shin_shell_cols = 9;
 constexpr double k_deep_shin_shell_over_knee = 1.0 / 6.0;

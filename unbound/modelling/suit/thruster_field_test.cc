@@ -210,6 +210,18 @@ TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
     }
 }
 
+// The heel fields hold on every suit, also one without the role.
+TEST(ThrusterForbiddenMaskTest, TheHeelCountsHoldOnEverySuitAndAgreeAcrossSuits) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(allowedCount(thrusterForbiddenMask(suit, ThrusterRole::k_heel_outer)), 19);
+        EXPECT_EQ(allowedCount(thrusterForbiddenMask(suit, ThrusterRole::k_heel_inner)), 15);
+        for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
+            EXPECT_EQ(thrusterForbiddenMask(suit, role),
+                      thrusterForbiddenMask(suit::SuitType::k_light, role));
+        }
+    }
+}
+
 TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
     for (suit::SuitType const a : k_suits) {
         for (suit::SuitType const b : k_suits) {

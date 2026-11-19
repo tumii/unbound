@@ -120,8 +120,9 @@ struct ThrusterRoot {
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;
 ///   - heel pods (`isHeelThruster(role)`): no cast; `bone = thrusterBone(pod)` (the pod's foot),
 ///     `point` the core foot box's centre on the pod's side `(σ hip_half_width, foot_forward,
-///     inflation + foot_half.up)`, `knee` nullopt, `tangent = unit(c - point)`. No trunk is drawn
-///     for a heel pod; the trunk clauses below hold for every other pod;
+///     inflation + foot_half.up)` from the suit row's `body_proportions`, `knee` nullopt, `tangent
+///     = unit(c - point)`. No trunk is drawn for a heel pod; the trunk clauses below hold for every
+///     other pod;
 ///   - left and right twins mirror exactly in `right` (`point`, `knee`, `tangent`);
 ///   - without a knee, off the ridge and off the heel: `point` is the hit moved `k_root_sink_mm`
 ///   inward along the
