@@ -856,9 +856,9 @@ std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
         ResolvedSpan const span = resolveRegionSpan(map, r, boundary.x_mm, boundary.y_mm);
         if (!span.valid) continue;
         if (span.z1_mm < z_bottom || span.z0_mm > z_top) continue;
+        if (r.sign == RegionSign::k_void && !boundary.inside) continue;
         if (isOpenVoid(r) &&
-            (!boundary.inside || !voidWallActsOn(map, region_id, boundary.x_mm, boundary.y_mm, span,
-                                                 z_bottom, z_top))) {
+            !voidWallActsOn(map, region_id, boundary.x_mm, boundary.y_mm, span, z_bottom, z_top)) {
             continue;
         }
 
