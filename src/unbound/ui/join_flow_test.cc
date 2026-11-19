@@ -361,7 +361,7 @@ TEST(ResetFunnelForModeTest, PutsTheFunnelOnTheTeamStepWithTheNewCount) {
     JoinFunnel funnel = playingOn(2);
     funnel.watching = true;
     funnel.auto_pending = true;
-    resetFunnelForMode(&funnel, 0);
+    resetFunnelForMode(&funnel, 0, false);
     EXPECT_EQ(funnel.team_count, 0);
     EXPECT_FALSE(funnel.team.has_value());
     EXPECT_FALSE(funnel.loadout_confirmed);
@@ -745,7 +745,7 @@ TEST(JoinFlowRoleTest, PickWatchUnsetsTheRole) {
 
 TEST(JoinFlowRoleTest, AModeResetUnsetsTheRoleAndLeavesRolesAlone) {
     JoinFunnel funnel = rolePicked();
-    resetFunnelForMode(&funnel, 2);
+    resetFunnelForMode(&funnel, 2, false);
     EXPECT_FALSE(funnel.role.has_value());
     EXPECT_TRUE(funnel.roles);
     EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);

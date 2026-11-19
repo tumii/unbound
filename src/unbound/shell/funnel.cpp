@@ -102,7 +102,7 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
     state.client_reservation_distance_m = view.session.spawn_reservation_distance_m;
     if (view.local.mode_changes != state.seen_mode_changes) {
         state.seen_mode_changes = view.local.mode_changes;
-        ui::resetFunnelForMode(&state.join_funnel, view.team_count);
+        ui::resetFunnelForMode(&state.join_funnel, view.team_count, false);
         death.had_real_spawn = false;
     }
     ui::syncTeamCount(&state.join_funnel, view.team_count);
