@@ -1039,6 +1039,15 @@ render:core_muscle -> render:neck_form
 # The resting-line fit of a rigid plate: a leaf over the standard library; the hip tassets are
 # fitted onto the body with it.
 render:suit_mesh -> render:rigid_plate
+# The boot solid and its heel carve, a leaf: the exhaust columns (animation:thruster_housing) and
+# the orbs (modelling) cut it, surface nets mesh it at the mesh quality's cell; buildSuitMeshes
+# builds the foot bases on its profile.
+render:boot_form -> animation
+render:boot_form -> modelling
+render:boot_form -> render:entity_vertex
+render:boot_form -> render:mesh_quality
+render:boot_form -> render:surface_nets
+render:suit_mesh -> render:boot_form
 # The CORE chin beard: strands cast on the helmet's chin and draped over the drawn torso skin,
 # over the head's pitch range, placed on the posed skeleton.
 render:core_beard -> animation
