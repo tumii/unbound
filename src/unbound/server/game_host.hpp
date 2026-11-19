@@ -491,12 +491,14 @@ class GameHost {
     /// \pre Between ticks; `bot` placed by the caller (spawnBots).
     std::uint64_t addBot(PlayerState bot);
 
-    /// \brief After a mode change: counts it (MatchStateData::mode_changes), then every joiner
-    ///   with an id and the host ego go to
-    ///   k_spectator_team (bodiless); every joiner's pending team and spawn reservation are
-    ///   cleared. No forced notice is sent (the clients react to the mode change itself).
-    /// \detail The ego is moved on a listen host only. The ego's own reservation is cleared too.
-    /// \pre Between ticks, after changeMap.
+    /// \brief After a mode change: counts it (MatchStateData::mode_changes). Then every joiner with
+    ///   an id and the playing host ego keep their team when `teamKeptAcrossModeChange(kind, life,
+    ///   team_count, their team)` holds for the server's current ModeRules, and otherwise go to
+    ///   k_spectator_team (bodiless). A joiner's pending team is kept under the same rule and reset
+    ///   otherwise; every pending role becomes k_flex; every spawn marker and last spawn request
+    ///   (joiners' and the ego's) is cleared. No forced notice is sent (the clients react to the
+    ///   mode change itself).
+    /// \pre Between ticks, after setModeRules and changeMap.
     void resetTeamsForNewMode();
 
     /// \brief Every command a chat line produced since the last call, in arrival order, cleared on
