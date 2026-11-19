@@ -29,6 +29,8 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 light_ambient;  // rgb: ambient colour, times k_ambient
     mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
     vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
+    vec4 fade_color;     // straight rgba, the colour the unlit terrain fades toward with height
+    vec4 fade_range_mm;  // x: fade start height, y: full-fade height (mm); zw unused
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -264,6 +266,11 @@ void main() {
         grid_pm = mix(grid_pm, vec4(g.rgb * g.a, g.a), cov);
     }
     vec3 base = palette * (1.0 - fill_pm.a) + fill_pm.rgb;
+    if (u.fade_color.a > 0.0) {
+        base = mix(base, u.fade_color.rgb,
+                   u.fade_color.a *
+                       smoothstep(u.fade_range_mm.x, u.fade_range_mm.y, v_world_pos.z));
+    }
 
     // Overview is shadeless (full ambient) so nothing reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D relief.
