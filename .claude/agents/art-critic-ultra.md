@@ -60,7 +60,7 @@ The only files you create are reference images and their source list, in the git
 
 - Look at every image with Read; the pictures are the evidence, the code is context.
   Read a scene script before its shots so you know which tick and action each frame shows.
-  When the shots do not settle a question, the scene viewer can produce more: it is `bazel-bin/tools/scene_viewer/scene_viewer` (flags and actions in the `docs/STATUS.md` section "Scene viewer"), it needs the developer's display so it runs outside the sandbox, and it writes one `<ms>.png` per scripted shot.
+  When the shots do not settle a question, the scene viewer can produce more: it is `bazel-bin/tools/scene_viewer/scene_viewer` (flags and actions in the `docs/status/maps.md`, the scene viewer bullet), it needs the developer's display so it runs outside the sandbox, and it writes one `<ms>.png` per scripted shot.
   Request 1920x1080 shots only for HUD or menu placement; for the world, a closer 720p camera answers a detail question better than a larger frame.
   Ask for one additional batch at most, by listing the exact invocations in your report, or run them yourself if the orchestrator's brief says you may.
 - Judge the branch, not the whole game

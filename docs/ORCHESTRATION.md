@@ -9,7 +9,7 @@ this page is the human-facing description and the place to change the setup deli
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
 | planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
+| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `docs/status/`, `docs/issues/`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, `guidance/deviation-*.md` and `guidance/under-playtest-*.md` (only on the developer's word), plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
 | coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/`; lines for `scripts/unused_deps_allow.txt` and shared helpers under `src/unbound/testing/` go to the coder through its report | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
@@ -170,7 +170,7 @@ Two rules keep that cheap, and every agent carries them:
 - Order edits so the tree is always buildable: include, BUILD dep, declaration  first; the code that uses them second.
 Small commits on the worktree branch.
 - Journal at milestones into `.handover/<slug>.md` (gitignored, per checkout)  when something expensive to re-derive is established.
-The orchestrator folds journals into `STATUS.md` / issue files when the work lands and deletes them.
+The orchestrator folds journals into `STATUS.md`, `docs/status/` / issue files when the work lands and deletes them.
   Journals go stale when several agents share a tree: verify a claim before  acting on it.
 
 ## When something is stuck
@@ -207,7 +207,7 @@ The discipline rests on the agent files.
 
 ## Knowledge conventions
 
-Code comments and the knowledge docs (STATUS, MAP, KEYS, PLAYTEST, issues) describe the project as it is and the work ahead, never how it got here; git holds history.
+Code comments and the knowledge docs (STATUS and `docs/status/`, MAP, KEYS, PLAYTEST, issues) describe the project as it is and the work ahead, never how it got here; git holds history.
 No plan names, dates, run-log ids, commit hashes, reviewer/developer attributions or references to the design CSVs in code comments.
 `python3 scripts/check_docs_refs.py --check` enforces it and is part of the merge gate beside `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `scripts/dependency-graph.sh --check` (a new edge needs a rule line with a comment saying why, in the same branch); `--orphans` lists issues no code links to.
 Plans and `docs/reports/` may still name things by plan; code may not.
@@ -223,11 +223,12 @@ Plans and `docs/reports/` may still name things by plan; code may not.
   A coder fixing an issue its plan names deletes the file and its links in its own branch.
   The orchestrator files new issues (review leftovers, should-fix items deferred at merge, playtest failures) and adds the code link in the same commit.
   A reviewer finding that becomes deferred work is an issue file, not a note in STATUS or a plan.
-- Cold start: MAP.md, STATUS.md, then the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`).
+- Cold start: MAP.md, STATUS.md, the `docs/status/<area>.md` files for the areas the task touches, then the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`).
   Nobody reads all issues.
 
 **STATUS.md** is a cold-start handover for agents, not a journal: what each feature does, where it lives, the invariants that bite, the version pins.
-Hard cap 45 KB.
+It is an index everyone reads whole (hard cap 30 KB): build and run, versions, constraints, and a few lines per feature area naming its detail file `docs/status/<area>.md`, which holds the area's full state and is read only by agents touching that area (same rules, no size cap per file, but split an area file that passes about 15 KB).
+A behaviour change rewrites the bullet in the area file, and the STATUS summary only when it no longer holds; a new area gets a file and an index entry.
 When a merge changes behaviour, rewrite the affected bullet in place; never append a dated or per-plan entry.
 
 **PLAYTEST.md** is a lean checklist with step IDs `P-<AREA>-<NN>`; you report by ID.

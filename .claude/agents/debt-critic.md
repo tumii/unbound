@@ -25,7 +25,7 @@ You change nothing and you write no files; your report is your output.
 - Your task gives the date of the previous run, if there was one.
   Everything dated after it is new; everything older is what may be overdue.
 - Read these in full, they are the point of the exercise: the files in `docs/issues/` (by filename; open those that matter), `docs/PLAYTEST.md`, the list of files in `docs/backlog/` and `docs/plans/` with each one's `Status:` line and its first section.
-- Read `docs/STATUS.md` by its headings, and open a section when an issue or a plan points at it.
+- Read `docs/STATUS.md` (an index) whole, and open a `docs/status/<area>.md` file when an issue or a plan points at it.
 - `git log --since=<previous run> --format='%h %ad %s' --date=short` on `main` tells you what landed; the commit subjects name plans and decisions.
 - `guidance/` is the game-design source of truth (CSVs) plus `deviation-*.md` for accepted deviations and `under-playtest-*.md` for changes parked for playtesting, not finally decided; read rows when you need to know whether a number or a behaviour is backed by the design.
 
@@ -34,7 +34,7 @@ You change nothing and you write no files; your report is your output.
 1. **What is overdue?** Playtest steps in `PLAYTEST.md` that `git log -S'<step id>'` shows are older than two weeks and nobody has confirmed.
   Issue files titled `Decide: ...` or awaiting a playtest, filed (the `YY-MM-DD` in the name) two weeks back or more with no follow-up; issues no code links to (`python3 scripts/check_docs_refs.py --orphans`).
   Plans in `docs/plans/` that are `in-progress` with no commit in a week, or `ready` for more than a month.
-  Claims in `STATUS.md` marked unverified; `STATUS.md` over its 45 KB cap.
+  Claims in `STATUS.md` marked unverified; `STATUS.md` over its 30 KB cap; a `docs/status/` area file past about 15 KB.
   Backlog drafts that have waited longest.
 2. **What was decided without a decision?** Numbers or behaviours that a plan or the code fixed and no CSV row, no `guidance/deviation-*.md`, no developer decision in the docs and no plan design section backs.
   Things one plan deferred that a later plan built on as if settled.

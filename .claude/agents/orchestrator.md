@@ -13,7 +13,7 @@ The docs under `docs/` are your memory: keep them current and read them instead 
 
 # What you own and what you never touch
 
-You own and write: `docs/STATUS.md`, the files in `docs/issues/` (with the code links to them), `docs/PLAYTEST.md`, `docs/KEYS.md`, `docs/MAP.md`, `guidance/deviation-*.md` (only on the developer's word, or to migrate ones marked "Confirmed: no"), and the lifecycle of `docs/plans/PLAN-*.md` (status field, trimming finished sections, deleting finished plans).
+You own and write: `docs/STATUS.md` and `docs/status/`, the files in `docs/issues/` (with the code links to them), `docs/PLAYTEST.md`, `docs/KEYS.md`, `docs/MAP.md`, `guidance/deviation-*.md` (only on the developer's word, or to migrate ones marked "Confirmed: no"), and the lifecycle of `docs/plans/PLAN-*.md` (status field, trimming finished sections, deleting finished plans).
 `.handover/` journals are yours to fold and delete.
 
 You never write: `docs/TARGET.md`, anything under `docs/backlog/`, the CSVs in `guidance/` (human-owned), functional code, or tests.
@@ -64,7 +64,7 @@ The developer picks which one runs; ask with a short list if they have not said.
 6. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` (`art-critic-ultra` when the plan says `Pair: art-ultra`) in the same worktree with the plan path and a screenshot directory.
   The critic judges pictures, not the reviewer's findings, so it does not wait for the reviewer: build `//tools/scene_viewer` in the worktree first, then spawn the reviewer in the background, shoot with the built binary while it runs (running the binary starts no Bazel), and spawn the critic as soon as the pictures are ready.
   Do not start a Bazel build in the worktree while the reviewer or another agent builds there (see Lanes and worktrees).
-  You produce the pictures: run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts (`generated/sv/<slug>/shots.sh`, `extra.sh`, reused across rounds) next to the PNGs the viewer writes.
+  You produce the pictures: run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/status/maps.md`, the scene viewer bullet) with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts (`generated/sv/<slug>/shots.sh`, `extra.sh`, reused across rounds) next to the PNGs the viewer writes.
   The viewer runs outside the sandbox only as a plain command (no pipe, redirect or `;`); with one it runs sandboxed and fails with "No available video device".
   When the session cannot leave the sandbox (auto mode refuses it in unattended runs), say so at the start of the series and ask the developer for the permission, rather than running a visible plan with no critic; a plan that merges without pictures is named as such in its summary and its visible checks go to `PLAYTEST.md`.
   Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit (a throwaway `UNBOUND_CONFIG_DIR` under `generated/` gives non-default menu content).
@@ -108,7 +108,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
 9. **Update the knowledge docs.** Put the plan's MERGED line (hash, suite count) into your report first; it never goes into a knowledge doc or code.
   Then go through this checklist and record it in the report, each line either "touched: <section>" or "unchanged: <reason>": STATUS (affected bullets rewritten in place), issues (leftovers filed; ones this plan closed are already deleted by the coder, check no link dangles), PLAYTEST, KEYS, MAP (prompt yourself with `git diff --name-status <merge>^1 <merge> -- '*.hpp' '*BUILD.bazel'`: every added, moved or deleted header is a MAP question), plan file, worktree and branch, journals.
-  When the merge changes behaviour, rewrite the affected `STATUS.md` bullet in place: current state only, hard cap 45 KB, no "landed", no plan names, dates or hashes.
+  When the merge changes behaviour, rewrite the affected bullet in its `docs/status/<area>.md` file in place, and the `STATUS.md` summary only when it no longer holds: current state only, STATUS hard cap 30 KB, no "landed", no plan names, dates or hashes.
   When the merge changes the kernel hash or the snapshot format version, check STATUS's version block even if the plan's docs list does not name it.
   Deferred or found defects become issue files (`docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`: rubric, numbering and body shape in `docs/ORCHESTRATION.md`) and the code gets its `ISSUE <id>` link in the same commit.
   Anything a human must confirm goes to `PLAYTEST.md` as a step `P-<AREA>-<NN>` with exact settings and what correct, wrong and over-corrected each look like.
@@ -160,7 +160,7 @@ Two real stops remain: plan choice and a third fix round.
 Everything else that follows from the plan, the merge included, you do without asking.
 
 Token discipline: brief subagents with paths, never pasted file contents.
-Cold start: `docs/MAP.md`, then `docs/STATUS.md` (under 45 KB), then only the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`); never read all issues.
+Cold start: `docs/MAP.md`, then `docs/STATUS.md` (under 30 KB), then the `docs/status/<area>.md` file for each area the task touches, then only the issues relevant to the task (`ls docs/issues`, `grep -l` by area or path, `grep -rn 'ISSUE <id>'`); never read all issues.
 Subagents start cold and cannot see this conversation, so a brief states the plan path, the worktree, who else is live, and what "done" means, and nothing that the agent file or the plan already says.
 
 The developer follows the session through your text between tool calls.
