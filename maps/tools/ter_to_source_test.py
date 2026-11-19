@@ -659,6 +659,118 @@ class CropGridTest(unittest.TestCase):
             self.assertLessEqual(abs(got), 2.0)
 
 
+def _patterned(rows, cols):
+    # Every vertex distinct from its neighbours, all heights whole metres within u16 range.
+    return [[float((r * 37 + c * 11) % 2000) for c in range(cols)] for r in range(rows)]
+
+
+def _u16(h):
+    return max(0, min(65535, int(round(h * 32.0))))
+
+
+class CropGridVertexSnapTest(unittest.TestCase):
+    """crop_grid samples only source vertices, origin = centre of the snapped lattice."""
+
+    def _corner_index(self, grid, origin, mission, cell, out_cell):
+        rows, cols = len(grid), len(grid[0])
+        ox, oy, _ = mission.terrain_origin_m
+        x0 = origin[0] - (cols - 1) / 2.0 * out_cell
+        y0 = origin[1] - (rows - 1) / 2.0 * out_cell
+        kx, ky = (x0 - ox) / cell, (y0 - oy) / cell
+        self.assertAlmostEqual(kx, round(kx), places=6)
+        self.assertAlmostEqual(ky, round(ky), places=6)
+        return int(round(ky)), int(round(kx))
+
+    def _check_every_sample_is_its_vertex(self, heights, mission, wrap, cell=8.0):
+        grid, origin = m.crop_grid(heights, mission, wrap=wrap)
+        r0, c0 = self._corner_index(grid, origin, mission, cell, cell)
+        nr, nc = len(heights), len(heights[0])
+        for r, row in enumerate(grid):
+            for c, got in enumerate(row):
+                if wrap:
+                    want = heights[(r0 + r) % nr][(c0 + c) % nc]
+                else:
+                    want = heights[min(max(r0 + r, 0), nr - 1)][min(max(c0 + c, 0), nc - 1)]
+                self.assertEqual(got, _u16(want), (r, c))
+        return grid, origin
+
+    def test_even_count_samples_vertices_not_midpoints(self):
+        heights = _patterned(256, 256)
+        mission = FakeMission((-512.0, -512.0, 1024.0, 1024.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        grid, _ = self._check_every_sample_is_its_vertex(heights, mission, wrap=False)
+        self.assertEqual(len(grid) % 2, 0)
+        self.assertEqual(len(grid[0]) % 2, 0)
+        for row in grid:
+            for a, b in zip(row, row[1:]):
+                self.assertNotEqual(a, b)
+
+    def test_odd_count_samples_vertices(self):
+        heights = _patterned(256, 256)
+        mission = FakeMission((-500.0, -500.0, 1016.0, 1016.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        grid, _ = self._check_every_sample_is_its_vertex(heights, mission, wrap=False)
+        self.assertEqual(len(grid) % 2, 1)
+
+    def test_origin_within_half_a_cell_of_area_centre_and_tie_goes_plus(self):
+        # Centre 0 on a vertex lattice with an even count: the west/south sample sits exactly
+        # half a cell between two vertices, so the snap goes towards +x / +y.
+        mission = FakeMission((-512.0, -512.0, 1024.0, 1024.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        _, origin = m.crop_grid(_patterned(256, 256), mission)
+        self.assertGreater(origin[0], 0.0)
+        self.assertGreater(origin[1], 0.0)
+        self.assertLessEqual(origin[0], 4.0)
+        self.assertLessEqual(origin[1], 4.0)
+
+    def test_off_tie_area_snaps_to_nearest_vertex(self):
+        for shift in (-3.0, -1.0, 1.0, 3.0):
+            with self.subTest(shift=shift):
+                mission = FakeMission((-512.0 + shift, -512.0 - shift, 1024.0, 1024.0),
+                                      terrain_origin_m=(-1024.0, -1024.0, 0.0))
+                grid, origin = self._check_every_sample_is_its_vertex(_patterned(256, 256), mission,
+                                                                      wrap=False)
+                self.assertLessEqual(abs(origin[0] - shift), 4.0)
+                self.assertLessEqual(abs(origin[1] + shift), 4.0)
+
+    def test_refined_pitch_samples_refined_vertices(self):
+        heights = _patterned(511, 511)
+        mission = FakeMission((-512.0, -512.0, 1024.0, 1024.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        grid, origin = m.crop_grid(heights, mission, source_cell_m=4.0, output_cell_m=4.0, factor=2)
+        r0, c0 = self._corner_index(grid, origin, mission, 4.0, 4.0)
+        for r in (0, 1, len(grid) // 2, len(grid) - 1):
+            for c in (0, 1, len(grid[0]) // 2, len(grid[0]) - 1):
+                self.assertEqual(grid[r][c], _u16(heights[r0 + r][c0 + c]))
+
+
+class CropGridWrapTest(unittest.TestCase):
+
+    def _run(self, heights, mission):
+        return CropGridVertexSnapTest("run")._check_every_sample_is_its_vertex(
+            heights, mission, wrap=True)
+
+    def test_crop_off_the_east_and_north_edge_reads_tiled_heights(self):
+        heights = _patterned(256, 256)
+        # Terrain covers [0, 2048) with period 2048; the crop runs well past both far edges.
+        mission = FakeMission((1900.0, 1900.0, 512.0, 512.0))
+        grid, _ = self._run(heights, mission)
+        clamped, _ = m.crop_grid(heights, mission, wrap=False)
+        # The north-east corner block lies past both edges: clamped it is one edge value.
+        self.assertEqual(len(set(clamped[-1][-5:])), 1)
+        self.assertGreater(len(set(grid[-1][-5:])), 1)
+
+    def test_crop_off_the_west_and_south_edge_reads_tiled_heights(self):
+        mission = FakeMission((-300.0, -300.0, 512.0, 512.0))
+        self._run(_patterned(256, 256), mission)
+
+    def test_non_square_grid_wraps_each_axis_by_its_own_count(self):
+        mission = FakeMission((400.0, 280.0, 64.0, 64.0))
+        self._run(_patterned(40, 56), mission)
+
+    def test_wrap_matches_clamp_when_the_crop_stays_inside(self):
+        heights = _patterned(256, 256)
+        mission = FakeMission((-256.0, -256.0, 512.0, 512.0), terrain_origin_m=(-1024.0, -1024.0, 0.0))
+        self.assertEqual(m.crop_grid(heights, mission, wrap=True),
+                         m.crop_grid(heights, mission, wrap=False))
+
+
 class SpawnBoxesTest(unittest.TestCase):
 
     def test_east_west_axis(self):

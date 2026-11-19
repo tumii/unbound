@@ -18,6 +18,21 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# Tribes: Ascend .r16 -> layer PNG converter.
+py_test(
+    name = "r16_to_layer_test",
+    srcs = [
+        "r16_to_layer.py",
+        "r16_to_layer_test.py",
+        "ter_to_source.py",
+    ],
+    legacy_create_init = False,
+    main = "r16_to_layer_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # The portable map bundle (.unbmap) pack/unpack/check tool; the browser
 # editor under maps/tools/editor/ round-trips through this format but is not itself in the Bazel
 # graph (no build step, opened from file://).
