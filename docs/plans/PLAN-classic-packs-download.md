@@ -1,6 +1,6 @@
 # PLAN-classic-packs-download: one downloadable zip per classic map pack
 
-Status: ready (after PLAN-classic-packs has landed)
+Status: ready
 Pair: low
 Backlog source: docs/backlog/classic-maps-refit.md ("the classic maps will be downloadable separately (to not blow up the normal playtest distribution size)")
 Concept sources: none (no `guidance/` row covers distribution or classic maps).
