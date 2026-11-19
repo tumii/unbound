@@ -191,6 +191,7 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
                 if (!table.clear[i].test(c)) continue;
                 V const e = thrusterClearanceCellRepresentative(c);
+                if (pods[i].role == ThrusterRole::k_heel_inner && e.z > 0.0) continue;
                 if (std::none_of(dirs.begin(), dirs.end(),
                                  [&](V const& d) { return sameDir(d, e); })) {
                     dirs.push_back(e);
