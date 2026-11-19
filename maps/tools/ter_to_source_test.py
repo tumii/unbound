@@ -771,6 +771,33 @@ class CropGridWrapTest(unittest.TestCase):
                          m.crop_grid(heights, mission, wrap=False))
 
 
+
+class CropGridU16RuleTest(unittest.TestCase):
+    """grid_u16 = clamp(round(h * TER_HEIGHT_UNITS_PER_METER), 0, 65535), half to even."""
+
+    MISSION = FakeMission((-64.0, -64.0, 128.0, 128.0), terrain_origin_m=(-128.0, -128.0, 0.0))
+
+    def _constant(self, h):
+        grid, _ = m.crop_grid([[h] * 32 for _ in range(32)], self.MISSION)
+        values = {v for row in grid for v in row}
+        self.assertEqual(len(values), 1, values)
+        return values.pop()
+
+    def test_scale_is_the_ter_unit(self):
+        self.assertEqual(self._constant(10.0), round(10.0 * m.TER_HEIGHT_UNITS_PER_METER))
+
+    def test_half_units_round_to_even(self):
+        unit = 1.0 / m.TER_HEIGHT_UNITS_PER_METER
+        self.assertEqual(self._constant(2.5 * unit), 2)
+        self.assertEqual(self._constant(3.5 * unit), 4)
+
+    def test_negative_heights_clamp_to_zero(self):
+        self.assertEqual(self._constant(-5.0), 0)
+
+    def test_heights_above_the_u16_range_clamp_to_65535(self):
+        self.assertEqual(self._constant(70000.0 / m.TER_HEIGHT_UNITS_PER_METER), 65535)
+        self.assertEqual(self._constant(65535.0 / m.TER_HEIGHT_UNITS_PER_METER), 65535)
+
 class SpawnBoxesTest(unittest.TestCase):
 
     def test_east_west_axis(self):
