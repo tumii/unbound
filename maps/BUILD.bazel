@@ -146,7 +146,7 @@ genrule(
     name = "katabatic_ta_fpsmap_gen",
     srcs = glob(["ta_katabatic_source/**"]),
     outs = ["katabatic_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 1 $(location ta_katabatic_source/ta_katabatic.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_katabatic_source/ta_katabatic.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -163,7 +163,7 @@ genrule(
     name = "raindance_ta_fpsmap_gen",
     srcs = glob(["ta_raindance_source/**"]),
     outs = ["raindance_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 1 $(location ta_raindance_source/ta_raindance.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_raindance_source/ta_raindance.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -179,7 +179,7 @@ genrule(
     name = "dangerous_crossing_ta_fpsmap_gen",
     srcs = glob(["ta_dangerous_crossing_source/**"]),
     outs = ["dangerous_crossing_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 1 $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -196,7 +196,7 @@ genrule(
     name = "arx_novena_ta_fpsmap_gen",
     srcs = glob(["ta_arx_novena_source/**"]),
     outs = ["arx_novena_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 1 $(location ta_arx_novena_source/ta_arx_novena.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_arx_novena_source/ta_arx_novena.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 

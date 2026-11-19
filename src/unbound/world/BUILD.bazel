@@ -774,7 +774,11 @@ cc_test(
         "//maps:t2_katabatic_fpsmap",
         "//maps:t2_raindance_fpsmap",
         "//maps:t2_riverdance_fpsmap",
+        "//maps:ta_arx_novena_fpsmap",
+        "//maps:ta_dangerous_crossing_fpsmap",
         "//maps:ta_drydock_fpsmap",
+        "//maps:ta_katabatic_fpsmap",
+        "//maps:ta_raindance_fpsmap",
     ],
     deps = [
         ":structure_contains",
