@@ -81,13 +81,13 @@ SKIES = {
     "t2_raindance": raindance_pixel,
     "t2_riverdance": raindance_pixel,
     "t1_raindance": raindance_pixel,
-    "raindance_ta": raindance_pixel,
+    "ta_raindance": raindance_pixel,
     "t2_katabatic": katabatic_pixel,
-    "katabatic_ta": gradient_pixel((120, 150, 200), (200, 215, 230)),
+    "ta_katabatic": gradient_pixel((120, 150, 200), (200, 215, 230)),
     "t1_dangerous_crossing": gradient_pixel((110, 120, 135), (170, 178, 190)),
-    "dangerous_crossing_ta": gradient_pixel((110, 120, 135), (170, 178, 190)),
-    "arx_novena_ta": gradient_pixel((60, 70, 110), (200, 150, 110)),
-    "drydock_ta": gradient_pixel((70, 110, 180), (190, 200, 210)),
+    "ta_dangerous_crossing": gradient_pixel((110, 120, 135), (170, 178, 190)),
+    "ta_arx_novena": gradient_pixel((60, 70, 110), (200, 150, 110)),
+    "ta_drydock": gradient_pixel((70, 110, 180), (190, 200, 210)),
     "rabbit_hole": gradient_pixel((40, 95, 200), (150, 195, 240)),
 }
 

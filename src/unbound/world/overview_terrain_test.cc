@@ -201,7 +201,7 @@ TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
 // the overview shades exactly what it shaded from layer 0.
 TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
     for (char const* path :
-         {"maps/katabatic_t2.fpsmap", "maps/pipe_park.fpsmap", "maps/drydock_ta.fpsmap"}) {
+         {"maps/katabatic_t2.fpsmap", "maps/pipe_park.fpsmap", "maps/ta_drydock.fpsmap"}) {
         GameMap const map = loadMap(path);
         double const w_mm = map.width_m * 1000.0;
         double const d_mm = map.depth_m * 1000.0;
