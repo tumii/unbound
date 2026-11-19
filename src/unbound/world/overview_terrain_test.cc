@@ -132,9 +132,9 @@ std::vector<double> topSurfaceAtCellCentres(GameMap const& map, std::uint32_t co
     double const d_mm = map.depth_m * 1000.0;
     std::vector<double> heights;
     for (std::uint32_t r = 0; r < rows; ++r) {
-        double const y = -d_mm / 2.0 + (r + 0.5) * d_mm / rows;
+        double const y = -d_mm / 2.0 + (r + 0.5) * (d_mm / rows);
         for (std::uint32_t c = 0; c < cols; ++c) {
-            double const x = -w_mm / 2.0 + (c + 0.5) * w_mm / cols;
+            double const x = -w_mm / 2.0 + (c + 0.5) * (w_mm / cols);
             heights.push_back(
                 toMillimetersF64(topSurfaceHeight(map, milliMetersF64(x), milliMetersF64(y))));
         }
