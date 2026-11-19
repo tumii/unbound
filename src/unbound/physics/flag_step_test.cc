@@ -117,6 +117,7 @@ TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
     WorldState next;
     next.rules.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(3, 1000.0, 2000.0, 500.0);
+    holder.live.arm.item = ArmItem::k_flag;
     next.agents = {holder};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
@@ -532,6 +533,7 @@ TEST(AdvanceFlagsPlantNormalTest, FlagsThatDoNotPlantKeepTheirPlantNormal) {
     WorldState carried;
     carried.rules.flag_return_ns = 30'000'000'000 * ns;
     carried.agents = {agentAt(3, 1000.0, 0.0, 0.0)};
+    carried.agents[0].live.arm.item = ArmItem::k_flag;
     carried.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
     carried.flags[0].live.phase = FlagPhase::k_carried;
     carried.flags[0].live.holder = 3;
