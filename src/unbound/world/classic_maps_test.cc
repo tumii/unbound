@@ -225,20 +225,18 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    // A default "_ta" map bakes at 2 m cells, every other default classic map at 1 m. A classic
-    // pack map ("t1_", "t2_", "ta_" prefix) keeps its original, coarser source grid: a whole
-    // multiple of its generation's default pitch.
+    // A default "_ta" map bakes at 2 m cells, every other default map at 1 m. A classic pack map
+    // ("t1_", "t2_", "ta_" prefix) is pinned by ClassicPairTest against its default; here every
+    // stem of a pack, the unpaired t2_riverdance and ta_drydock included, shares the pitch of
+    // that pack's paired stems.
     std::string const& name = GetParam();
-    bool const is_classic =
-        name.starts_with("t1_") || name.starts_with("t2_") || name.starts_with("ta_");
-    bool const is_ta = is_classic ? name.starts_with("ta_") : name.ends_with("_ta");
-    double const default_pitch_m = is_ta ? 2.0 : 1.0;
-    if (is_classic) {
-        double const ratio = map.cell_size_m / default_pitch_m;
-        EXPECT_GT(ratio, 1.0);
-        EXPECT_DOUBLE_EQ(ratio, std::round(ratio));
+    if (name.starts_with("t1_") || name.starts_with("t2_") || name.starts_with("ta_")) {
+        std::string const pack_reference = name.starts_with("t1_")   ? "t1_raindance"
+                                           : name.starts_with("t2_") ? "t2_katabatic"
+                                                                     : "ta_katabatic";
+        EXPECT_DOUBLE_EQ(map.cell_size_m, loadMap(mapPath(pack_reference)).cell_size_m);
     } else {
-        EXPECT_DOUBLE_EQ(map.cell_size_m, default_pitch_m);
+        EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.0 : 1.0);
     }
     // Not a tight bound (extents follow each mission's own area plus the
     // crop margin, never pinned exactly) -- just above the flag-to-flag
@@ -436,6 +434,114 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });
+
+// The default/classic pair: each default postfix map is its classic source baked again, refined
+// by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
+// geometry and spawn zones are the same; the default's grid is the classic grid refined, and
+// every classic sample keeps its height at its place.
+struct ClassicPair {
+    char const* default_stem;
+    char const* classic_stem;
+    std::uint32_t factor;
+};
+
+class ClassicPairTest : public ::testing::TestWithParam<ClassicPair> {};
+
+TEST_P(ClassicPairTest, TheDefaultIsTheClassicMapRefined) {
+    ClassicPair const pair = GetParam();
+    GameMap const fine = loadMap(mapPath(pair.default_stem));
+    GameMap const coarse = loadMap(mapPath(pair.classic_stem));
+    EXPECT_DOUBLE_EQ(fine.width_m, coarse.width_m);
+    EXPECT_DOUBLE_EQ(fine.depth_m, coarse.depth_m);
+    EXPECT_DOUBLE_EQ(fine.cell_size_m * pair.factor, coarse.cell_size_m);
+    ASSERT_EQ(fine.layers.size(), coarse.layers.size());
+    for (std::size_t li = 0; li < coarse.layers.size(); ++li) {
+        MapLayer const& c = coarse.layers[li];
+        MapLayer const& f = fine.layers[li];
+        ASSERT_EQ(f.grid_width, (c.grid_width - 1) * pair.factor + 1) << "layer " << li;
+        ASSERT_EQ(f.grid_height, (c.grid_height - 1) * pair.factor + 1) << "layer " << li;
+        std::size_t mismatches = 0;
+        for (std::uint32_t j = 0; j < c.grid_height; ++j) {
+            for (std::uint32_t i = 0; i < c.grid_width; ++i) {
+                float const cv = c.heights_m[static_cast<std::size_t>(j) * c.grid_width + i];
+                float const fv =
+                    f.heights_m[static_cast<std::size_t>(j * pair.factor) * f.grid_width +
+                                i * pair.factor];
+                if (std::abs(static_cast<double>(cv) - fv) > 1e-3 && mismatches++ < 5) {
+                    ADD_FAILURE() << "layer " << li << " sample (" << i << ", " << j
+                                  << "): classic " << cv << " m, default " << fv << " m";
+                }
+            }
+        }
+        EXPECT_EQ(mismatches, 0u) << "layer " << li;
+    }
+}
+
+TEST_P(ClassicPairTest, ObjectivesMatchPerTeamInPlan) {
+    GameMap const fine = loadMap(mapPath(GetParam().default_stem));
+    GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
+    ASSERT_EQ(fine.objectives.size(), coarse.objectives.size());
+    for (MapObjective const& c : coarse.objectives) {
+        auto const f = std::ranges::find_if(fine.objectives, [&](MapObjective const& o) {
+            return o.team_id == c.team_id && o.kind == c.kind;
+        });
+        ASSERT_NE(f, fine.objectives.end()) << "team " << int{c.team_id};
+        // z may differ: a ground_relative height is read off the finer surface.
+        EXPECT_NEAR(f->x_mm, c.x_mm, 1.0) << "team " << int{c.team_id};
+        EXPECT_NEAR(f->y_mm, c.y_mm, 1.0) << "team " << int{c.team_id};
+    }
+}
+
+TEST_P(ClassicPairTest, StructuresMatchInPlanAndSize) {
+    GameMap const fine = loadMap(mapPath(GetParam().default_stem));
+    GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
+    ASSERT_EQ(fine.structures.size(), coarse.structures.size());
+    for (std::size_t i = 0; i < coarse.structures.size(); ++i) {
+        StructurePrimitive const& c = coarse.structures[i];
+        StructurePrimitive const& f = fine.structures[i];
+        EXPECT_EQ(f.kind, c.kind) << i;
+        EXPECT_DOUBLE_EQ(f.center_x_mm, c.center_x_mm) << i;
+        EXPECT_DOUBLE_EQ(f.center_y_mm, c.center_y_mm) << i;
+        EXPECT_DOUBLE_EQ(f.half_x_mm, c.half_x_mm) << i;
+        EXPECT_DOUBLE_EQ(f.half_y_mm, c.half_y_mm) << i;
+        EXPECT_DOUBLE_EQ(f.half_z_mm, c.half_z_mm) << i;
+        EXPECT_DOUBLE_EQ(f.yaw_rad, c.yaw_rad) << i;
+    }
+}
+
+TEST_P(ClassicPairTest, SpawnZonePolygonsAreVertexForVertexEqual) {
+    GameMap const fine = loadMap(mapPath(GetParam().default_stem));
+    GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
+    ASSERT_EQ(fine.spawn_zones.size(), coarse.spawn_zones.size());
+    for (std::size_t z = 0; z < coarse.spawn_zones.size(); ++z) {
+        SpawnZone const& c = coarse.spawn_zones[z];
+        SpawnZone const& f = fine.spawn_zones[z];
+        EXPECT_EQ(f.team_id, c.team_id) << z;
+        ASSERT_EQ(f.footprint.shape, c.footprint.shape) << z;
+        ASSERT_EQ(f.footprint.point_count, c.footprint.point_count) << z;
+        for (std::uint32_t i = 0; i < c.footprint.point_count; ++i) {
+            RegionPoint const& cp = coarse.region_points[c.footprint.first_point + i];
+            RegionPoint const& fp = fine.region_points[f.footprint.first_point + i];
+            EXPECT_DOUBLE_EQ(fp.x_mm, cp.x_mm) << z << ":" << i;
+            EXPECT_DOUBLE_EQ(fp.y_mm, cp.y_mm) << z << ":" << i;
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ClassicPairs, ClassicPairTest,
+    ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8},
+                      ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8},
+                      ClassicPair{"katabatic_t2", "t2_katabatic", 8},
+                      ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8},
+                      ClassicPair{"raindance_t2", "t2_raindance", 8},
+                      ClassicPair{"katabatic_ta", "ta_katabatic", 2},
+                      ClassicPair{"raindance_ta", "ta_raindance", 2},
+                      ClassicPair{"dangerous_crossing_ta", "ta_dangerous_crossing", 2},
+                      ClassicPair{"arx_novena_ta", "ta_arx_novena", 2}),
+    [](::testing::TestParamInfo<ClassicPair> const& info) {
+        return std::string(info.param.default_stem);
+    });
 
 }  // namespace
 }  // namespace unbound
