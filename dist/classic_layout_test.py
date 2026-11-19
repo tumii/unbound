@@ -5,8 +5,8 @@ For each of unbound-classic-t1.zip, -t2.zip and -ta.zip the file entries must be
 maps/<file> for every file of the matching //maps:classic_<g> pack, with no entry name twice
 and no directory entry other than maps/. No file appears in two packs or in
 //maps:default_fpsmaps. The pack file lists arrive as command line arguments
-(<group>=<first path> <more paths>..., produced by $(rootpaths ...) in BUILD, which Bazel splits at spaces), so the expected
-sets track the labels instead of being pinned here.
+(<group>=<first path> <more paths>..., produced by $(rootpaths ...) in BUILD, which Bazel
+splits at spaces), so the expected sets track the labels instead of being pinned here.
 """
 import collections
 import os
