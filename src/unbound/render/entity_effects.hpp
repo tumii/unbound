@@ -649,6 +649,7 @@ void addSpeedLance(unbound::render3d::EntityRenderer& entity_renderer,
 ///   bucklerProjectorPalette(effect_color))`, without glow: a tinted bubble the fist shows
 ///   through. Grows over the setup with the shell's radius. From state alone, so a joined client
 ///   draws a remote buckler identically.
+/// \todo ISSUE 26-11-19-04 Buckler dome and projector draws have no GPU-free test seam
 void addBucklerProjector(unbound::render3d::EntityRenderer& entity_renderer,
                          unbound::PlayerState const& state,
                          unbound::AgentPresentation const& presentation, unbound::TickPoint now,
