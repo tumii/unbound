@@ -519,7 +519,6 @@ class FullResolutionTest(unittest.TestCase):
         self.assertLessEqual(abs(flag1["position_mm"][1]), 4000.0)
 
 
-
 def seam_mission():
     """Area x -1200..-600 crosses the terrain's west edge at x = -128 * 8 = -1024; flags inside."""
     return (
@@ -565,6 +564,7 @@ class AreaPastTheTerrainEdgeTest(unittest.TestCase):
             self.assertEqual(steps[seams[0]], -255 * RAMP_DC, row)
             self.assertGreater(seams[0], 0)
             self.assertLess(seams[0], cols - 2)
+
 
 if __name__ == "__main__":
     unittest.main()
