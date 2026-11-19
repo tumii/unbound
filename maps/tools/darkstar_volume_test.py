@@ -67,21 +67,27 @@ class LzhExpandTest(unittest.TestCase):
             dv.lzh_expand(lzh_single_literal(ord("A")), 0, 64)
 
 
-def _pvol(members, magic=b"PVOL", index_tag=b"voli"):
-    """members: [(name, payload, compression)]."""
+def _pvol(members, magic=b"PVOL", index_tag=b"voli", blocks_last=False):
+    """members: [(name, payload, compression[, index size])]; the index size defaults to the
+    payload length. blocks_last puts the VBLK blocks after the index, so a member can run off
+    the end of the file."""
+    names = b"".join(mem[0].encode() + b"\0" for mem in members)
+    pad = b"\0" * (len(names) % 2)  # the vols size excludes the pad byte after an odd size
+    head_len = 8 + 8 + len(names) + len(pad) + 8 + 17 * len(members)
+    start = head_len if blocks_last else 8
     body = bytearray()
     offsets = []
-    for _, payload, _ in members:
-        offsets.append(8 + len(body))
-        body += b"VBLK" + struct.pack("<I", len(payload)) + payload
-    names = b"".join(n.encode() + b"\0" for n, _, _ in members)
-    assert len(names) % 2 == 0, "keep the name block even so padding is moot"
-    vols_off = 8 + len(body)
-    out = bytearray(magic + struct.pack("<I", vols_off)) + body
-    out += b"vols" + struct.pack("<I", len(names)) + names
-    out += index_tag + struct.pack("<I", 17 * len(members))
-    for off, (_, payload, comp) in zip(offsets, members):
-        out += b"\0" * 8 + struct.pack("<IIB", off, len(payload), comp)
+    for mem in members:
+        offsets.append(start + len(body))
+        body += b"VBLK" + struct.pack("<I", len(mem[1])) + mem[1]
+    vols_off = 8 if blocks_last else 8 + len(body)
+    index = bytearray(b"vols" + struct.pack("<I", len(names)) + names + pad)
+    index += index_tag + struct.pack("<I", 17 * len(members))
+    for off, mem in zip(offsets, members):
+        size = mem[3] if len(mem) > 3 else len(mem[1])
+        index += b"\0" * 8 + struct.pack("<IIB", off, size, mem[2])
+    out = bytearray(magic + struct.pack("<I", vols_off))
+    out += (index + body) if blocks_last else (body + index)
     return bytes(out)
 
 
@@ -125,6 +131,31 @@ class OpenVolumeTest(unittest.TestCase):
         members = dv.open_volume(path)
         with self.assertRaises(ValueError):
             members["stored.txt"]()
+
+    def test_pvol_index_size_is_expanded_length_for_run_length(self):
+        rle = bytes([0x85]) + b"x" + bytes([0x02]) + b"yz"  # 5 stored bytes expand to 7
+        path = self._write("v.vol", _pvol([("Stored.TXT", b"hello", 0), ("run.data", rle, 1, 7)]))
+        self.assertEqual(dv.open_volume(path)["run.data"](), b"xxxxxyz")
+
+    def test_pvol_odd_name_block_is_padded(self):
+        # "a.txt\0" (6) + "bc.bin\0" (7) = 13: odd, one pad byte follows.
+        for blocks_last in (False, True):
+            with self.subTest(blocks_last=blocks_last):
+                path = self._write("v.vol", _pvol([("a.txt", b"one", 0), ("bc.bin", b"two", 0)],
+                                                  blocks_last=blocks_last))
+                members = dv.open_volume(path)
+                self.assertEqual(members["a.txt"](), b"one")
+                self.assertEqual(members["bc.bin"](), b"two")
+
+    def test_pvol_truncated_members_raise_on_read(self):
+        stored = _pvol([("Stored.TXT", b"hello", 0, 50), ("run.data", self.RLE, 1)], blocks_last=True)
+        rle = _pvol([("Stored.TXT", b"hello", 0), ("run.data", bytes([0x05]) + b"ab", 1, 5)],
+                    blocks_last=True)
+        for name, data, member in (("s.vol", stored, "stored.txt"), ("r.vol", rle, "run.data")):
+            with self.subTest(member=member):
+                members = dv.open_volume(self._write(name, data))
+                with self.assertRaises(ValueError):
+                    members[member]()
 
     def test_zip_members_by_lower_case_base_name(self):
         path = self.dir / "v.zip"

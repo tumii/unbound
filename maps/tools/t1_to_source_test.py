@@ -112,6 +112,40 @@ class ParseT1MissionTest(unittest.TestCase):
             with self.subTest(**kw), self.assertRaises(ValueError):
                 m.parse_t1_mission(mission_text(**kw))
 
+    def test_missing_area_key_raises(self):
+        for key in ("x", "y", "w", "h"):
+            text = mission_text().replace('  %s = "' % key, '  unused_%s = "' % key, 1)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                m.parse_t1_mission(text)
+
+    def test_missing_ted_file_name_raises(self):
+        with self.assertRaises(ValueError):
+            m.parse_t1_mission(mission_text().replace("tedFileName", "otherName"))
+
+    def test_objects_without_position_raise(self):
+        cases = {
+            "flag": mission_text().replace('dataBlock = "Flag";\n  position', 'dataBlock = "Flag";\n  where', 1),
+            "interior": mission_text(extra=[_obj("InteriorShape", "i", [], fileName="a.dis")]),
+            "drop point": mission_text(extra=[_obj("DropPointGroup", "g", [_obj("Marker", "d", [])])]),
+        }
+        for what, text in cases.items():
+            with self.subTest(what=what), self.assertRaises(ValueError):
+                m.parse_t1_mission(text)
+
+    def test_malformed_number_raises(self):
+        with self.assertRaises(ValueError):
+            m.parse_t1_mission(mission_text().replace('w = "400"', 'w = "wide"'))
+
+    def test_documented_defaults(self):
+        text = mission_text(terrain=False, planet=False, interiors=[],
+                            extra=[_obj("SimTerrain", "T", [], tedFileName="Test.dtf"),
+                                   _obj("Planet", "Sun", []),
+                                   _obj("InteriorShape", "i", [], position="1 2 3")])
+        mis = m.parse_t1_mission(text)
+        self.assertEqual(tuple(mis.terrain_position_m), (0.0, 0.0, 0.0))
+        self.assertEqual(tuple(mis.sun), (0.0, 0.0))
+        self.assertEqual(mis.interiors[0][0], "")
+
     def test_drop_points_from_both_group_kinds_but_not_observer(self):
         extra = [
             _obj("DropPointGroup", "Random", [_obj("Marker", "a", [], position="1 2 3")]),

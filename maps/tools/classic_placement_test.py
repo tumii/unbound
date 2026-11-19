@@ -40,7 +40,7 @@ class InteriorBoxTest(unittest.TestCase):
         self.assertIs(box["ground_relative"], False)
         self.assertVec(box["center_mm"], (11000.0, 21000.0, 8000.0))
         self.assertVec(box["half_mm"], (2000.0, 3000.0, 3000.0))
-        self.assertNotIn("yaw_deg", box)
+        self.assertEqual(set(box), {"kind", "center_mm", "half_mm", "ground_relative"})
 
     def test_origin_is_subtracted_from_x_and_y_only(self):
         bounds = ((-1.0, -1.0, 0.0), (1.0, 1.0, 2.0))
@@ -55,6 +55,7 @@ class InteriorBoxTest(unittest.TestCase):
         self.assertVec(box["center_mm"], (-2000.0, 0.0, 1000.0), places=3)
         self.assertVec(box["half_mm"], (1000.0, 2000.0, 1000.0))
         self.assertAlmostEqual(box["yaw_deg"], 90.0)
+        self.assertEqual(set(box), {"kind", "center_mm", "half_mm", "ground_relative", "yaw_deg"})
 
     def test_yaw_deg_is_degrees_of_yaw(self):
         box = cp.interior_box((0.0, 0.0, 0.0), -0.47998, ((-1.0, -1.0, 0.0), (1.0, 1.0, 1.0)), (0.0, 0.0))
@@ -115,6 +116,17 @@ class ClearFlagsTest(unittest.TestCase):
         unyawed = _box(0.0, 0.0, 5000.0, 20000.0, half_xy=(1000.0, 10000.0))
         self.assertEqual(cp.clear_flags([unyawed], [flag]), [unyawed])
 
+    def test_box_without_centre_or_half_raises_key_error(self):
+        for missing in ("center_mm", "half_mm"):
+            box = _box(50000.0, 0.0, 0.0, 20000.0)
+            del box[missing]
+            with self.subTest(missing=missing), self.assertRaises(KeyError):
+                cp.clear_flags([box], [self.FLAG])
+
+    def test_other_keys_are_copied(self):
+        box = dict(_box(0.0, 0.0, 5000.0, 20000.0), fill_color=[1, 0, 0, 1])
+        self.assertEqual(cp.clear_flags([box], [self.FLAG])[0]["fill_color"], [1, 0, 0, 1])
+
     def test_inputs_are_not_modified_and_footprint_is_kept(self):
         box = _box(100.0, -200.0, 5000.0, 20000.0, half_xy=(3000.0, 4000.0), yaw_deg=30.0)
         before = copy.deepcopy(box)
@@ -148,6 +160,7 @@ class FlagObjectivesAndPedestalsTest(unittest.TestCase):
         for o in objectives:
             self.assertEqual(o["kind"], "flag_stand")
             self.assertIs(o["ground_relative"], False)
+            self.assertEqual(set(o), {"kind", "team", "position_mm", "ground_relative"})
         self.assertEqual(list(objectives[0]["position_mm"]), [-100.0, -200.0, 4000.0])
         self.assertEqual(list(objectives[1]["position_mm"]), [100.0, 200.0, 3000.0])
         self.assertEqual(len(pedestals), 2)
@@ -156,6 +169,7 @@ class FlagObjectivesAndPedestalsTest(unittest.TestCase):
         for p in pedestals:
             self.assertEqual(p["kind"], "box")
             self.assertIs(p["ground_relative"], False)
+            self.assertEqual(set(p), {"kind", "center_mm", "half_mm", "ground_relative"})
             self.assertEqual(list(p["half_mm"]), list(cp.PEDESTAL_HALF_MM))
 
 
