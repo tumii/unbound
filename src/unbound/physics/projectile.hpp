@@ -82,6 +82,12 @@ concept ProjectileEntityType = PhysicsEntityType<T> && std::derived_from<T, Proj
 /// \todo ISSUE 26-09-29-08 Throw origin inside thrower capsule or solid
 inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'000} * ns;
 
+/// \brief How far (mm) beyond its own radius a round's resolved map contact may lie from the
+///   tick's swept segment before stepProjectile re-takes the contact along the segment: 250.
+///   Engineering choice: every ordinary resolution stays within the radius; a contact moved onto
+///   another face of the column lies a metre or more off.
+inline constexpr double k_impact_off_path_mm = 250.0;
+
 /// \brief A thrown/fired test ball.
 /// \detail Not part of the default 1/2/3 playable loadout (nothing in weapon.hpp wields it) --
 ///   kept as a real, constructible kind since existing tests depend on it directly.
@@ -425,6 +431,22 @@ struct ContactRule {
 ///   map edge as a wall, their surface (centre inset by the radius) touching it: the segment is
 ///   scaled back to its first crossing, and the contact bounces or lands them as above; they are
 ///   never stamped.
+/// \detail Path rule (a `k_free` round without `left_map_at`, after the containment backstop and
+///   before structures and deployables): with `S` the segment from the tick-start centre to the
+///   tick's unconstrained end (cut at the map exit) and `p` the centre the map edge, region, pinch,
+///   ground, ceiling and rock resolution produced, a tick with such a contact whose `p` lies
+///   farther than `radius + k_impact_off_path_mm` from `S` is resolved along `S` instead, dropping
+///   every effect of those contacts on velocity and landing. A start centre inside solid
+///   (`insideSolid` with `k_ground_epsilon_mm`) holds the round there, as the rock backstop does.
+///   Otherwise the centre becomes the last point of `S` before its first point inside solid (no
+///   tolerance), found by marching `S` in steps of at most `max(radius, 10 mm)` and bisecting to
+///   1 mm, then stepped back along `S` in 1 mm steps while its whole-millimetre rounding is inside
+///   solid by `k_ground_epsilon_mm`. That counts as a map contact with outward normal
+///   `-normalize(S)` (bounce, stick, land or despawn by the same rules as any contact; a landing
+///   round lands when that normal's z is at least
+///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
+///   the velocity the unconstrained one, and the tick has no map contact. So a map contact always
+///   lies within `radius + k_impact_off_path_mm` of the path the round flew.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
