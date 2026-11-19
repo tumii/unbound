@@ -1,6 +1,6 @@
 # PLAN-classic-t1-maps: the T1 pack from the original missions (Raindance, Dangerous Crossing, Rollercoaster, Stonehenge, Scarabrae)
 
-Status: ready (after PLAN-classic-t1-converter has landed)
+Status: ready
 Pair: normal
 Backlog source: docs/backlog/classic-maps-refit.md (T1 generation; part 3b of the draft)
 Concept sources: none (no `guidance/` row covers classic maps).
