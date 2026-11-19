@@ -2095,6 +2095,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:buckler",
+        "//unbound/game:direct_hit",
         "//unbound/game:loadout",
         "//unbound/kinematics:buckler",
         "//unbound/kinematics:buckler_dome",

@@ -90,6 +90,11 @@ TEST(SweptSphereDomeEntryTest, AStartInsideTheBallIsNoHit) {
     EXPECT_FALSE(staticEntry(k_origin, at(0.0, 3000.0, 0.0)).has_value());
 }
 
+TEST(SweptSphereDomeEntryTest, AStartTouchingTheBallIsNoHit) {
+    // |q(0)| == dome + round exactly, moving inward.
+    EXPECT_FALSE(staticEntry(at(1050.0, 0.0, 0.0), at(0.0, 0.0, 0.0)).has_value());
+}
+
 TEST(SweptSphereDomeEntryTest, APathThatNeverReachesTheSumIsNoHit) {
     EXPECT_FALSE(staticEntry(at(5000.0, 0.0, 0.0), at(2000.0, 0.0, 0.0)).has_value());
     EXPECT_FALSE(staticEntry(at(3000.0, 3000.0, 0.0), at(-3000.0, 3000.0, 0.0)).has_value());
