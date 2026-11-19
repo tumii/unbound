@@ -65,12 +65,16 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 
 /// \brief Advances every flag of `*next` by one tick, index `i` in vector order.
 ///   `k_carried`: follows its holder (looked up by id in `next->agents`: `position =
-///   holder.live.body.position`); a missing holder, or one with `armor <= 0`, drops it through
-///   `launchFlagProjectile` with zero velocity at pole base `holder.live.body.position` (the flag's
-///   own `position` when the holder is missing), owner the old holder, the return timer reset; the
-///   holder's arm is restored when present (`arm_item = armItemForWeapon(arm_weapon)`, pouch
-///   cleared) and a `FlagEvent{k_dropped, old holder, flag team, 0}` is emitted; the return timer
-///   does not decay on that tick. `k_flying`: looks up its projectile `flagProjectileId(i,
+///   holder.live.body.position`) while the holder is present, has `armor > 0` and holds the flag
+///   (`arm.item == ArmItem::k_flag`). Otherwise it drops through `launchFlagProjectile` with zero
+///   velocity. The pole base is `holder.live.body.position` for a present holder with
+///   `armor <= 0`, else the flag's own `position`: a missing holder, or a present live holder
+///   whose arm no longer holds the flag (its body was replaced, e.g. a respawn that kept the id),
+///   so the flag drops where the old body was last. Owner the old holder, return timer reset. The
+///   holder's arm is restored (`arm_item = armItemForWeapon(arm_weapon)`, pouch cleared) only
+///   when the holder is present and its arm item is `k_flag`; a replaced body's arm is untouched.
+///   A `FlagEvent{k_dropped, old holder, flag team, 0}` is emitted; the return timer does not
+///   decay on that tick. `k_flying`: looks up its projectile `flagProjectileId(i,
 ///   launches)` in `next->projectiles`. Found and `k_free`: the projectile's centre x/y is clamped
 ///   into `effectivePlayBounds(map)` (a rectangle clamps per axis and zeroes a clamped axis's
 ///   projectile velocity; a circle moves a centre outside it to clampToBoundsWholeMm -- whole mm,
