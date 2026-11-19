@@ -291,6 +291,37 @@ TEST(MakeTerrainFragUniformsTest, CopiesTheShadowBlockMemberByMemberInAndOutOfOv
     }
 }
 
+TEST(MakeTerrainFragUniformsTest, StructSizeIsFifteenVec4) {
+    EXPECT_EQ(sizeof(TerrainFragUniforms), 15 * sizeof(float[4]));
+}
+
+TEST(MakeTerrainFragUniformsTest, PacksTheFadeColourAndRangeInAndOutOfOverview) {
+    LayerStyle style;
+    style.fade_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
+    style.fade_start_mm = -1500.0f;
+    style.fade_full_mm = 25000.0f;
+    for (bool const overview : {false, true}) {
+        TerrainFragUniforms const u =
+            makeTerrainFragUniforms(1.0f, 2.0f, 3.0f, overview, HeightRangeMm{}, style,
+                                    unbound::render::k_neutral_scene_light, render::noShadow());
+        EXPECT_FLOAT_EQ(u.fade_color[0], 0.1f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_color[1], 0.2f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_color[2], 0.3f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_color[3], 0.4f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_range_mm[0], -1500.0f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_range_mm[1], 25000.0f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_range_mm[2], 0.0f) << overview;
+        EXPECT_FLOAT_EQ(u.fade_range_mm[3], 0.0f) << overview;
+    }
+}
+
+TEST(MakeTerrainFragUniformsTest, ADefaultStylePacksAZeroAlphaFade) {
+    TerrainFragUniforms const u =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, LayerStyle{},
+                                unbound::render::k_neutral_scene_light, render::noShadow());
+    EXPECT_FLOAT_EQ(u.fade_color[3], 0.0f);
+}
+
 TEST(MakeTerrainFragUniformsTest, TheShadowLeavesEveryOtherMemberUnchanged) {
     LayerStyle style;
     style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};
