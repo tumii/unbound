@@ -54,7 +54,7 @@ V mmOf(FrameOffsetMm const& p) { return {whole(p.right), whole(p.forward), whole
 
 bool isShoulder(ThrusterGeometry const& pod) { return pod.role == ThrusterRole::k_shoulder; }
 bool isFoot(ThrusterGeometry const& pod) {
-    return pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
+    return pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner;
 }
 bool isMain(ThrusterGeometry const& pod) { return isMainThruster(pod.role); }
 bool isRidge(ThrusterGeometry const& pod) { return isRidgeThruster(pod.role); }
@@ -413,7 +413,7 @@ TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
         EXPECT_TRUE(isMainThruster(role));
     }
     for (ThrusterRole const role : {ThrusterRole::k_waist, ThrusterRole::k_shoulder,
-                                    ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
+                                    ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
         EXPECT_FALSE(isMainThruster(role));
     }
 }
@@ -697,7 +697,7 @@ TEST(ThrusterRootsTest, IsRidgeThrusterNamesTheMainsAndTheWaist) {
         EXPECT_TRUE(isRidgeThruster(role));
     }
     for (ThrusterRole const role :
-         {ThrusterRole::k_shoulder, ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
+         {ThrusterRole::k_shoulder, ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
         EXPECT_FALSE(isRidgeThruster(role));
     }
 }

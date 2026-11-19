@@ -53,10 +53,10 @@ bool documentedForbidden(suit::SuitType suit, ThrusterRole role, JetDirection d)
             return o == -1 || (f == 1 && u == -1);
         case ThrusterRole::k_waist:
             return o == -1 || u == 1 || (f == 1 && u == -1);
-        case ThrusterRole::k_foot_rear:
-            return f == 1 || (o == -1 && (f == 0 || hasRole(suit, ThrusterRole::k_foot_outer))) ||
+        case ThrusterRole::k_heel_outer:
+            return f == 1 || (o == -1 && (f == 0 || hasRole(suit, ThrusterRole::k_heel_inner))) ||
                    (o == 0 && f == 0 && u == 1);
-        case ThrusterRole::k_foot_outer:
+        case ThrusterRole::k_heel_inner:
             return o == -1 || u == 1 || (o == 0 && f == -1 && u == 0);
     }
     return false;
@@ -198,10 +198,10 @@ TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
                 case ThrusterRole::k_shoulder:
                     expected = 15;
                     break;
-                case ThrusterRole::k_foot_rear:
-                    expected = hasRole(suit, ThrusterRole::k_foot_outer) ? 10 : 13;
+                case ThrusterRole::k_heel_outer:
+                    expected = hasRole(suit, ThrusterRole::k_heel_inner) ? 10 : 13;
                     break;
-                case ThrusterRole::k_foot_outer:
+                case ThrusterRole::k_heel_inner:
                     expected = 10;
                     break;
             }
@@ -218,7 +218,8 @@ TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
             for (std::size_t q = 0; q < count; ++q) {
                 ThrusterRole const role = roles[q];
                 if (!hasRole(b, role) || role == ThrusterRole::k_main_lower ||
-                    role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_foot_rear) {
+                    role == ThrusterRole::k_main_lower_outer ||
+                    role == ThrusterRole::k_heel_outer) {
                     continue;
                 }
                 EXPECT_EQ(thrusterForbiddenMask(a, role), thrusterForbiddenMask(b, role))
@@ -228,15 +229,15 @@ TEST(ThrusterForbiddenMaskTest, OnlyTheBottomRowRolesDifferBetweenSuits) {
     }
     EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_light, ThrusterRole::k_main_lower),
               thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_main_lower));
-    EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_foot_rear),
-              thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear));
+    EXPECT_NE(thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_heel_outer),
+              thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_heel_outer));
 }
 
 // A paired rear foot orb forbids exactly the three inward-backward directions an unpaired one
 // allows; every other bit agrees.
 TEST(ThrusterForbiddenMaskTest, PairingTheRearFootOrbForbidsExactlyTheThreeInwardBackwardOnes) {
-    auto const paired = thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear);
-    auto const lone = thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_foot_rear);
+    auto const paired = thrusterForbiddenMask(suit::SuitType::k_heavy, ThrusterRole::k_heel_outer);
+    auto const lone = thrusterForbiddenMask(suit::SuitType::k_medium, ThrusterRole::k_heel_outer);
     int differing = 0;
     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
         bool const p = ((paired >> k) & 1U) != 0;
@@ -272,7 +273,7 @@ TEST(ThrusterForbiddenMaskTest, ForwardIsAllowedOnlyForShoulderWaistAndOuterFoot
         for (std::size_t q = 0; q < count; ++q) {
             ThrusterRole const r = roles[q];
             bool const allowed = r == ThrusterRole::k_shoulder || r == ThrusterRole::k_waist ||
-                                 r == ThrusterRole::k_foot_outer;
+                                 r == ThrusterRole::k_heel_inner;
             EXPECT_EQ(!bit(thrusterForbiddenMask(suit, r), indexOf(0, 1, 0)), allowed)
                 << static_cast<int>(r);
         }

@@ -266,8 +266,8 @@ TEST(ExhaustClearsPackTest, EveryAllowedJetOfAFootOrbClears) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
-            if (pods[i].role != ThrusterRole::k_foot_rear &&
-                pods[i].role != ThrusterRole::k_foot_outer) {
+            if (pods[i].role != ThrusterRole::k_heel_outer &&
+                pods[i].role != ThrusterRole::k_heel_inner) {
                 continue;
             }
             std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
@@ -303,7 +303,7 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
 // up, forward and toward the other leg.
 bool climbsPastTheLeg(ThrusterGeometry const& pod, Vec3<double> const& e) {
     bool const foot =
-        pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
+        pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner;
     double const right = static_cast<double>(pod.center.right.numerical_value_in(mm));
     return foot && e.z > 0.0 && e.y > 0.0 && e.x * right < 0.0;
 }
@@ -361,8 +361,8 @@ TEST(ThrusterPodAllowsTest, AFootOrbNeverAllowsAClimbPastTheLegAndTheTwinsAgree)
                  .up = {0, 0, 1}});
         }
         for (std::size_t i = 0; i < geo.size(); ++i) {
-            if (geo[i].role != ThrusterRole::k_foot_rear &&
-                geo[i].role != ThrusterRole::k_foot_outer) {
+            if (geo[i].role != ThrusterRole::k_heel_outer &&
+                geo[i].role != ThrusterRole::k_heel_inner) {
                 continue;
             }
             ++feet;
@@ -1216,7 +1216,7 @@ TEST(FlameClearsOrbTest, NoMainsDownExhaustTiltedSlightlyForwardMeetsAFootOrb) {
                r == ThrusterRole::k_main_upper || r == ThrusterRole::k_main_rear;
     };
     auto const is_foot = [](ThrusterRole r) {
-        return r == ThrusterRole::k_foot_rear || r == ThrusterRole::k_foot_outer;
+        return r == ThrusterRole::k_heel_outer || r == ThrusterRole::k_heel_inner;
     };
     MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -1283,7 +1283,7 @@ bool isLegBelowTheHip(BodyPartKind kind) {
 }
 
 bool isFootPod(ThrusterRole role) {
-    return role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
 }
 
 TEST(ThrusterTuckedBodyTest, AtZeroIsTheRestBodyAndPods) {

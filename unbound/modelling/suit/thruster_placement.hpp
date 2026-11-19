@@ -71,12 +71,12 @@ struct ThrusterLayout {
 }
 
 /// \brief The bone that carries `g`: `k_left_shin`/`k_right_shin` (by `g.side`) for the foot
-///   roles (`k_foot_rear`, `k_foot_outer`), `k_chest` otherwise (the mains, `k_shoulder`,
+///   roles (`k_heel_outer`, `k_heel_inner`), `k_chest` otherwise (the mains, `k_shoulder`,
 ///   `k_waist`, which ride the chest with the pack).
 [[nodiscard]] constexpr Bone thrusterBone(ThrusterGeometry const& g) {
     switch (g.role) {
-        case ThrusterRole::k_foot_rear:
-        case ThrusterRole::k_foot_outer:
+        case ThrusterRole::k_heel_outer:
+        case ThrusterRole::k_heel_inner:
             return g.side == ThrusterSide::k_left ? Bone::k_left_shin : Bone::k_right_shin;
         case ThrusterRole::k_main_lower:
         case ThrusterRole::k_main_upper:
@@ -90,8 +90,9 @@ struct ThrusterLayout {
 }
 
 /// \brief The roles of `type`'s orb pairs in table order, and how many: light {`k_main_lower`,
-///   `k_shoulder`}; medium {`k_main_lower`, `k_main_upper`, `k_shoulder`, `k_foot_rear`}; heavy all
-///   eight in enum order. The count is `describe(type).thruster_count` (static_asserted per suit).
+///   `k_shoulder`}; medium {`k_main_lower`, `k_main_upper`, `k_shoulder`, `k_heel_outer`}; heavy
+///   all eight in enum order. The count is `describe(type).thruster_count` (static_asserted per
+///   suit).
 /// \pre `type` valid (as `suit::describe`).
 [[nodiscard]] constexpr std::pair<std::array<ThrusterRole, k_max_thruster_pairs>, std::size_t>
 thrusterRoles(suit::SuitType type) {
@@ -100,12 +101,12 @@ thrusterRoles(suit::SuitType type) {
         case suit::SuitType::k_light:
             return {{R::k_main_lower, R::k_shoulder}, 2};
         case suit::SuitType::k_medium:
-            return {{R::k_main_lower, R::k_main_upper, R::k_shoulder, R::k_foot_rear}, 4};
+            return {{R::k_main_lower, R::k_main_upper, R::k_shoulder, R::k_heel_outer}, 4};
         default:
             break;
     }
     return {{R::k_main_lower, R::k_main_upper, R::k_main_lower_outer, R::k_main_rear, R::k_shoulder,
-             R::k_waist, R::k_foot_rear, R::k_foot_outer},
+             R::k_waist, R::k_heel_outer, R::k_heel_inner},
             8};
 }
 
@@ -218,13 +219,13 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     ⌈shoulder_up + shoulder_joint_radius + inflation / 2 + c⌉₅`; `forward = s0 -
 ///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
 ///     the largest multiple of 5 such that `q² + right² <= (describe(type).radius - R)²`.
-///   - `k_foot_rear` on a suit without `k_foot_outer`: `(hip_half_width + k_foot_diagonal_offset,
+///   - `k_heel_outer` on a suit without `k_heel_inner`: `(hip_half_width + k_foot_diagonal_offset,
 ///     -k_foot_diagonal_offset, ankle_up)`: behind and outside the shin, the orb's centre at the
 ///     ankle joint's height.
-///   - On a suit with `k_foot_outer` the two foot orbs are a pair on the boot's outer side, ahead
+///   - On a suit with `k_heel_inner` the two foot orbs are a pair on the boot's outer side, ahead
 ///     of the ankle: with `x = hip_half_width + ⌈max(shin_radius.end + inflation / 2 + R,
-///     foot_half.right + inflation + c)⌉₅ + k_foot_pair_outset`, `k_foot_rear = (x,
-///     k_foot_pair_lead, ankle_up)` and `k_foot_outer = (x, k_foot_pair_lead + k_foot_pair_pitch,
+///     foot_half.right + inflation + c)⌉₅ + k_foot_pair_outset`, `k_heel_outer = (x,
+///     k_foot_pair_lead, ankle_up)` and `k_heel_inner = (x, k_foot_pair_lead + k_foot_pair_pitch,
 ///     ankle_up)`.
 ///   Rules a role lacks on `type` are skipped; the waist and the shoulder are evaluated after the
 ///   mains. `inflation / 2` truncates. So every `right` and `forward` is a multiple of 5 except the
@@ -290,8 +291,8 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
                 break;
             case ThrusterRole::k_shoulder:
             case ThrusterRole::k_waist:
-            case ThrusterRole::k_foot_rear:
-            case ThrusterRole::k_foot_outer:
+            case ThrusterRole::k_heel_outer:
+            case ThrusterRole::k_heel_inner:
                 break;
         }
     }
@@ -333,7 +334,7 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
         ceilToFive(std::max(shin, wholeMm(p.foot_half.right) + wholeMm(p.inflation) + c));
     I64 const hip = wholeMm(p.hip_half_width);
     I64 const diagonal = wholeMm(k_foot_diagonal_offset);
-    bool const paired = has(ThrusterRole::k_foot_outer);
+    bool const paired = has(ThrusterRole::k_heel_inner);
     I64 const pair_right = hip + outer_off + wholeMm(k_foot_pair_outset);
     I64 const pair_lead = wholeMm(k_foot_pair_lead);
     FrameOffsetMm const foot_rear = paired ? offsetMm(pair_right, pair_lead, foot_up)
@@ -364,10 +365,10 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
             case ThrusterRole::k_waist:
                 center = waist;
                 break;
-            case ThrusterRole::k_foot_rear:
+            case ThrusterRole::k_heel_outer:
                 center = foot_rear;
                 break;
-            case ThrusterRole::k_foot_outer:
+            case ThrusterRole::k_heel_inner:
                 center = foot_outer;
                 break;
         }

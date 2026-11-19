@@ -82,7 +82,7 @@ ThrusterTuckedBody thrusterTuckedBody(suit::SuitType suit, double phi) {
             side == BodySide::k_left ? ThrusterSide::k_left : ThrusterSide::k_right;
         for (ThrusterGeometry& pod : tucked.pods) {
             bool const foot =
-                pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
+                pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner;
             if (foot && pod.side == pod_side) pod.center = shiftedOffset(pod.center, shift);
         }
     }

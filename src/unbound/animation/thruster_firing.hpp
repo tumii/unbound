@@ -96,8 +96,8 @@ struct FieldViolation {
 /// \brief The table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff
 ///   `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)` and
 ///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)` and the
-///   representative `e` does not climb inward past the leg (orb `i` of role `k_foot_rear` or
-///   `k_foot_outer` with `e.up > 0`, `e.forward > 0` and `e.right` of the opposite sign to the
+///   representative `e` does not climb inward past the leg (orb `i` of role `k_heel_outer` or
+///   `k_heel_inner` with `e.up > 0`, `e.forward > 0` and `e.right` of the opposite sign to the
 ///   orb centre's `right`: the leg's front armour stands there, so no foot orb fires that way);
 ///   entries at or past `pods` have no bit set. So the table is the span overload's on
 ///   `suitBody(suit)` and `suitThrusters(suit)` with the pack body as one more obstacle: every bit
