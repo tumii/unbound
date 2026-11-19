@@ -1,0 +1,190 @@
+{
+  "name": "t2_scarabrae",
+  "cell_size_mm": 9000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "t2_scarabrae_layer0.png",
+      "z_zero_mm": 0.0,
+      "z_step_mm": 31.25,
+      "fill_color": [
+        0.42,
+        0.46,
+        0.4,
+        0.5
+      ],
+      "grid_color": [
+        0.65,
+        0.78,
+        0.6,
+        0.25
+      ],
+      "height_line_color": [
+        0.2,
+        0.24,
+        0.2,
+        0.4
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -701249.0,
+        280886.0,
+        242132.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        683036.0,
+        -241608.0,
+        233041.0
+      ],
+      "half_mm": [
+        4000.0,
+        4000.0,
+        500.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -704451.0,
+        315593.0,
+        185046.0
+      ],
+      "half_mm": [
+        90000.0,
+        68000.0,
+        56586.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": 90.1369
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        686183.0,
+        -276320.0,
+        175956.5
+      ],
+      "half_mm": [
+        90000.0,
+        68000.0,
+        56584.5
+      ],
+      "ground_relative": false,
+      "yaw_deg": -89.9544
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        20336.000000000015,
+        17485.399999999998,
+        135305.0
+      ],
+      "half_mm": [
+        20000.0,
+        16000.0,
+        27500.0
+      ],
+      "ground_relative": false
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -1071151.431498919,
+          -89016.43149891908
+        ],
+        [
+          -751249.0,
+          -89016.43149891908
+        ],
+        [
+          -751249.0,
+          650788.4314989191
+        ],
+        [
+          -1071151.431498919,
+          650788.4314989191
+        ]
+      ],
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          733036.0,
+          -611510.4314989191
+        ],
+        [
+          1052938.4314989191,
+          -611510.4314989191
+        ],
+        [
+          1052938.4314989191,
+          128294.43149891909
+        ],
+        [
+          733036.0,
+          128294.43149891909
+        ]
+      ],
+      "team": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -701249.0,
+        280886.0,
+        242632.0
+      ],
+      "ground_relative": false
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        683036.0,
+        -241608.0,
+        233541.0
+      ],
+      "ground_relative": false
+    }
+  ],
+  "skybox": {
+    "equirect": "skybox/t2_scarabrae_sky.png",
+    "face_size": 512,
+    "yaw_deg": 0.0,
+    "stars": false,
+    "sun": {
+      "azimuth_deg": 135.0,
+      "elevation_deg": 45.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 1.35,
+      "ambient": 0.8
+    }
+  },
+  "rotate_quarter_turns": 1
+}

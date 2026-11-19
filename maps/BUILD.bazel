@@ -98,6 +98,14 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+genrule(
+    name = "t2_scarabrae_fpsmap_gen",
+    srcs = glob(["t2_scarabrae_source/**"]),
+    outs = ["t2_scarabrae.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location t2_scarabrae_source/t2_scarabrae.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The Tribes 1 pack (8 m source; the defaults raindance_t1 and dangerous_crossing_t1
 # are --refine 8), converted from the original T1 mission and terrain with
 # maps/tools/t1_to_source.py (see maps/tools/README.md).
@@ -499,6 +507,12 @@ filegroup(
 )
 
 filegroup(
+    name = "t2_scarabrae_fpsmap",
+    srcs = [":t2_scarabrae.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
     name = "t1_raindance_fpsmap",
     srcs = [":t1_raindance.fpsmap"],
     visibility = ["//visibility:public"],
@@ -649,6 +663,7 @@ filegroup(
         ":t2_katabatic.fpsmap",
         ":t2_raindance.fpsmap",
         ":t2_riverdance.fpsmap",
+        ":t2_scarabrae.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )
