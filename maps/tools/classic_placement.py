@@ -10,6 +10,7 @@ PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 FOOTPRINT_TOLERANCE_MM = 1.0
 
 
+# ISSUE 26-11-19-12 Classic interiors as solid boxes play differently from the originals
 def interior_box(position_m, yaw_rad, bounds_m, origin_m, scale=(1.0, 1.0, 1.0)):
     """\\brief One manifest box for a placed interior, local mm, ground_relative false.
     \\pre bounds_m = (min, max) with min < max per axis; scale components > 0.

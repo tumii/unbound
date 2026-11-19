@@ -1,6 +1,6 @@
 # PLAN-classic-t2-maps: the T2 pack regenerated from the missions with real bases, plus Scarabrae
 
-Status: ready (after PLAN-classic-t2-converter and PLAN-classic-t1-maps have landed)
+Status: ready
 Pair: normal
 Backlog source: docs/backlog/classic-maps-refit.md (T2 generation; part 4b of the draft)
 Concept sources: none (no `guidance/` row covers classic maps).
