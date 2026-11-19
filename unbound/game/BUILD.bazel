@@ -98,6 +98,18 @@ cc_library(
 )
 
 cc_test(
+    name = "mode_change_test",
+    srcs = ["mode_change_test.cc"],
+    deps = [
+        ":game_mode",
+        ":mode_change",
+        ":round_roster",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "round_roster_test",
     srcs = ["round_roster_test.cc"],
     deps = [
