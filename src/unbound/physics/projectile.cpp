@@ -552,6 +552,84 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         max_into_face_speed = 0.0 * mm / s;
     }
 
+    if (hit_something && !prev.live.left_map_at.has_value()) {
+        Vec3<double> const seg{(crossing_pos.x - prev_pos.x).numerical_value_in(mm),
+                               (crossing_pos.y - prev_pos.y).numerical_value_in(mm),
+                               (crossing_pos.z - prev_pos.z).numerical_value_in(mm)};
+        Vec3<double> const off{(new_pos.x - prev_pos.x).numerical_value_in(mm),
+                               (new_pos.y - prev_pos.y).numerical_value_in(mm),
+                               (new_pos.z - prev_pos.z).numerical_value_in(mm)};
+        double const seg_len_sq = seg.x * seg.x + seg.y * seg.y + seg.z * seg.z;
+        double const along =
+            seg_len_sq > 0.0
+                ? std::clamp((off.x * seg.x + off.y * seg.y + off.z * seg.z) / seg_len_sq, 0.0, 1.0)
+                : 0.0;
+        double const off_path_mm =
+            std::hypot(off.x - seg.x * along, off.y - seg.y * along, off.z - seg.z * along);
+        if (off_path_mm > radius.numerical_value_in(mm) + k_impact_off_path_mm) {
+            auto const at = [&](double t) { return prev_pos + (crossing_pos - prev_pos) * t; };
+            auto const solid_at = [&](double t) {
+                Vec3<Length> const q = at(t);
+                return insideSolid(map, q.x, q.y, q.z, 0.0 * mm);
+            };
+            landed = false;
+            rest_normal = Vec3<double>{};
+            max_into_face_speed = 0.0 * mm / s;
+            new_v = free_v;
+            if (insideSolid(map, prev_pos.x, prev_pos.y, prev_pos.z, k_ground_epsilon_mm * mm)) {
+                new_pos = prev_pos;
+                hit_something = true;
+                landed = rule.lands;
+                rest_normal = Vec3<double>{0.0, 0.0, 1.0};
+                if (should_bounce) new_v = Vec3<Speed>{};
+            } else {
+                double const seg_len = std::sqrt(seg_len_sq);
+                double const step_mm = std::max(radius.numerical_value_in(mm), 10.0);
+                int const steps = std::max(1, static_cast<int>(std::ceil(seg_len / step_mm)));
+                double clear_t = 0.0;
+                std::optional<double> solid_t;
+                for (int i = 1; i <= steps && !solid_t; ++i) {
+                    double const t = static_cast<double>(i) / steps;
+                    if (solid_at(t)) {
+                        solid_t = t;
+                    } else {
+                        clear_t = t;
+                    }
+                }
+                if (!solid_t) {
+                    new_pos = crossing_pos;
+                    hit_something = false;
+                } else {
+                    double hi = *solid_t;
+                    while ((hi - clear_t) * seg_len > 1.0) {
+                        double const mid = (clear_t + hi) / 2.0;
+                        if (solid_at(mid)) {
+                            hi = mid;
+                        } else {
+                            clear_t = mid;
+                        }
+                    }
+                    auto const stored_buried = [&](double t) {
+                        Vec3<Length> const q = toLengthVec(toExactLengthPoint(at(t)));
+                        return insideSolid(map, q.x, q.y, q.z, k_ground_epsilon_mm * mm);
+                    };
+                    while (clear_t > 0.0 && stored_buried(clear_t)) {
+                        clear_t = std::max(0.0, clear_t - 1.0 / seg_len);
+                    }
+                    new_pos = at(clear_t);
+                    hit_something = true;
+                    Vec3<double> const path_normal{-seg.x / seg_len, -seg.y / seg_len,
+                                                   -seg.z / seg_len};
+                    note_contact_normal(path_normal);
+                    if (should_bounce) {
+                        note_into_face(path_normal);
+                        new_v = bounced(new_v, path_normal);
+                    }
+                }
+            }
+        }
+    }
+
     // Solid structures/deployables collide like terrain: sweep the sphere (bottom == top)
     // from its pre-step center to new_pos and stop at the first face it hits.
     // Swept so a fast round (a chaingun tracer covers metres per tick) can't

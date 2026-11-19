@@ -1393,6 +1393,38 @@ cc_test(
     ],
 )
 
+# stepProjectile's path rule on the real rabbit_hole and skatepark maps: a round's map contact
+# lies on the path it flew, outside solid.
+cc_test(
+    name = "projectile_path_rule_test",
+    srcs = ["projectile_path_rule_test.cc"],
+    data = [
+        "//maps:rabbit_hole_fpsmap",
+        "//maps:skatepark_fpsmap",
+    ],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:volume_sample",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The weapon is the projectile's, the blast's and the arm's
 # identity (projectile.hpp, explosion.hpp, weapon.hpp, loadout.hpp helpers).
 cc_test(
