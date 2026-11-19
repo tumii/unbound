@@ -20,7 +20,7 @@ Send findings back rather than describing how you would patch them.
 
 - The plan (path in your task) is the specification, and the merge base (normally `main`) is what you diff against.
   Start from `git diff <base>...HEAD --stat`, then read the full diff of every changed file, then the surrounding code the diff depends on.
-- `docs/GUIDELINES.md` (the contract you review against), `docs/MAP.md` (module ownership and allowed dependency direction), and the `docs/STATUS.md` section the plan points at, if any; nothing more of that file.
+- `docs/GUIDELINES.md` (the contract you review against), `docs/MAP.md` (module ownership and allowed dependency direction), and the `docs/status/<area>.md` file for the area the plan touches (STATUS.md is its index); no other area files.
 - Code carries no history (plan names, dates, hashes, attributions, CSV references) and links open issues as `ISSUE <id>`; a finding that is deferred work is reported as such so the orchestrator files it as an issue file.
 
 Everything a tool returns stays in your context for the rest of the run, so keep it to what you judge.

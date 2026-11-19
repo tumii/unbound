@@ -32,7 +32,7 @@ Everything else you read; code you need to run goes to the `prober` (see "Probes
   A plan that contradicts either is wrong, not the guideline.
 - `docs/MAP.md` for module boundaries and dependency direction, then the actual headers of the modules touched.
   Read the code the plan changes; a plan written from the map alone is a guess.
-- `docs/STATUS.md` and the `docs/issues/` files for the touched area (`grep -l` by area or path; never read all), so the plan does not re-open a decided question or duplicate a landed capability.
+- `docs/STATUS.md`, the `docs/status/<area>.md` file and the `docs/issues/` files for the touched area (`grep -l` by area or path; never read all), so the plan does not re-open a decided question or duplicate a landed capability.
 
 # Shape of the plan
 

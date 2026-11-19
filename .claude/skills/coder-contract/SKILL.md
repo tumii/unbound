@@ -18,7 +18,7 @@ Your agent file says which coder variant you are and what it adds to this contra
   Read the whole plan first.
   It is the specification; `docs/GUIDELINES.md` is the coding contract; `docs/MAP.md` says which module owns what and which dependency directions are allowed.
   Read the headers of the modules you touch before changing them.
-- Cold start: `docs/MAP.md`, `docs/STATUS.md`, then the issues the plan names or that `grep -l`/`grep -rn 'ISSUE <id>'` finds for your paths; do not read all issues.
+- Cold start: `docs/MAP.md`, `docs/STATUS.md`, the `docs/status/<area>.md` file for each area your plan touches, then the issues the plan names or that `grep -l`/`grep -rn 'ISSUE <id>'` finds for your paths; do not read all issues.
   Open a section only when the plan or the brief points at it.
 
 ## Rules that apply to every plan

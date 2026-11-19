@@ -22,7 +22,8 @@ Never `git push` on main.
 | Read this | When |
 |---|---|
 | `docs/MAP.md` | First. One screen per module: purpose, key headers, allowed dependency direction. |
-| `docs/STATUS.md` | Read second, whole; under 45 KB; current state only. |
+| `docs/STATUS.md` | Read second, whole; under 30 KB; current state only. An index: each feature area names its detail file. |
+| `docs/status/<area>.md` | Before touching an area: its full current state. Open only the areas you touch. |
 | `docs/GUIDELINES.md` | Before writing or reviewing any code. The coding contract and simulation invariants. |
 | `docs/TARGET.md` | To know the end state. Human-owned; changes only on the developer's word. |
 | `docs/background/` | Setting, suits and factions (`world`, `suit`, `core`, `deep`, `merc`): the art and story source of truth. Each `## Summary` is quoted verbatim by the info page. Human-owned. |
