@@ -3393,13 +3393,18 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     return map;
 }
 
-GameMap compileMap(std::string const& manifest_path) {
+GameMap compileMap(std::string const& manifest_path, std::optional<int> refine_override) {
     std::ifstream in(manifest_path, std::ios::binary);
     if (!in) fail("cannot open manifest \"" + manifest_path + "\"");
     std::stringstream buffer;
     buffer << in.rdbuf();
 
-    ManifestSpec const spec = parseManifest(buffer.str());
+    ManifestSpec spec = parseManifest(buffer.str());
+    if (refine_override.has_value()) {
+        if (*refine_override < 1 || *refine_override > k_max_refine)
+            fail("refine override must be an integer in [1, 16]");
+        spec.refine = *refine_override;
+    }
 
     std::filesystem::path const base = std::filesystem::path(manifest_path).parent_path();
     std::vector<LayerImage> images;
