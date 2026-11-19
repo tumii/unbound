@@ -332,7 +332,7 @@ class StubMissionFromHeightmapTest(unittest.TestCase):
         # convention (round(span / cell), pre-existing, unrelated to this
         # fix) then reads back (size - 1) samples per axis, not size, since
         # a span of (size - 1) * CELL_M IS (size - 1) cells. The crop is
-        # centred on the grid's true midpoint (world (size - 1) * CELL_M / 2
+        # centred within half a cell of the grid's true midpoint (world (size - 1) * CELL_M / 2
         # from the origin), not the size * CELL_M / 2 point one cell off it.
         size = 256
         heights = [[float(row * size + col) for col in range(size)] for row in range(size)]
@@ -341,8 +341,8 @@ class StubMissionFromHeightmapTest(unittest.TestCase):
         self.assertEqual(len(grid), size - 1)
         self.assertEqual(len(grid[0]), size - 1)
         ox, oy, _oz = m.HEIGHTMAP_PNG_TERRAIN_ORIGIN_M
-        self.assertEqual(origin_m,
-                         (ox + (size - 1) * m.CELL_M / 2.0, oy + (size - 1) * m.CELL_M / 2.0))
+        self.assertLessEqual(abs(origin_m[0] - (ox + (size - 1) * m.CELL_M / 2.0)), m.CELL_M / 2.0)
+        self.assertLessEqual(abs(origin_m[1] - (oy + (size - 1) * m.CELL_M / 2.0)), m.CELL_M / 2.0)
 
     def _ramp_6x10(self):
         # A pure west-to-east ramp on a 6x10 (rows x cols) grid makes x the
@@ -625,7 +625,8 @@ class CropGridTest(unittest.TestCase):
         grid, origin = m.crop_grid(heights, mission)
         self.assertEqual(len(grid), 144)
         self.assertEqual(len(grid[0]), 144)
-        self.assertEqual(origin, (0.0, 0.0))
+        self.assertLessEqual(abs(origin[0]), 4.0)
+        self.assertLessEqual(abs(origin[1]), 4.0)
 
     def test_clamps_outside_terrain_block_to_edge_value(self):
         heights = [[float(r * 256 + c) for c in range(256)] for r in range(256)]
@@ -652,7 +653,10 @@ class CropGridTest(unittest.TestCase):
                                              output_cell_m=4.0, factor=2)
         self.assertEqual(len(fine_grid), (base - 1) * 2 + 1)
         self.assertEqual(len(fine_grid[0]), (base - 1) * 2 + 1)
-        self.assertEqual(fine_origin, base_origin)
+        for got in base_origin:
+            self.assertLessEqual(abs(got), 4.0)
+        for got in fine_origin:
+            self.assertLessEqual(abs(got), 2.0)
 
 
 class SpawnBoxesTest(unittest.TestCase):

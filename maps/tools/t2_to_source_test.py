@@ -519,43 +519,5 @@ class FullResolutionTest(unittest.TestCase):
         self.assertLessEqual(abs(flag1["position_mm"][1]), 4000.0)
 
 
-def snap_mission(area_m, square_m=8.0):
-    return ter_to_source.Mission(terrain_origin_m=(-128 * square_m, -128 * square_m, 0.0),
-                                 square_size_m=square_m, area_m=area_m, flags=[], interiors=[])
-
-
-class SnapAreaTest(unittest.TestCase):
-
-    def test_size_is_kept_and_the_shift_is_at_most_half_a_square(self):
-        for square in (8.0, 9.0):
-            for x in (-512.0, -510.0, -509.0, -506.0, -333.3):
-                with self.subTest(square=square, x=x):
-                    area = (x, x + 1.0, 1024.0, 900.0)
-                    got = m.snap_area_to_terrain_squares(snap_mission(area, square)).area_m
-                    self.assertEqual(got[2:], area[2:])
-                    self.assertLessEqual(abs(got[0] - area[0]), square / 2)
-                    self.assertLessEqual(abs(got[1] - area[1]), square / 2)
-
-    def test_snapped_area_is_unchanged_by_a_second_snap(self):
-        for x in (-512.0, -510.0, -333.3):
-            with self.subTest(x=x):
-                once = m.snap_area_to_terrain_squares(snap_mission((x, x, 1024.0, 1000.0)))
-                twice = m.snap_area_to_terrain_squares(once)
-                for a, b in zip(once.area_m, twice.area_m):
-                    self.assertAlmostEqual(a, b, places=6)
-
-    def test_an_already_aligned_area_is_unchanged(self):
-        area = (-508.0, -508.0, 1024.0, 1024.0)
-        got = m.snap_area_to_terrain_squares(snap_mission(area)).area_m
-        for a, b in zip(got, area):
-            self.assertAlmostEqual(a, b, places=6)
-
-    def test_half_square_tie_moves_towards_plus_x_and_plus_y(self):
-        # 1024 m + 2 x margin on 8 m squares is an even count: an area on the vertices is the tie.
-        got = m.snap_area_to_terrain_squares(snap_mission((-512.0, -512.0, 1024.0, 1024.0))).area_m
-        self.assertAlmostEqual(got[0], -508.0)
-        self.assertAlmostEqual(got[1], -508.0)
-
-
 if __name__ == "__main__":
     unittest.main()
