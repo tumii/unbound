@@ -440,8 +440,11 @@ struct ContactRule {
 ///   (`insideSolid` with `k_ground_epsilon_mm`) holds the round there, as the rock backstop does.
 ///   Otherwise the centre becomes the last point of `S` before its first point inside solid (no
 ///   tolerance), found by marching `S` in steps of at most `max(radius, 10 mm)` and bisecting to
-///   1 mm, then stepped back along `S` in 1 mm steps while its whole-millimetre rounding is inside
-///   solid by `k_ground_epsilon_mm`. That counts as a map contact with outward normal
+///   1 mm, then stepped back along `S` in 1 mm steps only while its whole-millimetre rounding is
+///   inside solid by more than `k_ground_epsilon_mm`, so the stored centre can lie up to that
+///   epsilon past the face. Unlike an ordinary contact, which keeps the round's surface on the
+///   face, a re-taken contact puts its centre on the face, so its surface reaches a radius into the
+///   rock. That counts as a map contact with outward normal
 ///   `-normalize(S)` (bounce, stick, land or despawn by the same rules as any contact; a landing
 ///   round lands when that normal's z is at least
 ///   `k_walk_support_cos`). When no sampled point of `S` is inside solid, the centre is `S`'s end,
