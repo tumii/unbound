@@ -152,7 +152,11 @@ struct WorldStepTiming {
 ///   (`advanceGrappleHook`), so after the cast tick its anchor is one flight step past
 ///   `basis.origin`; a late cast's hook is
 ///   caught up to the produced tick by one `advanceGrappleHook` per tick of lateness. After a spawn
-///   `projectiles_spawned = low32(first_projectile_id) + rounds spawned`. A deciding agent's
+///   `projectiles_spawned = low32(first_projectile_id) + rounds spawned`. Each spawned round
+///   (fire or projectile throw, in time or late) passes `clearLaunchStart`
+///   (physics/launch_clearance.hpp) against this tick's `worldSolids` before its `FireEvent`,
+///   recoil and late catch-up, so a round whose path from the shooter's capsule axis to its origin
+///   is blocked starts on that axis. A deciding agent's
 ///   `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
 ///   (physics/ballistic_aim.hpp); an authored `k_fire` keeps its own basis.
 ///   `events_out->actions` receives every performed action (bases and ids filled), per agent in
