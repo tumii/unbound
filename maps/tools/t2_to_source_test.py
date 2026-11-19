@@ -519,5 +519,52 @@ class FullResolutionTest(unittest.TestCase):
         self.assertLessEqual(abs(flag1["position_mm"][1]), 4000.0)
 
 
+
+def seam_mission():
+    """Area x -1200..-600 crosses the terrain's west edge at x = -128 * 8 = -1024; flags inside."""
+    return (
+        'new SimGroup(MissionGroup) {\n'
+        '  new TerrainBlock(Terrain) {\n'
+        '    position = "-1024 -1024 0";\n'
+        '    squareSize = "8";\n'
+        '    terrainFile = "Seam.ter";\n'
+        '  };\n'
+        '  new MissionArea(MissionArea) {\n'
+        '    area = "-1200 -300 600 600";\n'
+        '  };\n'
+        '  new SimGroup(Team1) {\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "-1100 0 %s";\n    };\n'
+        '  };\n'
+        '  new SimGroup(Team2) {\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "-700 0 %s";\n    };\n'
+        '  };\n'
+        '};\n' % (FLAG_Z, FLAG_Z))
+
+
+class AreaPastTheTerrainEdgeTest(unittest.TestCase):
+    """main: a MissionArea past the terrain's edge reads the terrain repeated."""
+
+    def test_area_west_of_the_edge_reads_the_east_columns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Seam.mis").write_text(seam_mission())
+            (root / "Seam.ter").write_bytes(ramp_ter())
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                code = m.main(["--t2-data", str(root), "--mission", "Seam", "--name", "seam",
+                               "--out", str(root / "out"), "--skybox", "skybox/seam.png"])
+            self.assertEqual(code, 0, err.getvalue())
+            grid = read_png16_gray(root / "out" / "seam_layer0.png")[::-1]
+        cols = len(grid[0])
+        for row in range(len(grid)):
+            steps = [grid[row][c + 1] - grid[row][c] for c in range(cols - 1)]
+            seams = [c for c, d in enumerate(steps) if d != RAMP_DC]
+            # Exactly one wrap from .ter column 255 back to column 0, strictly inside the grid:
+            # the samples west of it carry the terrain's east columns.
+            self.assertEqual(len(seams), 1, (row, seams))
+            self.assertEqual(steps[seams[0]], -255 * RAMP_DC, row)
+            self.assertGreater(seams[0], 0)
+            self.assertLess(seams[0], cols - 2)
+
 if __name__ == "__main__":
     unittest.main()
