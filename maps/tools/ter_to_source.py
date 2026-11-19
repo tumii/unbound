@@ -16,11 +16,12 @@ so it stays the only dependency those routes add. See maps/tools/README.md
 for where to obtain each input and the full fetch-to-bake pipeline.
 
 --skybox is a manifest reference only (written verbatim as skybox.equirect),
-not fetched here: katabatic_t2/raindance_t2 point it at a small
-procedural sky maps/tools/gen_sky.py generates (a fetched Poly Haven photo
-does not read as a convincing sky dome for those two),
-run separately after this script; dangerous_crossing_t2/rolling_hills still
-point it at a real fetched equirect JPG (see README.md's Skybox section).
+not fetched here: it may point at a small procedural sky
+maps/tools/gen_sky.py generates, run separately after this script, or at a
+real fetched equirect JPG (see README.md's Skybox section).
+
+The shipped classic maps are converted by t2_to_source.py (Tribes 2) and
+t1_to_source.py (Tribes 1), which place the real interior boxes.
 
 --upsample <factor> (default 1, today's behaviour) bakes a smoother terrain
 mesh by Catmull-Rom-resampling the source 256x256/8 m grid to a
@@ -29,7 +30,7 @@ docstring.
 
 Usage:
     python3 maps/tools/ter_to_source.py --mis Katabatic.mis --ter Katabatic.ter \\
-        --name katabatic_t2 --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
+        --name t2_katabatic --skybox skybox/t2_katabatic_sky.png --out maps/t2_katabatic_source
 """
 import argparse
 import copy
@@ -1159,7 +1160,7 @@ def main(argv=None):
     parser.add_argument("--flip-rows", dest="flip_rows", action="store_true",
                         help="reverse the source grid's row order right after reading, before "
                              "cropping -- for a source whose row 0 is north")
-    parser.add_argument("--name", help="the map's short name, e.g. katabatic_t2 (required unless "
+    parser.add_argument("--name", help="the map's short name, e.g. t2_katabatic (required unless "
                                        "--rezone)")
     parser.add_argument("--skybox",
                         help="skybox equirect path, relative to --out (e.g. skybox/katabatic_sky.png "

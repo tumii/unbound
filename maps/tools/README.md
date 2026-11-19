@@ -298,6 +298,75 @@ Exit 0 on success, 2 with a message on any input or validation error.
   `DropPoints` (not `ObserverDropPoints`) must sit no more than 0.5 m under
   the terrain (bilinear), else exit 2: a wrong terrain frame buries spawns.
 
+## t2_to_source.py
+
+Converts an original Tribes 2 mission into the source format above with the
+same placement rules as `t1_to_source.py`: bases are the real interior boxes
+at the mission's positions, and flags stand at the mission's height on their
+base. Stdlib only. Reuses `parse_mis`, `read_ter`, `crop_grid`,
+`sample_grid_height_m`, `spawn_boxes`, `write_png16` and `classify_interior`
+from `ter_to_source.py` and the rules of `classic_placement.py`.
+
+### Inputs
+
+Per map: `<Map>.mis`, `<Map>.ter` and every `.dif` the mission places (its
+`InteriorInstance` `interiorFile` names), from the t2-mapper tree. Each file
+lives in a `.vl2` pack folder (`missions.vl2` for the base game,
+`Classic_maps_v1.vl2` for the Classic maps; an interior may come from another
+pack):
+
+```sh
+B=https://raw.githubusercontent.com/exogen/t2-mapper/main/docs/base/@vl2
+mkdir -p maps/classic_import/t2/missions maps/classic_import/t2/terrains maps/classic_import/t2/interiors
+curl -fsSL -o maps/classic_import/t2/missions/Katabatic.mis $B/missions.vl2/missions/Katabatic.mis
+curl -fsSL -o maps/classic_import/t2/terrains/Katabatic.ter $B/missions.vl2/terrains/Katabatic.ter
+# one per placed interior, from the pack that holds it:
+curl -fsSL -o maps/classic_import/t2/interiors/sbunk2.dif $B/<pack>.vl2/interiors/sbunk2.dif
+```
+
+### CLI
+
+```sh
+python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
+    --mission Katabatic --name t2_katabatic --out maps/t2_katabatic_source \
+    --skybox skybox/t2_katabatic_sky.png \
+    [--style-from maps/t2_katabatic_source/t2_katabatic.json]
+```
+
+`--t2-data` is searched by case-insensitive file name in `missions/`,
+`terrains/`, `interiors/`, then at the top. The terrain is `<mission>.ter`.
+Prints one line: the grid size and the interiors kept and skipped. Exit 0 on
+success, 2 with a message on any input or validation error: a missing `.mis`,
+`.ter` or `.dif`, a `.dif` that is not version 44 or carries a preview image,
+a `parse_mis` check (exactly one flag per team 1 and 2, `squareSize` 8), or a
+flag more than 0.5 m under the terrain.
+
+### Rules
+
+- Terrain: `read_ter` and `crop_grid` as route A at its own 8 m density;
+  `z_zero_mm` 0, `z_step_mm` 31.25, `cell_size_mm` 8000.
+- Interior bounds: detail 0's box of the `.dif` (u32 version 44, u8 preview
+  flag 0, u32 detail count, then per detail u32 interior version, u32 detail
+  level, u32 min pixels and a Box3F, so the box is at bytes 21..45).
+- Yaw: a `rotation = "ax ay az deg"` turns the interior by -deg about the
+  axis; the box heading is that rotation's image of local +x projected on
+  the ground, so `0 0 1 30` is yaw -30 degrees. Tilt is dropped.
+- Scale: the per-axis `scale` multiplies the local bounds.
+- Bridge deck rule: for pieces `classify_interior` calls bridges the bounds'
+  z becomes 0..1.5/scale_z, a 1.5 m deck from the piece's origin over its full
+  footprint, so a span of pieces at different heights becomes steps.
+- Rocks and spires are skipped. Boxes centred outside the crop, or whose top
+  is at or below the terrain at their centre, are skipped.
+- Flag clearance, flag stands, pedestals, spawn zones and
+  `rotate_quarter_turns` as in `t1_to_source.py`.
+- Style: `--style-from` copies `layers[0]`'s `fill_color`, `grid_color`,
+  `height_line_color`, `fade_color`, `fade_heights_mm` and `skybox.stars` and
+  `skybox.sun` from an existing manifest, only the keys it has; it is read
+  before anything is written, so it may be the manifest `--out` overwrites.
+  Without it: the `lush.dml` colours of the table above, `stars` false, and a
+  white sun at `azimuth_deg` 135, `elevation_deg` 45, `intensity` 1.35,
+  `ambient` 0.8. `skybox.equirect` is `--skybox`, `face_size` 512, `yaw_deg` 0.
+
 ## gen_sky.py
 
 `python3 maps/tools/gen_sky.py [name ...]` writes each classic map's small
