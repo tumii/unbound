@@ -380,7 +380,10 @@ TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "alpha", 2);
 
-    rig.host.changeMap("flat", makeFlatMap(), egoAndBotWorld());
+    WorldState bots_only;
+    bots_only.agents = {makeAgent(1500.0, 5000.0, k_bot_id, suit::SuitType::k_heavy)};
+    rig.host.setModeRules(rulesFor(ModeKind::k_ffa));
+    rig.host.changeMap("flat", makeFlatMap(), bots_only);
     std::uint32_t const changes_before = rig.host.matchState().mode_changes;
     rig.host.resetTeamsForNewMode();
     EXPECT_EQ(rig.host.matchState().mode_changes, changes_before + 1);

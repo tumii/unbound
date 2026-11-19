@@ -180,6 +180,7 @@ cc_library(
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
+        "//unbound/game:mode_change",
         "//unbound/game:match_event",
         "//unbound/game:player_role",
         "//unbound/game:poll_state",
