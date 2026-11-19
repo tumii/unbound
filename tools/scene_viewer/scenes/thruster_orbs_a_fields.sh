@@ -11,12 +11,13 @@
 # top level with the top of the hips), never below the buttocks; on a sideways jet (`left`) the
 # outermost bottom main and the shoulder of the far side both fire straight out. Light: two mains
 # side by side, a shoulder orb behind each shoulder and clear above it. Medium: adds a pair up and
-# outward of the mains and an orb behind each heel at ankle height. Heavy: four mains in a row, a
-# pair up and out, a pair behind and above between them, a waist orb on each flank, and a rear and
-# an outer orb at each ankle. Every flame leaves its dish and passes no orb, the body (arms
+# outward of the mains and a bare heel orb set into each boot's back-bottom outer corner. Heavy: four mains in a row, a
+# pair up and out, a pair behind and above between them, a waist orb on each flank, and two bare
+# heel orbs side by side in each boot's back-bottom corners. Every flame leaves its dish and passes no orb, the body (arms
 # excepted) or a stowed gun; straight up the shoulder flames clear the shoulders, straight down
-# they pass beside the stows; on the heavy `back` the shoulder, waist and outer foot orbs fire forward.
-# Wrong: a flame through another orb, the torso, a leg, a boot or a stowed gun; mains hanging below
+# they pass beside the stows; on the heavy `back` the shoulder and waist orbs fire forward and the heel orbs fire back,
+# down or out. Expected until the boots are carved: a heel flame may start inside the boot.
+# Wrong: a flame through another orb, the torso, a leg or a stowed gun; a trunk on a heel orb; mains hanging below
 # the buttocks; a sideways jet with only one flame; orbs of different sizes.
 # Known: on the medium the small stowed gun may sit inside the medium stowed gun; under lean some
 # orbs go dark. Extra arguments after the output

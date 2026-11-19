@@ -54,6 +54,7 @@
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
@@ -569,8 +570,8 @@ Vec3<double> podInItsPart(PlayerState const& state, WeaponAim const& aim, BodyMo
     BodyPartPoses const parts = posedBodyPartPoses(state, aim, TickPoint{}, motion);
     Bone const bone = thrusterBone(spec);
     BodyPartKind const kind =
-        bone == Bone::k_chest ? BodyPartKind::k_backpack : BodyPartKind::k_shin;
-    BodySide const side = bone == Bone::k_left_shin ? BodySide::k_left : BodySide::k_right;
+        bone == Bone::k_chest ? BodyPartKind::k_backpack : BodyPartKind::k_foot;
+    BodySide const side = bone == Bone::k_left_foot ? BodySide::k_left : BodySide::k_right;
     for (std::size_t i = 0; i < parts.count; ++i) {
         BodyPartPose const& part = parts.parts[i];
         if (part.kind != kind || (bone != Bone::k_chest && part.side != side)) continue;
@@ -627,6 +628,42 @@ TEST(ThrusterPodPosesTest, EveryPodRidesItsPartRigidlyForAnyAimMotionAndDemand) 
                 }
             }
         }
+    }
+}
+
+// Smoke: a medium and a heavy agent standing, then mid-stride with both feet moved; each heel
+// orb keeps its centre in its posed foot's frame.
+TEST(ThrusterPodPosesTest, HeelOrbsStayFixedInTheirFootStandingAndWalking) {
+    BodyMotion const standing{};
+    BodyMotion walking{};
+    walking.right_foot = {.right = 20.0 * mm, .forward = 180.0 * mm, .lift = 60.0 * mm};
+    walking.left_foot = {.right = -10.0 * mm, .forward = -150.0 * mm, .lift = 0.0 * mm};
+    walking.drop = 40.0 * mm;
+    walking.root_pitch = 0.1;
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        PlayerState const state = podState(suit);
+        WeaponAim const aim = aimAt(30, 0);
+        ThrusterPodPoses const at_rest =
+            thrusterPodPoses(state, AgentPresentation{}, aim, standing, table);
+        ThrusterPodPoses const striding =
+            thrusterPodPoses(state, AgentPresentation{}, aim, walking, table);
+        int heels = 0;
+        for (std::size_t i = 0; i < specs.size(); ++i) {
+            if (!isHeelThruster(specs[i].role)) continue;
+            ++heels;
+            Vec3<double> const a = podInItsPart(state, aim, standing, at_rest.pods[i], specs[i]);
+            Vec3<double> const b = podInItsPart(state, aim, walking, striding.pods[i], specs[i]);
+            EXPECT_NEAR(a.x, b.x, 1e-6) << "pod " << i;
+            EXPECT_NEAR(a.y, b.y, 1e-6) << "pod " << i;
+            EXPECT_NEAR(a.z, b.z, 1e-6) << "pod " << i;
+            // The walk does move the orb in the world, so the check is not vacuous.
+            EXPECT_GT(magnitude(at_rest.pods[i].center_mm - striding.pods[i].center_mm), 1.0)
+                << "pod " << i;
+        }
+        EXPECT_GT(heels, 0);
     }
 }
 

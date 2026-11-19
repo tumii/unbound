@@ -32,8 +32,8 @@ struct ThrusterTuckedBody {
 ///   `turn(p)` the point `p` turned by `phi` about the right axis through `H` (a point below `H`
 ///   swings forward for `phi > 0`) and `s = turn(K) - K`: the `k_thigh` part's `a` and `b` and the
 ///   `k_knee_joint` part's `a` and `b` become their `turn`; the `k_shin`, `k_ankle_joint` and
-///   `k_foot` parts' `a` and `b` and the centres of that side's foot-role pods (`k_foot_rear`,
-///   `k_foot_outer`) move by `s`; every coordinate rounded to whole mm. Every other part and pod
+///   `k_foot` parts' `a` and `b` and the centres of that side's foot-role pods (`k_heel_outer`,
+///   `k_heel_inner`) move by `s`; every coordinate rounded to whole mm. Every other part and pod
 ///   is unchanged. `phi == 0` returns the rest body and pods exactly. Pure.
 [[nodiscard]] ThrusterTuckedBody thrusterTuckedBody(suit::SuitType suit, double phi);
 

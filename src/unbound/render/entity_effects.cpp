@@ -65,6 +65,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 namespace unbound::render {
@@ -568,9 +569,10 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
 
         auto const pod_stalk = [&] { return thrusterPodStalk(pod, e, outlet_depth_mm); };
-        switch (style) {
+        bool const heel = unbound::isHeelThruster(spec.role);
+        switch (heel ? ThrusterStyle::k_orb : style) {
             case ThrusterStyle::k_orb: {
-                if (model == SuitModel::k_mesh) {
+                if (model == SuitModel::k_mesh && !heel) {
                     entity_renderer.addSphere(toRenderVec3(pod.root_mm),
                                               k_thruster_stilt_root_radius_mm, armor_color);
                     if (pod.knee_mm.has_value()) {
