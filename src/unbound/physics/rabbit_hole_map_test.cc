@@ -358,5 +358,74 @@ TEST(RabbitHoleWalkTest, SmokeMediumSuitWalksTheMainTunnelThroughStepWorld) {
     EXPECT_NEAR(zMm(st), layerMm(k_surface_layer, xMm(st), yMm(st)), 100.0);
 }
 
+// Beside the main +x mouth, on the rock outside its y = 5 m edge: a void never pushes a body
+// standing outside its footprint, so a body there neither slides into the mouth nor drifts.
+constexpr double k_mouth_edge_y_mm = 5000.0;
+
+TEST(RabbitHoleEdgeTest, EverySuitStandingBesideTheMainMouthEdgeStaysPut) {
+    for (suit::SuitType const t : k_suits) {
+        for (double const x : {80000.0, 85000.0, 90000.0, 95000.0}) {
+            for (double const y0 : {5100.0, 5500.0}) {
+                std::string const what = "suit " + std::to_string(static_cast<int>(t)) + " at (" +
+                                         std::to_string(x) + ", " + std::to_string(y0) + ")";
+                PlayerState st = makeAgent(t, x, y0, layerMm(k_surface_layer, x, y0));
+                for (int tick = 0; tick < ticksFor(3.0); ++tick) {
+                    st =
+                        step(st, PlayerInputState{}, k_step_now, rabbitHole(), freeHeading()).state;
+                }
+                EXPECT_NEAR(yMm(st), y0, 50.0) << what;
+                EXPECT_NEAR(zMm(st), layerMm(k_surface_layer, xMm(st), yMm(st)), 100.0) << what;
+            }
+        }
+    }
+}
+
+TEST(RabbitHoleEdgeTest, EverySuitWalkingAlongTheMainMouthEdgeNeverCrossesIt) {
+    for (suit::SuitType const t : k_suits) {
+        for (double const y0 : {5300.0, 5500.0, 6000.0, 7000.0}) {
+            std::string const what =
+                "suit " + std::to_string(static_cast<int>(t)) + " y0 " + std::to_string(y0);
+            PlayerState st = makeAgent(t, 99000.0, y0, layerMm(k_surface_layer, 99000.0, y0));
+            PlayerInputState in;
+            in.controls.move_forward = true;
+            in.controls.view_yaw = yawOf(0.5);  // facing -x, toward the hood
+            bool reached = false;
+            for (int tick = 0; tick < ticksFor(60.0) && !reached; ++tick) {
+                st = step(st, in, k_step_now, rabbitHole(), freeHeading()).state;
+                ASSERT_GE(yMm(st), k_mouth_edge_y_mm)
+                    << what << " crossed the edge at tick " << tick << " x " << xMm(st);
+                reached = xMm(st) < 72000.0;
+            }
+            EXPECT_TRUE(reached) << what << " stopped at x " << xMm(st);
+        }
+    }
+}
+
+// Smoke: along the main mouth's edge through stepWorld, ending on layer 2 beside the mouth.
+TEST(RabbitHoleEdgeTest, SmokeMediumSuitWalksAlongTheMainMouthEdgeThroughStepWorld) {
+    constexpr suit::SuitType k_suit = suit::SuitType::k_medium;
+    constexpr double k_y0 = 5500.0;
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    world.agents.push_back(
+        makeAgent(k_suit, 99000.0, k_y0, layerMm(k_surface_layer, 99000.0, k_y0)));
+    PlayerInputState in;
+    in.controls.move_forward = true;
+    in.controls.view_yaw = yawOf(0.5);
+    WorldInput input;
+    input.agent_inputs = {in};
+    bool reached = false;
+    for (int tick = 0; tick < ticksFor(60.0) && !reached; ++tick) {
+        world = stepWorld(world, input, rabbitHole());
+        ASSERT_EQ(world.agents.size(), 1u);
+        ASSERT_GE(yMm(world.agents[0]), k_mouth_edge_y_mm) << "crossed the edge at tick " << tick;
+        reached = xMm(world.agents[0]) < 72000.0;
+    }
+    PlayerState const& st = world.agents[0];
+    ASSERT_TRUE(reached) << "stopped at (" << xMm(st) << ", " << yMm(st) << ", " << zMm(st) << ")";
+    EXPECT_GE(yMm(st), k_mouth_edge_y_mm);
+    EXPECT_NEAR(zMm(st), layerMm(k_surface_layer, xMm(st), yMm(st)), 100.0);
+}
+
 }  // namespace
 }  // namespace unbound
