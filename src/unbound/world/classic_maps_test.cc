@@ -118,9 +118,10 @@ TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
     double const dy_mm = team2->y_mm - team1->y_mm;
     double const dist_mm = std::hypot(dx_mm, dy_mm);
     // Maps are symmetrical, with approximate dimensions by base-to-base travel time (30 s,
-    // no-boost): real 400-2100 m covers every measured map (Katabatic 1060 m, Riverdance 1000 m, DC
-    // 600 m, Raindance 850 m) and every stub's band-fraction placement.
-    EXPECT_GE(dist_mm, 400.0 * 1000.0);
+    // no-boost): real 350-2100 m covers every measured map (the shortest, T1 Dangerous Crossing,
+    // 387 m; Katabatic 1060 m, Riverdance 1000 m, Scarabrae 969 m) and every stub's band-fraction
+    // placement.
+    EXPECT_GE(dist_mm, 350.0 * 1000.0);
     EXPECT_LE(dist_mm, 2100.0 * 1000.0);
 
     // Every two-base map is baked with team 1 south
