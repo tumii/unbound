@@ -1,0 +1,135 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+
+#include "src/unbound/animation/thruster_housing.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mesh_quality.hpp"
+#include "src/unbound/render/surface_nets.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
+
+// The boot of a suit as a solid, the carve its heel orbs and their exhaust columns cut into it,
+// and the mesh of the carved boot. The boot lies in its bone's mesh frame (mm, `(x, y, z) =
+// (right, up, forward)` minus the bone's rest joint); the carve is given in the body frame
+// (right, forward, up), mm. `body(p)` below moves a mesh-frame point `p` of a bone with rest joint
+// `joint` to the body frame: `(p[0] + joint.right, p[2] + joint.forward, p[1] + joint.up)`. Pure;
+// presentation only; `buildSuitMeshes` (render/suit_mesh.hpp) builds the `k_foot` bases with it.
+namespace unbound::render3d {
+
+/// \brief One profile ring of the boot: `along` the share from the heel face (0) to the toe face
+///   (1), `width` a share of the box's half width, `depth` the ring's full height as a share of
+///   the box's full height.
+struct BootProfileRing {
+    double along;
+    double width;
+    double depth;
+};
+
+/// \brief The boot's six profile rings, `along` strictly rising from 0 to 1.
+inline constexpr std::array<BootProfileRing, 6> k_boot_profile{{
+    {0.0, 0.6, 0.75},
+    {0.1, 0.88, 0.95},
+    {0.35, 0.95, 1.0},
+    {0.65, 1.0, 0.7},
+    {0.88, 0.85, 0.5},
+    {1.0, 0.5, 0.3},
+}};
+
+/// \brief The surface-nets cell (mm) of a carved boot at `k_high` (engineering: as the thruster
+///   housing's).
+inline constexpr double k_boot_cell_mm = 4.0;
+
+/// \brief A boot box in its bone's mesh frame (mm, `(x, y, z) = (right, up, forward)`): centre and
+///   half sizes; sole `center[1] - half[1]`, heel face `center[2] - half[2]`.
+struct BootBox {
+    std::array<double, 3> center;
+    std::array<double, 3> half;
+};
+
+/// \brief The boot's cross-section: the ring ellipse, or the convex octagon through its points at
+///   `t = 2 pi j / 8` (`(A cos t, B sin t)` about the ring centre), the faceted boot.
+enum class BootSection : std::uint8_t { k_round, k_octagon };
+
+/// \brief One ring of a boot: its semi-axes along `x` (`half_width`) and `y` (`half_height`) and
+///   its centre.
+struct BootRing {
+    double half_width;
+    double half_height;
+    std::array<double, 3> center;
+};
+
+/// \brief The ring of `box` at share `along`: semi-axes `A = half[0] width(along)`, `B = half[1]
+///   depth(along)`, centre `(center[0], sole + B, heel + 2 half[2] along)`, `width`/`depth` linear
+///   between neighbouring `k_boot_profile` rings, `along` clamped to [0, 1]. Pure.
+[[nodiscard]] BootRing bootRingAt(BootBox const& box, double along);
+
+/// \brief Signed value (mm; negative inside; a bound, not an exact distance) of the boot solid
+///   at `p`: `max(section, heel_face, toe_face)` with `heel_face = heel - p[2]`, `toe_face =
+///   p[2] - (heel + 2 half[2])`, and `section` the section's value in the plane of the ring at
+///   `p`'s `along` (`(p[2] - heel) / (2 half[2])`, clamped as `bootRingAt`), `(dx, dy)` being `p`
+///   from that ring's centre: `k_round`: `(sqrt((dx/A)^2 + (dy/B)^2) - 1) min(A, B)`;
+///   `k_octagon`: the largest signed distance to the octagon's eight edge lines (outward
+///   normals). So every ring point at `t = 2 pi j / 8` of the ring at any `along` in [0, 1] has
+///   value 0 within 1e-9 for both sections, the ring centre is inside, every point with `|dx| >
+///   A` at its `along` is outside, and the value is even in `p[0] - center[0]`. Pure.
+/// \pre every `half` component > 0.
+[[nodiscard]] double bootSolidOutsideMm(BootBox const& box, BootSection section,
+                                        std::array<double, 3> const& p);
+
+/// \brief How far body-frame `q` (mm) lies inside the carve: `max(exhaustCarveMm(rays, q),
+///   max_i (R_i + k_pack_orb_gap_mm - |q - c_i|))` over `pods` (centre `c_i`, radius `R_i`, mm):
+///   the exhaust columns and one round socket per orb, the orb's ball grown by the gap. Positive
+///   inside a column or a socket; `-infinity` with no rays and no pods. Pure.
+/// \pre every ray's `direction` unit.
+[[nodiscard]] double bootCarveMm(std::span<ExhaustRay const> rays,
+                                 std::span<ThrusterGeometry const> pods, Vec3<double> const& q);
+
+/// \brief The surface-nets grid of `box` at `quality`, unshifted: cell `c = k_boot_cell_mm *
+///   meshCellScale(quality)`, `min_mm = center - half - 2 c` and `cells[a] = ceil((2 half[a] +
+///   4 c) / c)`: the box grown by two cells on every side, rounded up to whole cells. Pure.
+/// \pre every `half` component > 0.
+[[nodiscard]] SurfaceNetsGrid bootGrid(BootBox const& box, render::MeshQuality quality);
+
+/// \brief Whether the carve reaches the boot: some corner `p` of `bootGrid(box, quality)` has
+///   `bootSolidOutsideMm(box, section, p) < 0` and `bootCarveMm(rays, pods, body(p)) > 0`. False
+///   with no rays and no pods. Pure, deterministic.
+/// \pre every `half` component > 0; every ray's `direction` unit.
+[[nodiscard]] bool bootCarved(BootBox const& box, BootSection section, FrameOffsetMm joint,
+                              std::span<ExhaustRay const> rays,
+                              std::span<ThrusterGeometry const> pods, render::MeshQuality quality);
+
+/// \brief The carved boot: the boot solid less the carve, surface nets (`buildSurfaceNets`) of
+///   `value(p) = max(bootSolidOutsideMm(box, section, p), bootCarveMm(near, pods, body(p)))` over
+///   `bootGrid(box, quality)`, the grid start moved back by one of 27 shifts (thirds of a cell
+///   along x, y, z, x fastest, the unshifted grid first): the first whose mesh has no folded
+///   triangle (one with a vertex normal at or past 90 degrees from its counter-clockwise face
+///   normal), else the one with the fewest. `near` are the entries of `rays` whose segment meets
+///   the unshifted grid's box grown by one cell and by the ray's `radius_mm`; the others have no
+///   point of their column in any shifted grid and are skipped. Every vertex `tone`. Closed,
+///   non-empty (when the carved solid is non-empty), counter-clockwise from outside, unit
+///   normals; every vertex lies in a grid cell with a corner where `value < 0` and one where
+///   `value >= 0`. Deterministic.
+/// \pre every `half` component > 0; every ray's `direction` unit. `bootCarved(...)` is expected
+///   (else the caller keeps its loft); without it the result is the uncarved boot solid's mesh,
+///   still well formed.
+[[nodiscard]] EntityMeshData buildCarvedBootMesh(BootBox const& box, BootSection section,
+                                                 FrameOffsetMm joint,
+                                                 std::span<ExhaustRay const> rays,
+                                                 std::span<ThrusterGeometry const> pods,
+                                                 render::MeshQuality quality, MeshTone tone);
+
+/// \brief The skin ring of a carved boot: for every vertex `(x, y, z)` of `mesh`, with `R =
+///   bootRingAt(box, (z - heel) / (2 half[2]))`: `skin_ring = (cos phi, sin phi)`, `phi =
+///   atan2((y - R.center[1]) / R.half_height, (x - R.center[0]) / R.half_width)` (the angle of a
+///   loft ring's point about its own ring; 0 for a vertex on the ring's axis); every
+///   `skin_girth_mm` the largest ellipse perimeter (Ramanujan's approximation `pi (3 (A + B) -
+///   sqrt((3 A + B) (A + 3 B)))`) of the box's six profile rings. Positions, normals, tones and
+///   `skin_t_mm` unchanged.
+/// \pre every `half` component > 0.
+void bootSkinRing(BootBox const& box, EntityMeshData& mesh);
+
+}  // namespace unbound::render3d

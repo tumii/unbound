@@ -2299,6 +2299,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":anatomy_mesh",
+        ":boot_form",
         ":core_muscle",
         ":dome_shell_mesh",
         ":entity_vertex",
@@ -3433,6 +3434,25 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# The boot as a solid, the carve of the heel orbs and their exhaust columns, and the surface-nets
+# mesh of the carved boot. Pure; render:suit_mesh builds the k_foot bases with it.
+cc_library(
+    name = "boot_form",
+    srcs = ["boot_form.cpp"],
+    hdrs = ["boot_form.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mesh_quality",
+        ":surface_nets",
+        "//src/unbound/animation:thruster_housing",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
     ],
 )
 
