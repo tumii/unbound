@@ -33,14 +33,14 @@
       "center_mm": [
         226000.0,
         -533000.0,
-        500.0
+        147097.45407104492
       ],
       "half_mm": [
         4000.0,
         4000.0,
-        500.0
+        1066.2040710449219
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -48,14 +48,14 @@
       "center_mm": [
         -226000.0,
         533000.0,
-        500.0
+        147097.45407104492
       ],
       "half_mm": [
         4000.0,
         4000.0,
-        500.0
+        1066.2040710449219
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -63,14 +63,14 @@
       "center_mm": [
         236900.0,
         -558800.0,
-        8000.0
+        144665.545463562
       ],
       "half_mm": [
         18000.0,
         15000.0,
-        8000.0
+        14696.795463562012
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 112.98
     },
     {
@@ -78,14 +78,14 @@
       "center_mm": [
         209300.0,
         -570500.0,
-        12000.0
+        152290.0755405426
       ],
       "half_mm": [
         6000.0,
         6000.0,
-        12000.0
+        13383.825540542603
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 112.98
     },
     {
@@ -93,14 +93,14 @@
       "center_mm": [
         278400.0,
         -541200.0,
-        750.0
+        122596.875
       ],
       "half_mm": [
         11000.0,
         11000.0,
-        750.0
+        15159.375
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 112.98
     },
     {
@@ -108,14 +108,14 @@
       "center_mm": [
         241000.0,
         -138000.0,
-        13000.0
+        141074.951171875
       ],
       "half_mm": [
         6000.0,
         6000.0,
-        13000.0
+        14199.951171875
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -123,14 +123,14 @@
       "center_mm": [
         -236900.0,
         558800.0,
-        8000.0
+        144665.545463562
       ],
       "half_mm": [
         18000.0,
         15000.0,
-        8000.0
+        14696.795463562012
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 292.98
     },
     {
@@ -138,14 +138,14 @@
       "center_mm": [
         -209300.0,
         570500.0,
-        12000.0
+        152290.0755405426
       ],
       "half_mm": [
         6000.0,
         6000.0,
-        12000.0
+        13383.825540542603
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 292.98
     },
     {
@@ -153,14 +153,14 @@
       "center_mm": [
         -278400.0,
         541200.0,
-        750.0
+        122596.875
       ],
       "half_mm": [
         11000.0,
         11000.0,
-        750.0
+        15159.375
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 292.98
     },
     {
@@ -168,14 +168,14 @@
       "center_mm": [
         -241000.0,
         138000.0,
-        13000.0
+        140981.201171875
       ],
       "half_mm": [
         6000.0,
         6000.0,
-        13000.0
+        14293.701171875
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 180.0
     }
   ],
@@ -229,21 +229,21 @@
     {
       "kind": "flag_stand",
       "team": 1,
-      "ground_relative": true,
+      "ground_relative": false,
       "position_mm": [
         226000.0,
         -533000.0,
-        1000.0
+        148163.65814208984
       ]
     },
     {
       "kind": "flag_stand",
       "team": 2,
-      "ground_relative": true,
+      "ground_relative": false,
       "position_mm": [
         -226000.0,
         533000.0,
-        1000.0
+        148163.65814208984
       ]
     }
   ],

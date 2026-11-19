@@ -33,14 +33,14 @@
       "center_mm": [
         -353000.0,
         364000.0,
-        500.0
+        222101.49765014648
       ],
       "half_mm": [
         4000.0,
         4000.0,
-        500.0
+        1726.4976501464844
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -48,14 +48,14 @@
       "center_mm": [
         353000.0,
         364000.0,
-        500.0
+        222101.49765014648
       ],
       "half_mm": [
         4000.0,
         4000.0,
-        500.0
+        1726.4976501464844
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -63,14 +63,14 @@
       "center_mm": [
         -371000.0,
         364000.0,
-        12000.0
+        215953.09448242188
       ],
       "half_mm": [
         8000.0,
         8000.0,
-        12000.0
+        21046.844482421875
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -78,14 +78,14 @@
       "center_mm": [
         -383000.0,
         384000.0,
-        4000.0
+        200596.875
       ],
       "half_mm": [
         7000.0,
         7000.0,
-        4000.0
+        9284.375
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 0.0
     },
     {
@@ -93,14 +93,14 @@
       "center_mm": [
         371000.0,
         364000.0,
-        12000.0
+        215953.09448242188
       ],
       "half_mm": [
         8000.0,
         8000.0,
-        12000.0
+        21046.844482421875
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 180.0
     },
     {
@@ -108,14 +108,14 @@
       "center_mm": [
         383000.0,
         384000.0,
-        4000.0
+        200596.875
       ],
       "half_mm": [
         7000.0,
         7000.0,
-        4000.0
+        9284.375
       ],
-      "ground_relative": true,
+      "ground_relative": false,
       "yaw_deg": 180.0
     },
     {
@@ -123,7 +123,7 @@
       "center_mm": [
         0.0,
         364000.0,
-        216937.5
+        220162.5
       ],
       "half_mm": [
         338000.0,
@@ -184,21 +184,21 @@
     {
       "kind": "flag_stand",
       "team": 1,
-      "ground_relative": true,
+      "ground_relative": false,
       "position_mm": [
         -353000.0,
         364000.0,
-        1000.0
+        223827.99530029297
       ]
     },
     {
       "kind": "flag_stand",
       "team": 2,
-      "ground_relative": true,
+      "ground_relative": false,
       "position_mm": [
         353000.0,
         364000.0,
-        1000.0
+        223827.99530029297
       ]
     }
   ],

@@ -208,8 +208,8 @@ TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
         std::uint32_t const n = k_overview_terrain_cells;
         for (std::uint32_t r = 0; r < n; ++r) {
             for (std::uint32_t c = 0; c < n; ++c) {
-                MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * w_mm / n);
-                MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * d_mm / n);
+                MilliMeterF64 const x = milliMetersF64(-w_mm / 2.0 + (c + 0.5) * (w_mm / n));
+                MilliMeterF64 const y = milliMetersF64(-d_mm / 2.0 + (r + 0.5) * (d_mm / n));
                 EXPECT_QUANTITY_EQ(sampleGround(map, x, y).height_mm, topSurfaceHeight(map, x, y))
                     << path << " cell " << c << "," << r;
             }
