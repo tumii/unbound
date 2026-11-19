@@ -297,21 +297,23 @@ TEST(ClearLaunchStartTest, AnOriginWhoseSphereOverlapsAFaceIsBlockedAndOneClearO
 
 // --- smoke: stepWorld on the skatepark entrance wall ---------------------------------------------
 
-TEST(LaunchClearanceSmokeTest, ALightDiscFiredIntoTheEntranceWallExplodesOnItsFaceAndPushesBack) {
-    GameMap const map = loadMap("maps/skatepark.fpsmap");
+// One suit's disc fired level into the entrance wall from a capsule touching it.
+// `on_axis_and_push`: the FireEvent and push-back assertions, which the plan makes only for the
+// light case (the heavy launch may or may not count as blocked).
+void discIntoTheWall(suit::SuitType const k_suit, WeaponType const w, bool on_axis_and_push) {
+    static GameMap const k_map = loadMap("maps/skatepark.fpsmap");
     constexpr double k_cx = 120'000.0;
     constexpr double k_cy = 200'000.0;
     std::int64_t const face_x = 137'000;
     std::int64_t const muzzle_z = 63'800;
-    WeaponType const w = WeaponType::k_disc_launcher_s;
 
     PlayerState p;
     p.spawn.agent_id = k_shooter;
     p.spawn.suit_type = k_suit;
     p.live.vitals.energy = suit::describe(k_suit).energy;
     p.live.vitals.armor = suit::describe(k_suit).armor;
-    Vec3Point<ExactLength> const feet =
-        pointAt(face_x - 300 - 1, 200'000, muzzle_z - capsuleHeightMm(k_suit) * 3 / 4);
+    Vec3Point<ExactLength> const feet = pointAt(face_x - capsuleRadiusMm(k_suit) - 1, 200'000,
+                                                muzzle_z - capsuleHeightMm(k_suit) * 3 / 4);
     p.live.body.position = feet;
     p.live.body.prev_position = feet;
     p.live.look.view_yaw = 0;
@@ -336,16 +338,18 @@ TEST(LaunchClearanceSmokeTest, ALightDiscFiredIntoTheEntranceWallExplodesOnItsFa
     WorldInput first;
     first.agent_inputs.push_back(AgentInput(in));
     WorldStepEvents events;
-    WorldState next = stepWorld(world, first, map, nullptr, &events);
+    WorldState next = stepWorld(world, first, k_map, nullptr, &events);
     ASSERT_EQ(events.fires.size(), 1u) << "setup: the shot is fired";
     FireEvent const fire = events.fires[0];
     PlayerState const* shooter = &next.agents[0];
-    EXPECT_TRUE(samePoint(fire.position, launchSafePoint(*shooter, fire.position)))
-        << "the round starts on the shooter's tick-start capsule axis";
-    EXPECT_QUANTITY_EQ(fire.position.x, shooter->live.body.prev_position.x);
-    EXPECT_QUANTITY_EQ(fire.position.y, shooter->live.body.prev_position.y);
+    if (on_axis_and_push) {
+        EXPECT_TRUE(samePoint(fire.position, launchSafePoint(*shooter, fire.position)))
+            << "the round starts on the shooter's tick-start capsule axis";
+        EXPECT_QUANTITY_EQ(fire.position.x, shooter->live.body.prev_position.x);
+        EXPECT_QUANTITY_EQ(fire.position.y, shooter->live.body.prev_position.y);
+    }
     ASSERT_TRUE(
-        pointInSolidColumn(map, (face_x + 300.0) * mm, k_cy * mm, mmOf(fire.position.z) * mm))
+        pointInSolidColumn(k_map, (face_x + 300.0) * mm, k_cy * mm, mmOf(fire.position.z) * mm))
         << "setup: the wall is solid at the launch height";
 
     std::optional<ExplosionEvent> blast;
@@ -360,7 +364,7 @@ TEST(LaunchClearanceSmokeTest, ALightDiscFiredIntoTheEntranceWallExplodesOnItsFa
         still.controls.tick = next.tick + k_physics_tick_ns * ns;
         idle.agent_inputs.push_back(AgentInput(still));
         events = WorldStepEvents{};
-        next = stepWorld(next, idle, map, nullptr, &events);
+        next = stepWorld(next, idle, k_map, nullptr, &events);
     }
     if (!blast) {
         for (ExplosionEvent const& e : events.explosions) {
@@ -374,12 +378,25 @@ TEST(LaunchClearanceSmokeTest, ALightDiscFiredIntoTheEntranceWallExplodesOnItsFa
     double const d = std::hypot(bx - k_cx, by - k_cy);
     EXPECT_GE(d, 16'500.0);
     EXPECT_LE(d, 17'000.0) << "on the void side of the face";
-    EXPECT_FALSE(pointInSolidColumn(map, bx * mm, by * mm, bz * mm)) << "not in rock";
+    EXPECT_FALSE(pointInSolidColumn(k_map, bx * mm, by * mm, bz * mm)) << "not in rock";
     EXPECT_LE(std::abs(bz - mmOf(fire.position.z)), 500.0) << "at muzzle height";
 
     ASSERT_FALSE(next.agents.empty());
+    if (!on_axis_and_push) return;
     EXPECT_LT(next.agents[0].live.body.velocity.x, 0 * (mm / s))
         << "the blast pushes the shooter off the wall, toward the entrance centre";
+}
+
+TEST(LaunchClearanceSmokeTest, ALightDiscFiredIntoTheEntranceWallExplodesOnItsFaceAndPushesBack) {
+    discIntoTheWall(suit::SuitType::k_light, WeaponType::k_disc_launcher_s, true);
+}
+
+TEST(LaunchClearanceSmokeTest, AMediumDiscFiredIntoTheEntranceWallExplodesOnItsFace) {
+    discIntoTheWall(suit::SuitType::k_medium, WeaponType::k_disc_launcher_m, false);
+}
+
+TEST(LaunchClearanceSmokeTest, AHeavyDiscFiredIntoTheEntranceWallExplodesOnItsFace) {
+    discIntoTheWall(suit::SuitType::k_heavy, WeaponType::k_disc_launcher_l, false);
 }
 
 }  // namespace
