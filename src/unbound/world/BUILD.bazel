@@ -770,6 +770,8 @@ cc_test(
         "//maps:raindance_t2_fpsmap",
         "//maps:raindance_ta_fpsmap",
         "//maps:riverdance_t2_fpsmap",
+        "//maps:t1_dangerous_crossing_fpsmap",
+        "//maps:t1_raindance_fpsmap",
     ],
     deps = [
         ":structure_contains",
