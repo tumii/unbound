@@ -18,6 +18,7 @@
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
+#include "src/unbound/physics/launch_clearance.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -305,8 +306,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint8_t const pellets =
                 weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
-                ProjectileState const fired =
-                    spawnFromBasis(agent, *fire, pellet, constraint.plane);
+                ProjectileState const fired = clearLaunchStart(
+                    spawnFromBasis(agent, *fire, pellet, constraint.plane), agent, map, solids);
                 if (pellet == 0) {
                     shot_recoils.push_back(
                         ShotRecoil{.agent_id = agent.spawn.agent_id,
@@ -395,8 +396,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 thrown_action->first_projectile_id =
                     (agent.spawn.agent_id << 32) | agent.live.projectiles_spawned;
             }
-            ProjectileState const thrown =
-                spawnFromBasis(agent, *thrown_action, 0, constraint.plane);
+            ProjectileState const thrown = clearLaunchStart(
+                spawnFromBasis(agent, *thrown_action, 0, constraint.plane), agent, map, solids);
             agent.live.projectiles_spawned =
                 std::max<std::uint64_t>(agent.live.projectiles_spawned,
                                         (thrown_action->first_projectile_id & 0xFFFF'FFFFULL) + 1);
