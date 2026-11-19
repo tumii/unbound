@@ -106,7 +106,7 @@ Behaviour worth knowing:
 - A real T2 flag sits on top of an elevated base structure, 10-30 m above bare terrain, so route A needs a generous per-map `--flag-tolerance-m` (a failing self-check is not evidence of a wrong `.ter` header length; the header is 1 byte). Find the value by running with a large throwaway tolerance and reading the diagnostic.
 - `spawn_boxes`: a rectangle behind each team's flag (0.5 L wide, from 0.25 L behind the flag to at least 50 m behind it, clipped to the map).
 - `classify_interior` turns interiors into base-block boxes; bridge stems become absolute-z boxes (`ground_relative: false`, 60 x 12 x 1.5 m); rocks and spires are skipped. `parse_mis` negates a `.mis` interior's `rotation "0 0 1 <deg>"` angle to get this engine's CCW yaw.
-- `crop_grid` clamps each axis to its own extent, so non-square sources work; the crop area is `(cols - 1) x (rows - 1)` cells, matching `map_compile_lib`'s `(grid_width - 1) * cell_mm` convention.
+- `crop_grid` moves its sample lattice by less than half a source cell so that every sample lands on a source vertex (never midway between two, which rounding would turn into pairs of equal samples), and returns the centre of the moved lattice as the map origin. Outside the source it clamps each axis to its own extent (non-square sources work), or with `wrap` repeats the source, as the Torque engine tiles a terrain. The crop area is `(cols - 1) x (rows - 1)` cells, matching `map_compile_lib`'s `(grid_width - 1) * cell_mm` convention.
 - **Regeneration overwrites** a map's `.json` and `_layer0.png` from scratch. Hand-authored keys (colours, orientation, extra structures, dimensions, bridges, moved bases; see "Hand-edited content") are lost and must be restored from git afterwards.
 
 ### Source data (route A, C, D)
@@ -342,14 +342,13 @@ flag more than 0.5 m under the terrain.
 - Terrain origin: the 256-square terrain starts at x = y = -128 x
   `squareSize` m, whatever the `TerrainBlock` position says (the same for
   8 m maps; at 9 m the mission's -1024 would bury one base in a hill).
-- Full resolution: the `MissionArea` is shifted by less than half a square
-  so every crop sample lands on a `.ter` vertex; neighbouring heightmap
-  samples are neighbouring `.ter` samples. Without that shift an even crop
-  count samples midway between vertices, and rounding doubles every other
-  value.
-- Known limitation: a `MissionArea` that reaches past the terrain's edge
-  (Scarabrae_nef starts at x -1215, about 127 m west of -1152 with the crop
-  margin) reads the clamped edge heights there.
+- Full resolution: `crop_grid` lands every crop sample on a `.ter` vertex,
+  so neighbouring heightmap samples are neighbouring `.ter` samples.
+- Tiling: a `MissionArea` that reaches past the terrain's edge reads the
+  terrain repeated with its 256-square period (`crop_grid` with `wrap`), as
+  the engine draws it. Scarabrae_nef starts at x -1215, about 127 m west of
+  -1152 with the crop margin; that strip is the terrain's east edge, not
+  clamped edge heights.
 - Interior bounds: detail 0's box of the `.dif` (u32 version 44, u8 preview
   flag 0, u32 detail count, then per detail u32 interior version, u32 detail
   level, u32 min pixels and a Box3F, so the box is at bytes 21..45).

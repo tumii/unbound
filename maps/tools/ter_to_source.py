@@ -646,7 +646,7 @@ def upsample_grid(heights, factor):
 # --- Crop ---------------------------------------------------------------------
 
 
-def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor=1):
+def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor=1, wrap=False):
     """Crops `heights` (a `read_ter`-shaped grid, `source_cell_m` metres per
     cell) to the mission's playable area, expanded by CROP_MARGIN_M on every
     side and snapped to `output_cell_m` cells.
@@ -658,10 +658,9 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     spacing than the mission's own) into an equally fine output grid by
     passing both as the refined spacing; `factor` (an integer >= 1, the same
     factor `upsample_grid` was given) must accompany them.
-    \\detail World origin (returned as `origin_m`) is the MissionArea's own
-    centre `(area.x + area.w / 2, area.y + area.h / 2)`. The per-axis sample
+    \\detail The per-axis sample
     count is `(base - 1) * factor + 1`, where `base = round(span /
-    mission.square_size_m)` is the factor=1 (today's) sample count -- the
+    mission.square_size_m)` is the factor=1 sample count -- the
     same "(N - 1) * factor + 1" rule `upsample_grid` itself applies to the
     raw grid -- rather than `round(span / output_cell_m)` independently:
     `mission.area_m` (e.g. `stub_mission_from_heightmap`'s) is sized in
@@ -669,15 +668,26 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     DIFFERENT `output_cell_m` would silently pad one extra clamped-edge row
     and column whenever `output_cell_m != mission.square_size_m` (`factor ==
     1` reproduces `round(span / output_cell_m)` exactly, since `base` IS
-    that count and `factor` is 1). Grid cell (row, col) samples the terrain
-    at world `(cx + (col - (cols - 1) / 2) * output_cell_m, cy + (row -
-    (rows - 1) / 2) * output_cell_m)` -- row 0 is the south (min-y) edge,
-    col 0 the west (min-x) edge -- rounded to the nearest `heights` cell (at
-    `source_cell_m` spacing) and clamped to `heights`'s own extent on EACH
-    axis independently (`heights` need not be square -- e.g. `katabatic_ta`'s
-    585x529 .r16; a crop point outside `heights` reads that edge's value,
-    never an error). Returns `(grid_u16, origin_m)`; `grid_u16[row][col]` is
-    a u16 in [0, 65535].
+    that count and `factor` is 1). The samples never fall between `heights`
+    vertices: per axis, the west (south) sample `c - (cols - 1) / 2 *
+    output_cell_m` (`c` the MissionArea's centre on that axis) is moved to the nearest `heights` vertex `origin + k *
+    source_cell_m` (by less than half a source cell, ties towards +x / +y),
+    and grid cell (row, col) samples the terrain at world `(x0 + col *
+    output_cell_m, y0 + row * output_cell_m)` from that snapped corner
+    `(x0, y0)` -- row 0 is the south (min-y) edge, col 0 the west (min-x)
+    edge. When `output_cell_m` is a whole multiple of `source_cell_m` (every
+    caller passes them equal), every sample is exactly one `heights` vertex,
+    so neighbouring output samples are distinct source samples whatever the
+    parity of the count. A sample index outside `heights` (each axis
+    independently; `heights` need not be square -- e.g. a 529x585 .r16) is
+    clamped to that edge's value when `wrap` is False, and taken modulo the
+    axis's sample count when `wrap` is True (a Torque terrain repeats with
+    that period in both directions, so `heights` must then hold exactly one
+    period, as a 256-square .ter does), never an error. Returns `(grid_u16,
+    origin_m)`; `origin_m` is the centre of the snapped samples, `(x0 +
+    (cols - 1) / 2 * output_cell_m, y0 + (rows - 1) / 2 * output_cell_m)`,
+    within half a source cell of the MissionArea's centre;
+    `grid_u16[row][col]` is a u16 in [0, 65535].
     """
     ax, ay, aw, ah = mission.area_m
     ox, oy, _oz = mission.terrain_origin_m
@@ -690,25 +700,31 @@ def crop_grid(heights, mission, source_cell_m=None, output_cell_m=CELL_M, factor
     cols = (cols_base - 1) * factor + 1
     rows = (rows_base - 1) * factor + 1
 
-    cx = ax + aw / 2.0
-    cy = ay + ah / 2.0
+    def snapped_start(centre, count, origin):
+        k = (centre - (count - 1) / 2.0 * output_cell_m - origin) / cell
+        return origin + math.floor(k + 0.5) * cell
+
+    def source_index(world, origin, size):
+        index = int(round((world - origin) / cell))
+        if wrap:
+            return index % size
+        return max(0, min(size - 1, index))
+
+    x0 = snapped_start(ax + aw / 2.0, cols, ox)
+    y0 = snapped_start(ay + ah / 2.0, rows, oy)
 
     terrain_rows = len(heights)
     terrain_cols = len(heights[0]) if terrain_rows else 0
     grid = [[0] * cols for _ in range(rows)]
     for row in range(rows):
-        world_y = cy + (row - (rows - 1) / 2.0) * output_cell_m
-        src_row = int(round((world_y - oy) / cell))
-        src_row = max(0, min(terrain_rows - 1, src_row))
+        src_row = source_index(y0 + row * output_cell_m, oy, terrain_rows)
         for col in range(cols):
-            world_x = cx + (col - (cols - 1) / 2.0) * output_cell_m
-            src_col = int(round((world_x - ox) / cell))
-            src_col = max(0, min(terrain_cols - 1, src_col))
+            src_col = source_index(x0 + col * output_cell_m, ox, terrain_cols)
             height_m = heights[src_row][src_col]
             level = int(round(height_m * TER_HEIGHT_UNITS_PER_METER))
             grid[row][col] = max(0, min(65535, level))
 
-    return grid, (cx, cy)
+    return grid, (x0 + (cols - 1) / 2.0 * output_cell_m, y0 + (rows - 1) / 2.0 * output_cell_m)
 
 
 def sample_grid_height_m(grid, origin_m, x_m, y_m, cell_m=CELL_M):
