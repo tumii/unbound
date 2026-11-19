@@ -34,7 +34,8 @@ Vec3<double> pointOf(FrameOffsetMm const& o) {
 bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    return !flameObstaclePart(suitBody(suit), pointOf(pod.center), pod.radius, exhaust, length)
+    return !flameObstaclePart(suitBody(suit), pointOf(pod.center), pod.radius, exhaust, length,
+                              pod.role)
                 .has_value();
 }
 
@@ -49,17 +50,6 @@ bool exhaustClearsPack(suit::SuitType suit, std::size_t index, Vec3<double> cons
 
 namespace {
 
-/// \brief Whether exhaust along `e` of an orb of `role` at `center` climbs inward past the leg:
-///   a foot-role orb and `e` up, forward and toward the body's mid plane.
-bool climbsPastLeg(ThrusterRole role, Vec3<double> const& center, Vec3<double> const& e) {
-    bool const foot = role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
-    return foot && e.z > 0.0 && e.y > 0.0 && (e.x * center.x) < 0.0;
-}
-
-}  // namespace
-
-namespace {
-
 /// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test of
 ///   `exhaustClearsPack`.
 ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> parts,
@@ -69,9 +59,6 @@ ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> p
         Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
         for (std::size_t i = 0; i < table.pods; ++i) {
             if (table.clear[i].test(c) && !exhaustClearsPack(suit, i, representative, length)) {
-                table.clear[i].reset(c);
-            }
-            if (climbsPastLeg(pods[i].role, pointOf(pods[i].center), representative)) {
                 table.clear[i].reset(c);
             }
         }
@@ -152,7 +139,8 @@ ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,
     for (std::size_t i = 0; i < table.pods; ++i) {
         Vec3<double> const center = pointOf(pods[i].center);
         for (std::size_t c = 0; c < representatives.size(); ++c) {
-            if (!flameObstaclePart(parts, center, pods[i].radius, representatives[c], length)
+            if (!flameObstaclePart(parts, center, pods[i].radius, representatives[c], length,
+                                   pods[i].role)
                      .has_value()) {
                 table.clear[i].set(c);
             }
@@ -265,7 +253,7 @@ std::vector<FieldViolation> thrusterFieldViolations(suit::SuitType suit,
             if ((forbidden & (U32{1} << k)) != 0) continue;
             Vec3<double> const d = thrusterJetDirection(k, pods[i].side);
             std::optional<std::size_t> const part =
-                flameObstaclePart(parts, center, pods[i].radius, d, length);
+                flameObstaclePart(parts, center, pods[i].radius, d, length, pods[i].role);
             if (part.has_value()) {
                 violations.push_back({.pod = i,
                                       .direction = k,

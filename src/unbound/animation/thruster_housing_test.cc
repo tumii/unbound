@@ -191,11 +191,6 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
                 if (!table.clear[i].test(c)) continue;
                 V const e = thrusterClearanceCellRepresentative(c);
-                bool const foot = pods[i].role == ThrusterRole::k_heel_outer ||
-                                  pods[i].role == ThrusterRole::k_heel_inner;
-                double const centre_right =
-                    static_cast<double>(pods[i].center.right.numerical_value_in(mm));
-                if (foot && e.z > 0.0 && e.y > 0.0 && e.x * centre_right < 0.0) continue;
                 if (std::none_of(dirs.begin(), dirs.end(),
                                  [&](V const& d) { return sameDir(d, e); })) {
                     dirs.push_back(e);
@@ -212,58 +207,22 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
     }
 }
 
-bool climbsInwardPastTheLeg(V const& e, double centre_right) {
-    return e.z > 0.0 && e.y > 0.0 && e.x * centre_right < 0.0;
-}
-
-TEST(SuitExhaustRaysTest, NoFootOrbCellRayClimbsInwardPastTheLegButEveryJetIsKept) {
+TEST(SuitExhaustRaysTest, EveryJetOfAHeelOrbIsKept) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
             if (!isFoot(pods[i].role)) continue;
-            double const centre_right = centreOf(pods[i]).x;
             U32 const forbidden = thrusterForbiddenMask(suit, pods[i].role);
-            std::vector<V> jets;
-            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                if ((forbidden & (U32{1} << k)) == 0) {
-                    jets.push_back(thrusterJetDirection(k, pods[i].side));
-                }
-            }
             std::vector<ExhaustRay> const own = raysOf(rays, i);
-            for (V const& j : jets) {
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (U32{1} << k)) != 0) continue;
+                V const j = thrusterJetDirection(k, pods[i].side);
                 EXPECT_TRUE(
                     std::any_of(own.begin(), own.end(),
                                 [&](ExhaustRay const& r) { return sameDir(r.direction, j); }))
                     << "orb " << i << " lost a jet";
-            }
-            for (ExhaustRay const& r : own) {
-                bool const jet = std::any_of(jets.begin(), jets.end(),
-                                             [&](V const& j) { return sameDir(r.direction, j); });
-                if (jet) continue;
-                EXPECT_FALSE(climbsInwardPastTheLeg(r.direction, centre_right)) << "orb " << i;
-            }
-        }
-    }
-}
-
-TEST(SuitExhaustRaysTest, TheFootSkipIsMirrorSymmetric) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
-        for (std::size_t q = 0; 2 * q + 1 < pods.size(); ++q) {
-            if (!isMirrorPair(pods, q) || !isFoot(pods[2 * q].role)) continue;
-            std::vector<ExhaustRay> const a = raysOf(rays, 2 * q);
-            std::vector<ExhaustRay> const b = raysOf(rays, 2 * q + 1);
-            ASSERT_EQ(a.size(), b.size());
-            double const ra = centreOf(pods[2 * q]).x;
-            double const rb = centreOf(pods[(2 * q) + 1]).x;
-            for (std::size_t j = 0; j < a.size(); ++j) {
-                EXPECT_EQ(climbsInwardPastTheLeg(a[j].direction, ra),
-                          climbsInwardPastTheLeg(b[j].direction, rb))
-                    << q << " " << j;
             }
         }
     }
