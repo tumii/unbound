@@ -202,7 +202,7 @@ TEST(BucklerBlockSmokeTest, APistolDirectHitFacingIsPaidInEnergyAndAwayReachesTh
 // A chaingun burst at a raised buckler's wielder from its front, on the line the shooter's muzzle
 // gives (above the capsule centre, where the dome stands proud of the body): every round ends on
 // the dome's surface, each hit raises one BucklerBlockEvent, and the body is never touched.
-TEST(BucklerBlockSmokeTest, AChaingunBurstBesideTheBodyEndsOnTheDomeAndIsPaidInEnergy) {
+TEST(BucklerBlockSmokeTest, AHeadOnChaingunBurstEndsOnTheDomeAndIsPaidInEnergy) {
     constexpr int k_burst_ticks = 100;
     GameMap const map = flatFloor();
     suit::SuitType const suit = suit::SuitType::k_heavy;

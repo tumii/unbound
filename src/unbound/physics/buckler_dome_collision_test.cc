@@ -20,6 +20,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/buckler.hpp"
+#include "unbound/game/direct_hit.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/buckler.hpp"
 #include "unbound/kinematics/buckler_dome.hpp"
@@ -180,6 +181,46 @@ TEST(BucklerDomeCollisionTest, TheRoundStopsWhereSweptSphereDomeEntryTouches) {
     }
 }
 
+// The direct-hit rule on a dome touch: n is the cap's outward normal, w = -dot(v_rel, n); the
+// buckler absorbs directImpactHitpoints(weapon, mass, w) and the push is -n * impulse / mass.
+TEST(BucklerDomeCollisionTest, ADomeHitsDamageAndPushFollowTheCapNormalsClosingSpeed) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        PlayerState const start = wielder(row.type);
+        ProjectileState const r = lateralRound(start);
+        Vec3<double> const c = bucklerCentreMm(start);
+        Vec3<Length> const centre{Length{c.x * mm}, Length{c.y * mm}, Length{c.z * mm}};
+        Vec3<Length> const from{Length{MilliMeterF64(r.live.prev_position.x)},
+                                Length{MilliMeterF64(r.live.prev_position.y)},
+                                Length{MilliMeterF64(r.live.prev_position.z)}};
+        Vec3<Length> const to{Length{MilliMeterF64(r.live.position.x)},
+                              Length{MilliMeterF64(r.live.position.y)},
+                              Length{MilliMeterF64(r.live.position.z)}};
+        std::optional<DomeEntry> const e =
+            sweptSphereDomeEntry(from, to, Length{projectileRadius(r, k_now)}, centre, centre,
+                                 bucklerDomeRadius(row.type), aimDirFromViewAngles(start));
+        ASSERT_TRUE(e.has_value()) << row.name;
+        Vec3<Speed> const v{Speed{r.live.velocity.x}, Speed{r.live.velocity.y},
+                            Speed{r.live.velocity.z}};
+        Speed const w = -dot(v, e->normal);  // the agent is at rest
+        ASSERT_GT(w, 0 * mm / s) << row.name << ": setup, the round closes on the cap";
+        KilogramF64 const mass = row.mass;
+        std::int32_t const hit = directImpactHitpoints(k_gun, mass, w);
+        ASSERT_GT(hit, 0) << row.name;
+        ASSERT_LT(hit * k_buckler_energy_per_hitpoint, start.live.vitals.energy)
+            << row.name << ": setup, the pool covers the hit";
+        Outcome const o = resolve({start}, r);
+        ASSERT_EQ(o.blocks.size(), 1U) << row.name;
+        EXPECT_EQ(o.blocks[0].absorbed, hit) << row.name;
+        Speed const push{directImpactImpulse(k_gun, mass, w) / mass};
+        Vec3<Speed> const dv{Speed{o.agents[0].live.body.velocity.x},
+                             Speed{o.agents[0].live.body.velocity.y},
+                             Speed{o.agents[0].live.body.velocity.z}};
+        EXPECT_QUANTITY_NEAR(dv.x, Speed{-e->normal.x * push}, Speed{2.0 * mm / s}) << row.name;
+        EXPECT_QUANTITY_NEAR(dv.y, Speed{-e->normal.y * push}, Speed{2.0 * mm / s}) << row.name;
+        EXPECT_QUANTITY_NEAR(dv.z, Speed{-e->normal.z * push}, Speed{2.0 * mm / s}) << row.name;
+    }
+}
+
 TEST(BucklerDomeCollisionTest, ARoundWhoseDirectionIsOutsideTheCoveredHalfIsStillBlocked) {
     // The round moves along +y and slightly away from the pole: -velocity points behind the
     // wielder, outside bucklerCovers, yet its first touch is the front cap.
@@ -231,8 +272,11 @@ TEST(BucklerDomeCollisionTest, AnUnarmedBouncingRoundBouncesOffTheDomeAlongItsNo
         ASSERT_EQ(o.rounds.size(), 1U) << row.name;
         EXPECT_FALSE(o.rounds[0].live.should_despawn) << row.name << ": an unarmed round bounces";
         EXPECT_GT(o.rounds[0].live.velocity.x, 0 * mm / s) << row.name;
-        EXPECT_GT(o.rounds[0].live.position.x, start.live.body.position.x + 1000 * mm)
-            << row.name << ": the round is still outside the dome, not at the body";
+        Vec3<double> const c = bucklerCentreMm(start);
+        Length const surface = bucklerDomeRadius(row.type) + projectileRadius(r, k_now);
+        EXPECT_GT(Length{MilliMeterF64(o.rounds[0].live.position.x) - c.x * mm},
+                  surface - Length{1.0 * mm})
+            << row.name << ": the round bounced at the dome's surface, not at the body";
     }
 }
 
