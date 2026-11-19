@@ -200,7 +200,8 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
-    // A default "_ta" map bakes at 2 m cells, every other default map at 1 m. A classic pack map
+    // A default "_ta" map bakes at 2.56 m cells (its 5.12 m source refined by 2), every other
+    // default map at 1 m. A classic pack map
     // ("t1_", "t2_", "ta_" prefix) is pinned by ClassicPairTest against its default; here every
     // stem of the T1 and TA packs, the unpaired ta_drydock included, shares the pitch of that
     // pack's paired stems. A T2 stem keeps its mission's own terrain square, 8 or 9 m.
@@ -212,7 +213,7 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
             name.starts_with("t1_") ? "t1_raindance" : "ta_katabatic";
         EXPECT_DOUBLE_EQ(map.cell_size_m, loadMap(mapPath(pack_reference)).cell_size_m);
     } else {
-        EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.0 : 1.0);
+        EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.56 : 1.0);
     }
     // Not a tight bound (extents follow each mission's own area plus the
     // crop margin, never pinned exactly) -- just above the flag-to-flag
@@ -225,15 +226,14 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
 TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     // The four real Tribes 2 missions keep base-block interiors beyond the
     // two flag pedestals (towers, pads, buildings); the T1 maps reuse their
-    // T2 twin's own interiors; the T:A stub-mission maps get a fallback
-    // building per base (the "PLACEMENT.md
-    // missing or empty" rule) plus, on arx_novena_ta, the aqueduct arc.
+    // T2 twin's own interiors; the T:A maps carry a hand-authored base kit
+    // per team plus, on arx_novena_ta, the aqueduct arcs.
     GameMap const map = loadMap(mapPath(GetParam()));
     EXPECT_GT(map.structures.size(), 2u);
 }
 
 TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
-    // arx_novena_ta's PLACEMENT.md gives two 180-degree partner aqueducts (a1/a2): at least one
+    // arx_novena_ta carries two 180-degree partner aqueducts: at least one
     // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching
     // radius/length).
     GameMap const map = loadMap(mapPath(GetParam()));
@@ -281,9 +281,9 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                              return info.param;
                          });
 
-// Classic flag reach: on every T1 and T2 map and their defaults each flag stands on a structure,
-// has standing headroom clear of every structure, and the terrain under it lies below it (not
-// buried, not inside a block).
+// Classic flag reach: on every T1, T2 and TA map and their defaults each flag stands on a
+// structure, has standing headroom clear of every structure, and the terrain under it lies below it
+// (not buried, not inside a block).
 constexpr double k_support_probe_mm = 250.0;
 constexpr double k_headroom_min_mm = 100.0;
 constexpr double k_headroom_max_mm = 2500.0;
@@ -360,8 +360,54 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values("t1_raindance", "t1_dangerous_crossing", "t1_rollercoaster", "t1_stonehenge",
                       "t1_scarabrae", "raindance_t1", "dangerous_crossing_t1", "t2_katabatic",
                       "t2_dangerous_crossing", "t2_raindance", "t2_riverdance", "t2_scarabrae",
-                      "katabatic_t2", "dangerous_crossing_t2", "raindance_t2"),
+                      "katabatic_t2", "dangerous_crossing_t2", "raindance_t2", "ta_katabatic",
+                      "ta_raindance", "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock",
+                      "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
+
+// T:A seating (maps/tools/README "Hand-edited content"): no box's top lies below the terrain
+// anywhere under its footprint. The footprint is the box's yawed rectangle, sampled at a quarter of
+// the cell pitch plus its edges, against the baked terrain of the map and of its refined default.
+class TaSeatingTest : public ::testing::TestWithParam<std::string> {};
+
+TEST_P(TaSeatingTest, NoBoxTopLiesBelowTheTerrainUnderItsFootprint) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    double const step_mm = map.cell_size_m * 250.0;
+    std::size_t boxes = 0;
+    for (StructurePrimitive const& structure : map.structures) {
+        if (structure.kind != StructureKind::k_box) continue;
+        ++boxes;
+        double const top_mm = structure.center_z_mm + structure.half_z_mm;
+        double const c = std::cos(structure.yaw_rad);
+        double const s = std::sin(structure.yaw_rad);
+        int const nx = static_cast<int>(std::ceil(2.0 * structure.half_x_mm / step_mm));
+        int const ny = static_cast<int>(std::ceil(2.0 * structure.half_y_mm / step_mm));
+        double worst_mm = -1e300;
+        for (int i = 0; i <= nx; ++i) {
+            double const lx = -structure.half_x_mm + 2.0 * structure.half_x_mm * i / nx;
+            for (int j = 0; j <= ny; ++j) {
+                double const ly = -structure.half_y_mm + 2.0 * structure.half_y_mm * j / ny;
+                double const x = structure.center_x_mm + c * lx - s * ly;
+                double const y = structure.center_y_mm + s * lx + c * ly;
+                GroundSample const ground = sampleGround(map, x * mm, y * mm);
+                worst_mm = std::max(worst_mm, ground.height_mm.numerical_value_in(mm));
+            }
+        }
+        EXPECT_GE(top_mm, worst_mm)
+            << "box at (" << structure.center_x_mm << ", " << structure.center_y_mm << "): top "
+            << top_mm << " under terrain " << worst_mm;
+    }
+    EXPECT_GT(boxes, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(ClassicMaps, TaSeatingTest,
+                         ::testing::Values("ta_katabatic", "ta_raindance", "ta_dangerous_crossing",
+                                           "ta_arx_novena", "ta_drydock", "katabatic_ta",
+                                           "raindance_ta", "dangerous_crossing_ta",
+                                           "arx_novena_ta"),
+                         [](::testing::TestParamInfo<std::string> const& info) {
+                             return info.param;
+                         });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan

@@ -9,7 +9,8 @@ namespace unbound {
 
 /// \brief Samples the top surface of `map` (`topSurfaceHeight`) at the centre of each of `cols` x
 ///   `rows` equal cells covering the map's full horizontal extent (cell (c, r) centre is
-///   `x = -width/2 + (c + 0.5) * width / cols`, same for y) and normalises the heights to 0..255
+///   `x = -width / 2 + (c + 0.5) * (width / cols)` in double, evaluated in exactly that order,
+///   same for y with depth and rows) and normalises the heights to 0..255
 ///   against THIS map's sampled min/max.
 /// \detail Each cell's byte is `floor(clamp((h - min) / range, 0, 1) * 255)` (clamped, then
 ///   truncated), where `h` is the cell's height, `min`/`max` the sampled extremes and
