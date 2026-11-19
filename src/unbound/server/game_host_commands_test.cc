@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -390,6 +391,124 @@ TEST(GameHostCommandsTest, ResetTeamsForNewModeSpectatesEveryHuman) {
     EXPECT_EQ(rig.player(a.agent_id)->team, k_spectator_team);
     EXPECT_EQ(rig.host.localTeam(), k_spectator_team);
     EXPECT_FALSE(hasAgent(rig.host.state(), a.agent_id));
+}
+
+WorldState botsOnlyWorld() {
+    WorldState bots_only;
+    bots_only.agents = {makeAgent(1500.0, 5000.0, k_bot_id, suit::SuitType::k_heavy)};
+    return bots_only;
+}
+
+// What a mode command does to the host: new rules, a bots-only rebuild, then the team reset.
+void changeModeTo(Rig& rig, ModeKind kind) {
+    rig.host.setModeRules(rulesFor(kind));
+    rig.host.changeMap("flat", makeFlatMap(), botsOnlyWorld());
+    rig.host.resetTeamsForNewMode();
+}
+
+bool hasMarker(GameHost const& host, std::uint64_t id) {
+    std::vector<SpawnMarkerEntryData> const markers = host.spawnMarkers();
+    return std::any_of(markers.begin(), markers.end(),
+                       [&](SpawnMarkerEntryData const& m) { return m.agent_id == id; });
+}
+
+// Two joiners, alpha on team 1 and bravo on team 2, both spawned under ctf.
+struct CtfPairRig {
+    Rig rig{egoAndBotWorld()};
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    std::vector<Peer*> both{&a, &b};
+
+    CtfPairRig() {
+        rig.host.setModeRules(rulesFor(ModeKind::k_ctf));
+        rig.join(a, both, "alpha", 1);
+        rig.join(b, both, "bravo", 2);
+    }
+};
+
+TEST(GameHostModeChangeTest, UnderTdmBothJoinersKeepTheirTeamsBodilessWithoutMarkers) {
+    CtfPairRig r;
+    ASSERT_GE(rulesFor(ModeKind::k_tdm).team_count, 2) << "test setup: tdm has teams 1 and 2";
+    ASSERT_EQ(r.rig.player(r.a.agent_id)->team, 1);
+    ASSERT_EQ(r.rig.player(r.b.agent_id)->team, 2);
+    ASSERT_TRUE(hasMarker(r.rig.host, r.a.agent_id)) << "test setup: no marker to clear";
+    ASSERT_TRUE(hasMarker(r.rig.host, r.b.agent_id)) << "test setup: no marker to clear";
+
+    changeModeTo(r.rig, ModeKind::k_tdm);
+    EXPECT_EQ(r.rig.player(r.a.agent_id)->team, 1);
+    EXPECT_EQ(r.rig.player(r.b.agent_id)->team, 2);
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.a.agent_id));
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.b.agent_id));
+    EXPECT_FALSE(hasMarker(r.rig.host, r.a.agent_id));
+    EXPECT_FALSE(hasMarker(r.rig.host, r.b.agent_id));
+}
+
+TEST(GameHostModeChangeTest, UnderFfaBothJoinersBecomeSpectators) {
+    CtfPairRig r;
+    changeModeTo(r.rig, ModeKind::k_ffa);
+    EXPECT_EQ(r.rig.player(r.a.agent_id)->team, k_spectator_team);
+    EXPECT_EQ(r.rig.player(r.b.agent_id)->team, k_spectator_team);
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.a.agent_id));
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.b.agent_id));
+    EXPECT_FALSE(hasMarker(r.rig.host, r.a.agent_id));
+    EXPECT_FALSE(hasMarker(r.rig.host, r.b.agent_id));
+}
+
+TEST(GameHostModeChangeTest, UnderDuelBothJoinersBecomeSpectators) {
+    CtfPairRig r;
+    changeModeTo(r.rig, ModeKind::k_duel);
+    EXPECT_EQ(r.rig.player(r.a.agent_id)->team, k_spectator_team);
+    EXPECT_EQ(r.rig.player(r.b.agent_id)->team, k_spectator_team);
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.a.agent_id));
+    EXPECT_FALSE(hasAgent(r.rig.host.state(), r.b.agent_id));
+}
+
+TEST(GameHostModeChangeTest, ThePlayingEgoKeepsAKeptTeamAndLosesItsMarker) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    rig.host.setModeRules(rulesFor(ModeKind::k_ctf));
+    ASSERT_TRUE(rig.host.requestLocalTeam(2));
+    changeModeTo(rig, ModeKind::k_tdm);
+    EXPECT_EQ(rig.host.localTeam(), 2);
+    EXPECT_FALSE(hasMarker(rig.host, k_ego_agent_id));
+}
+
+// A joiner that picked a team but has no id yet: its first spawn shows whether the pick survived.
+std::uint8_t firstSpawnTeamAfterModeChange(ModeKind to) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setModeRules(rulesFor(ModeKind::k_ctf));
+    Peer a{&rig.link.client()};
+    a.wants_body = false;
+    a.link->send(encodeHello());
+    a.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    rig.pump({&a}, 6);
+    EXPECT_EQ(a.agent_id, k_unspawned_agent_id) << "test setup: the joiner already has an id";
+
+    changeModeTo(rig, to);
+    a.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 200 && a.agent_id == k_unspawned_agent_id; ++t) rig.pump({&a});
+    EXPECT_NE(a.agent_id, k_unspawned_agent_id) << "the first spawn gave no id";
+    std::optional<CommandPlayer> const p = rig.player(a.agent_id);
+    return p ? p->team : k_spectator_team;
+}
+
+TEST(GameHostModeChangeTest, APendingTeamIsKeptUnderTdm) {
+    EXPECT_EQ(firstSpawnTeamAfterModeChange(ModeKind::k_tdm), 2);
+}
+
+TEST(GameHostModeChangeTest, APendingTeamIsResetUnderFfa) {
+    // A teamless mode puts a joiner with no pending team on team 0, its only team.
+    EXPECT_EQ(firstSpawnTeamAfterModeChange(ModeKind::k_ffa), k_merc_team);
+}
+
+TEST(GameHostModeChangeTest, EveryCallRaisesTheAnnouncedModeChangesByOne) {
+    CtfPairRig r;
+    std::uint32_t const before = r.rig.host.matchState().mode_changes;
+    changeModeTo(r.rig, ModeKind::k_tdm);
+    EXPECT_EQ(r.rig.host.matchState().mode_changes, before + 1);
+    changeModeTo(r.rig, ModeKind::k_ffa);
+    EXPECT_EQ(r.rig.host.matchState().mode_changes, before + 2);
 }
 
 TEST(GameHostCommandsTest, CommandPlayersListsHostJoinersAndBots) {
