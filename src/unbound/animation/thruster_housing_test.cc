@@ -208,6 +208,43 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
     }
 }
 
+// A rising open cell of an inner heel orb stays set in the clearance table wherever the body and
+// pack leave it clear (so it can fire), yet gives no ray: the inner heel's only rising rays are its
+// allowed jets.
+TEST(SuitExhaustRaysTest, ARisingInnerHeelCellStaysSetInTheTableButGivesNoRay) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    ThrusterClearance const table = buildThrusterClearance(suit, flameLength());
+    int inner = 0;
+    int rising_set = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role != ThrusterRole::k_heel_inner) continue;
+        ++inner;
+        for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+            if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
+            V const e = thrusterClearanceCellRepresentative(c);
+            if (e.z <= 0.0) continue;
+            bool const clear = exhaustClearsBody(suit, i, e, flameLength()) &&
+                               exhaustClearsPack(suit, i, e, flameLength());
+            EXPECT_EQ(table.clear[i].test(c), clear) << "orb " << i << " cell " << c;
+            rising_set += table.clear[i].test(c) ? 1 : 0;
+        }
+        U32 const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+        for (ExhaustRay const& r : raysOf(rays, i)) {
+            if (r.direction.z <= 0.0) continue;
+            bool jet = false;
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (U32{1} << k)) != 0) continue;
+                jet = jet || sameDir(thrusterJetDirection(k, pods[i].side), r.direction);
+            }
+            EXPECT_TRUE(jet) << "orb " << i << " has a rising non-jet ray";
+        }
+    }
+    EXPECT_EQ(inner, 2);
+    EXPECT_GT(rising_set, 0) << "no rising inner-heel cell is set, so the test is vacuous";
+}
+
 TEST(SuitExhaustRaysTest, EveryJetOfAHeelOrbIsKept) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
