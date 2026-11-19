@@ -825,10 +825,10 @@ struct SilhouetteTarget {
 ///   - the silhouette meets `silhouetteTarget(t)` (`bodySilhouette`; static_asserted).
 ///   The suit's thruster orbs float free of the body (`suitThrusters`: the bottom-row mains behind
 ///   the pack with their tops `mainThrusterDrop` below belt height, the shoulder orbs behind and
-///   beside the shoulders, the foot orbs at the ankles). The utility-arm root and the large arm are
-///   derived from the same proportions: the arm root on the backpack's top rear edge (right of
-///   centre on a suit with a large carrier), the large arm on its top rear edge, the utility
-///   root's mirror twin.
+///   beside the shoulders, the heel orbs set into the boots' heel corners). The utility-arm root
+///   and the large arm are derived from the same proportions: the arm root on the backpack's top
+///   rear edge (right of centre on a suit with a large carrier), the large arm on its top rear
+///   edge, the utility root's mirror twin.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
 }

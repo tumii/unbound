@@ -395,7 +395,7 @@ struct ThrusterPodPoses {
 ///   state.spawn.suit_type, motion)), ...)` (the table of the drawn legs' tuck).
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
-///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
+///   the pack (on `k_chest`) and the feet do; only the heading of `aim.frame` matters, as for
 ///   `torsoSkeletonPose`. `count = suitThrusters(state.spawn.suit_type).size()`; orb `i` (`spec`,
 ///   bone `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
 ///   state.spawn.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward,
