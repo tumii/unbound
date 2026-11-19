@@ -1,7 +1,7 @@
 # Box cuts: export, order and flag-tunnel readability
 
 Area: world / render / maps
-Where: src/unbound/world/map_compile_lib.cpp (`exportMap`, `expandBoxCuts`), src/unbound/render/structure_mesh.cpp (`creaseContinues`), maps/dangerous_crossing_t2_source
+Where: src/unbound/world/map_compile_lib.cpp (`exportMap`, `expandBoxCuts`), src/unbound/render/structure_mesh.cpp (`creaseContinues`), maps/t2_dangerous_crossing_source
 
 Leftovers after box cuts. Done when each is fixed, tested or decided by the developer.
 - [ ] (a) `exportMap` writes cut pieces without `grid_offset_*` (the manifest has no key for it), so re-baking an exported cut map moves each piece's grid phase to its own centre: grid jumps at seams. Documented on `exportMap`.

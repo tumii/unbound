@@ -1,7 +1,7 @@
 # Classic ports: sloped bridge deck and aqueduct arches
 
 Area: maps/world
-Where: maps compiler bridge_deck, riverdance; arx_novena_ta_source
+Where: maps compiler bridge_deck, riverdance; ta_arx_novena_source
 
 Improve structure fidelity of two ported classic maps; done when each item below is built.
 

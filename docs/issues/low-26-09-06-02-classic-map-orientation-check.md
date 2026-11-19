@@ -1,7 +1,7 @@
 # Decide and verify classic map terrain orientation
 
 Area: maps/world
-Where: maps/raindance_t1_source, maps/dangerous_crossing_t1_source; dangerous_crossing_t2, classic importer
+Where: maps/t1_raindance_source, maps/t1_dangerous_crossing_source; dangerous_crossing_t2, classic importer
 
 Settle the orientation of ported classic maps; done when each orientation is confirmed (or corrected) and recorded.
 
