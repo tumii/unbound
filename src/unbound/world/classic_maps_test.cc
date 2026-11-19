@@ -194,13 +194,14 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
     // A default "_ta" map bakes at 2 m cells, every other default map at 1 m. A classic pack map
     // ("t1_", "t2_", "ta_" prefix) is pinned by ClassicPairTest against its default; here every
-    // stem of a pack, the unpaired t2_riverdance and ta_drydock included, shares the pitch of
-    // that pack's paired stems.
+    // stem of the T1 and TA packs, the unpaired ta_drydock included, shares the pitch of that
+    // pack's paired stems. A T2 stem keeps its mission's own terrain square, 8 or 9 m.
     std::string const& name = GetParam();
-    if (name.starts_with("t1_") || name.starts_with("t2_") || name.starts_with("ta_")) {
-        std::string const pack_reference = name.starts_with("t1_")   ? "t1_raindance"
-                                           : name.starts_with("t2_") ? "t2_katabatic"
-                                                                     : "ta_katabatic";
+    if (name.starts_with("t2_")) {
+        EXPECT_TRUE(map.cell_size_m == 8.0 || map.cell_size_m == 9.0) << map.cell_size_m;
+    } else if (name.starts_with("t1_") || name.starts_with("ta_")) {
+        std::string const pack_reference =
+            name.starts_with("t1_") ? "t1_raindance" : "ta_katabatic";
         EXPECT_DOUBLE_EQ(map.cell_size_m, loadMap(mapPath(pack_reference)).cell_size_m);
     } else {
         EXPECT_DOUBLE_EQ(map.cell_size_m, name.ends_with("_ta") ? 2.0 : 1.0);
@@ -267,7 +268,7 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                                            "t2_dangerous_crossing", "t2_raindance", "t2_riverdance",
                                            "ta_katabatic", "ta_raindance", "ta_dangerous_crossing",
                                            "ta_arx_novena", "ta_drydock", "t1_rollercoaster",
-                                           "t1_stonehenge", "t1_scarabrae"),
+                                           "t1_stonehenge", "t1_scarabrae", "t2_scarabrae"),
                          [](::testing::TestParamInfo<std::string> const& info) {
                              return info.param;
                          });
