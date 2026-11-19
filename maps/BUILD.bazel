@@ -35,8 +35,10 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# The three classic Tribes 2 terrain imports, converted
-# by maps/tools/ter_to_source.py from a heightmap pack -- see
+# The classic packs: each classic port (`t1_`, `t2_`, `ta_` stem) is baked at its
+# original terrain density, and each default postfix map (`katabatic_t2`, ...)
+# is the same source baked again with `map_compile --refine N`. The Tribes 2
+# imports, converted by maps/tools/ter_to_source.py from a heightmap pack -- see
 # maps/tools/README.md for provenance and the exact convert commands.
 genrule(
     name = "t2_katabatic_fpsmap_gen",
@@ -95,8 +97,8 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes 1 homonyms of two of the T2 imports above, converted from the T1
-# heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
+# Tribes 1 homonyms of two of the T2 imports above (8 m source, defaults
+# --refine 8), converted from the T1 heightmap pack with the T2 Classic-mod port's mission for flags/bases (see
 # maps/tools/README.md).
 # ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
@@ -131,8 +133,9 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack (no
-# mission data exists; stub missions). See maps/tools/README.md.
+# Tribes: Ascend homonyms, converted from the T:A .r16 landscape pack at its
+# 4 m grid (no mission data exists; stub missions); defaults --refine 2. See
+# maps/tools/README.md.
 # ISSUE 26-09-06-03 Classic ta maps: terrain sources and test calibration
 genrule(
     name = "ta_katabatic_fpsmap_gen",

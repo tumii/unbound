@@ -68,7 +68,7 @@ exclusive input routes:
 Other flags: `--name`, `--out` (`<name>_source`), `--skybox` (a manifest
 reference only, written verbatim as `skybox.equirect`; nothing is fetched),
 `--upsample N` (Catmull-Rom resample of the source grid to N times finer
-before cropping; the shipped Tribes: Ascend maps, `dangerous_crossing_t2` and `riverdance_t2` use 2, the other T1 and T2 maps 1), `--cell-m` (source pitch, default
+before cropping; default 1, and no shipped classic map uses another value), `--cell-m` (source pitch, default
 8), `--flip-rows` (source row 0 is north), `--ter-header-bytes` (default 1),
 `--flag-tolerance-m` (default 2), `--rezone MANIFEST_JSON` (recompute only the
 two spawn boxes of an existing manifest from its `objectives` and heightmap
@@ -78,12 +78,26 @@ layer heightmap, starting at index `O` and ending `O` before the last; in
 place, multiplying the manifest's `cell_size_mm` and `refine` (1 when absent)
 by `F` and touching nothing else; `--factor` defaults to 2, `--offset` to 0).
 
-The shipped T1 and T2 maps `katabatic_t2`, `raindance_t2`, `raindance_t1` and
-`dangerous_crossing_t1` are stored at their 8 m source samples (`cell_size_mm`
-8000) with `"refine": 8`, so the bake refines them to 1 m with the
-no-overshoot curve. `dangerous_crossing_t2` and `riverdance_t2` are
-stored 2x Catmull-Rom upsampled at 4 m with `"refine": 4`: their spawn zones
-reach the outermost 4 m ring that `--unsample --factor 2 --offset 1` drops.
+### Classic packs and the default variants
+
+The classic ports live in one pack per generation, each map at its original
+terrain density with no `refine` key, named by a generation prefix:
+
+| pack (`//maps` filegroup) | stems | source density |
+|---|---|---|
+| `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing` | 8 m Torque triangles (`cell_size_mm` 8000) |
+| `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance` | 8 m Torque triangles (`cell_size_mm` 8000) |
+| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | the raw `.r16` grid at 4 m (`cell_size_mm` 4000) |
+
+The default playtest set (`:default_fpsmaps`, the only maps `//dist` ships)
+keeps the smoothed postfix maps, but none has a source folder of its own: each
+is a second genrule on its classic source that runs `map_compile --refine N`,
+so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
+`katabatic_t2`, `dangerous_crossing_t2` and `raindance_t2` bake their
+`t1_`/`t2_` source with `--refine 8` (1 m cells); `katabatic_ta`,
+`raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` bake their `ta_`
+source with `--refine 2` (2 m cells). `t2_riverdance` and `ta_drydock` have no
+default variant. `:all` is the default set plus the three packs.
 
 Behaviour worth knowing:
 
@@ -127,91 +141,92 @@ Sanity check: the T1 PNGs are 257x257 (row 256 equals row 0, column 256 equals c
 `I=maps/classic_import`; after each group run `gen_sky.py` for the new names,
 then `bazel build //maps:all`.
 
-The T1 and T2 commands except `riverdance_t2` and `dangerous_crossing_t2` pass
-`--upsample 1`: the bake refines instead. After each, set `"refine": 8` in the
-new manifest (next to `cell_size_mm` 8000). `riverdance_t2` and
-`dangerous_crossing_t2` pass `--upsample 2` and get `"refine": 4`.
+Every command converts at the source's own density (no `--upsample`, no
+`refine` key); the default variants refine at bake time through `--refine`.
 
 ```sh
 # T2 (route A). Flag tolerance is per map.
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/Katabatic.mis --ter $I/t2mis/Katabatic.ter \
-    --name katabatic_t2 --upsample 1 --flag-tolerance-m 20 \
-    --skybox skybox/katabatic_sky.png --out maps/katabatic_t2_source
+    --name t2_katabatic --flag-tolerance-m 20 \
+    --skybox skybox/katabatic_sky.png --out maps/t2_katabatic_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/RiverDance.mis --ter $I/t2mis/RiverDance.ter \
-    --name riverdance_t2 --upsample 2 --flag-tolerance-m 35 \
-    --skybox skybox/riverdance_t2_sky.png --out maps/riverdance_t2_source
+    --name t2_riverdance --flag-tolerance-m 35 \
+    --skybox skybox/t2_riverdance_sky.png --out maps/t2_riverdance_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/DangerousCrossing_nef.mis \
-    --ter $I/t2mis/DangerousCrossing_nef.ter --name dangerous_crossing_t2 --upsample 2 \
+    --ter $I/t2mis/DangerousCrossing_nef.ter --name t2_dangerous_crossing \
     --flag-tolerance-m 30 --skybox skybox/kloofendal_overcast_puresky.jpg \
-    --out maps/dangerous_crossing_t2_source
+    --out maps/t2_dangerous_crossing_source
 python3 maps/tools/ter_to_source.py --mis $I/t2mis/Raindance_nef.mis --ter $I/t2mis/Raindance_nef.ter \
-    --name raindance_t2 --upsample 1 --flag-tolerance-m 25 \
-    --skybox skybox/raindance_sky.png --out maps/raindance_t2_source
+    --name t2_raindance --flag-tolerance-m 25 \
+    --skybox skybox/raindance_sky.png --out maps/t2_raindance_source
 
 # T1 (route C): heightmap from the T1 pack, flags and interiors from the T2 port's .mis.
 # --flip-rows is required: the T1 pack's row 0 is north.
 python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/Raindance.png \
     --height-range-m 48.4 144.5 --mis $I/t2mis/Raindance_nef.mis --flag-tolerance-m 15 \
-    --flip-rows --name raindance_t1 --upsample 1 \
-    --skybox skybox/raindance_t1_sky.png --out maps/raindance_t1_source
+    --flip-rows --name t1_raindance \
+    --skybox skybox/t1_raindance_sky.png --out maps/t1_raindance_source
 python3 maps/tools/ter_to_source.py --heightmap-png16 $I/t1/DangerousCrossing.png \
     --height-range-m 2.8 247.2 --mis $I/t2mis/DangerousCrossing_nef.mis --flag-tolerance-m 25 \
-    --flip-rows --name dangerous_crossing_t1 --upsample 1 \
-    --skybox skybox/dangerous_crossing_t1_sky.png --out maps/dangerous_crossing_t1_source
+    --flip-rows --name t1_dangerous_crossing \
+    --skybox skybox/t1_dangerous_crossing_sky.png --out maps/t1_dangerous_crossing_source
 
-# Tribes: Ascend (route D, stub missions; cell pitch 4 m, upsampled to 2 m).
+# Tribes: Ascend (route D, stub missions; cell pitch 4 m).
 # KATA is 529 columns x 585 rows: its file name reads height585_529.
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/KATA_height585_529.r16 --r16-size 529 585 \
-    --cell-m 4 --height-range-m 50 275 --name katabatic_ta --upsample 2 \
-    --skybox skybox/katabatic_ta_sky.png --out maps/katabatic_ta_source
+    --cell-m 4 --height-range-m 50 275 --name ta_katabatic \
+    --skybox skybox/ta_katabatic_sky.png --out maps/ta_katabatic_source
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/rain.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 48.4 144.5 --name raindance_ta --upsample 2 \
-    --skybox skybox/raindance_ta_sky.png --out maps/raindance_ta_source
+    --height-range-m 48.4 144.5 --name ta_raindance \
+    --skybox skybox/ta_raindance_sky.png --out maps/ta_raindance_source
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/DX.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 2.8 247.2 --name dangerous_crossing_ta --upsample 2 \
-    --skybox skybox/dangerous_crossing_ta_sky.png --out maps/dangerous_crossing_ta_source
+    --height-range-m 2.8 247.2 --name ta_dangerous_crossing \
+    --skybox skybox/ta_dangerous_crossing_sky.png --out maps/ta_dangerous_crossing_source
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/arx.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 160 --name arx_novena_ta --upsample 2 \
-    --skybox skybox/arx_novena_ta_sky.png --out maps/arx_novena_ta_source
+    --height-range-m 40 160 --name ta_arx_novena \
+    --skybox skybox/ta_arx_novena_sky.png --out maps/ta_arx_novena_source
 python3 maps/tools/ter_to_source.py --r16 $I/ta/outs/drydock.r16 --r16-size 513 513 --cell-m 4 \
-    --height-range-m 40 200 --name drydock_ta --upsample 2 \
-    --skybox skybox/drydock_ta_sky.png --out maps/drydock_ta_source
+    --height-range-m 40 200 --name ta_drydock \
+    --skybox skybox/ta_drydock_sky.png --out maps/ta_drydock_source
 ```
 
 Gotchas:
 
 - `.r16` files are headerless little-endian u16 (big-endian decodes as noise). Every file except KATA is 513x513 (526,338 bytes); KATA is 529 x 585 x 2 = 618,930 bytes. Getting the axes wrong shows up as near-vertical walls along one axis.
 - `--height-range-m` for the `_ta` maps reuses the T2/T1 homonym's measured relief; Arx Novena (40-160 m) and Drydock (40-200 m) have no original, so those ranges are engineering seeds.
-- Route D without `--upsample` leaves the raw 4 m mesh faceted; always pass `--upsample 2`. `katabatic_ta` (north edge) and `drydock_ta` (outer rows and columns) contain genuine flat plateaus in the source data.
+- Route D keeps the raw 4 m mesh, faceted by design in the `ta_` pack; the `_ta` defaults smooth it with `--refine 2`. `ta_katabatic` (north edge) and `ta_drydock` (outer rows and columns) contain genuine flat plateaus in the source data.
 - The T1 maps share the T2 port's `.mis`, so their flag distances and interiors match their T2 twins; only the terrain differs.
 
 ### Hand-edited content
 
-These live only in the checked-in sources and are lost by a re-conversion:
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion:
 
 - Colour seeds (`fill_color` / `grid_color` / `height_line_color`) and `rotate_quarter_turns` on every classic map and `rolling_hills`.
 - Base-block dimensions taken from per-map placement research (not the converter's generic guesses), matched to the converter's structures by nearest position.
-- Bridges: `dangerous_crossing_t2` has two hand-built decks (`d1`, `d2`, 10 m wide) instead of per-piece boxes; `riverdance_t2` has one flat deck at 119 m (the original span is sloped 109.6 to 128.6 m, so a step remains at each end); `raindance_t2` / `raindance_t1` have no bridge (the encoded slab would float over open ground); `dangerous_crossing_t1` has none (the T2 deck would sit buried in the T1 terrain). When copying structures from a T2 twin to a T1 map, exclude every `ground_relative: false` structure.
-- Moved `_ta` bases: `dangerous_crossing_ta`, `drydock_ta`, `raindance_ta` and `arx_novena_ta` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `drydock_ta` has one absolute-z building (the dock floor); `dangerous_crossing_ta` and `arx_novena_ta` have a bridge deck; `arx_novena_ta` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
-- `dangerous_crossing_t2` spawn zones: full map width, from 51 m behind each flag to the map edge behind it.
+- Bridges: `t2_dangerous_crossing` has two hand-built decks (`d1`, `d2`, 10 m wide) instead of per-piece boxes; `t2_riverdance` has one flat deck at 119 m (the original span is sloped 109.6 to 128.6 m, so a step remains at each end); `t2_raindance` / `t1_raindance` have no bridge (the encoded slab would float over open ground); `t1_dangerous_crossing` has none (the T2 deck would sit buried in the T1 terrain). When copying structures from a T2 twin to a T1 map, exclude every `ground_relative: false` structure.
+- Moved `_ta` bases: `ta_dangerous_crossing`, `ta_drydock`, `ta_raindance` and `ta_arx_novena` carry authored base sites (base-to-base 1232 / 910 / 904 / 728 m) with flag axes and `rotate_quarter_turns` re-derived; `ta_drydock` has one absolute-z building (the dock floor); `ta_dangerous_crossing` and `ta_arx_novena` have a bridge deck; `ta_arx_novena` has two aqueduct arcs that are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
+- `t2_dangerous_crossing` spawn zones: full map width, from 51 m behind each flag to the map edge behind it. Spawn vertices of `t2_dangerous_crossing`, `t2_riverdance` and `ta_katabatic` sit on the map edge.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
-- The `sun` of `katabatic_ta` and `drydock_ta`.
+- The `sun` of `ta_katabatic` and `ta_drydock`.
 
-Unresolved: `katabatic_ta` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `raindance_t1` and `dangerous_crossing_t1` (`--flip-rows`) could not be confirmed against their T2 twins.
+Unresolved: `ta_katabatic` keeps stub flags (its two base-like hills are only 351 m apart at the assumed 4 m/cell, below `classic_maps_test`'s 400 m floor) and the generic fallback buildings. The terrain orientation of `t1_raindance` and `t1_dangerous_crossing` (`--flip-rows`) could not be confirmed against their T2 twins.
 
 ## gen_sky.py
 
 `python3 maps/tools/gen_sky.py [name ...]` writes each classic map's small
-procedural equirect sky PNG (256x128, pure stdlib, deterministic, gradient
+procedural equirect sky PNG, keyed by classic stem (256x128, pure stdlib, deterministic, gradient
 only: stars are drawn by `render/star_renderer.hpp` unless the manifest's
 `skybox.stars` is false). Row 0 is the zenith, no
 flip. Raindance / Riverdance (T2, T1, T:A) get a rainy grey, Katabatic T2 a cold
 blue-black night, the other T:A and T1 maps a table-driven two-colour gradient
-(`SKIES` in the script). It only (re)writes PNGs; each manifest's
+(`SKIES` in the script). `t2_katabatic` and `t2_raindance` write
+`katabatic_sky.png` and `raindance_sky.png`, every other stem
+`skybox/<stem>_sky.png`. The default variants share their classic source's
+sky. It only (re)writes PNGs; each manifest's
 `skybox.equirect` already names the file.
 
-`dangerous_crossing_t2` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
+`t2_dangerous_crossing` and `rolling_hills` keep CC0 Poly Haven photos (2048x1024 JPEG with a `LICENSE.txt` beside them) under `skybox/`.
 
 ## map_pack.py
 
