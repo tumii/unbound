@@ -431,6 +431,8 @@ struct ContactRule {
 ///   map edge as a wall, their surface (centre inset by the radius) touching it: the segment is
 ///   scaled back to its first crossing, and the contact bounces or lands them as above; they are
 ///   never stamped.
+/// \todo ISSUE 26-11-19-07 Path rule can put the flag beyond the map-edge wall
+/// \todo ISSUE 26-11-19-08 Path rule divides by a zero-length segment
 /// \detail Path rule (a `k_free` round without `left_map_at`, after the containment backstop and
 ///   before structures and deployables): with `S` the segment from the tick-start centre to the
 ///   tick's unconstrained end (cut at the map exit) and `p` the centre the map edge, region, pinch,

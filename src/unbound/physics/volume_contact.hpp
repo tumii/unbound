@@ -48,6 +48,8 @@ struct VolumeContact {
 ///   column against the body's start-of-tick z should pass it, so a body carried onto higher ground
 ///   keeps standing on the surface it is walking on instead of reading as being under the slab
 ///   above it. Pure -- a function of (map, query) only, so step() stays deterministic.
+/// \todo ISSUE 26-11-19-09 Volume contact picks the layer above for a round entering a closed
+///   tunnel band
 VolumeContact classifyVolumeContact(GameMap const& map, FootprintDisc const& disc,
                                     MilliMeterF64 z_mm,
                                     std::optional<FaceId> prev_face = std::nullopt);
