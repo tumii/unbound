@@ -51,3 +51,50 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# DarkStar (Tribes 1) volume and terrain/interior decoders used by t1_to_source.py.
+py_test(
+    name = "darkstar_volume_test",
+    srcs = [
+        "darkstar_volume.py",
+        "darkstar_volume_test.py",
+    ],
+    legacy_create_init = False,
+    main = "darkstar_volume_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Placement rules for converted classic maps (interior boxes, flag clearance,
+# quarter turns, flag stands and pedestals).
+py_test(
+    name = "classic_placement_test",
+    srcs = [
+        "classic_placement.py",
+        "classic_placement_test.py",
+    ],
+    legacy_create_init = False,
+    main = "classic_placement_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Tribes 1 .mis/.ted -> map source converter, run end to end on a synthetic
+# game-data folder.
+py_test(
+    name = "t1_to_source_test",
+    srcs = [
+        "classic_placement.py",
+        "darkstar_volume.py",
+        "t1_to_source.py",
+        "t1_to_source_test.py",
+        "ter_to_source.py",
+    ],
+    legacy_create_init = False,
+    main = "t1_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
