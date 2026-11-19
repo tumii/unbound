@@ -327,6 +327,96 @@ TEST_F(FunnelTest, AfterAMapChangeTheRespawnKeyPublishesNoSpawn) {
     EXPECT_EQ(g_bodies_made, 0);
 }
 
+TEST_F(FunnelTest, MapChangeEndsAPendingCraterZoom) {
+    m_screen.app_mode = AppMode::k_playing;
+    m_death.pending_crater_zoom.emplace();
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_FALSE(m_death.pending_crater_zoom.has_value());
+}
+
+TEST_F(FunnelTest, MapChangeDropsThePickedRole) {
+    walkToSpawnStep();
+    m_funnel.join_funnel.roles = true;
+    m_funnel.join_funnel.role = PlayerRole::k_defense;
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_FALSE(m_funnel.join_funnel.role.has_value());
+}
+
+TEST_F(FunnelTest, ModeChangeToDuelDropsTheTeam) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    auto view = freshView();
+    view->match.mode = ModeKind::k_duel;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+// A mode change to tdm alone would keep team 1; a map change with it, in either order, drops it.
+TEST_F(FunnelTest, ModeAndMapChangeInOneFrameEndWithoutATeam) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    followSessionMap(m_funnel, m_screen, *view);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+}
+
+TEST_F(FunnelTest, ModeChangeThenMapChangeNextFrameEndWithoutATeam) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+}
+
+TEST_F(FunnelTest, MapChangeThenModeChangeNextFrameEndWithoutATeam) {
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    auto view = freshView();
+    view->match.mode = ModeKind::k_tdm;
+    view->local.mode_changes = m_funnel.seen_mode_changes;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_team);
+}
+
+TEST_F(FunnelTest, TutorialModeChangeShowsTheSpawnScreenForThatFrame) {
+    m_session.tutorial_active = true;
+    auto view = freshView();
+    view->local.server_team = 2;
+    view->local.mode_changes = m_funnel.seen_mode_changes + 1;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+}
+
+TEST_F(FunnelTest, TutorialReassertsTeamAndLoadoutAfterAMapChange) {
+    m_session.tutorial_active = true;
+    auto view = freshView();
+    view->local.server_team = 2;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    ASSERT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    restartFunnelForMapChange(m_funnel, m_screen, m_death);
+    ASSERT_FALSE(m_funnel.join_funnel.team.has_value());
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_TRUE(ui::canRequestSpawn(m_funnel.join_funnel));
+}
+
 TEST_F(FunnelTest, TeamCountWithoutThePickedTeamReturnsToTheTeamStep) {
     m_funnel.join_funnel.team = 2;
     m_funnel.join_funnel.loadout_confirmed = true;
