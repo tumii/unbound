@@ -12,6 +12,7 @@
 // test keeps the two spellings in step).
 namespace unbound::render {
 
+/// \todo ISSUE 26-11-19-06 First-person view models: chaingun box, heavy shoulder blob
 /// \brief How much of the ego's own suit the 3D first-person view draws, from nothing to the
 ///   whole body. The `graphics` config's `self_view` tokens are "none" | "low" | "med" | "high",
 ///   in this order. Read only by the ego's own first-person view; every other camera and every

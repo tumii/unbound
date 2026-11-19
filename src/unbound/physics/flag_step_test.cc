@@ -117,6 +117,7 @@ TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
     WorldState next;
     next.rules.flag_return_ns = 30'000'000'000 * ns;
     PlayerState holder = agentAt(3, 1000.0, 2000.0, 500.0);
+    holder.live.arm.item = ArmItem::k_flag;
     next.agents = {holder};
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.live.phase = FlagPhase::k_carried;
@@ -197,6 +198,97 @@ TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) 
     ASSERT_EQ(events.flags.size(), 1u);
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
     EXPECT_EQ(events.flags[0].agent, 9u);
+}
+
+// (d) carried + holder present and alive, but its arm no longer holds the flag (its body was
+// replaced): a world where the flag sits at its stored position and the holder stands elsewhere.
+WorldState replacedHolderWorld(ArmItem arm_item) {
+    WorldState next;
+    next.rules.flag_return_ns = 20'000'000'000 * ns;
+    PlayerState holder = agentAt(4, 7000.0, -3000.0, 0.0);
+    holder.live.arm.item = arm_item;
+    holder.live.arm.items_ready = 2;
+    holder.live.arm.refill_remaining_ns = 3'000'000'000 * ns;
+    next.agents = {holder};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = 4;
+    flag.live.position = pointAt(-2500.0, 1500.0, 0.0);
+    next.flags = {flag};
+    return next;
+}
+
+void expectDropsAtStoredPositionAndKeepsTheArm(ArmItem arm_item) {
+    GameMap const map = flatFloor();
+    WorldState next = replacedHolderWorld(arm_item);
+    FlagState const before = next.flags[0];
+    auto const arm_before = next.agents[0].live.arm;
+
+    WorldStepEvents events;
+    advanceFlags(&next, map, k_dt, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    FlagState const& result = next.flags[0];
+    EXPECT_EQ(result.live.phase, FlagPhase::k_flying);
+    EXPECT_EQ(result.live.holder, 0u);
+    EXPECT_EQ(result.live.launches, before.live.launches + 1);
+    EXPECT_QUANTITY_EQ(result.live.position.x, before.live.position.x);
+    EXPECT_QUANTITY_EQ(result.live.position.y, before.live.position.y);
+    EXPECT_QUANTITY_EQ(result.live.position.z, before.live.position.z);
+    EXPECT_QUANTITY_EQ(result.live.velocity.x, 0 * mm / s);
+    EXPECT_QUANTITY_EQ(result.live.velocity.y, 0 * mm / s);
+    EXPECT_QUANTITY_EQ(result.live.velocity.z, 0 * mm / s);
+    EXPECT_EQ(result.live.return_remaining_ns, next.rules.flag_return_ns);
+
+    std::uint64_t const id = flagProjectileId(0, result.live.launches);
+    auto const it = std::ranges::find_if(next.projectiles, [&](ProjectileState const& p) {
+        return p.spawn.weapon == weapon::WeaponType::k_flag_throw;
+    });
+    ASSERT_NE(it, next.projectiles.end()) << "no flag projectile";
+    EXPECT_EQ(it->spawn.id, id);
+    EXPECT_EQ(it->spawn.owner, 4u);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 4u);
+    EXPECT_EQ(events.flags[0].flag_team, 2);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    auto const& arm_after = next.agents[0].live.arm;
+    EXPECT_EQ(arm_after.item, arm_before.item);
+    EXPECT_EQ(arm_after.items_ready, arm_before.items_ready);
+    EXPECT_EQ(arm_after.refill_remaining_ns, arm_before.refill_remaining_ns);
+}
+
+TEST(AdvanceFlagsTest, CarriedFlagWhoseLiveHolderHoldsAWeaponArmDropsWhereTheFlagWas) {
+    expectDropsAtStoredPositionAndKeepsTheArm(ArmItem::k_weapon);
+}
+
+TEST(AdvanceFlagsTest, CarriedFlagWhoseLiveHolderHoldsAGrappleArmDropsWhereTheFlagWas) {
+    expectDropsAtStoredPositionAndKeepsTheArm(ArmItem::k_grapple);
+}
+
+TEST(AdvanceFlagsTest, CarriedFlagWhoseLiveHolderHoldsAGrenadeArmDropsWhereTheFlagWas) {
+    expectDropsAtStoredPositionAndKeepsTheArm(ArmItem::k_grenade);
+}
+
+// Same tick through stepWorld: the replaced holder stands on the flag with a grab-capable arm and
+// still does not carry it after the tick.
+TEST(AdvanceFlagsTest, ReplacedHolderStandingOnTheFlagDoesNotRegrabItTheSameTick) {
+    GameMap const map = flatFloor();
+    WorldState world = replacedHolderWorld(ArmItem::k_grenade);
+    world.agents[0].live.body.position = world.flags[0].live.position;
+    world.agents[0].live.body.prev_position = world.flags[0].live.position;
+
+    WorldStepEvents events;
+    WorldState const after = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(after.flags.size(), 1u);
+    EXPECT_FALSE(after.flags[0].live.phase == FlagPhase::k_carried &&
+                 after.flags[0].live.holder == 4u);
+    EXPECT_TRUE(std::ranges::any_of(events.flags, [](FlagEvent const& e) {
+        return e.kind == FlagEventKind::k_dropped && e.agent == 4u;
+    }));
 }
 
 // A world holding one flag launched through launchFlagProjectile at `pole_base` with `velocity`,
@@ -532,6 +624,7 @@ TEST(AdvanceFlagsPlantNormalTest, FlagsThatDoNotPlantKeepTheirPlantNormal) {
     WorldState carried;
     carried.rules.flag_return_ns = 30'000'000'000 * ns;
     carried.agents = {agentAt(3, 1000.0, 0.0, 0.0)};
+    carried.agents[0].live.arm.item = ArmItem::k_flag;
     carried.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
     carried.flags[0].live.phase = FlagPhase::k_carried;
     carried.flags[0].live.holder = 3;
