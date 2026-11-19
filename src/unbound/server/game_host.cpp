@@ -23,6 +23,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/game/mode_change.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -617,14 +618,22 @@ std::uint64_t GameHost::addBot(PlayerState bot) {
 
 void GameHost::resetTeamsForNewMode() {
     ++m_mode_changes;
+    ModeRules const& rules = m_server.modeRules();
+    auto const kept = [&rules](std::uint8_t team) {
+        return teamKeptAcrossModeChange(rules.kind, rules.life, rules.team_count, team);
+    };
     for (Joiner& joiner : m_joiners) {
-        if (joiner.agent_id) m_server.assignSpectator(*joiner.agent_id);
-        joiner.pending_team.reset();
+        if (joiner.agent_id && !kept(m_server.teamOf(*joiner.agent_id))) {
+            m_server.assignSpectator(*joiner.agent_id);
+        }
+        if (joiner.pending_team && !kept(*joiner.pending_team)) joiner.pending_team.reset();
         joiner.pending_role = PlayerRole::k_flex;
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
     }
-    if (m_local_player_is_playing) m_server.assignSpectator(k_ego_agent_id);
+    if (m_local_player_is_playing && !kept(m_server.teamOf(k_ego_agent_id))) {
+        m_server.assignSpectator(k_ego_agent_id);
+    }
     m_local_spawn_marker.reset();
     m_local_last_spawn_request.reset();
     m_spawn_markers_dirty = true;
