@@ -226,15 +226,14 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
 TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     // The four real Tribes 2 missions keep base-block interiors beyond the
     // two flag pedestals (towers, pads, buildings); the T1 maps reuse their
-    // T2 twin's own interiors; the T:A stub-mission maps get a fallback
-    // building per base (the "PLACEMENT.md
-    // missing or empty" rule) plus, on arx_novena_ta, the aqueduct arc.
+    // T2 twin's own interiors; the T:A maps carry a hand-authored base kit
+    // per team plus, on arx_novena_ta, the aqueduct arcs.
     GameMap const map = loadMap(mapPath(GetParam()));
     EXPECT_GT(map.structures.size(), 2u);
 }
 
 TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
-    // arx_novena_ta's PLACEMENT.md gives two 180-degree partner aqueducts (a1/a2): at least one
+    // arx_novena_ta carries two 180-degree partner aqueducts: at least one
     // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching
     // radius/length).
     GameMap const map = loadMap(mapPath(GetParam()));
@@ -282,9 +281,9 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                              return info.param;
                          });
 
-// Classic flag reach: on every T1 and T2 map and their defaults each flag stands on a structure,
-// has standing headroom clear of every structure, and the terrain under it lies below it (not
-// buried, not inside a block).
+// Classic flag reach: on every T1, T2 and TA map and their defaults each flag stands on a
+// structure, has standing headroom clear of every structure, and the terrain under it lies below it
+// (not buried, not inside a block).
 constexpr double k_support_probe_mm = 250.0;
 constexpr double k_headroom_min_mm = 100.0;
 constexpr double k_headroom_max_mm = 2500.0;
@@ -361,7 +360,9 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values("t1_raindance", "t1_dangerous_crossing", "t1_rollercoaster", "t1_stonehenge",
                       "t1_scarabrae", "raindance_t1", "dangerous_crossing_t1", "t2_katabatic",
                       "t2_dangerous_crossing", "t2_raindance", "t2_riverdance", "t2_scarabrae",
-                      "katabatic_t2", "dangerous_crossing_t2", "raindance_t2"),
+                      "katabatic_t2", "dangerous_crossing_t2", "raindance_t2", "ta_katabatic",
+                      "ta_raindance", "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock",
+                      "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined
