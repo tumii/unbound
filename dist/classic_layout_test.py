@@ -37,6 +37,12 @@ class ClassicLayoutTest(unittest.TestCase):
                 self.assertTrue(expected, "pack %s is empty" % group)
                 self.assertEqual(files, expected)
 
+    def test_each_pack_stem_is_unique_within_its_pack(self):
+        for group in PACK_GROUPS:
+            with self.subTest(group=group):
+                names = [os.path.basename(path) for path in ARGUMENTS[group]]
+                self.assertEqual(len(names), len(set(names)))
+
     def test_packs_are_disjoint_from_each_other_and_from_default_maps(self):
         seen = set()
         for group in PACK_GROUPS:
