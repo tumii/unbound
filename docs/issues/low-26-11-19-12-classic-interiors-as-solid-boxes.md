@@ -10,3 +10,4 @@ Every classic interior becomes one solid box of its `.dig`/`.dif` bounds, which 
 - (d) `t1_scarabrae`: a 1.9 x 2 x 0.04 m sliver box left under each flag pedestal by flag clearance (hidden by the pedestal).
 
 Done when bridges, caps and open interiors get boxes that keep the original walkable surfaces (a deck rule like T2's `bridge_deck_bounds`, caps no higher than the deck, open frames as several boxes), and flag clearance drops slivers below a minimum height.
+- (e) `t2_scarabrae`: the solid team-1 base box cuts up to 8.2 m into a hilltop at one corner; the original base floats clear (follows from the 9 m / -1152 m terrain origin).

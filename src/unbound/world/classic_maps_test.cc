@@ -368,6 +368,7 @@ INSTANTIATE_TEST_SUITE_P(
 // T:A seating (maps/tools/README "Hand-edited content"): no box's top lies below the terrain
 // anywhere under its footprint. The footprint is the box's yawed rectangle, sampled at a quarter of
 // the cell pitch plus its edges, against the baked terrain of the map and of its refined default.
+// ISSUE 26-11-19-14 TA pack leftovers
 class TaSeatingTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(TaSeatingTest, NoBoxTopLiesBelowTheTerrainUnderItsFootprint) {
