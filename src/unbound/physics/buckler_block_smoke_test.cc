@@ -15,15 +15,21 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/buckler.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/buckler.hpp"
+#include "unbound/kinematics/buckler_dome.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -186,9 +192,80 @@ TEST(BucklerBlockSmokeTest, APistolDirectHitFacingIsPaidInEnergyAndAwayReachesTh
     EXPECT_EQ(facing.removed_from_a, 0);
     EXPECT_GT(quiet.energy.back(), facing.energy.back())
         << "the round meets the dome's cap, whose normal sets the hit, and is paid in energy";
+    EXPECT_EQ((quiet.energy.back() - facing.energy.back()) % k_buckler_energy_per_hitpoint, 0)
+        << "the pool pays whole hitpoints at the factor";
     EXPECT_EQ(away.removed_from_a, sword.removed_from_a);
     EXPECT_EQ(away.shield.back(), sword.shield.back());
     EXPECT_EQ(away.energy.back(), quiet.energy.back());
+}
+
+// A chaingun burst at a raised buckler's wielder from its front, on the line the shooter's muzzle
+// gives (above the capsule centre, where the dome stands proud of the body): every round ends on
+// the dome's surface, each hit raises one BucklerBlockEvent, and the body is never touched.
+TEST(BucklerBlockSmokeTest, AChaingunBurstBesideTheBodyEndsOnTheDomeAndIsPaidInEnergy) {
+    constexpr int k_burst_ticks = 100;
+    GameMap const map = flatFloor();
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    WorldState w;
+    w.agents = {agentOf(k_a, WeaponType::k_buckler, WeaponType::k_pistol, 1, 0),
+                agentOf(k_b, WeaponType::k_sword, WeaponType::k_chaingun_s, 2, k_apart_mm)};
+    PlayerState const start = w.agents[0];
+    std::size_t blocks = 0;
+    std::size_t despawns = 0;
+    for (int i = 0; i < k_ticks; ++i) {
+        WorldInput input;
+        for (PlayerState const& p : w.agents) {
+            PlayerInputState in;
+            in.controls.tick = w.tick + k_tick;
+            if (p.spawn.agent_id == k_a) {
+                in.controls.view_yaw = k_yaw_plus_x;
+                in.intents.melee_pressed = i == k_raise_tick;
+                in.controls.melee_held = i >= k_raise_tick;
+            } else {
+                in.controls.view_yaw = k_yaw_minus_x;
+                bool const fire = i >= k_fire_tick && i < k_fire_tick + k_burst_ticks;
+                in.intents.fire_pressed = i == k_fire_tick;
+                in.controls.fire_held = fire;
+            }
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        WorldStepEvents events;
+        w = stepWorld(w, input, map, nullptr, &events);
+        PlayerState const* a = findAgent(w, k_a);
+        ASSERT_NE(a, nullptr);
+        EXPECT_EQ(a->live.vitals.armor, start.live.vitals.armor) << "tick " << i;
+        EXPECT_EQ(a->live.vitals.shield, start.live.vitals.shield) << "tick " << i;
+        for (DamageEvent const& e : events.damage) EXPECT_NE(e.target_agent, k_a) << "tick " << i;
+        std::vector<DespawnEvent> mine;
+        for (DespawnEvent const& d : events.despawns)
+            if (d.owner == k_b) mine.push_back(d);
+        std::size_t tick_blocks = 0;
+        for (BucklerBlockEvent const& b : events.buckler_blocks) {
+            EXPECT_EQ(b.target_agent, k_a) << "tick " << i;
+            EXPECT_EQ(b.source_owner, k_b) << "tick " << i;
+            ++tick_blocks;
+        }
+        EXPECT_EQ(tick_blocks, mine.size()) << "one block per round that ended, tick " << i;
+        for (DespawnEvent const& d : mine) {
+            // The despawn point lies on the dome's surface around the wielder's capsule centre.
+            Vec3<double> const c = bucklerCentreMm(*a);
+            Vec3<MilliMeterF64> const rel{MilliMeterF64(d.position.x) - c.x * mm,
+                                          MilliMeterF64(d.position.y) - c.y * mm,
+                                          MilliMeterF64(d.position.z) - c.z * mm};
+            Length const surface = bucklerDomeRadius(suit) +
+                                   Length{weapon::describe(weapon::projectile(d.weapon)).radius};
+            EXPECT_QUANTITY_NEAR(magnitude(rel), surface, Length{5.0 * mm}) << "tick " << i;
+        }
+        blocks += tick_blocks;
+        despawns += mine.size();
+        if (i > k_raise_tick)
+            EXPECT_TRUE(a->live.melee.deployed) << "the pool covers the burst, tick " << i;
+    }
+    EXPECT_GT(blocks, 1U) << "the burst reaches the dome";
+    EXPECT_EQ(blocks, despawns);
+    PlayerState const* a = findAgent(w, k_a);
+    ASSERT_NE(a, nullptr);
+    EXPECT_LT(a->live.vitals.energy, start.live.vitals.energy);
 }
 
 }  // namespace
