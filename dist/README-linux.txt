@@ -45,3 +45,7 @@ unbound -- portable Linux build
    Settings are saved in the configs/ folder inside this unpacked
    folder, so the whole thing is portable. To uninstall, just delete
    the folder.
+
+Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
+unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
+maps then appear in the map list.

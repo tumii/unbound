@@ -7,17 +7,20 @@
 #
 #   tools/package-linux.sh   # -> dist-out/unbound-linux-x64.tar.gz
 #                            #    dist-out/unbound-server-linux-x64.tar.gz
+#                            #    dist-out/unbound-classic-{t1,t2,ta}.zip
 #
 # Needs docker. Bazel's convenience symlinks in the checkout are left alone, so the host's
 # bazel-bin and ./play keep pointing at the host build.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-names=(unbound-linux-x64.tar.gz unbound-server-linux-x64.tar.gz)
+tars=(unbound-linux-x64.tar.gz unbound-server-linux-x64.tar.gz)
+zips=(unbound-classic-t1.zip unbound-classic-t2.zip unbound-classic-ta.zip)
+names=("${tars[@]}" "${zips[@]}")
 stock_image="$(sed -n 's/^FROM //p' "$root/tools/docker/Dockerfile" | head -n 1)"
 
 "$root/tools/docker/run.sh" bash -euo pipefail -c '
     symlinks=--experimental_convenience_symlinks=ignore
-    bazel build "$symlinks" //dist:unbound_linux_tar //dist:unbound_server_linux_tar
+    bazel build "$symlinks" //dist:unbound_linux_tar //dist:unbound_server_linux_tar //dist:classic_t1_zip //dist:classic_t2_zip //dist:classic_ta_zip
     bin="$(bazel info "$symlinks" bazel-bin)"
     mkdir -p dist-out
     for name in "$@"; do cp -f "$bin/dist/$name" dist-out/; done
@@ -43,5 +46,5 @@ docker run --rm -v "$root/dist-out:/pkg:ro" "$stock_image" bash -euo pipefail -c
         ldd "$exe" | tee ldd.txt
         if grep -q "not found" ldd.txt; then echo "FAIL: unresolved library in $exe" >&2; exit 1; fi
     done
-' verify "${names[@]}"
+' verify "${tars[@]}"
 for name in "${names[@]}"; do echo "OK: $root/dist-out/$name"; done

@@ -39,3 +39,7 @@ unbound -- portable Windows build
    Settings are saved in the configs\ folder inside this unzipped
    folder, so the whole thing is portable (move it, copy it to a USB
    stick). To uninstall, just delete the folder.
+
+Classic maps (Tribes 1, 2 and Ascend ports) are separate downloads,
+unbound-classic-t1.zip, -t2.zip, -ta.zip. Unzip one into this folder; its
+maps then appear in the map list.
