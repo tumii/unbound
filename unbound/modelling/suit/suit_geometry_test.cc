@@ -1110,6 +1110,46 @@ TEST(DerivedThrusterLayoutTest, FootOrbsAreAbsentOnTheLightAloneOnTheMediumAPair
     EXPECT_TRUE(has(suit::SuitType::k_heavy, ThrusterRole::k_heel_inner));
 }
 
+TEST(IsHeelThrusterTest, IsTrueExactlyForTheTwoHeelRoles) {
+    int heels = 0;
+    for (int r = 0; r <= static_cast<int>(ThrusterRole::k_heel_inner); ++r) {
+        auto const role = static_cast<ThrusterRole>(r);
+        bool const heel = role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+        EXPECT_EQ(isHeelThruster(role), heel) << r;
+        heels += heel ? 1 : 0;
+    }
+    EXPECT_EQ(heels, 2);
+    static_assert(isHeelThruster(ThrusterRole::k_heel_outer));
+    static_assert(!isHeelThruster(ThrusterRole::k_main_lower));
+}
+
+TEST(HeelThrusterOffsetTest, EveryComponentIsNonNegativeOnTheSuitsWithHeelOrbs) {
+    for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        HeelThrusterOffset const o = heelThrusterOffset(t);
+        EXPECT_GE(o.setback, 0 * mm) << suit::name(t);
+        EXPECT_GE(o.outset, 0 * mm) << suit::name(t);
+        EXPECT_GE(o.lift, 0 * mm) << suit::name(t);
+    }
+}
+
+// The heavy's inner heel orb lies closer to the mid-plane than its outer one, on both sides.
+TEST(DerivedThrusterLayoutTest, TheHeavysInnerHeelOrbIsCloserToTheMidPlaneThanItsOuterOne) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit::SuitType::k_heavy);
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        std::optional<MilliMeterI32> outer;
+        std::optional<MilliMeterI32> inner;
+        for (ThrusterGeometry const& pod : pods) {
+            if (pod.side != side) continue;
+            MilliMeterI32 const r =
+                pod.center.right < 0 * mm ? -pod.center.right : pod.center.right;
+            if (pod.role == ThrusterRole::k_heel_outer) outer = r;
+            if (pod.role == ThrusterRole::k_heel_inner) inner = r;
+        }
+        ASSERT_TRUE(outer.has_value() && inner.has_value());
+        EXPECT_LT(*inner, *outer);
+    }
+}
+
 // `d`, the inner bottom main's `right`, is the smallest multiple of 5 with `2 d² >= K²`; the outer
 // one sits at `3 d`.
 TEST(DerivedThrusterLayoutTest, TheInnerMainsRightIsTheSmallestFiveStepWithTwoDSquaredAtLeastK) {
