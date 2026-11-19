@@ -49,6 +49,9 @@ static_assert(k_buckler_view_dome_alphas[0] < k_buckler_view_dome_alphas[1] &&
               "the first-person dome grows stronger toward the screen edges");
 static_assert(k_buckler_view_dome_alphas[3] < k_buckler_dome_alpha,
               "the dome is fainter from inside than from outside");
+/// \brief The buckler projector shell's alpha: a tinted bubble the fist and the world show
+///   through (drawn without glow).
+inline constexpr float k_buckler_projector_alpha = 0.3f;
 /// \brief The alpha of the buckler dome's half disc in the 2D view, at full setup.
 inline constexpr float k_buckler_dome_2d_alpha = 0.18f;
 /// \brief The alpha of the buckler projector's half disc in the 2D view.
