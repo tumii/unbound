@@ -290,3 +290,80 @@ py_test(
     main = "server_layout_test.py",
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+pkg_files(
+    name = "classic_t1_maps",
+    srcs = ["//maps:classic_t1"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:classic_t1_zip` writes bazel-bin/dist/unbound-classic-t1.zip, the Tribes 1
+# classic map pack. Its file entries are exactly maps/<stem>.fpsmap for each file of
+# //maps:classic_t1, nothing else, no entry twice. The root is maps/ so the zip unzips into
+# unbound/ or unbound-server/. OS-independent: it builds on every platform.
+pkg_zip(
+    name = "classic_t1_zip",
+    srcs = [":classic_t1_maps"],
+    package_file_name = "unbound-classic-t1.zip",
+)
+
+pkg_files(
+    name = "classic_t2_maps",
+    srcs = ["//maps:classic_t2"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:classic_t2_zip` writes bazel-bin/dist/unbound-classic-t2.zip, the Tribes 2
+# classic map pack. Its file entries are exactly maps/<stem>.fpsmap for each file of
+# //maps:classic_t2, nothing else, no entry twice. The root is maps/ so the zip unzips into
+# unbound/ or unbound-server/. OS-independent: it builds on every platform.
+pkg_zip(
+    name = "classic_t2_zip",
+    srcs = [":classic_t2_maps"],
+    package_file_name = "unbound-classic-t2.zip",
+)
+
+pkg_files(
+    name = "classic_ta_maps",
+    srcs = ["//maps:classic_ta"],
+    prefix = "maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# `bazel build //dist:classic_ta_zip` writes bazel-bin/dist/unbound-classic-ta.zip, the Ascend
+# classic map pack. Its file entries are exactly maps/<stem>.fpsmap for each file of
+# //maps:classic_ta, nothing else, no entry twice. The root is maps/ so the zip unzips into
+# unbound/ or unbound-server/. OS-independent: it builds on every platform.
+pkg_zip(
+    name = "classic_ta_zip",
+    srcs = [":classic_ta_maps"],
+    package_file_name = "unbound-classic-ta.zip",
+)
+
+# Asserts the three classic zips against the contract in their comments: entry set per zip derived
+# from the pack labels, no duplicates, packs disjoint from each other and from
+# //maps:default_fpsmaps -- see the test's own docstring.
+py_test(
+    name = "classic_layout_test",
+    srcs = ["classic_layout_test.py"],
+    data = [
+        ":classic_t1_zip",
+        ":classic_t2_zip",
+        ":classic_ta_zip",
+        "//maps:classic_t1",
+        "//maps:classic_t2",
+        "//maps:classic_ta",
+        "//maps:default_fpsmaps",
+    ],
+    args = [
+        "t1=$(rootpaths //maps:classic_t1)",
+        "t2=$(rootpaths //maps:classic_t2)",
+        "ta=$(rootpaths //maps:classic_ta)",
+        "default=$(rootpaths //maps:default_fpsmaps)",
+    ],
+    legacy_create_init = False,
+    main = "classic_layout_test.py",
+    target_compatible_with = ["@platforms//os:linux"],
+)
