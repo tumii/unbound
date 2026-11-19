@@ -1,4 +1,3 @@
-// ISSUE 26-11-15-01 Decide: T1 flag stands are buried in their pedestals.
 // Test contract for the converted Tribes 2
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags
