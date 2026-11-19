@@ -8,10 +8,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
+#include <optional>
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/physics/buckler_dome_hit.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -25,6 +26,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
@@ -144,6 +146,36 @@ TEST(BucklerDomeCollisionTest, ALateralRoundStopsOnTheDomeAndIsPaidInEnergyForEv
         EXPECT_TRUE(o.rounds[0].live.should_despawn) << row.name;
         Length const surface = bucklerDomeRadius(row.type) + projectileRadius(o.rounds[0], k_now);
         EXPECT_QUANTITY_NEAR(distanceFromCentre(o.rounds[0], start), surface, Length{1.0 * mm})
+            << row.name;
+    }
+}
+
+TEST(BucklerDomeCollisionTest, TheRoundStopsWhereSweptSphereDomeEntryTouches) {
+    for (suit::SuitDescription const& row : suit::k_suits) {
+        PlayerState const start = wielder(row.type);
+        ProjectileState const r = lateralRound(start);
+        Vec3<double> const c = bucklerCentreMm(start);
+        Vec3<Length> const centre{Length{c.x * mm}, Length{c.y * mm}, Length{c.z * mm}};
+        Vec3<Length> const from{Length{MilliMeterF64(r.live.prev_position.x)},
+                                Length{MilliMeterF64(r.live.prev_position.y)},
+                                Length{MilliMeterF64(r.live.prev_position.z)}};
+        Vec3<Length> const to{Length{MilliMeterF64(r.live.position.x)},
+                              Length{MilliMeterF64(r.live.position.y)},
+                              Length{MilliMeterF64(r.live.position.z)}};
+        std::optional<DomeEntry> const e =
+            sweptSphereDomeEntry(from, to, Length{projectileRadius(r, k_now)}, centre, centre,
+                                 bucklerDomeRadius(row.type), aimDirFromViewAngles(start));
+        ASSERT_TRUE(e.has_value()) << row.name;
+        Vec3<Length> const touch = from + (to - from) * e->t;
+        Outcome const o = resolve({start}, r);
+        EXPECT_QUANTITY_NEAR(Length{MilliMeterF64(o.rounds[0].live.position.x)}, touch.x,
+                             Length{1.0 * mm})
+            << row.name;
+        EXPECT_QUANTITY_NEAR(Length{MilliMeterF64(o.rounds[0].live.position.y)}, touch.y,
+                             Length{1.0 * mm})
+            << row.name;
+        EXPECT_QUANTITY_NEAR(Length{MilliMeterF64(o.rounds[0].live.position.z)}, touch.z,
+                             Length{1.0 * mm})
             << row.name;
     }
 }
