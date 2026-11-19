@@ -5,5 +5,5 @@ Where: maps compiler bridge_deck, riverdance; ta_arx_novena_source
 
 Improve structure fidelity of two ported classic maps; done when each item below is built.
 
-- [ ] (a) `bridge_deck` produces a flat span only; riverdance's sloped span sits at the midpoint height 119 m, leaving ~10 m steps at the ends. Support sloped decks.
+- [ ] (a) `t2_riverdance`'s bridge is eight flat deck slabs, each about 2.7 m above the last (step-up height 0.15 m), so it cannot be walked; the original is one sloped deck. Support sloped decks.
 - [ ] (b) The aqueduct on arx_novena is a hanging trough; the original is a viaduct on arches 15 to 20 m up. Add pillars/arches.

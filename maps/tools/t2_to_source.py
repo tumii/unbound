@@ -139,6 +139,7 @@ def bridge_deck_bounds(bounds, scale):
     return ((low[0], low[1], 0.0), (high[0], high[1], BRIDGE_DECK_THICKNESS_M / scale[2]))
 
 
+# ISSUE 26-11-19-13 Classic crops: clamped edges and midpoint sampling
 def snap_area_to_terrain_squares(mission):
     """\\brief Returns `mission` with its MissionArea shifted (size kept) so that every sample
     `crop_grid` takes lands exactly on a .ter vertex.
