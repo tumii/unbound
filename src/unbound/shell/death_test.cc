@@ -24,6 +24,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -936,6 +937,52 @@ TEST_F(DeathTest, ReleaseSpawnConsumesOneIdPerRelease) {
     releaseSpawn(m_state, m_screen, m_funnel, std::nullopt, m_ids, m_requests);
     EXPECT_GT(m_requests.spawn_release->request_id, first);
     EXPECT_FALSE(m_state.dismissed_killcam_death_ns.has_value());
+}
+
+TEST_F(DeathTest, ForgetSpawnPicksClearsEveryPickAndPendingRespawn) {
+    m_funnel.remembered_spawn = Slice{Vec3d{1.0, 2.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    m_funnel.published_spawn = Slice{Vec3d{1.0, 2.0, 0.0}, Vec3d{0.0, 1.0, 0.0}};
+    m_funnel.spawn_veil_at_ns = m_in.now_ns;
+    m_funnel.have_live_pick = true;
+    m_funnel.reopen_with_spot = true;
+    m_funnel.map_edit_mode = true;
+    m_funnel.spawn_pick_refused = SpawnPickRefusal::k_reserved_nearby;
+    m_state.awaiting_respawn = true;
+    m_state.automatic_respawn_in_flight = true;
+    m_state.spawn_release_latched = true;
+    m_state.loadout_repick_pending = true;
+    m_state.death_respawn_published = true;
+    m_state.had_real_spawn = true;
+    m_state.killcam_grace_until_ns = m_in.now_ns;
+
+    forgetSpawnPicks(m_funnel, m_state);
+
+    EXPECT_FALSE(m_funnel.remembered_spawn.has_value());
+    EXPECT_FALSE(m_funnel.published_spawn.has_value());
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+    EXPECT_FALSE(m_funnel.have_live_pick);
+    EXPECT_FALSE(m_funnel.reopen_with_spot);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
+    EXPECT_FALSE(m_state.awaiting_respawn);
+    EXPECT_FALSE(m_state.automatic_respawn_in_flight);
+    EXPECT_FALSE(m_state.spawn_release_latched);
+    EXPECT_FALSE(m_state.loadout_repick_pending);
+    EXPECT_FALSE(m_state.death_respawn_published);
+    EXPECT_FALSE(m_state.had_real_spawn);
+    EXPECT_FALSE(m_state.killcam_grace_until_ns.has_value());
+}
+
+TEST_F(DeathTest, ForgetSpawnPicksKeepsTheLoadout) {
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
+    m_funnel.pending_loadout_index = 2;
+    m_funnel.loadout_picks = 7;
+    Loadout const before = m_funnel.pending_loadout;
+    forgetSpawnPicks(m_funnel, m_state);
+    EXPECT_EQ(m_funnel.pending_loadout.suit, before.suit);
+    EXPECT_EQ(m_funnel.pending_loadout.weapons, before.weapons);
+    EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{2});
+    EXPECT_EQ(m_funnel.loadout_picks, 7U);
 }
 
 }  // namespace
