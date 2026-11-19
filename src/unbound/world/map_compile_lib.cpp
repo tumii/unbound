@@ -131,11 +131,11 @@ LayerStyle parseLayerStyle(json const& layer) {
             !heights[1].is_number()) {
             fail(heights_error);
         }
-        double const start = heights[0].get<double>();
-        double const full = heights[1].get<double>();
+        float const start = static_cast<float>(heights[0].get<double>());
+        float const full = static_cast<float>(heights[1].get<double>());
         if (!std::isfinite(start) || !std::isfinite(full) || !(start < full)) fail(heights_error);
-        style.fade_start_mm = static_cast<float>(start);
-        style.fade_full_mm = static_cast<float>(full);
+        style.fade_start_mm = start;
+        style.fade_full_mm = full;
     }
     return style;
 }
