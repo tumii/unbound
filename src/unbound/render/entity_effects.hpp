@@ -422,8 +422,8 @@ struct ThrusterPodPoses {
 ///   bound: `idle_axis` itself may face the root (the heavy's waist pods), and without a lit `D`
 ///   every pod rests on it. Consequence: each chest orb's centre, expressed in the posed
 ///   `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of
-///   `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm); each ankle orb's
-///   likewise in its `k_shin` part's frame. Pure.
+///   `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm); each heel orb's
+///   likewise in its `k_foot` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
@@ -470,7 +470,8 @@ struct ThrusterPodPoses {
 ///   dish glow is `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or
 ///   `glowForAlpha( k_glow_thruster_outlet_firing, 1)` while firing. The pod body follows the style
 ///   `S`: `factionStyle(meshes.faction).thrusters` in `k_mesh`, `k_orb` in `k_body` and
-///   `k_capsule`.
+///   `k_capsule`. A heel pod (`isHeelThruster(spec.role)`) draws, whatever `S` and `model`, only
+///   the `k_orb` orb mesh below: no stilt, stalk, bell, nozzle disc or antenna.
 ///   - `k_orb`: one `addRigidMesh(meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb`
 ///     of the suit's orb radius) with forward `axis`, in the model's palette (`k_body`,
 ///     `k_capsule`: `mannequinPalette(armor_color, body_color)`; `k_mesh`:
