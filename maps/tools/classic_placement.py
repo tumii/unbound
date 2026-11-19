@@ -17,7 +17,9 @@ def interior_box(position_m, yaw_rad, bounds_m, origin_m, scale=(1.0, 1.0, 1.0))
     centre position + Rz(yaw)·S(min + max)/2 (x, y), position.z + S_z(min.z + max.z)/2 (z),
     minus the map origin (x, y only); yaw_deg = degrees(yaw), omitted when 0. Rz turns
     counter-clockwise: a local +y offset at yaw pi/2 points to world -x. The caller turns its
-    generation's rotation field into `yaw_rad`."""
+    generation's rotation field into `yaw_rad`.
+    \\return {"kind": "box", "center_mm": [x, y, z], "half_mm": [hx, hy, hz],
+    "ground_relative": False} plus "yaw_deg" when yaw is nonzero."""
     low, high = bounds_m
     half = [scale[axis] * (high[axis] - low[axis]) / 2.0 for axis in range(3)]
     mid = [scale[axis] * (high[axis] + low[axis]) / 2.0 for axis in range(3)]
@@ -51,7 +53,10 @@ def _footprint_holds(box, x_mm, y_mm):
 def clear_flags(boxes, flags_mm):
     """\\brief Clips or drops every box whose footprint holds a flag's (x, y); boxes elsewhere are
     returned unchanged and in order. Pure (inputs are not modified).
-    \\pre flags_mm: (team, x, y, z) in the boxes' local mm; boxes absolute (ground_relative false).
+    \\pre flags_mm: (team, x, y, z) in the boxes' local mm; boxes absolute (ground_relative false),
+    each a dict with "center_mm" [x, y, z] and "half_mm" [hx, hy, hz] and an optional "yaw_deg"
+    (absent = 0), as interior_box returns; other keys are copied unchanged.
+    \\throws KeyError when a box lacks "center_mm" or "half_mm" (with at least one flag given).
     \\detail For each flag F in turn and each box whose yawed footprint contains F's (x, y) within
     1 mm: when the box's bottom < F.z its top becomes min(top, F.z - FLAG_STAND_DROP_MM), and the
     box is dropped when its top is then <= its bottom; otherwise, when its bottom <
@@ -94,7 +99,10 @@ def quarter_turns(flags):
 def flag_objectives_and_pedestals(flags_mm):
     """\\brief One absolute flag_stand objective per team at (x, y, z) and one absolute pedestal
     box per flag, centre (x, y, z - 500), half (4000, 4000, 500), sorted by team.
-    \\pre flags_mm: (team, x, y, z) in local mm."""
+    \\pre flags_mm: (team, x, y, z) in local mm.
+    \\return (objectives, pedestals): each objective {"kind": "flag_stand", "team", "position_mm":
+    [x, y, z], "ground_relative": False}; each pedestal {"kind": "box", "center_mm", "half_mm",
+    "ground_relative": False}."""
     objectives = []
     pedestals = []
     for team, x, y, z in sorted(flags_mm, key=lambda flag: flag[0]):
