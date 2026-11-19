@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the Rabbit Hole map: a 600 m square play bowl of rolling hills around a long, flat
+"""Generates the Rabbit Hole map: a 700 m square play field whose 600 m bowl of rolling hills lies around a long, flat
 central hill, under which a W-E tunnel runs through a round cavern holding a MERC flag stand, with a
 3 m shaft from the hilltop down into the cavern and two N-S cross tunnels at x = +-50 m. Every
 tunnel opens onto the hillside through an oval mouth (a void region on layer 1) between banked
@@ -10,12 +10,19 @@ and south, and four grapple spheres float inside the bounds.
 Frame: x east, y north, metres unless a name ends in _MM, origin at the map centre.
 
 Map contract:
-- 3 layers, 801 x 801 samples (800 x 800 m, 1 m cells), 3 mm quantisation steps; play bounds the
-  rectangle x, y in [-300, 300] m.
+- 3 layers, 901 x 901 samples (900 x 900 m, 1 m cells), 4 mm quantisation steps; play bounds the
+  rectangle x, y in [-350, 350] m.
 - Every sample satisfies L0 <= L1 <= L2; every layer is symmetric under x -> -x and y -> -y
-  (within one quantisation step, 3 mm).
+  (within one quantisation step, 4 mm).
 - Rolling terrain: wavelengths 180/140, 94/106 and 62/74 m; median height 52.5 m at the bowl's
-  rim, rising 90 m per unit of bowl radius beyond it; amplitude 4.5 + 33 m.
+  rim (bowl radius normalised by 300 m), rising 90 m per unit of bowl radius beyond it;
+  amplitude 4.5 + 33 m.
+- Outer rule, with c = max(|x|, |y|): for 300 < c <= 350 m the rolling hills fade out
+  (smoothstep over the 50 m) while a 20 m ramp comes in, so the terrain rises toward the bounds;
+  beyond the bounds it rises 1 m per metre outward from the height at the nearest bounds point,
+  100 m in all to the map edge. At least 90 % of the bounds' perimeter samples have a layer 2 that
+  is non-decreasing outward over the last 20 m, and no sample beyond the bounds is higher than its
+  outward neighbour along the axis of the larger coordinate.
 - Hill + apron ellipse (x/112)^2 + (y/48.5)^2 = 1, with the outer terrain ramping in over
   0.4 of the ellipse parameter outside it; the hill a cos^2 dome of semi-axes 100 m (x) and
   37.5 m (y), 30 m high.
@@ -65,7 +72,7 @@ Map contract:
   mouth hues, the W-E tunnel with its mouths and the cavern in brown. Every 1 m terrain cell
   with a corner sample where layer 0 lies below layer 1 lies inside a paint.
 - Two spawn zones, each covering the full play-bounds width at every y of its strip: team 1 in
-  y <= -180000 mm, team 2 in y >= 180000 mm.
+  y <= -210000 mm, team 2 in y >= 210000 mm (the outer 20 % of the bounds).
 - One objective: a team 0 flag_stand at x = y = 0 on layer 0 (the cavern floor, z -9000 mm),
   more than 30 m below layer 2 there.
 - Outside the central ellipse, layers 0, 1 and 2 coincide; the flat apron around the hill lies at
@@ -92,8 +99,10 @@ under 1 m, a lip is not found down to the band's inner end, a sample within 1.5 
 border does not have all three layers at the apron's height (roof_border_faults), a tunnel
 sample is not inside ROOF at least 1 m from its border (roof_cover_faults), a skate pit vertex
 lies in ROOF or nearer than 2 m to its border (pit guard), layer 1 - layer 0 exceeds 4 mm at a
-cross tunnel's side sample on the main band edge (junction guard, junction_slot_m), or a sphere leaves the play bounds
-(sphere guard). It prints one MOUTH line per mouth (lip a at the axis and at the band edges,
+cross tunnel's side sample on the main band edge (junction guard, junction_slot_m), fewer than
+90 % of the bounds' perimeter samples rise outward over the last 20 m (edge guard,
+edge_rise_fraction), a sample beyond the bounds is higher than its outward neighbour (outer
+guard, outer_decreasing), or a sphere leaves the play bounds (sphere guard). It prints one MOUTH line per mouth (lip a at the axis and at the band edges,
 polygon vertices, lip wall range, opening height at the lip axis, thickest slab along the band
 edges outward of the lip, groove-lowered samples) and one PIT line per skate pit.
 
@@ -110,12 +119,16 @@ import sys
 import zlib
 
 NAME = "rabbit_hole"
-N = 801
+N = 901
 CELL_M = 1.0
-HALF_M = 400.0
+HALF_M = 450.0
 Z_ZERO_MM = -20000
-Z_STEP_MM = 3
-PLAY_HALF_M = 300.0
+Z_STEP_MM = 4
+PLAY_HALF_M = 350.0
+BOWL_HALF_M = 300.0
+EDGE_START_M = 300.0
+EDGE_RAMP_M = 20.0
+OUTER_SLOPE = 1.0
 TAU = 2.0 * math.pi
 # ISSUE 26-11-09-05 Height lines flood a flat surface that lies exactly on a contour level
 LIFT_M = 1.0
@@ -131,7 +144,7 @@ def lerp(a, b, t):
 
 
 def bowl_rho(x, y):
-    return (x ** 4 + y ** 4) ** 0.25 / PLAY_HALF_M
+    return (x ** 4 + y ** 4) ** 0.25 / BOWL_HALF_M
 
 
 def median_m(r):
@@ -149,10 +162,27 @@ def rolling(x, y):
             + 0.2 * c(TAU * x / 62.0) * c(TAU * y / 74.0))
 
 
-def raw_base_m(x, y):
+def bowl_base_m(x, y):
+    """The bowl terrain in metres: zero inside the hill ellipse, ramping to the rolling hills."""
     r = bowl_rho(x, y)
     e = math.hypot(x / 112.0, y / 48.5)
     return ss((e - 1.0) / 0.4) * (median_m(r) + amplitude_m(r) * rolling(x, y))
+
+
+def raw_base_m(x, y):
+    """The outer terrain in metres, with c = max(|x|, |y|): the bowl for c <= EDGE_START_M; up to
+    the bounds the rolling hills fade out while an EDGE_RAMP_M ramp comes in (smoothstep over the
+    50 m); beyond the bounds the height at the clamped point plus OUTER_SLOPE per metre outward."""
+    c = max(abs(x), abs(y))
+    if c <= EDGE_START_M:
+        return bowl_base_m(x, y)
+    if c <= PLAY_HALF_M:
+        r = bowl_rho(x, y)
+        t = ss((c - EDGE_START_M) / (PLAY_HALF_M - EDGE_START_M))
+        return median_m(r) + amplitude_m(r) * (1.0 - t) * rolling(x, y) + EDGE_RAMP_M * t
+    cx = max(-PLAY_HALF_M, min(PLAY_HALF_M, x))
+    cy = max(-PLAY_HALF_M, min(PLAY_HALF_M, y))
+    return raw_base_m(cx, cy) + OUTER_SLOPE * (c - PLAY_HALF_M)
 
 
 def seg_dist(x, y, ax, ay, bx, by):
@@ -644,6 +674,7 @@ def manifest():
                    z_step_mm=Z_STEP_MM) for i in range(3)]
     layers[1]["bounded"] = True
     p = mm(PLAY_HALF_M)
+    spawn = mm(0.6 * PLAY_HALF_M)
     return {
         "name": NAME,
         "skybox": {"equirect": "skybox/rabbit_hole_sky.png", "face_size": 512, "stars": False,
@@ -655,8 +686,8 @@ def manifest():
         "structures": structures(),
         "terrain_paints": paints(),
         "spawn_zones": [
-            {"shape": "polygon", "points_mm": [[-p, -p], [p, -p], [p, -180000], [-p, -180000]], "team": 1},
-            {"shape": "polygon", "points_mm": [[-p, 180000], [p, 180000], [p, p], [-p, p]], "team": 2},
+            {"shape": "polygon", "points_mm": [[-p, -p], [p, -p], [p, -spawn], [-p, -spawn]], "team": 1},
+            {"shape": "polygon", "points_mm": [[-p, spawn], [p, spawn], [p, p], [-p, p]], "team": 2},
         ],
         "objectives": [{"kind": "flag_stand", "team": 0, "position_mm": [0, 0, mm(-10.0 + LIFT_M)]}],
         "play_bounds": {"shape": "rectangle", "x_mm": [-p, p], "y_mm": [-p, p],
@@ -666,13 +697,53 @@ def manifest():
 
 MIN_SLAB_M = 1.0
 JUNCTION_SLOT_MAX_M = 0.004
+EDGE_RISE_MIN = 0.90
+EDGE_RISE_LEN = 20
+
+
+def idx(v):
+    """The grid index of coordinate v in metres."""
+    return int(round((v + HALF_M) / CELL_M))
+
+
+def edge_stats(layers):
+    """(edge_rise_fraction, outer_decreasing) from the lifted layer 2. edge_rise_fraction: the
+    share of the bounds' perimeter samples (each of the four sides at 1 m steps, corners counted
+    once per side) whose layer 2 is non-decreasing outward over the last EDGE_RISE_LEN m along the
+    side's normal. outer_decreasing: the samples with PLAY_HALF_M < max(|x|, |y|) < HALF_M whose
+    outward neighbour along the axis of the larger coordinate (x on a tie) is lower."""
+    l2 = layers[2]
+    p = int(PLAY_HALF_M)
+    rising = total = 0
+    for k in range(-p, p + 1):
+        for (sx, sy, horizontal) in ((1, 0, True), (-1, 0, True), (0, 1, False), (0, -1, False)):
+            def h(c):
+                return l2[idx(k)][idx(sx * c)] if horizontal else l2[idx(sy * c)][idx(k)]
+            total += 1
+            if all(h(c + 1) >= h(c) for c in range(p - EDGE_RISE_LEN, p)):
+                rising += 1
+    decreasing = 0
+    for iy in range(N):
+        y = coord(iy)
+        for ix in range(N):
+            x = coord(ix)
+            c = max(abs(x), abs(y))
+            if not (PLAY_HALF_M < c < HALF_M):
+                continue
+            if abs(x) >= abs(y):
+                nx, ny = ix + (1 if x > 0 else -1), iy
+            else:
+                nx, ny = ix, iy + (1 if y > 0 else -1)
+            if l2[ny][nx] < l2[iy][ix]:
+                decreasing += 1
+    return rising / total, decreasing
 JUNCTION_SAMPLES = [(sx * ax, sy * 5.0) for ax in (47.0, 53.0) for sx in (1, -1) for sy in (1, -1)]
 
 
 def junction_slot_m(layers):
     """The largest lifted layer 1 - layer 0 at the cross tunnels' side samples on the main band edge."""
     def at(layer, x, y):
-        return layers[layer][int(round((y + HALF_M) / CELL_M))][int(round((x + HALF_M) / CELL_M))]
+        return layers[layer][idx(y)][idx(x)]
     return max(at(1, x, y) - at(0, x, y) for x, y in JUNCTION_SAMPLES)
 
 
@@ -728,7 +799,15 @@ def main():
         print("rabbit_hole: refusing to write: layer order, quantisation, slab or footprint guard failed")
         return 1
     slot = junction_slot_m(stats["_layers"])
-    print("rabbit_hole: junction_slot_m={:.3f}".format(slot))
+    rise, outer_dec = edge_stats(stats["_layers"])
+    print("rabbit_hole: edge_rise_fraction={:.3f} outer_decreasing={} junction_slot_m={:.3f}".format(
+        rise, outer_dec, slot))
+    if rise < EDGE_RISE_MIN:
+        print("rabbit_hole: refusing to write: edge guard failed (the terrain does not rise toward the bounds)")
+        return 1
+    if outer_dec > 0:
+        print("rabbit_hole: refusing to write: outer guard failed (the terrain beyond the bounds falls outward)")
+        return 1
     if slot > JUNCTION_SLOT_MAX_M:
         print("rabbit_hole: refusing to write: junction guard failed (a slot at a cross tunnel's side on the main band edge)")
         return 1
