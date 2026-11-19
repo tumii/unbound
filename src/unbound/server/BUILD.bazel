@@ -710,6 +710,29 @@ cc_test(
     ],
 )
 
+# Smoke test: a flag carrier respawned by resetAgent leaves the flag where its old body stood.
+cc_test(
+    name = "flag_respawn_drop_smoke_test",
+    srcs = ["flag_respawn_drop_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/state:agent",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: a flag thrown to a teammate and caught in the air records the thrower's longest pass.
 cc_test(
     name = "longest_pass_smoke_test",
