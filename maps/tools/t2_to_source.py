@@ -21,7 +21,7 @@ import struct
 import sys
 
 from classic_placement import clear_flags, flag_objectives_and_pedestals, interior_box, quarter_turns
-from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, Z_ZERO_MM,
+from ter_to_source import (CROP_MARGIN_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
                            spawn_boxes, write_png16)
 
@@ -139,6 +139,33 @@ def bridge_deck_bounds(bounds, scale):
     return ((low[0], low[1], 0.0), (high[0], high[1], BRIDGE_DECK_THICKNESS_M / scale[2]))
 
 
+def snap_area_to_terrain_squares(mission):
+    """\\brief Returns `mission` with its MissionArea shifted (size kept) so that every sample
+    `crop_grid` takes lands exactly on a .ter vertex.
+    \\pre `mission.terrain_origin_m` and `mission.square_size_m` are final.
+    \\detail `crop_grid` samples at `cx + (col - (cols - 1) / 2) * square` around the area's
+    centre `cx`, with `cols = round((w + 2 * CROP_MARGIN_M) / square)`. When that west edge sits
+    half a square off the terrain grid (an even `cols` on a vertex-aligned area), every sample
+    falls midway between two vertices and round-half-even sends adjacent pairs to the same
+    vertex, halving the detail. Per axis, the area moves by less than half a square (the
+    nearest vertex alignment, ties towards +x / +y) so that output sample (row, col) equals
+    .ter sample `heights[r0 + row][c0 + col]` (clamped to the terrain) for integer `r0`, `c0`.
+    Flags, bases and spawn zones are placed relative to the returned area's centre, so the
+    shift moves no object against the terrain."""
+    ax, ay, aw, ah = mission.area_m
+    ox, oy, _oz = mission.terrain_origin_m
+    square = mission.square_size_m
+
+    def shift(start, size, origin):
+        count = int(round((size + 2.0 * CROP_MARGIN_M) / square))
+        west = start + size / 2.0 - (count - 1) / 2.0 * square
+        k = (west - origin) / square
+        return (math.floor(k + 0.5) - k) * square
+
+    return dataclasses.replace(
+        mission, area_m=(ax + shift(ax, aw, ox), ay + shift(ay, ah, oy), aw, ah))
+
+
 def _find_file(t2_data, name):
     """\\brief The path of `name` (case-insensitive) in t2_data/missions/, terrains/, interiors/,
     then t2_data/; None when absent."""
@@ -189,6 +216,7 @@ def _convert(args):
     terrain_xy_m = TERRAIN_ORIGIN_SQUARES * cell_m
     mission = dataclasses.replace(
         mission, terrain_origin_m=(terrain_xy_m, terrain_xy_m, mission.terrain_origin_m[2]))
+    mission = snap_area_to_terrain_squares(mission)
     placements = parse_t2_interiors(mis_text)
     ter_path = _find_file(args.t2_data, args.mission + ".ter")
     if ter_path is None:
@@ -276,6 +304,9 @@ def main(argv=None):
     default sun are written. The mission's squareSize (8 or 9 m) is the cell size of the grid and
     of cell_size_mm; the terrain's origin x and y are both -128 squares (-128 x squareSize m), the
     engine's placement of the 256-square terrain, whatever the TerrainBlock position says.
+    The heightmap is the .ter at full resolution: neighbouring PNG samples are neighbouring .ter
+    vertices (sample (row, col), row 0 south, is .ter sample [r0 + row][c0 + col] clamped to the
+    256 x 256 grid, for one integer offset (r0, c0) per map; see snap_area_to_terrain_squares).
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     .mis, .ter or .dif, a .dif that is not version 44 or carries a preview, a parse_mis check
     with squareSize 8 or 9 accepted, a
