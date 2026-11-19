@@ -163,12 +163,9 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     ASSERT_NE(team1, nullptr);
     ASSERT_NE(team2, nullptr);
     constexpr double k_min_behind_mm = 50000.0;
-    // dangerous_crossing_t2's flag stands sit in the tunnels at each base building's own centre,
-    // off the pad boxes, while the spawn zones stay as authored -- a few metres of slack keeps
-    // the contract's intent (behind the flag) while tolerating that small, deliberate offset;
-    // still tight enough to catch a real regression on any map. Zones may span the map's
-    // width, so there is no bound across.
-    constexpr double k_margin_slack_mm = 2000.0;
+    // Float rounding of the baked coordinates, not a calibration: a vertex 2 mm short fails.
+    // Zones may span the map's width, so there is no bound across.
+    constexpr double k_rounding_tolerance_mm = 1.0;
 
     for (SpawnZone const& zone : map.spawn_zones) {
         MapObjective const* own = zone.team_id == 1 ? team1 : team2;
@@ -176,9 +173,9 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
         for (std::uint32_t i = 0; i < zone.footprint.point_count; ++i) {
             RegionPoint const& p = map.region_points[zone.footprint.first_point + i];
             if (zone.team_id == 1) {
-                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm + k_margin_slack_mm);
+                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm + k_rounding_tolerance_mm);
             } else {
-                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm - k_margin_slack_mm);
+                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm - k_rounding_tolerance_mm);
             }
         }
     }
@@ -273,12 +270,13 @@ INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                              return info.param;
                          });
 
-// T1 flag reach: on every T1 map each flag stands on a structure, has standing headroom clear of
-// every structure, and the terrain under it lies below it (not buried, not inside a block).
-constexpr double k_t1_support_probe_mm = 250.0;
-constexpr double k_t1_headroom_min_mm = 100.0;
-constexpr double k_t1_headroom_max_mm = 2500.0;
-constexpr double k_t1_headroom_step_mm = 100.0;
+// Classic flag reach: on every T1 and T2 map and their defaults each flag stands on a structure,
+// has standing headroom clear of every structure, and the terrain under it lies below it (not
+// buried, not inside a block).
+constexpr double k_support_probe_mm = 250.0;
+constexpr double k_headroom_min_mm = 100.0;
+constexpr double k_headroom_max_mm = 2500.0;
+constexpr double k_headroom_step_mm = 100.0;
 
 bool anyStructureContains(std::vector<StructurePrimitive> const& structures,
                           Vec3<double> const& p) {
@@ -289,7 +287,7 @@ bool anyStructureContains(std::vector<StructurePrimitive> const& structures,
 
 bool flagHasHeadroom(std::vector<StructurePrimitive> const& structures, double x_mm, double y_mm,
                      double z_mm) {
-    for (double h = k_t1_headroom_min_mm; h <= k_t1_headroom_max_mm; h += k_t1_headroom_step_mm) {
+    for (double h = k_headroom_min_mm; h <= k_headroom_max_mm; h += k_headroom_step_mm) {
         if (anyStructureContains(structures, {x_mm, y_mm, z_mm + h})) return false;
     }
     return true;
@@ -297,7 +295,7 @@ bool flagHasHeadroom(std::vector<StructurePrimitive> const& structures, double x
 
 bool flagHasSupport(std::vector<StructurePrimitive> const& structures, double x_mm, double y_mm,
                     double z_mm) {
-    return anyStructureContains(structures, {x_mm, y_mm, z_mm - k_t1_support_probe_mm});
+    return anyStructureContains(structures, {x_mm, y_mm, z_mm - k_support_probe_mm});
 }
 
 StructurePrimitive axisBox(double center_z_mm, double half_z_mm) {
@@ -313,7 +311,7 @@ StructurePrimitive axisBox(double center_z_mm, double half_z_mm) {
 // The predicate's boundaries, on a flag at the origin standing on a pedestal: a ceiling whose
 // bottom face sits exactly at flag + 3000 mm (the converter's kept clearance) passes; one
 // reaching 1 mm into the 2500 mm column fails.
-TEST(T1FlagReachPredicateTest, CeilingAtThreeMetresPassesOneMillimetreIntoTheColumnFails) {
+TEST(ClassicFlagReachPredicateTest, CeilingAtThreeMetresPassesOneMillimetreIntoTheColumnFails) {
     StructurePrimitive const pedestal = axisBox(-1000.0, 1000.0);
     std::vector<StructurePrimitive> const clear{pedestal, axisBox(3000.0 + 1000.0, 1000.0)};
     EXPECT_TRUE(flagHasSupport(clear, 0.0, 0.0, 0.0));
@@ -322,16 +320,16 @@ TEST(T1FlagReachPredicateTest, CeilingAtThreeMetresPassesOneMillimetreIntoTheCol
     EXPECT_FALSE(flagHasHeadroom(intruding, 0.0, 0.0, 0.0));
 }
 
-TEST(T1FlagReachPredicateTest, AFlagInTheAirHasNoSupportAndABuriedFlagNoHeadroom) {
+TEST(ClassicFlagReachPredicateTest, AFlagInTheAirHasNoSupportAndABuriedFlagNoHeadroom) {
     std::vector<StructurePrimitive> const floating{axisBox(-5000.0, 1000.0)};
     EXPECT_FALSE(flagHasSupport(floating, 0.0, 0.0, 0.0));
     std::vector<StructurePrimitive> const buried{axisBox(0.0, 5000.0)};
     EXPECT_FALSE(flagHasHeadroom(buried, 0.0, 0.0, 0.0));
 }
 
-class T1FlagReachTest : public ::testing::TestWithParam<std::string> {};
+class ClassicFlagReachTest : public ::testing::TestWithParam<std::string> {};
 
-TEST_P(T1FlagReachTest, EachFlagStandsOnAStructureWithHeadroomAndAboveTheTerrain) {
+TEST_P(ClassicFlagReachTest, EachFlagStandsOnAStructureWithHeadroomAndAboveTheTerrain) {
     GameMap const map = loadMap(mapPath(GetParam()));
     ASSERT_EQ(map.objectives.size(), 2u);
     for (MapObjective const& objective : map.objectives) {
@@ -346,13 +344,13 @@ TEST_P(T1FlagReachTest, EachFlagStandsOnAStructureWithHeadroomAndAboveTheTerrain
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(T1Maps, T1FlagReachTest,
-                         ::testing::Values("t1_raindance", "t1_dangerous_crossing",
-                                           "t1_rollercoaster", "t1_stonehenge", "t1_scarabrae",
-                                           "raindance_t1", "dangerous_crossing_t1"),
-                         [](::testing::TestParamInfo<std::string> const& info) {
-                             return info.param;
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    ClassicMaps, ClassicFlagReachTest,
+    ::testing::Values("t1_raindance", "t1_dangerous_crossing", "t1_rollercoaster", "t1_stonehenge",
+                      "t1_scarabrae", "raindance_t1", "dangerous_crossing_t1", "t2_katabatic",
+                      "t2_dangerous_crossing", "t2_raindance", "t2_riverdance", "t2_scarabrae",
+                      "katabatic_t2", "dangerous_crossing_t2", "raindance_t2"),
+    [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan

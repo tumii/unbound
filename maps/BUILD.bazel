@@ -57,7 +57,6 @@ genrule(
 )
 
 # ISSUE 26-09-13-11 Floating or buried structures and minimap terrain glitches
-# ISSUE 26-09-06-02 Decide and verify classic map terrain orientation
 genrule(
     name = "t2_dangerous_crossing_fpsmap_gen",
     srcs = glob(["t2_dangerous_crossing_source/**"]),
