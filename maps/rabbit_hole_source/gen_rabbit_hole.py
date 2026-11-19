@@ -25,6 +25,12 @@ Map contract:
   with the cavern floor), rising linearly to 0 at 100 m; depth 3.5 m to |x| = 64 m, 0 at 92 m. Cross tunnels at x = +-50 m to |y| = 37.5 m,
   half-width 3 m, rise 3 m, depth 2 m to |y| = 19.5 m, 0 at 33 m. Cavern radius 12 m, shaft
   radius 3 m.
+- Junctions: a section's sides pinch at its seam (axis floor + depth). Within JUNCTION_BLEND_M
+  (6 m, smoothstep) of a junction, depth and rise trade by delta, so the axis floor and the axis
+  ceiling are unchanged while the seam moves: a cross tunnel's seam at |y| <= 5 m meets the main
+  seam at that x, and the main tunnel's seam at |x| <= sqrt(12^2 - 5^2) m lies at the cavern rim,
+  -6 m (a flat floor). No junction opening has a vertical slot at its sides: at (+-47, +-5) and
+  (+-53, +-5) m layer 1 - layer 0 is at most 4 mm.
 - Mouths: with a the distance along a tunnel outward and d across it, a mouth spans the tunnel's
   band |d| <= w (main w = 5 m to a = 100 m, cross w = 3 m to a = 37.5 m). Its inner edge is the
   lip: at each d from -w to w in LIP_STEP_M steps, the outermost a (scanned inward in 0.05 m
@@ -85,7 +91,8 @@ the 16-bit quantisation, the thinnest slab over a tunnel sample outside every mo
 under 1 m, a lip is not found down to the band's inner end, a sample within 1.5 m of ROOF's
 border does not have all three layers at the apron's height (roof_border_faults), a tunnel
 sample is not inside ROOF at least 1 m from its border (roof_cover_faults), a skate pit vertex
-lies in ROOF or nearer than 2 m to its border (pit guard), or a sphere leaves the play bounds
+lies in ROOF or nearer than 2 m to its border (pit guard), layer 1 - layer 0 exceeds 4 mm at a
+cross tunnel's side sample on the main band edge (junction guard, junction_slot_m), or a sphere leaves the play bounds
 (sphere guard). It prints one MOUTH line per mouth (lip a at the axis and at the band edges,
 polygon vertices, lip wall range, opening height at the lip axis, thickest slab along the band
 edges outward of the lip, groove-lowered samples) and one PIT line per skate pit.
@@ -203,14 +210,32 @@ def section(axis_floor, depth, rise, u, x, y):
     return floor, max(floor, ceil)
 
 
+def main_seam_m(ax):
+    """The height in metres of the main tunnel's undisplaced seam (where its sides pinch) at |x| = ax."""
+    return main_axis_floor_m(ax) + main_depth_m(ax)
+
+
+JUNCTION_BLEND_M = 6.0
+CAVERN_RIM_M = -6.0
+AX_RIM = math.sqrt(12.0 ** 2 - 5.0 ** 2)
+F25 = main_axis_floor_m(50.0)
+CROSS_C0_AT_JUNCTION = F25 * (1.0 - 5.0 / 37.5) + 2.0
+
+
+def junction_w(t):
+    """The junction blend weight: 1 for t <= 0, 0 for t >= 1, smoothstep between."""
+    return 1.0 - ss(t)
+
+
 def main_void(x, y):
+    """The main tunnel's (floor, ceiling) at (x, y), or None outside its band. Near the cavern
+    (|x| < AX_RIM + JUNCTION_BLEND_M) depth and rise trade by delta so the seam drops to the cavern
+    rim at |x| <= AX_RIM while the axis floor and the axis ceiling stay unchanged."""
     ax, ay = abs(x), abs(y)
     if ay > 5.0 or ax < 8.0 or ax > 100.0:
         return None
-    return section(main_axis_floor_m(ax), main_depth_m(ax), 5.0, ay / 5.0, x, y)
-
-
-F25 = main_axis_floor_m(50.0)
+    delta = (CAVERN_RIM_M - main_seam_m(AX_RIM)) * junction_w((ax - AX_RIM) / JUNCTION_BLEND_M)
+    return section(main_axis_floor_m(ax), main_depth_m(ax) + delta, 5.0 - delta, ay / 5.0, x, y)
 
 
 def cross_depth_m(ay):
@@ -222,10 +247,14 @@ def cross_depth_m(ay):
 
 
 def cross_void(x, y):
+    """A cross tunnel's (floor, ceiling) at (x, y), or None outside both bands. Near the main tunnel
+    (|y| < 5 + JUNCTION_BLEND_M) depth and rise trade by delta so the side seam meets the main
+    seam at |y| <= 5 while the axis floor and the axis ceiling stay unchanged."""
     dx, ay = abs(abs(x) - 50.0), abs(y)
     if dx > 3.0 or ay > 37.5:
         return None
-    return section(F25 * (1.0 - ay / 37.5), cross_depth_m(ay), 3.0, dx / 3.0, x, y)
+    delta = (main_seam_m(abs(x)) - CROSS_C0_AT_JUNCTION) * junction_w((ay - 5.0) / JUNCTION_BLEND_M)
+    return section(F25 * (1.0 - ay / 37.5), cross_depth_m(ay) + delta, 3.0 - delta, dx / 3.0, x, y)
 
 
 def cavern_void(x, y):
@@ -633,6 +662,15 @@ def manifest():
 
 
 MIN_SLAB_M = 1.0
+JUNCTION_SLOT_MAX_M = 0.004
+JUNCTION_SAMPLES = [(sx * ax, sy * 5.0) for ax in (47.0, 53.0) for sx in (1, -1) for sy in (1, -1)]
+
+
+def junction_slot_m(layers):
+    """The largest lifted layer 1 - layer 0 at the cross tunnels' side samples on the main band edge."""
+    def at(layer, x, y):
+        return layers[layer][int(round((y + HALF_M) / CELL_M))][int(round((x + HALF_M) / CELL_M))]
+    return max(at(1, x, y) - at(0, x, y) for x, y in JUNCTION_SAMPLES)
 
 
 def build():
@@ -685,6 +723,11 @@ def main():
     if (stats["order_violations"] > 0 or stats["quantise_clamps"] > 0 or stats["roof_border_faults"] > 0
             or stats["roof_cover_faults"] > 0 or stats["min_slab_m"] < MIN_SLAB_M):
         print("rabbit_hole: refusing to write: layer order, quantisation, slab or footprint guard failed")
+        return 1
+    slot = junction_slot_m(stats["_layers"])
+    print("rabbit_hole: junction_slot_m={:.3f}".format(slot))
+    if slot > JUNCTION_SLOT_MAX_M:
+        print("rabbit_hole: refusing to write: junction guard failed (a slot at a cross tunnel's side on the main band edge)")
         return 1
     pits, spheres = pit_faults(), sphere_faults()
     print("rabbit_hole: pit_faults={} sphere_faults={}".format(pits, spheres))
