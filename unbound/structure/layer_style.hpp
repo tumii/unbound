@@ -23,7 +23,8 @@ struct LayerRgba {
 ///   palette) is mixed toward fade_color.rgb by fade_color.a * smoothstep(fade_start_mm,
 ///   fade_full_mm, z): nothing at or below fade_start_mm, fade_color.a at or above fade_full_mm.
 ///   fade_color.a == 0 (the default) draws no fade, whatever the two heights. A style with
-///   fade_color.a > 0 has fade_start_mm < fade_full_mm (the bake enforces it).
+///   fade_color.a > 0 has fade_start_mm < fade_full_mm, both finite (the manifest parse in
+///   world/map_compile_lib enforces it on the stored float values).
 ///   Read by render only; the sim never sees it.
 struct LayerStyle {
     LayerRgba fill_color{0.0f, 0.0f, 0.0f, 0.0f};
