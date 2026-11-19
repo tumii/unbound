@@ -549,6 +549,20 @@ cc_test(
     ],
 )
 
+# buckler_dome.hpp's radius against the suit capsule.
+cc_test(
+    name = "buckler_dome_test",
+    srcs = ["buckler_dome_test.cc"],
+    deps = [
+        ":buckler_dome",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # left_hand.hpp's four predicates and the busy gate of laserWanted / nextLaserWarmup.
 cc_test(
     name = "buckler_test",
