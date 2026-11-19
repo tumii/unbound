@@ -34,13 +34,13 @@ struct DeathZoom {
 ///   play or opens the spawn screen), spawn_exit_refused_at_ns and map_view_reset_pending
 ///   (noteSpawnScreenOpened, when it opens the spawn screen), and remembered_spawn,
 ///   spawn_pick_refused and published_spawn (publishRespawn, for the held re-spawn a death
-///   publishes). The funnel writes into DeathState: had_real_spawn (cleared on a mode change),
+///   publishes), and every spawn pick field forgetSpawnPicks clears (spawn_veil_at_ns too). The
+///   funnel writes into DeathState: every field forgetSpawnPicks clears (on a map or mode change),
 ///   awaiting_respawn and automatic_respawn_in_flight (noteRespawnPublished, on a published spawn),
 ///   loadout_repick_pending (a loadout pick while the body is spawn-held or a respawn is awaited),
-///   spawn_release_latched
-///   (a release asked for before the body is ready), and killcam_grace_until_ns, death_zoom and
-///   pending_crater_zoom (releaseSpawn and openSpawnScreen, which it calls for K, M, SPAWN NOW and
-///   the release).
+///   spawn_release_latched (a release asked for before the body is ready), and
+///   killcam_grace_until_ns, death_zoom and pending_crater_zoom (releaseSpawn and openSpawnScreen,
+///   which it calls for K, M, SPAWN NOW and the release).
 /// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct DeathState {
     /// A respawn was published and its body has not arrived alive yet: the stale dead snapshots
@@ -119,6 +119,14 @@ void noteRespawnPublished(DeathState& state);
 ///   (noteSpawnScreenOpened: the live pick, the pan and map-edit mode end, the spawn-exit nag
 ///   ends, the map view reset is pending).
 void openSpawnScreen(DeathState& state, ScreenState& screen, FunnelState& funnel);
+
+/// \brief Forgets every spawn pick and every pending respawn. In `funnel`: remembered_spawn,
+///   published_spawn and spawn_veil_at_ns unset; have_live_pick, reopen_with_spot and
+///   map_edit_mode false; spawn_pick_refused k_none. In `death`: awaiting_respawn,
+///   automatic_respawn_in_flight, spawn_release_latched, loadout_repick_pending,
+///   death_respawn_published and had_real_spawn false; killcam_grace_until_ns unset. Nothing else
+///   changes (pending_loadout, its row and loadout_picks stay).
+void forgetSpawnPicks(FunnelState& funnel, DeathState& death);
 
 /// \brief SPAWN NOW: issues a SpawnReleaseRequest and returns to play at once.
 /// \detail A set `killcam_death_ns` is recorded as dismissed; the death zoom-out, a waiting crater

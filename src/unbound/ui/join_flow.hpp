@@ -161,12 +161,26 @@ inline void requestAutoTeam(JoinFunnel* funnel) {
            before.auto_pending != funnel->auto_pending || before.role != funnel->role;
 }
 
-/// \brief The mode changed: team_count = `team_count`; team and role unset; loadout_confirmed,
-///   has_body, watching and auto_pending false, so joinStage is k_pick_team. `roles` is left to
-///   syncModeRoles.
-inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count) {
-    funnel->team_count = team_count;
+/// \brief A map change: the funnel starts over at its first step. Unsets team and role, clears
+///   loadout_confirmed, has_body and auto_pending; keeps team_count, roles and watching. So
+///   joinStage is k_pick_team, or k_watching for a deliberate spectator. Pure state update.
+inline void restartFunnelForMap(JoinFunnel* funnel) {
     funnel->team.reset();
+    funnel->role.reset();
+    funnel->loadout_confirmed = false;
+    funnel->has_body = false;
+    funnel->auto_pending = false;
+}
+
+/// \brief A mode change: sets team_count. The team is kept when `keep_team` (the caller's
+///   `teamKeptAcrossModeChange` over the new mode and the funnel's team), else unset. Unsets the
+///   role, clears loadout_confirmed, has_body, watching and auto_pending; `roles` is left to
+///   syncModeRoles. So joinStage is k_pick_loadout (or k_pick_role in a mode with roles) with a
+///   kept team, else k_pick_team. Pure state update.
+/// \pre `keep_team` implies `funnel->team` is set and `teamPlayable(*funnel->team, team_count)`.
+inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count, bool keep_team) {
+    funnel->team_count = team_count;
+    if (!keep_team) funnel->team.reset();
     funnel->role.reset();
     funnel->loadout_confirmed = false;
     funnel->has_body = false;
