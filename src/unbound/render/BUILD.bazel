@@ -1275,15 +1275,6 @@ cc_test(
     ],
 )
 
-# The 2D slice view's buckler shell polygon (the guarded half of the capsule's slice). Standard
-# library only, exercised entirely by gtest.
-cc_library(
-    name = "buckler_slice",
-    srcs = ["buckler_slice.cpp"],
-    hdrs = ["buckler_slice.hpp"],
-    visibility = ["//visibility:public"],
-)
-
 # The solid runs of the 2D slice view's columns (rock and slabs from the world's solid intervals).
 # Standard-library + world only, exercised entirely by gtest.
 cc_library(
@@ -2543,7 +2534,6 @@ cc_library(
         ":api",
         ":bounds_grid_tuning",
         ":buckler_flash",
-        ":buckler_slice",
         ":crosshair_weapon",
         ":entity_visual_tuning",
         ":hover_mine_pose",
@@ -4357,17 +4347,6 @@ cc_test(
         "//src/unbound/world:map_data",
         "//src/unbound/world:volume_sample",
         "//unbound/common:units",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# bucklerSliceHalfStadium's documented properties. Pure.
-cc_test(
-    name = "buckler_slice_test",
-    srcs = ["buckler_slice_test.cc"],
-    deps = [
-        ":buckler_slice",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

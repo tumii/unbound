@@ -2276,6 +2276,19 @@ void expectEqualAlphas(std::array<SDL_FColor, 4> const& palette) {
     for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, palette[0].a);
 }
 
+TEST(BucklerPaletteTest, TheProjectorPaletteIsTheEffectRgbAtTheProjectorAlpha) {
+    auto const palette = bucklerProjectorPalette(k_buckler_effect);
+    expectEffectRgb(palette);
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_projector_alpha);
+}
+
+TEST(BucklerPaletteTest, TheProjectorAlphaIgnoresTheEffectsOwnAlpha) {
+    SDL_FColor const faint{k_buckler_effect.r, k_buckler_effect.g, k_buckler_effect.b, 0.1f};
+    auto const palette = bucklerProjectorPalette(faint);
+    expectEffectRgb(palette);
+    for (SDL_FColor const& c : palette) EXPECT_FLOAT_EQ(c.a, k_buckler_projector_alpha);
+}
+
 TEST(BucklerPaletteTest, TheDomePaletteIsTheEffectRgbAtOneAlphaPerOpen) {
     for (double const open : {0.0, 0.5, 1.0}) {
         auto const palette = bucklerDomePalette(k_buckler_effect, open);
