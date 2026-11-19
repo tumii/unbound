@@ -6,10 +6,10 @@
 # foot) and "front" (in front of the feet); then <out>/<suit>_jet/<camera>/ jetting straight down
 # with the "back" and "side" cameras 3 m away.
 # Correct: the boots read as solid armoured shoes, the medium's and heavy's clearly thicker than
-# the light's; each heel orb sits low at the heel on its trunk, with no cup; the heavy's outer orb
-# sits on the outer side of the foot; the flames fire straight down and out without touching a boot.
-# Wrong: an orb with no trunk; a flame passing through a boot. Over-corrected: clown shoes (boot
-# wider than the drawn foot).
+# the light's; on every faction the heel orbs are bare orbs set into the heel's back-bottom
+# corners (the heavy's two side by side), with no trunk.
+# Wrong: a trunk or stalk on a heel orb, or an orb floating clear of the heel. Over-corrected: clown
+# shoes (boot wider than the drawn foot).
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

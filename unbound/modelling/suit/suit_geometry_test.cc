@@ -178,27 +178,22 @@ TEST(SuitAttachmentTest, ShoulderOrbsAreTheOutermostChestTwinsBehindAndAboveTheJ
     }
 }
 
-// The foot orbs: each centre within 5 mm of the ankle's height. Without an outer foot orb the rear
-// one sits behind and outside the shin by equal amounts; with one the pair shares a `right` and an
-// `up`, both ahead of the shin axis, the outer one ahead of the rear one.
-TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleAsADiagonalPodOrAPairOnTheBootsOuterSide) {
+// The heel orbs: every heel twin at the same height and setback, the outer one outside the
+// foot's axis and the heavy's inner one inside it, both at or below the ankle.
+TEST(SuitAttachmentTest, HeelOrbsSitAtTheHeelBelowTheAnkleOutsideAndInsideTheFootsAxis) {
     for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        std::size_t const rear_index = rightTwinOf(t, ThrusterRole::k_foot_rear);
-        ASSERT_LT(rear_index, k_max_thrusters) << suit::name(t);
-        ThrusterGeometry const& rear = suitThrusters(t)[rear_index];
-        EXPECT_LE(absMm(rear.center.up - p.ankle_up), 5 * mm) << suit::name(t);
-        std::size_t const outer_index = rightTwinOf(t, ThrusterRole::k_foot_outer);
-        if (outer_index == k_max_thrusters) {
-            EXPECT_LT(rear.center.forward, 0 * mm) << suit::name(t);
-            EXPECT_EQ(rear.center.right - p.hip_half_width, -rear.center.forward) << suit::name(t);
-            continue;
-        }
+        std::size_t const outer_index = rightTwinOf(t, ThrusterRole::k_heel_outer);
+        ASSERT_LT(outer_index, k_max_thrusters) << suit::name(t);
         ThrusterGeometry const& outer = suitThrusters(t)[outer_index];
-        EXPECT_EQ(outer.center.up, rear.center.up) << suit::name(t);
-        EXPECT_EQ(outer.center.right, rear.center.right) << suit::name(t);
-        EXPECT_GT(rear.center.forward, 0 * mm) << suit::name(t);
-        EXPECT_GT(outer.center.forward, rear.center.forward) << suit::name(t);
+        EXPECT_GT(outer.center.right, p.hip_half_width) << suit::name(t);
+        std::size_t const inner_index = rightTwinOf(t, ThrusterRole::k_heel_inner);
+        if (inner_index == k_max_thrusters) continue;
+        ThrusterGeometry const& inner = suitThrusters(t)[inner_index];
+        EXPECT_EQ(inner.center.up, outer.center.up) << suit::name(t);
+        EXPECT_EQ(inner.center.forward, outer.center.forward) << suit::name(t);
+        EXPECT_LT(inner.center.right, p.hip_half_width) << suit::name(t);
+        EXPECT_GT(inner.center.right, 0 * mm) << suit::name(t);
     }
 }
 
@@ -274,7 +269,7 @@ constexpr ThrusterLayout k_hand_made_layout{
          .center = {.right = 40 * mm, .forward = -150 * mm, .up = 1000 * mm}},
         {.role = ThrusterRole::k_shoulder,
          .center = {.right = 200 * mm, .forward = -200 * mm, .up = 1500 * mm}},
-        {.role = ThrusterRole::k_foot_rear,
+        {.role = ThrusterRole::k_heel_outer,
          .center = {.right = 180 * mm, .forward = -120 * mm, .up = 100 * mm}},
     }},
     .pair_count = 3};
@@ -658,7 +653,7 @@ TEST(DerivedThrustersTest, EveryRowAndAHandMadeLayoutFollowTheDocumentedFormula)
     expectDerivedFormula(empty, "no pairs");
 }
 
-TEST(ThrusterBoneTest, FootOrbsRideTheirSidesShinAndEveryOtherRoleTheChest) {
+TEST(ThrusterBoneTest, HeelOrbsRideTheirSidesFootAndEveryOtherRoleTheChest) {
     for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
         MilliMeterI32 const right = side == ThrusterSide::k_left ? -50 * mm : 50 * mm;
         auto const pod = [&](ThrusterRole role) {
@@ -672,9 +667,9 @@ TEST(ThrusterBoneTest, FootOrbsRideTheirSidesShinAndEveryOtherRoleTheChest) {
                                         ThrusterRole::k_shoulder, ThrusterRole::k_waist}) {
             EXPECT_EQ(thrusterBone(pod(role)), Bone::k_chest) << static_cast<int>(role);
         }
-        Bone const shin = side == ThrusterSide::k_left ? Bone::k_left_shin : Bone::k_right_shin;
-        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_foot_rear)), shin);
-        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_foot_outer)), shin);
+        Bone const foot = side == ThrusterSide::k_left ? Bone::k_left_foot : Bone::k_right_foot;
+        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_heel_outer)), foot);
+        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_heel_inner)), foot);
     }
 }
 
@@ -693,10 +688,10 @@ TEST(SuitThrustersTest, EachSuitCarriesItsDocumentedRolesInOrder) {
     for (Row const& row :
          {Row{suit::SuitType::k_light, {R::k_main_lower, R::k_shoulder}},
           Row{suit::SuitType::k_medium,
-              {R::k_main_lower, R::k_main_upper, R::k_shoulder, R::k_foot_rear}},
+              {R::k_main_lower, R::k_main_upper, R::k_shoulder, R::k_heel_outer}},
           Row{suit::SuitType::k_heavy,
               {R::k_main_lower, R::k_main_upper, R::k_main_lower_outer, R::k_main_rear,
-               R::k_shoulder, R::k_waist, R::k_foot_rear, R::k_foot_outer}}}) {
+               R::k_shoulder, R::k_waist, R::k_heel_outer, R::k_heel_inner}}}) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(row.type);
         ASSERT_EQ(pods.size(), 2 * row.roles.size()) << suit::name(row.type);
         for (std::size_t q = 0; q < row.roles.size(); ++q) {
@@ -903,7 +898,7 @@ TEST(DerivedStowFloorTest, ShoulderWaistAndFootTwinsNeverRaiseIt) {
         BodyLandmarks const land = bodyLandmarks(p);
         MilliMeterI32 const high = land.backpack_top - (20 * mm);
         for (ThrusterRole const role : {ThrusterRole::k_shoulder, ThrusterRole::k_waist,
-                                        ThrusterRole::k_foot_rear, ThrusterRole::k_foot_outer}) {
+                                        ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
             EXPECT_EQ(derivedStowFloor(p, onePair(layoutOf(t), role, high)), land.backpack_bottom)
                 << suit::name(t);
         }
@@ -949,7 +944,7 @@ std::optional<ThrusterPlacement> twinOf(ThrusterLayout const& layout, ThrusterRo
 }
 
 bool isFoot(ThrusterRole r) {
-    return r == ThrusterRole::k_foot_rear || r == ThrusterRole::k_foot_outer;
+    return r == ThrusterRole::k_heel_outer || r == ThrusterRole::k_heel_inner;
 }
 
 }  // namespace placement
@@ -968,8 +963,8 @@ TEST(DerivedThrusterLayoutTest, TheRadiusAndRolesAreThoseOfThrusterRoles) {
     }
 }
 
-// The grid the doc promises: right and forward on 5 mm (feet: right offset from the hip on 5 mm);
-// up on 5 mm from the belt (mains, waist), the ankle (feet) or absolutely (shoulder).
+// The grid the doc promises for the mains, waist and shoulder: right and forward on 5 mm; up on
+// 5 mm from the belt (mains, waist) or absolutely (shoulder). Heel orbs follow the foot box.
 TEST(DerivedThrusterLayoutTest, EveryCentreLiesOnTheDocumentedFiveMillimetreGrid) {
     using placement::mmOf;
     using placement::onFive;
@@ -980,11 +975,9 @@ TEST(DerivedThrusterLayoutTest, EveryCentreLiesOnTheDocumentedFiveMillimetreGrid
             ThrusterPlacement const& twin = layout.right[q];
             FrameOffsetMm const& c = twin.center;
             std::string const what = std::string{suit::name(t)} + " pair " + std::to_string(q);
+            if (placement::isFoot(twin.role)) continue;
             EXPECT_TRUE(onFive(mmOf(c.forward))) << what;
-            if (placement::isFoot(twin.role)) {
-                EXPECT_TRUE(onFive(mmOf(c.right - p.hip_half_width))) << what;
-                EXPECT_TRUE(onFive(mmOf(c.up - p.ankle_up))) << what;
-            } else if (twin.role == ThrusterRole::k_shoulder) {
+            if (twin.role == ThrusterRole::k_shoulder) {
                 EXPECT_TRUE(onFive(mmOf(c.right))) << what;
                 EXPECT_TRUE(onFive(mmOf(c.up))) << what;
             } else {
@@ -1076,65 +1069,83 @@ TEST(DerivedThrusterLayoutTest, TheShoulderSitsAtLeastTheClearanceOutboardOfTheW
     EXPECT_GT(with_waist, 0U) << "a shipped suit carries a waist twin";
 }
 
-// A suit without an outer foot orb: the rear one sits on the back-outward diagonal of the shin
-// axis by `k_foot_diagonal_offset`, at the ankle's height.
-TEST(DerivedThrusterLayoutTest, ALoneRearFootOrbSitsOnTheShinsBackOutwardDiagonal) {
+// Every heel twin sits at the core foot box's rear-bottom corner on its side moved by
+// `heelThrusterOffset`: the outer one outside the foot's axis, the inner one inside it.
+TEST(DerivedThrusterLayoutTest, HeelOrbsSitAtTheFootBoxRearBottomCornerMovedByTheOffset) {
+    int heels = 0;
     for (suit::SuitType const t : k_suits) {
         ThrusterLayout const layout = layoutOf(t);
-        if (placement::twinOf(layout, ThrusterRole::k_foot_outer)) continue;
-        std::optional<ThrusterPlacement> const rear =
-            placement::twinOf(layout, ThrusterRole::k_foot_rear);
-        if (!rear) continue;
         BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
-        EXPECT_EQ(rear->center.right, p.hip_half_width + k_foot_diagonal_offset) << suit::name(t);
-        EXPECT_EQ(rear->center.forward, -k_foot_diagonal_offset) << suit::name(t);
-        EXPECT_EQ(rear->center.up, p.ankle_up) << suit::name(t);
+        HeelThrusterOffset const o = heelThrusterOffset(t);
+        MilliMeterI32 const side = p.foot_half.right + o.outset;
+        for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
+            std::optional<ThrusterPlacement> const heel = placement::twinOf(layout, role);
+            if (!heel) continue;
+            ++heels;
+            MilliMeterI32 const right = role == ThrusterRole::k_heel_outer
+                                            ? p.hip_half_width + side
+                                            : p.hip_half_width - side;
+            EXPECT_EQ(heel->center.right, right) << suit::name(t);
+            EXPECT_EQ(heel->center.forward, p.foot_forward - p.foot_half.forward - o.setback)
+                << suit::name(t);
+            EXPECT_EQ(heel->center.up, p.inflation + o.lift) << suit::name(t);
+            EXPECT_GT(heel->center.right, 0 * mm) << suit::name(t);
+        }
     }
+    EXPECT_GT(heels, 0);
 }
 
-// A suit with an outer foot orb: both orbs at one `right` (the outer offset rounded up to 5 mm,
-// plus `k_foot_pair_outset`) and the ankle's `up`; the rear one `k_foot_pair_lead` ahead of the
-// shin axis, the outer one `k_foot_pair_pitch` ahead of it.
-TEST(DerivedThrusterLayoutTest, AFootPairSharesOneRightAndUpAheadOfTheShinOnePitchApart) {
-    using placement::mmOf;
-    int pairs = 0;
-    for (suit::SuitType const t : k_suits) {
-        ThrusterLayout const layout = layoutOf(t);
-        std::optional<ThrusterPlacement> const outer =
-            placement::twinOf(layout, ThrusterRole::k_foot_outer);
-        if (!outer) continue;
-        ++pairs;
-        std::optional<ThrusterPlacement> const rear =
-            placement::twinOf(layout, ThrusterRole::k_foot_rear);
-        ASSERT_TRUE(rear.has_value()) << suit::name(t);
-        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
-        MilliMeterI32 const r = k_thruster_pod_radius;
-        long long const c = mmOf((r / 2) + k_thruster_exhaust_margin + k_thruster_layout_slack);
-        long long const need = std::max(mmOf(p.shin_radius.end) + (mmOf(p.inflation) / 2) + mmOf(r),
-                                        mmOf(p.foot_half.right) + mmOf(p.inflation) + c);
-        long long const off = mmOf(rear->center.right - p.hip_half_width - k_foot_pair_outset);
-        EXPECT_EQ(off, placement::ceilFive(need)) << suit::name(t);
-        EXPECT_EQ(outer->center.right, rear->center.right) << suit::name(t);
-        EXPECT_EQ(rear->center.up, p.ankle_up) << suit::name(t);
-        EXPECT_EQ(outer->center.up, p.ankle_up) << suit::name(t);
-        EXPECT_EQ(rear->center.forward, k_foot_pair_lead) << suit::name(t);
-        EXPECT_EQ(outer->center.forward - rear->center.forward, k_foot_pair_pitch) << suit::name(t);
-        EXPECT_GT(rear->center.forward, 0 * mm) << suit::name(t);
-    }
-    EXPECT_GT(pairs, 0);
-}
-
-// The light carries no foot orb; the medium a lone rear one; the heavy a pair.
+// The light carries no heel orb; the medium an outer one; the heavy an outer and an inner one.
 TEST(DerivedThrusterLayoutTest, FootOrbsAreAbsentOnTheLightAloneOnTheMediumAPairOnTheHeavy) {
     auto const has = [](suit::SuitType t, ThrusterRole role) {
         return placement::twinOf(layoutOf(t), role).has_value();
     };
-    EXPECT_FALSE(has(suit::SuitType::k_light, ThrusterRole::k_foot_rear));
-    EXPECT_FALSE(has(suit::SuitType::k_light, ThrusterRole::k_foot_outer));
-    EXPECT_TRUE(has(suit::SuitType::k_medium, ThrusterRole::k_foot_rear));
-    EXPECT_FALSE(has(suit::SuitType::k_medium, ThrusterRole::k_foot_outer));
-    EXPECT_TRUE(has(suit::SuitType::k_heavy, ThrusterRole::k_foot_rear));
-    EXPECT_TRUE(has(suit::SuitType::k_heavy, ThrusterRole::k_foot_outer));
+    EXPECT_FALSE(has(suit::SuitType::k_light, ThrusterRole::k_heel_outer));
+    EXPECT_FALSE(has(suit::SuitType::k_light, ThrusterRole::k_heel_inner));
+    EXPECT_TRUE(has(suit::SuitType::k_medium, ThrusterRole::k_heel_outer));
+    EXPECT_FALSE(has(suit::SuitType::k_medium, ThrusterRole::k_heel_inner));
+    EXPECT_TRUE(has(suit::SuitType::k_heavy, ThrusterRole::k_heel_outer));
+    EXPECT_TRUE(has(suit::SuitType::k_heavy, ThrusterRole::k_heel_inner));
+}
+
+TEST(IsHeelThrusterTest, IsTrueExactlyForTheTwoHeelRoles) {
+    int heels = 0;
+    for (int r = 0; r <= static_cast<int>(ThrusterRole::k_heel_inner); ++r) {
+        auto const role = static_cast<ThrusterRole>(r);
+        bool const heel = role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+        EXPECT_EQ(isHeelThruster(role), heel) << r;
+        heels += heel ? 1 : 0;
+    }
+    EXPECT_EQ(heels, 2);
+    static_assert(isHeelThruster(ThrusterRole::k_heel_outer));
+    static_assert(!isHeelThruster(ThrusterRole::k_main_lower));
+}
+
+TEST(HeelThrusterOffsetTest, EveryComponentIsNonNegativeOnTheSuitsWithHeelOrbs) {
+    for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        HeelThrusterOffset const o = heelThrusterOffset(t);
+        EXPECT_GE(o.setback, 0 * mm) << suit::name(t);
+        EXPECT_GE(o.outset, 0 * mm) << suit::name(t);
+        EXPECT_GE(o.lift, 0 * mm) << suit::name(t);
+    }
+}
+
+// The heavy's inner heel orb lies closer to the mid-plane than its outer one, on both sides.
+TEST(DerivedThrusterLayoutTest, TheHeavysInnerHeelOrbIsCloserToTheMidPlaneThanItsOuterOne) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit::SuitType::k_heavy);
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        std::optional<MilliMeterI32> outer;
+        std::optional<MilliMeterI32> inner;
+        for (ThrusterGeometry const& pod : pods) {
+            if (pod.side != side) continue;
+            MilliMeterI32 const r =
+                pod.center.right < 0 * mm ? -pod.center.right : pod.center.right;
+            if (pod.role == ThrusterRole::k_heel_outer) outer = r;
+            if (pod.role == ThrusterRole::k_heel_inner) inner = r;
+        }
+        ASSERT_TRUE(outer.has_value() && inner.has_value());
+        EXPECT_LT(*inner, *outer);
+    }
 }
 
 // `d`, the inner bottom main's `right`, is the smallest multiple of 5 with `2 d² >= K²`; the outer

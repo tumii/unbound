@@ -266,8 +266,8 @@ TEST(ExhaustClearsPackTest, EveryAllowedJetOfAFootOrbClears) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
-            if (pods[i].role != ThrusterRole::k_foot_rear &&
-                pods[i].role != ThrusterRole::k_foot_outer) {
+            if (pods[i].role != ThrusterRole::k_heel_outer &&
+                pods[i].role != ThrusterRole::k_heel_inner) {
                 continue;
             }
             std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
@@ -299,15 +299,6 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
     }
 }
 
-// A foot orb's direction that climbs inward past the leg (buildThrusterClearance's clause):
-// up, forward and toward the other leg.
-bool climbsPastTheLeg(ThrusterGeometry const& pod, Vec3<double> const& e) {
-    bool const foot =
-        pod.role == ThrusterRole::k_foot_rear || pod.role == ThrusterRole::k_foot_outer;
-    double const right = static_cast<double>(pod.center.right.numerical_value_in(mm));
-    return foot && e.z > 0.0 && e.y > 0.0 && e.x * right < 0.0;
-}
-
 TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
@@ -317,73 +308,11 @@ TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepr
                 Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
                 EXPECT_EQ(t.clear[i].test(c),
                           exhaustClearsBody(suit, i, representative, k_long) &&
-                              exhaustClearsPack(suit, i, representative, k_long) &&
-                              !climbsPastTheLeg(pods[i], representative))
+                              exhaustClearsPack(suit, i, representative, k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
     }
-}
-
-TEST(BuildThrusterClearanceTest, NoFootOrbCellClimbingPastTheLegIsSet) {
-    std::size_t climbing = 0;
-    for (suit::SuitType const suit : k_suits) {
-        ThrusterClearance const& t = tableOf(suit);
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (std::size_t i = 0; i < t.pods; ++i) {
-            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
-                if (!climbsPastTheLeg(pods[i], thrusterClearanceCellRepresentative(c))) continue;
-                ++climbing;
-                EXPECT_FALSE(t.clear[i].test(c))
-                    << suit::name(suit) << " pod " << i << " cell " << c;
-            }
-        }
-    }
-    EXPECT_GT(climbing, 0u);
-}
-
-// At rest (bone axes the body frame's), a foot orb never allows a direction that climbs inward
-// past the leg, and a mirror pair's verdicts on mirrored directions agree.
-TEST(ThrusterPodAllowsTest, AFootOrbNeverAllowsAClimbPastTheLegAndTheTwinsAgree) {
-    std::size_t feet = 0;
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        std::span<ThrusterGeometry const> const geo = suitThrusters(suit);
-        ThrusterClearance const clearance = buildThrusterClearance(suit, k_long);
-        std::vector<ThrusterPodInput> pods;
-        for (ThrusterGeometry const& g : geo) {
-            pods.push_back(
-                {.center_mm = {static_cast<double>(g.center.right.numerical_value_in(mm)),
-                               static_cast<double>(g.center.forward.numerical_value_in(mm)),
-                               static_cast<double>(g.center.up.numerical_value_in(mm))},
-                 .right = {1, 0, 0},
-                 .forward = {0, 1, 0},
-                 .up = {0, 0, 1}});
-        }
-        for (std::size_t i = 0; i < geo.size(); ++i) {
-            if (geo[i].role != ThrusterRole::k_foot_rear &&
-                geo[i].role != ThrusterRole::k_foot_outer) {
-                continue;
-            }
-            ++feet;
-            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
-                Vec3<double> const v = thrusterClearanceCellRepresentative(c);
-                if (!climbsPastTheLeg(geo[i], v)) continue;
-                EXPECT_FALSE(thrusterPodAllows(suit, clearance, pods, i, v, k_long))
-                    << "pod " << i << " cell " << c;
-                // The twin (entry 2q + 1 of a pair) on the mirrored direction.
-                std::size_t const twin = i ^ 1u;
-                if (twin < geo.size() && geo[twin].role == geo[i].role &&
-                    geo[twin].center.right == -geo[i].center.right) {
-                    Vec3<double> const m{-v.x, v.y, v.z};
-                    EXPECT_TRUE(climbsPastTheLeg(geo[twin], m));
-                    EXPECT_FALSE(thrusterPodAllows(suit, clearance, pods, twin, m, k_long))
-                        << "twin " << twin << " cell " << c;
-                }
-            }
-        }
-    }
-    EXPECT_GT(feet, 0u);
 }
 
 TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
@@ -469,10 +398,6 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell)
                 EXPECT_TRUE(cell_open || !representative_allowed) << i << " cell " << c;
                 if (!cell_open) continue;
                 ++open;
-                if (climbsPastTheLeg(pods[i], thrusterClearanceCellRepresentative(c))) {
-                    EXPECT_FALSE(tableOf(suit).clear[i].test(c)) << i << " cell " << c;
-                    continue;
-                }
                 EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
@@ -776,6 +701,81 @@ TEST(FlameObstaclePartTest, AZeroLengthSamplesOnlyTheOutlet) {
               std::optional<std::size_t>{0});
 }
 
+// --- isThrusterObstacle(kind, role) / flameObstaclePart(..., role) ---
+
+TEST(IsThrusterObstacleTest, TheRoleFormDiffersFromTheKindFormExactlyAtAHeelOrbAndTheFoot) {
+    for (int k = 0; k <= static_cast<int>(BodyPartKind::k_foot); ++k) {
+        auto const kind = static_cast<BodyPartKind>(k);
+        for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner,
+                                        ThrusterRole::k_main_lower, ThrusterRole::k_shoulder}) {
+            bool const heel_foot = isHeelThruster(role) && kind == BodyPartKind::k_foot;
+            EXPECT_EQ(isThrusterObstacle(kind, role), isThrusterObstacle(kind) && !heel_foot)
+                << k << " role " << static_cast<int>(role);
+        }
+    }
+    EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_foot));
+    EXPECT_FALSE(isThrusterObstacle(BodyPartKind::k_foot, ThrusterRole::k_heel_outer));
+    EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_shin, ThrusterRole::k_heel_outer));
+}
+
+// A synthetic leg: one foot box below the orb (index 0), one shin capsule to its right (index 1).
+std::array<BodyPart, 2> footAndShin() {
+    BodyPart const foot{.kind = BodyPartKind::k_foot,
+                        .side = BodySide::k_right,
+                        .shape = BodyPartShape::k_box,
+                        .a = {.right = 0 * mm, .forward = 0 * mm, .up = -200 * mm},
+                        .b = {},
+                        .radius = 0 * mm,
+                        .half_extents = {.right = 50 * mm, .forward = 50 * mm, .up = 30 * mm}};
+    BodyPart const shin{.kind = BodyPartKind::k_shin,
+                        .side = BodySide::k_right,
+                        .shape = BodyPartShape::k_capsule,
+                        .a = {.right = 250 * mm, .forward = 0 * mm, .up = -300 * mm},
+                        .b = {.right = 250 * mm, .forward = 0 * mm, .up = 300 * mm},
+                        .radius = 40 * mm,
+                        .end_radius = 40 * mm,
+                        .half_extents = {}};
+    return {foot, shin};
+}
+
+Vec3<double> const k_right_dir{1.0, 0.0, 0.0};
+
+TEST(FlameObstaclePartRoleTest, AHeelOrbsColumnThroughTheFootOnlyClears) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const heel : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
+        EXPECT_FALSE(
+            flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame, heel).has_value());
+    }
+}
+
+TEST(FlameObstaclePartRoleTest, AMainOrbsColumnThroughTheFootReturnsTheFoot) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const main : {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper}) {
+        EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame, main),
+                  std::optional<std::size_t>{0});
+    }
+    EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame,
+                                ThrusterRole::k_main_lower),
+              flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame));
+}
+
+TEST(FlameObstaclePartRoleTest, AColumnThroughTheShinReturnsTheShinForAHeelAndAMainRole) {
+    std::array<BodyPart, 2> const parts = footAndShin();
+    for (ThrusterRole const role :
+         {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner, ThrusterRole::k_main_lower}) {
+        EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_right_dir, k_flame, role),
+                  std::optional<std::size_t>{1})
+            << static_cast<int>(role);
+    }
+}
+
+TEST(FlameObstaclePartRoleTest, AnEmptySpanClearsForEveryRole) {
+    for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_main_lower}) {
+        EXPECT_FALSE(
+            flameObstaclePart({}, k_origin, k_orb_r * mm, k_down, k_flame, role).has_value());
+    }
+}
+
 // --- exhaustClearsBody ---
 
 TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {
@@ -786,7 +786,7 @@ TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {
             for (std::size_t n = i % 3; n < dirs.size(); n += 3) {
                 EXPECT_EQ(exhaustClearsBody(suit, i, dirs[n], k_long),
                           !flameObstaclePart(suitBody(suit), centreOf(pods[i]), pods[i].radius,
-                                             dirs[n], k_long)
+                                             dirs[n], k_long, pods[i].role)
                                .has_value())
                     << suit::name(suit) << " pod " << i << " dir " << n;
             }
@@ -1216,7 +1216,7 @@ TEST(FlameClearsOrbTest, NoMainsDownExhaustTiltedSlightlyForwardMeetsAFootOrb) {
                r == ThrusterRole::k_main_upper || r == ThrusterRole::k_main_rear;
     };
     auto const is_foot = [](ThrusterRole r) {
-        return r == ThrusterRole::k_foot_rear || r == ThrusterRole::k_foot_outer;
+        return r == ThrusterRole::k_heel_outer || r == ThrusterRole::k_heel_inner;
     };
     MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -1283,7 +1283,7 @@ bool isLegBelowTheHip(BodyPartKind kind) {
 }
 
 bool isFootPod(ThrusterRole role) {
-    return role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
 }
 
 TEST(ThrusterTuckedBodyTest, AtZeroIsTheRestBodyAndPods) {

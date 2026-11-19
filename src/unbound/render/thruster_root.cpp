@@ -82,16 +82,6 @@ SurfaceHit shoulderHit(suit::SuitType suit, V const& center) {
                     unitOf(target - center));
 }
 
-/// \brief The right-side foot cast from above the right twin's centre `center`.
-SurfaceHit footHit(suit::SuitType suit, V const& center) {
-    BodyPart const& shin = drawnPart(suit, BodyPartKind::k_shin, BodySide::k_right);
-    V const origin = center + V{0.0, 0.0, k_root_foot_rise_mm};
-    V const a = plainMm(shin.a);
-    V const b = plainMm(shin.b);
-    V const axis = a + ((b - a) * std::clamp((origin.z - a.z) / (b.z - a.z), 0.0, 1.0));
-    return castOnto({shin}, origin, unitOf(V{axis.x - origin.x, axis.y - origin.y, 0.0}));
-}
-
 /// \brief The drawn parts of `suit` a ridge pod's root and knee are cast onto, beside the seat
 ///   form: chest, abdomen, pelvis, yoke and hip joints.
 std::vector<BodyPart> ridgeCastParts(suit::SuitType suit) {
@@ -206,6 +196,19 @@ ThrusterRoot ridgeRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const
                                  .knee = knee});
 }
 
+/// \brief The root of heel pod `pod` of `suit` with right twin centre `center`: no cast, `point`
+///   the core foot box's centre on the pod's side, `tangent` from it to the centre.
+ThrusterRoot heelRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const& center) {
+    BodyProportions const& body = suitGeometry(suit).body_proportions;
+    FrameOffsetMm const point{.right = body.hip_half_width,
+                              .forward = body.foot_forward,
+                              .up = body.inflation + body.foot_half.up};
+    return onSideOf(pod, ThrusterRoot{.bone = thrusterBone(pod),
+                                      .point = point,
+                                      .tangent = unitOf(center - plainMm(point)),
+                                      .knee = std::nullopt});
+}
+
 /// \brief The root of pod `index` of `suit`.
 ThrusterRoot rootOf(suit::SuitType suit, std::size_t index) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -219,7 +222,7 @@ ThrusterRoot rootOf(suit::SuitType suit, std::size_t index) {
     if (pod.role == ThrusterRole::k_shoulder) {
         return rootFromHit(pod, shoulderHit(suit, center), center, Bone::k_chest);
     }
-    return rootFromHit(pod, footHit(suit, center), center, thrusterBone(pod));
+    return heelRoot(suit, pod, center);
 }
 
 using SuitRoots = std::array<ThrusterRoot, k_max_thrusters>;

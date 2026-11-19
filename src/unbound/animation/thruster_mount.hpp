@@ -36,11 +36,11 @@ struct ThrusterStalk {
 ///   orb centre, `radius_mm = k_thruster_stalk_radius_share * radius` (the orb's ball radius), `to`
 ///   by role: the four main roles and `k_waist` `(0, 0, centre.up)` (the body axis at the orb's
 ///   height); `k_shoulder` `(σ shoulder_half_width, 0, shoulder_up)` (the drawn shoulder joint
-///   centre of its side); the two foot roles `(σ hip_half_width, 0, centre.up)` (the shin axis at
-///   the orb's height); `σ` the sign of the orb's `right`, proportions the suit row's
-///   `body_proportions`. Mirror pairs give mirrored stalks (`right` negated, the rest equal). Every
-///   `to` lies strictly inside the drawn body (`bodyPartOutsideMm < 0` for some part of
-///   `suitBody(suit)`). Pure.
+///   centre of its side); the heel roles `(σ hip_half_width, foot_forward, inflation +
+///   foot_half.up)` (the core foot box's centre on the orb's side, inside the drawn foot); `σ` the
+///   sign of the orb's `right`, proportions the suit row's `body_proportions`. Mirror pairs give
+///   mirrored stalks (`right` negated, the rest equal). Every `to` lies strictly inside the drawn
+///   body (`bodyPartOutsideMm < 0` for some part of `suitBody(suit)`). Pure.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-10-03 Thruster layout: heavy backpedal, shoulder stalk
 /// length, lean shots
