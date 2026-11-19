@@ -248,11 +248,8 @@ class Frame {
                                                 m_view.session.slice_view_allowed, cameraContext(),
                                                 m_session, m_s.request_ids, m_out.requests));
         }
-        if (m_in.map_changed) {
-            m_s.death.had_real_spawn = false;
-            m_s.death.killcam_grace_until_ns.reset();
-        }
-        followSessionMap(m_s.funnel, m_s.screen, m_view, m_in.map_changed);
+        if (m_in.map_changed) restartFunnelForMapChange(m_s.funnel, m_s.screen, m_s.death);
+        followSessionMap(m_s.funnel, m_s.screen, m_view);
         applyFunnelEffects();
         applyCameraEffects(beginCameraFrame(m_s.cameras, m_view, m_session, cameraContext(),
                                             m_s.request_ids, m_out.requests));

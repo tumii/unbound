@@ -198,9 +198,9 @@ struct ShellOutputs {
 ///      changed),
 ///      beginDeathFrame (the kill-cam on screen, the skip delay, the held
 ///      re-spawn's release), beginFunnelFrame; in.backend_swap clears
-///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed makes the next
-///      spawn a first spawn again (had_real_spawn and the kill-cam grace cleared);
-///      followSessionMap; beginCameraFrame.
+///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed runs
+///      restartFunnelForMapChange (team step, every spawn pick and pending respawn forgotten,
+///      spawn screen open); followSessionMap; beginCameraFrame.
 ///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions; a
 ///      non-empty chat send that tryChatLine(routing.chat_cooldown, now_ns) accepts issues its
 ///      ChatRequest in the field's scope and closes the field; a non-empty one it refuses issues
