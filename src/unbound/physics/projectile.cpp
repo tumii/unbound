@@ -8,6 +8,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/buckler_block.hpp"
+#include "src/unbound/physics/buckler_dome_hit.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -25,6 +26,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/kinematics/buckler.hpp"
+#include "unbound/kinematics/buckler_dome.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
@@ -852,6 +854,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Length>> capsule_bottom_now(agent_count);
     std::vector<Vec3<Length>> capsule_top_now(agent_count);
     std::vector<Vec3<Speed>> agent_velocities(agent_count);
+    std::vector<bool> dome_up(agent_count);
+    std::vector<Vec3<Length>> dome_centre_prev(agent_count);
+    std::vector<Vec3<Length>> dome_centre_now(agent_count);
+    std::vector<Length> dome_radii(agent_count);
+    std::vector<Vec3<double>> dome_poles(agent_count);
     for (std::size_t a = 0; a < agent_count; ++a) {
         PlayerState const& agent = (*agents)[a];
         Capsule const volume = suitCapsule(agent.spawn.suit_type);
@@ -864,6 +871,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         capsuleAxisEndpoints(toLengthVec(agent.live.body.position) + center_offset, volume,
                              capsule_bottom_now[a], capsule_top_now[a]);
         agent_velocities[a] = agent.live.body.velocity;
+        dome_up[a] = bucklerBlocking(agent, now);
+        dome_centre_prev[a] = toLengthVec(agent.live.body.prev_position) + center_offset;
+        dome_centre_now[a] = toLengthVec(agent.live.body.position) + center_offset;
+        dome_radii[a] = bucklerDomeRadius(agent.spawn.suit_type);
+        dome_poles[a] = aimDirFromViewAngles(agent);
     }
 
     for (std::size_t i = 0; i < count; ++i) {
@@ -917,21 +929,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // sphere touches earliest (smallest hit_t), and resolve against only
         // that nearest agent. Ties (equal hit_t) resolve to the lower vector
         // index -- deterministic, and irrelevant in practice for two agents at
-        // literally the same distance.
+        // literally the same distance. A blocking buckler's dome cap is a second surface of
+        // its wielder; it wins a tie with a capsule.
         std::size_t best_agent = agent_count;
         double best_hit_t = 0.0;
         Vec3<double> best_normal{};
         Length best_penetration{};
+        bool best_is_dome = false;
         for (std::size_t a = 0; a < agent_count; ++a) {
-            Vec3<double> normal{};
-            Length penetration{};
-            double hit_t = 0.0;
-            if (!sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius,
-                                           capsule_bottom_prev[a], capsule_bottom_now[a],
-                                           capsule_top_prev[a], capsule_top_now[a], agent_radii[a],
-                                           &hit_t, &normal, &penetration)) {
-                continue;
-            }
             // Owner self-collision grace: a freshly-fired projectile ignores
             // the agent that fired it (owner == agent_id) for the first
             // k_owner_collision_grace -- it passes through (not even counted as
@@ -943,11 +948,31 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 age < k_owner_collision_grace) {
                 continue;
             }
-            if (best_agent == agent_count || hit_t < best_hit_t) {
+            Vec3<double> normal{};
+            Length penetration{};
+            double hit_t = 0.0;
+            if (sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius,
+                                          capsule_bottom_prev[a], capsule_bottom_now[a],
+                                          capsule_top_prev[a], capsule_top_now[a], agent_radii[a],
+                                          &hit_t, &normal, &penetration) &&
+                (best_agent == agent_count || hit_t < best_hit_t)) {
                 best_agent = a;
                 best_hit_t = hit_t;
                 best_normal = normal;
                 best_penetration = penetration;
+                best_is_dome = false;
+            }
+            if (!dome_up[a]) continue;
+            std::optional<DomeEntry> const dome = sweptSphereDomeEntry(
+                prev_positions[i], positions[i], properties[i].radius, dome_centre_prev[a],
+                dome_centre_now[a], dome_radii[a], dome_poles[a]);
+            if (dome.has_value() && (best_agent == agent_count || dome->t < best_hit_t ||
+                                     (dome->t == best_hit_t && !best_is_dome))) {
+                best_agent = a;
+                best_hit_t = dome->t;
+                best_normal = dome->normal;
+                best_penetration = 0.0 * mm;
+                best_is_dome = true;
             }
         }
         if (best_agent == agent_count) continue;
@@ -991,9 +1016,11 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     std::max(agent.live.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const shield_before = agent.live.vitals.shield;
-            Vec3<double> const toward_shooter_mm{-impact_velocity.x.numerical_value_in(mm / s),
-                                                 -impact_velocity.y.numerical_value_in(mm / s),
-                                                 -impact_velocity.z.numerical_value_in(mm / s)};
+            Vec3<double> const toward_shooter_mm =
+                best_is_dome ? best_normal * 1000.0
+                             : Vec3<double>{-impact_velocity.x.numerical_value_in(mm / s),
+                                            -impact_velocity.y.numerical_value_in(mm / s),
+                                            -impact_velocity.z.numerical_value_in(mm / s)};
             FrontalDamage const frontal =
                 applyFrontalDamage(agent, direct_hit_damage, toward_shooter_mm, now);
             std::int32_t const removed = frontal.removed;

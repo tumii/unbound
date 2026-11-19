@@ -2386,6 +2386,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/game:buckler",
         "//unbound/kinematics:buckler",
+        "//unbound/kinematics:buckler_dome",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:volume",
         "//unbound/kinematics:weapon_pose",
