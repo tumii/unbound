@@ -683,6 +683,8 @@ cc_test(
         ":command_rules",
         ":host_commands",
         "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
