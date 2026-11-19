@@ -696,6 +696,7 @@ cc_test(
         ":terrain_paint",
         ":volume_sample",
         "//unbound/common:vec3",
+        "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
