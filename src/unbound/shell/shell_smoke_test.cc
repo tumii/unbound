@@ -107,6 +107,7 @@ class ShellSmokeTest : public ::testing::Test {
         in.make_body = &plainBody;
         in.map = ShellMap{&m_map, &m_terrain, &m_structures, &m_flag_stands, 0.0};
         in.panel_actions = std::exchange(m_panels, PanelActions{});
+        in.map_changed = std::exchange(m_map_changed, false);
         ShellOutputs out = stepShell(m_state, in);
         m_relative_mouse = out.window.relative_mouse;
         return out;
@@ -126,7 +127,8 @@ class ShellSmokeTest : public ::testing::Test {
     std::int64_t m_now_ns = 0;
     std::optional<bool> m_relative_mouse;
     ActionLevels m_levels{};
-    PanelActions m_panels;  ///< the next frame's panel clicks
+    PanelActions m_panels;       ///< the next frame's panel clicks
+    bool m_map_changed = false;  ///< the next frame loads another map
 };
 
 TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
@@ -170,6 +172,58 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// A map change in play forgets map A's spot: K and M publish nothing on map B, and a fresh
+// team, loadout and spot on map B publish exactly one spawn there.
+TEST_F(ShellSmokeTest, MapChangeForgetsTheSpotUntilTheFunnelIsWalkedAgain) {
+    KeyCode const k_key_k = 14;
+    KeyCode const k_key_m = 16;
+    m_bindings.respawn.keys[0] = k_key_k;
+    m_bindings.map.keys[0] = k_key_m;
+
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
+    ASSERT_TRUE(frame(view(false), {press, release}).requests.respawn.has_value());
+    (void)frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ASSERT_TRUE(m_state.funnel.remembered_spawn.has_value());
+
+    // Map B: team 1 spawns on the +x half, where map A had no zone.
+    Vec3d const pick_b{4000.0, 500.0, 0.0};
+    m_map = flatFloor();
+    SpawnZone zone_b;
+    zone_b.footprint.center_x_mm = pick_b.x;
+    zone_b.footprint.radius_mm = 2000.0;
+    zone_b.team_id = 1;
+    m_map.spawn_zones = {zone_b};
+    m_map_changed = true;
+    ShellOutputs const changed = frame(view(false));
+    EXPECT_FALSE(changed.requests.respawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+
+    ShellOutputs const k = frame(view(false), {keyDown(k_key_k)});
+    EXPECT_FALSE(k.requests.respawn.has_value());
+    ShellOutputs const m = frame(view(false), {keyDown(k_key_m)});
+    EXPECT_FALSE(m.requests.respawn.has_value());
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_EQ(ui::joinStage(m_state.funnel.join_funnel), ui::JoinStage::k_pick_team);
+
+    int spawns = 0;
+    ShellOutputs const team = frame(view(false), {keyDown(k_key_f1)});
+    spawns += team.requests.respawn.has_value() ? 1 : 0;
+    ShellOutputs const loadout = frame(view(false), {keyDown(k_key_1)});
+    spawns += loadout.requests.respawn.has_value() ? 1 : 0;
+    MouseButtonEvent press_b{k_button_left, true, 600.0F, 300.0F, 1, pick_b, std::nullopt};
+    MouseButtonEvent release_b{k_button_left, false, 600.0F, 300.0F, 1, pick_b, std::nullopt};
+    ShellOutputs const spawn = frame(view(false), {press_b, release_b});
+    spawns += spawn.requests.respawn.has_value() ? 1 : 0;
+    EXPECT_EQ(spawns, 1);
+    ASSERT_TRUE(spawn.requests.respawn.has_value());
+    EXPECT_NEAR(spawn.requests.respawn->slice.origin.x, pick_b.x, 1e-6);
+    EXPECT_NEAR(spawn.requests.respawn->slice.origin.y, pick_b.y, 1e-6);
 }
 
 // In an announced CTF mode a team pick owes the role step; the role button's pick sends the
