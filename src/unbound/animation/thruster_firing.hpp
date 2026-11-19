@@ -52,9 +52,10 @@ inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2
     return outlet * std::clamp(1.0 - (along / length), 0.0, 1.0);
 }
 
-/// \brief `!flameObstaclePart(suitBody(suit), c, r, exhaust, length).has_value()` for pod
-///   `index` of `suitThrusters(suit)` (centre `c`, radius `r`), at rest: the flame clears the
-///   drawn body (arm parts excluded, `isThrusterObstacle`) and the pack. Other orbs are not
+/// \brief `!flameObstaclePart(suitBody(suit), c, r, exhaust, length, role).has_value()` for pod
+///   `index` of `suitThrusters(suit)` (centre `c`, radius `r`, role `role`), at rest: the flame
+///   clears the drawn body (arm parts excluded, and the boots for a heel orb:
+///   `isThrusterObstacle(kind, role)`) and the pack. Other orbs are not
 ///   obstacles here. On every shipped suit the right main pods (roles `k_main_lower`,
 ///   `k_main_upper`, `k_main_lower_outer`, `k_main_rear`) clear the body along straight down and
 ///   along straight down tilted forward (`+y`) by 2 and by 4 degrees, for a 3000 mm flame.
@@ -95,17 +96,13 @@ struct FieldViolation {
 
 /// \brief The table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff
 ///   `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)` and
-///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)` and the
-///   representative `e` does not climb inward past the leg (orb `i` of role `k_heel_outer` or
-///   `k_heel_inner` with `e.up > 0`, `e.forward > 0` and `e.right` of the opposite sign to the
-///   orb centre's `right`: the leg's front armour stands there, so no foot orb fires that way);
-///   entries at or past `pods` have no bit set. So the table is the span overload's on
-///   `suitBody(suit)` and `suitThrusters(suit)` with the pack body as one more obstacle: every bit
-///   set here is set there; at every `length >= k_thruster_flame_length`, for every orb every cell
-///   open for its role (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so
-///   every cell whose representative `thrusterForbidden` lets through) and not climbing past the
-///   leg has the span overload's bit exactly: the pack body is cut clear along each such
-///   representative the body leaves clear
+///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at or
+///   past `pods` have no bit set. So the table is the span overload's on `suitBody(suit)` and
+///   `suitThrusters(suit)` with the pack body as one more obstacle: every bit set here is set
+///   there; at every `length >= k_thruster_flame_length`, for every orb every cell open for its
+///   role (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so every cell
+///   whose representative `thrusterForbidden` lets through) has the span overload's bit exactly:
+///   the pack body is cut clear along each such representative the body leaves clear
 ///   (`packBodyOutsideMm`), and so are the allowed jet directions of every chest orb at any
 ///   length. Only cells closed to the orb (every sample direction of `thrusterCellOpen` inside a
 ///   forbidden cone) can lose a bit to the pack.
@@ -125,7 +122,7 @@ struct FieldViolation {
 /// \pre `suit` valid; `tuck_step < k_thruster_tuck_steps`; `length >= 0`.
 /// \detail As `buildThrusterClearance(suit, length)` with `thrusterTuckedBody(suit, tuck_step *
 ///   k_thruster_tuck_step)`'s parts and pods in place of `suitBody(suit)` and
-///   `suitThrusters(suit)` for the body and orb tests and for the leg rule of the foot pods. The
+///   `suitThrusters(suit)` for the body and orb tests. The
 ///   pack test is `exhaustClearsPack` at every step: the pack body does not move with the legs
 ///   and is carved for every cell a chest orb's flame clears at rest or at some step.
 ///   `tuck_step == 0` equals `buildThrusterClearance(suit, length)` bit for bit. At every step,
@@ -136,8 +133,7 @@ struct FieldViolation {
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, std::size_t tuck_step,
                                                        MilliMeterF64 length);
 
-/// \brief Every rest exhaust column of `suit` the firing rule can fire (a foot orb's cells that
-///   climb inward past the leg are not set in the table, so they give no column): with `T =
+/// \brief Every rest exhaust column of `suit` the firing rule can fire: with `T =
 ///   buildThrusterClearance(suit, k_thruster_flame_length)`, per orb `i` of `suitThrusters(suit)`
 ///   in order, one ray per allowed jet direction (`thrusterJetDirection(k, side_i)`, bit `k` clear
 ///   in `thrusterForbiddenMask(suit, role_i)`), in `k` order, then one per cell `c` in index order
@@ -159,7 +155,8 @@ struct FieldViolation {
 /// \brief As `buildThrusterClearance(suit, length)` for arbitrary orbs (a
 ///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
 ///   `!flameObstaclePart(parts, pods[i].center, pods[i].radius,
-///   thrusterClearanceCellRepresentative(c), length)` (centres in mm, the frame of `parts`);
+///   thrusterClearanceCellRepresentative(c), length, pods[i].role)` (centres in mm, the frame of
+///   `parts`; a heel orb's column passes the `k_foot` parts);
 ///   entries at or past `pods.size()` have no bit set. The suit overload adds the pack body as
 ///   an obstacle (see there). Each pod's bits depend only on its
 ///   own centre and radius, so moving one pod changes only that pod's bits. Pure, deterministic.
@@ -242,8 +239,8 @@ struct ThrusterFire {
 ///   `i` and every jet direction `k` whose bit is clear in `thrusterForbiddenMask(suit, role_i)`,
 ///   with
 ///   `d = thrusterJetDirection(k, side_i)`: `{i, k, k_body_part, j}` for `j =
-///   flameObstaclePart(parts, c_i, r_i, d, length)` when it has a value, and `{i, k, k_orb, j}`
-///   for every `j != i` with `!flameClearsOrb(c_i, r_i, d, length, c_j, r_j)` (`c` the pod's
+///   flameObstaclePart(parts, c_i, r_i, d, length, role_i)` when it has a value, and `{i, k, k_orb,
+///   j}` for every `j != i` with `!flameClearsOrb(c_i, r_i, d, length, c_j, r_j)` (`c` the pod's
 ///   centre in mm, `r` its radius). Sorted by `(pod, direction, kind, obstacle)`. Empty means
 ///   every orb can fire along every jet direction its role allows. Pure, deterministic.
 /// \pre `length >= 0`; every pod's `radius > 0`; every pod's role is one of `thrusterRoles(suit)`.

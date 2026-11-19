@@ -13,6 +13,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // The rest-pose exhaust geometry the firing table and the pack shell share: the cube-face grid of
 // exhaust directions and each cell's representative, the jet directions and the forbidden cones of
@@ -57,6 +58,13 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
            kind != BodyPartKind::k_forearm && kind != BodyPartKind::k_hand;
 }
 
+/// \brief Whether a part of `kind` blocks the flame of an orb of `role`: `isThrusterObstacle(kind)`
+///   and not (`isHeelThruster(role)` and `kind == k_foot`): a heel orb's flame passes the boots,
+///   which are carved for it; the shin, ankle joint and every other non-arm part still block.
+[[nodiscard]] constexpr bool isThrusterObstacle(BodyPartKind kind, ThrusterRole role) {
+    return isThrusterObstacle(kind) && !(isHeelThruster(role) && kind == BodyPartKind::k_foot);
+}
+
 /// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the exhaust column
 ///   of an orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
 ///   length `length`, comes too close to; `nullopt` when it clears every obstacle (an empty span
@@ -77,6 +85,16 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
                                                            MilliMeterI32 radius,
                                                            Vec3<double> const& exhaust,
                                                            MilliMeterF64 length);
+
+/// \brief As `flameObstaclePart(parts, center, radius, exhaust, length)`, with a part an
+///   obstacle iff `isThrusterObstacle(part.kind, role)`. So for a non-heel `role` the two
+///   overloads return the same; for a heel role no `k_foot` index is ever returned.
+/// \pre as the role-less overload.
+[[nodiscard]] std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
+                                                           Vec3<double> const& center,
+                                                           MilliMeterI32 radius,
+                                                           Vec3<double> const& exhaust,
+                                                           MilliMeterF64 length, ThrusterRole role);
 
 /// \brief The direction a cell's table bit is evaluated along: the normalised jet direction
 ///   `g = (out, forward, up)` of `k_jet_directions` read as `(x, y, z)` that lies in the closure

@@ -168,9 +168,15 @@ Vec3<double> thrusterClearanceCellCenter(std::size_t cell) {
     return normalized(Vec3<double>{c[0], c[1], c[2]});
 }
 
-std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
-                                             Vec3<double> const& center, MilliMeterI32 radius,
-                                             Vec3<double> const& exhaust, MilliMeterF64 length) {
+namespace {
+
+/// \brief The lowest index in `parts` of a part with `obstacle(part.kind)` that the exhaust column
+///   comes too close to, by `flameObstaclePart`'s sampling rule.
+template <typename Obstacle>
+std::optional<std::size_t> firstObstacle(std::span<BodyPart const> parts,
+                                         Vec3<double> const& center, MilliMeterI32 radius,
+                                         Vec3<double> const& exhaust, MilliMeterF64 length,
+                                         Obstacle const& obstacle) {
     double const reach = length.numerical_value_in(mm);
     double const step = unbound::detail::k_exhaust_sample_step_mm;
     double const start = k_pod_outlet_depth_share * mmOf(radius);
@@ -180,7 +186,7 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
     Vec3<double> const outlet = center + (exhaust * start);
     for (std::size_t j = 0; j < parts.size(); ++j) {
         BodyPart const& part = parts[j];
-        if (!isThrusterObstacle(part.kind)) continue;
+        if (!obstacle(part.kind)) continue;
         Bounds const bounds = solidBounds(part, flame + margin + 1.0);
         auto const [low, high] = rangeInside(bounds, outlet, exhaust, reach);
         if (low > high) continue;
@@ -195,6 +201,23 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
         }
     }
     return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
+                                             Vec3<double> const& center, MilliMeterI32 radius,
+                                             Vec3<double> const& exhaust, MilliMeterF64 length) {
+    return firstObstacle(parts, center, radius, exhaust, length,
+                         [](BodyPartKind kind) { return isThrusterObstacle(kind); });
+}
+
+std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
+                                             Vec3<double> const& center, MilliMeterI32 radius,
+                                             Vec3<double> const& exhaust, MilliMeterF64 length,
+                                             ThrusterRole role) {
+    return firstObstacle(parts, center, radius, exhaust, length,
+                         [role](BodyPartKind kind) { return isThrusterObstacle(kind, role); });
 }
 
 Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
