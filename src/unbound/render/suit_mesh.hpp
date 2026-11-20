@@ -631,12 +631,14 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (render/boot_form.hpp), the base is instead `buildCarvedBootMesh` with the same arguments
 ///     and the style's tone: the boot less a round socket about each of its own heel orbs and less
 ///     each orb's firing cone. Here `box` is the grown boot box above, `section` is `k_octagon`
-///     for the faceted boot and `k_round` otherwise, and `heel` is the `k_right` entries of
-///     `suitThrusters(suit)` with role `k_heel_outer` or `k_heel_inner` (the left boot is the
-///     mirrored right one). The ring-point, cap and sole clauses then do not apply to that base.
-///     It is closed, with unit normals, within `k_suit_mesh_vertex_max`, and every vertex lies at
-///     least `R + k_pack_orb_gap_mm - cell` from each of those orbs' centres (`R` the orb's
-///     radius, `cell = k_boot_cell_mm * meshCellScale(quality)`). Otherwise the loft is
+///     for the faceted boot, `k_nosed` for the skin boot and `k_round` otherwise (the round
+///     solids ease the taper across each inner profile ring, so near such a ring their surface
+///     lies off the loft's ring by the bound `bootEasedRingAt` states), and `heel` is the
+///     `k_right` entries of `suitThrusters(suit)` with role `k_heel_outer` or `k_heel_inner` (the
+///     left boot is the mirrored right one). The ring-point, cap and sole clauses then do not apply
+///     to that base. It is closed, with unit normals, within `k_suit_mesh_vertex_max`, and every
+///     vertex lies at least `R + k_pack_orb_gap_mm - cell` from each of those orbs' centres (`R`
+///     the orb's radius, `cell = k_boot_cell_mm * meshCellScale(quality)`). Otherwise the loft is
 ///     unchanged. On the shipped suits the medium and heavy boots are carved and the light's are
 ///     not. Armour empty unless `A.boot_shell`, then the boot shell
 ///     `buildShellPlate` of 4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole
@@ -686,7 +688,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     fan centres keeping the bake's ring, and every vertex's `skin_girth_mm` the largest ring's
 ///     perimeter, so the scales shrink evenly to toe and heel. Its lowest vertices lie on its
 ///     bottom face. Every base vertex lies inside the drawn foot part as the `k_foot` clause
-///     states. A carved boot (the `k_foot` clause's `bootCarved`, section `k_round`) has that
+///     states. A carved boot (the `k_foot` clause's `bootCarved`, section `k_nosed`: heel and toe
+///     close in a dome, without the flat end faces) has that
 ///     clause's `buildCarvedBootMesh` base instead, with the same tone and `skin_t_mm` bake and
 ///     `bootSkinRing(box, base)` in place of the per-loft-ring layout: each vertex's `phi` is its
 ///     angle about the boot ring at its own place along the boot, sin phi negated on the left,
@@ -760,8 +763,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     this base lies on a ring point or a cap centre of that clause's smooth base and the bounds,
 ///     the sole and the growth stated there hold for it; hard-edged, the same at every `quality`.
 ///     A carved boot (the `k_foot` clause's `bootCarved`, section `k_octagon`) has that clause's
-///     `buildCarvedBootMesh` base instead, `k_primary`: the same eight-sided boot, cut, smooth
-///     (its facets keep flat normals, its edges round within a cell) and finer at `k_ultra`;
+///     `buildCarvedBootMesh` base instead, `k_primary`: the same eight-sided solid, cut; its
+///     vertices are shared and their normals the solid's gradient, so it is not hard-edged, and
+///     its cell follows `quality`;
 ///   - tones: no armour vertex `k_secondary` or `k_emissive`, none with a mail bit; every armour
 ///     vertex `k_primary` but the undersuit-toned standoffs of the shoulder, shin and boot
 ///     shells; `k_tone_self_glow_bit` set on exactly the forearm and shin tubes' vertices (not on
