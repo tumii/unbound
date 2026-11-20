@@ -544,6 +544,7 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
     int far = 0;
     int near = 0;
     for (auto const& [suit, role] : suitRoles()) {
+        if (role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner) continue;
         for (int x = -4; x <= 4; ++x) {
             for (int y = -4; y <= 4; ++y) {
                 for (int z = -4; z <= 4; ++z) {
@@ -589,6 +590,107 @@ TEST(ThrusterForbiddenTest, IsScaleInvariant) {
                 bool const unit = thrusterForbidden(suit, role, side, d);
                 EXPECT_EQ(thrusterForbidden(suit, role, side, d * 0.5), unit);
                 EXPECT_EQ(thrusterForbidden(suit, role, side, d * 3.0), unit);
+            }
+        }
+    }
+}
+
+// --- thrusterForbidden, heel roles: the hull rule ---
+
+bool isHeel(ThrusterRole role) {
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+}
+
+/// \brief `thrusterForbidden` for a right-side direction `d` (pod axes `(out, forward, up)`),
+///   asserted equal on both sides (left with x negated) and at three scales.
+bool heelForbidden(suit::SuitType suit, ThrusterRole role, Vec3<double> const& d) {
+    bool const right = thrusterForbidden(suit, role, ThrusterSide::k_right, d);
+    EXPECT_EQ(thrusterForbidden(suit, role, ThrusterSide::k_left, mirrored(d)), right);
+    EXPECT_EQ(thrusterForbidden(suit, role, ThrusterSide::k_right, d * 0.25), right);
+    EXPECT_EQ(thrusterForbidden(suit, role, ThrusterSide::k_left, mirrored(d) * 4.0), right);
+    return right;
+}
+
+double fireConeRad() {
+    return static_cast<double>(k_heel_fire_cone.numerical_value_in(deg)) * k_degree;
+}
+
+TEST(ThrusterForbiddenHeelTest, AllowedJetsAreExactlyTheMasksNineteenOuterAndFifteenInner) {
+    int heel_roles = 0;
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isHeel(role)) continue;
+        ++heel_roles;
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            int allowed = 0;
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                bool const got = thrusterForbidden(suit, role, side, thrusterJetDirection(k, side));
+                EXPECT_EQ(got, forbiddenBit(suit, role, k)) << static_cast<int>(role) << " k " << k;
+                if (!got) ++allowed;
+            }
+            EXPECT_EQ(allowed, role == ThrusterRole::k_heel_outer ? 19 : 15)
+                << static_cast<int>(role);
+        }
+    }
+    EXPECT_GT(heel_roles, 0);
+}
+
+TEST(ThrusterForbiddenHeelTest, OuterFromDownTowardForwardFlipsAtTheFireCone) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (role != ThrusterRole::k_heel_outer) continue;
+        for (double const delta : {-1.0, 1.0}) {
+            double const a = fireConeRad() + (delta * k_degree);
+            Vec3<double> const d{0.0, std::sin(a), -std::cos(a)};
+            EXPECT_EQ(heelForbidden(suit, role, d), delta > 0.0) << delta;
+        }
+    }
+}
+
+TEST(ThrusterForbiddenHeelTest, FromBackTowardUpFlipsAtTheFireCone) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isHeel(role)) continue;
+        for (double const delta : {-1.0, 1.0}) {
+            double const a = fireConeRad() + (delta * k_degree);
+            Vec3<double> const d{0.0, -std::cos(a), std::sin(a)};
+            EXPECT_EQ(heelForbidden(suit, role, d), delta > 0.0)
+                << static_cast<int>(role) << " " << delta;
+        }
+    }
+}
+
+TEST(ThrusterForbiddenHeelTest, InnerFromDownTowardInwardFlipsAtTheFireCone) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (role != ThrusterRole::k_heel_inner) continue;
+        for (double const delta : {-1.0, 1.0}) {
+            double const a = fireConeRad() + (delta * k_degree);
+            Vec3<double> const d{-std::sin(a), 0.0, -std::cos(a)};
+            EXPECT_EQ(heelForbidden(suit, role, d), delta > 0.0) << delta;
+        }
+    }
+}
+
+TEST(ThrusterForbiddenHeelTest, ForwardUpAndInwardAreForbiddenOutwardOnlyForTheInnerOrb) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isHeel(role)) continue;
+        EXPECT_TRUE(heelForbidden(suit, role, {0.0, 1.0, 0.0})) << static_cast<int>(role);
+        EXPECT_TRUE(heelForbidden(suit, role, {0.0, 0.0, 1.0})) << static_cast<int>(role);
+        EXPECT_TRUE(heelForbidden(suit, role, {-1.0, 0.0, 0.0})) << static_cast<int>(role);
+        EXPECT_EQ(heelForbidden(suit, role, {1.0, 0.0, 0.0}), role == ThrusterRole::k_heel_inner);
+    }
+}
+
+/// \brief Mirror rule and scale invariance off the lattice: a 9^3 grid, each direction checked
+///   through `heelForbidden`, which asserts both.
+TEST(ThrusterForbiddenHeelTest, TheLeftSideMirrorsTheRightAndScaleDoesNotMatter) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isHeel(role)) continue;
+        for (int x = -4; x <= 4; ++x) {
+            for (int y = -4; y <= 4; ++y) {
+                for (int z = -4; z <= 4; ++z) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    static_cast<void>(heelForbidden(
+                        suit, role,
+                        {static_cast<double>(x), static_cast<double>(y), static_cast<double>(z)}));
+                }
             }
         }
     }

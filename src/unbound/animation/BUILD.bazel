@@ -922,6 +922,7 @@ cc_library(
     hdrs = ["thruster_exhaust.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -959,6 +960,7 @@ cc_library(
     hdrs = ["thruster_firing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_clearance",
         ":thruster_exhaust",
@@ -1000,6 +1002,7 @@ cc_library(
     hdrs = ["thruster_housing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":thruster_exhaust",
         ":thruster_mount",
         "//unbound/common:fundamental_types",
@@ -1035,6 +1038,7 @@ cc_test(
     name = "thruster_mount_test",
     srcs = ["thruster_mount_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_firing",
         ":thruster_mount",
@@ -1060,6 +1064,7 @@ cc_library(
     hdrs = ["pack_shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_mount",
@@ -1078,6 +1083,7 @@ cc_test(
     name = "pack_shell_test",
     srcs = ["pack_shell_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_exhaust",
         ":thruster_mount",
@@ -1096,6 +1102,7 @@ cc_test(
     name = "pack_shell_smoke_test",
     srcs = ["pack_shell_smoke_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":pack_shell",
         ":thruster_clearance",
         ":thruster_exhaust",
@@ -1141,6 +1148,7 @@ cc_test(
     size = "medium",
     srcs = ["pack_wings_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":pack_shell",
         ":pack_wings",
@@ -1166,6 +1174,7 @@ cc_library(
     hdrs = ["thruster_layout_check.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":body_motion",
         ":body_motion_drive",
@@ -1190,6 +1199,7 @@ cc_test(
     name = "thruster_layout_check_test",
     srcs = ["thruster_layout_check_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":arm_layout",
         ":body_motion",
         ":body_motion_drive",
@@ -1712,6 +1722,7 @@ cc_test(
     size = "medium",
     srcs = ["thruster_housing_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":thruster_clearance",
         ":thruster_exhaust",
         ":thruster_firing",
@@ -1733,6 +1744,7 @@ cc_test(
     size = "medium",
     srcs = ["thruster_firing_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         ":body_motion",
         ":body_motion_drive",
         ":thruster_clearance",
