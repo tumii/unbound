@@ -3458,6 +3458,26 @@ cc_library(
     ],
 )
 
+# boot_form against its closed forms: profile rings, the boot solid, the heel orbs' carve, the grid,
+# the carved mesh and its skin ring, on synthetic boxes and pods.
+cc_test(
+    name = "boot_form_test",
+    srcs = ["boot_form_test.cc"],
+    deps = [
+        ":boot_form",
+        ":entity_vertex",
+        ":mesh_quality",
+        ":suit_mesh",
+        ":surface_nets",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Surface nets: the zero set of a signed-distance function on a regular grid as an entity mesh.
 # Pure; render:mannequin_mesh meshes the mannequin parts with it.
 cc_library(
