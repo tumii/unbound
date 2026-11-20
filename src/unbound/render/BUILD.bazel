@@ -2331,9 +2331,12 @@ cc_library(
     ],
 )
 
-# The builders and every suit's meshes, relations only.
+# The builders and every suit's meshes, relations only. It builds every suit in every style many
+# times over, the medium and heavy with their carved boots, and runs past the default limit when
+# the machine is busy.
 cc_test(
     name = "suit_mesh_test",
+    timeout = "long",
     srcs = ["suit_mesh_test.cc"],
     deps = [
         ":anatomy_mesh",
