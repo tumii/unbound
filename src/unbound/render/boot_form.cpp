@@ -207,6 +207,8 @@ bool bootCarved(BootBox const& box, BootSection section, FrameOffsetMm joint,
     return false;
 }
 
+// ISSUE 26-11-20-01 carved boot leftovers: MERC start-up cost and soft facets, heavy scoop ridge,
+// CORE lattice streaks
 EntityMeshData buildCarvedBootMesh(BootBox const& box, BootSection section, FrameOffsetMm joint,
                                    std::span<ThrusterGeometry const> pods,
                                    render::MeshQuality quality, MeshTone tone) {
