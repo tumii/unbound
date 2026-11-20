@@ -152,11 +152,10 @@ double heelConeCarveMm(ThrusterGeometry const& pod, V const& q) {
     double const out = sign * (q.x - mmOf(pod.center.right));
     double const forward = q.y - mmOf(pod.center.forward);
     double const up = q.z - mmOf(pod.center.up);
-    double const hull_out = pod.role == ThrusterRole::k_heel_outer ? std::max(out, 0.0) : 0.0;
-    double const hull_forward = std::min(forward, 0.0);
-    double const hull_up = std::min(up, 0.0);
-    double const along = std::hypot(hull_out, hull_forward, hull_up);
-    double const off = std::hypot(out - hull_out, forward - hull_forward, up - hull_up);
+    V const w{out, forward, up};
+    V const hull = heelHullNearest(pod.role, w);
+    double const along = magnitude(hull);
+    double const off = magnitude(w - hull);
     double const angle = k_heel_carve_cone_deg * std::numbers::pi / 180.0;
     double const cone = along > 0.0 ? (along * std::sin(angle)) - (off * std::cos(angle)) : -off;
     return cone + heelColumnRadiusMm(pod);
