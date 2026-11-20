@@ -10,6 +10,7 @@ cc_test(
     size = "medium",
     srcs = ["thruster_orbs_step_world_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body_motion",
         "//src/unbound/animation:body_motion_drive",
@@ -133,6 +134,7 @@ cc_test(
     name = "suit_mesh_step_world_test",
     srcs = ["suit_mesh_step_world_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:pack_wings",
@@ -317,6 +319,7 @@ cc_test(
     size = "medium",
     srcs = ["pack_shell_contract_test.cc"],
     deps = [
+        "//unbound/modelling:thruster_field",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:pack_wings",

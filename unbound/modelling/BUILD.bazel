@@ -66,7 +66,6 @@ cc_library(
         "suit/steady_pitch.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
-        "suit/thruster_field.hpp",
         "suit/thruster_mount.hpp",
         "suit/thruster_placement.hpp",
     ],
@@ -78,6 +77,18 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
+    ],
+)
+
+# The 26 jet directions and the per-role fields of fire (presentation only; read by animation and render).
+cc_library(
+    name = "thruster_field",
+    hdrs = ["suit/thruster_field.hpp"],
+    deps = [
+        ":suit",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
     ],
 )
 
@@ -292,6 +303,7 @@ cc_test(
     srcs = ["suit/thruster_field_test.cc"],
     deps = [
         ":suit",
+        ":thruster_field",
         "//unbound/common:fundamental_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
