@@ -1023,6 +1023,7 @@ struct PartContext {
     std::array<BodyPart, 2> hip_parts;
     BodyPart abdomen;
     FrameOffsetMm abdomen_joint;
+    std::vector<ThrusterGeometry> heel_pods;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -1402,6 +1403,27 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
     return mesh;
 }
 
+/// \brief The cross-section of the style's boot: the faceted boot's octagon, else the ellipse.
+BootSection bootSection(PartContext const& context) {
+    return context.skin_boot || context.round_boot ? BootSection::k_round : BootSection::k_octagon;
+}
+
+/// \brief The grown boot box of the `k_foot` part `part`, in the frame of its bone with rest joint
+///   `joint`: the core foot box, its half sizes grown by `context.foot_growth`.
+BootBox footBox(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+    P3 const half = halfSizes(part.half_extents);
+    return bootBox(localPoint(part.a, joint),
+                   P3{half.x + context.foot_growth, half.y + context.foot_growth,
+                      half.z + context.foot_growth});
+}
+
+/// \brief Whether the carve of the right foot's heel orbs reaches the boot of the right `k_foot`
+///   part `part` (`bootCarved` on `footBox`), so its base is the carved boot, not the loft.
+bool footCarved(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+    return bootCarved(footBox(part, joint, context), bootSection(context), joint, context.heel_pods,
+                      context.quality);
+}
+
 /// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
 ///   rest joint is `joint` (`buildSuitMeshes`); the base of a `hasAnatomy` kind and of `k_head` is
 ///   left empty here, `buildSuitMeshes` fills it.
@@ -1467,12 +1489,14 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
+            MeshTone const tone = context.skin_boot ? MeshTone::k_undersuit : MeshTone::k_primary;
             EntityMeshData base =
-                context.skin_boot
-                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_undersuit, false)
-                : context.round_boot
-                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_primary, true)
-                    : footMesh(a, boot);
+                footCarved(part, joint, context)
+                    ? buildCarvedBootMesh(bootBox(a, boot), bootSection(context), joint,
+                                          context.heel_pods, context.quality, tone)
+                : context.skin_boot  ? footSkinMesh(a, boot, context.quality, tone, false)
+                : context.round_boot ? footSkinMesh(a, boot, context.quality, tone, true)
+                                     : footMesh(a, boot);
             return {.base = std::move(base),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
@@ -2750,22 +2774,28 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                 static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
         }
     }
-    PartContext const context{
-        .suit = suit,
-        .layout = layout,
-        .forearm_hull = forearmHull(suit, BodySide::k_right),
-        .thigh_radius = thigh_radius,
-        .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
-        .foot_growth = bootGrowth(suit),
-        .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
-        .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
-        .quality = quality,
-        .upper_arm = upper_arm,
-        .core_upper_arm = core_upper_arm,
-        .hip_parts = hip_parts,
-        .abdomen = abdomen,
-        .abdomen_joint = skeleton.joint[toUnderlying(
-            bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)]};
+    std::vector<ThrusterGeometry> heel_pods;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        bool const heel =
+            pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner;
+        if (heel && pod.side == ThrusterSide::k_right) heel_pods.push_back(pod);
+    }
+    PartContext const context{.suit = suit,
+                              .layout = layout,
+                              .forearm_hull = forearmHull(suit, BodySide::k_right),
+                              .thigh_radius = thigh_radius,
+                              .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
+                              .foot_growth = bootGrowth(suit),
+                              .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
+                              .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
+                              .quality = quality,
+                              .upper_arm = upper_arm,
+                              .core_upper_arm = core_upper_arm,
+                              .hip_parts = hip_parts,
+                              .abdomen = abdomen,
+                              .abdomen_joint = skeleton.joint[toUnderlying(
+                                  bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)],
+                              .heel_pods = std::move(heel_pods)};
     bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
@@ -2798,7 +2828,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
             for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
-            ringFootSkin(meshes[i].base);
+            if (footCarved(part, joint, context)) {
+                bootSkinRing(footBox(part, joint, context), meshes[i].base);
+            } else {
+                ringFootSkin(meshes[i].base);
+            }
         }
         if (grown && suit == suit::SuitType::k_heavy) {
             meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));

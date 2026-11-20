@@ -6562,6 +6562,10 @@ TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
 
 // --- k_grown_muscle: the skin boot ---
 
+// The shipped suits whose boots the heel orbs carve: their foot base is the carved boot, not the
+// loft, so the loft's ring layout does not apply to it.
+bool bootIsCarved(suit::SuitType suit) { return suit != suit::SuitType::k_light; }
+
 TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSize) {
     int feet = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -6570,11 +6574,13 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
         SCOPED_TRACE(i);
         EntityMeshData const& m = layers()[i].base;
         ASSERT_GT(m.vertices.size(), 2u);
-        std::size_t const points = m.vertices.size() - 2;
-        auto const rings = static_cast<std::size_t>(k_loft_rings);
-        EXPECT_EQ(points % rings, 0u);
-        EXPECT_EQ((points / rings) % 4, 0u);
-        EXPECT_EQ(triangleCount(m), 2 * points);
+        if (!bootIsCarved(GetParam())) {
+            std::size_t const points = m.vertices.size() - 2;
+            auto const rings = static_cast<std::size_t>(k_loft_rings);
+            EXPECT_EQ(points % rings, 0u);
+            EXPECT_EQ((points / rings) % 4, 0u);
+            EXPECT_EQ(triangleCount(m), 2 * points);
+        }
         expectIndicesValid(m);
         expectUnitNormals(m);
         expectClosedByIndex(m);
@@ -6628,6 +6634,7 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
         EXPECT_GT(got.skin_girth_mm, 0.0f) << v;
         EXPECT_EQ(got.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
         EXPECT_EQ(got.skin_girth_mm, base.vertices[0].skin_girth_mm) << v;
+        if (bootIsCarved(GetParam())) continue;
         if (v + 2 >= base.vertices.size()) {
             EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
             continue;
@@ -6641,8 +6648,10 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
     }
 }
 
-// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error.
+// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error. A
+// carved boot has no loft rings; its girth is `bootSkinRing`'s.
 TEST_P(GrownMuscleTest, EveryFootVertexCarriesTheLargestRingsPerimeterAsItsGirth) {
+    if (bootIsCarved(GetParam())) return;
     EntityMeshData const& base = layers()[rightIndex(BodyPartKind::k_foot)].base;
     ASSERT_GT(base.vertices.size(), 2u);
     std::size_t const segments =
@@ -6700,7 +6709,8 @@ TEST_P(GrownMuscleTest, EverySkinBootVertexLiesInsideTheDrawnFoot) {
 }
 
 // The skin boot is `k_grown_muscle`'s alone: every other armour style keeps a plain primary boot,
-// the faceted plates a hard-edged one and the scale plates the same one whatever skin they wear.
+// the faceted plates a hard-edged one (a smooth one when carved) and the scale plates the same one
+// whatever skin they wear.
 TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysPlainPrimary) {
     std::array<SuitPartMeshes, k_body_part_max> const merc =
         buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_merc).mesh);
@@ -6720,7 +6730,7 @@ TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysPlainPrimary) {
                 EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
             }
         }
-        expectHardEdged(merc[i].base);
+        if (!bootIsCarved(GetParam())) expectHardEdged(merc[i].base);
         expectSameMeshExactly(deep[i].base, plates[i].base);
     }
     EXPECT_EQ(feet, 2);
