@@ -2340,6 +2340,7 @@ cc_test(
     srcs = ["suit_mesh_test.cc"],
     deps = [
         ":anatomy_mesh",
+        ":boot_form",
         ":core_muscle",
         ":entity_vertex",
         ":faction_style",
