@@ -11,6 +11,7 @@
 
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
@@ -286,6 +287,78 @@ TEST(ThrusterForbiddenMaskTest, NoRoleAllowsStraightInward) {
                 << static_cast<int>(roles[q]);
         }
     }
+}
+
+void expectVecEq(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_DOUBLE_EQ(a.x, b.x);
+    EXPECT_DOUBLE_EQ(a.y, b.y);
+    EXPECT_DOUBLE_EQ(a.z, b.z);
+}
+
+constexpr std::array<ThrusterRole, 2> k_heel_roles = {ThrusterRole::k_heel_outer,
+                                                      ThrusterRole::k_heel_inner};
+
+/// \brief A deterministic spread of directions over every octant, with zero components.
+std::array<Vec3<double>, 27 * 2> sampledDirections() {
+    std::array<Vec3<double>, 27 * 2> out{};
+    std::size_t n = 0;
+    for (int a = -1; a <= 1; ++a) {
+        for (int b = -1; b <= 1; ++b) {
+            for (int c = -1; c <= 1; ++c) {
+                out[n++] = Vec3<double>{0.7 * a + 0.1, -1.3 * b + 0.05, 0.9 * c - 0.2};
+                out[n++] = Vec3<double>{2.0 * a, 0.5 * b, 1.5 * c + 0.3};
+            }
+        }
+    }
+    return out;
+}
+
+TEST(HeelHullNearestTest, OuterKeepsAPointInsideItsOctant) {
+    expectVecEq(heelHullNearest(ThrusterRole::k_heel_outer, {2.0, -3.0, -1.0}), {2.0, -3.0, -1.0});
+}
+
+TEST(HeelHullNearestTest, OuterDropsTheForwardPart) {
+    expectVecEq(heelHullNearest(ThrusterRole::k_heel_outer, {1.0, 2.0, -1.0}), {1.0, 0.0, -1.0});
+}
+
+TEST(HeelHullNearestTest, OuterMapsInwardForwardUpToZero) {
+    expectVecEq(heelHullNearest(ThrusterRole::k_heel_outer, {-1.0, 1.0, 1.0}), {0.0, 0.0, 0.0});
+}
+
+TEST(HeelHullNearestTest, InnerDropsTheOutwardPart) {
+    expectVecEq(heelHullNearest(ThrusterRole::k_heel_inner, {2.0, -3.0, -1.0}), {0.0, -3.0, -1.0});
+}
+
+TEST(HeelHullNearestTest, InnerMapsForwardUpToZero) {
+    expectVecEq(heelHullNearest(ThrusterRole::k_heel_inner, {0.0, 1.0, 1.0}), {0.0, 0.0, 0.0});
+}
+
+TEST(HeelHullNearestTest, IsAnOrthogonalProjectionNoLongerThanItsInput) {
+    for (ThrusterRole const role : k_heel_roles) {
+        for (Vec3<double> const& w : sampledDirections()) {
+            Vec3<double> const p = heelHullNearest(role, w);
+            EXPECT_NEAR(dot(w - p, p), 0.0, 1e-12) << static_cast<int>(role);
+            EXPECT_LE(dot(p, p), dot(w, w)) << static_cast<int>(role);
+        }
+    }
+}
+
+TEST(HeelHullNearestTest, IsScaleEquivariant) {
+    for (ThrusterRole const role : k_heel_roles) {
+        for (Vec3<double> const& w : sampledDirections()) {
+            Vec3<double> const scaled = heelHullNearest(role, w * 3.0);
+            Vec3<double> const p = heelHullNearest(role, w);
+            EXPECT_NEAR(scaled.x, 3.0 * p.x, 1e-12);
+            EXPECT_NEAR(scaled.y, 3.0 * p.y, 1e-12);
+            EXPECT_NEAR(scaled.z, 3.0 * p.z, 1e-12);
+        }
+    }
+}
+
+TEST(HeelHullNearestTest, IsUsableInAConstantExpression) {
+    constexpr Vec3<double> k_p = heelHullNearest(ThrusterRole::k_heel_outer, {1.0, 2.0, -1.0});
+    static_assert(k_p.x == 1.0 && k_p.y == 0.0 && k_p.z == -1.0);
+    SUCCEED();
 }
 
 }  // namespace

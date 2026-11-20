@@ -10,6 +10,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
 
 // The boot of a suit as a solid, the carve its heel orbs cut into it (a round socket per orb and
 // the orb's firing cone about its main directions), and the mesh of the carved boot. The boot lies
@@ -44,8 +45,10 @@ inline constexpr std::array<BootProfileRing, 6> k_boot_profile{{
 inline constexpr double k_boot_cell_mm = 4.0;
 
 /// \brief The half-angle (degrees) of a heel orb's carve cone about its main-direction hull (the
-///   orb's firing range of 55 degrees plus 5 degrees of slack).
+///   orb's firing range `k_heel_fire_cone`, modelling/suit/thruster_field.hpp, plus 5 degrees of
+///   slack).
 inline constexpr double k_heel_carve_cone_deg = 60.0;
+static_assert(k_heel_carve_cone_deg == k_heel_fire_cone.numerical_value_in(deg) + 5.0);
 
 /// \brief A boot box in its bone's mesh frame (mm, `(x, y, z) = (right, up, forward)`): centre and
 ///   half sizes; sole `center[1] - half[1]`, heel face `center[2] - half[2]`.
@@ -123,10 +126,10 @@ struct BootRing {
 
 /// \brief How far body-frame `q` (mm) lies inside heel orb `pod`'s carve cone: with `c` the orb's
 ///   centre, `σ = +1` when `c.right > 0` else `-1`, `w = (σ (q.right - c.right), q.forward -
-///   c.forward, q.up - c.up)` (the orb's `(out, forward, up)` axes), `P = (o, min(w.forward, 0),
-///   min(w.up, 0))` with `o = max(w.out, 0)` for `k_heel_outer` and `o = 0` for `k_heel_inner`,
-///   `h = |P|`, `ρ = |w - P|`, `θ = k_heel_carve_cone_deg`: `(h > 0 ? h sin θ - ρ cos θ : -ρ) +
-///   heelColumnRadiusMm(pod)`.
+///   c.forward, q.up - c.up)` (the orb's `(out, forward, up)` axes), `P = heelHullNearest(pod.role,
+///   w)` (modelling/suit/thruster_field.hpp): `(o, min(w.forward, 0), min(w.up, 0))` with `o =
+///   max(w.out, 0)` for `k_heel_outer` and `o = 0` for `k_heel_inner`, `h = |P|`, `ρ = |w - P|`, `θ
+///   = k_heel_carve_cone_deg`: `(h > 0 ? h sin θ - ρ cos θ : -ρ) + heelColumnRadiusMm(pod)`.
 /// \detail `P` is the nearest point of the orb's main-direction hull: the octant of out, back and
 ///   down (outer) or the quarter plane of back and down (inner); both are convex, so the region
 ///   has no concave part between the single directions' cones. So with offset `r =

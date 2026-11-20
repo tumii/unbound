@@ -116,10 +116,15 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side);
 
 /// \brief Whether exhaust `d` (bone axes, non-zero, any length) is forbidden for an orb of `role`
-///   on `side` of `suit`: true iff the angle between `normalized(d)` and
-///   `thrusterJetDirection(k, side)` is strictly below `k_thruster_forbidden_cone` for some bit `k`
-///   of `thrusterForbiddenMask(suit, role)`. Mirror rule: `k_left` with `d` equals `k_right` with
-///   `d`'s x negated. Scale-invariant.
+///   on `side` of `suit`. For `k_heel_outer` and `k_heel_inner`: with `σ = -1` on `k_left`, else
+///   `+1`, `w = (σ d.x, d.y, d.z)` and `P = heelHullNearest(role, w)`
+///   (modelling/suit/thruster_field.hpp), true iff `|P| < |w| cos(k_heel_fire_cone)`: the
+///   direction lies more than `k_heel_fire_cone` from the role's hull (exactly at it is allowed;
+///   a direction with no main component, `P = 0`, is forbidden). For every other role: true iff
+///   the angle between `normalized(d)` and `thrusterJetDirection(k, side)` is strictly below
+///   `k_thruster_forbidden_cone` for some bit `k` of `thrusterForbiddenMask(suit, role)`. Every
+///   role: jet direction `k` is forbidden iff bit `k` of the mask is set. Mirror rule: `k_left`
+///   with `d` equals `k_right` with `d`'s x negated. Scale-invariant.
 /// \pre `d != 0`; `suit` valid; `role` one of `thrusterRoles(suit)`.
 [[nodiscard]] bool thrusterForbidden(suit::SuitType suit, ThrusterRole role, ThrusterSide side,
                                      Vec3<double> const& d);
