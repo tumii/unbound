@@ -238,6 +238,14 @@ Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side) {
 
 bool thrusterForbidden(suit::SuitType suit, ThrusterRole role, ThrusterSide side,
                        Vec3<double> const& d) {
+    if (role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner) {
+        double const sign = side == ThrusterSide::k_left ? -1.0 : 1.0;
+        Vec3<double> const w{sign * d.x, d.y, d.z};
+        double const fire_cone =
+            std::cos(static_cast<double>(k_heel_fire_cone.numerical_value_in(deg)) *
+                     std::numbers::pi / 180.0);
+        return magnitude(heelHullNearest(role, w)) < magnitude(w) * fire_cone;
+    }
     U32 const mask = thrusterForbiddenMask(suit, role);
     Vec3<double> const unit = normalized(d);
     double const cone =

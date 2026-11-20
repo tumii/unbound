@@ -89,6 +89,7 @@ cc_library(
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:vec3",
     ],
 )
 

@@ -1,11 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
@@ -102,6 +104,25 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
 ///   overlap and a direction between an allowed and a forbidden jet direction may be forbidden
 ///   though nearer the allowed one.
 inline constexpr DegreeI32 k_thruster_forbidden_cone = 20 * deg;
+
+/// \brief A heel orb fires only within this angle of its main-direction hull; its boot is carved
+///   5° wider (render/boot_form.hpp `k_heel_carve_cone_deg`). Above 54.74°, the largest angle of an
+///   allowed heel jet direction from its hull, so every allowed jet stays allowed.
+inline constexpr DegreeI32 k_heel_fire_cone = 55 * deg;
+
+/// \brief The point of heel role `role`'s main-direction hull nearest `w`, in a pod's `(out,
+///   forward, up)` axes: `(o, min(w.y, 0), min(w.z, 0))` with `o = max(w.x, 0)` for
+///   `k_heel_outer` (hull: the octant of out, back and down) and `o = 0` for `k_heel_inner`
+///   (hull: the quarter plane of back and down).
+/// \detail Both hulls are convex cones and this is the Euclidean projection onto them, so `w - P`
+///   is orthogonal to `P`, `|P| <= |w|`, and the angle from `w` to the hull is `acos(|P| / |w|)`
+///   (90° when `P = 0`). Scale-equivariant: `heelHullNearest(role, s w) = s heelHullNearest(role,
+///   w)` for `s > 0`. Pure.
+/// \pre `role` is `k_heel_outer` or `k_heel_inner`.
+[[nodiscard]] constexpr Vec3<double> heelHullNearest(ThrusterRole role, Vec3<double> const& w) {
+    double const out = role == ThrusterRole::k_heel_outer ? std::max(w.x, 0.0) : 0.0;
+    return Vec3<double>{out, std::min(w.y, 0.0), std::min(w.z, 0.0)};
+}
 
 }  // namespace modelling
 }  // namespace unbound

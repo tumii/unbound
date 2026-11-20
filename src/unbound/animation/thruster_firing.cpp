@@ -108,7 +108,6 @@ std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
         for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
             if (!table.clear[i].test(c) || !thrusterCellOpen(suit, pod.role, pod.side, c)) continue;
             Vec3<double> const e = thrusterClearanceCellRepresentative(c);
-            if (pod.role == ThrusterRole::k_heel_inner && e.z > 0.0) continue;
             bool const seen = std::ranges::any_of(directions, [&e](Vec3<double> const& d) {
                 return d.x == e.x && d.y == e.y && d.z == e.z;
             });
