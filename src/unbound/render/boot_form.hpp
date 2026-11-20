@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <span>
 
-#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/mesh_quality.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -12,12 +11,13 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// The boot of a suit as a solid, the carve its heel orbs and their exhaust columns cut into it,
-// and the mesh of the carved boot. The boot lies in its bone's mesh frame (mm, `(x, y, z) =
-// (right, up, forward)` minus the bone's rest joint); the carve is given in the body frame
-// (right, forward, up), mm. `body(p)` below moves a mesh-frame point `p` of a bone with rest joint
-// `joint` to the body frame: `(p[0] + joint.right, p[2] + joint.forward, p[1] + joint.up)`. Pure;
-// presentation only; `buildSuitMeshes` (render/suit_mesh.hpp) builds the `k_foot` bases with it.
+// The boot of a suit as a solid, the carve its heel orbs cut into it (a round socket per orb and
+// the orb's firing cone about its main directions), and the mesh of the carved boot. The boot lies
+// in its bone's mesh frame (mm, `(x, y, z) = (right, up, forward)` minus the bone's rest joint);
+// the carve is given in the body frame (right, forward, up), mm. `body(p)` below moves a
+// mesh-frame point `p` of a bone with rest joint `joint` to the body frame: `(p[0] + joint.right,
+// p[2] + joint.forward, p[1] + joint.up)`. Pure; presentation only; `buildSuitMeshes`
+// (render/suit_mesh.hpp) builds the `k_foot` bases with it.
 namespace unbound::render3d {
 
 /// \brief One profile ring of the boot: `along` the share from the heel face (0) to the toe face
@@ -42,6 +42,10 @@ inline constexpr std::array<BootProfileRing, 6> k_boot_profile{{
 /// \brief The surface-nets cell (mm) of a carved boot at `k_high` (engineering: as the thruster
 ///   housing's).
 inline constexpr double k_boot_cell_mm = 4.0;
+
+/// \brief The half-angle (degrees) of a heel orb's carve cone about its main-direction hull (the
+///   orb's firing range of 55 degrees plus 5 degrees of slack).
+inline constexpr double k_heel_carve_cone_deg = 60.0;
 
 /// \brief A boot box in its bone's mesh frame (mm, `(x, y, z) = (right, up, forward)`): centre and
 ///   half sizes; sole `center[1] - half[1]`, heel face `center[2] - half[2]`.
@@ -80,13 +84,34 @@ struct BootRing {
 [[nodiscard]] double bootSolidOutsideMm(BootBox const& box, BootSection section,
                                         std::array<double, 3> const& p);
 
-/// \brief How far body-frame `q` (mm) lies inside the carve: `max(exhaustCarveMm(rays, q),
-///   max_i (R_i + k_pack_orb_gap_mm - |q - c_i|))` over `pods` (centre `c_i`, radius `R_i`, mm):
-///   the exhaust columns and one round socket per orb, the orb's ball grown by the gap. Positive
-///   inside a column or a socket; `-infinity` with no rays and no pods. Pure.
-/// \pre every ray's `direction` unit.
-[[nodiscard]] double bootCarveMm(std::span<ExhaustRay const> rays,
-                                 std::span<ThrusterGeometry const> pods, Vec3<double> const& q);
+/// \brief The exhaust column radius (mm) of orb `pod`, as `suitExhaustRays`
+///   (animation/thruster_firing.hpp) uses it: `k_pod_outlet_radius_share R +
+///   k_thruster_exhaust_margin + k_pack_carve_extra_mm`, `R` the orb's radius. Pure.
+[[nodiscard]] double heelColumnRadiusMm(ThrusterGeometry const& pod);
+
+/// \brief How far body-frame `q` (mm) lies inside heel orb `pod`'s carve cone: with `c` the orb's
+///   centre, `σ = +1` when `c.right > 0` else `-1`, `w = (σ (q.right - c.right), q.forward -
+///   c.forward, q.up - c.up)` (the orb's `(out, forward, up)` axes), `P = (o, min(w.forward, 0),
+///   min(w.up, 0))` with `o = max(w.out, 0)` for `k_heel_outer` and `o = 0` for `k_heel_inner`,
+///   `h = |P|`, `ρ = |w - P|`, `θ = k_heel_carve_cone_deg`: `(h > 0 ? h sin θ - ρ cos θ : -ρ) +
+///   heelColumnRadiusMm(pod)`.
+/// \detail `P` is the nearest point of the orb's main-direction hull: the octant of out, back and
+///   down (outer) or the quarter plane of back and down (inner); both are convex, so the region
+///   has no concave part between the single directions' cones. So with offset `r =
+///   heelColumnRadiusMm(pod)`: a point at distance `d` from `c` along a hull direction has value
+///   `d sin θ + r`; along a direction exactly `θ` from the hull, `r`; along a direction with
+///   no main component (`P = 0`, e.g. straight forward or straight up), `r - d`. The region
+///   (value `> 0`) is unbounded. Mirror: the left twin's value at `q` with `right` negated equals
+///   the right twin's at `q`. Pure.
+/// \pre `pod.role` is `k_heel_outer` or `k_heel_inner`.
+[[nodiscard]] double heelConeCarveMm(ThrusterGeometry const& pod, Vec3<double> const& q);
+
+/// \brief How far body-frame `q` (mm) lies inside the carve of `pods`: the max over `pods` of
+///   the socket `R + k_pack_orb_gap_mm - |q - c|` (centre `c`, radius `R`, mm) and, for a pod of
+///   role `k_heel_outer` or `k_heel_inner`, `heelConeCarveMm(pod, q)`. Positive inside;
+///   `-infinity` with no pods. The caller passes the orbs that may cut the boot: on a suit, the
+///   boot's own heel orbs. Pure.
+[[nodiscard]] double bootCarveMm(std::span<ThrusterGeometry const> pods, Vec3<double> const& q);
 
 /// \brief The surface-nets grid of `box` at `quality`, unshifted: cell `c = k_boot_cell_mm *
 ///   meshCellScale(quality)`, `min_mm = center - half - 2 c` and `cells[a] = ceil((2 half[a] +
@@ -95,30 +120,25 @@ struct BootRing {
 [[nodiscard]] SurfaceNetsGrid bootGrid(BootBox const& box, render::MeshQuality quality);
 
 /// \brief Whether the carve reaches the boot: some corner `p` of `bootGrid(box, quality)` has
-///   `bootSolidOutsideMm(box, section, p) < 0` and `bootCarveMm(rays, pods, body(p)) > 0`. False
-///   with no rays and no pods. Pure, deterministic.
-/// \pre every `half` component > 0; every ray's `direction` unit.
+///   `bootSolidOutsideMm(box, section, p) < 0` and `bootCarveMm(pods, body(p)) > 0`. False with no
+///   pods. Pure, deterministic.
+/// \pre every `half` component > 0.
 [[nodiscard]] bool bootCarved(BootBox const& box, BootSection section, FrameOffsetMm joint,
-                              std::span<ExhaustRay const> rays,
                               std::span<ThrusterGeometry const> pods, render::MeshQuality quality);
 
-/// \brief The carved boot: the boot solid less the carve, surface nets (`buildSurfaceNets`) of
-///   `value(p) = max(bootSolidOutsideMm(box, section, p), bootCarveMm(near, pods, body(p)))` over
+/// \brief The carved boot, the boot solid less the carve: surface nets (`buildSurfaceNets`) of
+///   `value(p) = max(bootSolidOutsideMm(box, section, p), bootCarveMm(pods, body(p)))` over
 ///   `bootGrid(box, quality)`, the grid start moved back by one of 27 shifts (thirds of a cell
 ///   along x, y, z, x fastest, the unshifted grid first): the first whose mesh has no folded
 ///   triangle (one with a vertex normal at or past 90 degrees from its counter-clockwise face
-///   normal), else the one with the fewest. `near` are the entries of `rays` whose segment meets
-///   the unshifted grid's box grown by one cell and by the ray's `radius_mm`; the others have no
-///   point of their column in any shifted grid and are skipped. Every vertex `tone`. Closed,
-///   non-empty (when the carved solid is non-empty), counter-clockwise from outside, unit
-///   normals; every vertex lies in a grid cell with a corner where `value < 0` and one where
-///   `value >= 0`. Deterministic.
-/// \pre every `half` component > 0; every ray's `direction` unit. `bootCarved(...)` is expected
-///   (else the caller keeps its loft); without it the result is the uncarved boot solid's mesh,
-///   still well formed.
+///   normal), else the one with the fewest. Every vertex `tone`. Closed, non-empty when the carved
+///   solid is, counter-clockwise from outside, unit normals; every vertex lies in a grid cell
+///   with a corner where `value < 0` and one where `value >= 0`. No vertex lies closer to a pod's
+///   centre than `R + k_pack_orb_gap_mm - cell` (cell at `quality`). Deterministic.
+/// \pre every `half` component > 0. `bootCarved(...)` is expected (else the caller keeps its
+///   loft); without it the result is the uncarved solid's mesh, still well formed.
 [[nodiscard]] EntityMeshData buildCarvedBootMesh(BootBox const& box, BootSection section,
                                                  FrameOffsetMm joint,
-                                                 std::span<ExhaustRay const> rays,
                                                  std::span<ThrusterGeometry const> pods,
                                                  render::MeshQuality quality, MeshTone tone);
 

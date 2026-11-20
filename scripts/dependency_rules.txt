@@ -1039,10 +1039,9 @@ render:core_muscle -> render:neck_form
 # The resting-line fit of a rigid plate: a leaf over the standard library; the hip tassets are
 # fitted onto the body with it.
 render:suit_mesh -> render:rigid_plate
-# The boot solid and its heel carve, a leaf: the exhaust columns (animation:thruster_housing) and
-# the orbs (modelling) cut it, surface nets mesh it at the mesh quality's cell; buildSuitMeshes
-# builds the foot bases on its profile.
-render:boot_form -> animation
+# The boot solid and its heel carve, a leaf: the heel orbs (modelling) cut it with a socket and a
+# firing cone each, surface nets mesh it at the mesh quality's cell; buildSuitMeshes builds the
+# foot bases on its profile.
 render:boot_form -> modelling
 render:boot_form -> render:entity_vertex
 render:boot_form -> render:mesh_quality
