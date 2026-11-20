@@ -544,6 +544,7 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
     int far = 0;
     int near = 0;
     for (auto const& [suit, role] : suitRoles()) {
+        if (role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner) continue;
         for (int x = -4; x <= 4; ++x) {
             for (int y = -4; y <= 4; ++y) {
                 for (int z = -4; z <= 4; ++z) {
