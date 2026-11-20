@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -226,6 +227,62 @@ TEST(SuitExhaustRaysTest, EveryJetOfAHeelOrbIsKept) {
             }
         }
     }
+}
+
+/// \brief The angle (degrees) from bone-axes direction `d` of a heel orb on `side` to its role's
+///   main-direction hull, through `heelHullNearest` in the pod's `(out, forward, up)` axes.
+double heelHullAngleDeg(ThrusterRole role, ThrusterSide side, V const& d) {
+    V const w{side == ThrusterSide::k_left ? -d.x : d.x, d.y, d.z};
+    V const p = heelHullNearest(role, w);
+    return std::acos(std::clamp(len(p) / len(w), 0.0, 1.0)) * 180.0 / std::numbers::pi;
+}
+
+/// \brief The boot's carve half-angle: render/boot_form.hpp `k_heel_carve_cone_deg`, which its
+///   `static_assert` ties to `k_heel_fire_cone + 5`; animation may not include render.
+double carveConeDeg() {
+    return static_cast<double>(k_heel_fire_cone.numerical_value_in(deg)) + 5.0;
+}
+
+TEST(SuitExhaustRaysTest, EveryHeelRayLiesWithinTheCarveConeOfItsHull) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(suit));
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        int heel_rays = 0;
+        for (ExhaustRay const& r : suitExhaustRays(suit)) {
+            ThrusterGeometry const& pod = pods[r.pod];
+            if (!isFoot(pod.role)) continue;
+            ++heel_rays;
+            EXPECT_LE(heelHullAngleDeg(pod.role, pod.side, r.direction), carveConeDeg())
+                << "orb " << r.pod;
+        }
+        EXPECT_GT(heel_rays, 0);
+    }
+}
+
+TEST(SuitExhaustRaysTest, EveryRisingOpenClearInnerHeelCellGivesARayInsideTheCarveCone) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    ThrusterClearance const table = buildThrusterClearance(suit, flameLength());
+    int rising = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role != ThrusterRole::k_heel_inner) continue;
+        if (pods[i].side != ThrusterSide::k_right) continue;
+        std::vector<ExhaustRay> const own = raysOf(rays, i);
+        for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+            if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
+            if (!table.clear[i].test(c)) continue;
+            V const e = thrusterClearanceCellRepresentative(c);
+            if (e.z <= 0.0) continue;
+            ++rising;
+            EXPECT_TRUE(std::any_of(own.begin(), own.end(),
+                                    [&](ExhaustRay const& r) { return sameDir(r.direction, e); }))
+                << "cell " << c;
+            EXPECT_LE(heelHullAngleDeg(pods[i].role, pods[i].side, e), carveConeDeg())
+                << "cell " << c;
+        }
+    }
+    EXPECT_GT(rising, 0) << "the heavy's right inner heel orb has a rising open clear cell";
 }
 
 TEST(SuitExhaustRaysTest, EveryCellRayClearsTheBodyAndThePack) {
