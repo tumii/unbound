@@ -42,6 +42,11 @@ void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
 
 std::size_t triangles(EntityMeshData const& m) { return m.indices.size() / 3; }
 
+// The shipped suits whose boots the heel orbs carve: their foot base is the carved boot on every
+// style, so the loft clauses (points per ring, ring points, caps, the faceted boot's one quality)
+// do not apply to it and the tests of those clauses return at once for them.
+bool bootIsCarved(suit::SuitType suit) { return suit != suit::SuitType::k_light; }
+
 // Whether the base of a part of `kind` is a round part built at the quality (CORE style).
 bool roundBase(BodyPartKind kind) {
     return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
@@ -107,6 +112,7 @@ TEST_P(SuitMeshQualityTest, RoundBasesAreFinerAtUltraAndEveryOtherPartIsTheSame)
 
 // The MERC foot is a hard-edged boot, which does not read the quality.
 TEST_P(SuitMeshQualityTest, TheMercFootBaseIsTheSameAtBothQualities) {
+    if (bootIsCarved(GetParam())) return;
     for (render::Faction const f : {render::Faction::k_merc}) {
         SCOPED_TRACE(static_cast<int>(f));
         render::SuitMeshStyle const style = render::factionStyle(f).mesh;
@@ -126,6 +132,7 @@ TEST_P(SuitMeshQualityTest, TheMercFootBaseIsTheSameAtBothQualities) {
 // a multiple of 8. A ring's largest half axis is read from its points at t = 0 and t = pi / 2
 // (S a multiple of 4 puts points on both axes), about the ring's mean, its centre.
 TEST_P(SuitMeshQualityTest, TheCoreFootsRingCountIsTheLoftCountRoundedUpToTheBoots) {
+    if (bootIsCarved(GetParam())) return;
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         Meshes const& meshes = coreMeshes(suit(), q);
         for (std::size_t i = 0; i < body().size(); ++i) {
@@ -184,6 +191,7 @@ void expectClosedByPosition(EntityMeshData const& m) {
 // DEEP's foot is CORE's loft with two capped ends: `rings * S + 2 S + 2` vertices, its wall (the
 // first `rings * S`) CORE's ring vertices in order, more vertices than MERC's faceted boot.
 TEST_P(SuitMeshQualityTest, TheDeepFootWallIsTheCoreLoftAndFinerThanTheMercBoot) {
+    if (bootIsCarved(GetParam())) return;
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         SCOPED_TRACE(static_cast<int>(q));
         auto const deep = feetOf(suit(), render::Faction::k_deep, q);
@@ -205,6 +213,7 @@ TEST_P(SuitMeshQualityTest, TheDeepFootWallIsTheCoreLoftAndFinerThanTheMercBoot)
 
 // DEEP's foot reads the quality: never coarser at k_ultra, its points per ring a multiple of 8.
 TEST_P(SuitMeshQualityTest, TheDeepFootIsNeverCoarserAtUltra) {
+    if (bootIsCarved(GetParam())) return;
     std::size_t const rings = static_cast<std::size_t>(k_loft_rings);
     auto const high = feetOf(suit(), render::Faction::k_deep, MeshQuality::k_high);
     auto const ultra = feetOf(suit(), render::Faction::k_deep, MeshQuality::k_ultra);
@@ -285,6 +294,7 @@ constexpr double k_tol = 1e-3;
 // value, half axes read at t = 0 and pi / 2), and the two cap centres are the rear and front
 // ring centres.
 TEST_P(SuitMeshQualityTest, TheDeepFootRingsAreEllipsesCappedAtTheirCentres) {
+    if (bootIsCarved(GetParam())) return;
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         for (EntityMeshData const& m : feetOf(suit(), render::Faction::k_deep, q)) {
             ASSERT_GT(m.vertices.size(), 2u);
@@ -320,6 +330,7 @@ TEST_P(SuitMeshQualityTest, TheDeepFootRingsAreEllipsesCappedAtTheirCentres) {
 // DEEP's heel and toe are flat discs: every vertex of a cap (ring copy and centre) carries one
 // normal, the unit normal of its end ring's plane pointing away from the tube.
 TEST_P(SuitMeshQualityTest, TheDeepFootCapsAreFlatOutwardDiscs) {
+    if (bootIsCarved(GetParam())) return;
     using D3 = std::array<double, 3>;
     auto const sub = [](P3 const& a, P3 const& b) -> D3 {
         return {double{a[0]} - b[0], double{a[1]} - b[1], double{a[2]} - b[2]};
@@ -363,6 +374,7 @@ TEST_P(SuitMeshQualityTest, TheDeepFootCapsAreFlatOutwardDiscs) {
 // DEEP's lowest vertices lie on the bottom face as CORE's do: the caps reach no lower than the
 // wall CORE shares, so the lowest height is CORE's.
 TEST_P(SuitMeshQualityTest, TheDeepFootsLowestVerticesAreOnCoresSole) {
+    if (bootIsCarved(GetParam())) return;
     auto const lowest = [](EntityMeshData const& m) {
         float y = m.vertices.front().position[1];
         for (EntityVertex const& v : m.vertices) y = std::min(y, v.position[1]);
@@ -382,6 +394,7 @@ TEST_P(SuitMeshQualityTest, TheDeepFootsLowestVerticesAreOnCoresSole) {
 // MERC's faceted boot: every vertex lies on a ring point or a cap centre of the smooth base
 // (DEEP's, the k_foot clause's), at either quality of that base.
 TEST_P(SuitMeshQualityTest, EveryMercBootVertexIsARingPointOrCapCentreOfTheSmoothBase) {
+    if (bootIsCarved(GetParam())) return;
     auto const merc = feetOf(suit(), render::Faction::k_merc, MeshQuality::k_high);
     for (MeshQuality const q : {MeshQuality::k_high, MeshQuality::k_ultra}) {
         auto const deep = feetOf(suit(), render::Faction::k_deep, q);

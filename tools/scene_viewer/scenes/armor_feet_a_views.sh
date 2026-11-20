@@ -7,8 +7,11 @@
 # with the "back" and "side" cameras 3 m away.
 # Correct: the boots read as solid armoured shoes, the medium's and heavy's clearly thicker than
 # the light's; on every faction the heel orbs are bare orbs set into the heel's back-bottom
-# corners (the heavy's two side by side), with no trunk.
-# Wrong: a trunk or stalk on a heel orb, or an orb floating clear of the heel. Over-corrected: clown
+# corners (the heavy's two side by side), with no trunk; on the medium and heavy each orb sits in a
+# round socket with a thin even gap and the boot falls away under, behind and outside it in one
+# smooth bevel, the front two thirds of the boot unchanged.
+# Wrong: a trunk or stalk on a heel orb, an orb floating clear of the heel, a jagged or stepped
+# cut, or a heel cut away so far that the boot reads as a sandal. Over-corrected: clown
 # shoes (boot wider than the drawn foot).
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
