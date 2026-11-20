@@ -451,5 +451,46 @@ TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
     }
 }
 
+/// \brief The jet direction index of `(o, f, u)` in `k_jet_directions`.
+std::size_t jetIndex(int o, int f, int u) {
+    for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+        JetDirection const g = k_jet_directions[e];
+        if (g.out == o && g.forward == f && g.up == u) return e;
+    }
+    ADD_FAILURE() << "no jet direction (" << o << "," << f << "," << u << ")";
+    return 0;
+}
+
+bool isHeel(ThrusterRole role) {
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+}
+
+/// \brief Smoke of the heel fire cone: on the heavy at rest a wanted world exhaust straight forward
+///   fires no heel orb, and one straight down fires both heel orbs of each foot exactly along it.
+TEST(ThrusterLayoutCoverageTest, HeavyAtRestHeelsStayDarkForwardAndFireStraightDown) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ThrusterCheckScene const scene = thrusterCheckScene(suit, thrusterCheckPoses().front());
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+
+    ThrusterCheckFiring const forward =
+        thrusterCheckFiring(suit, clearanceOf(suit), scene, jetIndex(0, 1, 0), k_flame);
+    ThrusterCheckFiring const down =
+        thrusterCheckFiring(suit, clearanceOf(suit), scene, jetIndex(0, 0, -1), k_flame);
+    ASSERT_EQ(forward.count, pods.size());
+    ASSERT_EQ(down.count, pods.size());
+    Vec3<double> const exhaust_down{0.0, 0.0, -1.0};
+    int heels = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (!isHeel(pods[i].role)) continue;
+        ++heels;
+        SCOPED_TRACE(::testing::Message()
+                     << roleName(pods[i].role) << " " << sideName(pods[i].side));
+        EXPECT_FALSE(forward.fires[i].firing);
+        EXPECT_TRUE(down.fires[i].firing);
+        EXPECT_NEAR(magnitude(down.fires[i].axis - exhaust_down), 0.0, 1e-9);
+    }
+    EXPECT_EQ(heels, 4) << "the heavy has an outer and an inner heel orb on each foot";
+}
+
 }  // namespace
 }  // namespace unbound
