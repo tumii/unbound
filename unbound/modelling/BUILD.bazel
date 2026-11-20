@@ -306,6 +306,7 @@ cc_test(
         ":suit",
         ":thruster_field",
         "//unbound/common:fundamental_types",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
