@@ -7944,6 +7944,23 @@ TEST_P(CarvedBootSuitTest, EachFootBaseIsClosedWithUnitNormalsWithinTheCap) {
     }
 }
 
+// A carved base is smooth all over on every style: its vertices are shared, so it is closed by
+// index, not only by position.
+TEST_P(CarvedBootSuitTest, EachCarvedFootBaseSharesItsVertices) {
+    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+        expectClosedByIndex(layers()[footIndex(side)].base);
+    }
+}
+
+// The carved MERC boot's cell follows the quality, unlike the light's faceted loft.
+TEST_P(CarvedBootSuitTest, TheCarvedBootsBaseDiffersBetweenTheQualities) {
+    if (quality() != render::MeshQuality::k_ultra) return;
+    CarvedBootCase high = GetParam();
+    std::get<2>(high) = render::MeshQuality::k_high;
+    std::size_t const i = footIndex(BodySide::k_right);
+    EXPECT_NE(layers()[i].base.vertices.size(), cachedCarvedLayers(high)[i].base.vertices.size());
+}
+
 // The carve's observable effect: a loft boot would fill the heel corner the orbs sit in.
 TEST_P(CarvedBootSuitTest, EveryFootVertexClearsItsOwnHeelOrbsSocketsToWithinOneCell) {
     for (auto const [side, orbs] : {std::pair{BodySide::k_right, ThrusterSide::k_right},

@@ -113,14 +113,16 @@ TEST(BootRingAtTest, AlongOutsideZeroToOneClamps) {
 
 class BootSolidTest : public ::testing::TestWithParam<BootSection> {};
 
-INSTANTIATE_TEST_SUITE_P(BothSections, BootSolidTest,
-                         ::testing::Values(BootSection::k_round, BootSection::k_octagon));
+INSTANTIATE_TEST_SUITE_P(EverySection, BootSolidTest,
+                         ::testing::Values(BootSection::k_round, BootSection::k_octagon,
+                                           BootSection::k_nosed));
 
 // The octagon runs through the linear rings everywhere; the round solid's rings are eased across
 // each inner profile ring, so its surface runs through the linear ring's points only outside
 // those stretches (0.5 lies in the middle of one between two rings).
 TEST_P(BootSolidTest, RingPointsAtEighthsAreOnTheSurface) {
     BootBox const b = testBox();
+    if (GetParam() == BootSection::k_nosed) return;  // its end rims are rounded; see below
     double const inner = GetParam() == BootSection::k_octagon ? 0.35 : 0.5;
     for (double const along : {0.0, inner, 1.0}) {
         for (int j = 0; j < 8; ++j) {
@@ -178,6 +180,176 @@ TEST(BootSolidOctagonTest, TheEllipseBetweenTwoOctagonPointsIsOutsideAndTheChord
         V3 const p1 = ringPoint(b, along, std::numbers::pi / 4.0);
         V3 const mid{0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1]), 0.5 * (p0[2] + p1[2])};
         EXPECT_NEAR(bootSolidOutsideMm(b, BootSection::k_octagon, mid), 0.0, 1e-9);
+    }
+}
+
+// --- bootEasedRingAt ---
+
+double widthOf(BootRing const& r, BootBox const& b) { return r.half_width / b.half[0]; }
+double depthOf(BootRing const& r, BootBox const& b) { return r.half_height / b.half[1]; }
+
+TEST(BootEasedRingAtTest, EqualsTheLinearRingAtTheEndsAndMidwayBetweenRings) {
+    BootBox const b = testBox();
+    std::vector<double> alongs{0.0, 1.0};
+    for (std::size_t i = 0; i + 1 < k_boot_profile.size(); ++i) {
+        alongs.push_back(0.5 * (k_boot_profile[i].along + k_boot_profile[i + 1].along));
+    }
+    for (double const a : alongs) {
+        SCOPED_TRACE(a);
+        BootRing const e = bootEasedRingAt(b, a);
+        BootRing const l = bootRingAt(b, a);
+        EXPECT_NEAR(e.half_width, l.half_width, 1e-9);
+        EXPECT_NEAR(e.half_height, l.half_height, 1e-9);
+        for (int k = 0; k < 3; ++k) EXPECT_NEAR(e.center[k], l.center[k], 1e-9);
+    }
+}
+
+// The slopes of `value(width or depth share)` before and after inner ring i.
+std::pair<double, double> slopes(std::size_t i, bool width) {
+    auto const v = [&](std::size_t j) {
+        return width ? k_boot_profile[j].width : k_boot_profile[j].depth;
+    };
+    double const before =
+        (v(i) - v(i - 1)) / (k_boot_profile[i].along - k_boot_profile[i - 1].along);
+    double const after =
+        (v(i + 1) - v(i)) / (k_boot_profile[i + 1].along - k_boot_profile[i].along);
+    return {before, after};
+}
+
+TEST(BootEasedRingAtTest, AtEachInnerRingTheValueIsOffByAQuarterOfTheSlopeChangeTimesTheEase) {
+    BootBox const b = testBox();
+    for (std::size_t i = 1; i + 1 < k_boot_profile.size(); ++i) {
+        SCOPED_TRACE(i);
+        BootRing const e = bootEasedRingAt(b, k_boot_profile[i].along);
+        for (bool const width : {true, false}) {
+            auto const [sm, sp] = slopes(i, width);
+            double const v = width ? k_boot_profile[i].width : k_boot_profile[i].depth;
+            double const got = width ? widthOf(e, b) : depthOf(e, b);
+            EXPECT_NEAR(got, v + (sp - sm) * k_boot_ease_along / 4.0, 1e-9) << width;
+            EXPECT_LE(std::fabs(got - v), std::fabs(sp - sm) * k_boot_ease_along / 4.0 + 1e-9);
+        }
+        EXPECT_NEAR(e.center[1], sole(b) + e.half_height, 1e-9);
+        EXPECT_NEAR(e.center[2], heel(b) + 2.0 * b.half[2] * k_boot_profile[i].along, 1e-9);
+    }
+}
+
+TEST(BootEasedRingAtTest, WidthAndDepthRunWithAContinuousSlope) {
+    // Finite differences over [0, 1]: no jump in value, and the slope just left of any point
+    // matches the slope just right of it (the linear ring's kinks are gone).
+    BootBox const b = testBox();
+    double const h = 1e-5;
+    auto const share = [&](double a, bool width) {
+        BootRing const r = bootEasedRingAt(b, a);
+        return width ? widthOf(r, b) : depthOf(r, b);
+    };
+    std::vector<double> probes;
+    for (std::size_t i = 1; i + 1 < k_boot_profile.size(); ++i) {
+        double const a = k_boot_profile[i].along;
+        for (double const d : {-k_boot_ease_along, -0.5 * k_boot_ease_along, 0.0,
+                               0.5 * k_boot_ease_along, k_boot_ease_along}) {
+            probes.push_back(a + d);
+        }
+    }
+    for (double const a : probes) {
+        for (bool const width : {true, false}) {
+            SCOPED_TRACE(::testing::Message() << "along " << a << " width " << width);
+            double const left = (share(a, width) - share(a - h, width)) / h;
+            double const right = (share(a + h, width) - share(a, width)) / h;
+            EXPECT_NEAR(left, right, 1e-3);
+            EXPECT_NEAR(share(a - h, width), share(a + h, width), 1e-3);
+        }
+    }
+    // The linear ring does kink at an inner ring, so the probe can see a kink.
+    double const a = k_boot_profile[1].along;
+    double const lin_left = (bootRingAt(b, a).half_width - bootRingAt(b, a - h).half_width) / h;
+    double const lin_right = (bootRingAt(b, a + h).half_width - bootRingAt(b, a).half_width) / h;
+    EXPECT_GT(std::fabs(lin_left - lin_right) / b.half[0], 1e-2);
+}
+
+TEST(BootEasedRingAtTest, AlongOutsideZeroToOneClamps) {
+    BootBox const b = testBox();
+    EXPECT_EQ(bootEasedRingAt(b, -0.5).half_width, bootEasedRingAt(b, 0.0).half_width);
+    EXPECT_EQ(bootEasedRingAt(b, 1.5).half_height, bootEasedRingAt(b, 1.0).half_height);
+    EXPECT_EQ(bootEasedRingAt(b, 1.5).center, bootEasedRingAt(b, 1.0).center);
+}
+
+TEST(BootSolidRoundTest, TheEasedRingsPointsAreOnTheSurfaceEverywhere) {
+    BootBox const b = testBox();
+    std::vector<double> alongs{0.0, 1.0};
+    for (std::size_t i = 1; i + 1 < k_boot_profile.size(); ++i) {
+        alongs.push_back(k_boot_profile[i].along);
+        alongs.push_back(k_boot_profile[i].along + 0.5 * k_boot_ease_along);
+    }
+    for (double const along : alongs) {
+        BootRing const r = bootEasedRingAt(b, along);
+        for (int j = 0; j < 8; ++j) {
+            double const t = 2.0 * std::numbers::pi * j / 8.0;
+            V3 const p{r.center[0] + r.half_width * std::cos(t),
+                       r.center[1] + r.half_height * std::sin(t), r.center[2]};
+            EXPECT_NEAR(bootSolidOutsideMm(b, BootSection::k_round, p), 0.0, 1e-9)
+                << along << " " << j;
+        }
+    }
+}
+
+// --- bootSolidOutsideMm, k_nosed ---
+
+std::vector<V3> samplePoints(BootBox const& b) {
+    std::vector<V3> out;
+    for (double x = -1.2; x <= 1.21; x += 0.3) {
+        for (double y = -1.2; y <= 1.21; y += 0.3) {
+            for (double z = -1.1; z <= 1.11; z += 0.1) {
+                out.push_back({b.center[0] + x * b.half[0], b.center[1] + y * b.half[1],
+                               b.center[2] + z * b.half[2]});
+            }
+        }
+    }
+    return out;
+}
+
+TEST(BootSolidNosedTest, NeverBelowTheRoundSolidSoItLiesInsideIt) {
+    BootBox const b = testBox();
+    for (V3 const& p : samplePoints(b)) {
+        EXPECT_GE(bootSolidOutsideMm(b, BootSection::k_nosed, p),
+                  bootSolidOutsideMm(b, BootSection::k_round, p) - 1e-12);
+    }
+}
+
+TEST(BootSolidNosedTest, AwayFromTheEndsItIsTheRoundSolid) {
+    // Mid-boot the end faces lie far beyond the toe ring's half height, so the smooth maximum is
+    // the plain one.
+    BootBox const b = testBox();
+    double const k = b.half[1] * k_boot_profile.back().depth;
+    for (double const along : {0.35, 0.5, 0.65}) {
+        BootRing const r = bootEasedRingAt(b, along);
+        for (double const s : {0.0, 0.5, 1.0, 1.3}) {
+            V3 const p{r.center[0] + s * r.half_width, r.center[1], r.center[2]};
+            double const ends = std::max(heel(b) - p[2], p[2] - (heel(b) + 2.0 * b.half[2]));
+            double const round = bootSolidOutsideMm(b, BootSection::k_round, p);
+            ASSERT_GE(std::fabs(round - ends), k);
+            EXPECT_NEAR(bootSolidOutsideMm(b, BootSection::k_nosed, p), round, 1e-9);
+        }
+    }
+}
+
+TEST(BootSolidNosedTest, ReachesTheHeelAndToePlanesAtTheEndRingsCentres) {
+    BootBox const b = testBox();
+    for (double const along : {0.0, 1.0}) {
+        EXPECT_NEAR(bootSolidOutsideMm(b, BootSection::k_nosed, bootRingAt(b, along).center), 0.0,
+                    1e-9)
+            << along;
+    }
+}
+
+TEST(BootSolidNosedTest, TheRimsOfTheEndFacesAreRoundedOff) {
+    // A rim point of the heel or toe face is on the round solid but outside the nosed one.
+    BootBox const b = testBox();
+    for (double const along : {0.0, 1.0}) {
+        for (int j = 0; j < 8; ++j) {
+            V3 const p = ringPoint(b, along, 2.0 * std::numbers::pi * j / 8.0);
+            EXPECT_NEAR(bootSolidOutsideMm(b, BootSection::k_round, p), 0.0, 1e-9);
+            EXPECT_GT(bootSolidOutsideMm(b, BootSection::k_nosed, p), 0.0) << along << " " << j;
+        }
     }
 }
 
@@ -374,8 +546,9 @@ class CarvedBootMeshTest : public ::testing::TestWithParam<SectionAndQuality> {
 };
 
 INSTANTIATE_TEST_SUITE_P(
-    BothSectionsAndQualities, CarvedBootMeshTest,
-    ::testing::Combine(::testing::Values(BootSection::k_round, BootSection::k_octagon),
+    EverySectionBothQualities, CarvedBootMeshTest,
+    ::testing::Combine(::testing::Values(BootSection::k_round, BootSection::k_octagon,
+                                         BootSection::k_nosed),
                        ::testing::Values(MeshQuality::k_high, MeshQuality::k_ultra)));
 
 // Closed by geometry: every directed edge between positions (rounded to 1e-3 mm) is matched by its
