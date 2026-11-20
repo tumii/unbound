@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/boot_form.hpp"
 #include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/dome_shell_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -70,27 +71,6 @@ std::array<float, 3> toFloat3(P3 const& v) {
 /// \brief The angle a sphere loft's end rings keep from its poles (5 degrees): small enough that
 ///   the flat end caps read as the sphere's poles.
 constexpr double k_pole_angle_rad = std::numbers::pi / 36.0;
-
-/// \brief One ring of a lofted profile: where it sits along the part (0 at the start, 1 at the
-///   end) and its two half axes as shares of the part's half sizes.
-struct ProfileRing {
-    double along;
-    double width;
-    double depth;
-};
-
-using Profile = std::array<ProfileRing, static_cast<std::size_t>(k_loft_rings)>;
-
-/// \brief The foot from its rear face (along 0) to its front face (along 1): `width` a share of
-///   the box's half width, `depth` the ring's full height as a share of the box's full height.
-constexpr Profile k_foot_profile{{
-    {0.0, 0.6, 0.75},
-    {0.1, 0.88, 0.95},
-    {0.35, 0.95, 1.0},
-    {0.65, 1.0, 0.7},
-    {0.88, 0.85, 0.5},
-    {1.0, 0.5, 0.3},
-}};
 
 LoftRing makeRing(P3 const& center, P3 const& axis_a, P3 const& axis_b) {
     return LoftRing{toFloat3(center), toFloat3(axis_a), toFloat3(axis_b)};
@@ -158,7 +138,7 @@ std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> footRings(P3 const&
     double const sole = center.y - half.y;
     double const rear = center.z - half.z;
     for (std::size_t i = 0; i < rings.size(); ++i) {
-        ProfileRing const& ring = k_foot_profile[i];
+        BootProfileRing const& ring = k_boot_profile[i];
         double const half_height = half.y * ring.depth;
         rings[i] = makeRing(P3{center.x, sole + half_height, rear + 2.0 * half.z * ring.along},
                             P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, half_height, 0.0});
@@ -1043,6 +1023,7 @@ struct PartContext {
     std::array<BodyPart, 2> hip_parts;
     BodyPart abdomen;
     FrameOffsetMm abdomen_joint;
+    std::vector<ThrusterGeometry> heel_pods;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -1366,28 +1347,9 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_ra
     return mesh;
 }
 
-/// \brief One ring of the foot profile on the boot box: centre, half width, half height.
-struct BootRing {
-    P3 center;
-    double half_width = 0.0;
-    double half_height = 0.0;
-};
-
-/// \brief The ring at foot-profile along `along` of the boot in its box (centre `center`, half
-///   sizes `half`), interpolated linearly between the profile's neighbouring rings.
-BootRing bootRingAt(P3 const& center, P3 const& half, double along) {
-    std::size_t next = 1;
-    while (next + 1 < k_foot_profile.size() && k_foot_profile[next].along < along) ++next;
-    ProfileRing const& low = k_foot_profile[next - 1];
-    ProfileRing const& high = k_foot_profile[next];
-    double const share = (along - low.along) / (high.along - low.along);
-    double const width = low.width + ((high.width - low.width) * share);
-    double const depth = low.depth + ((high.depth - low.depth) * share);
-    double const half_height = half.y * depth;
-    return BootRing{.center = P3{center.x, center.y - half.y + half_height,
-                                 center.z - half.z + (2.0 * half.z * along)},
-                    .half_width = half.x * width,
-                    .half_height = half_height};
+/// \brief The boot box of centre `center` and half sizes `half`.
+BootBox bootBox(P3 const& center, P3 const& half) {
+    return BootBox{.center = {center.x, center.y, center.z}, .half = {half.x, half.y, half.z}};
 }
 
 /// \brief The boot shell plate over the instep and toe of the boot in its box (centre `center`,
@@ -1404,10 +1366,10 @@ EntityMeshData bootShellOver(P3 const& center, P3 const& half, std::span<double 
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
     for (double const along : alongs) {
-        BootRing const ring = bootRingAt(center, half, along);
+        BootRing const ring = bootRingAt(bootBox(center, half), along);
         double const half_width = ring.half_width;
         double const half_height = ring.half_height;
-        P3 const ring_center = ring.center;
+        P3 const ring_center{ring.center[0], ring.center[1], ring.center[2]};
         for (double const across : acrosses) {
             double const up = std::sqrt(1.0 - (across * across));
             P3 const n = unitOrZero(P3{across / half_width, up / half_height, 0.0});
@@ -1441,10 +1403,35 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
     return mesh;
 }
 
+/// \brief The form of the style's boot solid: the skin boot nosed, the capped smooth boot round,
+///   the faceted boot the octagon.
+BootSection bootSection(PartContext const& context) {
+    if (context.skin_boot) return BootSection::k_nosed;
+    return context.round_boot ? BootSection::k_round : BootSection::k_octagon;
+}
+
+/// \brief The grown boot box of the `k_foot` part `part`, in the frame of its bone with rest joint
+///   `joint`: the core foot box, its half sizes grown by `context.foot_growth`.
+BootBox footBox(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+    P3 const half = halfSizes(part.half_extents);
+    return bootBox(localPoint(part.a, joint),
+                   P3{half.x + context.foot_growth, half.y + context.foot_growth,
+                      half.z + context.foot_growth});
+}
+
+/// \brief Whether the carve of the right foot's heel orbs reaches the boot of the right `k_foot`
+///   part `part` (`bootCarved` on `footBox`), so its base is the carved boot, not the loft.
+bool footCarved(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+    return bootCarved(footBox(part, joint, context), bootSection(context), joint, context.heel_pods,
+                      context.quality);
+}
+
 /// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
-///   rest joint is `joint` (`buildSuitMeshes`); the base of a `hasAnatomy` kind and of `k_head` is
-///   left empty here, `buildSuitMeshes` fills it.
-SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+///   rest joint is `joint` (`buildSuitMeshes`); with `carved_boot` (`footCarved` of a `k_foot`
+///   part) the foot's base is the carved boot, else its loft; the base of a `hasAnatomy` kind and
+///   of `k_head` is left empty here, `buildSuitMeshes` fills it.
+SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context,
+                        bool carved_boot) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
     P3 const half = halfSizes(part.half_extents);
@@ -1506,12 +1493,13 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_foot: {
             P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
                           half.z + context.foot_growth};
+            MeshTone const tone = context.skin_boot ? MeshTone::k_undersuit : MeshTone::k_primary;
             EntityMeshData base =
-                context.skin_boot
-                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_undersuit, false)
-                : context.round_boot
-                    ? footSkinMesh(a, boot, context.quality, MeshTone::k_primary, true)
-                    : footMesh(a, boot);
+                carved_boot ? buildCarvedBootMesh(bootBox(a, boot), bootSection(context), joint,
+                                                  context.heel_pods, context.quality, tone)
+                : context.skin_boot  ? footSkinMesh(a, boot, context.quality, tone, false)
+                : context.round_boot ? footSkinMesh(a, boot, context.quality, tone, true)
+                                     : footMesh(a, boot);
             return {.base = std::move(base),
                     .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
         }
@@ -2731,16 +2719,17 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
                           half.z + context.foot_growth};
             P3 const low{a.x, a.y - boot.y, a.z - boot.z + (2.0 * boot.z * k_dome_boot_centre)};
             double const rise =
-                k_dome_boot_rise * bootRingAt(a, boot, k_dome_boot_centre).half_height;
+                k_dome_boot_rise * bootRingAt(bootBox(a, boot), k_dome_boot_centre).half_height;
             return coreDome(rise, [&](double rho, double theta, double lift) {
                 double const along =
                     k_dome_boot_centre + (k_dome_boot_reach * rho * std::sin(theta));
                 double const share = k_dome_boot_across * rho * std::cos(theta);
-                BootRing const ring = bootRingAt(a, boot, along);
+                BootRing const ring = bootRingAt(bootBox(a, boot), along);
+                P3 const ring_center{ring.center[0], ring.center[1], ring.center[2]};
                 double const up = std::sqrt(1.0 - (share * share));
                 P3 const normal =
                     unitOrZero(P3{share / ring.half_width, up / ring.half_height, 0.0});
-                P3 const target = ring.center +
+                P3 const target = ring_center +
                                   P3{share * ring.half_width, ring.half_height * up, 0.0} +
                                   (normal * lift);
                 return std::optional<DomeSpoke>(DomeSpoke{.origin = low,
@@ -2788,22 +2777,28 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
                 static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
         }
     }
-    PartContext const context{
-        .suit = suit,
-        .layout = layout,
-        .forearm_hull = forearmHull(suit, BodySide::k_right),
-        .thigh_radius = thigh_radius,
-        .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
-        .foot_growth = bootGrowth(suit),
-        .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
-        .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
-        .quality = quality,
-        .upper_arm = upper_arm,
-        .core_upper_arm = core_upper_arm,
-        .hip_parts = hip_parts,
-        .abdomen = abdomen,
-        .abdomen_joint = skeleton.joint[toUnderlying(
-            bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)]};
+    std::vector<ThrusterGeometry> heel_pods;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        bool const heel =
+            pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner;
+        if (heel && pod.side == ThrusterSide::k_right) heel_pods.push_back(pod);
+    }
+    PartContext const context{.suit = suit,
+                              .layout = layout,
+                              .forearm_hull = forearmHull(suit, BodySide::k_right),
+                              .thigh_radius = thigh_radius,
+                              .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
+                              .foot_growth = bootGrowth(suit),
+                              .skin_boot = style.armour == render::ArmourStyle::k_grown_muscle,
+                              .round_boot = style.armour == render::ArmourStyle::k_scale_plates,
+                              .quality = quality,
+                              .upper_arm = upper_arm,
+                              .core_upper_arm = core_upper_arm,
+                              .hip_parts = hip_parts,
+                              .abdomen = abdomen,
+                              .abdomen_joint = skeleton.joint[toUnderlying(
+                                  bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)],
+                              .heel_pods = std::move(heel_pods)};
     bool const grown = style.armour == render::ArmourStyle::k_grown_muscle;
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
@@ -2811,7 +2806,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (part.side == BodySide::k_left) continue;
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
         FrameOffsetMm const joint = skeleton.joint[toUnderlying(bone)];
-        meshes[i] = partMesh(part, joint, context);
+        bool const carved_boot =
+            part.kind == BodyPartKind::k_foot && footCarved(part, joint, context);
+        meshes[i] = partMesh(part, joint, context, carved_boot);
         if (hasAnatomy(part.kind)) {
             meshes[i].base =
                 grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, i);
@@ -2836,7 +2833,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
             for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
-            ringFootSkin(meshes[i].base);
+            if (carved_boot) {
+                bootSkinRing(footBox(part, joint, context), meshes[i].base);
+            } else {
+                ringFootSkin(meshes[i].base);
+            }
         }
         if (grown && suit == suit::SuitType::k_heavy) {
             meshes[i].shell = buildDomeShell(coreDomeShape(suit, body, i, joint, context));

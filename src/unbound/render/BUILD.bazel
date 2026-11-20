@@ -2299,6 +2299,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":anatomy_mesh",
+        ":boot_form",
         ":core_muscle",
         ":dome_shell_mesh",
         ":entity_vertex",
@@ -2330,12 +2331,16 @@ cc_library(
     ],
 )
 
-# The builders and every suit's meshes, relations only.
+# The builders and every suit's meshes, relations only. It builds every suit in every style many
+# times over, the medium and heavy with their carved boots, and runs past the default limit when
+# the machine is busy.
 cc_test(
     name = "suit_mesh_test",
+    timeout = "long",
     srcs = ["suit_mesh_test.cc"],
     deps = [
         ":anatomy_mesh",
+        ":boot_form",
         ":core_muscle",
         ":entity_vertex",
         ":faction_style",
@@ -3429,6 +3434,44 @@ cc_test(
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The boot as a solid, the carve of the heel orbs (sockets and firing cones), and the surface-nets
+# mesh of the carved boot. Pure; render:suit_mesh builds the k_foot bases with it.
+cc_library(
+    name = "boot_form",
+    srcs = ["boot_form.cpp"],
+    hdrs = ["boot_form.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mesh_quality",
+        ":surface_nets",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# boot_form against its closed forms: profile rings, the boot solid, the heel orbs' carve, the grid,
+# the carved mesh and its skin ring, on synthetic boxes and pods.
+cc_test(
+    name = "boot_form_test",
+    srcs = ["boot_form_test.cc"],
+    deps = [
+        ":boot_form",
+        ":entity_vertex",
+        ":mesh_quality",
+        ":suit_mesh",
+        ":surface_nets",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",

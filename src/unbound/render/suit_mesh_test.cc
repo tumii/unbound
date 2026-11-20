@@ -26,6 +26,7 @@
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/boot_form.hpp"
 #include "src/unbound/render/core_muscle.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
@@ -6562,6 +6563,10 @@ TEST_P(GrownMuscleTest, TwoCallsGiveIdenticalBases) {
 
 // --- k_grown_muscle: the skin boot ---
 
+// The shipped suits whose boots the heel orbs carve: their foot base is the carved boot, not the
+// loft, so the loft's ring layout does not apply to it.
+bool bootIsCarved(suit::SuitType suit) { return suit != suit::SuitType::k_light; }
+
 TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSize) {
     int feet = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -6570,11 +6575,13 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
         SCOPED_TRACE(i);
         EntityMeshData const& m = layers()[i].base;
         ASSERT_GT(m.vertices.size(), 2u);
-        std::size_t const points = m.vertices.size() - 2;
-        auto const rings = static_cast<std::size_t>(k_loft_rings);
-        EXPECT_EQ(points % rings, 0u);
-        EXPECT_EQ((points / rings) % 4, 0u);
-        EXPECT_EQ(triangleCount(m), 2 * points);
+        if (!bootIsCarved(GetParam())) {
+            std::size_t const points = m.vertices.size() - 2;
+            auto const rings = static_cast<std::size_t>(k_loft_rings);
+            EXPECT_EQ(points % rings, 0u);
+            EXPECT_EQ((points / rings) % 4, 0u);
+            EXPECT_EQ(triangleCount(m), 2 * points);
+        }
         expectIndicesValid(m);
         expectUnitNormals(m);
         expectClosedByIndex(m);
@@ -6585,6 +6592,7 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
 
 // The faceted boot's ring points are among the smooth boot's, so the shape stays the boot's.
 TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
+    if (bootIsCarved(GetParam())) return;
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     std::size_t const i = rightIndex(BodyPartKind::k_foot);
     EntityMeshData const& smooth = layers()[i].base;
@@ -6604,6 +6612,7 @@ TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
 }
 
 TEST_P(GrownMuscleTest, TheSkinBootsLowestVerticesLieOnTheBootsBottomFace) {
+    if (bootIsCarved(GetParam())) return;
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     auto const lowest = [](EntityMeshData const& m) {
         double low = std::numeric_limits<double>::max();
@@ -6628,6 +6637,7 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
         EXPECT_GT(got.skin_girth_mm, 0.0f) << v;
         EXPECT_EQ(got.skin_t_mm, baked.vertices[v].skin_t_mm) << v;
         EXPECT_EQ(got.skin_girth_mm, base.vertices[0].skin_girth_mm) << v;
+        if (bootIsCarved(GetParam())) continue;
         if (v + 2 >= base.vertices.size()) {
             EXPECT_EQ(got.skin_ring, baked.vertices[v].skin_ring) << v;
             continue;
@@ -6641,8 +6651,10 @@ TEST_P(GrownMuscleTest, EveryFootVertexCarriesItsRingBakedAlongTheFoot) {
     }
 }
 
-// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error.
+// The rings are polygons of the drawn ellipses, so the perimeter holds to the chords' error. A
+// carved boot has no loft rings; its girth is `bootSkinRing`'s.
 TEST_P(GrownMuscleTest, EveryFootVertexCarriesTheLargestRingsPerimeterAsItsGirth) {
+    if (bootIsCarved(GetParam())) return;
     EntityMeshData const& base = layers()[rightIndex(BodyPartKind::k_foot)].base;
     ASSERT_GT(base.vertices.size(), 2u);
     std::size_t const segments =
@@ -6700,7 +6712,8 @@ TEST_P(GrownMuscleTest, EverySkinBootVertexLiesInsideTheDrawnFoot) {
 }
 
 // The skin boot is `k_grown_muscle`'s alone: every other armour style keeps a plain primary boot,
-// the faceted plates a hard-edged one and the scale plates the same one whatever skin they wear.
+// the faceted plates a hard-edged one (a smooth one when carved) and the scale plates the same one
+// whatever skin they wear.
 TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysPlainPrimary) {
     std::array<SuitPartMeshes, k_body_part_max> const merc =
         buildSuitMeshes(GetParam(), render::factionStyle(render::Faction::k_merc).mesh);
@@ -6720,7 +6733,7 @@ TEST_P(GrownMuscleTest, EveryOtherArmourStylesBootStaysPlainPrimary) {
                 EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
             }
         }
-        expectHardEdged(merc[i].base);
+        if (!bootIsCarved(GetParam())) expectHardEdged(merc[i].base);
         expectSameMeshExactly(deep[i].base, plates[i].base);
     }
     EXPECT_EQ(feet, 2);
@@ -7853,6 +7866,195 @@ TEST_P(NeckFormSuitMeshTest, EveryFormVertexStaysOutOfColumnsSocketsAndOrbs) {
         }
         for (ThrusterGeometry const& pod : pods) {
             EXPECT_GE(dist(p, rfu(pod.center)) - mmOf(pod.radius), 15.0 - k_tol);
+        }
+    }
+}
+
+// --- the carved boots: the medium's and heavy's k_foot base, every faction and quality ---
+
+using CarvedBootCase = std::tuple<suit::SuitType, render::Faction, render::MeshQuality>;
+
+// Every suit's meshes at a faction's style and quality, built once for the whole run.
+std::array<SuitPartMeshes, k_body_part_max> const& cachedCarvedLayers(CarvedBootCase const& key) {
+    static std::map<CarvedBootCase, std::array<SuitPartMeshes, k_body_part_max>> cache;
+    auto found = cache.find(key);
+    if (found == cache.end()) {
+        auto const [suit, faction, quality] = key;
+        found =
+            cache.emplace(key, buildSuitMeshes(suit, render::factionStyle(faction).mesh, quality))
+                .first;
+    }
+    return found->second;
+}
+
+class CarvedBootSuitTest : public ::testing::TestWithParam<CarvedBootCase> {
+   protected:
+    static suit::SuitType suitType() { return std::get<0>(GetParam()); }
+    static render::MeshQuality quality() { return std::get<2>(GetParam()); }
+    static std::array<SuitPartMeshes, k_body_part_max> const& layers() {
+        return cachedCarvedLayers(GetParam());
+    }
+    static std::span<BodyPart const> body() { return suitCoreBody(suitType()); }
+    static FrameOffsetMm jointOf(BodyPart const& part) {
+        return suitSkeleton(suitType())
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    }
+    static std::size_t footIndex(BodySide side) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (body()[i].kind == BodyPartKind::k_foot && body()[i].side == side) return i;
+        }
+        ADD_FAILURE() << "no foot";
+        return 0;
+    }
+    // The suit's own heel orbs on `side` (the k_foot clause's `heel` for the right boot).
+    static std::vector<ThrusterGeometry> heelOrbs(ThrusterSide side) {
+        std::vector<ThrusterGeometry> out;
+        for (ThrusterGeometry const& pod : suitThrusters(suitType())) {
+            if (pod.side == side && (pod.role == ThrusterRole::k_heel_outer ||
+                                     pod.role == ThrusterRole::k_heel_inner)) {
+                out.push_back(pod);
+            }
+        }
+        return out;
+    }
+    static double cell() { return k_boot_cell_mm * render::meshCellScale(quality()); }
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    MediumAndHeavyEveryFactionBothQualities, CarvedBootSuitTest,
+    ::testing::Combine(::testing::Values(suit::SuitType::k_medium, suit::SuitType::k_heavy),
+                       ::testing::Values(render::Faction::k_merc, render::Faction::k_core,
+                                         render::Faction::k_deep),
+                       ::testing::Values(render::MeshQuality::k_high,
+                                         render::MeshQuality::k_ultra)));
+
+TEST_P(CarvedBootSuitTest, TheSuitHasHeelOrbsOnTheRight) {
+    EXPECT_FALSE(heelOrbs(ThrusterSide::k_right).empty());
+}
+
+TEST_P(CarvedBootSuitTest, EachFootBaseIsClosedWithUnitNormalsWithinTheCap) {
+    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+        EntityMeshData const& m = layers()[footIndex(side)].base;
+        ASSERT_FALSE(m.vertices.empty());
+        EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
+        expectIndicesValid(m);
+        expectUnitNormals(m);
+        expectClosedByPosition(m);
+        EXPECT_GT(signedVolume6(m), 0.0);
+    }
+}
+
+// A carved base is smooth all over on every style: its vertices are shared, so it is closed by
+// index, not only by position.
+TEST_P(CarvedBootSuitTest, EachCarvedFootBaseSharesItsVertices) {
+    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+        expectClosedByIndex(layers()[footIndex(side)].base);
+    }
+}
+
+// The carved MERC boot's cell follows the quality, unlike the light's faceted loft.
+TEST_P(CarvedBootSuitTest, TheCarvedBootsBaseDiffersBetweenTheQualities) {
+    if (quality() != render::MeshQuality::k_ultra) return;
+    CarvedBootCase high = GetParam();
+    std::get<2>(high) = render::MeshQuality::k_high;
+    std::size_t const i = footIndex(BodySide::k_right);
+    EXPECT_NE(layers()[i].base.vertices.size(), cachedCarvedLayers(high)[i].base.vertices.size());
+}
+
+// The carve's observable effect: a loft boot would fill the heel corner the orbs sit in.
+TEST_P(CarvedBootSuitTest, EveryFootVertexClearsItsOwnHeelOrbsSocketsToWithinOneCell) {
+    for (auto const [side, orbs] : {std::pair{BodySide::k_right, ThrusterSide::k_right},
+                                    std::pair{BodySide::k_left, ThrusterSide::k_left}}) {
+        std::size_t const i = footIndex(side);
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        std::vector<ThrusterGeometry> const pods = heelOrbs(orbs);
+        ASSERT_FALSE(pods.empty());
+        for (EntityVertex const& v : layers()[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)),
+                          mmOf(pod.radius) + k_pack_orb_gap_mm - cell() - k_tol);
+            }
+        }
+    }
+}
+
+TEST_P(CarvedBootSuitTest, TheLeftFootBaseIsTheRightMirroredInX) {
+    EntityMeshData const& left = layers()[footIndex(BodySide::k_left)].base;
+    EntityMeshData const& right = layers()[footIndex(BodySide::k_right)].base;
+    ASSERT_EQ(left.vertices.size(), right.vertices.size());
+    ASSERT_EQ(left.indices.size(), right.indices.size());
+    for (std::size_t i = 0; i < left.vertices.size(); ++i) {
+        EXPECT_FLOAT_EQ(left.vertices[i].position[0], -right.vertices[i].position[0]) << i;
+        EXPECT_FLOAT_EQ(left.vertices[i].position[1], right.vertices[i].position[1]) << i;
+        EXPECT_FLOAT_EQ(left.vertices[i].position[2], right.vertices[i].position[2]) << i;
+        EXPECT_FLOAT_EQ(left.vertices[i].normal[0], -right.vertices[i].normal[0]) << i;
+    }
+    for (std::size_t t = 0; t < triangleCount(left); ++t) {
+        EXPECT_EQ(left.indices[3 * t], right.indices[3 * t]);
+        EXPECT_EQ(left.indices[3 * t + 1], right.indices[3 * t + 2]);
+        EXPECT_EQ(left.indices[3 * t + 2], right.indices[3 * t + 1]);
+    }
+}
+
+TEST_P(CarvedBootSuitTest, NoFootArmourVertexLiesInAnOrbCavity) {
+    for (BodySide const side : {BodySide::k_left, BodySide::k_right}) {
+        std::size_t const i = footIndex(side);
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        for (EntityVertex const& v : layers()[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ThrusterGeometry const& pod : suitThrusters(suitType())) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
+        }
+    }
+}
+
+// Smoke: the heavy at k_ultra, each faction, through buildSuitMeshes as the app calls it. The right
+// boot is carved (clears both heel orbs' sockets to within a cell), closed and within the cap, and
+// the heavy's foot armour keeps clear of every orb.
+TEST(CarvedBootSmokeTest, TheHeavysRightBootIsCarvedAtUltraForEveryFaction) {
+    suit::SuitType const heavy = suit::SuitType::k_heavy;
+    std::span<BodyPart const> const body = suitCoreBody(heavy);
+    double const cell = k_boot_cell_mm * render::meshCellScale(render::MeshQuality::k_ultra);
+    std::size_t foot = k_body_part_max;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind == BodyPartKind::k_foot && body[i].side == BodySide::k_right) foot = i;
+    }
+    ASSERT_LT(foot, k_body_part_max);
+    FrameOffsetMm const joint =
+        suitSkeleton(heavy)
+            .joint[static_cast<std::size_t>(bodyPartBones(body[foot].kind, body[foot].side).bone)];
+    std::vector<ThrusterGeometry> heels;
+    for (ThrusterGeometry const& pod : suitThrusters(heavy)) {
+        if (pod.side == ThrusterSide::k_right &&
+            (pod.role == ThrusterRole::k_heel_outer || pod.role == ThrusterRole::k_heel_inner)) {
+            heels.push_back(pod);
+        }
+    }
+    ASSERT_EQ(heels.size(), 2u);
+    for (render::Faction const f :
+         {render::Faction::k_merc, render::Faction::k_core, render::Faction::k_deep}) {
+        SCOPED_TRACE(static_cast<int>(f));
+        std::array<SuitPartMeshes, k_body_part_max> const meshes =
+            buildSuitMeshes(heavy, render::factionStyle(f).mesh, render::MeshQuality::k_ultra);
+        EntityMeshData const& base = meshes[foot].base;
+        ASSERT_FALSE(base.vertices.empty());
+        EXPECT_LE(base.vertices.size(), k_suit_mesh_vertex_max);
+        expectClosedByPosition(base);
+        expectUnitNormals(base);
+        for (EntityVertex const& v : base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ThrusterGeometry const& pod : heels) {
+                EXPECT_GE(dist(p, rfu(pod.center)),
+                          mmOf(pod.radius) + k_pack_orb_gap_mm - cell - k_tol);
+            }
+        }
+        for (EntityVertex const& v : meshes[foot].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            for (ThrusterGeometry const& pod : suitThrusters(heavy)) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol);
+            }
         }
     }
 }
