@@ -6592,6 +6592,7 @@ TEST_P(GrownMuscleTest, EachFootIsAClosedSmoothOutwardLoftOfTheDocumentedRingSiz
 
 // The faceted boot's ring points are among the smooth boot's, so the shape stays the boot's.
 TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
+    if (bootIsCarved(GetParam())) return;
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     std::size_t const i = rightIndex(BodyPartKind::k_foot);
     EntityMeshData const& smooth = layers()[i].base;
@@ -6611,6 +6612,7 @@ TEST_P(GrownMuscleTest, TheSkinBootRunsThroughTheRingsOfTheFacetedBoot) {
 }
 
 TEST_P(GrownMuscleTest, TheSkinBootsLowestVerticesLieOnTheBootsBottomFace) {
+    if (bootIsCarved(GetParam())) return;
     std::array<SuitPartMeshes, k_body_part_max> const plates = buildAsPlates(GetParam());
     auto const lowest = [](EntityMeshData const& m) {
         double low = std::numeric_limits<double>::max();

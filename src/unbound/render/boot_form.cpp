@@ -28,6 +28,32 @@ double alongOf(BootBox const& box, double z) {
     return (z - (box.center[2] - box.half[2])) / (2.0 * box.half[2]);
 }
 
+/// \brief The `width` and `depth` shares of a boot ring.
+struct ProfileShares {
+    double width;
+    double depth;
+};
+
+/// \brief The profile's shares at `at` in [0, 1], linear between the neighbouring profile rings.
+ProfileShares linearShares(double at) {
+    std::size_t next = 1;
+    while (next + 1 < k_boot_profile.size() && k_boot_profile[next].along < at) ++next;
+    BootProfileRing const& low = k_boot_profile[next - 1];
+    BootProfileRing const& high = k_boot_profile[next];
+    double const share = (at - low.along) / (high.along - low.along);
+    return {.width = low.width + ((high.width - low.width) * share),
+            .depth = low.depth + ((high.depth - low.depth) * share)};
+}
+
+/// \brief The ring of `box` at `at` in [0, 1] with the shares `width` and `depth`.
+BootRing ringOf(BootBox const& box, double at, double width, double depth) {
+    double const half_height = box.half[1] * depth;
+    return BootRing{.half_width = box.half[0] * width,
+                    .half_height = half_height,
+                    .center = {box.center[0], box.center[1] - box.half[1] + half_height,
+                               box.center[2] - box.half[2] + (2.0 * box.half[2] * at)}};
+}
+
 /// \brief The largest signed distance from `(dx, dy)` to the eight edge lines of the octagon
 ///   through `(A cos t, B sin t)` at `t = 2 pi j / 8`.
 double octagonOutside(double a, double b, double dx, double dy) {
@@ -71,23 +97,36 @@ std::size_t foldedTriangles(EntityMeshData const& mesh) {
 
 BootRing bootRingAt(BootBox const& box, double along) {
     double const at = std::clamp(along, 0.0, 1.0);
-    std::size_t next = 1;
-    while (next + 1 < k_boot_profile.size() && k_boot_profile[next].along < at) ++next;
-    BootProfileRing const& low = k_boot_profile[next - 1];
-    BootProfileRing const& high = k_boot_profile[next];
-    double const share = (at - low.along) / (high.along - low.along);
-    double const width = low.width + ((high.width - low.width) * share);
-    double const depth = low.depth + ((high.depth - low.depth) * share);
-    double const half_height = box.half[1] * depth;
-    return BootRing{.half_width = box.half[0] * width,
-                    .half_height = half_height,
-                    .center = {box.center[0], box.center[1] - box.half[1] + half_height,
-                               box.center[2] - box.half[2] + (2.0 * box.half[2] * at)}};
+    ProfileShares const shares = linearShares(at);
+    return ringOf(box, at, shares.width, shares.depth);
+}
+
+BootRing bootEasedRingAt(BootBox const& box, double along) {
+    double const at = std::clamp(along, 0.0, 1.0);
+    ProfileShares shares = linearShares(at);
+    for (std::size_t i = 1; i + 1 < k_boot_profile.size(); ++i) {
+        BootProfileRing const& ring = k_boot_profile[i];
+        double const offset = at - ring.along;
+        if (std::abs(offset) >= k_boot_ease_along) continue;
+        BootProfileRing const& before = k_boot_profile[i - 1];
+        BootProfileRing const& after = k_boot_profile[i + 1];
+        double const bend =
+            (offset + k_boot_ease_along) * (offset + k_boot_ease_along) / (4.0 * k_boot_ease_along);
+        double const width_in = (ring.width - before.width) / (ring.along - before.along);
+        double const width_out = (after.width - ring.width) / (after.along - ring.along);
+        double const depth_in = (ring.depth - before.depth) / (ring.along - before.along);
+        double const depth_out = (after.depth - ring.depth) / (after.along - ring.along);
+        shares.width = ring.width + (width_in * offset) + ((width_out - width_in) * bend);
+        shares.depth = ring.depth + (depth_in * offset) + ((depth_out - depth_in) * bend);
+    }
+    return ringOf(box, at, shares.width, shares.depth);
 }
 
 double bootSolidOutsideMm(BootBox const& box, BootSection section, std::array<double, 3> const& p) {
     double const heel = box.center[2] - box.half[2];
-    BootRing const ring = bootRingAt(box, alongOf(box, p[2]));
+    double const along = alongOf(box, p[2]);
+    BootRing const ring =
+        section == BootSection::k_octagon ? bootRingAt(box, along) : bootEasedRingAt(box, along);
     double const dx = p[0] - ring.center[0];
     double const dy = p[1] - ring.center[1];
     double const a = ring.half_width;
@@ -95,7 +134,12 @@ double bootSolidOutsideMm(BootBox const& box, BootSection section, std::array<do
     double const across = section == BootSection::k_octagon
                               ? octagonOutside(a, b, dx, dy)
                               : (std::hypot(dx / a, dy / b) - 1.0) * std::min(a, b);
-    return std::max({across, heel - p[2], p[2] - (heel + (2.0 * box.half[2]))});
+    double const ends = std::max(heel - p[2], p[2] - (heel + (2.0 * box.half[2])));
+    double const value = std::max(across, ends);
+    if (section != BootSection::k_nosed) return value;
+    double const round = box.half[1] * k_boot_profile.back().depth;
+    double const blend = std::max(round - std::abs(across - ends), 0.0);
+    return value + (blend * blend / (4.0 * round));
 }
 
 double heelColumnRadiusMm(ThrusterGeometry const& pod) {

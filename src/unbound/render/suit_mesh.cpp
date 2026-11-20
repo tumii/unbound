@@ -1403,9 +1403,11 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
     return mesh;
 }
 
-/// \brief The cross-section of the style's boot: the faceted boot's octagon, else the ellipse.
+/// \brief The form of the style's boot solid: the skin boot nosed, the capped smooth boot round,
+///   the faceted boot the octagon.
 BootSection bootSection(PartContext const& context) {
-    return context.skin_boot || context.round_boot ? BootSection::k_round : BootSection::k_octagon;
+    if (context.skin_boot) return BootSection::k_nosed;
+    return context.round_boot ? BootSection::k_round : BootSection::k_octagon;
 }
 
 /// \brief The grown boot box of the `k_foot` part `part`, in the frame of its bone with rest joint
@@ -1425,9 +1427,11 @@ bool footCarved(BodyPart const& part, FrameOffsetMm joint, PartContext const& co
 }
 
 /// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
-///   rest joint is `joint` (`buildSuitMeshes`); the base of a `hasAnatomy` kind and of `k_head` is
-///   left empty here, `buildSuitMeshes` fills it.
-SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+///   rest joint is `joint` (`buildSuitMeshes`); with `carved_boot` (`footCarved` of a `k_foot`
+///   part) the foot's base is the carved boot, else its loft; the base of a `hasAnatomy` kind and
+///   of `k_head` is left empty here, `buildSuitMeshes` fills it.
+SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context,
+                        bool carved_boot) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
     P3 const half = halfSizes(part.half_extents);
@@ -1491,9 +1495,8 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
                           half.z + context.foot_growth};
             MeshTone const tone = context.skin_boot ? MeshTone::k_undersuit : MeshTone::k_primary;
             EntityMeshData base =
-                footCarved(part, joint, context)
-                    ? buildCarvedBootMesh(bootBox(a, boot), bootSection(context), joint,
-                                          context.heel_pods, context.quality, tone)
+                carved_boot ? buildCarvedBootMesh(bootBox(a, boot), bootSection(context), joint,
+                                                  context.heel_pods, context.quality, tone)
                 : context.skin_boot  ? footSkinMesh(a, boot, context.quality, tone, false)
                 : context.round_boot ? footSkinMesh(a, boot, context.quality, tone, true)
                                      : footMesh(a, boot);
@@ -2803,7 +2806,9 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
         if (part.side == BodySide::k_left) continue;
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
         FrameOffsetMm const joint = skeleton.joint[toUnderlying(bone)];
-        meshes[i] = partMesh(part, joint, context);
+        bool const carved_boot =
+            part.kind == BodyPartKind::k_foot && footCarved(part, joint, context);
+        meshes[i] = partMesh(part, joint, context, carved_boot);
         if (hasAnatomy(part.kind)) {
             meshes[i].base =
                 grown ? buildCoreSkinPartMesh(suit, i) : buildUndersuitPartMesh(suit, i);
@@ -2828,7 +2833,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_z);
             for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             bakeSkinRing(meshes[i].base, MeshAxis::k_pos_z);
-            if (footCarved(part, joint, context)) {
+            if (carved_boot) {
                 bootSkinRing(footBox(part, joint, context), meshes[i].base);
             } else {
                 ringFootSkin(meshes[i].base);

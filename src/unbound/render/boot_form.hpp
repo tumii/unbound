@@ -54,9 +54,18 @@ struct BootBox {
     std::array<double, 3> half;
 };
 
-/// \brief The boot's cross-section: the ring ellipse, or the convex octagon through its points at
-///   `t = 2 pi j / 8` (`(A cos t, B sin t)` about the ring centre), the faceted boot.
-enum class BootSection : std::uint8_t { k_round, k_octagon };
+/// \brief The half width, in `along`, of the stretch about each inner profile ring over which the
+///   round boot solid eases from one taper into the next (`bootEasedRingAt`; engineering: about
+///   four cells of a medium boot to either side, so the surface nets shade across the bend).
+inline constexpr double k_boot_ease_along = 0.04;
+
+/// \brief The form of the boot solid (`bootSolidOutsideMm`). `k_round`: the eased rings'
+///   ellipses between a flat heel face and a flat toe face (the capped smooth boot).
+///   `k_octagon`: the convex octagons through the linear rings' points at `t = 2 pi j / 8` (`(A
+///   cos t, B sin t)` about the ring centre) between flat end faces, the faceted boot.
+///   `k_nosed`: as `k_round` with the rims of both end faces rounded off, so heel and toe close
+///   in a dome without an edge (the skin boot).
+enum class BootSection : std::uint8_t { k_round, k_octagon, k_nosed };
 
 /// \brief One ring of a boot: its semi-axes along `x` (`half_width`) and `y` (`half_height`) and
 ///   its centre.
@@ -71,15 +80,38 @@ struct BootRing {
 ///   between neighbouring `k_boot_profile` rings, `along` clamped to [0, 1]. Pure.
 [[nodiscard]] BootRing bootRingAt(BootBox const& box, double along);
 
+/// \brief The ring of the round boot solid of `box` at share `along`: as `bootRingAt`, but with
+///   `width` and `depth` eased across each inner profile ring. With ring `i` (`0 < i < 5`) at
+///   `a_i` with value `v_i`, the linear slopes `s-` before and `s+` after it and `e =
+///   k_boot_ease_along`: for `|along - a_i| < e` the value is `v_i + s- (along - a_i) + (s+ - s-)
+///   (along - a_i + e)^2 / (4 e)`, elsewhere the linear one. `along` clamped to [0, 1]. Pure.
+/// \detail The eased `width` and `depth` are continuous with a continuous slope over [0, 1]; they
+///   equal `bootRingAt`'s outside the eased stretches (so at along 0 and 1 and at the middle of
+///   every stretch between two rings) and differ from them by at most `|s+ - s-| e / 4` (at the
+///   ring): below where the taper bends inward (`s+ < s-`, every ring of `width` and all of
+///   `depth`'s but the one at 0.65), above by under 0.002 at `depth`'s ring at 0.65. The stretches
+///   do not overlap and lie inside [0, 1].
+[[nodiscard]] BootRing bootEasedRingAt(BootBox const& box, double along);
+
 /// \brief Signed value (mm; negative inside; a bound, not an exact distance) of the boot solid
-///   at `p`: `max(section, heel_face, toe_face)` with `heel_face = heel - p[2]`, `toe_face =
-///   p[2] - (heel + 2 half[2])`, and `section` the section's value in the plane of the ring at
-///   `p`'s `along` (`(p[2] - heel) / (2 half[2])`, clamped as `bootRingAt`), `(dx, dy)` being `p`
-///   from that ring's centre: `k_round`: `(sqrt((dx/A)^2 + (dy/B)^2) - 1) min(A, B)`;
-///   `k_octagon`: the largest signed distance to the octagon's eight edge lines (outward
-///   normals). So every ring point at `t = 2 pi j / 8` of the ring at any `along` in [0, 1] has
-///   value 0 within 1e-9 for both sections, the ring centre is inside, every point with `|dx| >
-///   A` at its `along` is outside, and the value is even in `p[0] - center[0]`. Pure.
+///   at `p`. With `heel_face = heel - p[2]`, `toe_face = p[2] - (heel + 2 half[2])`, `ends =
+///   max(heel_face, toe_face)`, and `(dx, dy)` being `p` from the centre of the ring (semi-axes
+///   `A`, `B`) at `p`'s `along` (`(p[2] - heel) / (2 half[2])`, clamped):
+///   - `k_octagon`: `max(section, ends)`, the ring `bootRingAt`'s and `section` the largest
+///     signed distance to the octagon's eight edge lines (outward normals);
+///   - `k_round`: `max(section, ends)`, the ring `bootEasedRingAt`'s and `section = (sqrt((dx/A)^2
+///     + (dy/B)^2) - 1) min(A, B)`;
+///   - `k_nosed`: `max(section, ends) + max(k - |section - ends|, 0)^2 / (4 k)` with `k_round`'s
+///     ring and `section` and `k = half[1] k_boot_profile.back().depth` (the toe ring's half
+///     height): a smooth maximum, never below `k_round`'s value and equal to it wherever `section`
+///     and `ends` differ by `k` or more.
+///   So for `k_octagon` every ring point at `t = 2 pi j / 8` of `bootRingAt` at any `along` in
+///   [0, 1] has value 0 within 1e-9, and for `k_round` every such point of `bootEasedRingAt`
+///   (`bootRingAt`'s at along 0 and 1). For every section the ring centre is inside for `along`
+///   in (0, 1), every point with `|dx| > A` at its `along` is outside, the value is even in
+///   `p[0] - center[0]`, and no point behind the heel face or past the toe face is inside. The
+///   `k_nosed` solid lies inside the `k_round` one and reaches the heel and toe planes at the end
+///   rings' centres. Pure.
 /// \pre every `half` component > 0.
 [[nodiscard]] double bootSolidOutsideMm(BootBox const& box, BootSection section,
                                         std::array<double, 3> const& p);
@@ -145,7 +177,8 @@ struct BootRing {
 /// \brief The skin ring of a carved boot: for every vertex `(x, y, z)` of `mesh`, with `R =
 ///   bootRingAt(box, (z - heel) / (2 half[2]))`: `skin_ring = (cos phi, sin phi)`, `phi =
 ///   atan2((y - R.center[1]) / R.half_height, (x - R.center[0]) / R.half_width)` (the angle of a
-///   loft ring's point about its own ring; 0 for a vertex on the ring's axis); every
+///   loft ring's point about its own ring, the linear ring whatever the solid's section; 0 for a
+///   vertex on the ring's axis); every
 ///   `skin_girth_mm` the largest ellipse perimeter (Ramanujan's approximation `pi (3 (A + B) -
 ///   sqrt((3 A + B) (A + 3 B)))`) of the box's six profile rings. Positions, normals, tones and
 ///   `skin_t_mm` unchanged.

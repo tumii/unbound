@@ -116,9 +116,13 @@ class BootSolidTest : public ::testing::TestWithParam<BootSection> {};
 INSTANTIATE_TEST_SUITE_P(BothSections, BootSolidTest,
                          ::testing::Values(BootSection::k_round, BootSection::k_octagon));
 
+// The octagon runs through the linear rings everywhere; the round solid's rings are eased across
+// each inner profile ring, so its surface runs through the linear ring's points only outside
+// those stretches (0.5 lies in the middle of one between two rings).
 TEST_P(BootSolidTest, RingPointsAtEighthsAreOnTheSurface) {
     BootBox const b = testBox();
-    for (double const along : {0.0, 0.35, 1.0}) {
+    double const inner = GetParam() == BootSection::k_octagon ? 0.35 : 0.5;
+    for (double const along : {0.0, inner, 1.0}) {
         for (int j = 0; j < 8; ++j) {
             SCOPED_TRACE(::testing::Message() << "along " << along << " j " << j);
             V3 const p = ringPoint(b, along, 2.0 * std::numbers::pi * j / 8.0);

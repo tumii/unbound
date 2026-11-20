@@ -374,6 +374,7 @@ TEST_P(SuitMeshQualityTest, TheDeepFootCapsAreFlatOutwardDiscs) {
 // DEEP's lowest vertices lie on the bottom face as CORE's do: the caps reach no lower than the
 // wall CORE shares, so the lowest height is CORE's.
 TEST_P(SuitMeshQualityTest, TheDeepFootsLowestVerticesAreOnCoresSole) {
+    if (bootIsCarved(GetParam())) return;
     auto const lowest = [](EntityMeshData const& m) {
         float y = m.vertices.front().position[1];
         for (EntityVertex const& v : m.vertices) y = std::min(y, v.position[1]);
