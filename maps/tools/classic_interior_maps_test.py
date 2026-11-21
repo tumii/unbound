@@ -30,6 +30,13 @@ BUDGET = {
 }
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
+# Maps whose interiors have visible, walkable, axis-aligned slopes.
+WITH_WEDGES = ("t1_raindance", "t1_dangerous_crossing", "t2_dangerous_crossing", "t2_katabatic",
+               "t2_raindance", "t2_riverdance", "t2_scarabrae")
+# The RiverDance mission tilts its bridge interiors about local x; the source's roll, in the
+# engine's convention.
+BRIDGE_ROLL_DEG = -9.740
+BRIDGE_MIN_PIECES = 8
 
 
 def manifest(name):
@@ -119,6 +126,35 @@ class ClassicInteriorMapsTest(unittest.TestCase):
                     if footprint_holds(b, x, y):
                         with self.subTest(name, box=b):
                             self.assertGreaterEqual(2.0 * b["half_mm"][2], cp.MIN_CLEARED_HEIGHT_MM)
+
+    def test_maps_with_walkable_slopes_hold_wedges(self):
+        for name in WITH_WEDGES:
+            with self.subTest(name):
+                kinds = [s["kind"] for s in manifest(name)["structures"]]
+                self.assertIn("wedge", kinds)
+
+    def test_no_wedge_is_tilted(self):
+        for name in BUDGET:
+            for s in manifest(name)["structures"]:
+                if s["kind"] == "wedge":
+                    with self.subTest(name, wedge=s):
+                        self.assertNotIn("pitch_deg", s)
+                        self.assertNotIn("roll_deg", s)
+
+    def test_riverdance_bridge_pieces_carry_the_mission_roll(self):
+        bridge = [s for s in manifest("t2_riverdance")["structures"]
+                  if s["kind"] == "box" and abs(s.get("roll_deg", 0.0) - BRIDGE_ROLL_DEG) <= 0.01]
+        self.assertGreaterEqual(len(bridge), BRIDGE_MIN_PIECES)
+
+    def test_only_the_riverdance_bridge_is_tilted(self):
+        for name in BUDGET:
+            for s in manifest(name)["structures"]:
+                if "roll_deg" in s or "pitch_deg" in s:
+                    with self.subTest(name, structure=s):
+                        self.assertEqual(name, "t2_riverdance")
+                        self.assertEqual(s["kind"], "box")
+                        self.assertLessEqual(abs(s.get("roll_deg", 0.0) - BRIDGE_ROLL_DEG), 0.01)
+                        self.assertLess(abs(s.get("pitch_deg", 0.0)), 0.01)
 
 
 if __name__ == "__main__":
