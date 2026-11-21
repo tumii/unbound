@@ -150,7 +150,7 @@ OPEN_HOLE_XY = (-120.0, 100.0)       # a hole in open terrain over a buried cave
 AQUADUCT_XY = (100.0, 110.0)
 PILLAR_XY = (HULL_XY[0] + 20.0, HULL_XY[1])   # reaches into the cylinder from below
 HIGH_GROUND_XY = (-100.0, -60.0)     # terrain 0.6 m: a slab top 0.4 m above it goes
-LOW_GROUND_XY = (-100.0, 60.0)       # terrain 0.4 m: a slab top 0.6 m above it stays
+LOW_GROUND_XY = (-100.0, 60.0)       # terrain 0.4 m: an isolated slab top 0.6 m above it goes
 SLAB_TOP_M = 1.0                     # lowest cell iz -13 (cave): the global z lattice is odd
 WALL_XY = [(-150.0, 0.0), (150.0, 0.0), (0.0, -190.0), (0.0, 190.0)]
 
@@ -444,12 +444,8 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
     def test_box_barely_breaking_the_ground_is_dropped(self):
         self.assertFalse(self.boxes_at(HIGH_GROUND_XY, SLAB_TOP_M - 0.1))
 
-    def test_box_more_than_half_a_metre_above_the_ground_is_kept(self):
-        kept = self.boxes_at(LOW_GROUND_XY, SLAB_TOP_M - 0.1)
-        self.assertTrue(kept)
-        for b in kept:
-            self.assertAlmostEqual(b["center_mm"][2] + b["half_mm"][2], (SLAB_TOP_M + 4.0) * 1000.0,
-                                   delta=1.0)
+    def test_isolated_slab_less_than_one_and_a_half_metres_above_the_ground_is_dropped(self):
+        self.assertFalse(self.boxes_at(LOW_GROUND_XY, SLAB_TOP_M - 0.1))
 
     def test_spawn_zones_for_both_teams(self):
         self.assertEqual(sorted(z["team"] for z in self.manifest["spawn_zones"]), [1, 2])
