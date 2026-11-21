@@ -33,6 +33,7 @@ cc_library(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         ":map_callout",
+        ":structure_grid",
         ":terrain_paint",
     ],
 )
@@ -203,6 +204,63 @@ cc_test(
     ],
 )
 
+# A structure's conservative bounding sphere.
+cc_library(
+    name = "structure_sphere",
+    srcs = ["structure_sphere.cpp"],
+    hdrs = ["structure_sphere.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+# The plan-view structure grid: the broad phase over one box per structure.
+cc_library(
+    name = "structure_grid",
+    srcs = ["structure_grid.cpp"],
+    hdrs = ["structure_grid.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_test(
+    name = "structure_sphere_test",
+    srcs = ["structure_sphere_test.cc"],
+    deps = [
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "structure_grid_test",
+    srcs = ["structure_grid_test.cc"],
+    deps = [
+        ":structure_grid",
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A conservative world box per structure: the broad phase of the clearance march.
 cc_library(
     name = "structure_bounds",
@@ -227,6 +285,7 @@ cc_library(
     deps = [
         ":structure_bounds",
         ":structure_contains",
+        ":structure_grid",
         ":map_data",
         ":volume_sample",
         "//unbound/common:units",
@@ -405,6 +464,7 @@ cc_test(
     deps = [
         ":jet_clearance",
         ":structure_contains",
+        ":structure_grid",
         ":map_data",
         ":volume_sample",
         "//src/unbound/testing:map_fixtures",
@@ -558,6 +618,7 @@ cc_test(
     deps = [
         ":spawn_surface",
         ":map_data",
+        ":structure_grid",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
         "//unbound/common:suit",
