@@ -148,29 +148,38 @@ struct LegHit {
 ///   earliest contact along the leg wins, the lower index on a tie. Each solid is swept only over
 ///   the stretch of the leg inside its bounding sphere, in pieces of at most
 ///   `k_leg_sweep_piece_mm`.
+/// \detail The solids considered are forEachSolidCandidate(solids, the box of `from_mm` and
+///   `to_mm` grown by k_leg_sweep_radius_mm + k_solid_query_pad_mm), ascending; every solid whose
+///   bounding sphere lies within k_leg_sweep_radius_mm of the leg is among them, so the result is
+///   the same with and without a grid.
 // ISSUE 26-10-25-07 Per-tick cost of the rope sweeps is unmeasured
 template <typename Keep>
-std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
-                               Vec3<double> const& from_mm, Vec3<double> const& to_mm,
-                               Keep const& keep) {
+std::optional<LegHit> sweepLeg(SolidSet solids, Vec3<double> const& from_mm,
+                               Vec3<double> const& to_mm, Keep const& keep) {
     Vec3<double> const span = to_mm - from_mm;
     double const leg_length = length(span);
     Vec3<double> const dir = leg_length > 0.0 ? span / leg_length : Vec3<double>{1.0, 0.0, 0.0};
     std::optional<LegHit> best;
     double best_along = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < solids.size(); ++i) {
-        if (!keep(i)) continue;
+    double const grow = k_leg_sweep_radius_mm + k_solid_query_pad_mm;
+    StructureBox const query{
+        Vec3<double>{std::min(from_mm.x, to_mm.x) - grow, std::min(from_mm.y, to_mm.y) - grow,
+                     std::min(from_mm.z, to_mm.z) - grow},
+        Vec3<double>{std::max(from_mm.x, to_mm.x) + grow, std::max(from_mm.y, to_mm.y) + grow,
+                     std::max(from_mm.z, to_mm.z) + grow}};
+    forEachSolidCandidate(solids, query, [&](std::size_t i) {
+        if (!keep(i)) return;
         BoundingSphere const bound = boundingSphere(solids[i]);
         Vec3<double> const centre = toMm(bound.center);
         double const reach = bound.radius.numerical_value_in(mm) + k_leg_sweep_radius_mm;
         double const along_centre = dot(centre - from_mm, dir);
         Vec3<double> const offset = centre - from_mm - dir * along_centre;
         double const off_axis_sq = dot(offset, offset);
-        if (off_axis_sq > reach * reach) continue;
+        if (off_axis_sq > reach * reach) return;
         double const half_chord = std::sqrt(reach * reach - off_axis_sq);
         double const enter = std::max(0.0, along_centre - half_chord);
         double const leave = std::min(leg_length, along_centre + half_chord);
-        if (enter > leave || enter >= best_along) continue;
+        if (enter > leave || enter >= best_along) return;
         int const pieces =
             std::max(1, static_cast<int>(std::ceil((leave - enter) / k_leg_sweep_piece_mm)));
         for (int piece = 0; piece < pieces; ++piece) {
@@ -181,7 +190,7 @@ std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
             Vec3<Length> const pb = fromMm(from_mm + dir * b);
             double hit_t = 0.0;
             std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-                solids.subspan(i, 1), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
+                solids.single(i), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
             if (contacts.empty()) continue;
             double const along = a + (b - a) * hit_t;
             if (along < best_along) {
@@ -190,7 +199,7 @@ std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
             }
             break;
         }
-    }
+    });
     return best;
 }
 
@@ -481,8 +490,7 @@ RopeImpulse ropeImpulse(RopeEnd const& owner, RopeEnd const& far, Length length,
 }
 
 RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
-                            Vec3<Length> const& far_end, GameMap const& map,
-                            std::span<StructurePrimitive const> solids) {
+                            Vec3<Length> const& far_end, GameMap const& map, SolidSet solids) {
     std::span<StructurePrimitive const> const structures = map.structures;
     std::size_t const structure_count = structures.size();
     Vec3<double> const owner_mm = toMm(owner_end);
@@ -629,8 +637,7 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
 }
 
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
-                                        GameMap const& map,
-                                        std::span<StructurePrimitive const> solids) {
+                                        GameMap const& map, SolidSet solids) {
     PlayerState& owner = world->agents[owner_index];
     AgentGrapple& grapple = owner.live.grapple;
     if (grapple.remaining_ns == 0 * ns) {
@@ -772,8 +779,7 @@ bool touchesPath(RopePath const& path, Vec3<double> const& a, Vec3<double> const
 
 }  // namespace
 
-void applyGrappleTethers(WorldState* next, GameMap const& map,
-                         std::span<StructurePrimitive const> solids, SecondF64 dt) {
+void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt) {
     for (std::size_t index = 0; index < next->agents.size(); ++index) {
         GrapplePhase const phase = next->agents[index].live.grapple.phase;
         if (phase == GrapplePhase::k_flying) {

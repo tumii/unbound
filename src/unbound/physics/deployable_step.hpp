@@ -15,10 +15,14 @@
 
 namespace unbound {
 
-/// \brief `map.structures` followed by `deployableSolid(d)` for every `d` in `deployables`, in
-///   order -- the span every kernel call of one tick shares.
+/// \brief `deployableSolid(d)` for every `d` in `deployables`, in order. Pure.
+[[nodiscard]] std::vector<StructurePrimitive> deployableSolids(
+    std::vector<DeployableState> const& deployables);
+
+/// \brief `map.structures` followed by `deployableSolids(deployables)`: a copy, for callers
+///   outside the kernel; stepWorld uses `SolidSet{map, deployableSolids(deployables)}` instead.
 /// \detail Index `i < map.structures.size()` is a map structure; index `map.structures.size() +
-///   k` is `deployables[k]`. Pure; allocates one vector per call (counts are tiny).
+///   k` is `deployables[k]`. Pure; allocates one vector per call.
 [[nodiscard]] std::vector<StructurePrimitive> worldSolids(
     GameMap const& map, std::vector<DeployableState> const& deployables);
 

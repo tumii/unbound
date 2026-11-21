@@ -122,8 +122,7 @@ std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action
 
 AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
-                       MovementConstraint const& constraint,
-                       std::span<StructurePrimitive const> solids,
+                       MovementConstraint const& constraint, SolidSet solids,
                        std::uint8_t live_owned_placed_count,
                        std::span<RubberPatch const> rubber_patches) {
     std::vector<RejectedAction> implausible;
@@ -173,7 +172,7 @@ std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     GameMap const& map, MovementConstraint const& constraint) {
     AgentStep const result =
         stepAuthored(before, controls, std::vector<AgentAction>(actions.begin(), actions.end()),
-                     actions.front().tick, map, constraint, map.structures, 0);
+                     actions.front().tick, map, constraint, SolidSet{map}, 0);
     std::vector<std::optional<ActionRejectReason>> verdicts(actions.size());
     for (RejectedAction const& rejected : result.output.rejected) {
         for (std::size_t i = 0; i < actions.size(); ++i) {

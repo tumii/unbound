@@ -2,6 +2,7 @@
 
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -56,9 +57,11 @@ namespace unbound {
 ///   (k_ski_field_depth - k_ski_range) / w (less when capped): a faster approach is turned less.
 ///   The band time is continuous, so the tick phase does not change the total turn beyond the
 ///   per-tick change of w. Pure, deterministic.
-[[nodiscard]] Vec3<Speed> skiApproachVelocity(
-    GameMap const& map, std::span<StructurePrimitive const> solids, Vec3<Length> const& feet,
-    Capsule const& volume, Vec3<Speed> const& velocity, Vec3<double> const& feet_up,
-    Vec3<double> const& heading, Vec3<double> const& view_forward);
+[[nodiscard]] Vec3<Speed> skiApproachVelocity(GameMap const& map, SolidSet solids,
+                                              Vec3<Length> const& feet, Capsule const& volume,
+                                              Vec3<Speed> const& velocity,
+                                              Vec3<double> const& feet_up,
+                                              Vec3<double> const& heading,
+                                              Vec3<double> const& view_forward);
 
 }  // namespace unbound

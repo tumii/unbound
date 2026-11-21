@@ -9,6 +9,7 @@
 #include <span>
 
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -115,7 +116,7 @@ struct SkiStart {
 [[nodiscard]] SkiStart skiTickStart(PlayerState const& prev, PlayerInputState const& input,
                                     SkiDirections const& directions,
                                     MovementConstraint const& constraint, GameMap const& map,
-                                    std::span<StructurePrimitive const> solids);
+                                    SolidSet solids);
 
 /// \brief The share of gravity's normal component the ski layer bears at `distance`:
 ///   `clamp((k_ski_layer + k_ski_layer_ramp - distance) / k_ski_layer_ramp, 0, 1)` -- all of it at
@@ -219,8 +220,7 @@ struct SkiEnd {
 ///   a last normal with `dot(n, up)` of about `(height - 2 * radius) / 2 / (bore radius - radius -
 ///   k_ski_layer)`. A half pipe has no bore above its rim, so its lock ends at the rim. Pure.
 [[nodiscard]] SkiEnd skiTickEnd(SkiStart const& start, PlayerInputState const& input, bool jumped,
-                                suit::SuitType suit, GameMap const& map,
-                                std::span<StructurePrimitive const> solids,
+                                suit::SuitType suit, GameMap const& map, SolidSet solids,
                                 Vec3<Length> const& feet, Vec3<Speed> const& velocity);
 
 }  // namespace unbound

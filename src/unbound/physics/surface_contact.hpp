@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -27,12 +28,15 @@ struct SurfaceContact {
 /// \detail Every solid is an obstacle -- support-vs-obstacle classification (standing on a
 ///   roof, skiing a pipe wall) is Phase 2, so this returns only push-out contacts, in `solids`
 ///   order for deterministic resolution (`solid_index` is the element's index in `solids`;
-///   contacts are returned in ascending index order). A cheap per-solid bounding-sphere reject
-///   prunes the exact test; solid counts are tiny, so nothing fancier. Pure: a function of
+///   contacts are returned in ascending index order). A solid is tested exactly only when
+///   its bounding sphere meets the body's (centre (capsule_bottom + capsule_top) / 2, reach
+///   |capsule_top - capsule_bottom| / 2 + radius). The solids considered are
+///   forEachSolidCandidate(solids, centre +- (reach + k_solid_query_pad_mm)), which contains every
+///   such solid, so the result is the same with and without a grid. Pure: a function of
 ///   (solids, geometry) only -- a `std::vector<StructurePrimitive>` (e.g. `map.structures`)
-///   converts implicitly, so every existing call site is unaffected -- structures/deployables are
+///   converts implicitly to a SolidSet without a grid -- structures/deployables are
 ///   static-for-the-tick data, so this keeps step() a pure function of (state, input, map).
-std::vector<SurfaceContact> queryStructureContacts(std::span<StructurePrimitive const> solids,
+std::vector<SurfaceContact> queryStructureContacts(SolidSet solids,
                                                    Vec3<Length> const& capsule_bottom,
                                                    Vec3<Length> const& capsule_top, Length radius);
 
@@ -55,10 +59,11 @@ struct StructureSupport {
 ///   feet.z)` (step_up.hpp) with feet = `capsule_bottom - radius * z`, where `contact` is the
 ///   capsule's contact (radius inflated by `k_ground_epsilon_mm`) with the solid: a step edge
 ///   supports with normal (0, 0, 1), a wall edge never supports, a face is judged on its own
-///   normal. When several faces qualify the deepest (greatest penetration) wins. The ski field is
-///   not support: it is ski_field.hpp's. Pure -- `solids` are static-for-the-tick data.
-StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
-                                          Vec3<Length> const& capsule_bottom,
+///   normal. When several faces qualify the deepest (greatest penetration) wins, the lower index on
+///   a tie. The ski field is not support: it is ski_field.hpp's. Pure -- `solids` are
+///   static-for-the-tick data. The body sphere uses radius + k_ground_epsilon_mm; solids are
+///   visited as in queryStructureContacts, so the result is the same with and without a grid.
+StructureSupport classifyStructureSupport(SolidSet solids, Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius);
 
 /// \brief The nearest point on any structure primitive to an arbitrary world point, with that
@@ -85,11 +90,8 @@ NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solid
 ///   returns the contacts at the FIRST substep that touches any solid, with `*hit_t` set to
 ///   that substep fraction in [0, 1] (0 if already overlapping at the start).
 /// \detail Empty, and `*hit_t` untouched, when the swept path never touches a solid.
-std::vector<SurfaceContact> sweptStructureContacts(std::span<StructurePrimitive const> solids,
-                                                   Vec3<Length> const& bottom_start,
-                                                   Vec3<Length> const& top_start,
-                                                   Vec3<Length> const& bottom_end,
-                                                   Vec3<Length> const& top_end, Length radius,
-                                                   double* hit_t);
+std::vector<SurfaceContact> sweptStructureContacts(
+    SolidSet solids, Vec3<Length> const& bottom_start, Vec3<Length> const& top_start,
+    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t);
 
 }  // namespace unbound

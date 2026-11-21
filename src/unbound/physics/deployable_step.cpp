@@ -87,14 +87,22 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
 
 }  // namespace
 
+std::vector<StructurePrimitive> deployableSolids(std::vector<DeployableState> const& deployables) {
+    std::vector<StructurePrimitive> solids;
+    solids.reserve(deployables.size());
+    for (DeployableState const& deployable : deployables) {
+        solids.push_back(deployableSolid(deployable));
+    }
+    return solids;
+}
+
 std::vector<StructurePrimitive> worldSolids(GameMap const& map,
                                             std::vector<DeployableState> const& deployables) {
     std::vector<StructurePrimitive> solids;
     solids.reserve(map.structures.size() + deployables.size());
     solids.insert(solids.end(), map.structures.begin(), map.structures.end());
-    for (DeployableState const& deployable : deployables) {
-        solids.push_back(deployableSolid(deployable));
-    }
+    std::vector<StructurePrimitive> const extras = deployableSolids(deployables);
+    solids.insert(solids.end(), extras.begin(), extras.end());
     return solids;
 }
 

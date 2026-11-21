@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/state/agent.hpp"
@@ -285,7 +286,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument
 ///   form.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
-               MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
+               MovementConstraint const& constraint, SolidSet solids,
                std::uint8_t live_owned_placed_count = 0,
                std::span<RubberPatch const> rubber_patches = {});
 

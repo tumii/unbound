@@ -5,6 +5,7 @@
 
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -56,7 +57,6 @@ inline constexpr int k_launch_clear_max_hops = 8;
 ///   (the check is in full 3D, a clamped session's off-slice muzzle included). The copy's
 ///   despawn, bounce or stick flags never reach the result. Pure; deterministic.
 [[nodiscard]] ProjectileState clearLaunchStart(ProjectileState round, PlayerState const& author,
-                                               GameMap const& map,
-                                               std::span<StructurePrimitive const> solids);
+                                               GameMap const& map, SolidSet solids);
 
 }  // namespace unbound

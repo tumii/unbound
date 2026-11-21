@@ -453,14 +453,13 @@ bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot, bool 
 
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint) {
-    return step(prev, input, now, map, constraint, map.structures);
+    return step(prev, input, now, map, constraint, SolidSet{map});
 }
 
 // ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
-               GameMap const& map, MovementConstraint const& constraint,
-               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count,
-               std::span<RubberPatch const> rubber_patches) {
+               GameMap const& map, MovementConstraint const& constraint, SolidSet solids,
+               std::uint8_t live_owned_placed_count, std::span<RubberPatch const> rubber_patches) {
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`

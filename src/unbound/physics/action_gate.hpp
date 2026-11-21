@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -243,8 +244,7 @@ struct FireGateInputs {
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,
-                                     std::span<StructurePrimitive const> solids,
-                                     std::uint8_t live_owned_placed_count,
+                                     SolidSet solids, std::uint8_t live_owned_placed_count,
                                      std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's

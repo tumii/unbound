@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -170,8 +171,7 @@ FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet,
 /// \brief Same as the three-argument classifyFaceSupport, but against `solids`
 ///   (physics/deployable_step.hpp's worldSolids) instead of `map.structures`, so a deployable in
 ///   `solids` past `map.structures.size()` can be stood on exactly like a map structure.
-FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume,
-                                std::span<StructurePrimitive const> solids);
+FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume, SolidSet solids);
 
 /// \brief Whether `map` has any analytic region boundary at all.
 /// \detail A region-free map has none, so its bodies provably never enter the boundary sweep, the

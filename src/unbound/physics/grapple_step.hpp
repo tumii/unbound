@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -72,9 +73,9 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 /// \brief One tick of wrap, unwrap and snap rules for `grapple`'s rope from `owner_end` to
 ///   `far_end`; writes `grapple->pivots`/`pivot_count` (and nothing else).
 /// \pre `grapple` non-null; `grapple->phase` is `k_flying` or `k_attached`; `pivot_count <=
-///   k_rope_max_pivots`; `solids` is `worldSolids(map, deployables)`: the map structures first, in
-///   `map.structures` order (so index j < `map.structures.size()` is `map.structures[j]`), then one
-///   solid per live deployable.
+///   k_rope_max_pivots`; `solids` is `SolidSet{map, deployableSolids(deployables)}`: the map
+///   structures first, in `map.structures` order (so index j < `map.structures.size()` is
+///   `map.structures[j]`), then one solid per live deployable.
 /// \detail "Sweep X->Y" = a sphere of `Grapple::rope_radius / 2` swept from X to Y against
 ///   `solids` (exact to within a fraction of that radius over any leg length); its contact is the
 ///   first solid touched along the way (lower index on a tie), with a contact point c and an
@@ -132,14 +133,15 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   At most one wrap per leg per call. Returns `k_intact` otherwise. Pure apart from the writes.
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
-                                          std::span<StructurePrimitive const> solids);
+                                          SolidSet solids);
 
 /// \brief What `advanceGrappleHook` left the hook in.
 enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retracting, k_cleared };
 
 /// \brief One flight tick of `world->agents[owner_index]`'s hook with its end conditions.
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
-///   is `worldSolids(map, world->deployables)`.
+///   is `SolidSet{map, deployableSolids(world->deployables)}`: the map structures first, then the
+///   deployables.
 /// \detail With g = the owner's grapple and the owner end the rope's owner end, the launcher
 ///   muzzle `grappleMuzzlePoint(owner, weaponAimOf(owner,
 ///   effectiveConstraint(*world).plane).frame)` (kinematics/weapon_pose.hpp, the point the hook
@@ -165,11 +167,11 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///   owner during flight. Writes only the owner's grapple and arm.
 /// \todo ISSUE 26-09-26-01 Projectile table duplication, stuck rounds, crossing velocity
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
-                                        GameMap const& map,
-                                        std::span<StructurePrimitive const> solids);
+                                        GameMap const& map, SolidSet solids);
 
 /// \brief The per-tick hook and rope pass of `stepWorld`, every agent in vector order.
-/// \pre `next` non-null; `dt > 0`; `solids` is `worldSolids(map, next->deployables)`.
+/// \pre `next` non-null; `dt > 0`; `solids` is `SolidSet{map,
+///   deployableSolids(next->deployables)}`: the map structures first, then the deployables.
 /// \detail `k_flying`: `advanceGrappleHook` once. `k_attached`: the far end and its detach rules
 ///   (`k_world` = `anchor`, immovable; `k_agent` = the agent whose `agent_id == target_id`: its
 ///   capsule centre (`position + (0,0,suit height/2)`), velocity and suit mass, DETACHED when
@@ -192,8 +194,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   its `position`, owner the grappling agent, keeping the return timer. Then `anchor` = the far
 ///   end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
-void applyGrappleTethers(WorldState* next, GameMap const& map,
-                         std::span<StructurePrimitive const> solids, SecondF64 dt);
+void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
 /// \brief Cuts every rope a damaging round or blast of this tick touches.
 /// \pre `next` non-null; `next->tick` is the tick being produced.
