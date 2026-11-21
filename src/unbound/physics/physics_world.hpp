@@ -271,11 +271,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
                MovementConstraint const& constraint = MovementConstraint{});
 
 /// \brief Same as the four-argument step, but resolves every structure push-out/support query
-///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
-///   directly, so a deployable past `map.structures.size()` in `solids` blocks/supports the agent
-///   exactly like a map structure. The four-argument form forwards to this one with
-///   `map.structures`, so a solids-empty session is byte-identical to before deployables existed.
-///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
+///   against `solids` (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the
+///   deployables) instead of `map.structures` directly, so a deployable past
+///   `map.structures.size()` in `solids` blocks/supports the agent exactly like a map structure.
+///   The four-argument form forwards to this one with `map.structures`, so a solids-empty session
+///   is byte-identical to before deployables existed. `solids` is not defaulted: `stepWorld` always
+///   builds and forwards it.
 /// \detail `live_owned_placed_count` is the count of `prev`'s own placed items still live on the
 ///   field that its arm pouch is tied to (`deployable.hpp`'s `livePlacedCountForArm(deployables,
 ///   prev.spawn.agent_id, prev.live.arm.item, prev.spawn.arm_weapon)`: live mines for a mine arm,

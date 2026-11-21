@@ -242,6 +242,8 @@ struct WorldStepTiming {
 ///   the default clamped constraint rounds and bodies are projected onto the slice, so an off-axis
 ///   `aim_target` takes effect only under free heading (see `MovementConstraint` in
 ///   unbound/state/rules.hpp and `stepProjectile`).
+///   The result does not depend on `map.structure_grid`: the grid only narrows which structures a
+///   query visits (physics/solid_set.hpp).
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
