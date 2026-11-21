@@ -9,6 +9,7 @@
 
 #include "src/unbound/world/structure_bounds.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 
@@ -34,6 +35,20 @@ bool isSolidSample(GameMap const& map, Vec3<double> const& point_mm) {
     return false;
 }
 
+/// \brief Whether `point_mm` is solid, testing only the structures whose grid box contains it.
+/// \pre `structureGridCovers(map.structure_grid, map.structures.size())`.
+/// \detail Equals `isSolidSample(map, point_mm)`: a structure containing the point lies in its
+///   bounding sphere and so in its grid box.
+bool isSolidSampleOnGrid(GameMap const& map, Vec3<double> const& point_mm,
+                         std::vector<std::uint32_t>& candidates) {
+    if (isSolidColumn(map, point_mm)) return true;
+    structureGridCandidates(map.structure_grid, {point_mm, point_mm}, &candidates);
+    for (std::uint32_t const index : candidates) {
+        if (structureContainsPoint(map.structures[index], point_mm)) return true;
+    }
+    return false;
+}
+
 /// \brief Narrows `[t_enter, t_exit]` to the parameters at which `start + direction * t` lies
 ///   within `[lo, hi]` on one axis.
 /// \detail Returns false only when the segment provably misses the slab. A zero `direction`
@@ -54,6 +69,10 @@ bool clipSlab(double start, double direction, double lo, double hi, double& t_en
 /// \brief How far each face of a structure's bounds is grown before its span along a march is
 ///   clipped, in mm.
 constexpr double k_span_slack_mm = 1.0;
+
+/// \brief How far each face of a structure's grid box, and of the march's query box, is grown
+///   before the long march's grid filter, in mm.
+constexpr double k_grid_slack_mm = 1.0;
 
 /// \brief How far each term of a square's solid envelope is grown, in mm.
 constexpr double k_envelope_slack_mm = 1.0;
@@ -269,6 +288,19 @@ ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
     int const sample_count = static_cast<int>(std::floor(range_mm / step_mm));
     Vec3<double> const probe_point = start_mm + direction * probe_mm;
 
+    bool const on_grid = structureGridCovers(map.structure_grid, map.structures.size());
+    thread_local std::vector<std::uint32_t> candidates;
+
+    if (sample_count + 1 < k_broad_phase_min_samples && on_grid) {
+        if (isSolidSampleOnGrid(map, probe_point, candidates)) return {true, 0.0};
+        for (int k = 1; k <= sample_count; ++k) {
+            double const distance_mm = static_cast<double>(k) * step_mm;
+            if (isSolidSampleOnGrid(map, start_mm + direction * distance_mm, candidates)) {
+                return {true, distance_mm};
+            }
+        }
+        return {false, 0.0};
+    }
     if (sample_count + 1 < k_broad_phase_min_samples) {
         if (isSolidSample(map, probe_point)) return {true, 0.0};
         for (int k = 1; k <= sample_count; ++k) {
@@ -281,15 +313,35 @@ ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
     thread_local std::vector<StructureSpan> spans;
     thread_local std::vector<EnvelopeTerm> envelope;
     spans.clear();
-    // ISSUE 26-11-21-01 clearanceAlong recomputes structure bounds on every call
     double const t_max = std::max(probe_mm, static_cast<double>(sample_count) * step_mm);
-    for (std::size_t index = 0; index < map.structures.size(); ++index) {
+    auto const add_span = [&](std::size_t index) {
         double t_enter = 0.0;
         double t_exit = 0.0;
         if (clipSpan(start_mm, direction, t_max, structureBounds(map.structures[index]), t_enter,
                      t_exit)) {
             spans.push_back({index, t_enter, t_exit});
         }
+    };
+    if (on_grid) {
+        Vec3<double> const end_mm = start_mm + direction * t_max;
+        Vec3<double> const slack{k_grid_slack_mm, k_grid_slack_mm, k_grid_slack_mm};
+        StructureBox const query{
+            Vec3<double>{std::min(start_mm.x, end_mm.x), std::min(start_mm.y, end_mm.y),
+                         std::min(start_mm.z, end_mm.z)} -
+                slack,
+            Vec3<double>{std::max(start_mm.x, end_mm.x), std::max(start_mm.y, end_mm.y),
+                         std::max(start_mm.z, end_mm.z)} +
+                slack};
+        structureGridCandidates(map.structure_grid, query, &candidates);
+        for (std::uint32_t const index : candidates) {
+            StructureBox const& box = map.structure_grid.boxes[index];
+            if (segmentMeetsBox({box.min_mm - slack, box.max_mm + slack}, start_mm, direction,
+                                t_max)) {
+                add_span(index);
+            }
+        }
+    } else {
+        for (std::size_t index = 0; index < map.structures.size(); ++index) add_span(index);
     }
     ColumnTester column(map, envelope);
 
