@@ -25,7 +25,13 @@ struct ClearanceHit {
 ///   function of (map, start, direction, range_mm, step_mm, probe_mm) only.
 ///   The result is exactly that of testing every sample against its column and every structure;
 ///   the march only leaves out tests that cannot hold. A structure is tested only at samples on
-///   the stretch of the march that meets its `structureBounds` grown by 1 mm per face. A
+///   the stretch of the march that meets its `structureBounds` grown by 1 mm per face. When
+///   `structureGridCovers(map.structure_grid, map.structures.size())`, a structure is tested only
+///   if its grid box (structure_grid.hpp) meets the march. For a march of fewer than 3 samples,
+///   that means the box contains the sample point. Otherwise the box meets the box of start_mm and
+///   start_mm + direction * t_max (t_max = max(probe_mm, floor(range_mm / step_mm) * step_mm)), and
+///   segmentMeetsBox holds for the segment over [0, t_max], both with the box grown by 1 mm per
+///   face. Otherwise every structure is a candidate. The result is the same either way. A
 ///   sample's column is not tested when the sample lies in a clear terrain square: inside the
 ///   lattice of layer 0's grid, on a map whose layers all share that grid (or have none), and
 ///   with the sample's z outside the square's solid envelope: the bounds its layers' corner

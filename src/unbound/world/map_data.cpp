@@ -805,6 +805,7 @@ GameMap loadMap(std::string const& path) {
     }
 
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
+    map.structure_grid = buildStructureGrid(map.structures);
     return map;
 }
 

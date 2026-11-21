@@ -1,5 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# Smoke: the jet ground-effect cast and a 300 m cast on a loaded classic map, with the structure
+# grid loadMap builds and with it cleared.
+cc_test(
+    name = "structure_grid_clearance_smoke_test",
+    srcs = ["structure_grid_clearance_smoke_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
+    deps = [
+        "//src/unbound/world:jet_clearance",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Data / interface layer: every physics header (state structs plus the free
 # functions the kernel implements). Pure declarations -- depends only on
 # //unbound/common + world, no simulation object code -- so consumers that merely read or
@@ -30,6 +48,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_sphere",
         "//src/unbound/world:volume_sample",
         "//unbound/common:extension",
         "//unbound/common:suit",
