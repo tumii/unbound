@@ -18,6 +18,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:solid_set",
         "//src/unbound/physics:types",
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
