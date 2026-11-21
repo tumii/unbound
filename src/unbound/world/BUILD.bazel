@@ -255,6 +255,7 @@ cc_library(
     deps = [
         ":structure_bounds",
         ":structure_contains",
+        ":structure_grid",
         ":map_data",
         ":volume_sample",
         "//unbound/common:units",
