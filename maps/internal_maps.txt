@@ -6,4 +6,5 @@ cave_stress
 pipe_park
 rolling_hills_1600x1600
 testbed
+tilt_park
 tutorial
