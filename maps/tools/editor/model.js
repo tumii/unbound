@@ -232,7 +232,8 @@
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
    *   structure object. A box record always carries `top_inset_mm` (four numbers, default
    *   [0, 0, 0, 0]; a manifest "top_scale" is converted to insets) and `cuts` (an array of
-   *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). An arc
+   *   `{center_mm, half_mm}` in host-local mm, copied; [] when the manifest has none). A box or
+   *   wedge record carries `pitch_deg` and `roll_deg` (default 0). An arc
    *   record carries `slope` (default 0) and `bowl_ends` (default "none"); a bend record the
    *   arc's cross-section keys plus `bend_radius_mm` and `bend_deg`. A box, wedge, frustum or
    *   sphere record carries `carve_terrain` (default false), `carve_bottom_mm` and
@@ -247,6 +248,8 @@
     };
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
+      out.pitch_deg = s.pitch_deg || 0;
+      out.roll_deg = s.roll_deg || 0;
       if (s.kind === "box") {
         out.top_inset_mm = topInsetFromManifest(s);
         out.cuts = (s.cuts || []).map(function (c) {
@@ -291,7 +294,7 @@
   }
 
   /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
-   *   exactly as serializeManifest's structureToJson; a box writes "top_inset_mm" only when one
+   *   exactly as serializeManifest's structureToJson; a box or wedge writes "pitch_deg" and "roll_deg" each only when non-zero; a box writes "top_inset_mm" only when one
    *   of its insets is non-zero and "cuts" only when it has at least one; a record with
    *   `carve_terrain` writes "carve_terrain": true and "carve_bottom_mm" / "carve_inset_mm" when
    *   non-zero (neither without carve_terrain). Pure. */
@@ -300,6 +303,8 @@
     if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
+      if (s.pitch_deg) out.pitch_deg = s.pitch_deg;
+      if (s.roll_deg) out.roll_deg = s.roll_deg;
       if (s.kind === "box" && s.top_inset_mm && s.top_inset_mm.some(function (v) { return v !== 0; })) {
         out.top_inset_mm = s.top_inset_mm.slice();
       }
