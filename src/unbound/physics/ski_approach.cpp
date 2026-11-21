@@ -43,10 +43,10 @@ Vec3<Speed> skiTurnVelocity(Vec3<Speed> const& velocity, Vec3<double> const& nor
     return Vec3<Speed>{out.x * mm / s, out.y * mm / s, out.z * mm / s};
 }
 
-Vec3<Speed> skiApproachVelocity(GameMap const& map, std::span<StructurePrimitive const> solids,
-                                Vec3<Length> const& feet, Capsule const& volume,
-                                Vec3<Speed> const& velocity, Vec3<double> const& feet_up,
-                                Vec3<double> const& heading, Vec3<double> const& view_forward) {
+Vec3<Speed> skiApproachVelocity(GameMap const& map, SolidSet solids, Vec3<Length> const& feet,
+                                Capsule const& volume, Vec3<Speed> const& velocity,
+                                Vec3<double> const& feet_up, Vec3<double> const& heading,
+                                Vec3<double> const& view_forward) {
     double const dt = k_physics_tick.numerical_value_in(s);
     Vec3<double> const v_mm = inMmPerS(velocity);
     double const speed = length(v_mm);

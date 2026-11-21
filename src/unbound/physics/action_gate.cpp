@@ -122,8 +122,7 @@ std::size_t roundsSpawnedBy(PlayerState const& author, AgentAction const& action
 
 AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                        std::vector<AgentAction> actions, TickPoint now, GameMap const& map,
-                       MovementConstraint const& constraint,
-                       std::span<StructurePrimitive const> solids,
+                       MovementConstraint const& constraint, SolidSet solids,
                        std::uint8_t live_owned_placed_count,
                        std::span<RubberPatch const> rubber_patches) {
     std::vector<RejectedAction> implausible;

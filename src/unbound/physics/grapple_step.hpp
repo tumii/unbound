@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -132,7 +133,7 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///   At most one wrap per leg per call. Returns `k_intact` otherwise. Pure apart from the writes.
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
-                                          std::span<StructurePrimitive const> solids);
+                                          SolidSet solids);
 
 /// \brief What `advanceGrappleHook` left the hook in.
 enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retracting, k_cleared };
@@ -165,8 +166,7 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///   owner during flight. Writes only the owner's grapple and arm.
 /// \todo ISSUE 26-09-26-01 Projectile table duplication, stuck rounds, crossing velocity
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
-                                        GameMap const& map,
-                                        std::span<StructurePrimitive const> solids);
+                                        GameMap const& map, SolidSet solids);
 
 /// \brief The per-tick hook and rope pass of `stepWorld`, every agent in vector order.
 /// \pre `next` non-null; `dt > 0`; `solids` is `worldSolids(map, next->deployables)`.
@@ -192,8 +192,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   its `position`, owner the grappling agent, keeping the return timer. Then `anchor` = the far
 ///   end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
 ///   nothing. No grappling agent: byte-identical no-op.
-void applyGrappleTethers(WorldState* next, GameMap const& map,
-                         std::span<StructurePrimitive const> solids, SecondF64 dt);
+void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt);
 
 /// \brief Cuts every rope a damaging round or blast of this tick touches.
 /// \pre `next` non-null; `next->tick` is the tick being produced.

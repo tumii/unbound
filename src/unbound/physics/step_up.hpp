@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -72,8 +73,7 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 
 /// \brief Whether the upright capsule `volume` with feet at `feet` touches none of `solids`
 ///   (queryStructureContacts is empty). An empty span is always clear. Pure.
-[[nodiscard]] bool capsuleClearOf(std::span<StructurePrimitive const> solids,
-                                  Vec3<Length> const& feet, Capsule const& volume);
+[[nodiscard]] bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume);
 
 /// \brief The least upward lift in [0, max_lift] after which the capsule is clear of every solid.
 /// \pre max_lift >= 0.
@@ -81,9 +81,8 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 ///   feet + max_lift (no headroom). Otherwise the result L is bisected (30 iterations) such that
 ///   capsuleClearOf at feet + L holds and L lies within max_lift / 2^30 of the least such lift.
 ///   Pure.
-[[nodiscard]] std::optional<Length> stepLift(std::span<StructurePrimitive const> solids,
-                                             Vec3<Length> const& feet, Capsule const& volume,
-                                             Length max_lift);
+[[nodiscard]] std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet,
+                                             Capsule const& volume, Length max_lift);
 
 /// \brief The step lift at `end_feet` for a tick that moved the capsule from `start_feet` to
 ///   `end_feet`, or std::nullopt when the path raised by k_step_height_mm is not clear.
@@ -91,7 +90,7 @@ enum class LedgeContact : std::uint8_t { k_face, k_step, k_wall };
 ///   k_step_height_mm) to end_feet + (0, 0, k_step_height_mm) finds any contact. Otherwise
 ///   stepLift(solids, end_feet, volume, k_step_height_mm + max(start_feet.z - end_feet.z, 0)).
 ///   Pure.
-[[nodiscard]] std::optional<Length> steppedSweepLift(std::span<StructurePrimitive const> solids,
+[[nodiscard]] std::optional<Length> steppedSweepLift(SolidSet solids,
                                                      Vec3<Length> const& start_feet,
                                                      Vec3<Length> const& end_feet,
                                                      Capsule const& volume);

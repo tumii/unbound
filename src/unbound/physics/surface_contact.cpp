@@ -10,8 +10,7 @@
 
 namespace unbound {
 
-StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
-                                          Vec3<Length> const& capsule_bottom,
+StructureSupport classifyStructureSupport(SolidSet solids, Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius) {
     StructureSupport support;
     if (solids.empty()) return support;
@@ -24,7 +23,8 @@ StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> so
     // queryStructureContacts uses: an overlap with the probe capsule implies the spheres meet.
     Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
     Length const body_reach = magnitude(capsule_top - capsule_bottom) * 0.5 + probe_radius;
-    for (StructurePrimitive const& s : solids) {
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        StructurePrimitive const& s = solids[i];
         BoundingSphere const bound = boundingSphere(s);
         Length const sum = bound.radius + body_reach;
         if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) continue;
@@ -47,7 +47,7 @@ StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> so
     return support;
 }
 
-std::vector<SurfaceContact> queryStructureContacts(std::span<StructurePrimitive const> solids,
+std::vector<SurfaceContact> queryStructureContacts(SolidSet solids,
                                                    Vec3<Length> const& capsule_bottom,
                                                    Vec3<Length> const& capsule_top, Length radius) {
     std::vector<SurfaceContact> contacts;
@@ -105,12 +105,9 @@ NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solid
     return out;
 }
 
-std::vector<SurfaceContact> sweptStructureContacts(std::span<StructurePrimitive const> solids,
-                                                   Vec3<Length> const& bottom_start,
-                                                   Vec3<Length> const& top_start,
-                                                   Vec3<Length> const& bottom_end,
-                                                   Vec3<Length> const& top_end, Length radius,
-                                                   double* hit_t) {
+std::vector<SurfaceContact> sweptStructureContacts(
+    SolidSet solids, Vec3<Length> const& bottom_start, Vec3<Length> const& top_start,
+    Vec3<Length> const& bottom_end, Vec3<Length> const& top_end, Length radius, double* hit_t) {
     if (solids.empty()) return {};
 
     Vec3<Length> const displacement = bottom_end - bottom_start;

@@ -13,7 +13,7 @@ namespace unbound {
 
 SkiStart skiTickStart(PlayerState const& prev, PlayerInputState const& input,
                       SkiDirections const& directions, MovementConstraint const& constraint,
-                      GameMap const& map, std::span<StructurePrimitive const> solids) {
+                      GameMap const& map, SolidSet solids) {
     SkiStart start;
     start.up = skiUp(prev);
     Vec3<double> const& up = start.up;
@@ -176,9 +176,8 @@ SkiMotion skiLiftToLockLine(SkiStart const& start, GameMap const& map, Length ra
 }
 
 SkiEnd skiTickEnd(SkiStart const& start, PlayerInputState const& input, bool jumped,
-                  suit::SuitType suit, GameMap const& map,
-                  std::span<StructurePrimitive const> solids, Vec3<Length> const& feet,
-                  Vec3<Speed> const& velocity) {
+                  suit::SuitType suit, GameMap const& map, SolidSet solids,
+                  Vec3<Length> const& feet, Vec3<Speed> const& velocity) {
     SkiEnd end;
     bool const ski_held = input.controls.ski_held;
     Capsule const volume = suitCapsule(suit);

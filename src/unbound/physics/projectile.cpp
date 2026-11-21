@@ -252,8 +252,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 }
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               MovementConstraint const& constraint,
-                               std::span<StructurePrimitive const> solids,
+                               MovementConstraint const& constraint, SolidSet solids,
                                std::span<RubberPatch const> rubber_patches) {
     NanosecondI64 const tick = k_physics_tick_ns * ns;
     bool const countdown_running = prev.live.armed_remaining_ns > 0 * ns;

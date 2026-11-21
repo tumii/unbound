@@ -62,9 +62,8 @@ struct SegmentHit {
 // The nearest hit within one short segment, ties broken solids > agents > flags (lower index
 // first within each), matching grappleCast's own documented tie order.
 std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Length> const& seg_end,
-                                        std::span<StructurePrimitive const> solids,
-                                        std::vector<PlayerState> const& agents, std::uint64_t self,
-                                        std::span<FlagState const> flags) {
+                                        SolidSet solids, std::vector<PlayerState> const& agents,
+                                        std::uint64_t self, std::span<FlagState const> flags) {
     std::optional<SegmentHit> best;
 
     if (!solids.empty()) {
@@ -135,8 +134,7 @@ struct AttachCandidate {
 }  // namespace
 
 GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
-                       MilliMeterF64 range_mm, GameMap const& map,
-                       std::span<StructurePrimitive const> solids,
+                       MilliMeterF64 range_mm, GameMap const& map, SolidSet solids,
                        std::vector<PlayerState> const& agents, std::uint64_t self,
                        std::span<FlagState const> flags) {
     Vec3<Length> const p0 = toLengthVec(origin);
@@ -204,8 +202,7 @@ Vec3<ExactSpeed> hookLaunchVelocity(LaunchBasis const& basis) {
 }
 
 HookFlightTick stepHookFlight(Vec3Point<ExactLength> const& position,
-                              Vec3<ExactSpeed> const& velocity, GameMap const& map,
-                              std::span<StructurePrimitive const> solids,
+                              Vec3<ExactSpeed> const& velocity, GameMap const& map, SolidSet solids,
                               std::vector<PlayerState> const& agents, std::uint64_t self,
                               std::span<FlagState const> flags) {
     double const tick_s = k_physics_tick.numerical_value_in(s);

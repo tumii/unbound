@@ -21,8 +21,7 @@ BodyContacts resolveBodyContacts(Vec3<Length> const& start_feet, Vec3<Speed> con
                                  Capsule const& volume, KilogramF64 mass,
                                  std::optional<FaceId> start_face, TickPoint now,
                                  GameMap const& map, MovementConstraint const& constraint,
-                                 std::span<StructurePrimitive const> solids,
-                                 std::span<RubberPatch const> rubber_patches) {
+                                 SolidSet solids, std::span<RubberPatch const> rubber_patches) {
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Speed> new_v = velocity;

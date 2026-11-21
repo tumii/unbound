@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -53,9 +54,8 @@ struct SkiSurface {
 ///   `k_ski_range`.
 /// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
 /// \todo ISSUE 26-10-01-08 Ski remodel test gaps and nits
-[[nodiscard]] SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
-                                    Vec3<Length> const& feet, Capsule const& volume,
-                                    Vec3<double> const& up);
+[[nodiscard]] SkiSurface skiSurface(GameMap const& map, SolidSet solids, Vec3<Length> const& feet,
+                                    Capsule const& volume, Vec3<double> const& up);
 
 /// \brief As `skiSurface`, with `range` in place of `k_ski_range` everywhere: the candidate gate
 ///   (`distance <= range`), the structure query's inflation (`radius + range`, distance
@@ -68,8 +68,7 @@ struct SkiSurface {
 ///   A surface at distance `d` from the capsule is found for every `range >= d` and not for
 ///   `range < d`. Its reported `distance` and `normal` do not depend on `range` (terrain
 ///   exactly, structures and regions within 1e-6 mm and 1e-9). Pure.
-[[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map,
-                                          std::span<StructurePrimitive const> solids,
+[[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids,
                                           Vec3<Length> const& feet, Capsule const& volume,
                                           Vec3<double> const& up, Length range);
 
@@ -267,7 +266,7 @@ struct SkiLockAssist {
 ///   lock is active, so a floor nearer than the wall hides the wall.
 /// \pre `state` has a body (`armor > 0`). Pure.
 /// \todo ISSUE 26-10-01-05 skiLockFaceNear flashes a ramp lip edge for one tick
-[[nodiscard]] std::optional<Vec3<double>> skiLockFaceNear(
-    PlayerState const& state, GameMap const& map, std::span<StructurePrimitive const> solids);
+[[nodiscard]] std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state,
+                                                          GameMap const& map, SolidSet solids);
 
 }  // namespace unbound
