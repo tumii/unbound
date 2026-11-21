@@ -155,6 +155,7 @@ cc_library(
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
         "//src/unbound/world:volume_sample",
         "//unbound/common:angle",
         "//unbound/common:extension",

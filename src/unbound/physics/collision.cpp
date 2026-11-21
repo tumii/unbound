@@ -12,6 +12,7 @@
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 
 namespace unbound {
 
@@ -624,11 +625,173 @@ bool capsuleTaperedBoxLocal(LocalAxis const& a, double radius_mm, StructurePrimi
     return true;
 }
 
+// One planar face of a tilted box or wedge in its local frame: outward unit normal, plane offset (a
+// point q is on the solid side when dot(normal, q) <= offset) and its `count` (3 or 4) corners,
+// counter-clockwise seen from outside.
+struct ConvexFace {
+    Vec3<double> normal;
+    double offset = 0.0;
+    std::array<Vec3<double>, 4> corners;
+    std::size_t count = 0;
+};
+
+// The faces of a box (6: bottom, top, -y, +x, +y, -x) or wedge (5: bottom, +x back, slope, -y,
+// +y) in its local frame, from structureCorners.
+struct ConvexFaces {
+    std::array<ConvexFace, 6> faces;
+    std::size_t count = 0;
+};
+
+ConvexFaces convexFaces(StructurePrimitive const& s) {
+    static constexpr std::array<std::array<int, 4>, 6> k_box_faces{
+        {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}};
+    static constexpr std::array<std::array<int, 4>, 5> k_wedge_faces{
+        {{0, 3, 2, 1}, {1, 2, 5, 4}, {0, 4, 5, 3}, {0, 1, 4, -1}, {2, 3, 5, -1}}};
+    StructureCorners const c = structureCorners(s);
+    bool const box = s.kind == StructureKind::k_box;
+    std::size_t const n = box ? k_box_faces.size() : k_wedge_faces.size();
+    ConvexFaces out;
+    out.count = n;
+    for (std::size_t f = 0; f < n; ++f) {
+        std::array<int, 4> const& idx = box ? k_box_faces[f] : k_wedge_faces[f];
+        ConvexFace& face = out.faces[f];
+        face.count = idx[3] < 0 ? 3 : 4;
+        for (std::size_t k = 0; k < face.count; ++k) {
+            face.corners[k] = c.points[static_cast<std::size_t>(idx[k])];
+        }
+        Vec3<double> const raw =
+            cross(face.corners[1] - face.corners[0], face.corners[2] - face.corners[0]);
+        face.normal = raw / std::sqrt(dot(raw, raw));
+        face.offset = dot(face.normal, face.corners[0]);
+    }
+    return out;
+}
+
+// Whether `q`, already in `face`'s plane, lies inside its convex polygon (boundary inclusive).
+bool insideConvexFace(ConvexFace const& face, Vec3<double> const& q) {
+    for (std::size_t i = 0; i < face.count; ++i) {
+        Vec3<double> const& a = face.corners[i];
+        Vec3<double> const& b = face.corners[(i + 1) % face.count];
+        if (dot(cross(b - a, q - a), face.normal) < -1e-9) return false;
+    }
+    return true;
+}
+
+// Exact test of the capsule whose axis runs from s0 to s1 (any direction; s0 == s1 is a sphere),
+// both in the solid's local frame, against the convex solid `f`. Inside: the axis's stretch inside
+// every face plane is clipped parametrically and its midpoint pushed out through the face of least
+// depth. Outside: the nearest pair between the axis and the faces (endpoint projections inside a
+// face, edge-axis closest pairs). `up_local` is world +z in the local frame, the normal when the
+// axis touches the surface exactly.
+bool capsuleConvexLocal(Vec3<double> const& s0, Vec3<double> const& s1, double radius_mm,
+                        ConvexFaces const& f, Vec3<double> const& up_local, Vec3<double>* n_local,
+                        double* pen_mm, Vec3<double>* contact_local) {
+    Vec3<double> const d = s1 - s0;
+    double t_lo = 0.0;
+    double t_hi = 1.0;
+    bool blocked = false;
+    for (std::size_t i = 0; i < f.count; ++i) {
+        ConvexFace const& face = f.faces[i];
+        double const room = face.offset - dot(face.normal, s0);
+        double const rate = dot(face.normal, d);
+        if (std::abs(rate) < 1e-12) {
+            blocked = blocked || room < 0.0;
+            continue;
+        }
+        double const t = room / rate;
+        if (rate > 0.0) {
+            t_hi = std::min(t_hi, t);
+        } else {
+            t_lo = std::max(t_lo, t);
+        }
+    }
+    if (!blocked && t_hi >= t_lo) {
+        Vec3<double> const mid = s0 + d * (0.5 * (t_lo + t_hi));
+        double best_depth = std::numeric_limits<double>::max();
+        std::size_t exit_face = 0;
+        for (std::size_t i = 0; i < f.count; ++i) {
+            double const depth = f.faces[i].offset - dot(f.faces[i].normal, mid);
+            if (depth < best_depth) {
+                best_depth = depth;
+                exit_face = i;
+            }
+        }
+        *n_local = f.faces[exit_face].normal;
+        *pen_mm = radius_mm + best_depth;
+        *contact_local = mid + f.faces[exit_face].normal * best_depth;
+        return true;
+    }
+    double best_sq = std::numeric_limits<double>::max();
+    Vec3<double> axis_pt = s0;
+    Vec3<double> solid_pt = s0;
+    auto const consider = [&](Vec3<double> const& on_axis, Vec3<double> const& on_solid) {
+        Vec3<double> const delta = on_axis - on_solid;
+        double const d_sq = dot(delta, delta);
+        if (d_sq < best_sq) {
+            best_sq = d_sq;
+            axis_pt = on_axis;
+            solid_pt = on_solid;
+        }
+    };
+    for (std::size_t i = 0; i < f.count; ++i) {
+        ConvexFace const& face = f.faces[i];
+        for (Vec3<double> const& end : {s0, s1}) {
+            Vec3<double> const projected =
+                end - face.normal * (dot(face.normal, end) - face.offset);
+            if (insideConvexFace(face, projected)) consider(end, projected);
+        }
+        for (std::size_t k = 0; k < face.count; ++k) {
+            auto const [on_axis, on_edge] =
+                closestSegmentPair(s0, s1, face.corners[k], face.corners[(k + 1) % face.count]);
+            consider(on_axis, on_edge);
+        }
+    }
+    double const dist = std::sqrt(best_sq);
+    if (dist >= radius_mm) return false;
+    *n_local = dist > 1e-9 ? (axis_pt - solid_pt) / dist : up_local;
+    *pen_mm = radius_mm - dist;
+    *contact_local = solid_pt;
+    return true;
+}
+
+// The tilted box or wedge test: the capsule axis taken into the solid's local frame
+// (structureLocalPoint), solved by capsuleConvexLocal, the result taken back to world.
+bool capsuleTiltedOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                          Length radius, StructurePrimitive const& s, Vec3<double>* normal,
+                          Length* penetration, Vec3<Length>* contact_point) {
+    auto const to_mm = [](Vec3<Length> const& p) {
+        return Vec3<double>{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                            p.z.numerical_value_in(mm)};
+    };
+    StructureAxes const axes = structureAxes(s);
+    Vec3<double> const up_local{axes.x.z, axes.y.z, axes.z.z};
+    Vec3<double> n_local;
+    double pen_mm = 0.0;
+    Vec3<double> contact_local;
+    if (!capsuleConvexLocal(structureLocalPoint(s, to_mm(capsule_bottom)),
+                            structureLocalPoint(s, to_mm(capsule_top)),
+                            radius.numerical_value_in(mm), convexFaces(s), up_local, &n_local,
+                            &pen_mm, &contact_local)) {
+        return false;
+    }
+    *normal = axes.x * n_local.x + axes.y * n_local.y + axes.z * n_local.z;
+    *penetration = pen_mm * mm;
+    if (contact_point != nullptr) {
+        Vec3<double> const w = structureWorldPoint(s, contact_local);
+        *contact_point = {w.x * mm, w.y * mm, w.z * mm};
+    }
+    return true;
+}
+
 }  // namespace
 
 bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                        Length radius, StructurePrimitive const& box, Vec3<double>* normal,
                        Length* penetration, Vec3<Length>* contact_point) {
+    if (structureTilted(box)) {
+        return capsuleTiltedOverlap(capsule_bottom, capsule_top, radius, box, normal, penetration,
+                                    contact_point);
+    }
     LocalAxis const a = toLocalAxis(capsule_bottom, capsule_top, box);
     if (boxIsTapered(box)) {
         Vec3<double> n_local;
@@ -658,6 +821,10 @@ bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                          Length radius, StructurePrimitive const& wedge, Vec3<double>* normal,
                          Length* penetration, Vec3<Length>* contact_point) {
+    if (structureTilted(wedge)) {
+        return capsuleTiltedOverlap(capsule_bottom, capsule_top, radius, wedge, normal, penetration,
+                                    contact_point);
+    }
     LocalAxis const a = toLocalAxis(capsule_bottom, capsule_top, wedge);
     double const hx = wedge.half_x_mm;
     double const hz = wedge.half_z_mm;
