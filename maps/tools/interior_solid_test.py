@@ -444,8 +444,8 @@ class InteriorBoxesTest(unittest.TestCase):
                     for lo, hi in boxes:
                         self.assertFalse(strictly_inside((x, y, z), lo, hi), ((x, y, z), lo, hi))
 
-        for p in itertools.product(frange(-7.25, 7.25, 0.5), frange(-2.65, 2.65, 0.53),
-                                   frange(0.35, 12.65, 0.5)):
+        for p in itertools.product(frange(-7.25, 7.25, 0.1), frange(-2.65, 2.65, 0.1),
+                                   frange(0.35, 12.65, 0.1)):
             if s.point_solid(bsp, p):
                 self.assertTrue(any(inside(p, lo, hi, 1e-6) for lo, hi in boxes), p)
 
@@ -454,6 +454,66 @@ class InteriorBoxesTest(unittest.TestCase):
         coarse = s.coarsen(s.outer_shell(s.solid_cells(bsp), s.SHELL_OPENING_M), s.SHELL_CELL_M)
         best = min(len(s.merge_boxes(coarse, o)) for o in s.MERGE_ORDERS)
         self.assertLessEqual(len(s.interior_boxes(bsp)), best)
+
+
+class InteriorShapeTest(unittest.TestCase):
+
+    def test_boxes_match_interior_boxes(self):
+        bsp = arch_bsp()
+        boxes, dropped = s.interior_shape(bsp, s.SHELL_CELL_M, s.SHELL_OPENING_M)
+        self.assertEqual(boxes, s.interior_boxes(bsp))
+        self.assertEqual(dropped, 0)
+
+    def test_solid_box_gives_its_bounds_and_drops_nothing(self):
+        low, high = (-1.3, -0.7, 0.1), (2.6, 1.9, 3.3)
+        bsp = s.dif_bsp(dif_bytes(low, high, box_bsp_nodes(low, high)))
+        (box,), dropped = s.interior_shape(bsp, s.SHELL_CELL_M, s.SHELL_OPENING_M)
+        self.assertEqual(dropped, 0)
+        for g, w in zip(tuple(box[0]) + tuple(box[1]), tuple(bsp.low) + tuple(bsp.high)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_detached_smaller_solid_is_dropped_and_counted(self):
+        big = ((-10.3, -4.3, 0.3), (-2.3, 4.3, 8.3))
+        small = ((6.3, -1.3, 0.3), (9.3, 1.3, 3.3))
+        low, high = (-10.3, -4.3, 0.3), (9.3, 4.3, 8.3)
+        bsp = s.dif_bsp(dif_bytes(low, high, union_nodes((big, small))))
+        boxes, dropped = s.interior_shape(bsp, s.SHELL_CELL_M, s.SHELL_OPENING_M)
+        self.assertGreaterEqual(dropped, 1)
+        self.assertTrue(boxes)
+        for lo, hi in boxes:
+            self.assertTrue(inside(lo, *big, 1e-6) and inside(hi, *big, 1e-6), (lo, hi))
+        for p in itertools.product(frange(-10.25, -2.35, 0.2), frange(-4.25, 4.25, 0.2),
+                                   frange(0.35, 8.25, 0.2)):
+            self.assertTrue(any(inside(p, lo, hi, 1e-6) for lo, hi in boxes), p)
+        self.assertEqual(boxes, s.interior_boxes(bsp))
+
+    def test_neighbouring_boxes_share_their_seams(self):
+        boxes = s.interior_boxes(arch_bsp())
+        half = s.TIGHTEN_STEP_M / 2.0
+        for (alo, ahi), (blo, bhi) in itertools.permutations(boxes, 2):
+            for a in range(3):
+                others = [o for o in range(3) if o != a]
+                overlap = all(min(ahi[o], bhi[o]) - max(alo[o], blo[o]) > 1e-6 for o in others)
+                gap = blo[a] - ahi[a]
+                if overlap and -1e-6 < gap <= half:
+                    # Face to face within half a step: one shared plane, no slit.
+                    self.assertAlmostEqual(gap, 0.0, places=6, msg=((alo, ahi), (blo, bhi), a))
+
+    def test_kept_boxes_form_one_connected_group(self):
+        boxes = s.interior_boxes(arch_bsp())
+        eps = 1e-6
+
+        def touch(p, q):
+            gaps = [max(p[0][a], q[0][a]) - min(p[1][a], q[1][a]) for a in range(3)]
+            return all(g <= eps for g in gaps) and sum(g < -eps for g in gaps) >= 1  # face or edge, not corner
+        seen, todo = {0}, [0]
+        while todo:
+            i = todo.pop()
+            for j in range(len(boxes)):
+                if j not in seen and touch(boxes[i], boxes[j]):
+                    seen.add(j)
+                    todo.append(j)
+        self.assertEqual(len(seen), len(boxes))
 
 
 if __name__ == "__main__":
