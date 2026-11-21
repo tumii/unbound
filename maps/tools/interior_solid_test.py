@@ -4,6 +4,7 @@
 The T1/T2 game files are not in the repo: decoder cases build their bytes by hand from the
 documented layouts, the rest go through interior_bytes_testlib."""
 import itertools
+import math
 import struct
 import sys
 import unittest
@@ -514,6 +515,160 @@ class InteriorShapeTest(unittest.TestCase):
                     seen.add(j)
                     todo.append(j)
         self.assertEqual(len(seen), len(boxes))
+
+
+# --- outer shell, merge and tightening as public steps ---
+
+def convex_nodes(planes):
+    """InteriorBsp nodes of one convex solid: each (nx, ny, nz, d) outward plane in a chain whose
+    front is empty and whose back goes on, the last back solid."""
+    count = len(planes)
+    return tuple(tuple(p) + (s.EMPTY_LEAF, i + 1 if i + 1 < count else s.SOLID_LEAF)
+                 for i, p in enumerate(planes))
+
+
+def hollow_box_bsp():
+    """A closed hollow box: six 1 m walls around the cavity [-3, 3]^3."""
+    o, i = 4.0, 3.0
+    walls = (((-o, -o, -o), (-i, o, o)), ((i, -o, -o), (o, o, o)),
+             ((-i, -o, -o), (i, -i, o)), ((-i, i, -o), (i, o, o)),
+             ((-i, -i, -o), (i, i, -i)), ((-i, -i, i), (i, i, o)))
+    return s.dif_bsp(dif_bytes((-o, -o, -o), (o, o, o), union_nodes(walls)))
+
+
+def shared_faces(box, others):
+    faces = set()
+    for other in others:
+        if other == box:
+            continue
+        for a in range(3):
+            rest = [b for b in range(3) if b != a]
+            if not all(min(box[1][b], other[1][b]) - max(box[0][b], other[0][b]) > 1e-6
+                       for b in rest):
+                continue
+            if abs(box[0][a] - other[1][a]) <= 1e-6:
+                faces.add((a, 0))
+            if abs(box[1][a] - other[0][a]) <= 1e-6:
+                faces.add((a, 1))
+    return faces
+
+
+def tightened_merge(bsp):
+    """The documented identity's right side, before the connected-group step."""
+    sh = s.interior_shell(bsp)
+    merged = s.merged_boxes(sh)
+    result = []
+    for m in merged:
+        t = s.tighten_box(sh, m, kept_faces=tuple(shared_faces(m, merged)))
+        if t is None:
+            continue
+        lo = tuple(max(t[0][a], bsp.low[a]) for a in range(3))
+        hi = tuple(min(t[1][a], bsp.high[a]) for a in range(3))
+        if all(lo[a] < hi[a] for a in range(3)):
+            result.append((lo, hi))
+    return result
+
+
+def slanted_block():
+    """[0, 4]^3 whose +x side is a plane turned 10 degrees about z (no axis plane there)."""
+    c, sn = math.cos(math.radians(10.0)), math.sin(math.radians(10.0))
+    planes = [(-1.0, 0.0, 0.0, 0.0), (c, sn, 0.0, -(c * 3.3 + sn * 2.0)),
+              (0.0, -1.0, 0.0, 0.0), (0.0, 1.0, 0.0, -4.0),
+              (0.0, 0.0, -1.0, 0.0), (0.0, 0.0, 1.0, -4.0)]
+    return s.dif_bsp(dif_bytes((0.0, 0.0, 0.0), (4.0, 4.0, 4.0), convex_nodes(planes)))
+
+
+class InteriorShellTest(unittest.TestCase):
+
+    def test_inside_of_a_closed_hollow_box_is_shell_solid_but_not_raw_solid(self):
+        sh = s.interior_shell(hollow_box_bsp())
+        for p in ((0.0, 0.0, 0.0), (1.5, -1.5, 0.5)):
+            self.assertFalse(s.point_solid(sh.bsp, p), p)
+            self.assertTrue(s.shell_solid(sh, p), p)
+
+    def test_point_in_an_arch_opening_is_neither(self):
+        sh = s.interior_shell(arch_bsp())
+        p = (0.0, 0.0, 5.0)
+        self.assertFalse(s.point_solid(sh.bsp, p))
+        self.assertFalse(s.shell_solid(sh, p))
+
+    def test_shell_solid_holds_on_every_raw_solid_point(self):
+        bsp = arch_bsp()
+        sh = s.interior_shell(bsp)
+        for p in itertools.product(frange(-7.2, 7.2, 0.4), frange(-2.6, 2.6, 0.4),
+                                   frange(0.4, 12.6, 0.4)):
+            if s.point_solid(bsp, p):
+                self.assertTrue(s.shell_solid(sh, p), p)
+
+    def test_outside_the_bounds_is_not_shell_solid(self):
+        sh = s.interior_shell(hollow_box_bsp())
+        self.assertFalse(s.shell_solid(sh, (0.0, 0.0, 4.5)))
+
+
+class MergedBoxesTightenTest(unittest.TestCase):
+
+    def _same_boxes(self, got, want):
+        def key(b):
+            return tuple(round(v, 6) for v in tuple(b[0]) + tuple(b[1]))
+        self.assertEqual(sorted(map(key, got)), sorted(map(key, want)))
+
+    def test_identity_on_a_box(self):
+        low, high = (-1.3, -0.7, 0.1), (2.6, 1.9, 3.3)
+        bsp = s.dif_bsp(dif_bytes(low, high, box_bsp_nodes(low, high)))
+        self._same_boxes(s.interior_boxes(bsp), tightened_merge(bsp))
+
+    def test_identity_on_an_arch(self):
+        bsp = arch_bsp()
+        self._same_boxes(s.interior_boxes(bsp), tightened_merge(bsp))
+
+    def test_merged_boxes_do_not_overlap(self):
+        boxes = s.merged_boxes(s.interior_shell(arch_bsp()))
+        self.assertTrue(boxes)
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(all(min(a[1][k], b[1][k]) > max(a[0][k], b[0][k])
+                                     for k in range(3)), (a, b))
+
+    def _face(self, box=((0.0, 0.0, 0.0), (4.0, 4.0, 4.0)), snaps=((), (), ())):
+        sh = s.interior_shell(slanted_block())
+        return s.tighten_box(sh, box, snaps=snaps)[1][0]
+
+    def test_snap_within_half_a_step_is_taken(self):
+        f = self._face()
+        target = f + 0.4 * s.TIGHTEN_STEP_M
+        self.assertAlmostEqual(self._face(snaps=((target,), (), ())), target, places=9)
+
+    def test_snap_beyond_half_a_step_is_not_taken(self):
+        f = self._face()
+        self.assertAlmostEqual(self._face(snaps=((f + 0.6 * s.TIGHTEN_STEP_M,), (), ())), f,
+                               places=9)
+
+    def test_snap_beyond_the_input_extent_is_never_taken(self):
+        f = self._face()
+        box = ((0.0, 0.0, 0.0), (f + 0.05 * s.TIGHTEN_STEP_M, 4.0, 4.0))
+        self.assertAlmostEqual(self._face(box, ((f + 0.3 * s.TIGHTEN_STEP_M,), (), ())), f,
+                               places=9)
+
+    def test_box_without_a_solid_point_gives_none(self):
+        sh = s.interior_shell(arch_bsp())
+        empty = ((-3.0, -2.0, 3.0), (3.0, 2.0, 7.0))  # inside the opening
+        self.assertFalse(s.holds_solid(sh, empty))
+        self.assertIsNone(s.tighten_box(sh, empty))
+
+    def test_excluded_box_removes_its_points(self):
+        low, high = (0.0, 0.0, 0.0), (4.0, 4.0, 4.0)
+        sh = s.interior_shell(s.dif_bsp(dif_bytes(low, high, box_bsp_nodes(low, high))))
+        box = ((1.0, 1.0, 1.0), (3.0, 3.0, 3.0))
+        self.assertTrue(s.holds_solid(sh, box))
+        self.assertFalse(s.holds_solid(sh, box, (((0.5, 0.5, 0.5), (3.5, 3.5, 3.5)),)))
+        self.assertIsNone(s.tighten_box(sh, box, (((0.5, 0.5, 0.5), (3.5, 3.5, 3.5)),)))
+
+    def test_kept_face_stays(self):
+        bsp = slanted_block()
+        sh = s.interior_shell(bsp)
+        box = ((0.0, 0.0, 0.0), (4.0, 4.0, 4.0))
+        self.assertLess(s.tighten_box(sh, box)[1][0], 4.0)
+        self.assertEqual(s.tighten_box(sh, box, kept_faces=((0, 1),))[1][0], 4.0)
 
 
 if __name__ == "__main__":
