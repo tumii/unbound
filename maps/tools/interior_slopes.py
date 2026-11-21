@@ -304,7 +304,7 @@ def walkable_wedges(sh):
     W2 Visibility: a sample s of face_samples is visible iff s + VISIBLE_PUSH_M * n is not
        shell_solid. A face takes part iff its visible weight >= WEDGE_VISIBLE_MIN of its total.
     W3 Planes: key (g, round(n_g, 3), round(n_z, 3), round(d, 2)); a key's plane (n_g, n_z, d)
-       is that of its first taking-part face in leaf_faces order. On a key's plane,
+       is that of its first W1 face in leaf_faces order, taking part or not. On a key's plane,
        z(p_g) = -(d + n_g*p_g)/n_z (n_h is taken as 0).
     W4 Raster: per key, the cells (i, j) of WEDGE_RASTER_M in (p_g, p_h) (cell i spans
        [i, i + 1) * WEDGE_RASTER_M) whose centre lies in a taking-part face's (p_g, p_h)
@@ -318,7 +318,8 @@ def walkable_wedges(sh):
        p, the nearest to z gives p its p_g; without one, p becomes the nearest axis plane
        coordinate on axis g within WEDGE_SNAP_M, if any. Each h end goes to the nearest axis plane
        coordinate on axis h within WEDGE_SNAP_M, if any. Nearest is by distance, ties to the lower
-       coordinate. Then each pair of ends is put in ascending order.
+       coordinate. The axis plane coordinates here are rounded to 1e-6 m. Then each pair of ends
+       is put in ascending order.
     W7 Order: candidates by descending (a1 - a0)*(b1 - b0), then key, then a0, then b0.
     W8 Accept, per candidate, with a LIFO stack of rectangles starting with the candidate:
        - reject when a side < WEDGE_MIN_SIDE_M, the area < WEDGE_MIN_AREA_M2, or the rise
@@ -350,6 +351,9 @@ def walkable_wedges(sh):
             g = 1
         else:
             continue
+        n_g = face.normal[g]
+        key = (g, round(n_g, 3), round(nz, 3), round(face.d, 2))
+        planes_by_key.setdefault(key, (n_g, nz, face.d))
         samples = face_samples(face)
         total = sum(weight for _, weight in samples)
         visible = sum(weight for p, weight in samples
@@ -357,12 +361,10 @@ def walkable_wedges(sh):
                                                    for a in range(3))))
         if visible < WEDGE_VISIBLE_MIN * total:
             continue
-        n_g = face.normal[g]
-        key = (g, round(n_g, 3), round(nz, 3), round(face.d, 2))
-        planes_by_key.setdefault(key, (n_g, nz, face.d))
         faces_by_key.setdefault(key, []).append(face)
 
-    axis_planes = _axis_planes(sh.bsp)
+    axis_planes = [sorted({round(value, 6) for value in values})
+                   for values in _axis_planes(sh.bsp)]
     candidates = []
     for key in sorted(faces_by_key):
         g = key[0]
@@ -404,16 +406,10 @@ def walkable_wedges(sh):
             ends_g = []
             for p in (i * WEDGE_RASTER_M, i1 * WEDGE_RASTER_M):
                 z = surface(p)
-                best = None
-                for c in axis_planes[2]:
-                    if abs(c - z) > WEDGE_SNAP_M:
-                        continue
-                    meet = -(d + n_z * c) / n_g
-                    if abs(meet - p) <= WEDGE_SNAP_M and (
-                            best is None or (abs(c - z), c) < best[0]):
-                        best = ((abs(c - z), c), meet)
-                if best is not None:
-                    p = best[1]
+                c = _nearest(axis_planes[2], z, WEDGE_SNAP_M)
+                meet = None if c is None else -(d + n_z * c) / n_g
+                if meet is not None and abs(meet - p) <= WEDGE_SNAP_M:
+                    p = meet
                 else:
                     snapped = _nearest(axis_planes[g], p, WEDGE_SNAP_M)
                     p = p if snapped is None else snapped
