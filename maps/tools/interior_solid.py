@@ -604,22 +604,24 @@ def _touch(a, b):
     return positive >= 2
 
 
-def _boxes_touch(a, b):
+def _boxes_touch(a, b, eps=CONTACT_EPS_M):
     """\\brief Whether local boxes a and b ((lo, hi) 3-tuples, metres) touch by face or edge
-    contact: their closed extents meet within CONTACT_EPS_M on every axis and their open extents
-    overlap by more than CONTACT_EPS_M on at least one axis."""
+    contact: their closed extents meet within eps on every axis and their open extents overlap by
+    more than eps on at least one axis."""
     positive = 0
     for axis in range(3):
-        if a[0][axis] > b[1][axis] + CONTACT_EPS_M or b[0][axis] > a[1][axis] + CONTACT_EPS_M:
+        if a[0][axis] > b[1][axis] + eps or b[0][axis] > a[1][axis] + eps:
             return False
-        if min(a[1][axis], b[1][axis]) - max(a[0][axis], b[0][axis]) > CONTACT_EPS_M:
+        if min(a[1][axis], b[1][axis]) - max(a[0][axis], b[0][axis]) > eps:
             positive += 1
     return positive >= 1
 
 
-def main_group(boxes):
-    """\\brief (kept, dropped count): the local boxes of the connected group (_boxes_touch) with
-    the largest total volume, ties to the group holding the earliest box, in input order."""
+def main_group(boxes, eps=CONTACT_EPS_M):
+    """\\brief (kept, dropped count): the local boxes of the connected group (face or edge contact:
+    closed extents meeting within eps on every axis, open extents overlapping by more than eps on
+    at least one) with the largest total volume, ties to the group holding the earliest box, in
+    input order."""
     group = [-1] * len(boxes)
     groups = []
     for start in range(len(boxes)):
@@ -631,7 +633,7 @@ def main_group(boxes):
             current = stack.pop()
             members.append(current)
             for other in range(len(boxes)):
-                if group[other] < 0 and _boxes_touch(boxes[current], boxes[other]):
+                if group[other] < 0 and _boxes_touch(boxes[current], boxes[other], eps):
                     group[other] = group[start]
                     stack.append(other)
         groups.append(members)

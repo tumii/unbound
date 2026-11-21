@@ -292,7 +292,8 @@ Exit 0 on success, 2 with a message on any input or validation error.
   is open air: not BSP solid, and in a 1 m cell the shell flood reached
   (shell 0), or in the raw solid cell holding the surface with a reached
   neighbour cell. Air the shell filled (under a sealed roof, in a sealed
-  room) is not open, so such slopes are hidden. W3: faces group by plane. W4, W5: each plane's faces are
+  room) is not open, so such slopes are hidden. W3: faces group by plane.
+  W4, W5: each plane's faces are
   rastered into `WEDGE_RASTER_M` 0.5 m cells and the cells merged greedily
   into rectangles. W6: rectangle ends snap within `WEDGE_SNAP_M` 0.5 m to
   axis-aligned BSP planes (a slope end to where a horizontal plane meets the
@@ -317,9 +318,12 @@ Exit 0 on success, 2 with a message on any input or validation error.
   until none is left, so no empty slot stays between a slope and a box
   resting on it. Steeper slopes, slopes facing down, slopes off the axes,
   hidden slopes and covered slopes stay 2 m steps. Thickness is judged by
-  the lattice test only: the solid under a slope must reach down to the
-  wedge's low end height over the footprint, so a 0.5 m slab at 30 degrees
-  over air fails and the same slab over solid ground passes.
+  the lattice test only, per rectangle tried: the solid under a candidate or
+  split piece must reach down to that piece's own low end height over its
+  footprint. A slab over air therefore becomes a run of wedges on split
+  pieces whose rise fits in the slab's vertical thickness (a 0.5 m slab at
+  30 degrees, 0.577 m vertical, gives wedges on 1 m pieces), and the same
+  slab over solid ground gives one wedge.
 - Detached fragments: of an interior's boxes and wedges only the connected
   group (face or edge contact; a wedge takes part as its column) with the
   largest volume is kept; every other group is dropped, so a wedge touching
