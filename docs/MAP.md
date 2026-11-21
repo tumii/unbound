@@ -7,7 +7,7 @@ detail lives in STATUS.md, not here. The orchestrator updates this file
 whenever a module is added, moved or re-cut.
 
 Everything is in namespace `unbound::`. Tests are gtest `*_test.cc` beside the
-code they test; shared test support lives in `src/unbound/testing/`.
+code they test; shared test support lives in `src/unbound/testing/` (e.g. `structure_fixtures.hpp`: `isPlainBox`, `highestPlainBox`, the highest untilted, uninset box of a loaded map).
 
 ## Dependency direction (package level, from `scripts/dependency-graph.sh`)
 
