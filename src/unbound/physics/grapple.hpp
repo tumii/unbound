@@ -37,7 +37,8 @@ struct GrappleHit {
 
 /// \brief The point and body the grappling hook attaches to: a sphere of radius
 ///   `weapon::describe(k_grapple_hook).radius` swept from `origin` along unit `dir` for `range_mm`
-///   against `solids` (map structures + deployables, `worldSolids`), every agent's capsule except
+///   against `solids` (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the
+///   deployables), every agent's capsule except
 ///   `self` (current positions, not swept), every `k_dropped`/`k_flying` flag's pole (an upright
 ///   capsule from `flag.live.position` to `flag.live.position + (0,0,k_flag_pole_height_mm)` of
 ///   radius `Grapple::flag_hit_radius`; `k_home`/`k_carried` flags are never hit) and, via `map`,
@@ -50,14 +51,14 @@ struct GrappleHit {
 ///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, with
 ///   `anchor`/`kind`/`target_id` set as follows (a `k_world` anchor is the hook centre where the
 ///   sweep first touched, rounded to int mm, and `target_id` the hit solid's index in `solids`,
-///   below `map.structures.size()` for a map structure when `solids` is `worldSolids`; a
-///   `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at cast time). Else, `d_ground <
-///   range_mm`: `outcome = k_ground`, `anchor = origin + dir * d_ground` (rounded int mm), `kind =
-///   k_none`. Else: `outcome = k_miss`, `anchor = origin + dir * range_mm`, `kind = k_none`. Since
-///   a structure is also in `solids`, `d_solid <= d_ground` holds for it within the march's own
-///   sample spacing, so a structure hit always wins its own tie against the ground. The sweep
-///   against `solids`/agents/flags is split into fixed ~1 m segments (nearest first) so its own hit
-///   resolution does not degrade with `range_mm`. Pure.
+///   below `map.structures.size()` for a map structure when `solids` is `SolidSet{map,
+///   deployableSolids(...)}`; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at
+///   cast time). Else, `d_ground < range_mm`: `outcome = k_ground`, `anchor = origin + dir *
+///   d_ground` (rounded int mm), `kind = k_none`. Else: `outcome = k_miss`, `anchor = origin + dir
+///   * range_mm`, `kind = k_none`. Since a structure is also in `solids`, `d_solid <= d_ground`
+///   holds for it within the march's own sample spacing, so a structure hit always wins its own tie
+///   against the ground. The sweep against `solids`/agents/flags is split into fixed ~1 m segments
+///   (nearest first) so its own hit resolution does not degrade with `range_mm`. Pure.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
                                      MilliMeterF64 range_mm, GameMap const& map, SolidSet solids,

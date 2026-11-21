@@ -479,15 +479,15 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                                MovementConstraint const& constraint = freeHeading());
 
 /// \brief Same as the four-argument stepProjectile, but resolves structure/deployable contact
-///   against `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures`
-///   directly, and sets the returned state's `impact_solid` to the `solid_index` of whichever
-///   element of `solids` this tick's structure contact hit (the earliest swept contact on a
-///   genuine mid-sweep hit, or the first contact on the already-overlapping-at-tick-start path;
-///   see stepProjectile's own structure-contact block in projectile.cpp) -- -1 when this tick had
-///   no structure/deployable contact at all. `solids` is not defaulted: `stepWorld` always builds
-///   and forwards it (`SolidSet{map, deployableSolids(next.deployables)}`: the map structures
-///   first, then the deployables) so a solids-empty session is
-///   byte-identical to `map.structures` alone.
+///   against `solids` (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the
+///   deployables) instead of `map.structures` directly, and sets the returned state's
+///   `impact_solid` to the `solid_index` of whichever element of `solids` this tick's structure
+///   contact hit (the earliest swept contact on a genuine mid-sweep hit, or the first contact on
+///   the already-overlapping-at-tick-start path; see stepProjectile's own structure-contact block
+///   in projectile.cpp) -- -1 when this tick had no structure/deployable contact at all. `solids`
+///   is not defaulted: `stepWorld` always builds and forwards it (`SolidSet{map,
+///   deployableSolids(next.deployables)}`: the map structures first, then the deployables) so a
+///   solids-empty session is byte-identical to `map.structures` alone.
 /// \detail `rubber_patches`: a round whose contact rule bounces this tick, on a face contact (map
 ///   edge, region wall, pinch, floor, ceiling, structure or deployable face) for which
 ///   `touchesRubberPatch(rubber_patches, now, centre, centre, body radius, n)`

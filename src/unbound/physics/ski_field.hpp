@@ -50,7 +50,8 @@ struct SkiSurface {
 ///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
 ///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
 ///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. Pure:
-///   `solids` is the same list `step()` receives (`worldSolids`). Equals `skiSurfaceWithin` at
+///   `solids` is the same set `step()` receives (`SolidSet{map, deployableSolids(...)}`: the map
+///   structures first, then the deployables). Equals `skiSurfaceWithin` at
 ///   `k_ski_range`.
 /// \todo ISSUE 26-09-21-06 Document jump level, ski hover band and state.hpp nits
 /// \todo ISSUE 26-10-01-08 Ski remodel test gaps and nits

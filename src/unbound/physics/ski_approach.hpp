@@ -32,7 +32,8 @@ namespace unbound {
 ///   approach into a surface the body will really hit and that faces its feet is turned toward
 ///   the surface's plane, keeping its speed.
 /// \pre `feet_up`, `view_forward` unit; `volume` the body's capsule; `solids` the list `step()`
-///   receives (`worldSolids`).
+///   receives (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the
+///   deployables).
 /// \detail Steps (dt = k_physics_tick; lengths in mm, speeds in mm/s):
 ///   1. a = skiSurfaceWithin(map, solids, feet, volume, feet_up, k_ski_field_depth +
 ///      |velocity| * dt); d = a.distance, n = a.normal, w = -dot(velocity, n).
