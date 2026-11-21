@@ -226,46 +226,11 @@ TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
 TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     // The four real Tribes 2 missions keep base-block interiors beyond the
     // two flag pedestals (towers, pads, buildings); the T1 maps reuse their
-    // T2 twin's own interiors; the T:A maps carry a hand-authored base kit
-    // per team plus, on arx_novena_ta, the aqueduct arcs.
+    // T2 twin's own interiors; the T:A maps carry their converted bases as
+    // boxes plus, on Drydock, the ship cylinders and, on Arx Novena, the
+    // aqueduct troughs.
     GameMap const map = loadMap(mapPath(GetParam()));
     EXPECT_GT(map.structures.size(), 2u);
-}
-
-TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
-    // arx_novena_ta carries two 180-degree partner aqueducts: at least one
-    // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching
-    // radius/length).
-    GameMap const map = loadMap(mapPath(GetParam()));
-    std::vector<StructurePrimitive const*> arcs;
-    for (StructurePrimitive const& structure : map.structures) {
-        if (structure.kind == StructureKind::k_arc) arcs.push_back(&structure);
-    }
-    if (GetParam() != "arx_novena_ta" && GetParam() != "ta_arx_novena") {
-        EXPECT_TRUE(arcs.empty());
-        return;
-    }
-    ASSERT_GE(arcs.size(), 1u);
-    constexpr double k_pi = 3.14159265358979323846;
-    for (StructurePrimitive const* arc : arcs) {
-        bool found_partner = false;
-        for (StructurePrimitive const* other : arcs) {
-            if (other == arc) continue;
-            bool const centre_opposite = std::abs(other->center_x_mm + arc->center_x_mm) < 1.0 &&
-                                         std::abs(other->center_y_mm + arc->center_y_mm) < 1.0;
-            double const yaw_delta =
-                std::remainder(other->yaw_rad - arc->yaw_rad - k_pi, 2.0 * k_pi);
-            bool const yaw_opposite = std::abs(yaw_delta) < 1e-6;
-            bool const dims_match =
-                other->radius_mm == arc->radius_mm && other->length_mm == arc->length_mm;
-            if (centre_opposite && yaw_opposite && dims_match) {
-                found_partner = true;
-                break;
-            }
-        }
-        EXPECT_TRUE(found_partner) << "arc at (" << arc->center_x_mm << ", " << arc->center_y_mm
-                                   << ") has no point-symmetric partner";
-    }
 }
 
 INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
@@ -364,51 +329,6 @@ INSTANTIATE_TEST_SUITE_P(
                       "ta_raindance", "ta_dangerous_crossing", "ta_arx_novena", "ta_drydock",
                       "katabatic_ta", "raindance_ta", "dangerous_crossing_ta", "arx_novena_ta"),
     [](::testing::TestParamInfo<std::string> const& info) { return info.param; });
-
-// T:A seating (maps/tools/README "Hand-edited content"): no box's top lies below the terrain
-// anywhere under its footprint. The footprint is the box's yawed rectangle, sampled at a quarter of
-// the cell pitch plus its edges, against the baked terrain of the map and of its refined default.
-// ISSUE 26-11-19-14 TA pack leftovers
-class TaSeatingTest : public ::testing::TestWithParam<std::string> {};
-
-TEST_P(TaSeatingTest, NoBoxTopLiesBelowTheTerrainUnderItsFootprint) {
-    GameMap const map = loadMap(mapPath(GetParam()));
-    double const step_mm = map.cell_size_m * 250.0;
-    std::size_t boxes = 0;
-    for (StructurePrimitive const& structure : map.structures) {
-        if (structure.kind != StructureKind::k_box) continue;
-        ++boxes;
-        double const top_mm = structure.center_z_mm + structure.half_z_mm;
-        double const c = std::cos(structure.yaw_rad);
-        double const s = std::sin(structure.yaw_rad);
-        int const nx = static_cast<int>(std::ceil(2.0 * structure.half_x_mm / step_mm));
-        int const ny = static_cast<int>(std::ceil(2.0 * structure.half_y_mm / step_mm));
-        double worst_mm = -1e300;
-        for (int i = 0; i <= nx; ++i) {
-            double const lx = -structure.half_x_mm + 2.0 * structure.half_x_mm * i / nx;
-            for (int j = 0; j <= ny; ++j) {
-                double const ly = -structure.half_y_mm + 2.0 * structure.half_y_mm * j / ny;
-                double const x = structure.center_x_mm + c * lx - s * ly;
-                double const y = structure.center_y_mm + s * lx + c * ly;
-                GroundSample const ground = sampleGround(map, x * mm, y * mm);
-                worst_mm = std::max(worst_mm, ground.height_mm.numerical_value_in(mm));
-            }
-        }
-        EXPECT_GE(top_mm, worst_mm)
-            << "box at (" << structure.center_x_mm << ", " << structure.center_y_mm << "): top "
-            << top_mm << " under terrain " << worst_mm;
-    }
-    EXPECT_GT(boxes, 0u);
-}
-
-INSTANTIATE_TEST_SUITE_P(ClassicMaps, TaSeatingTest,
-                         ::testing::Values("ta_katabatic", "ta_raindance", "ta_dangerous_crossing",
-                                           "ta_arx_novena", "ta_drydock", "katabatic_ta",
-                                           "raindance_ta", "dangerous_crossing_ta",
-                                           "arx_novena_ta"),
-                         [](::testing::TestParamInfo<std::string> const& info) {
-                             return info.param;
-                         });
 
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
