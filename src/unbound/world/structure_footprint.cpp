@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 
 namespace unbound {
 
@@ -89,9 +91,39 @@ BoxSectionMm bendPlanExtent(StructurePrimitive const& s, double r_out) {
     return box;
 }
 
+/// \brief The footprint of a tilted box or wedge: the yaw-frame rectangle around its world
+///   corners' plan positions, topped by their greatest world z.
+StructureFootprint tiltedFootprint(StructurePrimitive const& s) {
+    double const cos_yaw = std::cos(s.yaw_rad);
+    double const sin_yaw = std::sin(s.yaw_rad);
+    StructureCorners const corners = structureCorners(s);
+    BoxSectionMm extent{.min_x_mm = std::numeric_limits<double>::max(),
+                        .max_x_mm = std::numeric_limits<double>::lowest(),
+                        .min_y_mm = std::numeric_limits<double>::max(),
+                        .max_y_mm = std::numeric_limits<double>::lowest()};
+    double top_z = std::numeric_limits<double>::lowest();
+    for (std::size_t i = 0; i < corners.count; ++i) {
+        Vec3<double> const w = structureWorldPoint(s, corners.points[i]);
+        double const dx = w.x - s.center_x_mm;
+        double const dy = w.y - s.center_y_mm;
+        double const u = dx * cos_yaw + dy * sin_yaw;
+        double const v = -dx * sin_yaw + dy * cos_yaw;
+        extent = {.min_x_mm = std::min(extent.min_x_mm, u),
+                  .max_x_mm = std::max(extent.max_x_mm, u),
+                  .min_y_mm = std::min(extent.min_y_mm, v),
+                  .max_y_mm = std::max(extent.max_y_mm, v)};
+        top_z = std::max(top_z, w.z);
+    }
+    StructureFootprint result;
+    result.corners = rotatedRect(s.center_x_mm, s.center_y_mm, extent, s.yaw_rad);
+    result.top_z_mm = top_z;
+    return result;
+}
+
 }  // namespace
 
 StructureFootprint structureFootprint(StructurePrimitive const& s) {
+    if (structureTilted(s)) return tiltedFootprint(s);
     StructureFootprint result;
     switch (s.kind) {
         case StructureKind::k_box:
