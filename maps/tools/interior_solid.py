@@ -769,6 +769,25 @@ class _ExcludedSolid:
         return self.base.any_in(ranges)
 
 
+def _lattice_solid(sh, excluded):
+    """\\brief The lattice solid test of tighten_box: shell_solid on the tightening lattice, points
+    strictly inside a box of `excluded` not solid."""
+    solid = _ShellSolid(sh.bsp, sh.raw, sh.shell)
+    if excluded:
+        solid = _ExcludedSolid(solid, excluded, sh.raw.origin_m)
+    return solid
+
+
+def holds_solid(sh, box, excluded=()):
+    """\\brief Whether `box` ((lo, hi), local metres, bounds inclusive) holds a lattice point
+    sh.raw.origin + (n + 0.5) * TIGHTEN_STEP_M that is solid as tighten_box defines it
+    (shell_solid, and strictly inside no box of `excluded`). tighten_box(sh, box, excluded) is
+    None iff this is False."""
+    origin = sh.raw.origin_m
+    return _lattice_solid(sh, excluded).any_in(
+        [_lattice_range(box[0][a] - origin[a], box[1][a] - origin[a]) for a in range(3)])
+
+
 def tighten_box(sh, box, excluded=(), snaps=((), (), ()), kept_faces=()):
     """\\brief `box` ((lo, hi), local metres) tightened by interior_shape's face rule, or None when
     it holds no solid lattice point.
@@ -783,9 +802,7 @@ def tighten_box(sh, box, excluded=(), snaps=((), (), ()), kept_faces=()):
     The result is not clipped to [low, high]. interior_shape(bsp) is the largest connected group
     of the boxes tighten_box(sh, m, kept_faces=faces of m shared with another merged box), each
     clipped to [low, high], for m in merged_boxes(sh), sh = interior_shell(bsp)."""
-    solid = _ShellSolid(sh.bsp, sh.raw, sh.shell)
-    if excluded:
-        solid = _ExcludedSolid(solid, excluded, sh.raw.origin_m)
+    solid = _lattice_solid(sh, excluded)
     planes = [sorted(set(values) | set(extra)) for values, extra in zip(_axis_planes(sh.bsp), snaps)]
     tight = _tighten((list(box[0]), list(box[1])), (tuple(box[0]), tuple(box[1])), solid, planes,
                      sh.raw.origin_m, set(kept_faces))
