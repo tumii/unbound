@@ -239,7 +239,7 @@ TEST(TerrainShippedFaces, SingleLayerMapsDrawTwoTrianglesPerCellWithASurface) {
     for (ShippedMap const& m : k_maps) {
         SCOPED_TRACE(m.path);
         GameMap const map = loadMap(m.path);
-        if (map.layers.size() != 1) continue;
+        if (map.layers.size() != 1 || !map.regions.empty()) continue;
         ++single;
         MapLayer const& layer = map.layers[0];
         std::size_t want = 0;

@@ -103,6 +103,8 @@ py_test(
     srcs = [
         "classic_placement.py",
         "darkstar_volume.py",
+        "interior_bytes_testlib.py",
+        "interior_solid.py",
         "t1_to_source.py",
         "t1_to_source_test.py",
         "ter_to_source.py",
@@ -120,12 +122,45 @@ py_test(
     name = "t2_to_source_test",
     srcs = [
         "classic_placement.py",
+        "interior_bytes_testlib.py",
+        "interior_solid.py",
         "t2_to_source.py",
         "t2_to_source_test.py",
         "ter_to_source.py",
     ],
     legacy_create_init = False,
     main = "t2_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Classic interior solids: BSP decoders, voxels, outer shell, box merge and tightening.
+py_test(
+    name = "interior_solid_test",
+    srcs = [
+        "interior_bytes_testlib.py",
+        "interior_solid.py",
+        "interior_solid_test.py",
+    ],
+    legacy_create_init = False,
+    main = "interior_solid_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Checks over the committed T1/T2 classic manifests: box budget, open arches,
+# hole carves and no slivers over flags.
+py_test(
+    name = "classic_interior_maps_test",
+    srcs = [
+        "classic_interior_maps_test.py",
+        "classic_placement.py",
+    ],
+    data = ["//maps:classic_t12_manifests"],
+    legacy_create_init = False,
+    main = "classic_interior_maps_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],

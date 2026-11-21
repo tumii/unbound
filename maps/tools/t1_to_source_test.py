@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classic_placement as cp
 import t1_to_source as m
 from darkstar_volume import TerrainBlock
+from interior_bytes_testlib import box_bsp_nodes, dig_bytes
 from ter_to_source import CROP_MARGIN_M
 
 
@@ -261,7 +263,7 @@ def _itrs(names):
 
 
 def _dig(lo, hi):
-    return b"ITRGeometry" + b"\0" * 13 + struct.pack("<6f", *lo, *hi) + b"\0" * 16
+    return dig_bytes(lo, hi, box_bsp_nodes(lo, hi))
 
 
 INTERIORS = [("BETower2.0.dis", "0 40 5", "0 0 0.5"),   # free-standing
@@ -325,7 +327,7 @@ class MainSmokeTest(unittest.TestCase):
 
         boxes = [cp.interior_box(tuple(map(float, p.split())), float(r.split()[2]), (DIG_LO, DIG_HI), (cx, cy))
                  for _, p, r in INTERIORS]
-        want_structures = cp.clear_flags(boxes, flags_mm) + list(pedestals)
+        want_structures = cp.clear_flags(boxes, flags_mm, cp.MIN_CLEARED_HEIGHT_MM) + list(pedestals)
 
         def key(b):
             return tuple(round(v, 3) for v in list(b["center_mm"]) + list(b["half_mm"])
@@ -339,6 +341,18 @@ class MainSmokeTest(unittest.TestCase):
         flag_x = {t: x for t, x, _, _ in flags_mm}
         self.assertTrue(all(p[0] < flag_x[1] for p in zones[1]["points_mm"]))  # behind flag 1 (west)
         self.assertTrue(all(p[0] > flag_x[2] for p in zones[2]["points_mm"]))  # behind flag 2 (east)
+
+    def test_summary_line_names_the_interior_box_count(self):
+        build_game_data(self.root / "gd")
+        code, stdout, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        summary = stdout.strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        doc = json.loads((self.out / "t1_test.json").read_text())
+        n_boxes = len(doc["structures"]) - len(doc["objectives"])  # one pedestal per flag
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
+        # The synthetic .dig is one solid box: nothing detached to drop.
+        self.assertEqual(int(re.search(r"fragments dropped (\d+)$", summary).group(1)), 0, summary)
 
     def test_drop_point_buried_beyond_tolerance_exits_2(self):
         build_game_data(self.root / "gd", drop_z=str(FLAT_M - 0.6))
