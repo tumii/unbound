@@ -1223,8 +1223,10 @@ cc_test(
 cc_test(
     name = "grapple_step_test",
     srcs = ["grapple_step_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
         ":sim",
+        ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",

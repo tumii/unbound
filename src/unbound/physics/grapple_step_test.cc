@@ -15,6 +15,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -1790,6 +1791,101 @@ TEST(ApplyGrappleTethersTest, AHalfTurnOfTheViewAtFullStretchChangesVelocityByAt
     EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).x, speedOf(flicked.agents[0]).x, rounding);
     EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).y, speedOf(flicked.agents[0]).y, rounding);
     EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).z, speedOf(flicked.agents[0]).z, rounding);
+}
+
+// --- updateRopePivots on a loaded map: equal with and without the structure grid ---
+
+namespace {
+
+bool plainBox(StructurePrimitive const& s) {
+    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
+           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
+           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
+           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
+}
+
+}  // namespace
+
+TEST(UpdateRopePivotsGridTest, LegsThroughAndBesideABaseMatchTheGridlessSolids) {
+    GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
+    ASSERT_FALSE(map.structures.empty());
+    std::size_t roof = 0;
+    double best = -1e300;
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        StructurePrimitive const& s = map.structures[i];
+        if (plainBox(s) && s.center_z_mm + s.half_z_mm > best) {
+            best = s.center_z_mm + s.half_z_mm;
+            roof = i;
+        }
+    }
+    StructurePrimitive const& r = map.structures[roof];
+    double const top = r.center_z_mm + r.half_z_mm;
+    StructurePrimitive crate;
+    crate.kind = StructureKind::k_box;
+    crate.center_x_mm = r.center_x_mm;
+    crate.center_y_mm = r.center_y_mm;
+    crate.center_z_mm = top + 500.0;
+    crate.half_x_mm = 500.0;
+    crate.half_y_mm = 500.0;
+    crate.half_z_mm = 500.0;
+    StructurePrimitive ball;
+    ball.kind = StructureKind::k_sphere;
+    ball.center_x_mm = r.center_x_mm + r.half_x_mm / 2.0;
+    ball.center_y_mm = r.center_y_mm;
+    ball.center_z_mm = top + 400.0;
+    ball.radius_mm = 400.0;
+    StructurePrimitive cone;
+    cone.kind = StructureKind::k_frustum;
+    cone.center_x_mm = r.center_x_mm - r.half_x_mm / 2.0;
+    cone.center_y_mm = r.center_y_mm;
+    cone.center_z_mm = top + 600.0;
+    cone.half_z_mm = 600.0;
+    cone.radius_mm = 500.0;
+    cone.top_radius_mm = 200.0;
+    std::vector<StructurePrimitive> const extras = {crate, ball, cone};
+    std::vector<StructurePrimitive> plain = map.structures;
+    plain.insert(plain.end(), extras.begin(), extras.end());
+    SolidSet const grid{map, extras};
+    ASSERT_NE(grid.grid(), nullptr);
+
+    double const west = r.center_x_mm - r.half_x_mm - 3000.0;
+    double const east = r.center_x_mm + r.half_x_mm + 3000.0;
+    double const mid_z = r.center_z_mm;
+    struct Leg {
+        Vec3<Length> owner;
+        Vec3<Length> far;
+    };
+    std::vector<Leg> const legs = {
+        // Through the base, along x and diagonally.
+        {mmVec(west, r.center_y_mm, mid_z), mmVec(east, r.center_y_mm, mid_z)},
+        {mmVec(west, r.center_y_mm - r.half_y_mm, mid_z),
+         mmVec(east, r.center_y_mm + r.half_y_mm, mid_z + 1000.0)},
+        // Through the extras on the roof.
+        {mmVec(west, r.center_y_mm, top + 450.0), mmVec(east, r.center_y_mm, top + 450.0)},
+        // Beside the base and above its roof.
+        {mmVec(west, r.center_y_mm + r.half_y_mm + 1500.0, mid_z),
+         mmVec(east, r.center_y_mm + r.half_y_mm + 1500.0, mid_z)},
+        {mmVec(west, r.center_y_mm, top + 3000.0), mmVec(east, r.center_y_mm, top + 3000.0)},
+    };
+    int changed = 0;
+    for (std::size_t k = 0; k < legs.size(); ++k) {
+        for (AgentGrapple const& start : {fixedRope(), flyingRope()}) {
+            SCOPED_TRACE(::testing::Message() << "leg " << k);
+            AgentGrapple with_grid = start;
+            AgentGrapple without = start;
+            RopeUpdate const a =
+                updateRopePivots(&with_grid, legs[k].owner, legs[k].far, map, grid);
+            RopeUpdate const b = updateRopePivots(&without, legs[k].owner, legs[k].far, map, plain);
+            EXPECT_EQ(a, b);
+            ASSERT_EQ(with_grid.pivot_count, without.pivot_count);
+            for (std::size_t p = 0; p < with_grid.pivots.size(); ++p) {
+                EXPECT_TRUE(with_grid.pivots[p] == without.pivots[p]) << "pivot " << p;
+            }
+            if (a == RopeUpdate::k_snapped || with_grid.pivot_count > 0) ++changed;
+        }
+    }
+    // Not vacuous: the legs through the base or the extras wrap or snap.
+    EXPECT_GT(changed, 0);
 }
 
 }  // namespace unbound
