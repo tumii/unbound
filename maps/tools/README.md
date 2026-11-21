@@ -199,7 +199,8 @@ Converts one Tribes: Ascend CTF level, extracted from the game files, into a
 holes as void carves, the flag stands on pedestals, spawn zones, the play
 bounds, the buildings as tiled 2 m outer-shell boxes (`mesh_solid.py`),
 Drydock's corvettes as cylinders and Arx Novena's aqueduct half-pipes as
-trough arcs. Rocks, cliffs and foliage are left out.
+trough arcs. Foliage is left out, and so are rocks and cliffs except those that
+carry a building or open onto a terrain hole.
 
 ### Inputs
 
@@ -210,6 +211,18 @@ Per level it writes `<level>.heights.f32` (float32 little-endian metres, index
 `j * res_x + i`) and `<level>.ta.json` (terrain grid and hole vertices, gameplay
 entities, every colliding mesh once and its placed instances as 3x4 matrices),
 all in the importer's frame: metres, y up. Nothing of it is committed.
+
+The `.ta.json` keys `ta_to_source.py` reads:
+
+- `terrain`: `res_x`, `res_z` (sample counts), `cell_x`, `cell_z` (metres), `origin_x`,
+  `origin_z` (the position of sample (0, 0)), `heights` (the `.heights.f32` file name, next to
+  the json), `holes` (hole vertex indices k, i = k mod res_x, j = k div res_x).
+- `entities`: objects with `kind` (`flag_stand` is read; others are ignored), `team` (0 or 1),
+  `x`, `y`, `z` (metres) and `yaw`.
+- `meshes`: objects with `name`, `hidden`, `force_field` (booleans), `positions` (flat x, y, z
+  list) and `indices` (flat triangle list).
+- `instances`: objects with `mesh` (an index into `meshes`) and `m` (12 numbers, the 3x4
+  row-major placement matrix).
 
 ### CLI
 
@@ -229,12 +242,13 @@ sun, as for `t2_to_source.py`. One map takes 1.5 to 6 minutes.
 1. Frame: an importer point (x, y, z) is ours (x, -z, y); an instance's points are `m · (p, 1)` then that map. Bundle team 0 is team 1, team 1 is team 2.
 2. Terrain: `cell_x` must equal `cell_z`. Sample (i, j) lies at ours (origin_x + i·cell, -(origin_z + j·cell)); grid row 0 (south) is j = res_z - 1. Manifest x/y are relative to the grid centre. Every z is raised by z_off = -floor(min height) whole metres; a height unit is round((h + z_off) · 32), at most 65535 (`z_zero_mm` 0, `z_step_mm` 31.25). `cell_size_mm` is 5120.
 3. Play bounds: exactly four `SM_CreativityWall` instances; `play_bounds` is the rectangle of their AABB centres.
-4. Instances, first match: hidden or force field, centre outside the bounds, or largest extent under 3 m: skipped; foliage and rock names skipped; `_HP` names are half pipes; corvette and `ShipPart` names are hulls; everything else is a building.
-5. Ships: hull instances cluster when their AABBs lie at most 2 m apart; a cluster at least 50 m long becomes a closed cylinder arc (360°, radius (W + H)/4, 1 m core) along its principal axis; shorter clusters are buildings.
-6. Half pipes: each becomes a concave arc, the lower segment of an 11 m circle whose chord is the trough's rim, 1 m thick, with the trough's slope; the triangles wholly below the trough shell (the viaduct) stay buildings.
-7. Buildings: the 1 m surface voxels of every building triangle go through `tiled_shell_boxes` (256 m tiles, 24 m overlap, openings under 6 m filled, 2 m merge) and become absolute boxes.
-8. Flags: exactly one `flag_stand` per team, none more than 0.5 m under the terrain; each gets a pedestal.
-9. Holes: each hole vertex's square becomes a void `z_span` carve over open space under it (`t2_to_source.hole_carve`). Boxes buried under the carved terrain are dropped and boxes over a flag are cleared (`classic_placement`); spawn zones follow `spawn_boxes`; `rotate_quarter_turns` puts team 1 south.
+4. Instances, first match: hidden or force field, centre outside the bounds, or largest extent under 3 m: skipped; foliage and rock names skipped (but see load-bearing rocks); `_HP` names are half pipes, except names containing `aquaduct` (Arx Novena's aqueduct bodies, which are buildings); corvette and `ShipPart` names are hulls; everything else is a building.
+5. Load-bearing rocks: a rock or cliff instance that passes the first three tests is voxelized as a building when a building rests on it (x/y AABBs overlap within 0.5 m each, the rock's bottom below the building's bottom and its top reaching to 1 m under it; rocks found this way carry the rocks resting on them in turn) or when a hole square overlaps its x/y AABB and its bottom lies below the terrain there + 1 m, so the carve opens under or into it. Other rocks stay out.
+6. Ships: hull instances cluster when their AABBs lie at most 2 m apart; a cluster at least 50 m long becomes a closed cylinder arc along its principal axis; shorter clusters are buildings. Arc fields: `center_mm` the fit centre, `yaw_deg` = fit yaw - 90 (the arc extrudes along local y), `length_mm` the fit length, `radius_mm` r = (W + H)/4, `sweep_deg` 360, `concave` false, `thickness_mm` r - 1 m (a 1 m core), `ground_relative` false. Building boxes that reach into a cylinder from below are cut to its underside, those reaching into it from above raised to its top side, and boxes wholly inside it dropped.
+7. Half pipes: each becomes a concave arc, the lower segment of an 11 m circle whose chord is the trough's rim, with the trough's slope. Arc fields: `center_mm` the axis at mid-length, `yaw_deg` = fit yaw - 90, `length_mm` the fit length, `radius_mm` 11000 (the ride surface), `sweep_deg` the chord's angle, `sweep_start_deg` = -`sweep_deg` / 2 (opening upward), `concave` true, `slope`, `ground_relative` false, and `thickness_mm` deep enough to reach the building voxels under it: the median, over samples every 2 m along the centre line, of the distance from the ride floor down to the highest voxel under it (at least 1 m, searched to 16 m), so the shell sits on an arched viaduct's deck and its arches stay open. The triangles wholly below the 1 m shell (the viaduct) stay buildings; building boxes that reach into the trough from below are cut to the ride surface.
+8. Buildings: the 1 m surface voxels of every building triangle go through `tiled_shell_boxes` (256 m tiles, 24 m overlap, one global z lattice, openings under 6 m filled, 2 m merge) and become absolute boxes.
+9. Flags: exactly one `flag_stand` per team, none more than 0.5 m under the terrain; each gets a pedestal.
+10. Holes and terrain: each hole vertex's square becomes a void `z_span` carve over open space under it (`t2_to_source.hole_carve`). A box is kept only when its top lies more than 0.5 m above the carved terrain somewhere under its footprint (`classic_placement.drop_buried` against the carved terrain raised by 0.5 m): buried boxes, and box tops that would barely break through the ground, go. Boxes over a flag are cleared (`classic_placement.clear_flags`); spawn zones follow `spawn_boxes`; `rotate_quarter_turns` puts team 1 south.
 
 ## t1_to_source.py
 

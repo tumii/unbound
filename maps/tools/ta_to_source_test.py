@@ -53,9 +53,9 @@ class InstanceClassTest(unittest.TestCase):
     def test_rock_is_skipped(self):
         self.assertEqual(self.cls("SM_Rock_Large_03"), "skip")
 
-    def test_hp_name_is_a_half_pipe(self):
+    def test_hp_name_is_a_half_pipe_except_the_aqueduct_body(self):
         self.assertEqual(self.cls("SM_WW_HP_01"), "half_pipe")
-        self.assertEqual(self.cls("SM_Aquaduct_Straight_HP"), "half_pipe")
+        self.assertEqual(self.cls("SM_Aquaduct_Straight_HP"), "building")
 
     def test_corvette_and_ship_part_are_hulls(self):
         self.assertEqual(self.cls("SM_Corvette_01"), "hull")
