@@ -6,6 +6,8 @@
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/structure_frame.hpp"
+#include "src/unbound/world/structure_section.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
@@ -53,6 +55,11 @@ std::optional<double> taperedBoxTopMm(StructurePrimitive const& s, double lx, do
 // lx along the yawed local x (an arc's radial direction), ly along local y
 // (an arc's extrusion axis).
 std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, double y_mm) {
+    if (structureTilted(s)) {
+        std::optional<ColumnSpan> const span = structureColumnSpan(s, x_mm, y_mm);
+        if (!span) return std::nullopt;
+        return span->top_mm;
+    }
     double const cos_yaw = std::cos(s.yaw_rad);
     double const sin_yaw = std::sin(s.yaw_rad);
     double const dx = x_mm - s.center_x_mm;

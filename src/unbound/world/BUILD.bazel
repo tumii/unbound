@@ -292,6 +292,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":map_data",
+        ":structure_frame",
+        ":structure_section",
         ":volume_sample",
         "//unbound/common:units",
     ],

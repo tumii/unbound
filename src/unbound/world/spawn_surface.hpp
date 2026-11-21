@@ -20,7 +20,9 @@ namespace unbound {
 ///   a `z_span` (the first such zone in map order, pointInOrOnPlanShape, boundary included for
 ///   every shape), the result is the highest candidate whose height lies within that span
 ///   (inclusive); if no candidate does, or no such zone covers (x, y), the highest candidate
-///   overall. Box/wedge tops are exact. A tapered box (any top inset non-zero) contributes, at its
+///   overall. Box/wedge tops are exact. A tilted box or wedge (structureTilted)
+///   contributes the top of its column span at (x, y) (structureColumnSpan's top_mm), nothing
+///   where the column misses it. A tapered box (any top inset non-zero) contributes, at its
 ///   yaw-local (x, y), the highest local height z in
 ///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
 ///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
@@ -40,7 +42,9 @@ namespace unbound {
 ///   beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R, nothing beyond.
 /// \pre Every tapered box in `map.structures` (boxIsTapered) has `half_z_mm > 0` (boxSectionAt
 /// divides by it; the bake
-///   guarantees it through boxShapeValid). A plain box has no such requirement.
+///   guarantees it through boxShapeValid). A plain box has no such requirement. A tilted box or
+///   wedge has half extents > 0, and a tilted box boxShapeValid (structureColumnSpan's
+///   precondition).
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
