@@ -13,19 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 
-# Structure ceiling per map: the best-of-six merge total measured over every placed non-rock
-# interior with no crop applied (an upper bound), plus the two pedestals.
+# Interior structure ceiling per map (boxes and wedges, pedestals excluded): the box and wedge
+# total measured over every placed non-rock interior with no crop, burial drop or tightening
+# drop applied (an upper bound), plus 5 % rounded down.
 BUDGET = {
-    "t1_raindance": 152,
-    "t1_dangerous_crossing": 78,
-    "t1_rollercoaster": 142,
-    "t1_stonehenge": 138,
-    "t1_scarabrae": 168,
-    "t2_dangerous_crossing": 90,
-    "t2_katabatic": 1024,
-    "t2_raindance": 409,
-    "t2_riverdance": 240,
-    "t2_scarabrae": 245,
+    "t1_raindance": 463,
+    "t1_dangerous_crossing": 247,
+    "t1_rollercoaster": 201,
+    "t1_stonehenge": 144,
+    "t1_scarabrae": 220,
+    "t2_dangerous_crossing": 216,
+    "t2_katabatic": 3028,
+    "t2_raindance": 563,
+    "t2_riverdance": 697,
+    "t2_scarabrae": 1017,
 }
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
