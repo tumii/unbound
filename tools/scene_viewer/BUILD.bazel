@@ -306,6 +306,7 @@ cc_binary(
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:solid_set",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:gpu_debug",

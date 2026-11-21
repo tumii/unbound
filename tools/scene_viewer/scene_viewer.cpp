@@ -28,6 +28,7 @@
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/gpu_debug.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -734,11 +735,12 @@ int main(int argc, char** argv) {
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);
         if (script.match) scene.match = scripted_match;
-        scene.ego_attach_face =
-            scene_input.ego_has_body
-                ? unbound::skiLockFaceNear(scene_input.ego, map,
-                                           unbound::worldSolids(map, world.deployables))
-                : std::nullopt;
+        std::vector<unbound::StructurePrimitive> const deployable_solids =
+            unbound::deployableSolids(world.deployables);
+        unbound::SolidSet const solids{map, deployable_solids};
+        scene.ego_attach_face = scene_input.ego_has_body
+                                    ? unbound::skiLockFaceNear(scene_input.ego, map, solids)
+                                    : std::nullopt;
         scene.suit_model = script.suit_model;
         scene.self_view = script.self_view;
         scene.mesh_armor = script.mesh_armor;
