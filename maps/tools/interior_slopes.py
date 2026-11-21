@@ -5,8 +5,9 @@ only; every function is pure."""
 import math
 from dataclasses import dataclass
 
-from interior_solid import (SOLID_LEAF, _axis_planes, _main_group, holds_solid, interior_shape,
-                            interior_shell, merged_boxes, shell_solid, tighten_box)
+from interior_solid import (SOLID_LEAF, TIGHTEN_STEP_M, axis_planes, holds_solid, interior_shape,
+                            main_group,
+                            interior_shell, merged_boxes, point_solid, shell_solid, tighten_box)
 
 WEDGE_MAX_SLOPE_DEG = 45.0
 WEDGE_AXIS_TOL_DEG = 0.1
@@ -108,17 +109,21 @@ def _unique(points):
 
 def _clip_cell(faces, normal, d, sign):
     """\\brief A convex cell (list of point lists, each counter-clockwise from outside) clipped to
-    the half-space sign*(normal.p + d) >= 0, the cap appended last; [] when nothing remains."""
+    the half-space sign*(normal.p + d) >= 0, the cap appended last; [] when nothing remains. No cap
+    is added when a kept face already lies in the plane."""
     result = []
     cap = []
+    on_face = False
     for points in faces:
         kept, on_plane = _clip_polygon(points, normal, d, sign)
         cap.extend(on_plane)
         kept = _unique(kept)
         if len(kept) >= 3:
             result.append(kept)
+            if all(abs(_dot(normal, p) + d) <= _CLIP_EPS for p in kept):
+                on_face = True
     cap = _unique(cap)
-    if len(cap) >= 3:
+    if len(cap) >= 3 and not on_face:
         outward = (-sign * normal[0], -sign * normal[1], -sign * normal[2])
         result.append(_ordered(cap, outward))
     return result if len(result) >= 4 else []
@@ -272,6 +277,30 @@ def _lattice(lo, hi, step):
     return [lo + (k + 0.5) * (hi - lo) / n for k in range(n)]
 
 
+def _open_air(sh, p):
+    """\\brief Whether local point p is air the outer shell's flood reached: not point_solid, and
+    its 1 m cell is outside the grid or has shell bit 0, or the cell is raw solid (it holds the
+    surface p sits on) and one of its six neighbour cells is outside the grid or has shell bit 0.
+    Air in a cell the shell filled (shell 1, raw 0), and air in a raw solid cell with no reached
+    neighbour, is not open air."""
+    if point_solid(sh.bsp, p):
+        return False
+    nx_, ny_, nz_ = sh.raw.dims
+
+    def reached(i, j, k):
+        if not (0 <= i < nx_ and 0 <= j < ny_ and 0 <= k < nz_):
+            return True
+        return sh.shell.cells[(k * ny_ + j) * nx_ + i] == 0
+
+    i, j, k = (math.floor(p[axis] - sh.raw.origin_m[axis]) for axis in range(3))
+    if reached(i, j, k):
+        return True
+    if sh.raw.cells[(k * ny_ + j) * nx_ + i] != 1:
+        return False
+    return any(reached(i + di, j + dj, k + dk) for di, dj, dk in
+               ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)))
+
+
 def _lattice_fits(sh, g, plane, column):
     """\\brief W8's lattice test of a candidate column against the sloped plane (n_g, n_z, d)."""
     n_g, n_z, d = plane
@@ -283,13 +312,12 @@ def _lattice_fits(sh, g, plane, column):
             for z in axes[2]:
                 if abs(z - surface) < WEDGE_SLOPE_SKIP_M:
                     continue
-                solid = shell_solid(sh, (x, y, z))
                 if z < surface:
                     inside += 1
-                    solid_inside += solid
+                    solid_inside += shell_solid(sh, (x, y, z))
                 else:
                     outside += 1
-                    empty_outside += not solid
+                    empty_outside += _open_air(sh, (x, y, z))
     return (inside > 0 and solid_inside >= WEDGE_SOLID_MIN * inside
             and (outside == 0 or empty_outside >= WEDGE_SOLID_MIN * outside))
 
@@ -301,8 +329,13 @@ def walkable_wedges(sh):
     W1 Faces: leaf_faces(sh.bsp) with cos(WEDGE_MAX_SLOPE_DEG) - 1e-9 <= n_z < WEDGE_FLAT_NZ and
        the horizontal direction within WEDGE_AXIS_TOL_DEG of an axis: g = 0 when
        atan2(|n_y|, |n_x|) <= 0.1 degrees, g = 1 when >= 89.9 degrees; h = 1 - g.
-    W2 Visibility: a sample s of face_samples is visible iff s + VISIBLE_PUSH_M * n is not
-       shell_solid. A face takes part iff its visible weight >= WEDGE_VISIBLE_MIN of its total.
+    W2 Visibility: a sample s of face_samples is visible iff s + VISIBLE_PUSH_M * n is open air:
+       not point_solid, and its 1 m cell is outside the grid or has shell bit 0 (air the outer
+       shell's flood reached), or that cell is raw solid (it holds the surface) and one of its six
+       neighbour cells is outside the grid or has shell bit 0. Air in a cell the shell filled, or
+       in a raw solid cell with no reached neighbour, is not open, so a slope under a sealed roof
+       or inside a sealed room is hidden. A face
+       takes part iff its visible weight >= WEDGE_VISIBLE_MIN of its total.
     W3 Planes: key (g, round(n_g, 3), round(n_z, 3), round(d, 2)); a key's plane (n_g, n_z, d)
        is that of its first W1 face in leaf_faces order, taking part or not. On a key's plane,
        z(p_g) = -(d + n_g*p_g)/n_z (n_h is taken as 0).
@@ -329,14 +362,17 @@ def walkable_wedges(sh):
          (k + 0.5) * extent / n over the column; a point within WEDGE_SLOPE_SKIP_M of z(p_g) is
          skipped; below the plane is "in", above is "out". Accept iff in > 0 and at least
          WEDGE_SOLID_MIN of the in-points are shell_solid and at least WEDGE_SOLID_MIN of the
-         out-points are not (or there are no out-points);
+         out-points are open air as in W2 (or there are no out-points);
        - otherwise split: when rise >= 2 * WEDGE_MIN_RISE_M and a1 - a0 >= 1 m, into halves along
          g; else when b1 - b0 >= 2 m, into halves along h; else reject. The half at the lower
          coordinates is tried first.
     A wedge's z_lo and z_hi are z at its two g ends; rises_positive iff n_g < 0.
     A slope steeper than 45 degrees, a slope facing down, a slope more than 0.1 degrees off an
-    axis, a hidden slope and a slope over a solid thinner than the lattice test allows give no
-    wedge."""
+    axis and a hidden slope give no wedge. Thickness is judged only by the lattice test: the
+    in-points span the column from z_lo up to the slope, so a slab under the slope is accepted
+    when the solid reaches down to z_lo (the low end's height) over the footprint, whatever its
+    thickness at the high end; a slab that leaves air under the slope's low parts fails, and a
+    0.5 m slab at 30 degrees over solid ground is accepted."""
     min_nz = math.cos(math.radians(WEDGE_MAX_SLOPE_DEG)) - 1e-9
     planes_by_key = {}
     faces_by_key = {}
@@ -357,14 +393,14 @@ def walkable_wedges(sh):
         samples = face_samples(face)
         total = sum(weight for _, weight in samples)
         visible = sum(weight for p, weight in samples
-                      if not shell_solid(sh, tuple(p[a] + VISIBLE_PUSH_M * face.normal[a]
-                                                   for a in range(3))))
+                      if _open_air(sh, tuple(p[a] + VISIBLE_PUSH_M * face.normal[a]
+                                             for a in range(3))))
         if visible < WEDGE_VISIBLE_MIN * total:
             continue
         faces_by_key.setdefault(key, []).append(face)
 
-    axis_planes = [sorted({round(value, 6) for value in values})
-                   for values in _axis_planes(sh.bsp)]
+    plane_coords = [sorted({round(value, 6) for value in values})
+                   for values in axis_planes(sh.bsp)]
     candidates = []
     for key in sorted(faces_by_key):
         g = key[0]
@@ -406,17 +442,17 @@ def walkable_wedges(sh):
             ends_g = []
             for p in (i * WEDGE_RASTER_M, i1 * WEDGE_RASTER_M):
                 z = surface(p)
-                c = _nearest(axis_planes[2], z, WEDGE_SNAP_M)
+                c = _nearest(plane_coords[2], z, WEDGE_SNAP_M)
                 meet = None if c is None else -(d + n_z * c) / n_g
                 if meet is not None and abs(meet - p) <= WEDGE_SNAP_M:
                     p = meet
                 else:
-                    snapped = _nearest(axis_planes[g], p, WEDGE_SNAP_M)
+                    snapped = _nearest(plane_coords[g], p, WEDGE_SNAP_M)
                     p = p if snapped is None else snapped
                 ends_g.append(p)
             ends_h = []
             for p in (j * WEDGE_RASTER_M, j1 * WEDGE_RASTER_M):
-                snapped = _nearest(axis_planes[h], p, WEDGE_SNAP_M)
+                snapped = _nearest(plane_coords[h], p, WEDGE_SNAP_M)
                 ends_h.append(p if snapped is None else snapped)
             a0, a1 = sorted(ends_g)
             b0, b1 = sorted(ends_h)
@@ -551,8 +587,8 @@ def cut_boxes(sh, boxes, wedges):
       not solid), snaps = the columns' face coordinates per axis, and kept_faces = the box's faces
       that lie on a face of another re-merged box or of a column with positive contact area, so
       no slit opens between two boxes or between a box and a wedge column; None results are
-      dropped. Each box is then clipped to [low, high]; a box left empty is dropped. Output in
-      the re-merged order.
+      dropped. Each box is then clipped to [low, high]; a box left empty is dropped. Boxes are
+      returned in the step 3 order.
     No returned box overlaps a column's interior or another returned box; every solid lattice
     point (holds_solid's lattice) outside all columns that lies in an input box lies in a returned
     box."""
@@ -591,6 +627,19 @@ def cut_boxes(sh, boxes, wedges):
     return result
 
 
+def _covered(wedge, boxes):
+    """\\brief Whether a box lies over the wedge's slope inside its column or just above it: some
+    box overlaps the footprint by more than 1e-6 on both horizontal axes and has its bottom below
+    z_hi + TIGHTEN_STEP_M and its top above z_lo."""
+    column = wedge_column(wedge)
+    for box in boxes:
+        if all(min(box[1][a], column[1][a]) - max(box[0][a], column[0][a]) > _RANGE_EPS
+               for a in range(2)) and box[0][2] < column[1][2] + TIGHTEN_STEP_M and (
+                   box[1][2] > column[0][2]):
+            return True
+    return False
+
+
 def interior_shapes(bsp):
     """\\brief (boxes, wedges, dropped) of an interior, with sh = interior_shell(bsp).
     \\pre as interior_shape.
@@ -601,16 +650,29 @@ def interior_shapes(bsp):
     by face or edge contact within 1e-6 m (corner contact not counting), and only the connected
     group with the largest volume (a wedge counted by its column's volume) is kept, ties to the
     group holding the earliest member (boxes before wedges). A wedge touching the main group is
-    kept with it. `dropped` counts the boxes and wedges of every other group. Boxes keep
+    kept with it. Before that, a wedge with a box over its slope is removed: while some wedge has
+    a box of cut_boxes overlapping its footprint (more than 1e-6 on both horizontal axes) with the
+    box's bottom below z_hi + TIGHTEN_STEP_M and its top above z_lo, every such wedge is removed and
+    cut_boxes runs again with the rest; when none is left the boxes are interior_shape's. So no
+    wedge leaves an empty slot between its slope and a box resting on its column. `dropped` counts the boxes and wedges of every other group. Boxes keep
     cut_boxes' order and wedges walkable_wedges' order."""
     sh = interior_shell(bsp)
     wedges = walkable_wedges(sh)
     if not wedges:
         boxes, dropped = interior_shape(bsp)
         return boxes, [], dropped
-    boxes = cut_boxes(sh, merged_boxes(sh), wedges)
+    merged = merged_boxes(sh)
+    while True:
+        boxes = cut_boxes(sh, merged, wedges)
+        remaining = [w for w in wedges if not _covered(w, boxes)]
+        if len(remaining) == len(wedges):
+            break
+        wedges = remaining
+        if not wedges:
+            boxes, dropped = interior_shape(bsp)
+            return boxes, [], dropped
     members = list(boxes) + [wedge_column(w) for w in wedges]
-    kept, dropped = _main_group(members)
+    kept, dropped = main_group(members)
     kept_ids = {id(member) for member in kept}
     return ([box for box in boxes if id(box) in kept_ids],
             [w for w, column in zip(wedges, members[len(boxes):]) if id(column) in kept_ids],

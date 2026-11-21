@@ -382,8 +382,8 @@ def _convert(args):
 def main(argv=None):
     """\\brief The CLI: converts --mission from --t2-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped,
-    interior boxes and terrain carves written, detached fragment boxes dropped summed over every
-    placed non-rock interior).
+    interior boxes, interior wedges (`wedges W`) and terrain carves written, detached fragment
+    boxes and wedges dropped summed over every placed non-rock interior).
     \\detail --style-from reads an existing manifest completely before anything is written, so it
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no
