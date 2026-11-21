@@ -152,6 +152,22 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# Classic interior walkable slopes: leaf faces, wedges, the box cut around them.
+py_test(
+    name = "interior_slopes_test",
+    srcs = [
+        "interior_bytes_testlib.py",
+        "interior_slopes.py",
+        "interior_slopes_test.py",
+        "interior_solid.py",
+    ],
+    legacy_create_init = False,
+    main = "interior_slopes_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Checks over the committed T1/T2 classic manifests: box budget, open arches,
 # hole carves and no slivers over flags.
 py_test(
