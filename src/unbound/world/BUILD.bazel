@@ -1249,3 +1249,25 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# pitch_rad and roll_rad through the frame, containment, footprint, bounds, mirroring, map
+# orientation, the .fpsmap round trip and a clearanceAlong cast on a loaded map.
+cc_test(
+    name = "structure_tilt_test",
+    srcs = ["structure_tilt_test.cc"],
+    deps = [
+        ":flat_map",
+        ":jet_clearance",
+        ":map_compile_lib",
+        ":map_data",
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_frame",
+        ":structure_reflect",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
