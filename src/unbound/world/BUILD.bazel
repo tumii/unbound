@@ -33,6 +33,7 @@ cc_library(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         ":map_callout",
+        ":structure_grid",
         ":terrain_paint",
     ],
 )
