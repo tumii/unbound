@@ -111,6 +111,21 @@ cc_library(
     ],
 )
 
+# Sections of a box or wedge in any orientation: the z span of a vertical line through it (spawn
+# tops) and the corners of its cut by a vertical plane (the 2D slice view).
+cc_library(
+    name = "structure_section",
+    srcs = ["structure_section.cpp"],
+    hdrs = ["structure_section.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_frame",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # Point-in-primitive test for a StructurePrimitive, split from :volume_sample so a
 # pure-geometry consumer (jet_clearance) can name it without any query-side
 # algorithm baggage.
@@ -277,6 +292,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":map_data",
+        ":structure_frame",
+        ":structure_section",
         ":volume_sample",
         "//unbound/common:units",
     ],
@@ -1265,6 +1282,28 @@ cc_test(
         ":structure_footprint",
         ":structure_frame",
         ":structure_reflect",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Column span and slice points of a tilted box or wedge, and spawn heights on a tilted top.
+cc_test(
+    name = "structure_section_test",
+    srcs = ["structure_section_test.cc"],
+    deps = [
+        ":flat_map",
+        ":map_data",
+        ":spawn_surface",
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_frame",
+        ":structure_section",
+        "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",

@@ -1203,8 +1203,27 @@ cc_library(
     deps = [
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+    ],
+)
+
+cc_test(
+    name = "structure_mesh_tilt_test",
+    srcs = ["structure_mesh_tilt_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -2574,6 +2593,8 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:structure_footprint",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_section",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",
