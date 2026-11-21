@@ -18,42 +18,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
+import interior_bytes_testlib
 import t2_to_source as m
 import ter_to_source
+from interior_bytes_testlib import box_bsp_nodes
 from ter_to_source import TER_HEADER_BYTES
 
 
-def dif_bytes(lo=(-10.0, -8.0, -5.0), hi=(10.0, 8.0, 10.0), version=44, preview=0, details=1):
-    data = struct.pack("<IBI", version, preview, details)
-    for _ in range(details):
-        data += struct.pack("<III", 0, 0, 0) + struct.pack("<6f", *lo, *hi)
-    return data
-
-
-class DifBoundsTest(unittest.TestCase):
-
-    def test_returns_detail_zero_box(self):
-        self.assertEqual(m.dif_bounds(dif_bytes()), ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
-
-    def test_version_43_raises(self):
-        with self.assertRaises(ValueError):
-            m.dif_bounds(dif_bytes(version=43))
-
-    def test_preview_raises(self):
-        with self.assertRaises(ValueError):
-            m.dif_bounds(dif_bytes(preview=1))
-
-    def test_zero_details_raises(self):
-        with self.assertRaises(ValueError):
-            m.dif_bounds(dif_bytes(details=0) + b"\0" * 64)
-
-    def test_data_cut_before_byte_45_raises(self):
-        with self.assertRaises(ValueError):
-            m.dif_bounds(dif_bytes()[:44])
-
-    def test_empty_axis_raises(self):
-        with self.assertRaises(ValueError):
-            m.dif_bounds(dif_bytes(lo=(0.0, 0.0, 3.0), hi=(1.0, 1.0, 3.0)))
+def dif_bytes(lo=(-10.0, -8.0, -5.0), hi=(10.0, 8.0, 10.0)):
+    return interior_bytes_testlib.dif_bytes(lo, hi, box_bsp_nodes(lo, hi))
 
 
 def rodrigues(v, axis, angle):
@@ -122,23 +95,6 @@ class ParseT2InteriorsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.parse_t2_interiors('new InteriorInstance(A) {\n interiorFile = "a.dif";\n'
                                  ' position = "1 2";\n};\n')
-
-
-class BridgeDeckBoundsTest(unittest.TestCase):
-
-    BOUNDS = ((-3.0, -20.0, -4.0), (3.0, 20.0, 7.0))
-
-    def _check(self, scale, z_hi):
-        (lx, ly, lz), (hx, hy, hz) = m.bridge_deck_bounds(self.BOUNDS, scale)
-        self.assertEqual((lx, ly, hx, hy), (-3.0, -20.0, 3.0, 20.0))
-        self.assertAlmostEqual(lz, 0.0)
-        self.assertAlmostEqual(hz, z_hi)
-
-    def test_unit_scale_deck_is_one_and_a_half_metres(self):
-        self._check((1.0, 1.0, 1.0), 1.5)
-
-    def test_scaled_deck_stays_one_and_a_half_metres(self):
-        self._check((1.0, 1.0, 0.75), 2.0)
 
 
 # Every u16 sample is 0x0A0A, so the height is the same whatever header length read_ter skips.
@@ -242,10 +198,8 @@ class MainSmokeTest(unittest.TestCase):
 
         building = cp.interior_box(tuple(map(float, BUILDING[1].split())), m.t2_yaw(tuple(map(float, BUILDING[2].split()))),
                                    BUILDING[3], (ox, oy))
-        deck = cp.interior_box(tuple(map(float, BRIDGE[1].split())), 0.0,
-                               m.bridge_deck_bounds(BRIDGE[3], (1.0, 1.0, 1.0)), (ox, oy))
-        self.assertAlmostEqual(deck["half_mm"][2], 750.0)
-        want = cp.clear_flags([building, deck], flags_mm) + list(pedestals)
+        deck = cp.interior_box(tuple(map(float, BRIDGE[1].split())), 0.0, BRIDGE[3], (ox, oy))
+        want = cp.clear_flags([building, deck], flags_mm, cp.MIN_CLEARED_HEIGHT_MM) + list(pedestals)
         self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, want)))
 
         self.assertEqual(doc["rotate_quarter_turns"], cp.quarter_turns(flags_mm))
