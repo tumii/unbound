@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -562,13 +564,6 @@ TEST(NearestStructureSurfaceTest, RoofTopNormalPassesTheFreshAttachAngleGate) {
 
 namespace {
 
-bool plainBox(StructurePrimitive const& s) {
-    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
-           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
-           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
-           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
-}
-
 // katabatic_t2 as loadMap builds it (with its structure grid), the index of its highest plain box
 // (the base roof) and three deployable-like extras on that roof: a box, a sphere and a frustum.
 struct GriddedMap {
@@ -583,14 +578,9 @@ GriddedMap const& griddedMap() {
     static GriddedMap const k_loaded = [] {
         GriddedMap g;
         g.map = loadMap("maps/katabatic_t2.fpsmap");
-        double best = -1e300;
-        for (std::size_t i = 0; i < g.map.structures.size(); ++i) {
-            StructurePrimitive const& s = g.map.structures[i];
-            if (plainBox(s) && s.center_z_mm + s.half_z_mm > best) {
-                best = s.center_z_mm + s.half_z_mm;
-                g.roof = i;
-            }
-        }
+        std::optional<std::size_t> const roof = testing::highestPlainBox(g.map);
+        EXPECT_TRUE(roof.has_value());
+        g.roof = roof.value_or(0);
         StructurePrimitive const& r = g.map.structures[g.roof];
         double const top = r.center_z_mm + r.half_z_mm;
         StructurePrimitive const crate =
