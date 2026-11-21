@@ -37,6 +37,20 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "solid_set_test",
+    srcs = ["solid_set_test.cc"],
+    deps = [
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "types",
     hdrs = [
