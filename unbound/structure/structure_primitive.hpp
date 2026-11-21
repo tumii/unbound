@@ -10,14 +10,17 @@ namespace unbound {
 /// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones, balls and pipe
 /// corners/bowls. Serialized as the record's leading tag byte.
 enum class StructureKind : std::uint8_t {
-    k_box = 0,      ///< Oriented block, yawed about +z; its top face may be inset per side (a
-                    ///< tapered tower).
-    k_wedge = 1,    ///< Wedge: a box with one face sloped (a ramp).
+    k_box = 0,      ///< Oriented block, yawed about +z and tilted by pitch_rad and roll_rad;
+                    ///< its top face may be inset per side (a tapered tower).
+    k_wedge = 1,    ///< Wedge: a box with one face sloped (a ramp), yawed and tilted like the
+                    ///< box.
     k_arc = 2,      ///< ArcSegment: an extruded, thick-walled circular pipe.
     k_frustum = 3,  ///< Vertical truncated cone about the +z axis through (center_x, center_y):
                     ///< radius_mm at z = center_z - half_z, top_radius_mm at center_z + half_z;
-                    ///< equal radii = cylinder, top_radius_mm 0 = cone. Ignores yaw_rad.
-    k_sphere = 4,   ///< Sphere of radius_mm about the centre. Ignores yaw_rad.
+                    ///< equal radii = cylinder, top_radius_mm 0 = cone. Ignores yaw_rad,
+                    ///< pitch_rad and roll_rad.
+    k_sphere = 4,   ///< Sphere of radius_mm about the centre. Ignores yaw_rad, pitch_rad and
+                    ///< roll_rad.
     k_bend = 5,     ///< A pipe cross-section (the arc's: ride radius, thickness, sweep, concave,
                     ///< edge) revolved about the vertical axis through (center_x, center_y) by
                     ///< bend_rad, its centreline a horizontal circle of radius bend_radius_mm at
@@ -44,7 +47,8 @@ enum class ArcEdge : std::uint8_t {
 /// \detail Plain data only -- the mesh builders and the contact query
 /// name this without pulling in any algorithm. All lengths are doubles in
 /// millimetres, matching the heightfield's stored units; orientation is
-/// yaw-only (rotation about world +z, radians). Fields are shared across
+/// a yaw about world +z for every kind, plus pitch and roll for a box or wedge
+/// (see pitch_rad). Fields are shared across
 /// kinds; each kind reads only the subset documented below.
 /// \todo ISSUE 26-07-20-01 Structure primitives: 3-axis orientation and prefabs
 struct StructurePrimitive {
@@ -56,8 +60,18 @@ struct StructurePrimitive {
     double center_y_mm = 0.0;
     double center_z_mm = 0.0;
 
-    // Rotation about world +z, radians. The only orientation freedom.
+    // Rotation about world +z, radians. Every kind reads it (frustum and sphere excepted, see
+    // StructureKind); for a box or wedge it is applied after pitch_rad and roll_rad.
     double yaw_rad = 0.0;
+
+    // Box and wedge only (every other kind ignores both): the tilt, radians. The local-to-world
+    // rotation is R = Rz(yaw_rad) * Ry(pitch_rad) * Rx(roll_rad), right-handed about the local
+    // axes: roll turns local +y toward local +z, pitch turns local +z toward local +x (a positive
+    // pitch lowers the local +x end), then yaw turns about world +z. Both 0 = upright. Authored
+    // ranges: pitch in [-pi/2, pi/2], roll in [-pi, pi]. structureAxes (world/structure_frame.hpp)
+    // is the one implementation.
+    double pitch_rad = 0.0;
+    double roll_rad = 0.0;
 
     // Box, wedge: local half-extents. Frustum: half_z_mm is its half height (center_z_mm is the
     // mid-height); half_x/half_y are unused. The wedge's top face slopes from
