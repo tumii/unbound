@@ -20,8 +20,10 @@ import re
 import struct
 import sys
 
-from classic_placement import clear_flags, flag_objectives_and_pedestals, interior_box, quarter_turns
-from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, Z_ZERO_MM,
+from classic_placement import (_footprint_holds, clear_flags, flag_objectives_and_pedestals,
+                               interior_box, quarter_turns)
+from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
+                           Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
                            spawn_boxes, write_png16)
 
@@ -31,6 +33,7 @@ DIF_BOX_END = DIF_BOX_OFFSET + 24
 BRIDGE_DECK_THICKNESS_M = 1.5
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 SQUARE_SIZES_M = (8.0, 9.0)
+HOLE_MIN_DEPTH_M = 0.5
 TERRAIN_ORIGIN_SQUARES = -128
 DEFAULT_LAYER_STYLE = {
     "fill_color": [0.42, 0.46, 0.4, 0.5],
@@ -51,6 +54,7 @@ SEARCH_FOLDERS = ("missions", "terrains", "interiors")
 
 _BLOCK_RE = re.compile(r"new\s+InteriorInstance\s*\([^)]*\)\s*\{([^{}]*)\}", re.IGNORECASE)
 _FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
+_EMPTY_SQUARES_RE = re.compile(r'emptySquares\s*=\s*"([^"]*)"\s*;', re.IGNORECASE)
 
 
 def dif_bounds(data):
@@ -137,6 +141,77 @@ def bridge_deck_bounds(bounds, scale):
     \\pre scale_z > 0."""
     low, high = bounds
     return ((low[0], low[1], 0.0), (high[0], high[1], BRIDGE_DECK_THICKNESS_M / scale[2]))
+
+
+def empty_squares(text):
+    """\\brief The terrain hole squares of a T2 mission's TerrainBlock `emptySquares` field as
+    (x, y) square indices, runs expanded, in field order; [] without the field.
+    \\detail The field is the first `emptySquares = "<numbers>";` (case-insensitive name). Each
+    number v: x = v & 0xFF, y = (v >> 8) & 0xFF, run n = v >> 16; squares (x + s, y) for s in
+    range(max(1, n)), x + s not wrapped (it may exceed 255).
+    \\throws ValueError when a field entry is not an integer."""
+    match = _EMPTY_SQUARES_RE.search(text)
+    if match is None:
+        return []
+    squares = []
+    for part in match.group(1).split():
+        value = int(part)
+        x, y, run = value & 0xFF, (value >> 8) & 0xFF, value >> 16
+        squares.extend((x + step, y) for step in range(max(1, run)))
+    return squares
+
+
+def terrain_height_m(grid, origin_m, cell_m, x_m, y_m):
+    """\\brief Bilinear terrain height (m) at mission (x, y) over a crop_grid grid (row 0 south,
+    column 0 west, centred on origin_m, cell_m per cell), clamped to the grid; equals
+    sample_grid_height_m at every grid vertex.
+    \\pre the grid has at least one row and one column."""
+    rows, cols = len(grid), len(grid[0])
+    col = min(max((x_m - origin_m[0]) / cell_m + (cols - 1) / 2.0, 0.0), cols - 1.0)
+    row = min(max((y_m - origin_m[1]) / cell_m + (rows - 1) / 2.0, 0.0), rows - 1.0)
+    c0, r0 = min(int(col), max(cols - 2, 0)), min(int(row), max(rows - 2, 0))
+    c1, r1 = min(c0 + 1, cols - 1), min(r0 + 1, rows - 1)
+    fc, fr = col - c0, row - r0
+    height = (grid[r0][c0] * (1.0 - fc) * (1.0 - fr) + grid[r0][c1] * fc * (1.0 - fr)
+              + grid[r1][c0] * (1.0 - fc) * fr + grid[r1][c1] * fc * fr)
+    return height / TER_HEIGHT_UNITS_PER_METER
+
+
+def hole_carve(center_mm, square_mm, boxes, terrain_mm, z_max_mm):
+    """\\brief The void z-span region a T2 hole square becomes, or None.
+    \\pre center_mm: the square's centre (x, y) in manifest mm; square_mm > 0 its side; boxes: the
+    map's interior boxes after the crop skip, before drop_buried and clear_flags; terrain_mm:
+    terrain height at the centre.
+    \\detail Among boxes whose yawed footprint holds the centre (FOOTPRINT_TOLERANCE_MM): if one
+    has bottom < terrain_mm < top, None (solid reaches the surface); floor = max top of those with
+    top <= terrain_mm; None if there is none or terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000.
+    Else {"shape": "polygon", "points_mm": the square's four corners counter-clockwise starting at
+    (cx - s/2, cy - s/2), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": floor,
+    "z_max_mm": z_max_mm}. The converter passes z_max_mm = highest crop-grid height (mm) + 1000."""
+    cx, cy = center_mm
+    floor = None
+    for box in boxes:
+        if not _footprint_holds(box, cx, cy):
+            continue
+        bottom = box["center_mm"][2] - box["half_mm"][2]
+        top = box["center_mm"][2] + box["half_mm"][2]
+        if bottom < terrain_mm < top:
+            return None
+        if top <= terrain_mm and (floor is None or top > floor):
+            floor = top
+    if floor is None or terrain_mm - floor < HOLE_MIN_DEPTH_M * 1000.0:
+        return None
+    half = square_mm / 2.0
+    return {
+        "shape": "polygon",
+        "points_mm": [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half],
+                      [cx - half, cy + half]],
+        "sign": "void",
+        "extent": "z_span",
+        "base_layer": 0,
+        "z_min_mm": floor,
+        "z_max_mm": z_max_mm,
+    }
 
 
 def _find_file(t2_data, name):
