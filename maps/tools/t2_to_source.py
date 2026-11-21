@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Converts an original Tribes 2 mission (.mis text, .ter heightfield, the placed .dif interiors)
 into this engine's map source: a 16-bit grayscale PNG heightmap layer and a JSON manifest (flag
-stands, pedestals, interior boxes, spawn zones, layer style, skybox, sun).
+stands, pedestals, interior boxes, terrain hole carves, spawn zones, layer style, skybox, sun).
 
 Usage:
     python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 --mission Katabatic \\
@@ -20,20 +20,19 @@ import re
 import struct
 import sys
 
-from classic_placement import (_footprint_holds, clear_flags, flag_objectives_and_pedestals,
-                               interior_box, quarter_turns)
+from classic_placement import (MIN_CLEARED_HEIGHT_MM, _footprint_holds, clear_flags, drop_buried,
+                               flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
+from interior_solid import dif_bsp, interior_boxes
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
                            spawn_boxes, write_png16)
 
-DIF_VERSION = 44
-DIF_BOX_OFFSET = 21
-DIF_BOX_END = DIF_BOX_OFFSET + 24
-BRIDGE_DECK_THICKNESS_M = 1.5
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 SQUARE_SIZES_M = (8.0, 9.0)
 HOLE_MIN_DEPTH_M = 0.5
+CARVE_SKY_MARGIN_MM = 1000.0
+INTERIOR_KEY = "_interior"
 TERRAIN_ORIGIN_SQUARES = -128
 DEFAULT_LAYER_STYLE = {
     "fill_color": [0.42, 0.46, 0.4, 0.5],
@@ -55,34 +54,6 @@ SEARCH_FOLDERS = ("missions", "terrains", "interiors")
 _BLOCK_RE = re.compile(r"new\s+InteriorInstance\s*\([^)]*\)\s*\{([^{}]*)\}", re.IGNORECASE)
 _FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
 _EMPTY_SQUARES_RE = re.compile(r'emptySquares\s*=\s*"([^"]*)"\s*;', re.IGNORECASE)
-
-
-def dif_bounds(data):
-    """\\brief Detail 0's bounding box of a Tribes 2 interior (.dif), local metres, unscaled.
-    \\detail u32 version, u8 preview flag, u32 detail count, then per detail u32 interior
-    version, u32 detail level, u32 min pixels and the Box3F (min xyz, max xyz, f32 LE): the box is
-    at bytes 21..45 when the preview flag is 0.
-    \\return ((min x, min y, min z), (max x, max y, max z)).
-    \\throws ValueError when the version is not 44, the preview flag is not 0, the detail count
-    is 0, the data is too short (shorter than 45 bytes, or than the header field being read), or
-    min >= max on some axis."""
-    if len(data) < 9:
-        raise ValueError(".dif too short: {} bytes".format(len(data)))
-    version, preview, details = struct.unpack_from("<IBI", data, 0)
-    if version != DIF_VERSION:
-        raise ValueError(".dif version {}, expected {}".format(version, DIF_VERSION))
-    if preview != 0:
-        raise ValueError(".dif has a preview image (flag {}), unsupported".format(preview))
-    if details == 0:
-        raise ValueError(".dif has no detail level")
-    if len(data) < DIF_BOX_END:
-        raise ValueError(".dif too short: {} bytes, need {}".format(len(data), DIF_BOX_END))
-    values = struct.unpack_from("<6f", data, DIF_BOX_OFFSET)
-    low, high = tuple(values[:3]), tuple(values[3:])
-    for axis in range(3):
-        if not low[axis] < high[axis]:
-            raise ValueError(".dif box min {} not below max {}".format(low, high))
-    return low, high
 
 
 def t2_yaw(rotation):
@@ -133,14 +104,6 @@ def parse_t2_interiors(text):
         scale = _floats(fields.get("scale", "1 1 1"), 3, "scale")
         result.append((name, position, rotation, scale))
     return result
-
-
-def bridge_deck_bounds(bounds, scale):
-    """\\brief A bridge piece's deck: the bounds' x/y unchanged, z from 0 to 1.5 / scale_z, so the
-    scaled deck is 1.5 m thick and starts at the piece's origin height.
-    \\pre scale_z > 0."""
-    low, high = bounds
-    return ((low[0], low[1], 0.0), (high[0], high[1], BRIDGE_DECK_THICKNESS_M / scale[2]))
 
 
 def empty_squares(text):
@@ -274,27 +237,52 @@ def _convert(args):
     rows, cols = len(grid), len(grid[0])
     crop_w, crop_h = (cols - 1) * cell_m, (rows - 1) * cell_m
 
+    shapes = {}
     boxes = []
-    skipped = 0
-    for name, position, rotation, scale in placements:
-        kind = classify_interior(name)
-        if kind is None:
-            skipped += 1
+    for index, (name, position, rotation, scale) in enumerate(placements):
+        if classify_interior(name) is None:
             continue
-        bounds = dif_bounds(_read_required(args.t2_data, name))
-        if kind == "bridge":
-            bounds = bridge_deck_bounds(bounds, scale)
-        box = interior_box(position, t2_yaw(rotation), bounds, origin, scale)
-        cx, cy, cz = box["center_mm"]
-        if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
-            skipped += 1
+        key = name.lower()
+        if key not in shapes:
+            shapes[key] = interior_boxes(dif_bsp(_read_required(args.t2_data, name)))
+        for box in place_interior_boxes(position, t2_yaw(rotation), shapes[key], origin, scale):
+            cx, cy, _ = box["center_mm"]
+            if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
+                continue
+            box[INTERIOR_KEY] = index
+            boxes.append(box)
+
+    def terrain_mm(x_mm, y_mm):
+        return 1000.0 * terrain_height_m(grid, origin, cell_m, x_mm / 1000.0 + origin[0],
+                                         y_mm / 1000.0 + origin[1])
+
+    z_max_mm = max(max(row) for row in grid) * 1000.0 / TER_HEIGHT_UNITS_PER_METER
+    z_max_mm += CARVE_SKY_MARGIN_MM
+    square_mm = cell_m * 1000.0
+    regions = []
+    for sx, sy in empty_squares(mis_text):
+        for tx in (-256, 0, 256):
+            for ty in (-256, 0, 256):
+                x_mm = ((terrain_xy_m + (sx + tx + 0.5) * cell_m) - origin[0]) * 1000.0
+                y_mm = ((terrain_xy_m + (sy + ty + 0.5) * cell_m) - origin[1]) * 1000.0
+                if any(_footprint_holds(box, x_mm, y_mm) for box in boxes):
+                    break
+            else:
+                continue
+            break
+        else:
             continue
-        ground_m = sample_grid_height_m(grid, origin, cx / 1000.0 + origin[0],
-                                        cy / 1000.0 + origin[1], cell_m=cell_m)
-        if cz + box["half_mm"][2] <= ground_m * 1000.0:
-            skipped += 1
-            continue
-        boxes.append(box)
+        region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
+        if region is not None:
+            regions.append(region)
+
+    def carved_terrain_mm(x_mm, y_mm):
+        height = terrain_mm(x_mm, y_mm)
+        for region in regions:
+            (x0, y0), _, (x1, y1), _ = region["points_mm"]
+            if x0 <= x_mm <= x1 and y0 <= y_mm <= y1:
+                height = min(height, region["z_min_mm"])
+        return height
 
     for team, x, y, z in mission.flags:
         ground_m = sample_grid_height_m(grid, origin, x, y, cell_m=cell_m)
@@ -303,8 +291,9 @@ def _convert(args):
                              "terrain".format(team, x, y, z, ground_m - z))
     flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
                 for team, x, y, z in mission.flags]
-    cleared = clear_flags(boxes, flags_mm)
-    skipped += len(boxes) - len(cleared)
+    cleared = clear_flags(drop_buried(boxes, carved_terrain_mm), flags_mm, MIN_CLEARED_HEIGHT_MM)
+    kept = len({box.pop(INTERIOR_KEY) for box in cleared})
+    skipped = len(placements) - kept
     objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
 
     crop_area = (origin[0] - crop_w / 2.0, origin[1] - crop_h / 2.0, crop_w, crop_h)
@@ -331,19 +320,22 @@ def _convert(args):
         "skybox": skybox,
         "rotate_quarter_turns": quarter_turns(mission.flags),
     }
+    if regions:
+        manifest["regions"] = regions
 
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, args.name + ".json"), "w") as handle:
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    return "t2_to_source: grid {}x{}, interiors kept {} skipped {}".format(
-        cols, rows, len(cleared), skipped)
+    return "t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, carves {}".format(
+        cols, rows, kept, skipped, len(cleared), len(regions))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --t2-data into --out/<name>.json and
-    --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped).
+    --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped,
+    interior boxes and terrain carves written).
     \\detail --style-from reads an existing manifest completely before anything is written, so it
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no
@@ -356,7 +348,7 @@ def main(argv=None):
     256] for one integer offset (r0, c0) per map, crop_grid with wrap). A MissionArea that reaches
     past the terrain's edge reads the terrain repeated, as the engine tiles it.
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
-    .mis, .ter or .dif, a .dif that is not version 44 or carries a preview, a parse_mis check
+    .mis, .ter or .dif, a .dif that interior_solid.dif_bsp rejects, a parse_mis check
     with squareSize 8 or 9 accepted, a
     flag more than 0.5 m under the terrain, an unreadable --style-from)."""
     parser = argparse.ArgumentParser(description=__doc__,
