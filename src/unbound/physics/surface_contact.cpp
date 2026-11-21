@@ -10,6 +10,20 @@
 
 namespace unbound {
 
+namespace {
+
+/// \brief The query box of a body sphere: `centre` +- (`reach` + k_solid_query_pad_mm) on each
+///   axis, in mm.
+StructureBox bodyQueryBox(Vec3<Length> const& centre, Length reach) {
+    double const half = reach.numerical_value_in(mm) + k_solid_query_pad_mm;
+    Vec3<double> const c{centre.x.numerical_value_in(mm), centre.y.numerical_value_in(mm),
+                         centre.z.numerical_value_in(mm)};
+    return StructureBox{Vec3<double>{c.x - half, c.y - half, c.z - half},
+                        Vec3<double>{c.x + half, c.y + half, c.z + half}};
+}
+
+}  // namespace
+
 StructureSupport classifyStructureSupport(SolidSet solids, Vec3<Length> const& capsule_bottom,
                                           Vec3<Length> const& capsule_top, Length radius) {
     StructureSupport support;
@@ -23,27 +37,27 @@ StructureSupport classifyStructureSupport(SolidSet solids, Vec3<Length> const& c
     // queryStructureContacts uses: an overlap with the probe capsule implies the spheres meet.
     Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
     Length const body_reach = magnitude(capsule_top - capsule_bottom) * 0.5 + probe_radius;
-    for (std::size_t i = 0; i < solids.size(); ++i) {
+    forEachSolidCandidate(solids, bodyQueryBox(body_center, body_reach), [&](std::size_t i) {
         StructurePrimitive const& s = solids[i];
         BoundingSphere const bound = boundingSphere(s);
         Length const sum = bound.radius + body_reach;
-        if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) continue;
+        if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) return;
         SurfaceContact contact;
         if (!capsuleStructureOverlap(capsule_bottom, capsule_top, probe_radius, s, &contact.normal,
                                      &contact.penetration, &contact.point)) {
-            continue;
+            return;
         }
         Vec3<double> const normal = ledgeAwareNormal(s, contact, feet, radius, height);
         double const inflated_pen_mm = contact.penetration.numerical_value_in(mm);
         double const gap_mm = k_ground_epsilon_mm - inflated_pen_mm;
-        if (!faceSupportsBody(normal, gap_mm)) continue;
+        if (!faceSupportsBody(normal, gap_mm)) return;
         if (inflated_pen_mm > best_penetration_mm) {
             best_penetration_mm = inflated_pen_mm;
             support.supported = true;
             support.normal = normal;
             support.height_mm = contact.point.z.numerical_value_in(mm);
         }
-    }
+    });
     return support;
 }
 
@@ -57,11 +71,11 @@ std::vector<SurfaceContact> queryStructureContacts(SolidSet solids,
     Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
     Length const body_reach = magnitude(capsule_top - capsule_bottom) * 0.5 + radius;
 
-    for (std::size_t i = 0; i < solids.size(); ++i) {
+    forEachSolidCandidate(solids, bodyQueryBox(body_center, body_reach), [&](std::size_t i) {
         StructurePrimitive const& s = solids[i];
         BoundingSphere const bound = boundingSphere(s);
         Length const sum = bound.radius + body_reach;
-        if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) continue;
+        if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) return;
 
         SurfaceContact contact;
         if (capsuleStructureOverlap(capsule_bottom, capsule_top, radius, s, &contact.normal,
@@ -69,7 +83,7 @@ std::vector<SurfaceContact> queryStructureContacts(SolidSet solids,
             contact.solid_index = i;
             contacts.push_back(contact);
         }
-    }
+    });
     return contacts;
 }
 
