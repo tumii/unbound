@@ -662,6 +662,138 @@ def _shared_faces(box, boxes):
     return faces
 
 
+@dataclass(frozen=True)
+class InteriorShell:
+    """\\brief An interior's BSP with its 1 m raw solid grid and its outer shell grid.
+    \\detail raw = solid_cells(bsp); shell = outer_shell(raw, opening_m); same origin and dims."""
+    bsp: InteriorBsp
+    raw: VoxelGrid
+    shell: VoxelGrid
+
+
+def interior_shell(bsp, opening_m=SHELL_OPENING_M):
+    """\\brief InteriorShell(bsp, solid_cells(bsp), outer_shell(solid_cells(bsp), opening_m)).
+    \\pre as outer_shell (0 <= opening_m <= VOXEL_PAD_CELLS, integer). A violation is undefined."""
+    raw = solid_cells(bsp)
+    return InteriorShell(bsp, raw, outer_shell(raw, opening_m))
+
+
+def shell_solid(sh, p):
+    """\\brief Whether local point p = (x, y, z) is solid in the shell.
+    \\detail False outside [low, high] on any axis (bounds inclusive); otherwise True iff
+    point_solid(sh.bsp, p) or p's 1 m cell (floor of p - origin per axis) is filled: shell 1 and
+    raw 0. This is the shell solid interior_shape tightens against."""
+    bsp = sh.bsp
+    for axis in range(3):
+        if not bsp.low[axis] <= p[axis] <= bsp.high[axis]:
+            return False
+    if point_solid(bsp, p):
+        return True
+    nx_, ny_, nz_ = sh.raw.dims
+    i, j, k = (math.floor(p[axis] - sh.raw.origin_m[axis]) for axis in range(3))
+    if not (0 <= i < nx_ and 0 <= j < ny_ and 0 <= k < nz_):
+        return False
+    c = (k * ny_ + j) * nx_ + i
+    return sh.shell.cells[c] == 1 and sh.raw.cells[c] == 0
+
+
+def _merged_cells(sh, cell_m):
+    """\\brief The best-of-six merge of coarsen(sh.shell, cell_m) as cell ranges: the order of
+    MERGE_ORDERS with the fewest boxes, ties to the earliest."""
+    coarse = coarsen(sh.shell, cell_m)
+    best = None
+    for order in MERGE_ORDERS:
+        merged = merge_boxes(coarse, order)
+        if best is None or len(merged) < len(best):
+            best = merged
+    return best
+
+
+def _cell_box(sh, cell_box, cell_m):
+    """\\brief The local metre box (lo, hi) of a merged cell range."""
+    origin = sh.raw.origin_m
+    i0, i1, j0, j1, k0, k1 = cell_box
+    return ((origin[0] + i0 * cell_m, origin[1] + j0 * cell_m, origin[2] + k0 * cell_m),
+            (origin[0] + i1 * cell_m, origin[1] + j1 * cell_m, origin[2] + k1 * cell_m))
+
+
+def merged_boxes(sh, cell_m=SHELL_CELL_M):
+    """\\brief The untightened best-of-six merge of coarsen(sh.shell, cell_m) as local boxes
+    ((x0, y0, z0), (x1, y1, z1)), metres: cell range times cell_m plus the grid origin; the order
+    of MERGE_ORDERS with the fewest boxes, ties to the earliest; boxes in merge order. The boxes
+    tile the coarse shell without overlap.
+    \\pre cell_m >= 1 (integer). A violation is undefined."""
+    return [_cell_box(sh, cell_box, cell_m) for cell_box in _merged_cells(sh, cell_m)]
+
+
+def _strict_ranges(box, origin):
+    """\\brief Per axis, the index range [n0, n1) of the tightening lattice points strictly inside
+    `box` ((lo, hi), local metres), relative to `origin`."""
+    ranges = []
+    for axis in range(3):
+        n0 = math.floor((box[0][axis] - origin[axis]) / TIGHTEN_STEP_M - 0.5) + 1
+        n1 = math.ceil((box[1][axis] - origin[axis]) / TIGHTEN_STEP_M - 0.5)
+        ranges.append((n0, n1))
+    return ranges
+
+
+class _ExcludedSolid:
+    """\\brief A lattice solid test that counts the points strictly inside any of a set of boxes
+    as not solid."""
+
+    def __init__(self, base, excluded, origin):
+        """\\brief Binds the underlying test (an any_in object), the excluded boxes and the
+        lattice origin."""
+        self.base = base
+        self.holes = [_strict_ranges(box, origin) for box in excluded]
+
+    def any_in(self, ranges, first=0):
+        """\\brief Whether any lattice point with indices in `ranges` outside every excluded
+        interior from hole `first` on is solid by the underlying test."""
+        if any(n0 >= n1 for n0, n1 in ranges):
+            return False
+        for index in range(first, len(self.holes)):
+            hole = self.holes[index]
+            if all(ranges[a][0] < hole[a][1] and hole[a][0] < ranges[a][1] for a in range(3)):
+                rest = list(ranges)
+                for axis in range(3):
+                    n0, n1 = rest[axis]
+                    h0, h1 = max(n0, hole[axis][0]), min(n1, hole[axis][1])
+                    for part in ((n0, h0), (h1, n1)):
+                        piece = list(rest)
+                        piece[axis] = part
+                        if self.any_in(piece, index + 1):
+                            return True
+                    rest[axis] = (h0, h1)
+                return False
+        return self.base.any_in(ranges)
+
+
+def tighten_box(sh, box, excluded=(), snaps=((), (), ()), kept_faces=()):
+    """\\brief `box` ((lo, hi), local metres) tightened by interior_shape's face rule, or None when
+    it holds no solid lattice point.
+    \\detail A lattice point is solid when shell_solid holds there and it lies strictly inside no
+    box of `excluded`. Faces in the order -x, +x, -y, +y, -z, +z, each against the current
+    extent, on the lattice sh.raw.origin + (n + 0.5) * TIGHTEN_STEP_M: a face (axis, side 0 = low,
+    1 = high) in `kept_faces` stays; any other face moves inward to half a step beyond the
+    outermost lattice layer inside the box holding a solid point. It then moves to the nearest
+    snap coordinate strictly within half a step of it, if any, never beyond the input extent. The
+    snap coordinates per axis are the axis-aligned BSP planes (|n_axis| >= 0.9999, at
+    -d / n_axis) plus snaps[axis]. The result never grows and never loses a solid lattice point.
+    The result is not clipped to [low, high]. interior_shape(bsp) is the largest connected group
+    of the boxes tighten_box(sh, m, kept_faces=faces of m shared with another merged box), each
+    clipped to [low, high], for m in merged_boxes(sh), sh = interior_shell(bsp)."""
+    solid = _ShellSolid(sh.bsp, sh.raw, sh.shell)
+    if excluded:
+        solid = _ExcludedSolid(solid, excluded, sh.raw.origin_m)
+    planes = [sorted(set(values) | set(extra)) for values, extra in zip(_axis_planes(sh.bsp), snaps)]
+    tight = _tighten((list(box[0]), list(box[1])), (tuple(box[0]), tuple(box[1])), solid, planes,
+                     sh.raw.origin_m, set(kept_faces))
+    if tight is None:
+        return None
+    return tuple(tight[0]), tuple(tight[1])
+
+
 def interior_boxes(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     """\\brief The boxes of interior_shape(bsp, cell_m, opening_m), without the dropped count.
     \\pre as interior_shape."""
@@ -674,7 +806,7 @@ def interior_shape(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     boxes dropped as detached fragments.
     \\pre cell_m >= 1 and opening_m >= 0 are integers, opening_m <= VOXEL_PAD_CELLS. A violation is
     undefined.
-    \\detail raw = solid_cells(bsp); shell = outer_shell(raw, opening_m); coarse = coarsen(shell,
+    \\detail sh = interior_shell(bsp, opening_m); coarse = coarsen(sh.shell,
     cell_m); the merge is merge_boxes(coarse, order) for the order of MERGE_ORDERS that gives the
     fewest boxes, ties to the earliest. The shell solid at point p is p lying in [low, high] and
     either point_solid(bsp, p) or p's 1 m cell being filled (shell 1, raw 0). Each box is then
@@ -700,22 +832,14 @@ def interior_shape(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     under a box face at 2 m stays covered up to 2 m). Output order is merge order. A solid
     axis-aligned box BSP whose every extent is >= 0.5 m gives exactly ([(low, high)], 0)
     (float32 plane values)."""
-    raw = solid_cells(bsp)
-    shell = outer_shell(raw, opening_m)
-    coarse = coarsen(shell, cell_m)
-    best = None
-    for order in MERGE_ORDERS:
-        merged = merge_boxes(coarse, order)
-        if best is None or len(merged) < len(best):
-            best = merged
-    solid = _ShellSolid(bsp, raw, shell)
+    sh = interior_shell(bsp, opening_m)
+    best = _merged_cells(sh, cell_m)
+    solid = _ShellSolid(bsp, sh.raw, sh.shell)
     planes = _axis_planes(bsp)
-    origin = raw.origin_m
+    origin = sh.raw.origin_m
     result = []
     for merged_box in best:
-        i0, i1, j0, j1, k0, k1 = merged_box
-        merged_lo = [origin[0] + i0 * cell_m, origin[1] + j0 * cell_m, origin[2] + k0 * cell_m]
-        merged_hi = [origin[0] + i1 * cell_m, origin[1] + j1 * cell_m, origin[2] + k1 * cell_m]
+        merged_lo, merged_hi = (list(corner) for corner in _cell_box(sh, merged_box, cell_m))
         tight = _tighten((list(merged_lo), list(merged_hi)), (merged_lo, merged_hi), solid,
                          planes, origin, _shared_faces(merged_box, best))
         if tight is None:
