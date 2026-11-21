@@ -168,3 +168,40 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Mesh solids for the Tribes: Ascend converter: surface voxels, tiled shell boxes,
+# cylinder and trough fits.
+py_test(
+    name = "mesh_solid_test",
+    srcs = [
+        "interior_solid.py",
+        "mesh_solid.py",
+        "mesh_solid_test.py",
+    ],
+    legacy_create_init = False,
+    main = "mesh_solid_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Tribes: Ascend level bundle -> map source converter, run end to end on a
+# synthetic bundle.
+py_test(
+    name = "ta_to_source_test",
+    srcs = [
+        "classic_placement.py",
+        "interior_slopes.py",
+        "interior_solid.py",
+        "mesh_solid.py",
+        "t2_to_source.py",
+        "ta_to_source.py",
+        "ta_to_source_test.py",
+        "ter_to_source.py",
+    ],
+    legacy_create_init = False,
+    main = "ta_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
