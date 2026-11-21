@@ -138,9 +138,88 @@
     return ext;
   }
 
+  /** \brief Whether a structure record takes the tilted path: a box or wedge whose pitch_deg or
+   *   roll_deg is non-zero (world/structure_frame.hpp's structureTilted). Pure. */
+  function structureTilted(s) {
+    return (s.kind === "box" || s.kind === "wedge") && (!!s.pitch_deg || !!s.roll_deg);
+  }
+
+  /** \brief A record's local x, y and z axes as world unit vectors [x, y, z]: the columns of
+   *   Rz(yaw_deg) * Ry(pitch_deg) * Rx(roll_deg) (structureAxes' formula; missing angles 0).
+   *   Pure. */
+  function structureAxes(s) {
+    var d = Math.PI / 180;
+    var cy = Math.cos((s.yaw_deg || 0) * d);
+    var sy = Math.sin((s.yaw_deg || 0) * d);
+    var cp = Math.cos((s.pitch_deg || 0) * d);
+    var sp = Math.sin((s.pitch_deg || 0) * d);
+    var cr = Math.cos((s.roll_deg || 0) * d);
+    var sr = Math.sin((s.roll_deg || 0) * d);
+    return {
+      x: [cy * cp, sy * cp, -sp],
+      y: [cy * sp * sr - sy * cr, sy * sp * sr + cy * cr, cp * sr],
+      z: [cy * sp * cr + sy * sr, sy * sp * cr - cy * sr, cp * cr],
+    };
+  }
+
+  /** \brief A box or wedge record's corners [x, y, z] in its local frame, structureCorners'
+   *   order: the bottom face at z = -hz (-hx,-hy), (hx,-hy), (hx,hy), (-hx,hy); then a box's top
+   *   face at +hz inset by top_inset_mm [neg_x, pos_x, neg_y, pos_y] (missing = zeros), or a
+   *   wedge's (hx,-hy,hz), (hx,hy,hz). Pure. */
+  function structureLocalCorners(s) {
+    var hx = s.half_mm[0];
+    var hy = s.half_mm[1];
+    var hz = s.half_mm[2];
+    var out = [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, hy, -hz], [-hx, hy, -hz]];
+    if (s.kind === "wedge") {
+      out.push([hx, -hy, hz], [hx, hy, hz]);
+      return out;
+    }
+    var inset = s.top_inset_mm || [0, 0, 0, 0];
+    out.push([-hx + inset[0], -hy + inset[2], hz], [hx - inset[1], -hy + inset[2], hz],
+      [hx - inset[1], hy - inset[3], hz], [-hx + inset[0], hy - inset[3], hz]);
+    return out;
+  }
+
+  /** \brief The plan footprint of a box or wedge record placed at world (cx, cy, cz), by
+   *   structureFootprint's tilted rule: its corners (structureLocalCorners turned by
+   *   structureAxes) taken to world, their least and greatest x and y in the yaw frame, that
+   *   rectangle turned by yaw_deg about the centre. Returns {corners, minZ, maxZ}: corners are
+   *   [x, y] world mm at local (+x,+y), (-x,+y), (-x,-y), (+x,-y); minZ and maxZ the corners'
+   *   least and greatest world z. Pure. */
+  function tiltedFootprint(s, cx, cy, cz) {
+    var a = structureAxes(s);
+    var yawRad = ((s.yaw_deg || 0) * Math.PI) / 180;
+    var c = Math.cos(yawRad);
+    var n = Math.sin(yawRad);
+    var ext = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    var minZ = Infinity;
+    var maxZ = -Infinity;
+    structureLocalCorners(s).forEach(function (l) {
+      var wx = a.x[0] * l[0] + a.y[0] * l[1] + a.z[0] * l[2];
+      var wy = a.x[1] * l[0] + a.y[1] * l[1] + a.z[1] * l[2];
+      var wz = a.x[2] * l[0] + a.y[2] * l[1] + a.z[2] * l[2];
+      var u = wx * c + wy * n;
+      var v = -wx * n + wy * c;
+      ext.minX = Math.min(ext.minX, u);
+      ext.maxX = Math.max(ext.maxX, u);
+      ext.minY = Math.min(ext.minY, v);
+      ext.maxY = Math.max(ext.maxY, v);
+      minZ = Math.min(minZ, cz + wz);
+      maxZ = Math.max(maxZ, cz + wz);
+    });
+    var corners = [[ext.maxX, ext.maxY], [ext.minX, ext.maxY], [ext.minX, ext.minY], [ext.maxX, ext.minY]]
+      .map(function (p) {
+        var r = rotateLocal(p[0], p[1], s.yaw_deg || 0);
+        return [cx + r[0], cy + r[1]];
+      });
+    return { corners: corners, minZ: minZ, maxZ: maxZ };
+  }
+
   /** \brief The yawed-footprint + z-span AABB of a structure record. Box/wedge: the 4 rotated
    *   footprint corners of half_mm[0..1] (a box: of boxLocalExtent, so an overhanging top widens
-   *   it); z = center_z +- half_mm[2]. Arc: footprint is the outer
+   *   it); z = center_z +- half_mm[2]. A tilted box or wedge (structureTilted): the bounds of
+   *   tiltedFootprint's corners, z from its minZ to maxZ. Arc: footprint is the outer
    *   shell's axis-aligned box (local x in [-R, R], local y in [-length/2, length/2], R =
    *   radius_mm + (concave ? thickness_mm : 0)) then yawed; z = center_z +- (R + |slope| *
    *   length_mm / 2) (a sloped arc's ends rise and fall). Bend: bendLocalExtent yawed; z =
@@ -156,6 +235,16 @@
     var yawDeg = s.yaw_deg || 0;
 
     if (s.kind === "box" || s.kind === "wedge") {
+      if (structureTilted(s)) {
+        var tilted = tiltedFootprint(s, cx, cy, cz);
+        var xs = tilted.corners.map(function (p) { return p[0]; });
+        var ys = tilted.corners.map(function (p) { return p[1]; });
+        return {
+          minX: Math.min.apply(null, xs), maxX: Math.max.apply(null, xs),
+          minY: Math.min.apply(null, ys), maxY: Math.max.apply(null, ys),
+          minZ: tilted.minZ, maxZ: tilted.maxZ,
+        };
+      }
       var footprint = s.kind === "box"
         ? footprintAabbOfLocalExtent(cx, cy, boxLocalExtent(s), yawDeg)
         : footprintAabbOfHalfExtents(cx, cy, s.half_mm[0], s.half_mm[1], yawDeg);
@@ -346,9 +435,11 @@
    *   deltaMm on "y"; a circle footprint grows radius_mm by deltaMm/2 on either axis; an
    *   axis-aligned rectangle
    *   polygon grows its width ("x") or height ("y") by deltaMm about its centre; a wall or any
-   *   other polygon is a no-op. */
+   *   other polygon is a no-op. A tilted box or wedge (structureTilted) returns null on every
+   *   axis (it resizes through its fields only). */
   function resizeRecordBy(record, axis, deltaMm) {
     function floor1(v) { return Math.max(1, v); }
+    if (structureTilted(record)) return null;
 
     if (axis === "z") {
       if (record.kind === "box" || record.kind === "wedge") {
@@ -444,6 +535,10 @@
   window.Editor = window.Editor || {};
   window.Editor.geometry = {
     structureAabb: structureAabb,
+    structureTilted: structureTilted,
+    structureAxes: structureAxes,
+    structureLocalCorners: structureLocalCorners,
+    tiltedFootprint: tiltedFootprint,
     regionAabb: regionAabb,
     zoneAabb: zoneAabb,
     objectiveAabb: objectiveAabb,
