@@ -98,6 +98,19 @@ cc_library(
     ],
 )
 
+# A structure's local frame (yaw, and pitch and roll for box and wedge) and a box's or wedge's
+# corners: the one orientation rule every structure geometry function shares.
+cc_library(
+    name = "structure_frame",
+    srcs = ["structure_frame.cpp"],
+    hdrs = ["structure_frame.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # Point-in-primitive test for a StructurePrimitive, split from :volume_sample so a
 # pure-geometry consumer (jet_clearance) can name it without any query-side
 # algorithm baggage.
