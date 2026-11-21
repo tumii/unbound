@@ -12,6 +12,7 @@
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 namespace unbound::render3d {
@@ -98,20 +99,27 @@ StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
 
 // Yaw-about-+z transform from a primitive's local frame to world millimetres, after the shear z +=
 // slope * y (non-zero only for a sloped arc); `grid_offset` is added to a local point to give its
-// grid-local coordinate (a cut box's or wedge's grid_offset_*, an arc's grid_offset_y_mm alone).
+// grid-local coordinate (a cut box's or wedge's grid_offset_*, an arc's grid_offset_y_mm alone);
+// or, for a tilted box or wedge (structureTilted), its full frame (structureAxes).
 struct LocalToWorld {
     double cos_yaw = 1.0;
     double sin_yaw = 0.0;
     Vec3d center{};
     Vec3d grid_offset{};
     double slope = 0.0;
+    bool tilted = false;
+    Vec3d axis_x{1.0, 0.0, 0.0};
+    Vec3d axis_y{0.0, 1.0, 0.0};
+    Vec3d axis_z{0.0, 0.0, 1.0};
 
     Vec3d point(Vec3d const& l) const {
+        if (tilted) return center + axis_x * l.x + axis_y * l.y + axis_z * l.z;
         double const z = slope == 0.0 ? l.z : l.z + slope * l.y;
         return {cos_yaw * l.x - sin_yaw * l.y + center.x, sin_yaw * l.x + cos_yaw * l.y + center.y,
                 z + center.z};
     }
     Vec3d normal(Vec3d const& n) const {
+        if (tilted) return axis_x * n.x + axis_y * n.y + axis_z * n.z;
         Vec3d const sheared = slope == 0.0 ? n : normalize({n.x, n.y - slope * n.z, n.z});
         return {cos_yaw * sheared.x - sin_yaw * sheared.y,
                 sin_yaw * sheared.x + cos_yaw * sheared.y, sheared.z};
@@ -1015,11 +1023,18 @@ StructureMesh buildStructureMesh(GameMap const& map, std::optional<int> arc_segm
             has_grid_offset ? Vec3d{s.grid_offset_x_mm, s.grid_offset_y_mm, s.grid_offset_z_mm}
             : s.kind == StructureKind::k_arc ? Vec3d{0.0, s.grid_offset_y_mm, 0.0}
                                              : Vec3d{};
-        LocalToWorld const x{std::cos(s.yaw_rad),
-                             std::sin(s.yaw_rad),
-                             {s.center_x_mm, s.center_y_mm, s.center_z_mm},
-                             grid_offset,
-                             s.kind == StructureKind::k_arc ? s.slope : 0.0};
+        LocalToWorld x{std::cos(s.yaw_rad),
+                       std::sin(s.yaw_rad),
+                       {s.center_x_mm, s.center_y_mm, s.center_z_mm},
+                       grid_offset,
+                       s.kind == StructureKind::k_arc ? s.slope : 0.0};
+        if (structureTilted(s)) {
+            StructureAxes const a = structureAxes(s);
+            x.tilted = true;
+            x.axis_x = Vec3d{a.x.x, a.x.y, a.x.z};
+            x.axis_y = Vec3d{a.y.x, a.y.y, a.y.z};
+            x.axis_z = Vec3d{a.z.x, a.z.y, a.z.z};
+        }
         switch (s.kind) {
             case StructureKind::k_box:
                 addBox(mesh, x, s, s_idx, &planar_faces, &planar_face_slots);
