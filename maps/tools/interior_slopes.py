@@ -6,8 +6,8 @@ import math
 from dataclasses import dataclass
 
 from interior_solid import (SOLID_LEAF, TIGHTEN_STEP_M, axis_planes, holds_solid, interior_shape,
-                            main_group,
-                            interior_shell, merged_boxes, point_solid, shell_solid, tighten_box)
+                            interior_shell, main_group, merged_boxes, point_solid, shell_solid,
+                            tighten_box)
 
 WEDGE_MAX_SLOPE_DEG = 45.0
 WEDGE_AXIS_TOL_DEG = 0.1
@@ -28,6 +28,7 @@ WEDGE_MIN_SIDE_M = 0.1
 _CLIP_EPS = 1e-9
 _MIN_FACE_AREA_M2 = 1e-9
 _RANGE_EPS = 1e-6
+WEDGE_CONTACT_EPS_M = 1e-4
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,8 @@ def _ordered(points, normal):
 
 
 def _clip_polygon(points, normal, d, sign):
-    """\\brief (kept polygon, points on the plane) of `points` clipped to sign*(normal.p + d) >= 0."""
+    """\\brief (kept polygon, points on the plane) of `points` clipped to
+    sign*(normal.p + d) >= 0."""
     dist = [sign * (_dot(normal, p) + d) for p in points]
     kept = []
     on_plane = []
@@ -368,11 +370,13 @@ def walkable_wedges(sh):
          coordinates is tried first.
     A wedge's z_lo and z_hi are z at its two g ends; rises_positive iff n_g < 0.
     A slope steeper than 45 degrees, a slope facing down, a slope more than 0.1 degrees off an
-    axis and a hidden slope give no wedge. Thickness is judged only by the lattice test: the
-    in-points span the column from z_lo up to the slope, so a slab under the slope is accepted
-    when the solid reaches down to z_lo (the low end's height) over the footprint, whatever its
-    thickness at the high end; a slab that leaves air under the slope's low parts fails, and a
-    0.5 m slab at 30 degrees over solid ground is accepted."""
+    axis and a hidden slope give no wedge. Thickness is judged only by the lattice test, per
+    rectangle tried (the candidate or a split piece): its in-points span its own column from its
+    own z_lo up to the slope, so a piece is accepted when the solid under its slope reaches down
+    to that piece's z_lo over its footprint. A slab over air passes when its vertical thickness
+    covers the rise of a piece the splits reach (rise >= 0.5 m, length >= 0.5 m): a 0.5 m slab
+    at 30 degrees (vertical thickness 0.577 m) over air gives wedges on 1 m pieces (rise
+    0.577 m), and over solid ground it gives one wedge over the whole slope."""
     min_nz = math.cos(math.radians(WEDGE_MAX_SLOPE_DEG)) - 1e-9
     planes_by_key = {}
     faces_by_key = {}
@@ -551,7 +555,8 @@ def _remerge(boxes):
 
 def _contact_faces(box, others):
     """\\brief The faces (axis, side 0 = low, 1 = high) of `box` that lie on a face of a box of
-    `others` with positive contact area (more than 1e-6 overlap on both other axes)."""
+    `others` with positive contact area (more than 1e-6 overlap on both other axes), the two
+    faces within WEDGE_CONTACT_EPS_M of each other."""
     faces = set()
     for other in others:
         if other is box:
@@ -561,9 +566,9 @@ def _contact_faces(box, others):
             if not all(min(box[1][a], other[1][a]) - max(box[0][a], other[0][a]) > _RANGE_EPS
                        for a in rest):
                 continue
-            if abs(box[0][axis] - other[1][axis]) <= _RANGE_EPS:
+            if abs(box[0][axis] - other[1][axis]) <= WEDGE_CONTACT_EPS_M:
                 faces.add((axis, 0))
-            if abs(box[1][axis] - other[0][axis]) <= _RANGE_EPS:
+            if abs(box[1][axis] - other[0][axis]) <= WEDGE_CONTACT_EPS_M:
                 faces.add((axis, 1))
     return faces
 
@@ -585,7 +590,8 @@ def cut_boxes(sh, boxes, wedges):
       two axes. The result is sorted by (x0, y0, z0, x1, y1, z1).
     4 Tighten: tighten_box with the columns as `excluded` (a point strictly inside a column is
       not solid), snaps = the columns' face coordinates per axis, and kept_faces = the box's faces
-      that lie on a face of another re-merged box or of a column with positive contact area, so
+      that lie on a face (within WEDGE_CONTACT_EPS_M 1e-4 m, which absorbs float32 plane
+      coordinates) of another re-merged box or of a column with positive contact area, so
       no slit opens between two boxes or between a box and a wedge column; None results are
       dropped. Each box is then clipped to [low, high]; a box left empty is dropped. Boxes are
       returned in the step 3 order.
@@ -647,14 +653,16 @@ def interior_shapes(bsp):
     an empty wedge list, so an interior without walkable slopes keeps its box output exactly.
     Otherwise the boxes of cut_boxes(sh, merged_boxes(sh), wedges) and the wedges form one
     connectivity set: a wedge takes part as its column (wedge_column), boxes and columns connect
-    by face or edge contact within 1e-6 m (corner contact not counting), and only the connected
+    by face or edge contact within WEDGE_CONTACT_EPS_M 1e-4 m (corner contact not counting; a
+    column snapped to a float32 plane sits about 1e-6 m off the 2 m grid), and only the connected
     group with the largest volume (a wedge counted by its column's volume) is kept, ties to the
     group holding the earliest member (boxes before wedges). A wedge touching the main group is
     kept with it. Before that, a wedge with a box over its slope is removed: while some wedge has
     a box of cut_boxes overlapping its footprint (more than 1e-6 on both horizontal axes) with the
     box's bottom below z_hi + TIGHTEN_STEP_M and its top above z_lo, every such wedge is removed and
     cut_boxes runs again with the rest; when none is left the boxes are interior_shape's. So no
-    wedge leaves an empty slot between its slope and a box resting on its column. `dropped` counts the boxes and wedges of every other group. Boxes keep
+    wedge leaves an empty slot between its slope and a box resting on its column. `dropped`
+    counts the boxes and wedges of every other group. Boxes keep
     cut_boxes' order and wedges walkable_wedges' order."""
     sh = interior_shell(bsp)
     wedges = walkable_wedges(sh)
@@ -672,7 +680,7 @@ def interior_shapes(bsp):
             boxes, dropped = interior_shape(bsp)
             return boxes, [], dropped
     members = list(boxes) + [wedge_column(w) for w in wedges]
-    kept, dropped = main_group(members)
+    kept, dropped = main_group(members, WEDGE_CONTACT_EPS_M)
     kept_ids = {id(member) for member in kept}
     return ([box for box in boxes if id(box) in kept_ids],
             [w for w, column in zip(wedges, members[len(boxes):]) if id(column) in kept_ids],
