@@ -1,5 +1,5 @@
-"""Generation-independent placement rules for converted classic maps: the manifest boxes of a
-placed interior, the drop of boxes buried under the terrain, flag clearance through interiors,
+"""Generation-independent placement rules for converted classic maps: the manifest boxes and
+wedges of a placed interior, upright or tilted, the world corners of a manifest structure, the drop of boxes buried under the terrain, flag clearance through interiors,
 the quarter-turn orientation and the flag objectives with their pedestals. Stdlib only; every
 function is pure."""
 import copy
@@ -49,6 +49,186 @@ def place_interior_boxes(position_m, yaw_rad, local_boxes, origin_m, scale=(1.0,
     return [interior_box(position_m, yaw_rad, bounds, origin_m, scale) for bounds in local_boxes]
 
 
+_WEDGE_TURN_DEG = {(0, True): 0.0, (0, False): 180.0, (1, True): 90.0, (1, False): -90.0}
+ANGLE_DECIMALS = 6
+
+
+def _rotation(yaw_rad, pitch_rad, roll_rad):
+    """\\brief R = Rz(yaw)·Ry(pitch)·Rx(roll) as rows, the engine's structureAxes rule."""
+    cy, sy = math.cos(yaw_rad), math.sin(yaw_rad)
+    cp, sp = math.cos(pitch_rad), math.sin(pitch_rad)
+    cr, sr = math.cos(roll_rad), math.sin(roll_rad)
+    return ((cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
+            (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
+            (-sp, cp * sr, cp * cr))
+
+
+def _apply(r, v):
+    """\\brief The 3x3 matrix r (rows) times the 3-vector v."""
+    return tuple(r[row][0] * v[0] + r[row][1] * v[1] + r[row][2] * v[2] for row in range(3))
+
+
+def _matmul(a, b):
+    """\\brief The product a·b of two 3x3 matrices given as rows."""
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3))
+                 for i in range(3))
+
+
+def _angles(r):
+    """\\brief (yaw, pitch, roll) radians of rotation matrix r (rows) with r = Rz·Ry·Rx: yaw =
+    atan2(r[1][0], r[0][0]), pitch = asin(-r[2][0]), roll = atan2(r[2][1], r[2][2])."""
+    return (math.atan2(r[1][0], r[0][0]), math.asin(max(-1.0, min(1.0, -r[2][0]))),
+            math.atan2(r[2][1], r[2][2]))
+
+
+def _normalised_deg(value):
+    """\\brief An angle in degrees mapped to (-180, 180]."""
+    value = math.fmod(value, 360.0)
+    if value <= -180.0:
+        value += 360.0
+    elif value > 180.0:
+        value -= 360.0
+    return value
+
+
+def _wedge_local(wedge, scale):
+    """\\brief (local centre, half extents, turn q in degrees) of a SlopeWedge scaled by `scale`:
+    centre S * (footprint mid on (axis, other), mid z), half (S[axis]*(a1 - a0)/2,
+    S[other]*(b1 - b0)/2, S_z*(z_hi - z_lo)/2), q by (axis, rises_positive)."""
+    other = 1 - wedge.axis
+    mid = [0.0, 0.0, 0.0]
+    mid[wedge.axis] = scale[wedge.axis] * (wedge.a0 + wedge.a1) / 2.0
+    mid[other] = scale[other] * (wedge.b0 + wedge.b1) / 2.0
+    mid[2] = scale[2] * (wedge.z_lo + wedge.z_hi) / 2.0
+    half = (scale[wedge.axis] * (wedge.a1 - wedge.a0) / 2.0,
+            scale[other] * (wedge.b1 - wedge.b0) / 2.0,
+            scale[2] * (wedge.z_hi - wedge.z_lo) / 2.0)
+    return mid, half, _WEDGE_TURN_DEG[(wedge.axis, wedge.rises_positive)]
+
+
+def place_interior_wedges(position_m, yaw_rad, wedges, origin_m, scale=(1.0, 1.0, 1.0)):
+    """\\brief One manifest wedge per SlopeWedge, same order, untilted interior.
+    \\pre as interior_box; every wedge as SlopeWedge documents (a0 < a1, b0 < b1, z_lo < z_hi).
+    \\detail With S = scale, local centre m = S * (mid of footprint on axes (axis, other), mid z);
+    centre = position + Rz(yaw)·m (x, y), position.z + m.z (z), minus the map origin (x, y),
+    in mm. Half extents (wedge-local x along the slope): (S[axis]*(a1 - a0)/2,
+    S[other]*(b1 - b0)/2, S_z*(z_hi - z_lo)/2) in mm. Turn q: 0 degrees for (axis 0,
+    rises_positive), 180 for (0, not), 90 for (1, rises_positive), -90 for (1, not), so the
+    wedge's high edge (wedge-local +x) lies at the slope's high end. yaw_deg = degrees(yaw_rad) +
+    q, normalised to (-180, 180], omitted when 0.
+    \\return {"kind": "wedge", "center_mm", "half_mm", "ground_relative": False} plus
+    "yaw_deg"."""
+    cos_yaw, sin_yaw = math.cos(yaw_rad), math.sin(yaw_rad)
+    result = []
+    for wedge in wedges:
+        mid, half, turn = _wedge_local(wedge, scale)
+        cx = position_m[0] + cos_yaw * mid[0] - sin_yaw * mid[1] - origin_m[0]
+        cy = position_m[1] + sin_yaw * mid[0] + cos_yaw * mid[1] - origin_m[1]
+        cz = position_m[2] + mid[2]
+        structure = {
+            "kind": "wedge",
+            "center_mm": [cx * 1000.0, cy * 1000.0, cz * 1000.0],
+            "half_mm": [value * 1000.0 for value in half],
+            "ground_relative": False,
+        }
+        yaw_deg = _normalised_deg(math.degrees(yaw_rad) + turn)
+        if yaw_deg != 0.0:
+            structure["yaw_deg"] = yaw_deg
+        result.append(structure)
+    return result
+
+
+def _set_angles(structure, angles_rad):
+    """\\brief Writes yaw_deg, pitch_deg and roll_deg rounded to ANGLE_DECIMALS decimals, each
+    only when it does not round to 0."""
+    for key, value in zip(("yaw_deg", "pitch_deg", "roll_deg"), angles_rad):
+        rounded = round(math.degrees(value), ANGLE_DECIMALS)
+        if rounded != 0.0:
+            structure[key] = rounded
+
+
+def place_tilted_interior(position_m, angles_rad, boxes, wedges, origin_m,
+                          scale=(1.0, 1.0, 1.0)):
+    """\\brief The manifest boxes, then wedges, of an interior turned by angles_rad = (yaw, pitch,
+    roll) (R = Rz(yaw)·Ry(pitch)·Rx(roll), the engine's structureAxes rule).
+    \\pre scale components > 0; |pitch| < pi/2; boxes as interior_box's bounds_m; wedges as
+    place_interior_wedges.
+    \\detail A box's centre is position + R·(S * local mid), minus the origin (x, y), in mm;
+    half = S * local half in mm; its yaw/pitch/roll are the interior's. A wedge as in
+    place_interior_wedges, with its centre turned by R and its orientation R·Rz(q) decomposed as
+    yaw = atan2(M[1][0], M[0][0]), pitch = asin(-M[2][0]), roll = atan2(M[2][1], M[2][2]).
+    Angles are written as yaw_deg, pitch_deg, roll_deg rounded to 1e-6 degrees, each omitted
+    when it rounds to 0. Every structure's world corners (structure_world_corners) equal
+    position - origin + R·(S * local corners) to 1e-6 mm, up to the effect of the angle rounding.
+    \\return box dicts {"kind": "box", "center_mm", "half_mm", "ground_relative": False} and
+    wedge dicts of kind "wedge", each plus its angle keys."""
+    r = _rotation(*angles_rad)
+
+    def centre(mid):
+        turned = _apply(r, mid)
+        return [(position_m[0] + turned[0] - origin_m[0]) * 1000.0,
+                (position_m[1] + turned[1] - origin_m[1]) * 1000.0,
+                (position_m[2] + turned[2]) * 1000.0]
+
+    result = []
+    for low, high in boxes:
+        mid = [scale[axis] * (high[axis] + low[axis]) / 2.0 for axis in range(3)]
+        structure = {
+            "kind": "box",
+            "center_mm": centre(mid),
+            "half_mm": [scale[axis] * (high[axis] - low[axis]) / 2.0 * 1000.0
+                        for axis in range(3)],
+            "ground_relative": False,
+        }
+        _set_angles(structure, angles_rad)
+        result.append(structure)
+    for wedge in wedges:
+        mid, half, turn = _wedge_local(wedge, scale)
+        structure = {
+            "kind": "wedge",
+            "center_mm": centre(mid),
+            "half_mm": [value * 1000.0 for value in half],
+            "ground_relative": False,
+        }
+        _set_angles(structure, _angles(_matmul(r, _rotation(math.radians(turn), 0.0, 0.0))))
+        result.append(structure)
+    return result
+
+
+def is_tilted(structure):
+    """\\brief Whether a manifest structure dict has a non-zero pitch_deg or roll_deg (absent =
+    0)."""
+    return structure.get("pitch_deg", 0.0) != 0.0 or structure.get("roll_deg", 0.0) != 0.0
+
+
+def structure_world_corners(s):
+    """\\brief The world corners (mm) of a manifest box (8) or wedge (6) dict, in
+    structureCorners order (bottom face (-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy) at z = -hz,
+    then a box's top face in the same order at +hz, or a wedge's (hx, -hy, hz), (hx, hy, hz)),
+    turned by R from its yaw_deg/pitch_deg/roll_deg (absent = 0) and moved to center_mm.
+    \\pre s has kind "box" or "wedge", center_mm and half_mm; a box has no top insets."""
+    hx, hy, hz = s["half_mm"]
+    local = [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz)]
+    if s["kind"] == "wedge":
+        local += [(hx, -hy, hz), (hx, hy, hz)]
+    else:
+        local += [(-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]
+    r = _rotation(math.radians(s.get("yaw_deg", 0.0)), math.radians(s.get("pitch_deg", 0.0)),
+                  math.radians(s.get("roll_deg", 0.0)))
+    center = s["center_mm"]
+    return [tuple(center[axis] + turned[axis] for axis in range(3))
+            for turned in (_apply(r, corner) for corner in local)]
+
+
+def _corner_rectangle(structure):
+    """\\brief (x0, y0, x1, y1): the axis-aligned rectangle around the (x, y) of a structure's
+    world corners."""
+    corners = structure_world_corners(structure)
+    xs = [corner[0] for corner in corners]
+    ys = [corner[1] for corner in corners]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def _lattice(half_mm, step_mm):
     """\\brief The offsets -half + n*step for n >= 0 while < half, then +half."""
     values = []
@@ -63,22 +243,35 @@ def _lattice(half_mm, step_mm):
 
 
 def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
-    """\\brief The boxes whose top lies above the terrain somewhere on their footprint, in order.
+    """\\brief The structures whose top lies above the terrain somewhere on their footprint, in
+    order.
     \\pre boxes as clear_flags takes them; height_mm(x_mm, y_mm) gives the terrain height at the
     boxes' local mm; step_mm > 0.
-    \\detail The yawed footprint is sampled on the box-local lattice u in {-hx + n*step_mm for
-    n >= 0 while < hx} plus u = +hx, v likewise with hy, mapped to (x, y) by the box's yaw about
-    its centre. A box is kept iff its top (cz + hz) > min over those samples of height_mm. A box
-    whose top equals the minimum is dropped. Pure; the kept boxes are the input objects."""
+    \\detail An untilted box or wedge (no non-zero pitch_deg or roll_deg) uses its box hull: the
+    yawed footprint is sampled on the box-local lattice u in {-hx + n*step_mm for n >= 0 while
+    < hx} plus u = +hx, v likewise with hy, mapped to (x, y) by the yaw about its centre, and its
+    top is cz + hz. A tilted structure's top is the highest z of structure_world_corners, and its
+    footprint is the axis-aligned rectangle around their (x, y), sampled on the same lattice rule
+    with u, v along x and y about the rectangle's centre. A structure is kept iff its top > min
+    over those samples of height_mm. A structure whose top equals the minimum is dropped. Pure;
+    the kept structures are the input objects."""
     kept = []
     for box in boxes:
-        cx, cy, cz = box["center_mm"]
-        hx, hy, hz = box["half_mm"]
-        yaw = math.radians(box.get("yaw_deg", 0.0))
-        cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+        if is_tilted(box):
+            x0, y0, x1, y1 = _corner_rectangle(box)
+            cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            hx, hy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
+            top = max(corner[2] for corner in structure_world_corners(box))
+            cos_yaw, sin_yaw = 1.0, 0.0
+        else:
+            cx, cy, cz = box["center_mm"]
+            hx, hy, hz = box["half_mm"]
+            top = cz + hz
+            yaw = math.radians(box.get("yaw_deg", 0.0))
+            cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
         lowest = min(height_mm(cx + cos_yaw * u - sin_yaw * v, cy + sin_yaw * u + cos_yaw * v)
                      for u in _lattice(hx, step_mm) for v in _lattice(hy, step_mm))
-        if cz + hz > lowest:
+        if top > lowest:
             kept.append(box)
     return kept
 
@@ -96,8 +289,9 @@ def _footprint_holds(box, x_mm, y_mm):
 
 
 def clear_flags(boxes, flags_mm, min_height_mm=0.0):
-    """\\brief Clips or drops every box whose footprint holds a flag's (x, y); boxes elsewhere are
-    returned unchanged and in order. Pure (inputs are not modified).
+    """\\brief Clips or drops every untilted box, and drops every wedge and tilted structure, whose
+    footprint holds a flag's (x, y); structures elsewhere are returned unchanged and in order.
+    Pure (inputs are not modified).
     \\pre flags_mm: (team, x, y, z) in the boxes' local mm; boxes absolute (ground_relative false),
     each a dict with "center_mm" [x, y, z] and "half_mm" [hx, hy, hz] and an optional "yaw_deg"
     (absent = 0), as interior_box returns; other keys are copied unchanged.
@@ -109,14 +303,27 @@ def clear_flags(boxes, flags_mm, min_height_mm=0.0):
     its bottom is then >= its top. Boxes keep their x/y centre, footprint and yaw. Additionally, a
     box whose top or bottom this function moved is dropped when its remaining height
     (top - bottom) is < min_height_mm; boxes it did not move are never dropped by that rule.
-    min_height_mm = 0 drops boxes only by the two rules above."""
+    min_height_mm = 0 drops boxes only by the two rules above. The clip rules apply to untilted
+    boxes only: a wedge, or a structure with a non-zero pitch_deg or roll_deg, whose footprint
+    holds a flag's (x, y) within FOOTPRINT_TOLERANCE_MM is dropped, never clipped, whatever its
+    height. The footprint is the yawed rectangle for an untilted wedge, and the axis-aligned
+    rectangle around the (x, y) of structure_world_corners for a tilted structure."""
     result = [copy.deepcopy(box) for box in boxes]
     moved = set()
     for _team, fx, fy, fz in flags_mm:
         kept = []
         for box in result:
+            if is_tilted(box):
+                x0, y0, x1, y1 = _corner_rectangle(box)
+                tolerance = FOOTPRINT_TOLERANCE_MM
+                if not (x0 - tolerance <= fx <= x1 + tolerance
+                        and y0 - tolerance <= fy <= y1 + tolerance):
+                    kept.append(box)
+                continue
             if not _footprint_holds(box, fx, fy):
                 kept.append(box)
+                continue
+            if box.get("kind") == "wedge":
                 continue
             cz, hz = box["center_mm"][2], box["half_mm"][2]
             bottom, top = cz - hz, cz + hz
