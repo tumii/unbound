@@ -307,3 +307,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "remote_projectile_reconstructor_grid_test",
+    srcs = ["remote_projectile_reconstructor_grid_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
+    deps = [
+        ":remote_projectile_reconstructor",
+        "//src/unbound/net:game_events",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:structure_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
