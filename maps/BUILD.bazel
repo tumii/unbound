@@ -263,6 +263,25 @@ filegroup(
     ],
 )
 
+# The ten converted T1/T2 classic manifests, for maps/tools' checks over the
+# converters' committed output.
+filegroup(
+    name = "classic_t12_manifests",
+    srcs = [
+        "t1_raindance_source/t1_raindance.json",
+        "t1_dangerous_crossing_source/t1_dangerous_crossing.json",
+        "t1_rollercoaster_source/t1_rollercoaster.json",
+        "t1_stonehenge_source/t1_stonehenge.json",
+        "t1_scarabrae_source/t1_scarabrae.json",
+        "t2_dangerous_crossing_source/t2_dangerous_crossing.json",
+        "t2_katabatic_source/t2_katabatic.json",
+        "t2_raindance_source/t2_raindance.json",
+        "t2_riverdance_source/t2_riverdance.json",
+        "t2_scarabrae_source/t2_scarabrae.json",
+    ],
+    visibility = ["//maps/tools:__pkg__"],
+)
+
 # The refined multi-layer maps' sources, baked in-test with and without refine.
 filegroup(
     name = "cave_source_files",
