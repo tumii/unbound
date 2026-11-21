@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classic_placement as cp
 import t1_to_source as m
 from darkstar_volume import TerrainBlock
+from interior_bytes_testlib import box_bsp_nodes, dig_bytes
 from ter_to_source import CROP_MARGIN_M
 
 
@@ -261,7 +262,7 @@ def _itrs(names):
 
 
 def _dig(lo, hi):
-    return b"ITRGeometry" + b"\0" * 13 + struct.pack("<6f", *lo, *hi) + b"\0" * 16
+    return dig_bytes(lo, hi, box_bsp_nodes(lo, hi))
 
 
 INTERIORS = [("BETower2.0.dis", "0 40 5", "0 0 0.5"),   # free-standing
@@ -325,7 +326,7 @@ class MainSmokeTest(unittest.TestCase):
 
         boxes = [cp.interior_box(tuple(map(float, p.split())), float(r.split()[2]), (DIG_LO, DIG_HI), (cx, cy))
                  for _, p, r in INTERIORS]
-        want_structures = cp.clear_flags(boxes, flags_mm) + list(pedestals)
+        want_structures = cp.clear_flags(boxes, flags_mm, cp.MIN_CLEARED_HEIGHT_MM) + list(pedestals)
 
         def key(b):
             return tuple(round(v, 3) for v in list(b["center_mm"]) + list(b["half_mm"])
