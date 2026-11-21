@@ -7,16 +7,23 @@
 #include <cstdint>
 #include <numbers>
 #include <span>
+#include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_sphere.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -549,6 +556,196 @@ TEST(NearestStructureSurfaceTest, RoofTopNormalPassesTheFreshAttachAngleGate) {
     EXPECT_NEAR(near.normal.z, 1.0, 1e-9);
     EXPECT_GE(near.normal.z, -k_ski_overhang_slack);
     EXPECT_NEAR(asMm(near.distance), 400.0, 1e-6);
+}
+
+// --- The structure grid: equal results with and without it on a loaded map ---
+
+namespace {
+
+bool plainBox(StructurePrimitive const& s) {
+    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
+           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
+           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
+           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
+}
+
+// katabatic_t2 as loadMap builds it (with its structure grid), the index of its highest plain box
+// (the base roof) and three deployable-like extras on that roof: a box, a sphere and a frustum.
+struct GriddedMap {
+    GameMap map;
+    std::size_t roof = 0;
+    std::vector<StructurePrimitive> extras;
+    // map.structures followed by extras, as one plain vector (no grid).
+    std::vector<StructurePrimitive> plain;
+};
+
+GriddedMap const& griddedMap() {
+    static GriddedMap const k_loaded = [] {
+        GriddedMap g;
+        g.map = loadMap("maps/katabatic_t2.fpsmap");
+        double best = -1e300;
+        for (std::size_t i = 0; i < g.map.structures.size(); ++i) {
+            StructurePrimitive const& s = g.map.structures[i];
+            if (plainBox(s) && s.center_z_mm + s.half_z_mm > best) {
+                best = s.center_z_mm + s.half_z_mm;
+                g.roof = i;
+            }
+        }
+        StructurePrimitive const& r = g.map.structures[g.roof];
+        double const top = r.center_z_mm + r.half_z_mm;
+        StructurePrimitive const crate =
+            box(r.center_x_mm, r.center_y_mm, top + 500.0, 500, 500, 500);
+        StructurePrimitive ball;
+        ball.kind = StructureKind::k_sphere;
+        ball.center_x_mm = r.center_x_mm + r.half_x_mm / 2.0;
+        ball.center_y_mm = r.center_y_mm;
+        ball.center_z_mm = top + 400.0;
+        ball.radius_mm = 400.0;
+        StructurePrimitive cone;
+        cone.kind = StructureKind::k_frustum;
+        cone.center_x_mm = r.center_x_mm - r.half_x_mm / 2.0;
+        cone.center_y_mm = r.center_y_mm;
+        cone.center_z_mm = top + 600.0;
+        cone.half_z_mm = 600.0;
+        cone.radius_mm = 500.0;
+        cone.top_radius_mm = 200.0;
+        g.extras = {crate, ball, cone};
+        g.plain = g.map.structures;
+        g.plain.insert(g.plain.end(), g.extras.begin(), g.extras.end());
+        return g;
+    }();
+    return k_loaded;
+}
+
+void expectSameContacts(std::vector<SurfaceContact> const& grid,
+                        std::vector<SurfaceContact> const& plain) {
+    ASSERT_EQ(grid.size(), plain.size());
+    for (std::size_t k = 0; k < grid.size(); ++k) {
+        EXPECT_EQ(grid[k].solid_index, plain[k].solid_index);
+        EXPECT_EQ(grid[k].normal.x, plain[k].normal.x);
+        EXPECT_EQ(grid[k].normal.y, plain[k].normal.y);
+        EXPECT_EQ(grid[k].normal.z, plain[k].normal.z);
+        EXPECT_QUANTITY_EQ(grid[k].penetration, plain[k].penetration);
+        EXPECT_QUANTITY_EQ(grid[k].point.x, plain[k].point.x);
+        EXPECT_QUANTITY_EQ(grid[k].point.y, plain[k].point.y);
+        EXPECT_QUANTITY_EQ(grid[k].point.z, plain[k].point.z);
+    }
+}
+
+void expectSameSupport(StructureSupport const& grid, StructureSupport const& plain) {
+    EXPECT_EQ(grid.supported, plain.supported);
+    EXPECT_EQ(grid.normal.x, plain.normal.x);
+    EXPECT_EQ(grid.normal.y, plain.normal.y);
+    EXPECT_EQ(grid.normal.z, plain.normal.z);
+    EXPECT_EQ(grid.height_mm, plain.height_mm);
+}
+
+// Every query of the contract at one body (bottom, top, radius) against both sets; returns
+// whether the body touches anything.
+bool expectQueriesEqual(SolidSet grid, SolidSet plain, Vec3<Length> const& bottom,
+                        Vec3<Length> const& top, Length radius) {
+    std::vector<SurfaceContact> const contacts = queryStructureContacts(grid, bottom, top, radius);
+    expectSameContacts(contacts, queryStructureContacts(plain, bottom, top, radius));
+    expectSameSupport(classifyStructureSupport(grid, bottom, top, radius),
+                      classifyStructureSupport(plain, bottom, top, radius));
+    Vec3<Length> const sweep = pos(3000, -1500, -800);
+    double grid_t = -1.0;
+    double plain_t = -1.0;
+    expectSameContacts(sweptStructureContacts(grid, bottom - sweep, top - sweep, bottom + sweep,
+                                              top + sweep, radius, &grid_t),
+                       sweptStructureContacts(plain, bottom - sweep, top - sweep, bottom + sweep,
+                                              top + sweep, radius, &plain_t));
+    EXPECT_EQ(grid_t, plain_t);
+    return !contacts.empty();
+}
+
+// Upright capsules and degenerate spheres at offsets around `s`'s bounding sphere; returns how many
+// of them touch something.
+int expectEqualAround(GriddedMap const& g, StructurePrimitive const& s, Length radius) {
+    SolidSet const grid{g.map, g.extras};
+    BoundingSphere const sphere = boundingSphere(s);
+    double const r = asMm(sphere.radius);
+    int touching = 0;
+    for (Vec3<Length> const& offset :
+         {pos(0, 0, 0), pos(r, 0, 0), pos(-r, 0, 0), pos(0, r, 0), pos(0, -r, 0), pos(0, 0, r),
+          pos(0.7 * r, -0.7 * r, 0.5 * r), pos(r + 300.0, 0, 0)}) {
+        Vec3<Length> const bottom = sphere.center + offset;
+        Vec3<Length> const top = bottom + pos(0, 0, 1800);
+        SCOPED_TRACE(::testing::Message() << "at " << asMm(bottom.x) << ", " << asMm(bottom.y)
+                                          << ", " << asMm(bottom.z));
+        if (expectQueriesEqual(grid, g.plain, bottom, top, radius)) ++touching;
+        expectQueriesEqual(grid, g.plain, bottom, bottom, radius);
+    }
+    return touching;
+}
+
+}  // namespace
+
+TEST(StructureGridEqualityTest, ALoadedMapCarriesItsGridIntoItsSolidSet) {
+    GriddedMap const& g = griddedMap();
+    ASSERT_GT(g.map.structures.size(), 100u);
+    SolidSet const grid{g.map, g.extras};
+    EXPECT_EQ(grid.grid(), &g.map.structure_grid);
+    EXPECT_EQ(grid.size(), g.plain.size());
+}
+
+TEST(StructureGridEqualityTest, ContactsSupportAndSweepsMatchTheGridlessSetAroundTheMap) {
+    GriddedMap const& g = griddedMap();
+    int touching = 0;
+    for (double const radius_mm : {400.0, 900.0}) {
+        for (std::size_t i = 0; i < g.map.structures.size(); i += 8) {
+            SCOPED_TRACE(::testing::Message() << "structure " << i << " radius " << radius_mm);
+            touching += expectEqualAround(g, g.map.structures[i], radius_mm * mm);
+        }
+    }
+    // Not vacuous: many of the bodies touch something.
+    EXPECT_GT(touching, 100);
+}
+
+TEST(StructureGridEqualityTest, ContactsSupportAndSweepsMatchTheGridlessSetAroundTheExtras) {
+    GriddedMap const& g = griddedMap();
+    int touching = 0;
+    for (double const radius_mm : {400.0, 900.0}) {
+        for (StructurePrimitive const& e : g.extras) {
+            touching += expectEqualAround(g, e, radius_mm * mm);
+        }
+    }
+    EXPECT_GT(touching, 0);
+}
+
+TEST(StructureGridEqualityTest, AnExtraOnTheRoofIsReportedUnderItsExtraIndex) {
+    GriddedMap const& g = griddedMap();
+    SolidSet const grid{g.map, g.extras};
+    BoundingSphere const crate = boundingSphere(g.extras[0]);
+    std::vector<SurfaceContact> const contacts =
+        queryStructureContacts(grid, crate.center, crate.center, 300.0 * mm);
+    bool crate_hit = false;
+    for (SurfaceContact const& c : contacts) {
+        crate_hit = crate_hit || c.solid_index == g.map.structures.size();
+    }
+    EXPECT_TRUE(crate_hit);
+}
+
+TEST(StructureGridEqualityTest, ABodySphereTouchingABoundingSphereAndOneMillimetreFartherMatch) {
+    GriddedMap const& g = griddedMap();
+    SolidSet const grid{g.map, g.extras};
+    double const diag = 1.0 / std::sqrt(3.0);
+    for (std::size_t i = 0; i < g.map.structures.size(); i += 37) {
+        BoundingSphere const s = boundingSphere(g.map.structures[i]);
+        for (double const radius_mm : {400.0, 900.0}) {
+            for (double const extra_mm : {0.0, 1.0}) {
+                // A degenerate (sphere) body whose sphere touches the solid's, then 1 mm off.
+                double const d = asMm(s.radius) + radius_mm + extra_mm;
+                for (Vec3<Length> const& dir :
+                     {pos(d, 0, 0), pos(0, -d, 0), pos(d * diag, d * diag, d * diag)}) {
+                    Vec3<Length> const p = s.center + dir;
+                    SCOPED_TRACE(::testing::Message() << "structure " << i << " radius "
+                                                      << radius_mm << " extra " << extra_mm);
+                    expectQueriesEqual(grid, g.plain, p, p, radius_mm * mm);
+                }
+            }
+        }
+    }
 }
 
 }  // namespace unbound
