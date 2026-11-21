@@ -213,6 +213,34 @@ class WalkableWedgesTest(unittest.TestCase):
                         [planes, cover + [cover_slope]])
         self.assertEqual(wedges_of(bsp), [])
 
+    def _slab(self, z0, ground):
+        """A 0.5 m slab at 30 degrees rising along +x from z0, optionally on solid ground that
+        fills everything under it."""
+        low, high = (0.0, 0.0, 0.0), (8.0, 4.0, 10.0)
+        top = slope_plane(30.0, 0.0, (0.0, 2.0, z0))
+        bottom = slope_plane(30.0, 0.0, (0.0, 2.0, z0 - 0.5 / math.cos(math.radians(30.0))),
+                             down=True)
+        parts = [box_planes(low, high) + [top, bottom]]
+        if ground:
+            parts.append(box_planes(low, high) + [tuple(-v for v in bottom)])
+        return union_bsp(low, high, parts)
+
+    def test_half_metre_slab_over_solid_ground_is_accepted(self):
+        self.assertTrue(wedges_of(self._slab(1.0, ground=True)))
+
+    def test_open_ramp_is_visible_and_a_sealed_one_is_not(self):
+        # The open-air rule: the push above an open ramp reaches air (or a raw cell with an open
+        # neighbour); over a sealed cavity it reaches only shell-filled cells.
+        self.assertTrue(wedges_of(ramp()))
+        low, high, planes = ramp_bsp()
+        o_low, o_high = (-1.0, -1.0, 0.0), (high[0] + 1.0, high[1] + 1.0, high[2] + 1.0)
+        walls = [box_planes((o_low[0], o_low[1], 0.0), (0.0, o_high[1], o_high[2])),
+                 box_planes((high[0], o_low[1], 0.0), o_high),
+                 box_planes((0.0, o_low[1], 0.0), (high[0], 0.0, o_high[2])),
+                 box_planes((0.0, high[1], 0.0), (high[0], o_high[1], o_high[2])),
+                 box_planes((0.0, 0.0, high[2]), (high[0], high[1], o_high[2]))]
+        self.assertEqual(wedges_of(union_bsp(o_low, o_high, [planes] + walls)), [])
+
     def test_minimum_area(self):
         area = sl.WEDGE_MIN_AREA_M2
         small = 0.95 * area
@@ -323,6 +351,23 @@ class InteriorShapesTest(unittest.TestCase):
             boxes, dropped = s.interior_shape(bsp)
             self.assertEqual(sl.interior_shapes(bsp), (boxes, [], dropped))
             self.assertEqual(s.interior_boxes(bsp), boxes)
+
+    def test_ramp_under_a_flush_box_gives_no_wedge_and_no_void(self):
+        # A box over the whole footprint whose bottom sits at the slope's high edge.
+        low, high, planes = ramp_bsp()
+        z_hi = surface_z(planes[-1], 0, high[0])
+        lid = (0.0, 0.0, z_hi), (high[0], high[1], z_hi + 1.0)
+        bsp = union_bsp(low, lid[1], [planes, box_planes(*lid)])
+        boxes, wedges, _ = sl.interior_shapes(bsp)
+        self.assertEqual(wedges, [])
+        # Over the slope, under the box: every point lies in a returned box.
+        for x in (1.0, 4.0, 7.0):
+            z = surface_z(planes[-1], 0, x) + 0.3
+            if z >= z_hi:
+                continue
+            p = (x, 2.0, z)
+            self.assertTrue(any(all(b[0][k] - TOL <= p[k] <= b[1][k] + TOL for k in range(3))
+                                for b in boxes), p)
 
     def test_ramp_keeps_its_wedge_and_boxes_clear_of_it(self):
         bsp = ramp()
