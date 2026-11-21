@@ -95,6 +95,7 @@ const float k_blue_attenuation = 0.9;
 // Same key light as terrain.frag: the direction, key colour and ambient colour
 // come from FragParams, the frame's scene light (render/scene_light.hpp
 // worldLightAt is the written definition).
+// ISSUE 26-11-21-03 Structure faces turned away from the sun render one flat tone
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;
 
