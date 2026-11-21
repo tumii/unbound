@@ -164,16 +164,16 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 // geometry, body-shape-agnostic -- `querySurface` (surface_contact.hpp)
 // orchestrates which structures to test each tick.
 //
-// Frame convention: each primitive is centered at its `center_*_mm` with a
-// single yaw rotation about world +z. A yaw about +z leaves the upright
-// (z-aligned) capsule axis upright, so each test transforms the axis into
-// the primitive's yaw-local frame (translate by -center, rotate by -yaw),
-// solves against the now axis-aligned primitive, and rotates the outward
-// normal / contact point back to world. `capsule_bottom`/`capsule_top` are
-// the axis endpoints (as capsuleAxisEndpoints produces); they must share x
-// and y (upright). `normal` (unit, pointing out of the surface toward the
-// capsule), `penetration`, and `*contact_point` (nullable) are filled only
-// on a true return.
+// Frame convention: each primitive is centred at its `center_*_mm`. An untilted one turns only
+// about world +z (yaw), which leaves the upright capsule axis upright, so its test transforms the
+// axis into the yaw-local frame (translate by -center, rotate by -yaw), solves against the now
+// axis-aligned primitive, and rotates the outward normal / contact point back to world. A tilted
+// box or wedge (structureTilted, world/structure_frame.hpp) is also turned by pitch and roll; its
+// test takes the axis into the full local frame (structureLocalPoint), where it is a general
+// segment, and solves exactly against the convex solid. `capsule_bottom`/`capsule_top` are the
+// axis endpoints (as capsuleAxisEndpoints produces); they must share x and y (upright). `normal`
+// (unit, pointing out of the surface toward the capsule), `penetration`, and `*contact_point`
+// (nullable) are filled only on a true return.
 //
 // The frustum and the sphere are solids of revolution about a vertical axis and ignore yaw; their
 // tests work in world axes directly (see each test). The bend is the arc's cross-section revolved
@@ -201,6 +201,17 @@ std::vector<std::pair<int, int>> sweptAabbOverlapPairs(std::vector<Aabb> const& 
 ///   exit point (midpoint + normal * depth).
 ///   With all insets 0 the results are exactly the plain-box results: the box is solved as the
 ///   x-z rectangle extruded along local y, the exit taken through the face of least depth.
+///   Tilted (structureTilted: pitch_rad or roll_rad non-zero): the solid is the convex hull of
+///   structureCorners(box), placed by structureAxes, and the test is exact against it for the axis
+///   in its tilted local direction. Axis partly inside the solid: the axis's stretch inside every
+///   face plane is found, its midpoint pushed out through the face of least depth; penetration =
+///   radius + depth, the normal is that face's outward world normal, the contact the exit point.
+///   Otherwise true when the axis comes closer than `radius` to the solid: penetration = radius -
+///   distance, the normal points from the nearest solid point toward the axis (world +z when the
+///   two coincide), the contact is that point. These are the untilted rules, so at pitch = roll =
+///   0 they give the untilted results.
+/// \pre A tilted box has half_x_mm, half_y_mm, half_z_mm > 0 and boxShapeValid (its faces are
+///   then planar polygons of positive area).
 /// \pre `box.kind == StructureKind::k_box`.
 /// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
@@ -211,7 +222,13 @@ bool capsuleBoxOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 /// \brief Whether the upright capsule overlaps `wedge` (a `StructureKind::k_wedge`).
 /// \detail See the "Structure primitives" section comment above for the shared frame convention and
 ///   output-parameter semantics.
+///   Untilted: the ramp's triangular x-z cross-section (z = -half_z at local -x rising to +half_z
+///   at +x, vertical back face at +x) extruded along local y over [-half_y, half_y], with the
+///   box's outside and inside rules. Tilted (structureTilted): the convex hull of
+///   structureCorners(wedge), placed by structureAxes, with the tilted box's rules
+///   (capsuleBoxOverlap).
 /// \pre `wedge.kind == StructureKind::k_wedge`.
+/// \pre A tilted wedge has half_x_mm, half_y_mm, half_z_mm > 0.
 bool capsuleWedgeOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                          Length radius, StructurePrimitive const& wedge, Vec3<double>* normal,
                          Length* penetration, Vec3<Length>* contact_point);
