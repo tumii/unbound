@@ -19,10 +19,12 @@ import sys
 from dataclasses import dataclass
 
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
+                               flag_objectives_and_pedestals, place_interior_boxes,
+                               place_interior_wedges, quarter_turns)
 from darkstar_volume import (TerrainBlock, interior_dig_names, open_volume, read_terrain_block,
                              read_terrain_index)
-from interior_solid import dig_bsp, interior_shape
+from interior_slopes import interior_shapes
+from interior_solid import dig_bsp
 from ter_to_source import (CROP_MARGIN_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM,
                            classify_interior, spawn_boxes, write_png16)
 
@@ -361,12 +363,15 @@ def _convert(args):
             raise ValueError("{} lists no .dig".format(file_name))
         key = digs[0].lower()
         if key not in shapes:
-            shapes[key] = interior_shape(dig_bsp(volumes.read(digs[0])))
-        fragments += shapes[key][1]
+            shapes[key] = interior_shapes(dig_bsp(volumes.read(digs[0])))
+        local_boxes, local_wedges, dropped = shapes[key]
+        fragments += dropped
         if abs(rotation[0]) > TILT_WARN_RAD or abs(rotation[1]) > TILT_WARN_RAD:
             print("t1_to_source: warning: {} tilt ({:.3f}, {:.3f}) rad ignored".format(
                 file_name, rotation[0], rotation[1]), file=sys.stderr)
-        for box in place_interior_boxes(position, rotation[2], shapes[key][0], origin):
+        placed = (place_interior_boxes(position, rotation[2], local_boxes, origin)
+                  + place_interior_wedges(position, rotation[2], local_wedges, origin))
+        for box in placed:
             cx, cy, _ = box["center_mm"]
             if abs(cx) > half_w_mm or abs(cy) > half_h_mm:
                 continue
@@ -416,17 +421,18 @@ def _convert(args):
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), levels)
+    wedges = sum(1 for structure in cleared if structure["kind"] == "wedge")
     return ("t1_to_source: block range {:.2f}..{:.2f} m, grid {}x{}, interiors kept {} skipped "
-            "{}, boxes {}, fragments dropped {}".format(
+            "{}, boxes {}, wedges {}, fragments dropped {}".format(
                 min(block.heights_m), max(block.heights_m), len(grid[0]), len(grid), kept, skipped,
-                len(cleared), fragments))
+                len(cleared) - wedges, wedges, fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --game-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (block range, grid size, interiors kept
-    and skipped, interior boxes written, detached fragment boxes dropped summed over every placed
-    non-rock interior).
+    and skipped, interior boxes written, interior wedges written (`wedges W`), detached fragment
+    boxes and wedges dropped summed over every placed non-rock interior).
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects,
     unsupported terrain or material list, height out of the 16-bit range, a drop point more than

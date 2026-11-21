@@ -268,5 +268,247 @@ class DropBuriedTest(unittest.TestCase):
         self.assertEqual(cp.drop_buried([a, b, c], lambda x, y: 0.0), [a, c])
 
 
+# --- wedges and tilted interiors ---
+
+class _Wedge:
+    """A SlopeWedge-shaped value (the fields place_interior_wedges reads)."""
+
+    def __init__(self, axis, rises_positive, a0, a1, b0, b1, z_lo, z_hi):
+        self.axis, self.rises_positive = axis, rises_positive
+        self.a0, self.a1, self.b0, self.b1, self.z_lo, self.z_hi = a0, a1, b0, b1, z_lo, z_hi
+
+
+def _rz(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
+
+
+def _ry(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((c, 0.0, s), (0.0, 1.0, 0.0), (-s, 0.0, c))
+
+
+def _rx(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((1.0, 0.0, 0.0), (0.0, c, -s), (0.0, s, c))
+
+
+def _mul(a, b):
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+
+
+def _apply(m, v):
+    return tuple(sum(m[i][k] * v[k] for k in range(3)) for i in range(3))
+
+
+def _wedge_local_corners(w):
+    """The six local corners (metres) of a SlopeWedge's solid: the footprint at z_lo, then the
+    high edge at z_hi."""
+    high = w.a1 if w.rises_positive else w.a0
+
+    def p(a, b, z):
+        return (a, b, z) if w.axis == 0 else (b, a, z)
+    return ([p(a, b, w.z_lo) for a in (w.a0, w.a1) for b in (w.b0, w.b1)]
+            + [p(high, b, w.z_hi) for b in (w.b0, w.b1)])
+
+
+def _box_local_corners(lo, hi):
+    return [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+
+
+def _norm180(deg):
+    deg = math.fmod(deg, 360.0)
+    if deg <= -180.0:
+        deg += 360.0
+    if deg > 180.0:
+        deg -= 360.0
+    return deg
+
+
+def _close(test, got, want, delta):
+    test.assertEqual(len(got), len(want))
+    for g, w in zip(sorted(got), sorted(want)):
+        for k in range(3):
+            test.assertAlmostEqual(g[k], w[k], delta=delta, msg=(g, w))
+
+
+RAMP_X = _Wedge(0, True, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+POS = (100.0, 50.0, 20.0)
+ORIGIN = (10.0, -5.0)
+
+
+def _world(p, r, scale):
+    x, y, z = _apply(r, tuple(p[k] * scale[k] for k in range(3)))
+    return ((POS[0] - ORIGIN[0] + x) * 1000.0, (POS[1] - ORIGIN[1] + y) * 1000.0,
+            (POS[2] + z) * 1000.0)
+
+
+class PlaceInteriorWedgesTest(unittest.TestCase):
+
+    def test_turn_per_axis_and_direction_is_added_to_the_yaw(self):
+        yaw = 30.0
+        for axis, rising, turn in ((0, True, 0.0), (0, False, 180.0), (1, True, 90.0),
+                                   (1, False, -90.0)):
+            w = _Wedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+            out, = cp.place_interior_wedges(POS, math.radians(yaw), [w], ORIGIN)
+            self.assertEqual(out["kind"], "wedge")
+            self.assertFalse(out["ground_relative"])
+            self.assertAlmostEqual(out["yaw_deg"], _norm180(yaw + turn), places=6)
+            self.assertGreater(out["yaw_deg"], -180.0)
+            self.assertLessEqual(out["yaw_deg"], 180.0)
+
+    def test_zero_yaw_is_omitted(self):
+        out, = cp.place_interior_wedges(POS, 0.0, [RAMP_X], ORIGIN)
+        self.assertNotIn("yaw_deg", out)
+
+    def test_high_edge_lies_at_the_high_end_of_the_slope(self):
+        yaw = math.radians(-35.0)
+        scale = (1.5, 0.5, 2.0)
+        for axis in (0, 1):
+            for rising in (True, False):
+                w = _Wedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                out, = cp.place_interior_wedges(POS, yaw, [w], ORIGIN, scale)
+                corners = [tuple(c) for c in cp.structure_world_corners(out)]
+                local = _wedge_local_corners(w)
+                _close(self, corners, [_world(p, _rz(yaw), scale) for p in local], 1e-3)
+                # The structure's two top corners (wedge-local +x) are the slope's high edge.
+                _close(self, corners[4:], [_world(p, _rz(yaw), scale) for p in local[4:]], 1e-3)
+
+    def test_scale_applies_per_local_axis(self):
+        scale = (2.0, 3.0, 0.5)
+        x_ramp, = cp.place_interior_wedges(POS, 0.0, [RAMP_X], ORIGIN, scale)
+        for got, want in zip(x_ramp["half_mm"], (2.0 * 2000.0, 3.0 * 2000.0, 0.5 * 1000.0)):
+            self.assertAlmostEqual(got, want, places=6)
+        y_ramp = _Wedge(1, True, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+        out, = cp.place_interior_wedges(POS, 0.0, [y_ramp], ORIGIN, scale)
+        # Wedge-local x runs along the slope, interior y here.
+        for got, want in zip(out["half_mm"], (3.0 * 2000.0, 2.0 * 2000.0, 0.5 * 1000.0)):
+            self.assertAlmostEqual(got, want, places=6)
+
+    def test_order_is_kept(self):
+        a = _Wedge(0, True, 0.0, 2.0, 0.0, 2.0, 0.0, 1.0)
+        b = _Wedge(0, True, 10.0, 12.0, 0.0, 2.0, 0.0, 1.0)
+        out = cp.place_interior_wedges(POS, 0.0, [a, b], ORIGIN)
+        self.assertLess(out[0]["center_mm"][0], out[1]["center_mm"][0])
+
+
+class PlaceTiltedInteriorTest(unittest.TestCase):
+
+    ANGLES = (math.radians(25.0), math.radians(-12.0), math.radians(8.0))
+    SCALE = (1.5, 0.75, 2.0)
+
+    def test_world_corners_follow_the_documented_relation(self):
+        r = _mul(_mul(_rz(self.ANGLES[0]), _ry(self.ANGLES[1])), _rx(self.ANGLES[2]))
+        boxes = [((-3.0, -1.0, 0.0), (2.0, 4.0, 1.5)), ((2.0, -1.0, 0.0), (6.0, 1.0, 3.0))]
+        wedges = [RAMP_X, _Wedge(1, False, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)]
+        out = cp.place_tilted_interior(POS, self.ANGLES, boxes, wedges, ORIGIN, self.SCALE)
+        self.assertEqual([s["kind"] for s in out], ["box", "box", "wedge", "wedge"])
+        locals_ = [_box_local_corners(*b) for b in boxes] + [_wedge_local_corners(w) for w in wedges]
+        for s, local in zip(out, locals_):
+            corners = [tuple(c) for c in cp.structure_world_corners(s)]
+            _close(self, corners, [_world(p, r, self.SCALE) for p in local], 1e-2)
+            self.assertTrue(cp.is_tilted(s))
+            self.assertFalse(s["ground_relative"])
+        for s in out[:2]:
+            self.assertAlmostEqual(s["yaw_deg"], 25.0, places=5)
+            self.assertAlmostEqual(s["pitch_deg"], -12.0, places=5)
+            self.assertAlmostEqual(s["roll_deg"], 8.0, places=5)
+
+    def test_zero_angles_are_omitted(self):
+        box = ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+        s, = cp.place_tilted_interior(POS, (0.0, 1e-12, math.radians(10.0)), [box], [], ORIGIN)
+        self.assertNotIn("yaw_deg", s)
+        self.assertNotIn("pitch_deg", s)
+        self.assertAlmostEqual(s["roll_deg"], 10.0, places=6)
+
+
+class StructureWorldCornersTest(unittest.TestCase):
+
+    def test_untilted_box_is_centre_plus_minus_half(self):
+        box = {"kind": "box", "center_mm": [10.0, 20.0, 30.0], "half_mm": [1.0, 2.0, 3.0]}
+        corners = [tuple(c) for c in cp.structure_world_corners(box)]
+        self.assertEqual(len(corners), 8)
+        _close(self, corners, [(10.0 + sx, 20.0 + sy, 30.0 + sz) for sx in (-1.0, 1.0)
+                               for sy in (-2.0, 2.0) for sz in (-3.0, 3.0)], 1e-9)
+
+    def test_bottom_face_comes_first_in_the_documented_order(self):
+        box = {"kind": "box", "center_mm": [0.0, 0.0, 0.0], "half_mm": [1.0, 2.0, 3.0]}
+        corners = cp.structure_world_corners(box)
+        for c, (x, y) in zip(corners[:4], ((-1, -2), (1, -2), (1, 2), (-1, 2))):
+            for k, v in enumerate((x, y, -3.0)):
+                self.assertAlmostEqual(c[k], v, places=9)
+
+    def test_roll_ninety_turns_local_plus_y_to_world_plus_z(self):
+        box = {"kind": "box", "center_mm": [0.0, 0.0, 0.0], "half_mm": [1.0, 2.0, 3.0],
+               "roll_deg": 90.0}
+        corners = cp.structure_world_corners(box)
+        # Corner 2 is local (hx, hy, -hz): local +y goes to world +z, local -z to world +y.
+        for k, v in enumerate((1.0, 3.0, 2.0)):
+            self.assertAlmostEqual(corners[2][k], v, places=9)
+        self.assertAlmostEqual(max(c[2] for c in corners), 2.0, places=9)
+
+    def test_wedge_has_six_corners_with_the_high_edge_at_plus_x(self):
+        wedge = {"kind": "wedge", "center_mm": [0.0, 0.0, 0.0], "half_mm": [1.0, 2.0, 3.0]}
+        corners = cp.structure_world_corners(wedge)
+        self.assertEqual(len(corners), 6)
+        for c in corners[4:]:
+            self.assertAlmostEqual(c[0], 1.0, places=9)
+            self.assertAlmostEqual(c[2], 3.0, places=9)
+
+
+def _tilted_box(x, y, z, half=(2000.0, 2000.0, 500.0), roll=20.0):
+    return {"kind": "box", "center_mm": [x, y, z], "half_mm": list(half),
+            "ground_relative": False, "roll_deg": roll}
+
+
+class WedgeAndTiltFlagRulesTest(unittest.TestCase):
+
+    FLAG = (1, 0.0, 0.0, 10000.0)
+
+    def test_wedge_over_a_flag_is_dropped_not_clipped(self):
+        wedge = {"kind": "wedge", "center_mm": [500.0, 0.0, 5000.0],
+                 "half_mm": [2000.0, 2000.0, 1000.0], "ground_relative": False}
+        self.assertEqual(cp.clear_flags([wedge], [self.FLAG]), [])
+
+    def test_wedge_beside_a_flag_is_kept(self):
+        wedge = {"kind": "wedge", "center_mm": [9000.0, 0.0, 5000.0],
+                 "half_mm": [2000.0, 2000.0, 1000.0], "ground_relative": False}
+        self.assertEqual(cp.clear_flags([wedge], [self.FLAG]), [wedge])
+
+    def test_tilted_box_whose_corner_rectangle_holds_the_flag_is_dropped(self):
+        # High above the flag: an untilted box there would be left alone.
+        box = _tilted_box(1500.0, 0.0, 40000.0)
+        self.assertEqual(cp.clear_flags([box], [self.FLAG]), [])
+
+    def test_tilted_box_away_from_the_flag_is_kept(self):
+        box = _tilted_box(20000.0, 0.0, 40000.0)
+        self.assertEqual(cp.clear_flags([box], [self.FLAG]), [box])
+
+    def test_untilted_box_is_still_clipped(self):
+        out, = cp.clear_flags([_box(0.0, 0.0, 5000.0, 20000.0)], [self.FLAG])
+        bottom, top = _bottom_top(out)
+        self.assertAlmostEqual(bottom, 5000.0)
+        self.assertAlmostEqual(top, 10000.0 - cp.FLAG_STAND_DROP_MM)
+
+    def test_tilted_box_whose_highest_corner_clears_the_terrain_is_kept(self):
+        box = _tilted_box(0.0, 0.0, 0.0, roll=30.0)
+        top = max(c[2] for c in cp.structure_world_corners(box))
+        self.assertGreater(top, box["half_mm"][2])  # the tilt raises the highest corner
+        kept = cp.drop_buried([box], lambda x, y: top - 10.0)
+        self.assertEqual(len(kept), 1)
+        self.assertIs(kept[0], box)
+
+    def test_tilted_box_entirely_below_the_terrain_is_dropped(self):
+        box = _tilted_box(0.0, 0.0, 0.0, roll=30.0)
+        top = max(c[2] for c in cp.structure_world_corners(box))
+        self.assertEqual(cp.drop_buried([box], lambda x, y: top + 10.0), [])
+
+    def test_is_tilted(self):
+        self.assertFalse(cp.is_tilted({"yaw_deg": 30.0}))
+        self.assertFalse(cp.is_tilted({"pitch_deg": 0.0, "roll_deg": 0.0}))
+        self.assertTrue(cp.is_tilted({"pitch_deg": 1.0}))
+        self.assertTrue(cp.is_tilted({"roll_deg": -9.7}))
+
+
 if __name__ == "__main__":
     unittest.main()

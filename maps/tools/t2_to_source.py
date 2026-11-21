@@ -21,8 +21,10 @@ import struct
 import sys
 
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, _footprint_holds, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
-from interior_solid import dif_bsp, interior_shape
+                               flag_objectives_and_pedestals, is_tilted, place_interior_boxes,
+                               place_interior_wedges, place_tilted_interior, quarter_turns)
+from interior_slopes import interior_shapes
+from interior_solid import dif_bsp
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
@@ -30,6 +32,7 @@ from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_
 
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 SQUARE_SIZES_M = (8.0, 9.0)
+TILT_MIN_DEG = 0.05
 HOLE_MIN_DEPTH_M = 0.5
 CARVE_SKY_MARGIN_MM = 1000.0
 INTERIOR_KEY = "_interior"
@@ -76,6 +79,35 @@ def t2_yaw(rotation):
     x = c + nx * nx * (1.0 - c)
     y = nz * s + nx * ny * (1.0 - c)
     return math.atan2(y, x)
+
+
+def t2_angles(rotation):
+    """\\brief (yaw, pitch, roll) in radians of a T2 `rotation` (ax, ay, az, deg), such that
+    Rz(yaw)·Ry(pitch)·Rx(roll) is the turn by -deg about the normalised axis.
+    \\detail R by Rodrigues with angle -radians(deg); yaw = atan2(R[1][0], R[0][0]) (equals
+    t2_yaw(rotation)), pitch = asin(-R[2][0]), roll = atan2(R[2][1], R[2][2]). A zero angle gives
+    (0, 0, 0) whatever the axis. Axis (1, 0, 0) with deg 30 gives roll -30 degrees; axis
+    (0, 1, 0) with deg 30 gives pitch -30 degrees; axis (0, 0, 1) gives pitch = roll = 0.
+    \\throws ValueError for a zero-length axis with a nonzero angle, or when |R[2][0]| >
+    1 - 1e-9 (pitch at +-90 degrees, where yaw and roll are not separable)."""
+    ax, ay, az, deg = rotation
+    if deg == 0.0:
+        return 0.0, 0.0, 0.0
+    length = math.sqrt(ax * ax + ay * ay + az * az)
+    if length == 0.0:
+        raise ValueError("rotation axis is zero with angle {}".format(deg))
+    n = (ax / length, ay / length, az / length)
+    theta = -math.radians(deg)
+    c, s = math.cos(theta), math.sin(theta)
+    t = 1.0 - c
+    r10 = n[2] * s + n[0] * n[1] * t
+    r00 = c + n[0] * n[0] * t
+    r20 = n[0] * n[2] * t - n[1] * s
+    r21 = n[1] * n[2] * t + n[0] * s
+    r22 = c + n[2] * n[2] * t
+    if abs(r20) > 1.0 - 1e-9:
+        raise ValueError("rotation {} pitches to +-90 degrees".format(rotation))
+    return math.atan2(r10, r00), math.asin(-r20), math.atan2(r21, r22)
 
 
 def _floats(text, count, label):
@@ -245,9 +277,18 @@ def _convert(args):
             continue
         key = name.lower()
         if key not in shapes:
-            shapes[key] = interior_shape(dif_bsp(_read_required(args.t2_data, name)))
-        fragments += shapes[key][1]
-        for box in place_interior_boxes(position, t2_yaw(rotation), shapes[key][0], origin, scale):
+            shapes[key] = interior_shapes(dif_bsp(_read_required(args.t2_data, name)))
+        local_boxes, local_wedges, dropped = shapes[key]
+        fragments += dropped
+        angles = t2_angles(rotation)
+        if max(abs(angles[1]), abs(angles[2])) > math.radians(TILT_MIN_DEG):
+            placed = place_tilted_interior(position, angles, local_boxes, local_wedges, origin,
+                                           scale)
+        else:
+            yaw = t2_yaw(rotation)
+            placed = (place_interior_boxes(position, yaw, local_boxes, origin, scale)
+                      + place_interior_wedges(position, yaw, local_wedges, origin, scale))
+        for box in placed:
             cx, cy, _ = box["center_mm"]
             if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
                 continue
@@ -261,20 +302,21 @@ def _convert(args):
     z_max_mm = max(max(row) for row in grid) * 1000.0 / TER_HEIGHT_UNITS_PER_METER
     z_max_mm += CARVE_SKY_MARGIN_MM
     square_mm = cell_m * 1000.0
+    upright = [box for box in boxes if box["kind"] == "box" and not is_tilted(box)]
     regions = []
     for sx, sy in empty_squares(mis_text):
         for tx in (-256, 0, 256):
             for ty in (-256, 0, 256):
                 x_mm = ((terrain_xy_m + (sx + tx + 0.5) * cell_m) - origin[0]) * 1000.0
                 y_mm = ((terrain_xy_m + (sy + ty + 0.5) * cell_m) - origin[1]) * 1000.0
-                if any(_footprint_holds(box, x_mm, y_mm) for box in boxes):
+                if any(_footprint_holds(box, x_mm, y_mm) for box in upright):
                     break
             else:
                 continue
             break
         else:
             continue
-        region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
+        region = hole_carve((x_mm, y_mm), square_mm, upright, terrain_mm(x_mm, y_mm), z_max_mm)
         if region is not None:
             regions.append(region)
 
@@ -330,16 +372,18 @@ def _convert(args):
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, carves {}, "
-            "fragments dropped {}".format(cols, rows, kept, skipped, len(cleared), len(regions),
-                                          fragments))
+    wedges = sum(1 for structure in cleared if structure["kind"] == "wedge")
+    return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, wedges {}, "
+            "carves {}, fragments dropped {}".format(cols, rows, kept, skipped,
+                                                     len(cleared) - wedges, wedges, len(regions),
+                                                     fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --t2-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped,
-    interior boxes and terrain carves written, detached fragment boxes dropped summed over every
-    placed non-rock interior).
+    interior boxes, interior wedges (`wedges W`) and terrain carves written, detached fragment
+    boxes and wedges dropped summed over every placed non-rock interior).
     \\detail --style-from reads an existing manifest completely before anything is written, so it
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no
