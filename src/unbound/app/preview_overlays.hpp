@@ -85,7 +85,7 @@ struct PreviewOverlays {
 /// \detail Tubes, in this order:
 ///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject,
 ///   path_held.value_or(held),
-///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
+///   world->tick, *map, constraint, SolidSet{*map, deployableSolids(world->deployables)},
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
 ///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and
 ///   not latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
