@@ -1,5 +1,5 @@
-"""Generation-independent placement rules for converted classic maps: the manifest box of a placed
-interior, flag clearance through interiors, the quarter-turn orientation and the flag objectives
+"""Generation-independent placement rules for converted classic maps: the manifest boxes of a placed
+interior, the drop of boxes buried under the terrain, flag clearance through interiors, the quarter-turn orientation and the flag objectives
 with their pedestals. Stdlib only; every function is pure."""
 import copy
 import math
@@ -8,6 +8,8 @@ FLAG_HEADROOM_MM = 3000.0
 FLAG_STAND_DROP_MM = 1000.0
 PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 FOOTPRINT_TOLERANCE_MM = 1.0
+MIN_CLEARED_HEIGHT_MM = 500.0
+BURIAL_STEP_MM = 1000.0
 
 
 # ISSUE 26-11-19-12 Classic interiors as solid boxes play differently from the originals
@@ -39,6 +41,47 @@ def interior_box(position_m, yaw_rad, bounds_m, origin_m, scale=(1.0, 1.0, 1.0))
     return box
 
 
+def place_interior_boxes(position_m, yaw_rad, local_boxes, origin_m, scale=(1.0, 1.0, 1.0)):
+    """\\brief One manifest box per local box: [interior_box(position_m, yaw_rad, b, origin_m,
+    scale) for b in local_boxes], same order.
+    \\pre as interior_box, for every box."""
+    return [interior_box(position_m, yaw_rad, bounds, origin_m, scale) for bounds in local_boxes]
+
+
+def _lattice(half_mm, step_mm):
+    """\\brief The offsets -half + n*step for n >= 0 while < half, then +half."""
+    values = []
+    value = -half_mm
+    n = 0
+    while value < half_mm:
+        values.append(value)
+        n += 1
+        value = -half_mm + n * step_mm
+    values.append(half_mm)
+    return values
+
+
+def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
+    """\\brief The boxes whose top lies above the terrain somewhere on their footprint, in order.
+    \\pre boxes as clear_flags takes them; height_mm(x_mm, y_mm) gives the terrain height at the
+    boxes' local mm; step_mm > 0.
+    \\detail The yawed footprint is sampled on the box-local lattice u in {-hx + n*step_mm for
+    n >= 0 while < hx} plus u = +hx, v likewise with hy, mapped to (x, y) by the box's yaw about
+    its centre. A box is kept iff its top (cz + hz) > min over those samples of height_mm. A box
+    whose top equals the minimum is dropped. Pure; the kept boxes are the input objects."""
+    kept = []
+    for box in boxes:
+        cx, cy, cz = box["center_mm"]
+        hx, hy, hz = box["half_mm"]
+        yaw = math.radians(box.get("yaw_deg", 0.0))
+        cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+        lowest = min(height_mm(cx + cos_yaw * u - sin_yaw * v, cy + sin_yaw * u + cos_yaw * v)
+                     for u in _lattice(hx, step_mm) for v in _lattice(hy, step_mm))
+        if cz + hz > lowest:
+            kept.append(box)
+    return kept
+
+
 def _footprint_holds(box, x_mm, y_mm):
     """\\brief True when (x, y) lies in the box's yawed footprint, FOOTPRINT_TOLERANCE_MM
     tolerance."""
@@ -51,7 +94,7 @@ def _footprint_holds(box, x_mm, y_mm):
     return abs(u) <= hx + FOOTPRINT_TOLERANCE_MM and abs(v) <= hy + FOOTPRINT_TOLERANCE_MM
 
 
-def clear_flags(boxes, flags_mm):
+def clear_flags(boxes, flags_mm, min_height_mm=0.0):
     """\\brief Clips or drops every box whose footprint holds a flag's (x, y); boxes elsewhere are
     returned unchanged and in order. Pure (inputs are not modified).
     \\pre flags_mm: (team, x, y, z) in the boxes' local mm; boxes absolute (ground_relative false),
@@ -62,8 +105,12 @@ def clear_flags(boxes, flags_mm):
     1 mm: when the box's bottom < F.z its top becomes min(top, F.z - FLAG_STAND_DROP_MM), and the
     box is dropped when its top is then <= its bottom; otherwise, when its bottom <
     F.z + FLAG_HEADROOM_MM, its bottom becomes F.z + FLAG_HEADROOM_MM, and the box is dropped when
-    its bottom is then >= its top. Boxes keep their x/y centre, footprint and yaw."""
+    its bottom is then >= its top. Boxes keep their x/y centre, footprint and yaw. Additionally, a
+    box whose top or bottom this function moved is dropped when its remaining height
+    (top - bottom) is < min_height_mm; boxes it did not move are never dropped by that rule.
+    min_height_mm = 0 drops boxes only by the two rules above."""
     result = [copy.deepcopy(box) for box in boxes]
+    moved = set()
     for _team, fx, fy, fz in flags_mm:
         kept = []
         for box in result:
@@ -80,11 +127,14 @@ def clear_flags(boxes, flags_mm):
                 bottom = fz + FLAG_HEADROOM_MM
                 if bottom >= top:
                     continue
-            box["center_mm"][2] = (bottom + top) / 2.0
-            box["half_mm"][2] = (top - bottom) / 2.0
+            if (bottom, top) != (cz - hz, cz + hz):
+                moved.add(id(box))
+                box["center_mm"][2] = (bottom + top) / 2.0
+                box["half_mm"][2] = (top - bottom) / 2.0
             kept.append(box)
         result = kept
-    return result
+    return [box for box in result
+            if id(box) not in moved or box["half_mm"][2] * 2.0 >= min_height_mm]
 
 
 def quarter_turns(flags):
