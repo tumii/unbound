@@ -37,6 +37,8 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/structure_footprint.hpp"
+#include "src/unbound/world/structure_frame.hpp"
+#include "src/unbound/world/structure_section.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -960,6 +962,11 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          SDL_FColor fill_color, SDL_FColor outline_color,
                          float outline_thickness_px) {
     for (StructurePrimitive const& sp : structures) {
+        if (structureTilted(sp)) {
+            fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
+                             outline_color, outline_thickness_px);
+            continue;
+        }
         double const cz = sp.center_z_mm;
         switch (sp.kind) {
             case StructureKind::k_box: {
