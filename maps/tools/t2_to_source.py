@@ -21,8 +21,10 @@ import struct
 import sys
 
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, _footprint_holds, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
-from interior_solid import dif_bsp, interior_shape
+                               flag_objectives_and_pedestals, is_tilted, place_interior_boxes,
+                               place_interior_wedges, place_tilted_interior, quarter_turns)
+from interior_slopes import interior_shapes
+from interior_solid import dif_bsp
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
@@ -275,9 +277,18 @@ def _convert(args):
             continue
         key = name.lower()
         if key not in shapes:
-            shapes[key] = interior_shape(dif_bsp(_read_required(args.t2_data, name)))
-        fragments += shapes[key][1]
-        for box in place_interior_boxes(position, t2_yaw(rotation), shapes[key][0], origin, scale):
+            shapes[key] = interior_shapes(dif_bsp(_read_required(args.t2_data, name)))
+        local_boxes, local_wedges, dropped = shapes[key]
+        fragments += dropped
+        angles = t2_angles(rotation)
+        if max(abs(angles[1]), abs(angles[2])) > math.radians(TILT_MIN_DEG):
+            placed = place_tilted_interior(position, angles, local_boxes, local_wedges, origin,
+                                           scale)
+        else:
+            yaw = t2_yaw(rotation)
+            placed = (place_interior_boxes(position, yaw, local_boxes, origin, scale)
+                      + place_interior_wedges(position, yaw, local_wedges, origin, scale))
+        for box in placed:
             cx, cy, _ = box["center_mm"]
             if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
                 continue
@@ -291,20 +302,21 @@ def _convert(args):
     z_max_mm = max(max(row) for row in grid) * 1000.0 / TER_HEIGHT_UNITS_PER_METER
     z_max_mm += CARVE_SKY_MARGIN_MM
     square_mm = cell_m * 1000.0
+    upright = [box for box in boxes if box["kind"] == "box" and not is_tilted(box)]
     regions = []
     for sx, sy in empty_squares(mis_text):
         for tx in (-256, 0, 256):
             for ty in (-256, 0, 256):
                 x_mm = ((terrain_xy_m + (sx + tx + 0.5) * cell_m) - origin[0]) * 1000.0
                 y_mm = ((terrain_xy_m + (sy + ty + 0.5) * cell_m) - origin[1]) * 1000.0
-                if any(_footprint_holds(box, x_mm, y_mm) for box in boxes):
+                if any(_footprint_holds(box, x_mm, y_mm) for box in upright):
                     break
             else:
                 continue
             break
         else:
             continue
-        region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
+        region = hole_carve((x_mm, y_mm), square_mm, upright, terrain_mm(x_mm, y_mm), z_max_mm)
         if region is not None:
             regions.append(region)
 
@@ -360,9 +372,11 @@ def _convert(args):
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, carves {}, "
-            "fragments dropped {}".format(cols, rows, kept, skipped, len(cleared), len(regions),
-                                          fragments))
+    wedges = sum(1 for structure in cleared if structure["kind"] == "wedge")
+    return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, wedges {}, "
+            "carves {}, fragments dropped {}".format(cols, rows, kept, skipped,
+                                                     len(cleared) - wedges, wedges, len(regions),
+                                                     fragments))
 
 
 def main(argv=None):
