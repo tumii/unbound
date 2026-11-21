@@ -202,15 +202,15 @@ TEST(StructureMeshTest, SolidArcHasTwoShellsEndRingsAndStraightEdges) {
     expectConsistentWindingAndUnitNormals(mesh);
 }
 
-// A closed pipe (sweep 2*pi) is a ring: two shells only, no annular end faces
-// and no edge lips (which would be interior seam artifacts).
-TEST(StructureMeshTest, ClosedPipeHasTwoShellsAndNoEndFaces) {
+// A closed pipe (sweep 2*pi) is a ring: two shells and two full annular end
+// faces, but no edge lips (which would be interior seam artifacts).
+TEST(StructureMeshTest, ClosedPipeHasTwoShellsAndTwoEndRings) {
     constexpr int k_segs = 16;
     StructurePrimitive a = arcPrim(3000.0, 2.0 * 3.14159265358979323846, 8000.0);
     a.thickness_mm = 300.0;
     a.arc_edge = ArcEdge::k_rounded;  // ignored on a closed ring
     StructureMesh const mesh = buildStructureMesh(mapWith({a}), k_segs);
-    std::size_t const quads = 2u * k_segs;  // inner + outer shell only
+    std::size_t const quads = 4u * k_segs;  // inner + outer shell, two end rings
     EXPECT_EQ(mesh.vertices.size(), quads * 4u);
     EXPECT_EQ(mesh.indices.size(), quads * 6u);
     expectConsistentWindingAndUnitNormals(mesh);
