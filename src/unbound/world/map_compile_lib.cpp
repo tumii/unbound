@@ -931,6 +931,29 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         fail("structure.kind: unknown value \"" + kind +
              "\" (expected box|wedge|arc|frustum|sphere|bend)");
     }
+    bool const has_tilt_key = s.contains("pitch_deg") || s.contains("roll_deg");
+    if (has_tilt_key && out.kind != StructureKind::k_box && out.kind != StructureKind::k_wedge) {
+        fail("structure.pitch_deg and structure.roll_deg apply only to a box or wedge");
+    }
+    double const pitch_deg = optNumber(s, "pitch_deg", 0.0, "structure.pitch_deg");
+    double const roll_deg = optNumber(s, "roll_deg", 0.0, "structure.roll_deg");
+    if (!(pitch_deg >= -90.0 && pitch_deg <= 90.0))
+        fail("structure.pitch_deg must be in [-90, 90]");
+    if (!(roll_deg >= -180.0 && roll_deg <= 180.0)) {
+        fail("structure.roll_deg must be in [-180, 180]");
+    }
+    out.pitch_rad = pitch_deg * k_deg_to_rad;
+    out.roll_rad = roll_deg * k_deg_to_rad;
+    if (pitch_deg != 0.0 || roll_deg != 0.0) {
+        if (placement->carve_terrain) {
+            fail("structure.carve_terrain: not supported on a tilted box or wedge");
+        }
+        if (!placement->cuts.empty()) fail("structure.cuts: not supported on a tilted box");
+        if (out.kind == StructureKind::k_wedge &&
+            !(out.half_x_mm > 0.0 && out.half_y_mm > 0.0 && out.half_z_mm > 0.0)) {
+            fail("structure.half_mm must be > 0 on a tilted wedge");
+        }
+    }
     return out;
 }
 
@@ -2295,6 +2318,8 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
         case StructureKind::k_wedge:
             j["kind"] = s.kind == StructureKind::k_box ? "box" : "wedge";
             j["half_mm"] = {s.half_x_mm, s.half_y_mm, s.half_z_mm};
+            if (s.pitch_rad != 0.0) j["pitch_deg"] = s.pitch_rad / k_deg_to_rad;
+            if (s.roll_rad != 0.0) j["roll_deg"] = s.roll_rad / k_deg_to_rad;
             if (s.kind == StructureKind::k_box && boxIsTapered(s)) {
                 j["top_inset_mm"] = {s.top_inset_neg_x_mm, s.top_inset_pos_x_mm,
                                      s.top_inset_neg_y_mm, s.top_inset_pos_y_mm};
