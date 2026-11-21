@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -766,8 +767,13 @@ class HoleSmokeTest(unittest.TestCase):
         summary = stdout.getvalue().strip()
         self.assertEqual(len(summary.splitlines()), 1, summary)
         n_boxes = len(doc["structures"]) - len(pedestals)
-        self.assertRegex(summary, r"\b%d\b" % n_boxes)
-        self.assertRegex(summary, r"\b1\b")
+        _, dropped = interior_solid.interior_shape(interior_solid.dif_bsp(self.dif),
+                                                   interior_solid.SHELL_CELL_M,
+                                                   interior_solid.SHELL_OPENING_M)
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
+        self.assertEqual(int(re.search(r"\bcarves (\d+)", summary).group(1)), len(regions), summary)
+        self.assertEqual(int(re.search(r"fragments dropped (\d+)$", summary).group(1)), dropped,
+                         summary)
 
 
 if __name__ == "__main__":

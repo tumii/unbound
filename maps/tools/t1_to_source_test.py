@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -349,7 +350,9 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(len(summary.splitlines()), 1, summary)
         doc = json.loads((self.out / "t1_test.json").read_text())
         n_boxes = len(doc["structures"]) - len(doc["objectives"])  # one pedestal per flag
-        self.assertRegex(summary, r"\b%d\b" % n_boxes)
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
+        # The synthetic .dig is one solid box: nothing detached to drop.
+        self.assertEqual(int(re.search(r"fragments dropped (\d+)$", summary).group(1)), 0, summary)
 
     def test_drop_point_buried_beyond_tolerance_exits_2(self):
         build_game_data(self.root / "gd", drop_z=str(FLAT_M - 0.6))
