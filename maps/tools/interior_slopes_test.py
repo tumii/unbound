@@ -228,6 +228,25 @@ class WalkableWedgesTest(unittest.TestCase):
     def test_half_metre_slab_over_solid_ground_is_accepted(self):
         self.assertTrue(wedges_of(self._slab(1.0, ground=True)))
 
+    def test_half_metre_slab_over_air_gives_wedges_on_metre_pieces_only(self):
+        wedges = wedges_of(self._slab(3.0, ground=False))
+        self.assertTrue(wedges)
+        for w in wedges:
+            self.assertLessEqual(w.a1 - w.a0, 1.0 + TOL, w)
+
+    def test_half_metre_slab_over_ground_gives_one_wedge(self):
+        self.assertEqual(len(wedges_of(self._slab(1.0, ground=True))), 1)
+
+    def test_main_group_contact_eps(self):
+        a = ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+        b = ((1.0 + 1.01e-6, 0.0, 0.0), (2.0, 1.0, 1.0))
+        kept, dropped = s.main_group([a, b], 1e-4)
+        self.assertEqual((len(kept), dropped), (2, 0))
+        kept, dropped = s.main_group([a, b])
+        self.assertEqual((len(kept), dropped), (1, 1))
+        self.assertLess(s.CONTACT_EPS_M, 1.01e-6)
+        self.assertGreater(sl.WEDGE_CONTACT_EPS_M, 1.01e-6)
+
     def test_open_ramp_is_visible_and_a_sealed_one_is_not(self):
         # The open-air rule: the push above an open ramp reaches air (or a raw cell with an open
         # neighbour); over a sealed cavity it reaches only shell-filled cells.
