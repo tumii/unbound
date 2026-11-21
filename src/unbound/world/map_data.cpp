@@ -228,6 +228,8 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.center_y_mm);
         writeRaw(out, s.center_z_mm);
         writeRaw(out, s.yaw_rad);
+        writeRaw(out, s.pitch_rad);
+        writeRaw(out, s.roll_rad);
         writeRaw(out, s.half_x_mm);
         writeRaw(out, s.half_y_mm);
         writeRaw(out, s.half_z_mm);
@@ -527,6 +529,8 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.center_y_mm);
         readRaw(in, s.center_z_mm);
         readRaw(in, s.yaw_rad);
+        readRaw(in, s.pitch_rad);
+        readRaw(in, s.roll_rad);
         readRaw(in, s.half_x_mm);
         readRaw(in, s.half_y_mm);
         readRaw(in, s.half_z_mm);
