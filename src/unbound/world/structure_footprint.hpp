@@ -26,7 +26,12 @@ struct StructureFootprint {
 ///   `yaw_rad`, `top_z_mm = center_z_mm + half_z_mm`. A box's quad is the per-side max of its
 ///   bottom and top extents: a side with a negative top inset (an overhang) reaches out by
 ///   -inset, a side with a positive inset stays at the bottom extent; local min_x = -half_x +
-///   min(0, top_inset_neg_x), max_x = half_x - min(0, top_inset_pos_x), likewise y. Arc: `R_out =
+///   min(0, top_inset_neg_x), max_x = half_x - min(0, top_inset_pos_x), likewise y. A tilted box
+///   or wedge (structureTilted): the corners of structureCorners taken to world
+///   (structureWorldPoint) and expressed in the yaw frame about the centre; the quad is the
+///   yaw-rotated rectangle from their least to their greatest yaw-frame x and y (same corner
+///   order), and `top_z_mm` is their greatest world z. The quad then contains the plan projection
+///   of every point of the solid, and no point of the solid lies above `top_z_mm`. Arc: `R_out =
 ///   radius_mm + (arc_concave ? thickness_mm : 0)`, half extents `R_out` (local x) x `length_mm /
 ///   2` (local y), `top_z_mm = center_z_mm + R_out * max(-cos(theta))` over theta in
 ///   {sweep_start_rad, sweep_start_rad + sweep_rad, pi if pi lies within [sweep_start_rad,

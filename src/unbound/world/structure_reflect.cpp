@@ -39,12 +39,14 @@ StructurePrimitive flipLocalY(StructurePrimitive s) {
 StructurePrimitive reflectStructureX(StructurePrimitive s) {
     s.center_x_mm = -s.center_x_mm;
     s.yaw_rad = std::numbers::pi - s.yaw_rad;
+    s.roll_rad = -s.roll_rad;
     return flipLocalY(s);
 }
 
 StructurePrimitive reflectStructureY(StructurePrimitive s) {
     s.center_y_mm = -s.center_y_mm;
     s.yaw_rad = -s.yaw_rad;
+    s.roll_rad = -s.roll_rad;
     return flipLocalY(s);
 }
 
