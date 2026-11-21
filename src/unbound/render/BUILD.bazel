@@ -1210,6 +1210,24 @@ cc_library(
 )
 
 cc_test(
+    name = "structure_mesh_tilt_test",
+    srcs = ["structure_mesh_tilt_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "structure_mesh_test",
     srcs = ["structure_mesh_test.cc"],
     data = ["//maps:all_fpsmaps"],
