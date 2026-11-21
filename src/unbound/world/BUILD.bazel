@@ -203,6 +203,33 @@ cc_test(
     ],
 )
 
+# A structure's conservative bounding sphere.
+cc_library(
+    name = "structure_sphere",
+    srcs = ["structure_sphere.cpp"],
+    hdrs = ["structure_sphere.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+# The plan-view structure grid: the broad phase over one box per structure.
+cc_library(
+    name = "structure_grid",
+    srcs = ["structure_grid.cpp"],
+    hdrs = ["structure_grid.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # A conservative world box per structure: the broad phase of the clearance march.
 cc_library(
     name = "structure_bounds",
