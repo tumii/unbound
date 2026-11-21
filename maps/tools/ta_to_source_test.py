@@ -106,7 +106,7 @@ def box_mesh(name, lo, hi):
 
 
 def half_pipe_mesh(name):
-    """A 100 m trough along importer x, rim at y = 20, plus a 10 m box (viaduct) below it."""
+    """A 100 m trough along importer x, rim at y = 20, on a 10 m high viaduct box its length."""
     theta = math.asin(TROUGH_CHORD / (2 * TROUGH_RADIUS))
     axis = 20.0 + math.sqrt(TROUGH_RADIUS ** 2 - (TROUGH_CHORD / 2) ** 2)
     segs, rings = 16, 5
@@ -120,7 +120,7 @@ def half_pipe_mesh(name):
         for k in range(segs):
             a, b = r * (segs + 1) + k, (r + 1) * (segs + 1) + k
             indices += [a, a + 1, b + 1, a, b + 1, b]
-    viaduct = box_mesh("", (-5.0, 0.0, -5.0), (5.0, 10.0, 5.0))
+    viaduct = box_mesh("", (-50.0, 0.0, -5.0), (50.0, 10.0, 5.0))
     base = len(positions) // 3
     positions += viaduct["positions"]
     indices += [i + base for i in viaduct["indices"]]
@@ -144,7 +144,28 @@ TROUGH_XY = (-80.0, 30.0)
 CRATE_XY = (40.0, -40.0)
 ROCK_XY = (40.0, 40.0)
 TREE_XY = (-40.0, -40.0)
+ROCK_UNDER_HUT_XY = (100.0, -20.0)   # a rock a hut rests on
+ROCK_HOLE_XY = (100.0, -100.0)       # a rock a hole opens into
+OPEN_HOLE_XY = (-120.0, 100.0)       # a hole in open terrain over a buried cave floor
+AQUADUCT_XY = (100.0, 110.0)
+PILLAR_XY = (HULL_XY[0] + 20.0, HULL_XY[1])   # reaches into the cylinder from below
+HIGH_GROUND_XY = (-100.0, -60.0)     # terrain 0.6 m: a slab top 0.4 m above it goes
+LOW_GROUND_XY = (-100.0, 60.0)       # terrain 0.4 m: a slab top 0.6 m above it stays
+SLAB_TOP_M = 1.0                     # lowest cell iz -13 (cave): the global z lattice is odd
 WALL_XY = [(-150.0, 0.0), (150.0, 0.0), (0.0, -190.0), (0.0, 190.0)]
+
+
+def hole_vertex(xy):
+    i = int((xy[0] - ORIGIN) / CELL)
+    j = int((-xy[1] - ORIGIN) / CELL)
+    return j * RES + i
+
+
+def hole_square_centre(xy):
+    """Our-frame centre of the hole square of hole_vertex(xy) (README Rule 2 and the schema)."""
+    k = hole_vertex(xy)
+    i, j = k % RES, k // RES
+    return ORIGIN + (i + 0.5) * CELL, -(ORIGIN + (j + 0.5) * CELL)
 
 
 def bundle():
@@ -156,6 +177,13 @@ def bundle():
         box_mesh("SM_Crate_01", (-1.0, 0.0, -1.0), (1.0, 2.0, 1.0)),
         box_mesh("SM_Rock_01", (-5.0, 0.0, -5.0), (5.0, 10.0, 5.0)),
         box_mesh("SM_Tree_01", (-5.0, 0.0, -5.0), (5.0, 10.0, 5.0)),
+        box_mesh("SM_Rock_Ledge_02", (-5.0, 0.0, -5.0), (5.0, 6.0, 5.0)),
+        box_mesh("SM_Base_Hut_01", (-4.0, 6.0, -4.0), (4.0, 14.0, 4.0)),
+        box_mesh("SM_Aquaduct_Ramp_HP01", (-5.0, 0.0, -5.0), (5.0, 10.0, 5.0)),
+        box_mesh("SM_Hull_Core", (-2.0, 8.0, -2.0), (2.0, 12.0, 2.0)),
+        box_mesh("SM_Hull_Pillar", (-2.0, 0.0, -2.0), (2.0, 12.0, 2.0)),
+        box_mesh("SM_Floor_Slab", (-3.0, -2.5, -3.0), (3.0, -0.5, 3.0)),
+        box_mesh("SM_Cave_Floor", (-5.0, -12.5, -5.0), (5.0, -9.5, 5.0)),
     ]
 
     def at(mesh, xy):
@@ -163,14 +191,14 @@ def bundle():
 
     instances = [at(0, xy) for xy in WALL_XY] + [
         at(1, BUILDING_XY), at(2, HULL_XY), at(3, TROUGH_XY), at(4, CRATE_XY), at(5, ROCK_XY),
-        at(6, TREE_XY)]
-    hole_i = round((BUILDING_XY[0] - ORIGIN) / CELL)
-    hole_j = int((-BUILDING_XY[1] - ORIGIN) / CELL)
+        at(6, TREE_XY), at(7, ROCK_UNDER_HUT_XY), at(8, ROCK_UNDER_HUT_XY), at(7, ROCK_HOLE_XY),
+        at(9, AQUADUCT_XY), at(10, HULL_XY), at(11, PILLAR_XY), at(12, HIGH_GROUND_XY),
+        at(12, LOW_GROUND_XY), at(13, OPEN_HOLE_XY)]
     return {
         "level": "TrCTF-Test",
         "terrain": {"res_x": RES, "res_z": RES, "cell_x": CELL, "cell_z": CELL,
                     "origin_x": ORIGIN, "origin_z": ORIGIN, "heights": "TrCTF-Test.heights.f32",
-                    "holes": [hole_j * RES + hole_i]},
+                    "holes": [hole_vertex(OPEN_HOLE_XY), hole_vertex(ROCK_HOLE_XY)]},
         "entities": [flag(0, BUILDING_XY[0], 12.0, -BUILDING_XY[1]),
                      flag(1, TERRAIN_FLAG_XY[0], 0.0, -TERRAIN_FLAG_XY[1]),
                      {"kind": "spawn", "team": 0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}],
@@ -184,6 +212,12 @@ def heights():
     h = [0.0] * (RES * RES)
     h[0] = -3.2
     h[-1] = 10.0
+    for xy, z in ((HIGH_GROUND_XY, 0.6), (LOW_GROUND_XY, 0.4)):
+        ci = round((xy[0] - ORIGIN) / CELL)
+        cj = round((-xy[1] - ORIGIN) / CELL)
+        for j in range(cj - 3, cj + 4):
+            for i in range(ci - 3, ci + 4):
+                h[j * RES + i] = z
     return h
 
 
@@ -349,6 +383,74 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
                         self.assertFalse(abs(s["center_mm"][0] - x) < 5000.0
                                          and abs(s["center_mm"][1] - y) < 5000.0, (xy, s))
 
+    def boxes_at(self, xy, z_m):
+        return [b for b in self.boxes()
+                if self.box_contains(b, xy[0] * 1000.0, xy[1] * 1000.0, (z_m + 4.0) * 1000.0)]
+
+    def test_open_hole_becomes_a_void_carve(self):
+        x, y = hole_square_centre(OPEN_HOLE_XY)
+        carves = [r for r in self.manifest.get("regions", [])
+                  if r["sign"] == "void"
+                  and min(p[0] for p in r["points_mm"]) < x * 1000.0 < max(p[0] for p in r["points_mm"])
+                  and min(p[1] for p in r["points_mm"]) < y * 1000.0 < max(p[1] for p in r["points_mm"])]
+        self.assertEqual(len(carves), 1)
+        self.assertRegex(self.stdout, r"carves [1-9]\d*$")
+
+    def test_rock_carrying_a_building_is_voxelized(self):
+        self.assertTrue(self.boxes_at(ROCK_UNDER_HUT_XY, 3.0))
+        self.assertTrue(self.boxes_at(ROCK_UNDER_HUT_XY, 10.0))
+
+    def test_rock_a_hole_opens_into_is_voxelized(self):
+        self.assertTrue(self.boxes_at(ROCK_HOLE_XY, 5.0))
+
+    def test_aquaduct_body_is_a_building_not_a_trough(self):
+        self.assertTrue(self.boxes_at(AQUADUCT_XY, 5.0))
+        self.assertEqual(len([a for a in self.arcs() if a.get("concave")]), 1)
+
+    def test_trough_thickness_reaches_the_viaduct_under_it(self):
+        trough = [a for a in self.arcs() if a.get("concave")][0]
+        cx, cy, cz = trough["center_mm"]
+        floor_mm = cz - trough["radius_mm"]
+        self.assertGreater(trough["thickness_mm"], 1000.0)
+        tops = [b["center_mm"][2] + b["half_mm"][2] for b in self.boxes()
+                if self.box_contains(b, cx, cy, b["center_mm"][2])]
+        self.assertTrue(tops)
+        self.assertAlmostEqual(floor_mm - trough["thickness_mm"], max(tops), delta=2000.0)
+
+    def test_boxes_under_the_trough_end_at_its_ride_surface(self):
+        trough = [a for a in self.arcs() if a.get("concave")][0]
+        cx, cy, cz = trough["center_mm"]
+        floor_mm = cz - trough["radius_mm"]
+        for dx in range(-40000, 40001, 10000):
+            for b in self.boxes():
+                if self.box_contains(b, cx + dx, cy, b["center_mm"][2]):
+                    self.assertLessEqual(b["center_mm"][2] + b["half_mm"][2], floor_mm + 1.0, b)
+
+    def test_boxes_inside_the_cylinder_are_dropped_and_pillars_cut_under_it(self):
+        cyl = [a for a in self.arcs() if a["sweep_deg"] == 360][0]
+        cx, cy, cz = cyl["center_mm"]
+        r = cyl["radius_mm"]
+        for dx in (-20000.0, 0.0, 20000.0):
+            for dz in (-0.8 * r, 0.0, 0.8 * r):
+                self.assertFalse(any(self.box_contains(b, cx + dx, cy, cz + dz)
+                                     for b in self.boxes()), (dx, dz))
+        pillar = [b for b in self.boxes()
+                  if self.box_contains(b, PILLAR_XY[0] * 1000.0, PILLAR_XY[1] * 1000.0,
+                                       b["center_mm"][2])]
+        self.assertTrue(pillar)
+        for b in pillar:
+            self.assertLessEqual(b["center_mm"][2] + b["half_mm"][2], cz - r + 1.0, b)
+
+    def test_box_barely_breaking_the_ground_is_dropped(self):
+        self.assertFalse(self.boxes_at(HIGH_GROUND_XY, SLAB_TOP_M - 0.1))
+
+    def test_box_more_than_half_a_metre_above_the_ground_is_kept(self):
+        kept = self.boxes_at(LOW_GROUND_XY, SLAB_TOP_M - 0.1)
+        self.assertTrue(kept)
+        for b in kept:
+            self.assertAlmostEqual(b["center_mm"][2] + b["half_mm"][2], (SLAB_TOP_M + 4.0) * 1000.0,
+                                   delta=1.0)
+
     def test_spawn_zones_for_both_teams(self):
         self.assertEqual(sorted(z["team"] for z in self.manifest["spawn_zones"]), [1, 2])
 
@@ -377,6 +479,11 @@ class TaToSourceErrorTest(TaToSourceMainTest):
 
     def test_missing_heights(self):
         self.assert_error(write_heights=False)
+
+    def test_flags_too_close_for_spawn_boxes(self):
+        b = bundle()
+        b["entities"][1]["z"] = -(BUILDING_XY[1] + 150.0)
+        self.assert_error(b)
 
     def test_flag_a_metre_under_the_terrain(self):
         b = bundle()

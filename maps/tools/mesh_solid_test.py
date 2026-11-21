@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mesh_solid as m
+from interior_solid import VOXEL_PAD_CELLS
 
 
 def box_triangles(lo, hi):
@@ -109,6 +110,32 @@ class TiledShellBoxesTest(unittest.TestCase):
             hi = max(c[axis] for c in cells) + 1
             self.assertEqual(min(b[0][axis] for b in boxes), 2 * math.floor(lo / 2), axis)
             self.assertEqual(max(b[1][axis] for b in boxes), 2 * math.ceil(hi / 2), axis)
+
+    def test_hull_z_rounds_out_on_the_lattice_of_the_lowest_cell(self):
+        cells = m.surface_cells(box_triangles((11.5, 13.5, 3.5), (24.5, 22.5, 9.5)))
+        z_lo = min(c[2] for c in cells)
+        z_hi = max(c[2] for c in cells) + 1
+        self.assertEqual(z_lo % 2, 1)
+        boxes = m.tiled_shell_boxes(cells, self.BOUNDS)
+        self.assertEqual(min(b[0][2] for b in boxes), z_lo)
+        self.assertEqual(max(b[1][2] for b in boxes), z_lo + 2 * math.ceil((z_hi - z_lo) / 2))
+
+    def test_tiles_with_different_lowest_cells_share_one_z_lattice(self):
+        tile = 64
+        cells = {(ix, iy, iz) for ix in range(40, 64) for iy in range(10, 12) for iz in range(3, 9)}
+        cells |= {(ix, iy, iz) for ix in range(64, 90) for iy in range(10, 12)
+                  for iz in range(6, 11)}
+        boxes = m.tiled_shell_boxes(cells, self.BOUNDS, tile_m=tile)
+        lattice_origin = 3 - VOXEL_PAD_CELLS
+        self.assertTrue(any(b[1][0] <= tile for b in boxes))
+        self.assertTrue(any(b[0][0] >= tile for b in boxes))
+        for b in boxes:
+            self.assertTrue(b[1][0] <= tile or b[0][0] >= tile, b)
+            for z in (b[0][2], b[1][2]):
+                self.assertEqual((z - lattice_origin) % 2, 0, b)
+        self.assert_disjoint(boxes)
+        for cell in cells:
+            self.assertTrue(any(cell_in(b, cell) for b in boxes), cell)
 
     def test_room_with_narrow_door_comes_back_filled(self):
         cells = room_cells(20, 20, 20, 10, door_width=4, door_height=4)
