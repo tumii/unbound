@@ -281,6 +281,7 @@ ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
     thread_local std::vector<StructureSpan> spans;
     thread_local std::vector<EnvelopeTerm> envelope;
     spans.clear();
+    // ISSUE 26-11-21-01 clearanceAlong recomputes structure bounds on every call
     double const t_max = std::max(probe_mm, static_cast<double>(sample_count) * step_mm);
     for (std::size_t index = 0; index < map.structures.size(); ++index) {
         double t_enter = 0.0;
