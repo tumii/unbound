@@ -345,6 +345,26 @@ py_test(
     main = "carve_slope_source/gen_carve_slope.py",
 )
 
+# "tilt_park": flat ground with boxes and wedges tilted by pitch_deg and roll_deg. See
+# maps/tilt_park_source/gen_tilt_park.py.
+genrule(
+    name = "tilt_park_fpsmap_gen",
+    srcs = glob(["tilt_park_source/**"]),
+    outs = ["tilt_park.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location tilt_park_source/tilt_park.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+# The checked-in tilt_park outputs are what gen_tilt_park.py writes, byte for byte.
+py_test(
+    name = "tilt_park_gen_check_test",
+    srcs = ["tilt_park_source/gen_tilt_park.py"],
+    args = ["--check"],
+    data = glob(["tilt_park_source/tilt_park*"]),
+    legacy_create_init = False,
+    main = "tilt_park_source/gen_tilt_park.py",
+)
+
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
@@ -446,6 +466,12 @@ filegroup(
 filegroup(
     name = "pipe_park_fpsmap",
     srcs = [":pipe_park.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "tilt_park_fpsmap",
+    srcs = [":tilt_park.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -635,6 +661,7 @@ filegroup(
         ":skatepark.fpsmap",
         ":slice_valley.fpsmap",
         ":testbed.fpsmap",
+        ":tilt_park.fpsmap",
         ":tutorial.fpsmap",
     ],
     visibility = ["//visibility:public"],

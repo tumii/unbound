@@ -324,6 +324,18 @@ struct LayerImage {
 /// on any other kind fails `structure.cuts: only a box can be cut`, a non-array fails
 /// `structure.cuts must be an array`, and a cut half extent <= 0 fails `structure.cuts.half_mm
 /// must be > 0`.
+/// A box or wedge may carry "pitch_deg" and "roll_deg" (numbers in degrees, default 0, stored as
+/// pitch_rad and roll_rad = degrees * pi / 180; the rotation is StructurePrimitive::pitch_rad's).
+/// These checks run after every other check of the structure, in this order: either key on any
+/// other kind, whatever its value, fails `structure.pitch_deg and structure.roll_deg apply only to
+/// a box or wedge`; a non-number fails `structure.pitch_deg: expected a number` (then likewise
+/// roll); pitch outside [-90, 90] fails `structure.pitch_deg must be in [-90, 90]`, then roll
+/// outside [-180, 180] `structure.roll_deg must be in [-180, 180]` (both bounds included). A
+/// tilted structure -- pitch or roll non-zero, -0 counting as 0 -- with "carve_terrain": true
+/// fails `structure.carve_terrain: not supported on a tilted box or wedge`, then one with at least
+/// one cut `structure.cuts: not supported on a tilted box` (an empty "cuts" array is no cut), then
+/// a tilted wedge with a half extent <= 0 `structure.half_mm must be > 0 on a tilted wedge` (an
+/// untilted wedge's half extents stay unchecked).
 /// An arc may carry `"slope": s` (a number, default 0, into StructurePrimitive::slope) and
 /// `"bowl_ends": "none" | "start" | "end" | "both"` (default none, into
 /// StructurePlacement::bowl_start / bowl_end; any other string fails `structure.bowl_ends:
@@ -414,9 +426,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   times as rotatePointQuarterTurns turns a point: every layer's grid, heights, normals and
 ///   pair_bounded,
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
-///   std::remainder(yaw, 2*pi) into [-pi, pi]; a flip goes through reflectStructureX, so a box
-///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tapered box's containment
-///   mirrors with it), regions, spawn zones and zones (footprints; polygon
+///   std::remainder(yaw, 2*pi) into [-pi, pi]; a quarter turn keeps pitch_rad and roll_rad; a
+///   flip goes through reflectStructureX, which also negates roll_rad, so a box also swaps its
+///   top_inset_neg_y_mm and top_inset_pos_y_mm and a tilted or tapered box's containment mirrors
+///   with it), regions, spawn zones and zones (footprints; polygon
 ///   points rewritten in place, a flip
 ///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
 ///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
@@ -470,9 +483,10 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// the piece's local offset from the host centre; an uncut structure keeps its grid_offset_*
 /// unchanged. The seam warning stays one per authored structure. Structures are mirrored per the
 /// active seams through reflectStructureX/reflectStructureY (structure_reflect.hpp): each copy's
-/// centre and yaw reflect and a box swaps its local-y top insets (top_inset_neg_y_mm <->
-/// top_inset_pos_y_mm), so for every point p structureContainsPoint(copy, reflected p) equals
-/// structureContainsPoint(original, p), tapered boxes included. Places spec.regions (mirrored per
+/// centre and yaw reflect, its roll_rad negates (pitch_rad kept) and a box swaps its local-y top
+/// insets (top_inset_neg_y_mm <-> top_inset_pos_y_mm), so for every point p
+/// structureContainsPoint(copy, reflected p) equals structureContainsPoint(original, p), tapered
+/// and tilted boxes and wedges included. Places spec.regions (mirrored per
 /// the active seams, like structures) onto the map, validates them, and builds the region index
 /// against the final (mirrored) extent. `skybox_image` must be set exactly when `spec.skybox` is
 /// set with a non-empty `equirect_path` (else "bake: manifest skybox image and skybox equirect
@@ -805,6 +819,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `"callouts"`: per callout `"name"` and `"points_mm"`, so
 ///   `parseManifest(serializeManifest(spec))` keeps them equal. Writes `refine` when it is not 1,
 ///   so `parseManifest(serializeManifest(spec))` keeps it.
+///   A box or wedge writes `"pitch_deg"` and `"roll_deg"` (pitch_rad and roll_rad in degrees) each
+///   only when non-zero; no other kind writes either. parseManifest(serializeManifest(spec)) keeps
+///   both to within 1e-12 rad.
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -818,7 +835,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN.png", and no other file per layer.
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
 /// mirror none): a cut host exports as its baked pieces, with no "cuts" key; an arc's bowls export
-/// as the bends they baked to, never as "bowl_ends", and a sloped arc writes its "slope". Joined
+/// as the bends they baked to, never as "bowl_ends", and a sloped arc writes its "slope"; a tilted
+/// box or wedge writes its "pitch_deg" and "roll_deg" (a mirror copy with its roll negated). Joined
 /// flags are not exported (the bake recomputes them). grid_offset_* is not
 /// exported (the manifest has no key for it), so re-baking an exported cut map loses the grid
 /// phase at the seams between pieces.

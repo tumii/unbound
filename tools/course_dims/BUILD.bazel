@@ -122,6 +122,31 @@ cc_test(
     ],
 )
 
+# Test contract: the baked tilt_park map (every exhibit tilted, walkable ramp top, steep slab, the
+# tumbler's mirror copy, team 1's spawn surface on the ramp) and every suit standing on the ramp,
+# sliding off the slab and walking under the overhang, end to end through GameServer::tick().
+cc_test(
+    name = "tilt_park_smoke_test",
+    size = "medium",
+    srcs = ["tilt_park_smoke_test.cc"],
+    data = ["//maps:tilt_park_fpsmap"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_section",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Test contract: an open void (k_void k_z_span) is a wall only where rock stands outside it, end to
 # end through GameServer::tick(), compared with the same run without the region for every suit.
 cc_test(
