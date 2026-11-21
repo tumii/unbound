@@ -901,6 +901,22 @@ cc_test(
     ],
 )
 
+# Test contract: the tilt keys of a box or wedge (parse grammar and check order, serialize round
+# trip) and bakeMap's mirror copy of a tilted structure.
+cc_test(
+    name = "map_compile_tilt_test",
+    srcs = ["map_compile_tilt_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "map_compile_bounded_test",
     srcs = ["map_compile_bounded_test.cc"],
