@@ -29,10 +29,10 @@ struct DebrisBenchOptions {
 ///   besides input, shell, panels and drawing), with the cache and the knowledge and overlays
 ///   workers main.cpp keeps.
 /// \detail Each `run` records four depth-0 scopes on the calling thread's current profile, in
-///   this order: "main.ski_lock_face" skiLockFaceNear(ego, map, worldSolids(map,
-///   world.deployables)); "main.knowledge", with side = *knowledgeSideFor(true, viewer_id,
-///   ego.spawn.team_id): knowledge.collect(), then, when knowledge.wants(world.tick, side),
-///   knowledge.submit(a copy of world, a non-owning pointer to map, side), then
+///   this order: "main.ski_lock_face" skiLockFaceNear(ego, map, SolidSet{map,
+///   deployableSolids(world.deployables)}); "main.knowledge", with side = *knowledgeSideFor(true,
+///   viewer_id, ego.spawn.team_id): knowledge.collect(), then, when knowledge.wants(world.tick,
+///   side), knowledge.submit(a copy of world, a non-owning pointer to map, side), then
 ///   knowledge.knowledgeFor(side, world.tick); "main.previews": frame_part =
 ///   previews.update(frame = PreviewFrame{tick = world.tick, map, constraint =
 ///   effectiveConstraint(world), ego_has_body = true, ego, others = world.agents without the ego

@@ -130,7 +130,8 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - snap when a leg sweep hits a deployable;
 ///      - snap when a middle leg (between two pivots) sweep hits a structure other than its two
 ///        pivots' structures.
-///   At most one wrap per leg per call. Returns `k_intact` otherwise. Pure apart from the writes.
+///   At most one wrap per leg per call. Returns `k_intact` otherwise. The result is the same
+///   whether or not `solids` carries a structure grid. Pure apart from the writes.
 [[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
                                           Vec3<Length> const& far_end, GameMap const& map,
                                           SolidSet solids);

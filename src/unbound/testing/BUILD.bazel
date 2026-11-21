@@ -16,6 +16,18 @@ cc_library(
     ],
 )
 
+# Predicates and searches over a map's structures shared by the structure-grid tests.
+cc_library(
+    name = "structure_fixtures",
+    testonly = True,
+    hdrs = ["structure_fixtures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 cc_library(
     name = "net_test_util",
     testonly = True,
@@ -46,6 +58,18 @@ cc_library(
         "//src/unbound/net:snapshot_baselines",
         "//src/unbound/net:snapshot_intake",
         "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "structure_fixtures_test",
+    srcs = ["structure_fixtures_test.cc"],
+    deps = [
+        ":structure_fixtures",
+        "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

@@ -7,6 +7,7 @@ cc_test(
     srcs = ["structure_grid_clearance_smoke_test.cc"],
     data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
+        "//src/unbound/testing:structure_fixtures",
         "//src/unbound/world:jet_clearance",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_grid",
@@ -553,6 +554,7 @@ cc_test(
     srcs = ["surface_contact_test.cc"],
     data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
+        "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
         ":types",
@@ -1225,6 +1227,7 @@ cc_test(
     srcs = ["grapple_step_test.cc"],
     data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
+        "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":solid_set",
         ":types",
@@ -1323,6 +1326,7 @@ cc_test(
     data = ["//maps:katabatic_t2_fpsmap"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//src/unbound/testing:structure_fixtures",
         ":sim",
         ":types",
         "//src/unbound/sync:serialization",

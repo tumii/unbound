@@ -9,6 +9,7 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -55,7 +56,7 @@ AgentPresentation presentationIn(WorldOverlayInputs const& inputs, std::uint64_t
 
 /// \brief `agent`'s 2 s predicted path with its inferred held controls.
 TrajectoryPreview predictAgentPath(WorldOverlayInputs const& inputs, PlayerState const& agent,
-                                   std::span<StructurePrimitive const> solids) {
+                                   SolidSet solids) {
     return predictTrajectory(agent, inferHeldControls(agent, inputs.constraint), inputs.world->tick,
                              *inputs.map, inputs.constraint, solids, k_trajectory_preview_ticks,
                              k_trajectory_sample_ticks);
@@ -63,8 +64,7 @@ TrajectoryPreview predictAgentPath(WorldOverlayInputs const& inputs, PlayerState
 
 /// \brief `agent`'s predicted path: from `path_cache` when non-null, else predicted now.
 TrajectoryPreview agentPath(WorldOverlayInputs const& inputs, PlayerState const& agent,
-                            std::span<StructurePrimitive const> solids,
-                            AgentPathCache* path_cache) {
+                            SolidSet solids, AgentPathCache* path_cache) {
     if (path_cache == nullptr) return predictAgentPath(inputs, agent, solids);
     return path_cache->pathFor(agent, inputs.world->tick,
                                [&] { return predictAgentPath(inputs, agent, solids); });
@@ -119,8 +119,7 @@ std::vector<OverlayBeamGeometry> buildTurretBeams(WorldOverlayInputs const& inpu
 
 /// \brief The tracked agents' tubes, trimmed at each agent's body.
 std::vector<OverlayTubeGeometry> buildTrackedTubes(WorldOverlayInputs const& inputs,
-                                                   std::span<StructurePrimitive const> solids,
-                                                   AgentPathCache* path_cache) {
+                                                   SolidSet solids, AgentPathCache* path_cache) {
     std::vector<OverlayTubeGeometry> tubes;
     for (PlayerState const& agent : inputs.world->agents) {
         if (!isTracked(*inputs.knowledge, agent)) continue;
@@ -162,7 +161,9 @@ WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs,
                                  return isTracked(*inputs.knowledge, agent);
                              });
     if (lasered != world.agents.end() || any_tracked) {
-        std::vector<StructurePrimitive> const solids = worldSolids(*inputs.map, world.deployables);
+        std::vector<StructurePrimitive> const deployable_solids =
+            deployableSolids(world.deployables);
+        SolidSet const solids{*inputs.map, deployable_solids};
         if (lasered != world.agents.end()) {
             parts.lasered_tube =
                 toTubeGeometry(*lasered, agentPath(inputs, *lasered, solids, path_cache));

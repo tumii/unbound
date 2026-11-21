@@ -7,6 +7,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -24,7 +25,8 @@ std::optional<GrappleAimPreview> previewGrappleAim(
     MilliMeterF64 const range = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range;
     LaunchBasis const basis = grappleLaunchBasis(ego, effectiveAimTarget(ego, held_aim_target),
                                                  effectiveConstraint(world).plane);
-    std::vector<StructurePrimitive> const solids = worldSolids(map, world.deployables);
+    std::vector<StructurePrimitive> const deployable_solids = deployableSolids(world.deployables);
+    SolidSet const solids{map, deployable_solids};
     std::int64_t const max_steps =
         toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime) / k_physics_tick_ns;
     Vec3Point<ExactLength> position = basis.origin;
