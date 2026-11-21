@@ -30,6 +30,7 @@ from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_
 
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 SQUARE_SIZES_M = (8.0, 9.0)
+TILT_MIN_DEG = 0.05
 HOLE_MIN_DEPTH_M = 0.5
 CARVE_SKY_MARGIN_MM = 1000.0
 INTERIOR_KEY = "_interior"
@@ -76,6 +77,35 @@ def t2_yaw(rotation):
     x = c + nx * nx * (1.0 - c)
     y = nz * s + nx * ny * (1.0 - c)
     return math.atan2(y, x)
+
+
+def t2_angles(rotation):
+    """\\brief (yaw, pitch, roll) in radians of a T2 `rotation` (ax, ay, az, deg), such that
+    Rz(yaw)·Ry(pitch)·Rx(roll) is the turn by -deg about the normalised axis.
+    \\detail R by Rodrigues with angle -radians(deg); yaw = atan2(R[1][0], R[0][0]) (equals
+    t2_yaw(rotation)), pitch = asin(-R[2][0]), roll = atan2(R[2][1], R[2][2]). A zero angle gives
+    (0, 0, 0) whatever the axis. Axis (1, 0, 0) with deg 30 gives roll -30 degrees; axis
+    (0, 1, 0) with deg 30 gives pitch -30 degrees; axis (0, 0, 1) gives pitch = roll = 0.
+    \\throws ValueError for a zero-length axis with a nonzero angle, or when |R[2][0]| >
+    1 - 1e-9 (pitch at +-90 degrees, where yaw and roll are not separable)."""
+    ax, ay, az, deg = rotation
+    if deg == 0.0:
+        return 0.0, 0.0, 0.0
+    length = math.sqrt(ax * ax + ay * ay + az * az)
+    if length == 0.0:
+        raise ValueError("rotation axis is zero with angle {}".format(deg))
+    n = (ax / length, ay / length, az / length)
+    theta = -math.radians(deg)
+    c, s = math.cos(theta), math.sin(theta)
+    t = 1.0 - c
+    r10 = n[2] * s + n[0] * n[1] * t
+    r00 = c + n[0] * n[0] * t
+    r20 = n[0] * n[2] * t - n[1] * s
+    r21 = n[1] * n[2] * t + n[0] * s
+    r22 = c + n[2] * n[2] * t
+    if abs(r20) > 1.0 - 1e-9:
+        raise ValueError("rotation {} pitches to +-90 degrees".format(rotation))
+    return math.atan2(r10, r00), math.asin(-r20), math.atan2(r21, r22)
 
 
 def _floats(text, count, label):
