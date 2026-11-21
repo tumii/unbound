@@ -533,7 +533,7 @@ class _ShellSolid:
         return 1 in _classify(self.bsp, base, TIGHTEN_STEP_M, dims)
 
 
-def _axis_planes(bsp):
+def axis_planes(bsp):
     """\\brief Per axis, the sorted coordinates -d / n_axis of the BSP's node planes with
     |n_axis| >= AXIS_PLANE_MIN_NORMAL."""
     planes = [set(), set(), set()]
@@ -617,7 +617,7 @@ def _boxes_touch(a, b):
     return positive >= 1
 
 
-def _main_group(boxes):
+def main_group(boxes):
     """\\brief (kept, dropped count): the local boxes of the connected group (_boxes_touch) with
     the largest total volume, ties to the group holding the earliest box, in input order."""
     group = [-1] * len(boxes)
@@ -780,7 +780,7 @@ def _lattice_solid(sh, excluded):
 
 def holds_solid(sh, box, excluded=()):
     """\\brief Whether `box` ((lo, hi), local metres, bounds inclusive) holds a lattice point
-    sh.raw.origin + (n + 0.5) * TIGHTEN_STEP_M that is solid as tighten_box defines it
+    sh.raw.origin_m + (n + 0.5) * TIGHTEN_STEP_M that is solid as tighten_box defines it
     (shell_solid, and strictly inside no box of `excluded`). tighten_box(sh, box, excluded) is
     None iff this is False."""
     origin = sh.raw.origin_m
@@ -793,7 +793,7 @@ def tighten_box(sh, box, excluded=(), snaps=((), (), ()), kept_faces=()):
     it holds no solid lattice point.
     \\detail A lattice point is solid when shell_solid holds there and it lies strictly inside no
     box of `excluded`. Faces in the order -x, +x, -y, +y, -z, +z, each against the current
-    extent, on the lattice sh.raw.origin + (n + 0.5) * TIGHTEN_STEP_M: a face (axis, side 0 = low,
+    extent, on the lattice sh.raw.origin_m + (n + 0.5) * TIGHTEN_STEP_M: a face (axis, side 0 = low,
     1 = high) in `kept_faces` stays; any other face moves inward to half a step beyond the
     outermost lattice layer inside the box holding a solid point. It then moves to the nearest
     snap coordinate strictly within half a step of it, if any, never beyond the input extent. The
@@ -803,7 +803,7 @@ def tighten_box(sh, box, excluded=(), snaps=((), (), ()), kept_faces=()):
     of the boxes tighten_box(sh, m, kept_faces=faces of m shared with another merged box), each
     clipped to [low, high], for m in merged_boxes(sh), sh = interior_shell(bsp)."""
     solid = _lattice_solid(sh, excluded)
-    planes = [sorted(set(values) | set(extra)) for values, extra in zip(_axis_planes(sh.bsp), snaps)]
+    planes = [sorted(set(values) | set(extra)) for values, extra in zip(axis_planes(sh.bsp), snaps)]
     tight = _tighten((list(box[0]), list(box[1])), (tuple(box[0]), tuple(box[1])), solid, planes,
                      sh.raw.origin_m, set(kept_faces))
     if tight is None:
@@ -852,7 +852,7 @@ def interior_shape(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     sh = interior_shell(bsp, opening_m)
     best = _merged_cells(sh, cell_m)
     solid = _ShellSolid(bsp, sh.raw, sh.shell)
-    planes = _axis_planes(bsp)
+    planes = axis_planes(bsp)
     origin = sh.raw.origin_m
     result = []
     for merged_box in best:
@@ -866,4 +866,4 @@ def interior_shape(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
         if any(lo[a] >= hi[a] for a in range(3)):
             continue
         result.append((lo, hi))
-    return _main_group(result)
+    return main_group(result)

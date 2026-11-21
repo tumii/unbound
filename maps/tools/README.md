@@ -289,7 +289,10 @@ Exit 0 on success, 2 with a message on any input or validation error.
   is visible, a sample (`face_samples`: fan triangles split into k x k parts,
   k from `FACE_SAMPLE_STEP_M` 1 m edges, at most `FACE_SAMPLE_CAP` 24)
   being visible when the point `VISIBLE_PUSH_M` 0.01 m out along the normal
-  is not shell solid. W3: faces group by plane. W4, W5: each plane's faces are
+  is open air: not BSP solid, and in a 1 m cell the shell flood reached
+  (shell 0), or in the raw solid cell holding the surface with a reached
+  neighbour cell. Air the shell filled (under a sealed roof, in a sealed
+  room) is not open, so such slopes are hidden. W3: faces group by plane. W4, W5: each plane's faces are
   rastered into `WEDGE_RASTER_M` 0.5 m cells and the cells merged greedily
   into rectangles. W6: rectangle ends snap within `WEDGE_SNAP_M` 0.5 m to
   axis-aligned BSP planes (a slope end to where a horizontal plane meets the
@@ -299,7 +302,7 @@ Exit 0 on success, 2 with a message on any input or validation error.
   overlaps an accepted one; it is accepted when, on a `WEDGE_LATTICE_M`
   0.5 m lattice over its column (points within `WEDGE_SLOPE_SKIP_M` 0.05 m of
   the slope skipped), at least `WEDGE_SOLID_MIN` 0.95 of the points under the
-  slope are shell solid and 0.95 of those above are not; otherwise it is
+  slope are shell solid and 0.95 of those above are open air; otherwise it is
   split in halves along the slope (rise >= 1 m and length >= 1 m) or across
   it (width >= 2 m) and the halves are tried, else rejected. Without a wedge
   an interior keeps exactly its box output above. With wedges, `cut_boxes`
@@ -308,9 +311,15 @@ Exit 0 on success, 2 with a message on any input or validation error.
   pieces back where they share a whole face, and tightens them as above
   (points inside a column count as empty, column faces are snap
   coordinates, and a face lying on another box or on a column keeps its
-  place, so boxes and wedges partition the shell without slits). Steeper
-  slopes, slopes facing down, slopes off the axes, hidden slopes and slopes
-  over solid too thin for the lattice test stay 2 m steps.
+  place, so boxes and wedges partition the shell without slits). A wedge
+  with a box over its slope (overlapping its footprint, bottom below the
+  column top + 0.25 m, top above its z_lo) is removed and the cut redone
+  until none is left, so no empty slot stays between a slope and a box
+  resting on it. Steeper slopes, slopes facing down, slopes off the axes,
+  hidden slopes and covered slopes stay 2 m steps. Thickness is judged by
+  the lattice test only: the solid under a slope must reach down to the
+  wedge's low end height over the footprint, so a 0.5 m slab at 30 degrees
+  over air fails and the same slab over solid ground passes.
 - Detached fragments: of an interior's boxes and wedges only the connected
   group (face or edge contact; a wedge takes part as its column) with the
   largest volume is kept; every other group is dropped, so a wedge touching

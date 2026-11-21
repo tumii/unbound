@@ -431,8 +431,8 @@ def _convert(args):
 def main(argv=None):
     """\\brief The CLI: converts --mission from --game-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (block range, grid size, interiors kept
-    and skipped, interior boxes written, detached fragment boxes dropped summed over every placed
-    non-rock interior).
+    and skipped, interior boxes written, interior wedges written (`wedges W`), detached fragment
+    boxes and wedges dropped summed over every placed non-rock interior).
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects,
     unsupported terrain or material list, height out of the 16-bit range, a drop point more than
