@@ -1314,6 +1314,39 @@ cc_test(
     ],
 )
 
+# Smoke: six agents on and beside katabatic_t2's highest base for 600 ticks through stepWorld, on
+# the loaded map and on a copy with its structure grid cleared; the serialized state must match on
+# every tick.
+cc_test(
+    name = "structure_grid_smoke_test",
+    srcs = ["structure_grid_smoke_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # decide == apply equivalence, the in-time and late apply paths,
 # checkAuthoredActions and spawnFromBasis, from the public headers.
 cc_test(
