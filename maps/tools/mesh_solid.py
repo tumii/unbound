@@ -62,15 +62,19 @@ def tiled_shell_boxes(cells, bounds, tile_m=TILE_M, overlap_m=TILE_OVERLAP_M,
     \\detail Cells with bx0 <= ix < bx1 and by0 <= iy < by1 are kept; others are ignored. Tile
     (tx, ty) has core [X + tx·tile_m, X + (tx + 1)·tile_m) x [Y + ty·tile_m, ...) with
     X = floor(bx0), Y = floor(by0); a tile exists iff its core holds a kept cell. Its grid holds
-    the kept cells within the core grown by overlap_m on each side in x and y, from their lowest
-    to their highest iz, padded by VOXEL_PAD_CELLS on every side; interior_solid.outer_shell(grid,
+    the kept cells within the core grown by overlap_m on each side in x and y, padded by
+    VOXEL_PAD_CELLS on every side in x and y; in z it runs from the global z lattice line
+    Z - VOXEL_PAD_CELLS + n·cell_m (Z = the lowest iz of all kept cells, n the largest integer
+    putting the line at least VOXEL_PAD_CELLS under the tile's lowest iz) to VOXEL_PAD_CELLS above
+    the tile's highest iz, so every tile shares one z lattice; interior_solid.outer_shell(grid,
     opening_m) fills what a cube of opening_m cells cannot reach; coarsen(shell, cell_m) is merged
     with merge_boxes in each order of MERGE_ORDERS and the order with the fewest boxes wins (ties
     to the earliest). Each merged box whose x/y extent meets the core with positive area is
     clipped to the core in x and y (z unchanged) and returned; others are dropped. Consequences
     the tests may rely on: boxes of different tiles never overlap; boxes of one tile never
     overlap; every kept cell lies in some box; every box face lies on the cell_m lattice of its
-    tile (origin X - overlap_m - VOXEL_PAD_CELLS etc., so core edges are lattice lines); a closed
+    tile in x and y (origin X - overlap_m - VOXEL_PAD_CELLS etc., so core edges are lattice
+    lines) and on the one global z lattice (origin Z - VOXEL_PAD_CELLS, step cell_m); a closed
     hollow room whose openings are all narrower than opening_m is returned filled. Output order:
     tiles in increasing (tx, ty), boxes in merge order. Pure."""
     bx0, bx1, by0, by1 = bounds
@@ -80,6 +84,7 @@ def tiled_shell_boxes(cells, bounds, tile_m=TILE_M, overlap_m=TILE_OVERLAP_M,
     for c in kept:
         by_tile[((c[0] - x_start) // tile_m, (c[1] - y_start) // tile_m)].append(c)
     side = tile_m + 2 * (overlap_m + VOXEL_PAD_CELLS)
+    z_lattice = min((c[2] for c in kept), default=0) - VOXEL_PAD_CELLS
     boxes = []
     for tx, ty in sorted(by_tile):
         core_x0, core_y0 = x_start + tx * tile_m, y_start + ty * tile_m
@@ -93,9 +98,10 @@ def tiled_shell_boxes(cells, bounds, tile_m=TILE_M, overlap_m=TILE_OVERLAP_M,
                         points.append(c)
         z0 = min(c[2] for c in points)
         z1 = max(c[2] for c in points)
+        origin_z = z_lattice + (z0 - VOXEL_PAD_CELLS - z_lattice) // cell_m * cell_m
         origin = (core_x0 - overlap_m - VOXEL_PAD_CELLS, core_y0 - overlap_m - VOXEL_PAD_CELLS,
-                  z0 - VOXEL_PAD_CELLS)
-        dims = (side, side, z1 - z0 + 1 + 2 * VOXEL_PAD_CELLS)
+                  origin_z)
+        dims = (side, side, z1 + 1 + VOXEL_PAD_CELLS - origin_z)
         grid = bytearray(dims[0] * dims[1] * dims[2])
         for x, y, z in points:
             grid[((z - origin[2]) * dims[1] + (y - origin[1])) * dims[0] + (x - origin[0])] = 1
