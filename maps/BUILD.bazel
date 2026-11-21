@@ -214,7 +214,6 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# ISSUE 26-09-06-01 Classic ports: aqueduct arches
 genrule(
     name = "ta_arx_novena_fpsmap_gen",
     srcs = glob(["ta_arx_novena_source/**"]),
