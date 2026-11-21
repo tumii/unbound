@@ -1,0 +1,119 @@
+{
+  "name": "tilt_park",
+  "cell_size_mm": 2000,
+  "mirror": "e",
+  "layers": [
+    {
+      "heightmap": "tilt_park_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        20000,
+        0
+      ],
+      "half_mm": [
+        6000,
+        4000,
+        1000
+      ],
+      "pitch_deg": 10,
+      "mirror": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        -20000,
+        3300
+      ],
+      "half_mm": [
+        4000,
+        3000,
+        1000
+      ],
+      "pitch_deg": 70,
+      "mirror": false
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        -10000,
+        20000,
+        4000
+      ],
+      "half_mm": [
+        5000,
+        4000,
+        1000
+      ],
+      "roll_deg": 180,
+      "mirror": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        20000,
+        20000,
+        3200
+      ],
+      "half_mm": [
+        3000,
+        3000,
+        2000
+      ],
+      "top_scale": 0.5,
+      "yaw_deg": 20,
+      "roll_deg": 30,
+      "mirror": false
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -15000,
+        -20000,
+        6000
+      ],
+      "half_mm": [
+        2500,
+        2000,
+        1500
+      ],
+      "top_inset_mm": [
+        500,
+        1500,
+        0,
+        1000
+      ],
+      "yaw_deg": 30,
+      "pitch_deg": -25,
+      "roll_deg": 40
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000,
+        20000
+      ],
+      "radius_mm": 2000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        45000,
+        0
+      ],
+      "radius_mm": 4000,
+      "team": 2
+    }
+  ],
+  "objectives": []
+}
