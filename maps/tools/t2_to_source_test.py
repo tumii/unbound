@@ -776,5 +776,164 @@ class HoleSmokeTest(unittest.TestCase):
                          summary)
 
 
+def rodrigues_matrix(axis, angle):
+    return [rodrigues(e, axis, angle) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+
+
+def euler_matrix(yaw, pitch, roll):
+    cy, sy, cp_, sp, cr, sr = (math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch),
+                               math.cos(roll), math.sin(roll))
+    rz = ((cy, -sy, 0.0), (sy, cy, 0.0), (0.0, 0.0, 1.0))
+    ry = ((cp_, 0.0, sp), (0.0, 1.0, 0.0), (-sp, 0.0, cp_))
+    rx = ((1.0, 0.0, 0.0), (0.0, cr, -sr), (0.0, sr, cr))
+
+    def mul(a, b):
+        return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    return mul(mul(rz, ry), rx)
+
+
+class T2AnglesTest(unittest.TestCase):
+
+    def test_recomposition_equals_the_rodrigues_turn(self):
+        for rotation in ((1, 0, 0, 10), (0.3, -0.5, 0.8, 47), (-1, 2, 0.5, -120),
+                         (0, 0, 1, 30), (0.1, 0.9, -0.2, 75)):
+            yaw, pitch, roll = m.t2_angles(rotation)
+            want = rodrigues_matrix(rotation[:3], -math.radians(rotation[3]))  # columns
+            got = euler_matrix(yaw, pitch, roll)
+            for i in range(3):
+                for j in range(3):
+                    self.assertAlmostEqual(got[i][j], want[j][i], delta=1e-12, msg=rotation)
+            self.assertAlmostEqual(yaw, m.t2_yaw(rotation), delta=1e-12)
+
+    def test_documented_axis_cases(self):
+        yaw, pitch, roll = m.t2_angles((1, 0, 0, 30))
+        self.assertAlmostEqual(roll, math.radians(-30.0), delta=1e-12)
+        self.assertAlmostEqual(yaw, 0.0, delta=1e-12)
+        self.assertAlmostEqual(pitch, 0.0, delta=1e-12)
+        yaw, pitch, roll = m.t2_angles((0, 1, 0, 30))
+        self.assertAlmostEqual(pitch, math.radians(-30.0), delta=1e-12)
+        self.assertAlmostEqual(roll, 0.0, delta=1e-12)
+        yaw, pitch, roll = m.t2_angles((0, 0, 1, 40))
+        self.assertAlmostEqual(pitch, 0.0, delta=1e-12)
+        self.assertAlmostEqual(roll, 0.0, delta=1e-12)
+
+    def test_zero_angle_gives_zeros(self):
+        self.assertEqual(tuple(m.t2_angles((0.3, 0.4, 0.5, 0))), (0.0, 0.0, 0.0))
+        self.assertEqual(tuple(m.t2_angles((0, 0, 0, 0))), (0.0, 0.0, 0.0))
+
+    def test_pitch_at_ninety_degrees_raises(self):
+        for deg in (90, -90):
+            with self.assertRaises(ValueError):
+                m.t2_angles((0, 1, 0, deg))
+
+    def test_zero_axis_with_an_angle_raises(self):
+        with self.assertRaises(ValueError):
+            m.t2_angles((0, 0, 0, 15))
+
+
+RAMP_LOW = (0.0, 0.0, 0.0)
+RAMP_HIGH = (8.0, 4.0, 9.0)
+RAMP_POS = (-100.0, 50.0, TERRAIN_M)
+TILT_BOX = ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0))
+TILT_POS = (100.0, 50.0, TERRAIN_M + 6.0)
+
+
+def ramp_nodes():
+    """A block [RAMP_LOW, RAMP_HIGH] topped by a 30 degree ramp rising along +x from z = 1."""
+    t = math.radians(30.0)
+    n = (-math.sin(t), 0.0, math.cos(t))
+    slope = n + (-(n[2] * 1.0),)
+    box = box_bsp_nodes(RAMP_LOW, RAMP_HIGH)
+    nodes = [b[:4] + (-1, i + 1) for i, b in enumerate(box)]
+    nodes.append(slope + (-1, -2))
+    return tuple(nodes)
+
+
+def slope_mission():
+    def interior(name, pos, rot):
+        return ('  new InteriorInstance() {\n    position = "%s %s %s";\n    rotation = "%s";\n'
+                '    scale = "1 1 1";\n    interiorFile = "%s.dif";\n  };\n'
+                % (pos + (rot, name)))
+    return (
+        'new SimGroup(MissionGroup) {\n'
+        '  new TerrainBlock(Terrain) {\n'
+        '    position = "-1024 -1024 0";\n'
+        '    squareSize = "8";\n'
+        '    terrainFile = "Test.ter";\n'
+        '  };\n'
+        '  new MissionArea(MissionArea) {\n'
+        '    area = "-512 -512 1024 1024";\n'
+        '  };\n'
+        '  new SimGroup(Teams) {\n'
+        '    new SimGroup(Team1) {\n'
+        '      new Item() {\n        dataBlock = "Flag";\n        position = "-300 0 %s";\n      };\n'
+        '    };\n'
+        '    new SimGroup(Team2) {\n'
+        '      new Item() {\n        dataBlock = "Flag";\n        position = "300 0 %s";\n      };\n'
+        '    };\n'
+        '  };\n' % (FLAG_Z, FLAG_Z)
+        + interior("bramp", RAMP_POS, "0 0 1 -30")
+        + interior("btilt", TILT_POS, "1 0 0 10")
+        + '};\n')
+
+
+class SlopeSmokeTest(unittest.TestCase):
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.data = self.root / "t2"
+        self.out = self.root / "out"
+        for sub in ("missions", "terrains", "interiors"):
+            (self.data / sub).mkdir(parents=True)
+        (self.data / "missions" / "Test.mis").write_text(slope_mission())
+        (self.data / "terrains" / "Test.ter").write_bytes(b"\x0a" * (256 * 256 * 2 + 64))
+        (self.data / "interiors" / "bramp.dif").write_bytes(
+            interior_bytes_testlib.dif_bytes(RAMP_LOW, RAMP_HIGH, ramp_nodes()))
+        (self.data / "interiors" / "btilt.dif").write_bytes(dif_bytes(*TILT_BOX))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_ramp_gives_a_yawed_wedge_and_the_tilted_box_its_roll(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
+                           "--out", str(self.out), "--skybox", "skybox/t2_test_sky.png"])
+        self.assertEqual(code, 0, stderr.getvalue())
+        doc = json.loads((self.out / "t2_test.json").read_text())
+        structures = doc["structures"]
+
+        wedges = [s for s in structures if s["kind"] == "wedge"]
+        self.assertGreaterEqual(len(wedges), 1, structures)
+        for w in wedges:
+            self.assertAlmostEqual(w["yaw_deg"], 30.0, places=4)
+            self.assertFalse(cp.is_tilted(w))
+
+        tilted = [s for s in structures if cp.is_tilted(s)]
+        self.assertTrue(tilted, structures)
+        for s in tilted:
+            self.assertEqual(s["kind"], "box")
+            self.assertAlmostEqual(s["roll_deg"], -10.0, places=4)
+            self.assertNotIn("pitch_deg", s)
+
+        objectives = sorted(doc["objectives"], key=lambda o: o["team"])
+        ox = -(objectives[0]["position_mm"][0] + 300000.0) / 1000.0
+        oy = -objectives[0]["position_mm"][1] / 1000.0
+        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
+                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
+        _, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+        keys = list(map(box_key, structures))
+        for p in pedestals:
+            self.assertIn(box_key(p), keys)
+
+        summary = stdout.getvalue().strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        self.assertEqual(int(re.search(r"\bwedges (\d+)", summary).group(1)), len(wedges),
+                         summary)
+        n_boxes = len([s for s in structures if s["kind"] == "box"]) - len(pedestals)
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
+
+
 if __name__ == "__main__":
     unittest.main()
