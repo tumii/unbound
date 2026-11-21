@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "src/unbound/physics/deployable_step.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -119,7 +120,8 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                                          std::span<RubberPatch const> rubber_patches) {
     // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
     constexpr int k_max_catchup_ticks = 500;
-    std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
+    std::vector<StructurePrimitive> const deployable_solids = deployableSolids(deployables);
+    SolidSet const solids{map, deployable_solids};
     m_bounces.clear();
     m_detonations.clear();
     m_unseen.clear();

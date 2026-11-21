@@ -159,6 +159,7 @@ cc_library(
     deps = [
         "//src/unbound/net:game_events",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:solid_set",
         "//src/unbound/world:map_data",
         "//unbound/common:extension",
         "//unbound/common:units",
