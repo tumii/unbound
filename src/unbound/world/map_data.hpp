@@ -11,6 +11,7 @@
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/terrain_paint.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/layer_style.hpp"
@@ -152,6 +153,12 @@ struct GameMap {
     // of them. Empty (offsets size 0) until buildRegionIndex populates it.
     std::vector<std::uint32_t> region_index_offsets;
     std::vector<std::uint32_t> region_index_ids;
+
+    // Structure broad phase (world/structure_grid.hpp): built by loadMap from `structures`, not
+    // part of the .fpsmap file. Code that changes `structures` afterwards rebuilds it
+    // (buildStructureGrid) or leaves it not covering, and every consumer then visits every
+    // structure. Empty in a default or hand-built map.
+    StructureGrid structure_grid;
 };
 
 /// \brief The area suits are confined to: `map.play_bounds` when set (rectangle or circle), else
@@ -208,7 +215,8 @@ void buildRegionIndex(GameMap* map);
 /// \brief Loads a .fpsmap file written by saveMap().
 /// \detail A layer round-trips as its grid size, heights, normals, style and `pair_bounded`, each
 ///   bit for bit. A file written by a build with a different layout fails to load or yields a
-///   wrong map.
+///   wrong map. `structure_grid` is `buildStructureGrid(structures)`, so it covers the loaded
+///   structures.
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
@@ -224,7 +232,8 @@ GameMap loadMap(std::string const& path);
 ///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
 ///   follow the terrain paints). A layer round-trips as its grid size,
 ///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
-///   are, a non-finite one included; loadMap rejects such a file.
+///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
+///   written: the bytes are those of the same map with a default grid.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in
