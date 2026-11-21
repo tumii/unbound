@@ -173,5 +173,100 @@ class FlagObjectivesAndPedestalsTest(unittest.TestCase):
             self.assertEqual(list(p["half_mm"]), list(cp.PEDESTAL_HALF_MM))
 
 
+class ClearFlagsMinHeightTest(unittest.TestCase):
+    FLAG = (1, 0.0, 0.0, 10000.0)
+
+    def _lowered_to(self, height_mm, min_height_mm=None):
+        # Bottom 0 under the flag: the top is lowered to FLAG.z - FLAG_STAND_DROP_MM.
+        flag = (1, 0.0, 0.0, height_mm + cp.FLAG_STAND_DROP_MM)
+        box = _box(0.0, 0.0, 0.0, 20000.0)
+        if min_height_mm is None:
+            return cp.clear_flags([box], [flag])
+        return cp.clear_flags([box], [flag], min_height_mm)
+
+    def test_lowered_box_shorter_than_the_minimum_is_dropped(self):
+        self.assertEqual(self._lowered_to(400.0, 500.0), [])
+
+    def test_lowered_box_taller_than_the_minimum_is_kept(self):
+        out = self._lowered_to(600.0, 500.0)
+        self.assertEqual(len(out), 1)
+        bottom, top = _bottom_top(out[0])
+        self.assertAlmostEqual(top - bottom, 600.0)
+
+    def test_raised_box_shorter_than_the_minimum_is_dropped(self):
+        limit = self.FLAG[3] + cp.FLAG_HEADROOM_MM
+        box = _box(0.0, 0.0, limit - 1000.0, limit + 400.0)
+        self.assertEqual(cp.clear_flags([box], [self.FLAG], 500.0), [])
+
+    def test_untouched_short_box_is_kept(self):
+        short = _box(50000.0, 0.0, 0.0, 100.0)
+        self.assertEqual(cp.clear_flags([short], [self.FLAG], 500.0), [short])
+
+    def test_default_keeps_the_rules_without_a_minimum(self):
+        out = self._lowered_to(400.0)
+        self.assertEqual(len(out), 1)
+        bottom, top = _bottom_top(out[0])
+        self.assertAlmostEqual(top - bottom, 400.0)
+
+
+class PlaceInteriorBoxesTest(unittest.TestCase):
+
+    def test_maps_interior_box_over_the_boxes_in_order(self):
+        boxes = [((-1.0, -2.0, 0.0), (3.0, 4.0, 6.0)), ((5.0, 0.5, 1.0), (6.0, 1.5, 9.0)),
+                 ((-8.0, -8.0, -1.0), (-7.0, 8.0, 0.0))]
+        for yaw, scale in ((0.0, (1.0, 1.0, 1.0)), (0.7, (1.0, 2.0, 0.5)), (-2.1, (0.75, 0.75, 1.25))):
+            got = cp.place_interior_boxes((10.0, 20.0, 5.0), yaw, boxes, (3.0, -4.0), scale)
+            want = [cp.interior_box((10.0, 20.0, 5.0), yaw, b, (3.0, -4.0), scale) for b in boxes]
+            self.assertEqual(got, want)
+
+    def test_default_scale_is_unit(self):
+        boxes = [((-1.0, -2.0, 0.0), (3.0, 4.0, 6.0))]
+        self.assertEqual(cp.place_interior_boxes((1.0, 2.0, 3.0), 0.3, boxes, (0.0, 0.0)),
+                         [cp.interior_box((1.0, 2.0, 3.0), 0.3, boxes[0], (0.0, 0.0))])
+
+    def test_no_boxes_give_none(self):
+        self.assertEqual(cp.place_interior_boxes((1.0, 2.0, 3.0), 0.3, [], (0.0, 0.0)), [])
+
+
+class DropBuriedTest(unittest.TestCase):
+
+    def test_box_above_flat_terrain_is_kept(self):
+        box = _box(0.0, 0.0, 2000.0, 5000.0)
+        out = cp.drop_buried([box], lambda x, y: 0.0)
+        self.assertEqual(len(out), 1)
+        self.assertIs(out[0], box)
+
+    def test_top_clearing_the_terrain_at_one_corner_only_is_kept(self):
+        box = _box(0.0, 0.0, -9000.0, 1000.0)  # half 2000 x 2000
+
+        def height(x, y):
+            return 0.0 if x < -1999.0 and y < -1999.0 else 5000.0
+        self.assertEqual(cp.drop_buried([box], height), [box])
+
+    def test_top_under_the_terrain_everywhere_is_dropped(self):
+        box = _box(0.0, 0.0, -9000.0, 1000.0)
+        self.assertEqual(cp.drop_buried([box], lambda x, y: 5000.0), [])
+
+    def test_top_equal_to_the_minimum_is_dropped(self):
+        box = _box(0.0, 0.0, -9000.0, 1000.0)
+        self.assertEqual(cp.drop_buried([box], lambda x, y: 1000.0), [])
+
+    def test_yawed_box_samples_its_rotated_footprint(self):
+        # Long along local x; turned 90 degrees it reaches world y = +-4000. The terrain is low
+        # only out there, outside the unrotated footprint.
+        def height(x, y):
+            return 0.0 if abs(y) > 2000.0 and abs(x) < 600.0 else 5000.0
+        yawed = _box(0.0, 0.0, -9000.0, 1000.0, half_xy=(4000.0, 500.0), yaw_deg=90.0)
+        unyawed = _box(0.0, 0.0, -9000.0, 1000.0, half_xy=(4000.0, 500.0))
+        self.assertEqual(cp.drop_buried([yawed], height), [yawed])
+        self.assertEqual(cp.drop_buried([unyawed], height), [])
+
+    def test_kept_boxes_keep_their_order(self):
+        a = _box(0.0, 0.0, 0.0, 3000.0)
+        b = _box(9000.0, 0.0, -5000.0, -1000.0)
+        c = _box(-9000.0, 0.0, 0.0, 3000.0)
+        self.assertEqual(cp.drop_buried([a, b, c], lambda x, y: 0.0), [a, c])
+
+
 if __name__ == "__main__":
     unittest.main()
