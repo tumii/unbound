@@ -351,8 +351,8 @@
   }
 
   /** \brief The drag handle (if any) at section-canvas point (sx, sy) for the current selection.
-   *   `topEdge`/`bottomEdge` (box/wedge structures' half_mm[2]; layer_offset/z_span regions'
-   *   z_max_mm/z_min_mm) keep today's behaviour. `leftEdge`/`rightEdge` (box/wedge structures'
+   *   `topEdge`/`bottomEdge` (untilted box/wedge structures' half_mm[2]; layer_offset/z_span regions'
+   *   z_max_mm/z_min_mm) keep today's behaviour. `leftEdge`/`rightEdge` (untilted box/wedge structures'
    *   half_mm[0] on the x-section or half_mm[1] on the y-section, keeping the opposite edge fixed
    *   and shifting the centre by half the drag; circle regions/spawn zones/capture zones' centre
    *   and radius_mm, the same opposite-edge-fixed rule with the circle's along-axis diameter
@@ -381,14 +381,14 @@
     var topPx = Math.min(topScreen[1], bottomScreen[1]);
     var bottomPx = Math.max(topScreen[1], bottomScreen[1]);
 
-    var hasTopBottom = kind === "structure" ? (record.kind === "box" || record.kind === "wedge") :
+    var hasTopBottom = kind === "structure" ? ((record.kind === "box" || record.kind === "wedge") && !Editor.geometry.structureTilted(record)) :
       (kind === "region" && record.extent !== "layer_gap");
     if (hasTopBottom) {
       if (Math.abs(sy - topScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "topEdge" };
       if (Math.abs(sy - bottomScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "bottomEdge" };
     }
 
-    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) ||
+    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge") && !Editor.geometry.structureTilted(record)) ||
       ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "circle");
     if (hasLeftRight) {
       var midZ = (aabb.minZ + aabb.maxZ) / 2;
@@ -1086,6 +1086,14 @@
       updateSelectedRecord(function (r) { r.center_mm = [r.center_mm[0], r.center_mm[1], v]; return r; });
     });
     addNumberField("yaw_deg", record.yaw_deg, function (v) { updateSelectedRecord(function (r) { r.yaw_deg = v; return r; }); });
+    if (record.kind === "box" || record.kind === "wedge") {
+      addNumberField("pitch_deg", record.pitch_deg || 0, function (v) {
+        updateSelectedRecord(function (r) { r.pitch_deg = v; return r; });
+      });
+      addNumberField("roll_deg", record.roll_deg || 0, function (v) {
+        updateSelectedRecord(function (r) { r.roll_deg = v; return r; });
+      });
+    }
     addCheckboxField("ground_relative", record.ground_relative, function (v) {
       updateSelectedRecord(function (r) { r.ground_relative = v; return r; });
     });

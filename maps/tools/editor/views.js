@@ -205,6 +205,22 @@
 
   function drawStructures(ctx, view, model) {
     model.structures.forEach(function (s) {
+      if (Editor.geometry.structureTilted(s)) {
+        var quad = Editor.geometry.tiltedFootprint(s, s.center_mm[0], s.center_mm[1], 0).corners;
+        ctx.save();
+        ctx.strokeStyle = "rgb(200,200,220)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        quad.forEach(function (p, i) {
+          var q = worldToScreen(view, p[0], p[1]);
+          if (i === 0) ctx.moveTo(q[0], q[1]);
+          else ctx.lineTo(q[0], q[1]);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       var center = worldToScreen(view, s.center_mm[0], s.center_mm[1]);
       var pxPerMm = view.zoom / view.cellMm;
       ctx.save();
@@ -365,9 +381,9 @@
   }
 
   /** \brief Every drag handle of the current selection, in world mm, `{role, world, [corner |
-   *   index]}`: box/wedge structures get 4 corner handles (scale half_mm[0..1] together), 4 edge
+   *   index]}`: untilted box/wedge structures get 4 corner handles (scale half_mm[0..1] together), 4 edge
    *   midpoint handles (scale one of half_mm[0]/half_mm[1] alone) and a rotate handle; other
-   *   structures get only a rotate handle, except frustum and sphere (rotationally symmetric),
+   *   structures get only a rotate handle (a tilted box or wedge too), except frustum and sphere (rotationally symmetric),
    *   which get none (only the move drag applies); circle regions/zones get a radius handle; walls
    *   get their two endpoints plus a half_width_mm handle offset perpendicular to the segment;
    *   polygons get one vertex handle per point. Pure. */
@@ -377,7 +393,7 @@
     if (!record) return [];
     var kind = selection.kind;
     var handles = [];
-    if (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) {
+    if (kind === "structure" && (record.kind === "box" || record.kind === "wedge") && !Editor.geometry.structureTilted(record)) {
       var hx = record.half_mm[0];
       var hy = record.half_mm[1];
       var cx = record.center_mm[0];
@@ -598,9 +614,9 @@
   }
 
   /** \brief The selected object's drag handles in a section view, mirroring editor.js's
-   *   sectionHandleAt: leftEdge/rightEdge squares (box/wedge structures, circle
+   *   sectionHandleAt: leftEdge/rightEdge squares (untilted box/wedge structures, circle
    *   regions/spawn-zones/capture-zones) at the along-axis extent, half way up the z span;
-   *   topEdge/bottomEdge squares (box/wedge structures, layer_offset/z_span regions) at the
+   *   topEdge/bottomEdge squares (untilted box/wedge structures, layer_offset/z_span regions) at the
    *   along-min edge's z extent. */
   function drawSectionSelectionHandles(ctx, view, axis, kind, record, aabb) {
     var alongMin = axis === "x" ? aabb.minX : aabb.minY;
@@ -608,14 +624,14 @@
     var midZ = (aabb.minZ + aabb.maxZ) / 2;
     var points = [];
 
-    var hasTopBottom = kind === "structure" ? (record.kind === "box" || record.kind === "wedge") :
+    var hasTopBottom = kind === "structure" ? ((record.kind === "box" || record.kind === "wedge") && !Editor.geometry.structureTilted(record)) :
       (kind === "region" && record.extent !== "layer_gap");
     if (hasTopBottom) {
       points.push(sectionWorldToScreen(view, alongMin, aabb.maxZ));
       points.push(sectionWorldToScreen(view, alongMin, aabb.minZ));
     }
 
-    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) ||
+    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge") && !Editor.geometry.structureTilted(record)) ||
       ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "circle");
     if (hasLeftRight) {
       points.push(sectionWorldToScreen(view, alongMin, midZ));
