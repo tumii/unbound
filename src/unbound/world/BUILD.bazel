@@ -231,6 +231,36 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "structure_sphere_test",
+    srcs = ["structure_sphere_test.cc"],
+    deps = [
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "structure_grid_test",
+    srcs = ["structure_grid_test.cc"],
+    deps = [
+        ":structure_grid",
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A conservative world box per structure: the broad phase of the clearance march.
 cc_library(
     name = "structure_bounds",
