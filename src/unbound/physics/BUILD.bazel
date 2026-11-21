@@ -27,6 +27,31 @@ cc_test(
 # the simulation depends on :sim instead.
 # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
 cc_library(
+    name = "solid_set",
+    hdrs = ["solid_set.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_test(
+    name = "solid_set_test",
+    srcs = ["solid_set_test.cc"],
+    deps = [
+        ":solid_set",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "types",
     hdrs = [
         "collision.hpp",
@@ -47,6 +72,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":solid_set",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_sphere",
         "//src/unbound/world:volume_sample",
@@ -168,6 +194,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":solid_set",
         ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",
@@ -524,15 +551,22 @@ cc_test(
 cc_test(
     name = "surface_contact_test",
     srcs = ["surface_contact_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
         ":sim",
+        ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_sphere",
         "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1189,8 +1223,10 @@ cc_test(
 cc_test(
     name = "grapple_step_test",
     srcs = ["grapple_step_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
     deps = [
         ":sim",
+        ":solid_set",
         ":types",
         "//src/unbound/world:map_data",
         "//unbound/common:suit",
@@ -1271,6 +1307,39 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: six agents on and beside katabatic_t2's highest base for 600 ticks through stepWorld, on
+# the loaded map and on a copy with its structure grid cleared; the serialized state must match on
+# every tick.
+cc_test(
+    name = "structure_grid_smoke_test",
+    srcs = ["structure_grid_smoke_test.cc"],
+    data = ["//maps:katabatic_t2_fpsmap"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/common:suit",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:deployable",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
         "//unbound/state:rules",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",

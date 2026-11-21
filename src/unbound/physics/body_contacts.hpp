@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
@@ -128,7 +129,7 @@ struct BodyContacts {
                                                KilogramF64 mass, std::optional<FaceId> start_face,
                                                TickPoint now, GameMap const& map,
                                                MovementConstraint const& constraint,
-                                               std::span<StructurePrimitive const> solids,
+                                               SolidSet solids,
                                                std::span<RubberPatch const> rubber_patches);
 
 }  // namespace unbound

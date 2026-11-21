@@ -100,8 +100,7 @@ Vec3<double> ledgeAwareNormal(StructurePrimitive const& solid, SurfaceContact co
     return contact.normal;
 }
 
-bool capsuleClearOf(std::span<StructurePrimitive const> solids, Vec3<Length> const& feet,
-                    Capsule const& volume) {
+bool capsuleClearOf(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume) {
     if (solids.empty()) return true;
     Vec3<Length> bottom{};
     Vec3<Length> top{};
@@ -110,8 +109,8 @@ bool capsuleClearOf(std::span<StructurePrimitive const> solids, Vec3<Length> con
     return queryStructureContacts(solids, bottom, top, volume.radiusMm()).empty();
 }
 
-std::optional<Length> stepLift(std::span<StructurePrimitive const> solids, Vec3<Length> const& feet,
-                               Capsule const& volume, Length max_lift) {
+std::optional<Length> stepLift(SolidSet solids, Vec3<Length> const& feet, Capsule const& volume,
+                               Length max_lift) {
     if (capsuleClearOf(solids, feet, volume)) return Length{};
     if (!capsuleClearOf(solids, raised(feet, max_lift), volume)) return std::nullopt;
     Length blocked{};
@@ -127,9 +126,8 @@ std::optional<Length> stepLift(std::span<StructurePrimitive const> solids, Vec3<
     return clear;
 }
 
-std::optional<Length> steppedSweepLift(std::span<StructurePrimitive const> solids,
-                                       Vec3<Length> const& start_feet, Vec3<Length> const& end_feet,
-                                       Capsule const& volume) {
+std::optional<Length> steppedSweepLift(SolidSet solids, Vec3<Length> const& start_feet,
+                                       Vec3<Length> const& end_feet, Capsule const& volume) {
     Vec3<Length> const raise{0.0 * mm, 0.0 * mm, k_step_height_mm * mm};
     Vec3<Length> const half_height{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
     Vec3<Length> bottom_start{};

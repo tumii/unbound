@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/types.hpp"
@@ -484,7 +485,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   genuine mid-sweep hit, or the first contact on the already-overlapping-at-tick-start path;
 ///   see stepProjectile's own structure-contact block in projectile.cpp) -- -1 when this tick had
 ///   no structure/deployable contact at all. `solids` is not defaulted: `stepWorld` always builds
-///   and forwards it (worldSolids(map, next.deployables)) so a solids-empty session is
+///   and forwards it (`SolidSet{map, deployableSolids(next.deployables)}`: the map structures
+///   first, then the deployables) so a solids-empty session is
 ///   byte-identical to `map.structures` alone.
 /// \detail `rubber_patches`: a round whose contact rule bounces this tick, on a face contact (map
 ///   edge, region wall, pinch, floor, ceiling, structure or deployable face) for which
@@ -495,8 +497,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   that do not bounce and shockwave parts are unaffected. An empty span (the default) gives
 ///   exactly the result without patches.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               MovementConstraint const& constraint,
-                               std::span<StructurePrimitive const> solids,
+                               MovementConstraint const& constraint, SolidSet solids,
                                std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Whether `projectile_state` has outlived its weapon's lifetime at `now` -- the pure

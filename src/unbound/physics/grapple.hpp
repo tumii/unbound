@@ -7,6 +7,7 @@
 
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
@@ -59,8 +60,7 @@ struct GrappleHit {
 ///   resolution does not degrade with `range_mm`. Pure.
 /// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
-                                     MilliMeterF64 range_mm, GameMap const& map,
-                                     std::span<StructurePrimitive const> solids,
+                                     MilliMeterF64 range_mm, GameMap const& map, SolidSet solids,
                                      std::vector<PlayerState> const& agents, std::uint64_t self,
                                      std::span<FlagState const> flags);
 
@@ -89,8 +89,7 @@ struct HookFlightTick {
 ///   (not `self`) and free flags, and stops on terrain and region walls. Pure.
 [[nodiscard]] HookFlightTick stepHookFlight(Vec3Point<ExactLength> const& position,
                                             Vec3<ExactSpeed> const& velocity, GameMap const& map,
-                                            std::span<StructurePrimitive const> solids,
-                                            std::vector<PlayerState> const& agents,
+                                            SolidSet solids, std::vector<PlayerState> const& agents,
                                             std::uint64_t self, std::span<FlagState const> flags);
 
 }  // namespace unbound

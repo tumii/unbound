@@ -55,8 +55,8 @@ MoveKeys moveKeys(PlayerControls const& controls, MovementConstraint const& cons
         dir_x, dir_f, dir_z, thrust, view_forward, walk_direction, walk_direction_engaged};
 }
 
-StartSupport startSupport(PlayerState const& prev, GameMap const& map,
-                          std::span<StructurePrimitive const> solids, Capsule const& volume) {
+StartSupport startSupport(PlayerState const& prev, GameMap const& map, SolidSet solids,
+                          Capsule const& volume) {
     Length const cap_radius = volume.radiusMm();
     Vec3<Length> const start_feet = toLengthVec(prev.live.body.position);
     VolumeContact const contact0 = classifyVolumeContact(
