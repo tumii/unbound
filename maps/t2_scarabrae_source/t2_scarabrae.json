@@ -7039,6 +7039,20 @@
       "ground_relative": false
     },
     {
+      "kind": "box",
+      "center_mm": [
+        25961.0005057622,
+        12985.399999999998,
+        148305.0
+      ],
+      "half_mm": [
+        124.99949423780788,
+        14000.0,
+        500.0
+      ],
+      "ground_relative": false
+    },
+    {
       "kind": "wedge",
       "center_mm": [
         5335.998988475638,
@@ -7051,6 +7065,21 @@
         500.0
       ],
       "ground_relative": false
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [
+        26336.00101152439,
+        12985.399999999998,
+        149305.0
+      ],
+      "half_mm": [
+        500.0,
+        14000.0,
+        500.0
+      ],
+      "ground_relative": false,
+      "yaw_deg": 180.0
     }
   ],
   "spawn_zones": [
