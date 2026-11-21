@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 
 #include "src/unbound/world/structure_footprint.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 
 namespace unbound {
 
@@ -42,9 +45,22 @@ StructureBounds structureBounds(StructurePrimitive const& s) {
         min_y = std::min(min_y, corner.y_mm);
         max_y = std::max(max_y, corner.y_mm);
     }
-    double const half_z = halfHeightMm(s);
     double const slack = k_structure_bounds_slack_mm;
     StructureBounds bounds;
+    if (structureTilted(s)) {
+        StructureCorners const corners = structureCorners(s);
+        double min_z = std::numeric_limits<double>::max();
+        double max_z = std::numeric_limits<double>::lowest();
+        for (std::size_t i = 0; i < corners.count; ++i) {
+            double const z = structureWorldPoint(s, corners.points[i]).z;
+            min_z = std::min(min_z, z);
+            max_z = std::max(max_z, z);
+        }
+        bounds.min_mm = Vec3<double>{min_x - slack, min_y - slack, min_z - slack};
+        bounds.max_mm = Vec3<double>{max_x + slack, max_y + slack, max_z + slack};
+        return bounds;
+    }
+    double const half_z = halfHeightMm(s);
     bounds.min_mm = Vec3<double>{min_x - slack, min_y - slack, s.center_z_mm - half_z - slack};
     bounds.max_mm = Vec3<double>{max_x + slack, max_y + slack, s.center_z_mm + half_z + slack};
     return bounds;
