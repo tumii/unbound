@@ -341,6 +341,16 @@ class MainSmokeTest(unittest.TestCase):
         self.assertTrue(all(p[0] < flag_x[1] for p in zones[1]["points_mm"]))  # behind flag 1 (west)
         self.assertTrue(all(p[0] > flag_x[2] for p in zones[2]["points_mm"]))  # behind flag 2 (east)
 
+    def test_summary_line_names_the_interior_box_count(self):
+        build_game_data(self.root / "gd")
+        code, stdout, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        summary = stdout.strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        doc = json.loads((self.out / "t1_test.json").read_text())
+        n_boxes = len(doc["structures"]) - len(doc["objectives"])  # one pedestal per flag
+        self.assertRegex(summary, r"\b%d\b" % n_boxes)
+
     def test_drop_point_buried_beyond_tolerance_exits_2(self):
         build_game_data(self.root / "gd", drop_z=str(FLAT_M - 0.6))
         code, _, stderr = self.run_main()

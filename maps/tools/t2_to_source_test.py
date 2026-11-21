@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classic_placement as cp
 import interior_bytes_testlib
 import t2_to_source as m
+import interior_solid
 import ter_to_source
 from interior_bytes_testlib import box_bsp_nodes
 from ter_to_source import TER_HEADER_BYTES
@@ -518,6 +519,255 @@ class AreaPastTheTerrainEdgeTest(unittest.TestCase):
             self.assertEqual(steps[seams[0]], -255 * RAMP_DC, row)
             self.assertGreater(seams[0], 0)
             self.assertLess(seams[0], cols - 2)
+
+
+class EmptySquaresTest(unittest.TestCase):
+
+    def _mission(self, value):
+        return ('new TerrainBlock(Terrain) {\n  squareSize = "8";\n  emptySquares = "%s";\n};\n'
+                % value)
+
+    def test_run_zero_and_one_give_one_square(self):
+        self.assertEqual(m.empty_squares(self._mission(5 | (7 << 8))), [(5, 7)])
+        self.assertEqual(m.empty_squares(self._mission(5 | (7 << 8) | (1 << 16))), [(5, 7)])
+
+    def test_run_three_gives_three_squares_along_x(self):
+        self.assertEqual(m.empty_squares(self._mission(5 | (7 << 8) | (3 << 16))),
+                         [(5, 7), (6, 7), (7, 7)])
+
+    def test_several_values_in_field_order(self):
+        text = self._mission("%d %d" % (9 | (2 << 8), 1 | (200 << 8) | (2 << 16)))
+        self.assertEqual(m.empty_squares(text), [(9, 2), (1, 200), (2, 200)])
+
+    def test_run_past_255_is_not_wrapped(self):
+        self.assertEqual(m.empty_squares(self._mission(255 | (3 << 8) | (2 << 16))),
+                         [(255, 3), (256, 3)])
+
+    def test_field_name_is_case_insensitive(self):
+        text = 'new TerrainBlock(Terrain) {\n  EMPTYSQUARES = "%d";\n};\n' % (4 | (4 << 8))
+        self.assertEqual(m.empty_squares(text), [(4, 4)])
+
+    def test_mission_without_the_field_gives_none(self):
+        self.assertEqual(m.empty_squares(t2_mission()), [])
+
+    def test_non_integer_entry_raises(self):
+        with self.assertRaises(ValueError):
+            m.empty_squares(self._mission("12 x7"))
+
+
+class TerrainHeightTest(unittest.TestCase):
+
+    GRID = [[0.0, 1.0, 2.0, 4.0],
+            [8.0, 3.0, 5.0, 6.0],
+            [7.0, 9.0, 1.5, 2.5]]
+    ORIGIN = (100.0, -40.0)
+    CELL = 8.0
+
+    def _vertex(self, row, col):
+        rows, cols = len(self.GRID), len(self.GRID[0])
+        return (self.ORIGIN[0] + (col - (cols - 1) / 2.0) * self.CELL,
+                self.ORIGIN[1] + (row - (rows - 1) / 2.0) * self.CELL)
+
+    def _h(self, x, y):
+        return m.terrain_height_m(self.GRID, self.ORIGIN, self.CELL, x, y)
+
+    def _at(self, row, col):
+        return ter_to_source.sample_grid_height_m(self.GRID, self.ORIGIN, *self._vertex(row, col),
+                                                  self.CELL)
+
+    def test_equals_the_grid_sample_at_vertices(self):
+        for row in range(3):
+            for col in range(4):
+                x, y = self._vertex(row, col)
+                want = ter_to_source.sample_grid_height_m(self.GRID, self.ORIGIN, x, y, self.CELL)
+                self.assertAlmostEqual(self._h(x, y), want)
+
+    def test_edge_midpoint_is_midway(self):
+        x0, y0 = self._vertex(1, 1)
+        x1, _ = self._vertex(1, 2)
+        _, y1 = self._vertex(2, 1)
+        self.assertAlmostEqual(self._h((x0 + x1) / 2, y0), (self._at(1, 1) + self._at(1, 2)) / 2)
+        self.assertAlmostEqual(self._h(x0, (y0 + y1) / 2), (self._at(1, 1) + self._at(2, 1)) / 2)
+
+    def test_clamps_outside_the_grid(self):
+        x, y = self._vertex(2, 0)
+        self.assertAlmostEqual(self._h(x - 500.0, y + 500.0), self._at(2, 0))
+        x, y = self._vertex(0, 3)
+        self.assertAlmostEqual(self._h(x + 500.0, y - 500.0), self._at(0, 3))
+        x, y = self._vertex(1, 3)
+        self.assertAlmostEqual(self._h(x + 500.0, y), self._at(1, 3))
+
+
+def _zbox(x, y, z_bottom, z_top, half_xy=(6000.0, 6000.0)):
+    return {"kind": "box", "center_mm": [x, y, (z_bottom + z_top) / 2.0],
+            "half_mm": [half_xy[0], half_xy[1], (z_top - z_bottom) / 2.0], "ground_relative": False}
+
+
+class HoleCarveTest(unittest.TestCase):
+
+    TERRAIN = 10000.0
+    Z_MAX = 50000.0
+
+    def _carve(self, boxes, center=(1000.0, -2000.0), square=8000.0):
+        return m.hole_carve(center, square, boxes, self.TERRAIN, self.Z_MAX)
+
+    def test_box_straddling_the_terrain_gives_none(self):
+        boxes = [_zbox(0.0, 0.0, 0.0, 4000.0), _zbox(0.0, 0.0, 5000.0, 12000.0)]
+        self.assertIsNone(self._carve(boxes))
+
+    def test_no_box_under_the_centre_gives_none(self):
+        self.assertIsNone(self._carve([_zbox(50000.0, 0.0, 0.0, 4000.0)]))
+        self.assertIsNone(self._carve([]))
+
+    def test_shallow_hole_gives_none(self):
+        depth = m.HOLE_MIN_DEPTH_M * 1000.0 - 10.0
+        self.assertIsNone(self._carve([_zbox(0.0, 0.0, 0.0, self.TERRAIN - depth)]))
+
+    def test_deep_enough_hole_floors_on_the_highest_top_below_the_terrain(self):
+        floor = self.TERRAIN - (m.HOLE_MIN_DEPTH_M * 1000.0 + 10.0)
+        boxes = [_zbox(0.0, 0.0, 0.0, 3000.0),
+                 _zbox(0.0, 0.0, 4000.0, floor),
+                 _zbox(0.0, 0.0, 14000.0, 20000.0),               # above the terrain: no floor
+                 _zbox(60000.0, 0.0, 0.0, self.TERRAIN - 100.0)]  # not under the centre
+        region = self._carve(boxes)
+        self.assertIsNotNone(region)
+        self.assertAlmostEqual(region["z_min_mm"], floor)
+        self.assertEqual(region["z_max_mm"], self.Z_MAX)
+        self.assertEqual(region["shape"], "polygon")
+        self.assertEqual(region["sign"], "void")
+        self.assertEqual(region["extent"], "z_span")
+        self.assertEqual(region["base_layer"], 0)
+
+    def test_square_corners_are_counter_clockwise_from_minus_minus(self):
+        region = self._carve([_zbox(0.0, 0.0, 0.0, 3000.0)])
+        pts = [tuple(p) for p in region["points_mm"]]
+        self.assertEqual(len(pts), 4)
+        self.assertEqual(pts[0], (1000.0 - 4000.0, -2000.0 - 4000.0))
+        self.assertEqual(set(pts), {(-3000.0, -6000.0), (5000.0, -6000.0), (5000.0, 2000.0),
+                                    (-3000.0, 2000.0)})
+        area2 = sum(pts[i][0] * pts[(i + 1) % 4][1] - pts[(i + 1) % 4][0] * pts[i][1]
+                    for i in range(4))
+        self.assertGreater(area2, 0.0)
+
+
+# The smoke's interior: an axis-aligned arch (floor slab, two pillars, lintel) with its faces off
+# the 2 m lattice; the tunnel between the pillars runs along local y.
+ARCH_PARTS = (((-7.3, -2.7, 0.3), (7.3, 2.7, 1.3)),
+              ((-7.3, -2.7, 1.3), (-4.1, 2.7, 9.1)),
+              ((4.1, -2.7, 1.3), (7.3, 2.7, 9.1)),
+              ((-7.3, -2.7, 9.1), (7.3, 2.7, 12.7)))
+ARCH_LOW, ARCH_HIGH = (-7.3, -2.7, 0.3), (7.3, 2.7, 12.7)
+ARCH_GAP_X = 4.1
+# Three hole squares (x 128..130, y 130): centres at mission x 4, 12, 20, y 20. With the arch at
+# x 6.5 they lie over the tunnel (local x -2.5), over the east pillar (5.5) and beside it (13.5).
+# The terrain cuts the pillars 5 m above the arch's base.
+ARCH_POS = (6.5, 20.0, TERRAIN_M - 5.0)
+HOLE_VALUE = 128 | (130 << 8) | (3 << 16)
+
+
+def arch_nodes():
+    nodes = []
+    for b, (lo, hi) in enumerate(ARCH_PARTS):
+        nxt = 6 * b + 6 if b + 1 < len(ARCH_PARTS) else -1
+        for i, (nx, ny, nz, d, _, back) in enumerate(box_bsp_nodes(lo, hi)):
+            nodes.append((nx, ny, nz, d, nxt, 6 * b + back if i < 5 else -2))
+    return tuple(nodes)
+
+
+def arch_mission():
+    return (
+        'new SimGroup(MissionGroup) {\n'
+        '  new TerrainBlock(Terrain) {\n'
+        '    position = "-1024 -1024 0";\n'
+        '    squareSize = "8";\n'
+        '    terrainFile = "Test.ter";\n'
+        '    emptySquares = "%d";\n'
+        '  };\n'
+        '  new MissionArea(MissionArea) {\n'
+        '    area = "-512 -512 1024 1024";\n'
+        '  };\n'
+        '  new SimGroup(Teams) {\n'
+        '    new SimGroup(Team1) {\n'
+        '      new Item() {\n        dataBlock = "Flag";\n        position = "-300 0 %s";\n      };\n'
+        '    };\n'
+        '    new SimGroup(Team2) {\n'
+        '      new Item() {\n        dataBlock = "Flag";\n        position = "300 0 %s";\n      };\n'
+        '    };\n'
+        '  };\n'
+        '  new InteriorInstance() {\n    position = "%s %s %s";\n    rotation = "1 0 0 0";\n'
+        '    scale = "1 1 1";\n    interiorFile = "darch.dif";\n  };\n'
+        '};\n' % ((HOLE_VALUE, FLAG_Z, FLAG_Z) + ARCH_POS))
+
+
+def _footprint_holds(box, x, y):
+    yaw = math.radians(box.get("yaw_deg", 0.0))
+    dx, dy = x - box["center_mm"][0], y - box["center_mm"][1]
+    u = math.cos(yaw) * dx + math.sin(yaw) * dy
+    v = -math.sin(yaw) * dx + math.cos(yaw) * dy
+    return abs(u) <= box["half_mm"][0] + 1.0 and abs(v) <= box["half_mm"][1] + 1.0
+
+
+class HoleSmokeTest(unittest.TestCase):
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.data = self.root / "t2"
+        self.out = self.root / "out"
+        for sub in ("missions", "terrains", "interiors"):
+            (self.data / sub).mkdir(parents=True)
+        (self.data / "missions" / "Test.mis").write_text(arch_mission())
+        (self.data / "terrains" / "Test.ter").write_bytes(b"\x0a" * (256 * 256 * 2 + 64))
+        self.dif = interior_bytes_testlib.dif_bytes(ARCH_LOW, ARCH_HIGH, arch_nodes())
+        (self.data / "interiors" / "darch.dif").write_bytes(self.dif)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_arch_mission_gets_its_boxes_and_one_carve_over_the_tunnel(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
+                           "--out", str(self.out), "--skybox", "skybox/t2_test_sky.png"])
+        self.assertEqual(code, 0, stderr.getvalue())
+        doc = json.loads((self.out / "t2_test.json").read_text())
+
+        objectives = sorted(doc["objectives"], key=lambda o: o["team"])
+        ox = -(objectives[0]["position_mm"][0] + 300000.0) / 1000.0
+        oy = -objectives[0]["position_mm"][1] / 1000.0
+        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
+                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
+        _, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+
+        local = interior_solid.interior_boxes(interior_solid.dif_bsp(self.dif))
+        boxes = cp.place_interior_boxes(ARCH_POS, 0.0, local, (ox, oy))
+        terrain_mm = TERRAIN_M * 1000.0
+        kept = cp.clear_flags(cp.drop_buried(boxes, lambda x, y: terrain_mm), flags_mm,
+                              cp.MIN_CLEARED_HEIGHT_MM)
+        self.assertTrue(kept)
+        self.assertEqual(sorted(map(box_key, doc["structures"])),
+                         sorted(map(box_key, kept + list(pedestals))))
+
+        regions = doc.get("regions", [])
+        self.assertEqual(len(regions), 1, regions)
+        region = regions[0]
+        self.assertEqual((region["sign"], region["extent"]), ("void", "z_span"))
+        cx = sum(p[0] for p in region["points_mm"]) / 4.0
+        cy = sum(p[1] for p in region["points_mm"]) / 4.0
+        self.assertLess(abs(cx - (ARCH_POS[0] - ox) * 1000.0), ARCH_GAP_X * 1000.0)
+        under = [b for b in boxes if _footprint_holds(b, cx, cy)
+                 and b["center_mm"][2] + b["half_mm"][2] <= terrain_mm]
+        self.assertTrue(under)
+        self.assertAlmostEqual(region["z_min_mm"],
+                               max(b["center_mm"][2] + b["half_mm"][2] for b in under), places=3)
+        self.assertLess(region["z_min_mm"], terrain_mm - m.HOLE_MIN_DEPTH_M * 1000.0)
+        self.assertAlmostEqual(region["z_max_mm"], terrain_mm + m.CARVE_SKY_MARGIN_MM, places=3)
+
+        summary = stdout.getvalue().strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        n_boxes = len(doc["structures"]) - len(pedestals)
+        self.assertRegex(summary, r"\b%d\b" % n_boxes)
+        self.assertRegex(summary, r"\b1\b")
 
 
 if __name__ == "__main__":
