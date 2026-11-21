@@ -65,6 +65,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -1323,8 +1324,10 @@ int main(int argc, char** argv) {
         frame.make_body = &unbound::makeSpawnState;
         if (view->local.has_body) {
             unbound::profile::Scope const ski_lock_face_scope("main.ski_lock_face");
-            frame.ego_lock_face = unbound::skiLockFaceNear(
-                view->local.state, map, unbound::worldSolids(map, *view->deployables));
+            std::vector<unbound::StructurePrimitive> const deployable_solids =
+                unbound::deployableSolids(*view->deployables);
+            unbound::SolidSet const solids{map, deployable_solids};
+            frame.ego_lock_face = unbound::skiLockFaceNear(view->local.state, map, solids);
         }
         frame.ego_velocity = unbound::toSoundVelocity(view->local.state.live.body.velocity);
         frame.keymap_settings = keymap_settings;
