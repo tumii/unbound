@@ -242,10 +242,10 @@ python3 maps/tools/t1_to_source.py --game-data maps/classic_import/t1gd \
 `missions/`, then at the top (a `GameData` tree or a flat copy both work).
 `--skybox` is written verbatim as `skybox.equirect`. Prints one line: the
 terrain block's height range, the grid size, the interiors kept and skipped
-and the interior boxes written (`interiors kept K skipped S, boxes B`: K counts
-the non-rock interiors with at least one box in the manifest, S every other
-placed interior, B the interior boxes, pedestals excluded; then
-`fragments dropped F`).
+and the interior structures written (`interiors kept K skipped S, boxes B,
+wedges W`: K counts the non-rock interiors with at least one structure in the
+manifest, S every other placed interior, B the interior boxes, pedestals
+excluded, W the interior wedges; then `fragments dropped F`).
 Exit 0 on success, 2 with a message on any input or validation error.
 
 ### Rules
@@ -260,7 +260,7 @@ Exit 0 on success, 2 with a message on any input or validation error.
   `cell_size_mm` = `unit` x 1000.
 - Height encoding: `z_step_mm` 31.25; `z_zero_mm` = 1000 x floor(lowest
   height in m) when that is negative, else 0; a level above 65535 is an error.
-- Interior shapes (`interior_solid.interior_boxes`, once per `.dig`): rocks
+- Interior shapes (`interior_slopes.interior_shapes`, once per `.dig`): rocks
   (`classify_interior`) are skipped. Each other `InteriorShape` loads its
   `.dis` (from `<Map>.zip`, then every other zip) and the first `.dig` it
   lists; a missing one, or one whose `ITRGeometry` BSP does not decode, is an
@@ -277,28 +277,82 @@ Exit 0 on success, 2 with a message on any input or validation error.
   half a step, and clipped to the interior's bounds; a face lying on another
   box's face keeps that shared seam, so no slit opens between boxes. The
   boxes partition the shell (no overlaps). Openings are kept at 2 m
-  resolution only. Sloped surfaces become 2 m steps.
-- Detached fragments: of an interior's merged boxes only the connected group
-  (face or edge contact) with the largest volume is kept; every other group
-  is dropped. This removes the pieces of thin frames the 1 m sampling catches
+  resolution only. Sloped surfaces become 2 m steps, except the walkable
+  slopes of Rule W.
+- Rule W, walkable-slope wedges (`interior_slopes.py`, local unscaled frame,
+  once per interior file): `walkable_wedges` fits an upright wedge to each
+  visible, axis-aligned slope that faces up and is at most
+  `WEDGE_MAX_SLOPE_DEG` 45 degrees steep. W1: the faces of the solid BSP
+  cells (`leaf_faces`) with `cos(45 degrees) <= n_z < WEDGE_FLAT_NZ` (1 - 1e-4)
+  and a horizontal direction within `WEDGE_AXIS_TOL_DEG` 0.1 degrees of x or
+  y. W2: a face takes part when at least `WEDGE_VISIBLE_MIN` 0.5 of its area
+  is visible, a sample (`face_samples`: fan triangles split into k x k parts,
+  k from `FACE_SAMPLE_STEP_M` 1 m edges, at most `FACE_SAMPLE_CAP` 24)
+  being visible when the point `VISIBLE_PUSH_M` 0.01 m out along the normal
+  is open air: not BSP solid, and in a 1 m cell the shell flood reached
+  (shell 0), or in the raw solid cell holding the surface with a reached
+  neighbour cell. Air the shell filled (under a sealed roof, in a sealed
+  room) is not open, so such slopes are hidden. W3: faces group by plane.
+  W4, W5: each plane's faces are
+  rastered into `WEDGE_RASTER_M` 0.5 m cells and the cells merged greedily
+  into rectangles. W6: rectangle ends snap within `WEDGE_SNAP_M` 0.5 m to
+  axis-aligned BSP planes (a slope end to where a horizontal plane meets the
+  slope). W7: candidates largest first. W8: a candidate is rejected below
+  `WEDGE_MIN_SIDE_M` 0.1 m, `WEDGE_MIN_AREA_M2` 2 m2 or a rise of
+  `WEDGE_MIN_RISE_M` 0.5 m, or when its column (footprint x [z_lo, z_hi])
+  overlaps an accepted one; it is accepted when, on a `WEDGE_LATTICE_M`
+  0.5 m lattice over its column (points within `WEDGE_SLOPE_SKIP_M` 0.05 m of
+  the slope skipped), at least `WEDGE_SOLID_MIN` 0.95 of the points under the
+  slope are shell solid and 0.95 of those above are open air; otherwise it is
+  split in halves along the slope (rise >= 1 m and length >= 1 m) or across
+  it (width >= 2 m) and the halves are tried, else rejected. Without a wedge
+  an interior keeps exactly its box output above. With wedges, `cut_boxes`
+  cuts every wedge column out of the merged 2 m boxes, drops the pieces
+  holding no solid point of the 0.25 m lattice outside the columns, joins
+  pieces back where they share a whole face, and tightens them as above
+  (points inside a column count as empty, column faces are snap
+  coordinates, and a face lying on another box or on a column keeps its
+  place, so boxes and wedges partition the shell without slits). A wedge
+  with a box over its slope (overlapping its footprint, bottom below the
+  column top + 0.25 m, top above its z_lo) is removed and the cut redone
+  until none is left, so no empty slot stays between a slope and a box
+  resting on it. Steeper slopes, slopes facing down, slopes off the axes,
+  hidden slopes and covered slopes stay 2 m steps. Thickness is judged by
+  the lattice test only, per rectangle tried: the solid under a candidate or
+  split piece must reach down to that piece's own low end height over its
+  footprint. A slab over air therefore becomes a run of wedges on split
+  pieces whose rise fits in the slab's vertical thickness (a 0.5 m slab at
+  30 degrees, 0.577 m vertical, gives wedges on 1 m pieces), and the same
+  slab over solid ground gives one wedge.
+- Detached fragments: of an interior's boxes and wedges only the connected
+  group (face or edge contact; a wedge takes part as its column) with the
+  largest volume is kept; every other group is dropped, so a wedge touching
+  the main group stays. This removes the pieces of thin frames the 1 m sampling catches
   only in fragments (the gate frames over T2 Dangerous Crossing's bridge
   ends); a genuinely detached part of an interior is dropped too. The summary
-  line counts these boxes (`fragments dropped F`, summed over every placed
-  non-rock interior).
-- Placement (`classic_placement.place_interior_boxes`): every local box is
-  placed like the interior: centre position + Rz(rz)·(min + max)/2,
-  `yaw_deg` = degrees(rz), absolute z. Tilt (rx, ry) is ignored with a
-  warning. A box centred outside the crop is skipped (each box by its own
-  centre).
-- Burial drop (`drop_buried`): a box is kept only when its top lies above
-  the terrain (bilinear) at some point of its footprint, sampled on a
-  `BURIAL_STEP_MM` 1 m lattice plus the footprint's edges.
+  line counts these boxes and wedges (`fragments dropped F`, summed over
+  every placed non-rock interior).
+- Rule P, placement (`classic_placement.place_interior_boxes`, then
+  `place_interior_wedges`): every local box is placed like the interior:
+  centre position + Rz(rz)·(min + max)/2, `yaw_deg` = degrees(rz), absolute
+  z. Every wedge is placed the same way as a `wedge` structure turned so its
+  high edge lies at the slope's high end (`yaw_deg` = degrees(rz) + 0, 180,
+  90 or -90). Tilt (rx, ry) is ignored with a warning. A box or wedge centred
+  outside the crop is skipped (each by its own centre). Per interior, its
+  boxes come first, then its wedges.
+- Burial drop (`drop_buried`): a box or wedge is kept only when the top of
+  its box hull lies above the terrain (bilinear) at some point of its
+  footprint, sampled on a `BURIAL_STEP_MM` 1 m lattice plus the footprint's
+  edges.
 - Flag clearance: a box whose footprint holds a flag's (x, y) and whose
   bottom is below the flag gets its top lowered to flag z - 1 m; otherwise a
   bottom under flag z + 3 m is raised to flag z + 3 m. A box this clips to
-  less than `MIN_CLEARED_HEIGHT_MM` 500 mm of height is dropped. Each flag
+  less than `MIN_CLEARED_HEIGHT_MM` 500 mm of height is dropped. A wedge
+  whose footprint holds a flag's (x, y) is dropped, never clipped. Each flag
   gets an absolute `flag_stand` at the mission position and an 8 x 8 x 1 m
   pedestal under it (exempt from clearance).
+- Rule T, summary: `boxes B` counts the interior boxes only, `wedges W` the
+  interior wedges written.
 - Spawn zones: `spawn_boxes` behind each flag; `rotate_quarter_turns` from
   `flag2 - flag1` by the rule above.
 - Layer style by the `.dtf` material list (any other is an error):
@@ -322,7 +376,8 @@ Exit 0 on success, 2 with a message on any input or validation error.
 Converts an original Tribes 2 mission into the source format above with the
 same placement rules as `t1_to_source.py`: bases are the real interior boxes
 at the mission's positions, and flags stand at the mission's height on their
-base. Stdlib only. Interior shapes come from `interior_solid.py`. Reuses
+base. Stdlib only. Interior shapes come from `interior_solid.py` and
+`interior_slopes.py`. Reuses
 `parse_mis`, `read_ter`, `crop_grid`, `sample_grid_height_m`, `spawn_boxes`,
 `write_png16` and `classify_interior` from `ter_to_source.py` and the rules of
 `classic_placement.py`.
@@ -356,9 +411,9 @@ python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
 `--t2-data` is searched by case-insensitive file name in `missions/`,
 `terrains/`, `interiors/`, then at the top. The terrain is `<mission>.ter`.
 Prints one line: the grid size, the interiors kept and skipped, the interior
-boxes and the terrain carves written (`interiors kept K skipped S, boxes B,
-carves C, fragments dropped F`, K, S, B and F as in `t1_to_source.py`, C the
-regions). Exit 0 on
+boxes and wedges and the terrain carves written (`interiors kept K skipped S,
+boxes B, wedges W, carves C, fragments dropped F`, K, S, B, W and F as in
+`t1_to_source.py`, C the regions). Exit 0 on
 success, 2 with a message on any input or validation error: a missing `.mis`,
 `.ter` or `.dif`, a `.dif` whose detail-0 BSP `interior_solid.dif_bsp` cannot
 decode (not container version 44, a preview image, interior version not 0),
@@ -381,19 +436,32 @@ flag more than 0.5 m under the terrain.
   -1152 with the crop margin; that strip is the terrain's east edge, not
   clamped edge heights.
 - Interior shapes: detail 0's BSP of the `.dif`, made into outer-shell boxes
-  once per file exactly as in `t1_to_source.py`; bridges get no special rule.
-- Yaw: a `rotation = "ax ay az deg"` turns the interior by -deg about the
-  axis; the box heading is that rotation's image of local +x projected on
-  the ground, so `0 0 1 30` is yaw -30 degrees. Tilt is dropped.
-- Scale: the per-axis `scale` multiplies every local box.
-- Rocks and spires are skipped. A box centred outside the crop is skipped
-  (each box by its own centre).
+  and walkable-slope wedges once per file exactly as in `t1_to_source.py`
+  (Rule W); bridges get no special rule.
+- Rule P, yaw: a `rotation = "ax ay az deg"` turns the interior by -deg
+  about the axis; the box heading is that rotation's image of local +x
+  projected on the ground, so `0 0 1 30` is yaw -30 degrees. Boxes and
+  wedges of an untilted interior are placed as in `t1_to_source.py` with
+  that yaw.
+- Rule P, tilt: `t2_angles` splits the rotation into yaw, pitch and roll
+  (R = Rz(yaw)·Ry(pitch)·Rx(roll), the engine's structure rule). An
+  interior whose pitch or roll exceeds `TILT_MIN_DEG` 0.05 degrees is placed
+  whole by `place_tilted_interior`: every box and wedge centre turned by R,
+  each structure carrying the interior's `yaw_deg`, `pitch_deg` and
+  `roll_deg` (a wedge its own turn composed with R), rounded to 1e-6
+  degrees. RiverDance's bridge pieces are the tilted interiors of the T2
+  pack.
+- Scale: the per-axis `scale` multiplies every local box and wedge.
+- Rocks and spires are skipped. A box or wedge centred outside the crop is
+  skipped (each by its own centre). Per interior, its boxes come first, then
+  its wedges.
 - Terrain holes: every square of the `TerrainBlock`'s `emptySquares`
   (`empty_squares`: x = v & 0xFF, y = (v >> 8) & 0xFF, a run of v >> 16
   squares along +x) is placed at its centre, `terrain origin + (x + 0.5,
   y + 0.5)` squares; of its tile copies at -256, 0 and +256 squares (x outer,
   y inner) the first whose centre lies in some interior box's footprint is
-  used, and a square with none is skipped. `hole_carve` then makes it a void
+  used, and a square with none is skipped. Only untilted boxes count here
+  and in `hole_carve` (no wedge, no tilted structure). `hole_carve` then makes it a void
   `z_span` polygon region of the square, from the highest box top under the
   terrain (bilinear, `terrain_height_m`) up to the highest crop height plus
   1 m (the bake's carve sky margin). No region is made when a box there
@@ -401,9 +469,14 @@ flag more than 0.5 m under the terrain.
   when the open depth is under `HOLE_MIN_DEPTH_M` 0.5 m. Regions go to the
   manifest's `regions` in square order, the key only when there is one.
 - Burial drop as in `t1_to_source.py`, against the bilinear terrain lowered
-  inside every carve square to the carve's floor.
+  inside every carve square to the carve's floor; a tilted structure is kept
+  when the highest of its world corners (`structure_world_corners`) lies
+  above the terrain somewhere in the axis-aligned rectangle around them.
 - Flag clearance (with the 500 mm minimum height), flag stands, pedestals,
-  spawn zones and `rotate_quarter_turns` as in `t1_to_source.py`.
+  spawn zones and `rotate_quarter_turns` as in `t1_to_source.py` (Rule F); a
+  tilted structure whose corner rectangle holds a flag's (x, y) is dropped,
+  never clipped.
+- Rule T, summary: as in `t1_to_source.py`, `wedges W` after `boxes B`.
 - Style: `--style-from` copies `layers[0]`'s `fill_color`, `grid_color`,
   `height_line_color`, `fade_color`, `fade_heights_mm` and `skybox.stars` and
   `skybox.sun` from an existing manifest, only the keys it has; it is read
