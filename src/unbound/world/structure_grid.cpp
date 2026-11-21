@@ -70,14 +70,14 @@ StructureGrid buildStructureGrid(std::span<StructurePrimitive const> structures)
     double const extent = std::max(max_x - min_x, max_y - min_y);
     grid.cell_mm = std::max(k_structure_grid_cell_mm,
                             extent / static_cast<double>(k_structure_grid_max_cells));
-    auto const cell_count = [&](double span_mm) {
+    auto const cells_along = [&](double span_mm) {
         double const n = std::ceil(span_mm / grid.cell_mm);
         if (!(n > 1.0)) return std::int32_t{1};
         if (n >= static_cast<double>(k_structure_grid_max_cells)) return k_structure_grid_max_cells;
         return static_cast<std::int32_t>(n);
     };
-    grid.cells_x = cell_count(max_x - min_x);
-    grid.cells_y = cell_count(max_y - min_y);
+    grid.cells_x = cells_along(max_x - min_x);
+    grid.cells_y = cells_along(max_y - min_y);
 
     std::size_t const n = grid.boxes.size();
     std::vector<std::int32_t> last_x(n);
