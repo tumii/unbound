@@ -324,6 +324,7 @@ def _lattice_fits(sh, g, plane, column):
             and (outside == 0 or empty_outside >= WEDGE_SOLID_MIN * outside))
 
 
+# ISSUE 26-11-21-04 Wedge columns lose solid above the slope; covered-wedge rule is all or nothing
 def walkable_wedges(sh):
     """\\brief The upright wedges on the visible, axis-aligned slopes that face up and are at most
     45 degrees steep, in acceptance order. Columns of different wedges never overlap.
