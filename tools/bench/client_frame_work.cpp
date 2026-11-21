@@ -10,6 +10,7 @@
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -96,7 +97,10 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
 
     {
         profile::Scope const ski_lock_face_scope("main.ski_lock_face");
-        static_cast<void>(skiLockFaceNear(ego, map, worldSolids(map, world.deployables)));
+        std::vector<StructurePrimitive> const deployable_solids =
+            deployableSolids(world.deployables);
+        SolidSet const solids{map, deployable_solids};
+        static_cast<void>(skiLockFaceNear(ego, map, solids));
     }
 
     TeamKnowledge const* knowledge = nullptr;
