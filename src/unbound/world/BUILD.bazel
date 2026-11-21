@@ -121,6 +121,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":map_data",
+        ":structure_frame",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
     ],
