@@ -9,6 +9,7 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -57,8 +58,7 @@ struct LaserPart {
 
 /// \brief buildPreviewOverlays' tube (1), or nullopt when it is not shown.
 std::optional<TrajectoryTube> buildPathPart(PreviewOverlayInputs const& inputs,
-                                            FrameScene const& scene,
-                                            std::span<StructurePrimitive const> solids) {
+                                            FrameScene const& scene, SolidSet solids) {
     if (!inputs.show_path || !inputs.path_subject.has_value()) return std::nullopt;
     return toTube(predictTrajectory(*inputs.path_subject, inputs.path_held.value_or(inputs.held),
                                     inputs.world->tick, *inputs.map, inputs.constraint, solids,
@@ -74,7 +74,7 @@ AgentPresentation presentationIn(PreviewOverlayInputs const& inputs, std::uint64
 
 /// \brief buildPreviewOverlays' beam, tube (2) and lasered agent.
 LaserPart buildLaserPart(PreviewOverlayInputs const& inputs, FrameScene const& scene,
-                         std::span<StructurePrimitive const> solids) {
+                         SolidSet solids) {
     LaserPart part;
     if (!laserShown(inputs.ego) || !inputs.ego_has_body) return part;
     WorldState const& world = *inputs.world;
@@ -182,8 +182,7 @@ bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
 ///   agent is dropped.
 // ISSUE 26-10-21-12 World overlay geometry exists twice
 MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const& scene,
-                           ColorPalette const& palette,
-                           std::span<StructurePrimitive const> solids) {
+                           ColorPalette const& palette, SolidSet solids) {
     MarkerPart part;
     WorldState const& world = *inputs.world;
     double const range_mm =
@@ -284,8 +283,9 @@ PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs, FrameSc
                                      ColorPalette const& palette) {
     PreviewOverlays out;
     out.grapple_aim = buildGrappleAimPart(inputs);
-    std::vector<StructurePrimitive> const solids =
-        worldSolids(*inputs.map, inputs.world->deployables);
+    std::vector<StructurePrimitive> const deployable_solids =
+        deployableSolids(inputs.world->deployables);
+    SolidSet const solids{*inputs.map, deployable_solids};
     if (std::optional<TrajectoryTube> path = buildPathPart(inputs, scene, solids)) {
         out.tubes.push_back(std::move(*path));
     }
@@ -340,7 +340,10 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         inputs.presentation = frame.presentation;
         if (want_grapple_aim) m_overlays.grapple_aim = buildGrappleAimPart(inputs);
         if (path_stale) {
-            m_path = buildPathPart(inputs, scene, worldSolids(*frame.map, world.deployables));
+            std::vector<StructurePrimitive> const deployable_solids =
+                deployableSolids(world.deployables);
+            SolidSet const solids{*frame.map, deployable_solids};
+            m_path = buildPathPart(inputs, scene, solids);
             ++m_path_builds;
         }
         if (want_laser) {

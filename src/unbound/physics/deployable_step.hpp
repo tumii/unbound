@@ -19,8 +19,9 @@ namespace unbound {
 [[nodiscard]] std::vector<StructurePrimitive> deployableSolids(
     std::vector<DeployableState> const& deployables);
 
-/// \brief `map.structures` followed by `deployableSolids(deployables)`: a copy, for callers
-///   outside the kernel; stepWorld uses `SolidSet{map, deployableSolids(deployables)}` instead.
+/// \brief `map.structures` followed by `deployableSolids(deployables)`: a copy, for tests
+///   that want one vector; code outside the kernel builds `SolidSet{map,
+///   deployableSolids(deployables)}`.
 /// \detail Index `i < map.structures.size()` is a map structure; index `map.structures.size() +
 ///   k` is `deployables[k]`. Pure; allocates one vector per call.
 [[nodiscard]] std::vector<StructurePrimitive> worldSolids(

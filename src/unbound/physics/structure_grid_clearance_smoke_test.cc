@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_grid.hpp"
@@ -16,13 +17,6 @@
 namespace unbound {
 namespace {
 
-bool plainBox(StructurePrimitive const& s) {
-    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
-           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
-           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
-           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
-}
-
 double topOf(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
 
 TEST(StructureGridClearanceSmokeTest, JetAndLongCastsHitTheTallestBoxWithAndWithoutTheGrid) {
@@ -34,13 +28,7 @@ TEST(StructureGridClearanceSmokeTest, JetAndLongCastsHitTheTallestBoxWithAndWith
 
     // The highest top among the map's plain (untilted, untapered) boxes: its top face is flat at
     // center_z + half_z over its whole footprint.
-    std::optional<std::size_t> tallest;
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructurePrimitive const& s = map.structures[i];
-        if (plainBox(s) && (!tallest || topOf(s) > topOf(map.structures[*tallest]))) {
-            tallest = i;
-        }
-    }
+    std::optional<std::size_t> const tallest = testing::highestPlainBox(map);
     ASSERT_TRUE(tallest.has_value());
     StructurePrimitive const& box = map.structures[*tallest];
 

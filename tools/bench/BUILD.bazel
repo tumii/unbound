@@ -25,6 +25,7 @@ cc_library(
         "//src/unbound/app:preview_overlays",
         "//src/unbound/app:world_overlays",
         "//src/unbound/physics:sim",
+        "//src/unbound/physics:solid_set",
         "//src/unbound/render:api",
         "//src/unbound/render:debris",
         "//src/unbound/render:debris_worker",

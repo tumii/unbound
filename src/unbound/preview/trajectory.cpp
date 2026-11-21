@@ -26,9 +26,8 @@ Vec3<Length> capsuleCenter(PlayerState const& state) {
 
 TrajectoryPreview predictTrajectory(PlayerState const& start, PlayerControls const& held,
                                     TickPoint start_tick, GameMap const& map,
-                                    MovementConstraint const& constraint,
-                                    std::span<StructurePrimitive const> solids, int ticks,
-                                    int sample_every) {
+                                    MovementConstraint const& constraint, SolidSet solids,
+                                    int ticks, int sample_every) {
     TrajectoryPreview preview{.centers = {},
                               .radius = suitCapsule(start.spawn.suit_type).radius_mm};
     preview.centers.reserve(static_cast<std::size_t>((ticks + sample_every - 1) / sample_every) +

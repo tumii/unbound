@@ -1,8 +1,8 @@
 #pragma once
 
-#include <span>
 #include <vector>
 
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -38,13 +38,14 @@ struct TrajectoryPreview {
 ///   plus suit::describe(suit).height / 2 up) for k = 0, sample_every, 2*sample_every, ... and
 ///   always for k = ticks, in that order, without repeating k = ticks: ceil(ticks / sample_every) +
 ///   1 entries. `radius` is suitCapsule(start.suit_type).radius_mm. `start` is copied, never
-///   modified. Pure: equal inputs give equal outputs.
+///   modified. `solids` is the tick's solids as stepWorld builds them, normally
+///   `SolidSet{map, deployableSolids(world.deployables)}`; a set with or without a structure grid
+///   gives the same preview. Pure: equal inputs give equal outputs.
 [[nodiscard]] TrajectoryPreview predictTrajectory(PlayerState const& start,
                                                   PlayerControls const& held, TickPoint start_tick,
                                                   GameMap const& map,
                                                   MovementConstraint const& constraint,
-                                                  std::span<StructurePrimitive const> solids,
-                                                  int ticks, int sample_every);
+                                                  SolidSet solids, int ticks, int sample_every);
 
 /// \brief Horizontal speed (mm/s) from which a grounded agent is assumed to keep running
 ///   (`inferHeldControls`). Engineering choice: below walking pace a target counts as standing.

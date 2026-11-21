@@ -548,6 +548,8 @@ client -> state
 ui -> state
 
 testing -> world
+# testing:structure_fixtures reads StructurePrimitive fields to pick a plain box off a map.
+testing -> structure
 # testing:snapshot_receiver receives a host's cadence snapshot parts for the net, server and app
 # suites through net:snapshot_intake.
 testing -> net

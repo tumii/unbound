@@ -169,8 +169,9 @@ FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet,
                                 Capsule const& volume);
 
 /// \brief Same as the three-argument classifyFaceSupport, but against `solids`
-///   (physics/deployable_step.hpp's worldSolids) instead of `map.structures`, so a deployable in
-///   `solids` past `map.structures.size()` can be stood on exactly like a map structure.
+///   (`SolidSet{map, deployableSolids(...)}`: the map structures first, then the deployables)
+///   instead of `map.structures`, so a deployable in `solids` past `map.structures.size()` can be
+///   stood on exactly like a map structure.
 FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume, SolidSet solids);
 
 /// \brief Whether `map` has any analytic region boundary at all.

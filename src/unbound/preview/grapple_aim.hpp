@@ -44,9 +44,9 @@ struct GrappleAimPreview {
 ///   pass): aim target = effectiveAimTarget(ego, held_aim_target); basis =
 ///   grappleLaunchBasis(ego, aim target, effectiveConstraint(world).plane); position =
 ///   basis.origin, velocity =
-///   `hookLaunchVelocity(basis)`. Then `stepHookFlight` against `worldSolids(map,
-///   world.deployables)`, `world.agents` (ego excluded by `ego.spawn.agent_id`) and `world.flags`
-///   is repeated at most `k_grapple lifetime / k_physics_tick` times:
+///   `hookLaunchVelocity(basis)`. Then `stepHookFlight` against `SolidSet{map,
+///   deployableSolids(world.deployables)}`, `world.agents` (ego excluded by `ego.spawn.agent_id`)
+///   and `world.flags` is repeated at most `k_grapple lifetime / k_physics_tick` times:
 ///   - a hit ends it with that hit (`k_attached` or `k_ground`);
 ///   - a straight distance from basis.origin above `Grapple::range` ends it as `k_miss` (`kind
 ///     k_none`) with the anchor at that position;
