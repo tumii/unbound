@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/types.hpp"
@@ -495,8 +496,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   that do not bounce and shockwave parts are unaffected. An empty span (the default) gives
 ///   exactly the result without patches.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
-                               MovementConstraint const& constraint,
-                               std::span<StructurePrimitive const> solids,
+                               MovementConstraint const& constraint, SolidSet solids,
                                std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Whether `projectile_state` has outlived its weapon's lifetime at `now` -- the pure

@@ -10,6 +10,7 @@
 
 #include "src/unbound/physics/authored_actions.hpp"
 #include "src/unbound/physics/ski_step.hpp"
+#include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -80,8 +81,7 @@ struct StartSupport {
 /// \pre `volume` is `prev`'s capsule.
 /// \detail Pure.
 [[nodiscard]] StartSupport startSupport(PlayerState const& prev, GameMap const& map,
-                                        std::span<StructurePrimitive const> solids,
-                                        Capsule const& volume);
+                                        SolidSet solids, Capsule const& volume);
 
 /// \brief Whether the jet burns this tick.
 /// \detail Jetting is a hard on/off gate, not a proportional one: a burning jet gets full thrust

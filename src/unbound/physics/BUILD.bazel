@@ -27,6 +27,17 @@ cc_test(
 # the simulation depends on :sim instead.
 # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
 cc_library(
+    name = "solid_set",
+    hdrs = ["solid_set.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_grid",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_library(
     name = "types",
     hdrs = [
         "collision.hpp",
@@ -47,6 +58,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":solid_set",
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_sphere",
         "//src/unbound/world:volume_sample",
@@ -168,6 +180,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":solid_set",
         ":melee_line",
         ":types",
         "//src/unbound/world:floor_under",

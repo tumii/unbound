@@ -61,14 +61,13 @@ Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
     return edge.z - floor->height_mm;
 }
 
-SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
-                      Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up) {
+SkiSurface skiSurface(GameMap const& map, SolidSet solids, Vec3<Length> const& feet,
+                      Capsule const& volume, Vec3<double> const& up) {
     return skiSurfaceWithin(map, solids, feet, volume, up, k_ski_range);
 }
 
-SkiSurface skiSurfaceWithin(GameMap const& map, std::span<StructurePrimitive const> solids,
-                            Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up,
-                            Length range) {
+SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> const& feet,
+                            Capsule const& volume, Vec3<double> const& up, Length range) {
     std::vector<SkiCandidate> candidates;
     auto const consider = [&](SkiSurfaceKind kind, Vec3<double> const& normal, Length distance,
                               std::size_t index) {
@@ -224,7 +223,7 @@ SkiLockAssist skiLockAssist(Vec3<Speed> const& velocity, Vec3<double> const& nor
 }
 
 std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state, GameMap const& map,
-                                            std::span<StructurePrimitive const> solids) {
+                                            SolidSet solids) {
     Vec3<double> const up = skiUp(state);
     Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
                             state.live.body.position.z};

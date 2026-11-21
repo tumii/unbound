@@ -257,8 +257,7 @@ FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet,
     return classifyFaceSupport(feet, volume, map.structures);
 }
 
-FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume,
-                                std::span<StructurePrimitive const> solids) {
+FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume, SolidSet solids) {
     if (solids.empty()) return FaceSupport{};
     Vec3<Length> bottom{};
     Vec3<Length> top{};

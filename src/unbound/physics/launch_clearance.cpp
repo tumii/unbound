@@ -39,7 +39,7 @@ Vec3Point<ExactLength> launchSafePoint(PlayerState const& author, Vec3Point<Exac
 }
 
 ProjectileState clearLaunchStart(ProjectileState round, PlayerState const& author,
-                                 GameMap const& map, std::span<StructurePrimitive const> solids) {
+                                 GameMap const& map, SolidSet solids) {
     Vec3Point<ExactLength> const origin = round.live.position;
     Vec3Point<ExactLength> const safe = launchSafePoint(author, origin);
     double const tick_s = k_physics_tick.numerical_value_in(s);

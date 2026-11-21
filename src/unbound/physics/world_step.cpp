@@ -87,7 +87,7 @@ AgentInput const k_default_input{};
 std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint from, TickPoint to,
                                                 GameMap const& map,
                                                 MovementConstraint const& constraint,
-                                                std::span<StructurePrimitive const> solids,
+                                                SolidSet solids,
                                                 std::span<RubberPatch const> rubber_patches,
                                                 std::vector<LateShockwaveSweep>& sweeps_out) {
     bool const shockwave = projectileBody(round) == weapon::ProjectileType::k_shockwave;

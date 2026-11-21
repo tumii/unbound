@@ -150,9 +150,8 @@ struct LegHit {
 ///   `k_leg_sweep_piece_mm`.
 // ISSUE 26-10-25-07 Per-tick cost of the rope sweeps is unmeasured
 template <typename Keep>
-std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
-                               Vec3<double> const& from_mm, Vec3<double> const& to_mm,
-                               Keep const& keep) {
+std::optional<LegHit> sweepLeg(SolidSet solids, Vec3<double> const& from_mm,
+                               Vec3<double> const& to_mm, Keep const& keep) {
     Vec3<double> const span = to_mm - from_mm;
     double const leg_length = length(span);
     Vec3<double> const dir = leg_length > 0.0 ? span / leg_length : Vec3<double>{1.0, 0.0, 0.0};
@@ -181,7 +180,7 @@ std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
             Vec3<Length> const pb = fromMm(from_mm + dir * b);
             double hit_t = 0.0;
             std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-                solids.subspan(i, 1), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
+                solids.single(i), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
             if (contacts.empty()) continue;
             double const along = a + (b - a) * hit_t;
             if (along < best_along) {
@@ -481,8 +480,7 @@ RopeImpulse ropeImpulse(RopeEnd const& owner, RopeEnd const& far, Length length,
 }
 
 RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
-                            Vec3<Length> const& far_end, GameMap const& map,
-                            std::span<StructurePrimitive const> solids) {
+                            Vec3<Length> const& far_end, GameMap const& map, SolidSet solids) {
     std::span<StructurePrimitive const> const structures = map.structures;
     std::size_t const structure_count = structures.size();
     Vec3<double> const owner_mm = toMm(owner_end);
@@ -629,8 +627,7 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
 }
 
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
-                                        GameMap const& map,
-                                        std::span<StructurePrimitive const> solids) {
+                                        GameMap const& map, SolidSet solids) {
     PlayerState& owner = world->agents[owner_index];
     AgentGrapple& grapple = owner.live.grapple;
     if (grapple.remaining_ns == 0 * ns) {
@@ -772,8 +769,7 @@ bool touchesPath(RopePath const& path, Vec3<double> const& a, Vec3<double> const
 
 }  // namespace
 
-void applyGrappleTethers(WorldState* next, GameMap const& map,
-                         std::span<StructurePrimitive const> solids, SecondF64 dt) {
+void applyGrappleTethers(WorldState* next, GameMap const& map, SolidSet solids, SecondF64 dt) {
     for (std::size_t index = 0; index < next->agents.size(); ++index) {
         GrapplePhase const phase = next->agents[index].live.grapple.phase;
         if (phase == GrapplePhase::k_flying) {
