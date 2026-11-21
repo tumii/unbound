@@ -7,6 +7,7 @@
 
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/pipe_bend.hpp"
+#include "src/unbound/world/structure_frame.hpp"
 
 namespace unbound {
 
@@ -145,6 +146,12 @@ bool sphereContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
 }  // namespace
 
 bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> const& point_mm) {
+    if (structureTilted(structure)) {
+        Vec3<double> const l = structureLocalPoint(structure, point_mm);
+        LocalPoint const p{l.x, l.y, l.z};
+        return structure.kind == StructureKind::k_box ? boxContains(structure, p)
+                                                      : wedgeContains(structure, p);
+    }
     if (structure.kind == StructureKind::k_box && !boxIsTapered(structure) &&
         boxClearlyOutside(structure, point_mm)) {
         return false;
