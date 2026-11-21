@@ -64,7 +64,14 @@ StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> so
     Vec3<Length> const feet{capsule_bottom.x, capsule_bottom.y, capsule_bottom.z - radius};
     Length const height = capsule_top.z + radius - feet.z;
     double best_penetration_mm = -1.0;
+    // The body's bounding sphere at the inflated probe radius, the same reject
+    // queryStructureContacts uses: an overlap with the probe capsule implies the spheres meet.
+    Vec3<Length> const body_center = (capsule_bottom + capsule_top) * 0.5;
+    Length const body_reach = magnitude(capsule_top - capsule_bottom) * 0.5 + probe_radius;
     for (StructurePrimitive const& s : solids) {
+        BoundingSphere const bound = boundingSphere(s);
+        Length const sum = bound.radius + body_reach;
+        if (dot(bound.center - body_center, bound.center - body_center) > sum * sum) continue;
         SurfaceContact contact;
         if (!capsuleStructureOverlap(capsule_bottom, capsule_top, probe_radius, s, &contact.normal,
                                      &contact.penetration, &contact.point)) {
