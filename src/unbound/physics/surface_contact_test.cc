@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <span>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -402,6 +403,76 @@ TEST(ClassifyStructureSupportTest, SpherePoleSupportsWalkingWithUpNormal) {
     StructureSupport const rest = classifyStructureSupport(s, at_pole, at_pole, 300.0 * mm);
     EXPECT_TRUE(rest.supported);
     EXPECT_GT(rest.normal.z, 0.999);
+}
+
+// --- The broad-phase reject must not drop a support the inflated contact would find ---
+
+namespace {
+
+StructurePrimitive poleSphere() {
+    StructurePrimitive sp;
+    sp.kind = StructureKind::k_sphere;
+    sp.center_z_mm = 3000.0;
+    sp.radius_mm = 3000.0;  // pole at z = 6000
+    return sp;
+}
+
+// The centre of a 300 mm sphere-capsule whose feet sit `gap_mm` above the pole.
+Vec3<Length> abovePole(double gap_mm) { return pos(0, 0, 6000.0 + gap_mm + 300.0); }
+
+}  // namespace
+
+TEST(ClassifyStructureSupportTest, SpherePoleSupportsJustInsideTheGroundEpsilon) {
+    std::vector<StructurePrimitive> const s = {poleSphere()};
+    Vec3<Length> const c = abovePole(k_ground_epsilon_mm - 1.0);
+    StructureSupport const rest = classifyStructureSupport(s, c, c, 300.0 * mm);
+    EXPECT_TRUE(rest.supported);
+    EXPECT_NEAR(rest.normal.x, 0.0, 1e-6);
+    EXPECT_NEAR(rest.normal.y, 0.0, 1e-6);
+    EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
+}
+
+TEST(ClassifyStructureSupportTest, SpherePoleDoesNotSupportJustBeyondTheGroundEpsilon) {
+    std::vector<StructurePrimitive> const s = {poleSphere()};
+    Vec3<Length> const c = abovePole(k_ground_epsilon_mm + 1.0);
+    EXPECT_FALSE(classifyStructureSupport(s, c, c, 300.0 * mm).supported);
+}
+
+TEST(ClassifyStructureSupportTest, FarSolidListedFirstDoesNotHideTheSupportingBox) {
+    StructurePrimitive const roof = box(0, 0, 0, 1000, 1000, 1000);  // top at z=1000
+    StructurePrimitive const far = box(50000, 50000, 0, 1000, 1000, 1000);
+    Vec3<Length> const on_top = pos(0, 0, 1299);
+    std::vector<StructurePrimitive> const alone = {roof};
+    std::vector<StructurePrimitive> const both = {far, roof};
+    StructureSupport const ref = classifyStructureSupport(alone, on_top, on_top, 300.0 * mm);
+    StructureSupport const got = classifyStructureSupport(both, on_top, on_top, 300.0 * mm);
+    ASSERT_TRUE(ref.supported);
+    EXPECT_TRUE(got.supported);
+    EXPECT_DOUBLE_EQ(got.height_mm, ref.height_mm);
+    EXPECT_DOUBLE_EQ(got.normal.z, ref.normal.z);
+}
+
+TEST(ClassifyStructureSupportTest, TwoIdenticalBoxesReportTheSingleBoxResult) {
+    StructurePrimitive const roof = box(0, 0, 0, 1000, 1000, 1000);
+    Vec3<Length> const on_top = pos(100, -50, 1299);
+    std::vector<StructurePrimitive> const one = {roof};
+    std::vector<StructurePrimitive> const two = {roof, roof};
+    StructureSupport const ref = classifyStructureSupport(one, on_top, on_top, 300.0 * mm);
+    StructureSupport const got = classifyStructureSupport(two, on_top, on_top, 300.0 * mm);
+    ASSERT_TRUE(ref.supported);
+    EXPECT_EQ(got.supported, ref.supported);
+    EXPECT_DOUBLE_EQ(got.height_mm, ref.height_mm);
+    EXPECT_DOUBLE_EQ(got.normal.x, ref.normal.x);
+    EXPECT_DOUBLE_EQ(got.normal.y, ref.normal.y);
+    EXPECT_DOUBLE_EQ(got.normal.z, ref.normal.z);
+}
+
+TEST(ClassifyStructureSupportTest, EmptySpanIsNotSupported) {
+    std::span<StructurePrimitive const> const none{};
+    Vec3<Length> const c = pos(0, 0, 300);
+    StructureSupport const r = classifyStructureSupport(none, c, c, 300.0 * mm);
+    EXPECT_FALSE(r.supported);
+    EXPECT_DOUBLE_EQ(r.normal.z, 1.0);
 }
 
 namespace {
