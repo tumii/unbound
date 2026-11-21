@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -16,6 +17,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_grid.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -37,27 +39,7 @@ namespace {
 
 constexpr int k_ticks = 600;
 
-bool plainBox(StructurePrimitive const& s) {
-    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
-           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
-           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
-           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
-}
-
 double topOf(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
-
-/// \brief The index of the map's highest plain box: the base whose roof the scenario plays on.
-std::size_t highestBase(GameMap const& map) {
-    std::size_t best = 0;
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructurePrimitive const& s = map.structures[i];
-        if (plainBox(s) &&
-            (!plainBox(map.structures[best]) || topOf(s) > topOf(map.structures[best]))) {
-            best = i;
-        }
-    }
-    return best;
-}
 
 Vec3Point<ExactLength> pointMm(double x, double y, double z) {
     return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)),
@@ -109,7 +91,9 @@ struct Scene {
 
 Scene sceneOf(GameMap const& map) {
     Scene sc;
-    sc.base = highestBase(map);
+    std::optional<std::size_t> const base = testing::highestPlainBox(map);
+    EXPECT_TRUE(base.has_value());
+    sc.base = base.value_or(0);
     StructurePrimitive const& b = map.structures[sc.base];
     sc.cx = b.center_x_mm;
     sc.cy = b.center_y_mm;
@@ -207,7 +191,7 @@ TEST(StructureGridSmokeTest, AGriddedAndAGridClearedMapStepTheSameStateEveryTick
     ASSERT_FALSE(structureGridCovers(cleared.structure_grid, cleared.structures.size()));
 
     Scene const sc = sceneOf(map);
-    ASSERT_TRUE(plainBox(map.structures[sc.base]));
+    ASSERT_TRUE(testing::isPlainBox(map.structures[sc.base]));
     WorldState gridded = initialWorld(map, sc);
     WorldState plain = initialWorld(cleared, sc);
 

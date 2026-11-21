@@ -16,6 +16,18 @@ cc_library(
     ],
 )
 
+# Predicates and searches over a map's structures shared by the structure-grid tests.
+cc_library(
+    name = "structure_fixtures",
+    testonly = True,
+    hdrs = ["structure_fixtures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:map_data",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 cc_library(
     name = "net_test_util",
     testonly = True,

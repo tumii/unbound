@@ -17,6 +17,7 @@
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/solid_set.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/structure_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -1795,29 +1796,12 @@ TEST(ApplyGrappleTethersTest, AHalfTurnOfTheViewAtFullStretchChangesVelocityByAt
 
 // --- updateRopePivots on a loaded map: equal with and without the structure grid ---
 
-namespace {
-
-bool plainBox(StructurePrimitive const& s) {
-    return s.kind == StructureKind::k_box && s.pitch_rad == 0.0 && s.roll_rad == 0.0 &&
-           s.top_inset_neg_x_mm == 0.0 && s.top_inset_pos_x_mm == 0.0 &&
-           s.top_inset_neg_y_mm == 0.0 && s.top_inset_pos_y_mm == 0.0 && s.half_x_mm > 0.0 &&
-           s.half_y_mm > 0.0 && s.half_z_mm > 0.0;
-}
-
-}  // namespace
-
 TEST(UpdateRopePivotsGridTest, LegsThroughAndBesideABaseMatchTheGridlessSolids) {
     GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
     ASSERT_FALSE(map.structures.empty());
-    std::size_t roof = 0;
-    double best = -1e300;
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructurePrimitive const& s = map.structures[i];
-        if (plainBox(s) && s.center_z_mm + s.half_z_mm > best) {
-            best = s.center_z_mm + s.half_z_mm;
-            roof = i;
-        }
-    }
+    std::optional<std::size_t> const found = testing::highestPlainBox(map);
+    ASSERT_TRUE(found.has_value());
+    std::size_t const roof = *found;
     StructurePrimitive const& r = map.structures[roof];
     double const top = r.center_z_mm + r.half_z_mm;
     StructurePrimitive crate;
