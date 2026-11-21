@@ -2575,6 +2575,8 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:overview_terrain_build",
         "//src/unbound/world:structure_footprint",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_section",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",
         "//unbound/common:suit",
