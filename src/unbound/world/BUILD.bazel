@@ -464,6 +464,7 @@ cc_test(
     deps = [
         ":jet_clearance",
         ":structure_contains",
+        ":structure_grid",
         ":map_data",
         ":volume_sample",
         "//src/unbound/testing:map_fixtures",
@@ -617,6 +618,7 @@ cc_test(
     deps = [
         ":spawn_surface",
         ":map_data",
+        ":structure_grid",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:sign_content",
         "//unbound/common:suit",

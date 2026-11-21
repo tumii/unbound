@@ -17,6 +17,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -985,6 +986,137 @@ TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
         EXPECT_EQ(mismatches, 0);
         EXPECT_GT(solid, 0);
         EXPECT_LT(solid, checked);
+    }
+}
+
+// -- clearanceAlong with and without the structure grid ------------------------------------------
+
+namespace {
+
+void expectEqualHit(ClearanceHit const& a, ClearanceHit const& b, int* mismatches) {
+    if ((a.hit != b.hit || a.distance_mm != b.distance_mm) && ++*mismatches <= 5) {
+        ADD_FAILURE() << "hit " << a.hit << " at " << a.distance_mm << " against hit " << b.hit
+                      << " at " << b.distance_mm;
+    }
+}
+
+// 200 boxes on a ring 40 m to 60 m out, away from the structures of everyStructureKind.
+std::vector<StructurePrimitive> twoHundredFarBoxes() {
+    std::vector<StructurePrimitive> boxes;
+    for (int i = 0; i < 200; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 200.0;
+        double const r = 40'000.0 + 100.0 * (i % 200);
+        boxes.push_back(
+            boxAt(r * std::cos(a), r * std::sin(a), 1000.0 + 50.0 * (i % 7), 600.0, 400.0, 900.0));
+    }
+    return boxes;
+}
+
+}  // namespace
+
+TEST(ClearanceAlongGridTest, CoveringGridEmptyGridAndNonCoveringGridGiveEqualHits) {
+    GameMap no_grid = latticeFlatGround();
+    no_grid.structures = everyStructureKind();
+    for (StructurePrimitive const& s : twoHundredFarBoxes()) {
+        no_grid.structures.push_back(s);
+    }
+    ASSERT_FALSE(structureGridCovers(no_grid.structure_grid, no_grid.structures.size()));
+    GameMap covered = no_grid;
+    covered.structure_grid = buildStructureGrid(covered.structures);
+    ASSERT_TRUE(structureGridCovers(covered.structure_grid, covered.structures.size()));
+    GameMap stale = no_grid;
+    std::vector<StructurePrimitive> plus_one = no_grid.structures;
+    plus_one.push_back(boxAt(0.0, 0.0, 2000.0, 300.0, 300.0, 300.0));
+    stale.structure_grid = buildStructureGrid(plus_one);
+    ASSERT_FALSE(structureGridCovers(stale.structure_grid, stale.structures.size()));
+
+    std::mt19937 rng(20'261'121u);
+    std::uniform_real_distribution<double> unit01(0.0, 1.0);
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    int mismatches = 0;
+    int hits = 0;
+    int misses = 0;
+    for (int i = 0; i < 3000; ++i) {
+        // Starts around a structure (through and beside it) or anywhere out to the far ring.
+        StructurePrimitive const& near =
+            no_grid.structures[static_cast<std::size_t>(i) % no_grid.structures.size()];
+        bool const around = i % 3 != 0;
+        double const spread = around ? 4000.0 : 70'000.0;
+        Vec3<double> const start{
+            (around ? near.center_x_mm : 0.0) + (unit01(rng) - 0.5) * 2.0 * spread,
+            (around ? near.center_y_mm : 0.0) + (unit01(rng) - 0.5) * 2.0 * spread,
+            (around ? near.center_z_mm : 0.0) + (unit01(rng) - 0.3) * 6000.0};
+        Vec3<double> const dir = unit(gauss(rng), gauss(rng), gauss(rng));
+        double const step = i % 2 == 0 ? 250.0 : 37.0;
+        double const probe = i % 4 < 2 ? 0.0 : 11.0;
+        // Short marches (at most one stepped sample besides the probe) and long ones.
+        double const range =
+            i % 5 == 0 ? step * (0.5 + 1.4 * unit01(rng)) : 1.0 + unit01(rng) * 80'000.0;
+        ClearanceHit const reference = clearanceAlong(no_grid, start, dir, range, step, probe);
+        (reference.hit ? hits : misses) += 1;
+        expectEqualHit(clearanceAlong(covered, start, dir, range, step, probe), reference,
+                       &mismatches);
+        expectEqualHit(clearanceAlong(stale, start, dir, range, step, probe), reference,
+                       &mismatches);
+    }
+    EXPECT_EQ(mismatches, 0);
+    EXPECT_GT(hits, 0);
+    EXPECT_GT(misses, 0);
+}
+
+TEST(ClearanceAlongGridTest, RandomRaysOnRealMapsAreEqualWithTheLoadedGridAndWithoutIt) {
+    for (std::string const path :
+         {"maps/skatepark.fpsmap", "maps/cave.fpsmap", "maps/testbed.fpsmap"}) {
+        SCOPED_TRACE(path);
+        GameMap const map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
+        GameMap cleared = map;
+        cleared.structure_grid = StructureGrid{};
+        PlayBoundsMm const bounds = effectivePlayBounds(map);
+        bool const circle = bounds.shape == PlayBoundsShape::k_circle;
+        double const min_x = circle ? bounds.center_x_mm - bounds.radius_mm : bounds.min_x_mm;
+        double const max_x = circle ? bounds.center_x_mm + bounds.radius_mm : bounds.max_x_mm;
+        double const min_y = circle ? bounds.center_y_mm - bounds.radius_mm : bounds.min_y_mm;
+        double const max_y = circle ? bounds.center_y_mm + bounds.radius_mm : bounds.max_y_mm;
+        std::mt19937 rng(20'261'028u);
+        std::uniform_real_distribution<double> unit01(0.0, 1.0);
+        std::normal_distribution<double> gauss(0.0, 1.0);
+        int mismatches = 0;
+        int hits = 0;
+        int rays = 0;
+        while (rays < 500) {
+            double const x = min_x + unit01(rng) * (max_x - min_x);
+            double const y = min_y + unit01(rng) * (max_y - min_y);
+            if (circle &&
+                std::hypot(x - bounds.center_x_mm, y - bounds.center_y_mm) > bounds.radius_mm) {
+                continue;
+            }
+            double ground = std::numeric_limits<double>::quiet_NaN();
+            for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
+                if (interval.upper.has_value()) {
+                    ground = interval.upper->height_mm.numerical_value_in(mm);
+                }
+            }
+            if (std::isnan(ground)) {
+                continue;
+            }
+            Vec3<double> const start{x, y, ground + unit01(rng) * 30'000.0};
+            Vec3<double> const dir = unit(gauss(rng), gauss(rng), gauss(rng));
+            double const range = 1.0 + unit01(rng) * 299'999.0;
+            for (double step : {250.0, 500.0}) {
+                for (double probe : {0.0, step}) {
+                    ClearanceHit const expected =
+                        clearanceAlong(cleared, start, dir, range, step, probe);
+                    hits += expected.hit ? 1 : 0;
+                    expectEqualHit(clearanceAlong(map, start, dir, range, step, probe), expected,
+                                   &mismatches);
+                }
+            }
+            ++rays;
+        }
+        EXPECT_EQ(mismatches, 0);
+        EXPECT_GT(hits, 0);
     }
 }
 

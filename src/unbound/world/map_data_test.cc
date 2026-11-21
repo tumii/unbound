@@ -4,9 +4,11 @@
 #include <bit>
 #include <cfloat>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -18,6 +20,7 @@
 #include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_surface.hpp"
+#include "src/unbound/world/structure_grid.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 #include "unbound/common/sign_content.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -1166,6 +1169,76 @@ TEST(MapDataFiniteHeights, TutorialCopyLoadsAndANaNInLayerOneIsRejected) {
     std::string const path = tempPath("tutorial_nan.fpsmap");
     saveMap(map, path);
     EXPECT_THROW((void)loadMap(path), std::runtime_error);
+}
+
+// -- the structure grid: built by loadMap, never written ------------------------------------------
+
+GameMap mapWithSomeStructures() {
+    GameMap map = makeMap();
+    for (int i = 0; i < 12; ++i) {
+        StructurePrimitive s;
+        s.kind = i % 3 == 0 ? StructureKind::k_sphere : StructureKind::k_box;
+        s.center_x_mm = -15'000.0 + 2500.0 * i;
+        s.center_y_mm = (i % 2 == 0 ? 1.0 : -1.0) * 600.0 * i;
+        s.center_z_mm = 1000.0 + 100.0 * i;
+        s.yaw_rad = 0.2 * i;
+        s.half_x_mm = 800.0;
+        s.half_y_mm = 400.0;
+        s.half_z_mm = 600.0;
+        s.radius_mm = 700.0;
+        map.structures.push_back(s);
+    }
+    return map;
+}
+
+void expectSameGrid(StructureGrid const& a, StructureGrid const& b) {
+    ASSERT_EQ(a.boxes.size(), b.boxes.size());
+    for (std::size_t i = 0; i < a.boxes.size(); ++i) {
+        EXPECT_EQ(a.boxes[i].min_mm.x, b.boxes[i].min_mm.x);
+        EXPECT_EQ(a.boxes[i].min_mm.y, b.boxes[i].min_mm.y);
+        EXPECT_EQ(a.boxes[i].min_mm.z, b.boxes[i].min_mm.z);
+        EXPECT_EQ(a.boxes[i].max_mm.x, b.boxes[i].max_mm.x);
+        EXPECT_EQ(a.boxes[i].max_mm.y, b.boxes[i].max_mm.y);
+        EXPECT_EQ(a.boxes[i].max_mm.z, b.boxes[i].max_mm.z);
+    }
+    EXPECT_EQ(a.cell_mm, b.cell_mm);
+    EXPECT_EQ(a.origin_x_mm, b.origin_x_mm);
+    EXPECT_EQ(a.origin_y_mm, b.origin_y_mm);
+    EXPECT_EQ(a.cells_x, b.cells_x);
+    EXPECT_EQ(a.cells_y, b.cells_y);
+    EXPECT_EQ(a.cell_offsets, b.cell_offsets);
+    EXPECT_EQ(a.cell_ids, b.cell_ids);
+    EXPECT_EQ(a.first_cell_x, b.first_cell_x);
+    EXPECT_EQ(a.first_cell_y, b.first_cell_y);
+}
+
+std::vector<char> fileBytes(std::string const& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+TEST(MapDataTest, LoadBuildsTheStructureGridOverTheLoadedStructures) {
+    GameMap const map = mapWithSomeStructures();
+    ASSERT_TRUE(map.structure_grid.boxes.empty());
+    std::string const path = tempPath("structure_grid.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_EQ(loaded.structures.size(), map.structures.size());
+    EXPECT_TRUE(structureGridCovers(loaded.structure_grid, loaded.structures.size()));
+    expectSameGrid(loaded.structure_grid, buildStructureGrid(loaded.structures));
+}
+
+TEST(MapDataTest, SaveDoesNotWriteTheStructureGrid) {
+    GameMap map = mapWithSomeStructures();
+    std::string const without = tempPath("grid_absent.fpsmap");
+    saveMap(map, without);
+    map.structure_grid = buildStructureGrid(map.structures);
+    ASSERT_TRUE(structureGridCovers(map.structure_grid, map.structures.size()));
+    std::string const with = tempPath("grid_present.fpsmap");
+    saveMap(map, with);
+    std::vector<char> const a = fileBytes(without);
+    ASSERT_FALSE(a.empty());
+    EXPECT_EQ(a, fileBytes(with));
 }
 
 }  // namespace
