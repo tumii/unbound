@@ -172,7 +172,7 @@ std::vector<std::optional<ActionRejectReason>> checkAuthoredActions(
     GameMap const& map, MovementConstraint const& constraint) {
     AgentStep const result =
         stepAuthored(before, controls, std::vector<AgentAction>(actions.begin(), actions.end()),
-                     actions.front().tick, map, constraint, map.structures, 0);
+                     actions.front().tick, map, constraint, SolidSet{map}, 0);
     std::vector<std::optional<ActionRejectReason>> verdicts(actions.size());
     for (RejectedAction const& rejected : result.output.rejected) {
         for (std::size_t i = 0; i < actions.size(); ++i) {

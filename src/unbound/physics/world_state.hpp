@@ -15,7 +15,7 @@ namespace unbound {
 /// \detail A side channel that never affects the returned WorldState (the replay path passes
 ///   nullptr). `started_ns` is steady_clock since its epoch at entry (the clock profile::nowNs
 ///   reads). The nine phases are consecutive, in this order, and sum to `total_ns` exactly:
-///   solids (worldSolids), agents (agent steps, melee events, fired spawns), projectiles (the
+///   solids (deployableSolids), agents (agent steps, melee events, fired spawns), projectiles (the
 ///   marker pass, wrist-laser marks included, then the projectile step), collisions (melee hits,
 ///   projectile, shockwave and agent collisions), tethers_mines (grapple tethers, mine pass, bounds
 ///   cull), explosions (projectile blasts, mine chain, expiry), deployables (shield regen,
@@ -154,13 +154,12 @@ struct WorldStepTiming {
 ///   caught up to the produced tick by one `advanceGrappleHook` per tick of lateness. After a spawn
 ///   `projectiles_spawned = low32(first_projectile_id) + rounds spawned`. Each spawned round
 ///   (fire or projectile throw, in time or late) passes `clearLaunchStart`
-///   (physics/launch_clearance.hpp) against this tick's `worldSolids` before its `FireEvent`,
-///   recoil and late catch-up, so a round whose path from the shooter's capsule axis to its origin
-///   is blocked starts on that axis. A deciding agent's
-///   `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
-///   (physics/ballistic_aim.hpp); an authored `k_fire` keeps its own basis.
-///   `events_out->actions` receives every performed action (bases and ids filled), per agent in
-///   agent order.
+///   (physics/launch_clearance.hpp) against this tick's solids (map structures, then deployables)
+///   before its `FireEvent`, recoil and late catch-up, so a round whose path from the shooter's
+///   capsule axis to its origin is blocked starts on that axis. A deciding agent's `k_fire` is
+///   launched toward `ballisticAimTarget(...)` of its aim point (physics/ballistic_aim.hpp); an
+///   authored `k_fire` keeps its own basis. `events_out->actions` receives every performed action
+///   (bases and ids filled), per agent in agent order.
 /// \detail Apply path: an agent whose `AgentInput` holds an action list is stepped by
 ///   `stepAuthored` (physics/action_gate.hpp): it performs exactly those actions -- per kind,
 ///   every late one (tick < the produced tick) in tick order, each on its own resource against
@@ -229,7 +228,7 @@ struct WorldStepTiming {
 ///   other agent. All queries read the agents as the pass found them. Then the marker turrets
 ///   step.
 /// \detail Rounds on deployables: on a tick `stepProjectile` reports a contact with a deployable
-///   (`impact_solid` indexes past `map.structures` in `worldSolids`), that deployable takes
+///   (`impact_solid` indexes past `map.structures` in the tick's solids), that deployable takes
 ///   `directImpactHitpoints(round's weapon, immovable (std::nullopt), |round velocity before this
 ///   tick's step|)` (game/direct_hit.hpp): a deployable never moves, so the round's speed is the
 ///   closing speed and nothing is pushed. It goes through

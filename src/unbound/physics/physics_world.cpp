@@ -453,7 +453,7 @@ bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot, bool 
 
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint) {
-    return step(prev, input, now, map, constraint, map.structures);
+    return step(prev, input, now, map, constraint, SolidSet{map});
 }
 
 // ISSUE 26-09-20-15 Comment hygiene: physics inline comments

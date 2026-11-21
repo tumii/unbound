@@ -248,7 +248,7 @@ bool triggersOnProjectileContact(ProjectileState const& p, TickPoint now) {
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
-    return stepProjectile(prev, map, now, constraint, map.structures);
+    return stepProjectile(prev, map, now, constraint, SolidSet{map});
 }
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,

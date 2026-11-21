@@ -179,7 +179,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
 
     // Deployables carry forward unchanged before this tick's damage/regen/prune passes below --
     // every alive one is a solid the kernel treats exactly like a map structure this tick (see
-    // worldSolids's own doc: map structures first, then one entry per deployable, in order).
+    // `solids` below: map structures first, then one entry per deployable, in order).
     next.deployables = prev.deployables;
     next.next_deployable_id = prev.next_deployable_id;
     // Flags carry forward unchanged before the flag pass below, same convention as
@@ -190,7 +190,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::erase_if(next.rubber_patches, [&](RubberPatch const& patch) {
         return next.tick - patch.spawn_tick >= k_rubber_patch_lifetime_ns;
     });
-    std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
+    std::vector<StructurePrimitive> const deployable_solids = deployableSolids(next.deployables);
+    SolidSet const solids{map, deployable_solids};
     std::int64_t const agents_start_ns = steadyNs();
     NanosecondI64 const dt = k_physics_tick_ns * ns;
 

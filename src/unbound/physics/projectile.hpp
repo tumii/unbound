@@ -485,7 +485,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   genuine mid-sweep hit, or the first contact on the already-overlapping-at-tick-start path;
 ///   see stepProjectile's own structure-contact block in projectile.cpp) -- -1 when this tick had
 ///   no structure/deployable contact at all. `solids` is not defaulted: `stepWorld` always builds
-///   and forwards it (worldSolids(map, next.deployables)) so a solids-empty session is
+///   and forwards it (`SolidSet{map, deployableSolids(next.deployables)}`: the map structures
+///   first, then the deployables) so a solids-empty session is
 ///   byte-identical to `map.structures` alone.
 /// \detail `rubber_patches`: a round whose contact rule bounces this tick, on a face contact (map
 ///   edge, region wall, pinch, floor, ceiling, structure or deployable face) for which
