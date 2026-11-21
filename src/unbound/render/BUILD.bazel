@@ -1203,6 +1203,7 @@ cc_library(
     deps = [
         "//src/unbound/world:map_data",
         "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
     ],
