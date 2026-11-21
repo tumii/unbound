@@ -22,7 +22,7 @@ import sys
 
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, _footprint_holds, clear_flags, drop_buried,
                                flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
-from interior_solid import dif_bsp, interior_boxes
+from interior_solid import dif_bsp, interior_shape
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
                            classify_interior, crop_grid, parse_mis, read_ter, sample_grid_height_m,
@@ -238,14 +238,16 @@ def _convert(args):
     crop_w, crop_h = (cols - 1) * cell_m, (rows - 1) * cell_m
 
     shapes = {}
+    fragments = 0
     boxes = []
     for index, (name, position, rotation, scale) in enumerate(placements):
         if classify_interior(name) is None:
             continue
         key = name.lower()
         if key not in shapes:
-            shapes[key] = interior_boxes(dif_bsp(_read_required(args.t2_data, name)))
-        for box in place_interior_boxes(position, t2_yaw(rotation), shapes[key], origin, scale):
+            shapes[key] = interior_shape(dif_bsp(_read_required(args.t2_data, name)))
+        fragments += shapes[key][1]
+        for box in place_interior_boxes(position, t2_yaw(rotation), shapes[key][0], origin, scale):
             cx, cy, _ = box["center_mm"]
             if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
                 continue
@@ -328,14 +330,16 @@ def _convert(args):
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    return "t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, carves {}".format(
-        cols, rows, kept, skipped, len(cleared), len(regions))
+    return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, carves {}, "
+            "fragments dropped {}".format(cols, rows, kept, skipped, len(cleared), len(regions),
+                                          fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --t2-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped,
-    interior boxes and terrain carves written).
+    interior boxes and terrain carves written, detached fragment boxes dropped summed over every
+    placed non-rock interior).
     \\detail --style-from reads an existing manifest completely before anything is written, so it
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no

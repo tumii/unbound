@@ -1,6 +1,7 @@
-"""Generation-independent placement rules for converted classic maps: the manifest boxes of a placed
-interior, the drop of boxes buried under the terrain, flag clearance through interiors, the quarter-turn orientation and the flag objectives
-with their pedestals. Stdlib only; every function is pure."""
+"""Generation-independent placement rules for converted classic maps: the manifest boxes of a
+placed interior, the drop of boxes buried under the terrain, flag clearance through interiors,
+the quarter-turn orientation and the flag objectives with their pedestals. Stdlib only; every
+function is pure."""
 import copy
 import math
 

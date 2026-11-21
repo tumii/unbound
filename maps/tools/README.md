@@ -244,7 +244,8 @@ python3 maps/tools/t1_to_source.py --game-data maps/classic_import/t1gd \
 terrain block's height range, the grid size, the interiors kept and skipped
 and the interior boxes written (`interiors kept K skipped S, boxes B`: K counts
 the non-rock interiors with at least one box in the manifest, S every other
-placed interior, B the interior boxes, pedestals excluded).
+placed interior, B the interior boxes, pedestals excluded; then
+`fragments dropped F`).
 Exit 0 on success, 2 with a message on any input or validation error.
 
 ### Rules
@@ -273,8 +274,17 @@ Exit 0 on success, 2 with a message on any input or validation error.
   order with the fewest boxes wins, ties to the first. Each box's faces are
   then tightened on a `TIGHTEN_STEP_M` 0.25 m lattice to half a step beyond
   the outermost solid sample, snapped to an axis-aligned BSP plane within
-  half a step, and clipped to the interior's bounds. The boxes partition the
-  shell (no overlaps). Sloped surfaces become 2 m steps.
+  half a step, and clipped to the interior's bounds; a face lying on another
+  box's face keeps that shared seam, so no slit opens between boxes. The
+  boxes partition the shell (no overlaps). Openings are kept at 2 m
+  resolution only. Sloped surfaces become 2 m steps.
+- Detached fragments: of an interior's merged boxes only the connected group
+  (face or edge contact) with the largest volume is kept; every other group
+  is dropped. This removes the pieces of thin frames the 1 m sampling catches
+  only in fragments (the gate frames over T2 Dangerous Crossing's bridge
+  ends); a genuinely detached part of an interior is dropped too. The summary
+  line counts these boxes (`fragments dropped F`, summed over every placed
+  non-rock interior).
 - Placement (`classic_placement.place_interior_boxes`): every local box is
   placed like the interior: centre position + Rz(rz)·(min + max)/2,
   `yaw_deg` = degrees(rz), absolute z. Tilt (rx, ry) is ignored with a
@@ -286,8 +296,9 @@ Exit 0 on success, 2 with a message on any input or validation error.
 - Flag clearance: a box whose footprint holds a flag's (x, y) and whose
   bottom is below the flag gets its top lowered to flag z - 1 m; otherwise a
   bottom under flag z + 3 m is raised to flag z + 3 m. A box this clips to
-  less than `MIN_CLEARED_HEIGHT_MM` 500 mm of height is dropped. Each flag gets an absolute `flag_stand` at the mission
-  position and an 8 x 8 x 1 m pedestal under it (exempt from clearance).
+  less than `MIN_CLEARED_HEIGHT_MM` 500 mm of height is dropped. Each flag
+  gets an absolute `flag_stand` at the mission position and an 8 x 8 x 1 m
+  pedestal under it (exempt from clearance).
 - Spawn zones: `spawn_boxes` behind each flag; `rotate_quarter_turns` from
   `flag2 - flag1` by the rule above.
 - Layer style by the `.dtf` material list (any other is an error):
@@ -311,9 +322,10 @@ Exit 0 on success, 2 with a message on any input or validation error.
 Converts an original Tribes 2 mission into the source format above with the
 same placement rules as `t1_to_source.py`: bases are the real interior boxes
 at the mission's positions, and flags stand at the mission's height on their
-base. Stdlib only. Interior shapes come from `interior_solid.py`. Reuses `parse_mis`, `read_ter`, `crop_grid`,
-`sample_grid_height_m`, `spawn_boxes`, `write_png16` and `classify_interior`
-from `ter_to_source.py` and the rules of `classic_placement.py`.
+base. Stdlib only. Interior shapes come from `interior_solid.py`. Reuses
+`parse_mis`, `read_ter`, `crop_grid`, `sample_grid_height_m`, `spawn_boxes`,
+`write_png16` and `classify_interior` from `ter_to_source.py` and the rules of
+`classic_placement.py`.
 
 ### Inputs
 
@@ -345,7 +357,8 @@ python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
 `terrains/`, `interiors/`, then at the top. The terrain is `<mission>.ter`.
 Prints one line: the grid size, the interiors kept and skipped, the interior
 boxes and the terrain carves written (`interiors kept K skipped S, boxes B,
-carves C`, K, S and B as in `t1_to_source.py`, C the regions). Exit 0 on
+carves C, fragments dropped F`, K, S, B and F as in `t1_to_source.py`, C the
+regions). Exit 0 on
 success, 2 with a message on any input or validation error: a missing `.mis`,
 `.ter` or `.dif`, a `.dif` whose detail-0 BSP `interior_solid.dif_bsp` cannot
 decode (not container version 44, a preview image, interior version not 0),

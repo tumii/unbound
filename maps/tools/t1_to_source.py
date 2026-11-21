@@ -22,7 +22,7 @@ from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
                                flag_objectives_and_pedestals, place_interior_boxes, quarter_turns)
 from darkstar_volume import (TerrainBlock, interior_dig_names, open_volume, read_terrain_block,
                              read_terrain_index)
-from interior_solid import dig_bsp, interior_boxes
+from interior_solid import dig_bsp, interior_shape
 from ter_to_source import (CROP_MARGIN_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM,
                            classify_interior, spawn_boxes, write_png16)
 
@@ -351,6 +351,7 @@ def _convert(args):
     volumes = _Volumes(_zip_paths(args.game_data, args.mission))
     half_w_mm, half_h_mm = extent[2] * 500.0, extent[3] * 500.0
     shapes = {}
+    fragments = 0
     boxes = []
     for index, (file_name, position, rotation) in enumerate(mission.interiors):
         if classify_interior(file_name) is None:
@@ -360,11 +361,12 @@ def _convert(args):
             raise ValueError("{} lists no .dig".format(file_name))
         key = digs[0].lower()
         if key not in shapes:
-            shapes[key] = interior_boxes(dig_bsp(volumes.read(digs[0])))
+            shapes[key] = interior_shape(dig_bsp(volumes.read(digs[0])))
+        fragments += shapes[key][1]
         if abs(rotation[0]) > TILT_WARN_RAD or abs(rotation[1]) > TILT_WARN_RAD:
             print("t1_to_source: warning: {} tilt ({:.3f}, {:.3f}) rad ignored".format(
                 file_name, rotation[0], rotation[1]), file=sys.stderr)
-        for box in place_interior_boxes(position, rotation[2], shapes[key], origin):
+        for box in place_interior_boxes(position, rotation[2], shapes[key][0], origin):
             cx, cy, _ = box["center_mm"]
             if abs(cx) > half_w_mm or abs(cy) > half_h_mm:
                 continue
@@ -415,17 +417,20 @@ def _convert(args):
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), levels)
     return ("t1_to_source: block range {:.2f}..{:.2f} m, grid {}x{}, interiors kept {} skipped "
-            "{}, boxes {}".format(min(block.heights_m), max(block.heights_m), len(grid[0]),
-                                  len(grid), kept, skipped, len(cleared)))
+            "{}, boxes {}, fragments dropped {}".format(
+                min(block.heights_m), max(block.heights_m), len(grid[0]), len(grid), kept, skipped,
+                len(cleared), fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --game-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (block range, grid size, interiors kept
-    and skipped, interior boxes written).
+    and skipped, interior boxes written, detached fragment boxes dropped summed over every placed
+    non-rock interior).
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
-    file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects, unsupported terrain or material list, height
-    out of the 16-bit range, a drop point more than 0.5 m under the terrain)."""
+    file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects,
+    unsupported terrain or material list, height out of the 16-bit range, a drop point more than
+    0.5 m under the terrain)."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game-data", dest="game_data", required=True,
