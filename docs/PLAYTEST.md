@@ -1729,6 +1729,21 @@ Build first: `bazel build //...`.
   - Heavy suit: repeat one map; the heavy reaches each flag from its spawn.
   - Wrong: a flag inside a building or on a tall column, a spawn outside the boundary, a deck or pad buried in a hill, a map that feels several times larger or smaller than its T2 twin.
 - P-MAP-70 Scarabrae south strip (`./play --host`, `/force map t2_scarabrae`, 3D, any suit): fly along the map's south edge, which is the original's west strip beyond the terrain block. Correct: rolling hills that continue the terrain, the way the original engine repeated it. Wrong: straight parallel ridges running to the edge, or a cliff or step where the repeat begins.
+- P-MAP-71 Tilted structures in 3D (3D, medium suit; setup below). Walk round each exhibit.
+  - Correct: every face is flat and closed, and the grid lies on each face, square and aligned with its edges. The tumbler and its copy are mirror images across the map's centre line (north-south), not two copies with the same handedness.
+  - Wrong: a face missing or seen from inside; a gap at an edge; grid lines skewed or stretched on a tilted face; the copy turned like the original instead of mirrored.
+- P-MAP-72 Standing, sliding and spawning on tilted tops (light and heavy suit each).
+  - Spawn as team 1: you drop onto the ramp's top and stand still, with no creep downhill. Walk east down the ramp onto the ground and back up with no step or stall. The west end is a 2 m drop.
+  - Jet onto the slab's large east-facing face: you slide down to the ground without catching. Its narrow top edge (7 m up) holds you.
+  - As heavy, walk west to east under the overhang without touching it; jet onto its flat roof and stand.
+  - Stand on the leaning pyramid's top face (tilted 30°).
+  - Wrong: creeping on the ramp; standing on the 70° face; a heavy blocked under the overhang; a spawn inside the ramp or beside it.
+  - Over-corrected: sliding off the 10° ramp or the pyramid top.
+- P-MAP-73 2D slice of tilted structures (bind `bind_toggle_slice_view` in the settings, press it for the side view, medium suit).
+  - On the ramp, the cut is a slab rising toward the west at 10°, the suit standing on its upper edge.
+  - Turn and walk to each exhibit: the overhang's cut is a triangle with its flat side up and its point toward the west, floating 3 m above the ground; the tumbler's cut changes shape as you cross it; every cut sits where the 3D view shows the structure and where you collide with it.
+  - Wrong: an upright rectangle where a tilted outline belongs; a cut offset from the place you collide.
+  - Setup for P-MAP-71 to 73: `bazel build //maps:all //src/unbound/app:main`, `./play --host`, chat `bots 0`, then `/dev_test_map tilt_park`, 1280x720. From team 1's spawn on the ramp (west), the slab stands 40 m south, the overhang 30 m east, the leaning pyramid 60 m east, and the tumbler and its mirror copy float at (-15 m, -20 m) and (15 m, -20 m).
 - P-MAP-34 Spawn zones (`./play --host`, `/force mode ctf`, then `/force map skatepark` and later `/force map dangerous_crossing_t2`): on skatepark the spawn screen shows each team's two zones as large rounded rectangles filling the map corners, and a pick anywhere in one spawns there; on dangerous_crossing_t2 each team's zone fills the map from just behind its base to the map edge, across the whole width. Wrong: small circles; a zone outside the map; a spawn inside a hill or the base.
 - P-MAP-35 Rabbit Hole: `./play --host`, `/force map rabbit_hole`, mode `ffa`, then `tdm`; try each suit.
   - Correct: green bowl with bright green grid and brown height lines under a blue sky; the apron around the hill is plain green. Walking or skiing into and out of all six trench mouths (also near their corners) never snags at the threshold; each mouth reads as a slot cut into the hill with brown walls (main tunnel) or the arm's hue (cross tunnels, matching the orb in that quadrant). The cavern is round with a smooth bowl floor and a ragged top, the MERC flag stand at its bottom; the shaft has yellow walls and shows sky. The halfpipe square in the south rides like a skate bowl around a grey podium; the grey wall floats 25 m up in the north. In ffa both spawn strips are offered. Frame rate comparable to `rolling_hills_1600x1600`.
