@@ -481,7 +481,8 @@ def _cut(box, column):
 
 def _remerge(boxes):
     """\\brief Step 3 of cut_boxes: boxes joined along x, y, z passes until a pass changes nothing,
-    sorted by (x0, y0, z0, x1, y1, z1)."""
+    sorted by (x0, y0, z0, x1, y1, z1). A joined box spans the intersection of the two boxes'
+    ranges on the other two axes, so it never reaches past either."""
     boxes = [(tuple(b[0]), tuple(b[1])) for b in boxes]
     changed = True
     while changed:
@@ -498,9 +499,11 @@ def _remerge(boxes):
                 current = chain[0]
                 for box in chain[1:]:
                     if abs(box[0][axis] - current[1][axis]) <= _RANGE_EPS:
-                        hi = list(current[1])
+                        lo = [max(current[0][a], box[0][a]) for a in range(3)]
+                        hi = [min(current[1][a], box[1][a]) for a in range(3)]
+                        lo[axis] = current[0][axis]
                         hi[axis] = box[1][axis]
-                        current = (current[0], tuple(hi))
+                        current = (tuple(lo), tuple(hi))
                         changed = True
                     else:
                         joined.append(current)
@@ -542,7 +545,8 @@ def cut_boxes(sh, boxes, wedges):
       only when tightening would drop it, so the drop loses no solid lattice point.
     3 Re-merge: passes over the axes x, y, z until a full pass changes nothing; per axis, boxes
       with equal ranges (to 1e-6) on the other two axes join where one's high end meets the next
-      one's low end (to 1e-6). The result is sorted by (x0, y0, z0, x1, y1, z1).
+      one's low end (to 1e-6); the joined box keeps the intersection of their ranges on the other
+      two axes. The result is sorted by (x0, y0, z0, x1, y1, z1).
     4 Tighten: tighten_box with the columns as `excluded` (a point strictly inside a column is
       not solid), snaps = the columns' face coordinates per axis, and kept_faces = the box's faces
       that lie on a face of another re-merged box or of a column with positive contact area, so
