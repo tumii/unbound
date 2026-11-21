@@ -19,6 +19,7 @@ DIG_FRONT_EPS = 1e-5
 DIF_CONTAINER_VERSION = 44
 DIF_FRONT_EPS = -1e-9
 AXIS_PLANE_MIN_NORMAL = 0.9999
+CONTACT_EPS_M = 1e-6
 EMPTY_LEAF = -1
 SOLID_LEAF = -2
 
@@ -123,7 +124,8 @@ def dif_bsp(data):
     """\\brief The BSP of detail 0 of a Tribes 2 interior (.dif) file's bytes.
     \\detail Little-endian. u32 container version (44), u8 preview flag (0), u32 detail count
     (>= 1); from byte 9: u32 interior version (0), u32 detail level, u32 min pixels, 3 f32 low,
-    3 f32 high, 4 f32 sphere, u8 alarm flag, u32 light-state count; then counted arrays, each a
+    3 f32 high, 4 f32 sphere, u8 alarm flag, u32 light-state count (no light-state entries
+    follow it); then counted arrays, each a
     u32 count (bit 31 must be clear) followed by its entries: normals (3 f32), planes (i16 normal
     index, f32 d; 6 bytes), points (3 f32), point visibility (u8), texgen (8 f32), BSP nodes
     (u16 plane index, u16 front, u16 back), BSP solid leaves (6 bytes). A node's plane index has
@@ -542,16 +544,22 @@ def _axis_planes(bsp):
     return [sorted(values) for values in planes]
 
 
-def _tighten(box, merged, solid, planes, origin):
+def _tighten(box, merged, solid, planes, origin, kept_faces):
     """\\brief The box (lo, hi lists, local metres) with its faces moved inward in the order -x,
     +x, -y, +y, -z, +z as interior_boxes describes; None when it holds no shell-solid lattice
     point.
     \\detail `merged` is the merged extent (lo, hi), which no face passes; `origin` is the raw
-    grid's origin, the lattice's reference."""
+    grid's origin, the lattice's reference; a face (axis, side) in `kept_faces` stays where it
+    is."""
     lo, hi = box
     half = TIGHTEN_STEP_M / 2.0
+    whole = [_lattice_range(lo[a] - origin[a], hi[a] - origin[a]) for a in range(3)]
+    if not solid.any_in(whole):
+        return None
     for axis in range(3):
         for side in (0, 1):
+            if (axis, side) in kept_faces:
+                continue
             ranges = [_lattice_range(lo[a] - origin[a], hi[a] - origin[a]) for a in range(3)]
             n0, n1 = ranges[axis]
             layers = range(n0, n1) if side == 0 else range(n1 - 1, n0 - 1, -1)
@@ -582,9 +590,88 @@ def _tighten(box, merged, solid, planes, origin):
     return lo, hi
 
 
+def _touch(a, b):
+    """\\brief Whether merged cell boxes a and b ((i0, i1, j0, j1, k0, k1)) touch by face
+    contact: closed ranges meet on every axis and the open ranges overlap on at least two axes.
+    Overlapping boxes never occur."""
+    positive = 0
+    for axis in range(3):
+        a0, a1, b0, b1 = a[2 * axis], a[2 * axis + 1], b[2 * axis], b[2 * axis + 1]
+        if a0 > b1 or b0 > a1:
+            return False
+        if a0 < b1 and b0 < a1:
+            positive += 1
+    return positive >= 2
+
+
+def _boxes_touch(a, b):
+    """\\brief Whether local boxes a and b ((lo, hi) 3-tuples, metres) touch by face or edge
+    contact: their closed extents meet within CONTACT_EPS_M on every axis and their open extents
+    overlap by more than CONTACT_EPS_M on at least one axis."""
+    positive = 0
+    for axis in range(3):
+        if a[0][axis] > b[1][axis] + CONTACT_EPS_M or b[0][axis] > a[1][axis] + CONTACT_EPS_M:
+            return False
+        if min(a[1][axis], b[1][axis]) - max(a[0][axis], b[0][axis]) > CONTACT_EPS_M:
+            positive += 1
+    return positive >= 1
+
+
+def _main_group(boxes):
+    """\\brief (kept, dropped count): the local boxes of the connected group (_boxes_touch) with
+    the largest total volume, ties to the group holding the earliest box, in input order."""
+    group = [-1] * len(boxes)
+    groups = []
+    for start in range(len(boxes)):
+        if group[start] >= 0:
+            continue
+        group[start] = len(groups)
+        members, stack = [], [start]
+        while stack:
+            current = stack.pop()
+            members.append(current)
+            for other in range(len(boxes)):
+                if group[other] < 0 and _boxes_touch(boxes[current], boxes[other]):
+                    group[other] = group[start]
+                    stack.append(other)
+        groups.append(members)
+    if not groups:
+        return [], 0
+
+    def volume(members):
+        return sum((boxes[m][1][0] - boxes[m][0][0]) * (boxes[m][1][1] - boxes[m][0][1])
+                   * (boxes[m][1][2] - boxes[m][0][2]) for m in members)
+
+    best = max(range(len(groups)), key=lambda g: (volume(groups[g]), -g))
+    kept = [box for index, box in enumerate(boxes) if group[index] == best]
+    return kept, len(boxes) - len(kept)
+
+
+def _shared_faces(box, boxes):
+    """\\brief The faces (axis, side 0 = low, 1 = high) of merged cell box `box` that lie on a
+    face of another box of `boxes` with positive contact area."""
+    faces = set()
+    for other in boxes:
+        if other is box or not _touch(box, other):
+            continue
+        for axis in range(3):
+            if box[2 * axis] == other[2 * axis + 1]:
+                faces.add((axis, 0))
+            if box[2 * axis + 1] == other[2 * axis]:
+                faces.add((axis, 1))
+    return faces
+
+
 def interior_boxes(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
-    """\\brief The interior's outer shell as tight local boxes ((x0, y0, z0), (x1, y1, z1)),
-    metres, x0 < x1, y0 < y1, z0 < z1.
+    """\\brief The boxes of interior_shape(bsp, cell_m, opening_m), without the dropped count.
+    \\pre as interior_shape."""
+    return interior_shape(bsp, cell_m, opening_m)[0]
+
+
+def interior_shape(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
+    """\\brief (boxes, dropped): the interior's outer shell as tight local boxes
+    ((x0, y0, z0), (x1, y1, z1)), metres, x0 < x1, y0 < y1, z0 < z1, and the number of tightened
+    boxes dropped as detached fragments.
     \\pre cell_m >= 1 and opening_m >= 0 are integers, opening_m <= VOXEL_PAD_CELLS. A violation is
     undefined.
     \\detail raw = solid_cells(bsp); shell = outer_shell(raw, opening_m); coarse = coarsen(shell,
@@ -592,15 +679,27 @@ def interior_boxes(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     fewest boxes, ties to the earliest. The shell solid at point p is p lying in [low, high] and
     either point_solid(bsp, p) or p's 1 m cell being filled (shell 1, raw 0). Each box is then
     tightened, faces in the order -x, +x, -y, +y, -z, +z, each against the box's current extent.
-    On the lattice of points raw.origin + (n + 0.5) * TIGHTEN_STEP_M per axis, the face moves
-    inward to half a step beyond the outermost lattice layer inside the box that holds a
+    A face that lies on a face of another merged box with positive contact area stays at its
+    merged position, so the seam is shared and no slit opens between the boxes; a box with no
+    shell-solid lattice point at all is dropped before any face moves. On the lattice of points
+    raw.origin + (n + 0.5) * TIGHTEN_STEP_M per axis, the face moves inward to half a step
+    beyond the outermost lattice layer inside the box that holds a
     shell-solid point. It then moves to the nearest axis-aligned BSP plane coordinate (a node
     plane with |n_axis| >= 0.9999, at -d / n_axis) strictly within half a step of it, if any, but
     never beyond the merged extent. Last, each box is clipped to [low, high]; a box left empty on
-    an axis by that clip is dropped. A box never grows and never loses a shell-solid lattice
-    point. A box with no shell-solid lattice point at all is dropped (the merge count is an upper
-    bound). Output order is merge order. A solid axis-aligned box BSP whose every extent is
-    >= 0.5 m gives exactly [(low, high)] (float32 plane values)."""
+    an axis by that clip is dropped. Of the tightened boxes only the connected group (boxes
+    touching by face or edge contact within 1e-6 m, corner contact not counting) with the largest
+    volume is kept, ties to the group holding the earliest box; every other group is dropped and
+    counted in `dropped`. This removes the fragments of thin frames the 1 m sampling catches only
+    in pieces (gate frames that float over a bridge deck); a detached part of an interior is
+    dropped too. A box never grows and never loses a shell-solid lattice
+    point, and every shell-solid lattice point of the kept group lies in some box (the merge
+    count is an upper bound of the box count). Openings are kept at cell_m resolution only: a
+    merged box keeps its coarse face where another part of the box reaches that face, so an
+    opening narrower or lower than a cell_m step can be partly covered (a tunnel floor at 1.3 m
+    under a box face at 2 m stays covered up to 2 m). Output order is merge order. A solid
+    axis-aligned box BSP whose every extent is >= 0.5 m gives exactly ([(low, high)], 0)
+    (float32 plane values)."""
     raw = solid_cells(bsp)
     shell = outer_shell(raw, opening_m)
     coarse = coarsen(shell, cell_m)
@@ -613,11 +712,12 @@ def interior_boxes(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
     planes = _axis_planes(bsp)
     origin = raw.origin_m
     result = []
-    for i0, i1, j0, j1, k0, k1 in best:
+    for merged_box in best:
+        i0, i1, j0, j1, k0, k1 = merged_box
         merged_lo = [origin[0] + i0 * cell_m, origin[1] + j0 * cell_m, origin[2] + k0 * cell_m]
         merged_hi = [origin[0] + i1 * cell_m, origin[1] + j1 * cell_m, origin[2] + k1 * cell_m]
         tight = _tighten((list(merged_lo), list(merged_hi)), (merged_lo, merged_hi), solid,
-                         planes, origin)
+                         planes, origin, _shared_faces(merged_box, best))
         if tight is None:
             continue
         lo = tuple(max(tight[0][a], bsp.low[a]) for a in range(3))
@@ -625,4 +725,4 @@ def interior_boxes(bsp, cell_m=SHELL_CELL_M, opening_m=SHELL_OPENING_M):
         if any(lo[a] >= hi[a] for a in range(3)):
             continue
         result.append((lo, hi))
-    return result
+    return _main_group(result)
