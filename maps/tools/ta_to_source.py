@@ -43,6 +43,9 @@ LOW_PATCH_MM = 1500.0
 CONTACT_MM = 1.0
 SPLIT_EPS_M = 1e-6
 ALIGN_EPS = 1e-3
+TROUGH_CARVE_SEGMENT_M = 8.0
+TROUGH_CARVE_MARGIN_M = 0.5
+TROUGH_CARVE_GROW_M = 0.25
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 HEIGHT_UNITS_PER_METER = 32.0
 MAX_HEIGHT_UNIT = 65535
@@ -327,6 +330,60 @@ def _arc_band(boxes, fit, frame, closed):
     return kept
 
 
+def _trough_carves(fit, frame, z_max_mm):
+    """\\brief Void z_span regions (manifest mm) over a trough's open segment that keep the
+    terrain inside the trough below its ride surface.
+    \\detail The trough (a fit_trough dict, our frame; frame = (cx, cy, z_off)) is cut along its
+    axis into n = ceil(length / TROUGH_CARVE_SEGMENT_M) equal segments. Each segment gives one
+    region {"shape": "polygon", "points_mm": the rectangle a in [a0 - g, a1 + g], b in
+    [-chord/2 - g, chord/2 + g] (g = TROUGH_CARVE_GROW_M, so the rims and the trough ends lie
+    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y within ALIGN_EPS as
+    _arc_band does), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": the lower
+    of the ride floor heights (axis - TROUGH_RADIUS_M, following the slope) at a0 and a1, minus
+    TROUGH_CARVE_MARGIN_M, "z_max_mm": z_max_mm}, in increasing a. The ride surface lies at or
+    above the ride floor everywhere across the chord, so terrain lowered to z_min_mm stays under
+    it."""
+    cx, cy, z_off = frame
+    u = (math.cos(fit["yaw_rad"]), math.sin(fit["yaw_rad"]))
+    if abs(u[1]) < ALIGN_EPS:
+        u = (math.copysign(1.0, u[0]), 0.0)
+    elif abs(u[0]) < ALIGN_EPS:
+        u = (0.0, math.copysign(1.0, u[1]))
+    v = (-u[1], u[0])
+    fx, fy, fz = fit["center"]
+    length = fit["length"]
+    w = fit["chord"] / 2.0
+    n = max(1, int(math.ceil(length / TROUGH_CARVE_SEGMENT_M)))
+    regions = []
+    for k in range(n):
+        a0 = -length / 2.0 + length * k / n
+        a1 = -length / 2.0 + length * (k + 1) / n
+        floor = fz - TROUGH_RADIUS_M + min(fit["slope"] * a0, fit["slope"] * a1)
+        g = TROUGH_CARVE_GROW_M
+        corners = [(a0 - g, -w - g), (a1 + g, -w - g), (a1 + g, w + g), (a0 - g, w + g)]
+        regions.append({
+            "shape": "polygon",
+            "points_mm": [[_mm((fx + a * u[0] + b * v[0] - cx) * 1000.0),
+                           _mm((fy + a * u[1] + b * v[1] - cy) * 1000.0)] for a, b in corners],
+            "sign": "void",
+            "extent": "z_span",
+            "base_layer": 0,
+            "z_min_mm": _mm((floor - TROUGH_CARVE_MARGIN_M + z_off) * 1000.0),
+            "z_max_mm": z_max_mm,
+        })
+    return regions
+
+
+def _inside_polygon(points, x, y):
+    """\\brief True when (x, y) lies inside or on the convex counter-clockwise polygon."""
+    count = len(points)
+    for i in range(count):
+        (x0, y0), (x1, y1) = points[i], points[(i + 1) % count]
+        if (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) < -1e-6:
+            return False
+    return True
+
+
 def _footprint_max_terrain_mm(box, height_mm, step_mm):
     """\\brief The highest height_mm over the box's footprint, sampled on a lattice of at most
     step_mm plus the footprint's edges and corners."""
@@ -570,12 +627,13 @@ def _convert(args):
         region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
         if region is not None:
             regions.append(region)
+    for _arc, fit in trough_fits:
+        regions.extend(_trough_carves(fit, (cx, cy, z_off), z_max_mm))
 
     def carved_terrain_mm(x_mm, y_mm):
         height = terrain_mm(x_mm, y_mm)
         for region in regions:
-            (x0, y0), _, (x1, y1), _ = region["points_mm"]
-            if x0 <= x_mm <= x1 and y0 <= y_mm <= y1:
+            if _inside_polygon(region["points_mm"], x_mm, y_mm):
                 height = min(height, region["z_min_mm"])
         return height
 
@@ -645,7 +703,7 @@ def main(argv=None):
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
     buildings B instances, boxes N, cylinders K, carves H` (B counts building instances, hull
     instances of short clusters and half pipes with kept viaduct triangles; N the building boxes
-    after drop_buried and clear_flags; K the ship cylinders; H the hole carves).
+    after drop_buried and clear_flags; K the ship cylinders; H the carve regions: hole carves plus the trough carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
     instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
     assembly), written with indent 2 and a trailing newline. A rock or cliff instance (ROCK_RE)
@@ -661,7 +719,9 @@ def main(argv=None):
     lowered to each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
     the carved terrain's highest point under them is dropped (drop_low_patches, sampled every
-    half cell); then clear_flags clips the boxes over each flag. --style-from is read completely before anything is written
+    half cell); then clear_flags clips the boxes over each flag. After the hole carves, each
+    trough adds the void z_span regions of _trough_carves, so the terrain inside its open segment
+    stays below its ride surface; the carved terrain counts them as well. --style-from is read completely before anything is written
     (it may be the manifest being replaced) and copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present.
     \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
