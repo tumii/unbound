@@ -211,8 +211,8 @@ def _linfit(xs, ys):
 
 
 def _frame(pts, yaw_deg):
-    """\\brief Local points turned into the frame of yaw `yaw_deg`: (u, v, z) with u = x cos + y sin,
-    v = -x sin + y cos."""
+    """\\brief Local points turned into the frame of yaw `yaw_deg`: (u, v, z) with
+    u = x cos + y sin, v = -x sin + y cos."""
     c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
     return [(x * c + y * s, -x * s + y * c, z) for x, y, z in pts]
 
@@ -507,6 +507,16 @@ def _blocked(grid, shape, keep_open):
         us = {layers[c][0] for c in comp}
         vs = {layers[c][1] for c in comp}
         if (lo_u in us and hi_u in us) or (lo_v in vs and hi_v in vs):
+            return True
+    return False
+
+
+def _holds_any(grid, shape, cells):
+    """\\brief Whether the centre of any cell of `cells` (indices into `grid`) lies in `shape`."""
+    for c in cells:
+        x, y, z = _centre(grid, c)
+        u, v = _frame_point(shape, x, y)
+        if _inside(shape, u, v, z):
             return True
     return False
 
@@ -905,7 +915,8 @@ def _pool_pieces(sh, pool, keep_open):
     is left out and its pool cells are merged at 1 m instead (best of MERGE_ORDERS likewise).
     Each box is tightened with tighten_box, keeping the faces shared with another pool box of
     either size and the faces with a shell-solid cell just beyond them (not _face_exposed: in
-    contact with an accepted piece), and clipped to the BSP bounds; a box that tightens to nothing or is clipped empty is
+    contact with an accepted piece), and clipped to the BSP bounds; a box that tightens to
+    nothing or is clipped empty is
     dropped. Order: the coarse boxes, then the 1 m boxes, each in merge order."""
     grid = sh.shell
     nx_, ny_, _ = grid.dims
@@ -962,8 +973,8 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     smallest cell index, a LIFO stack of regions): the candidates over the frame yaws (0, then up
     to two dominant wall yaws of the BSP's vertical node planes, mod 90 rounded to 0.5 degrees and
     at least 2 degrees apart) are box, tapered (each side a least-squares line over the 1 m
-    layers), frustum (unless allow_round is False; only for regions of >= 50 cells whose big
-    layers are round) and wedge (rising along u or v, either way); IoU = hits / (cells + volume -
+    layers), frustum (unless allow_round is False; only for regions passing the round gate below)
+    and wedge (rising along u or v, either way); IoU = hits / (cells + volume -
     hits), hits sub-sampled at 8 points per cell for regions of <= 4096 cells. The candidate with
     the highest IoU that reaches FIT_IOU_MIN and is not blocked is accepted. A candidate is
     blocked when the centre of a keep_open cell lies in it, or by the passage rule: the empty
@@ -984,16 +995,31 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     would leave a face without extent is skipped; frustum radii are not snapped (they follow the
     snapped heights along the radius line). A tapered piece's top and bottom extents are widened
     about their mid-lines to at least TAPER_MIN_TOP_M, a frustum's bottom radius to at least
-    TAPER_MIN_TOP_M. Last, only the largest-volume group of pieces whose axis-aligned bounds touch
-    (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: accepted pieces
+    TAPER_MIN_TOP_M. A snapped shape that would hold the centre of a keep_open cell is replaced by
+    its unsnapped shape. Last, only the largest-volume group of pieces whose axis-aligned bounds
+    touch (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: accepted pieces
     in acceptance order, then pool boxes (2 m, then 1 m, each in merge order).
+    Round gate: a region gets a frustum candidate only when it has >= ROUND_MIN_CELLS (50) cells,
+    its 1 m z layers of >= ROUND_LAYER_MIN_CELLS (8) cells number at least max(2, layers // 2),
+    and in each such layer the farthest cell centre from the region's centroid (x, y) lies within
+    ROUND_RADIUS_FACTOR (1.25) r + ROUND_RADIUS_SLACK_M (0.75 m), r = sqrt(layer cells / pi);
+    its radius is the least-squares line over the layers' r (clamped at 0) about the centroid.
     Properties: every shell cell lies in a region that was accepted (its piece reaching
-    FIT_IOU_MIN against the region before snapping, so up to that IoU's share of the region's
-    cells may lie outside it), in a pool box, in the up-to-half-a-cell margin a pool box tightens
-    away, or in a dropped group; no accepted piece covers a through-passage of empty cells
-    (passage rule) or the centre of a keep_open cell; a single solid axis-aligned box BSP with
-    every extent >= 2 m gives exactly one "box" piece equal to its bounds (yaw 0); deterministic
-    for equal input."""
+    FIT_IOU_MIN against the region before snapping, so about 1 - IoU of the region's cells may
+    lie outside it), in a pool box, in the up-to-half-a-cell margin a pool box tightens away, or
+    in a dropped group; no accepted piece covers a through-passage of empty cells (passage rule);
+    no accepted piece holds the centre of a keep_open cell, except by the TAPER_MIN_TOP_M
+    widening of a tapered top or bottom (at most TAPER_MIN_TOP_M / 2 per side) or a frustum's
+    bottom radius; deterministic for equal input. Shapes (BSPs as interior_bytes_testlib writes
+    them): a single solid axis-aligned box with every extent >= 2 m gives exactly one "box"
+    piece equal to its bounds (yaw 0); the same box turned 45 degrees about z gives exactly one
+    "box" piece with yaw_deg 45 (mod 90) and half extents within SNAP_MAX_M of the box's; a
+    solid pyramid (four planes sloping in from a square base of side >= 8 m to an apex above its
+    centre) gives exactly one "tapered" piece, every top extent >= TAPER_MIN_TOP_M; the same
+    pyramid inverted (apex down, square top) gives exactly one "tapered" piece with negative
+    insets (an overhanging top); a solid vertical cylinder (>= 32 faces) of radius >= 4 m and
+    height >= 3 m gives exactly one "frustum" piece when allow_round is True.
+    """
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
@@ -1024,6 +1050,8 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
                 shape = _snap_wedge(shape, planes, grid)
             else:
                 shape = _snap_frustum(shape, planes, grid)
+            if _holds_any(grid, shape, keep_open):
+                shape = chosen[2]
             accepted.append(_piece(chosen[1], shape))
             continue
         if n < SPLIT_MIN_M3 or depth >= SPLIT_MAX_DEPTH:
@@ -1053,11 +1081,13 @@ def classic_shapes(bsp, flag_points=(), allow_round=True):
     """\\brief ("fit", pieces, dropped) or ("legacy", boxes, wedges, dropped) for one interior file.
     \\detail sh = open_flag_space(interior_shell(bsp), flag_points). Fitted = fit_pieces(sh,
     allow_round, flag_space_cells(sh, flag_points)), so no accepted piece covers the centre of a
-    cell of the flags' open space and the pool there is merged at 1 m. When flag_points is non-empty the result is always "fit". Otherwise legacy =
+    cell of the flags' open space and the pool there is merged at 1 m. When flag_points is
+    non-empty the result is always "fit". Otherwise legacy =
     interior_slopes.interior_shapes(bsp); "fit" when len(pieces) <= len(legacy boxes) + len(legacy
     wedges), else "legacy" (ties go to the fit). flag_points are local (x, y, z) metres."""
     sh = open_flag_space(interior_solid.interior_shell(bsp), tuple(flag_points))
-    pieces, dropped = fit_pieces(sh, allow_round, frozenset(flag_space_cells(sh, tuple(flag_points))))
+    keep_open = frozenset(flag_space_cells(sh, tuple(flag_points)))
+    pieces, dropped = fit_pieces(sh, allow_round, keep_open)
     if flag_points:
         return "fit", pieces, dropped
     boxes, wedges, legacy_dropped = interior_slopes.interior_shapes(bsp)
