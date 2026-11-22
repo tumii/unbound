@@ -327,9 +327,10 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
   its `.dis` (from `<Map>.zip`, then every other zip) and the first `.dig` it
   lists; a missing one, or one whose `ITRGeometry` BSP does not decode, is an
   error. A file uses the fitted shapes (Rule S) unless its legacy shapes
-  (below and Rule W, `interior_slopes.interior_shapes`) have fewer pieces;
-  ties go to the fit, and a file holding a flag (Rule F) always uses the
-  fit. Legacy shapes: the BSP is sampled into 1 m cells (a cell is solid when any of its
+  (below and Rule W, `interior_slopes.interior_shapes`) have fewer pieces
+  and the fit has no frustum or tapered box (a round or sloped form the
+  legacy shapes can only step); ties go to the fit, and a file holding a
+  flag (Rule F) always uses the fit. Legacy shapes: the BSP is sampled into 1 m cells (a cell is solid when any of its
   eight sample points at 0.25/0.75 m is), padded by `VOXEL_PAD_CELLS` 8 empty
   cells per side. The outer shell then fills every empty cell a cube of
   `SHELL_OPENING_M` 6 m cannot reach from outside, so arches, gaps under
@@ -400,41 +401,52 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
   30 degrees, 0.577 m vertical, gives wedges on 1 m pieces), and the same
   slab over solid ground gives one wedge.
 - Rule S, fitted shapes (`interior_fit.py`, local unscaled frame, once per
-  interior file): the target is the outer shell above (1 m cells, openings
-  under 6 m filled) with the empty space around the file's flag points kept
-  open (`open_flag_space`): from the 1 m cell 1 m above each flag point,
-  every raw-empty cell connected to it within `FLAG_OPEN_RADIUS_M` 8 m
-  horizontally and from 0.5 m under the flag to `FLAG_OPEN_HEIGHT_M` 12 m
-  above it is empty again, so a flag niche or ring is not filled. The shell's
-  6-connected regions are fitted top down (`fit_pieces`): per region the
-  candidates in up to three frame yaws (0 and the two most frequent wall yaws
-  of the BSP's vertical planes, mod 90, 0.5 degree steps, at least 2 degrees
-  apart) are a box, a tapered box (each side a least-squares line over the
-  1 m layers, so pyramids and inverted pyramids are one piece), a frustum
-  (round regions only; never for a file placed tilted, the engine cannot tilt
-  one) and a wedge rising along either frame axis. The candidate with the
-  best IoU (hits / (cells + volume - hits), sub-sampled 8 points per cell for
-  regions of up to 4096 cells) is taken when its IoU reaches `FIT_IOU_MIN`
-  0.90 and it covers no through-passage (the passage rule: the empty shell
-  cells inside it form no connected group touching both its lowest and its
-  highest 1 m layer along a frame axis), so arches and tunnels stay open,
-  and that holds the centre of no cell of the flags' open space, so every
-  flag keeps the floor it stands on. Otherwise the region is cut at its
-  largest extent-profile break and the halves are fitted again; a region
-  under `SPLIT_MIN_M3` 64 cells or at `SPLIT_MAX_DEPTH` 8 cuts goes to a
-  pool, coarsened to 2 m (1 m in the 2 m cells that touch the flags' open
-  space), merged best-of-six and tightened like the legacy boxes, keeping
-  the faces that touch another piece. The exposed faces (no solid just
-  beyond them) of every accepted box, tapered box and wedge, and the bottom
-  and top of a frustum, snap to the BSP plane within `SNAP_ANGLE_DEG`
-  1 degree and `SNAP_MAX_M` 0.5 m of the face's expected surface (the
-  fitted face less the voxelisation's outward bias: `SNAP_BIAS_M` 0.25 m
-  for a bottom or top, 0.5 (|cos yaw| + |sin yaw|) - 0.25 m for a side), so
-  repeated walls, floors and twin copies land on the original surfaces while
-  faces between two pieces stay in contact; a tapered top is at least
-  `TAPER_MIN_TOP_M` 0.1 m wide per axis. Of the pieces only the connected
-  group (bounding boxes touching within 1e-4 m) with the largest volume is
-  kept. Non-axis-aligned slopes inside the pool stay 2 m steps.
+  interior file). The fit reads only an occupancy grid, its source planes
+  (here the BSP's node planes) and the bounds, plus `tighten_box` for the
+  pool, so it can serve other voxel sources. The target is the outer shell
+  above (1 m cells, openings under 6 m filled) with the empty space around
+  the file's flag points kept open (`open_flag_space`): from the 1 m cell
+  1 m above each flag point, every raw-empty cell connected to it within
+  `FLAG_OPEN_RADIUS_M` 8 m horizontally and from 0.5 m under the flag to
+  `FLAG_OPEN_HEIGHT_M` 12 m above it is empty again, and no piece may hold
+  such a cell's centre.
+  1. Round extraction: groups of source planes at one tilt that are all
+     tangent to one vertical cone or cylinder (at least 5 off-axis azimuths
+     spanning 120 degrees, within 0.1 m) give its axis; every 1 m layer whose
+     disc is at least 90 % solid and whose outside ring is at least half open
+     air becomes part of a frustum, and those cells leave the fit. The file
+     keeps this only when it does not raise its piece count by more than
+     25 % (`ROUND_MAX_GROWTH`).
+  2. The shell's 6-connected regions are fitted top down: per region the
+     candidates in the frame yaws (0, the two most frequent wall yaws of the
+     vertical planes, and the region's own minimum-area-rectangle yaw moved
+     to a nearby plane azimuth) are a box, a tapered box (pyramids and
+     inverted pyramids as one piece), a cylinder and a frustum (round
+     regions; never for a file placed tilted) and a wedge. The candidate
+     with the best IoU is taken when it reaches `FIT_IOU_MIN` 0.90, or
+     `PLANE_IOU_MIN` 0.80 for a box or tapered box whose four sides each lie
+     on a source plane, and covers no through-passage (the empty cells inside
+     it form no connected group touching both its lowest and highest 1 m
+     layer along a frame axis), so arches and tunnels stay open.
+  3. Otherwise the region is cut where its halves fit best (of the largest
+     extent-profile break and the largest slab-count jump per axis) and the
+     halves are fitted again; a region under `SPLIT_MIN_M3` 64 cells or at
+     `SPLIT_MAX_DEPTH` 8 cuts goes to a pool, coarsened to 2 m (1 m next to
+     the flags' open space), merged best-of-six and tightened like the legacy
+     boxes, keeping the faces that touch another piece.
+  4. Faces with no solid just beyond them move onto the original surfaces:
+     a side of a box or tapered box takes the source plane that best fits
+     the region's surface on that side (azimuth within 3 degrees, slope
+     within 20 degrees, RMS within `SNAP_MAX_M` 0.5 m), offset and slope, so
+     stacked pieces on one sloped wall share its plane; bottoms, tops, wedge
+     faces and frustum heights snap to the plane within `SNAP_ANGLE_DEG`
+     1 degree and 0.5 m of the face's expected surface (the fitted face less
+     the voxelisation's outward bias: 0.25 m for a bottom or top). A tapered
+     top is at least `TAPER_MIN_TOP_M` 0.1 m wide per axis.
+  5. Of the pieces only the connected group (bounding boxes touching within
+     1e-4 m) with the largest volume is kept. Curved walls and rims that are
+     neither a full cone nor a planar facet the region yaw catches stay 2 m
+     steps from the pool.
 - Detached fragments: of an interior's boxes and wedges only the connected
   group (face or edge contact; a wedge takes part as its column) with the
   largest volume is kept; every other group is dropped, so a wedge touching
