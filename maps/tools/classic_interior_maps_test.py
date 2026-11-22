@@ -18,13 +18,13 @@ import classic_placement as cp
 BUDGET = {
     "t1_raindance": 197,
     "t1_dangerous_crossing": 92,
-    "t1_rollercoaster": 81,
+    "t1_rollercoaster": 86,
     "t1_stonehenge": 102,
-    "t1_scarabrae": 165,
+    "t1_scarabrae": 164,
     "t2_dangerous_crossing": 134,
     "t2_katabatic": 1386,
     "t2_raindance": 361,
-    "t2_riverdance": 882,
+    "t2_riverdance": 829,
     "t2_scarabrae": 232,
 }
 # The interior structure count per map before the fitted shapes (boxes + wedges). Each map stays
@@ -98,6 +98,14 @@ def interior_boxes(doc):
     return list(doc["structures"])
 
 
+def z_range_mm(s):
+    """A structure's (bottom, top) z (mm); a tilted one's from its world corners."""
+    if cp.is_tilted(s):
+        zs = [c[2] for c in cp.structure_world_corners(s)]
+        return min(zs), max(zs)
+    return s["center_mm"][2] - height_mm(s) / 2.0, s["center_mm"][2] + height_mm(s) / 2.0
+
+
 def height_mm(s):
     """A structure's height (mm)."""
     return 2.0 * (s["half_height_mm"] if s["kind"] == "frustum" else s["half_mm"][2])
@@ -168,6 +176,20 @@ class ClassicInteriorMapsTest(unittest.TestCase):
                     if footprint_holds(b, x, y) and bottom >= z - cp.FOOTPRINT_TOLERANCE_MM:
                         with self.subTest(name, box=b):
                             self.assertGreaterEqual(height_mm(b), cp.MIN_CLEARED_HEIGHT_MM)
+
+    def test_nothing_in_a_flag_column_touches_its_stand_disc(self):
+        # A flag's z is its floor; no structure entering the 3 m column above it may reach into
+        # the stand disc (clear_flag_headroom), so no crate is left beside the flag point.
+        for name in BUDGET:
+            doc = manifest(name)
+            for _, x, y, z in flags_mm(doc):
+                disc = list(cp.stand_disc_samples(x, y))
+                for s in doc["structures"]:
+                    bottom, top = z_range_mm(s)
+                    if top <= z + cp.FOOTPRINT_TOLERANCE_MM or bottom >= z + cp.FLAG_HEADROOM_MM:
+                        continue
+                    with self.subTest(name, structure=s):
+                        self.assertFalse(any(footprint_holds(s, px, py) for px, py in disc))
 
     def test_riverdance_bridge_pieces_carry_the_mission_roll(self):
         bridge = [s for s in manifest("t2_riverdance")["structures"]
