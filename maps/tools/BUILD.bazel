@@ -89,6 +89,7 @@ py_test(
         "classic_placement.py",
         "darkstar_volume.py",
         "interior_bytes_testlib.py",
+        "interior_fit.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t1_to_source.py",
@@ -109,6 +110,7 @@ py_test(
     srcs = [
         "classic_placement.py",
         "interior_bytes_testlib.py",
+        "interior_fit.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t2_to_source.py",
@@ -201,6 +203,23 @@ py_test(
     ],
     legacy_create_init = False,
     main = "ta_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Classic interior primitive fit: flag space, fitted pieces, the fit-or-legacy choice.
+py_test(
+    name = "interior_fit_test",
+    srcs = [
+        "interior_bytes_testlib.py",
+        "interior_fit.py",
+        "interior_fit_test.py",
+        "interior_slopes.py",
+        "interior_solid.py",
+    ],
+    legacy_create_init = False,
+    main = "interior_fit_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],

@@ -2,16 +2,15 @@
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags
 // on opposite halves of the base axis at a base-to-base distance a
-// 30 s no-boost travel time supports, a pedestal under each flag, every
-// structure a well-formed box inside the map), plus the skybox face size and
-// the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not
-// an in-test rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is
-// no independent generator to cross-check against; ter_to_source.py's own
-// tests (maps/tools/ter_to_source_test.py) cover the converter's numeric
-// core instead. Real (non-centred) missions are not equidistant from their
-// own MissionArea's centre (Dangerous Crossing's flags sit 345 m and 254 m
-// from it), so this contract checks the flag-to-flag distance and the
-// opposite-halves rule instead of "equidistant from the centre".
+// 30 s no-boost travel time supports, a pedestal under each T:A flag (T1 and T2 flags stand on
+// their interior's floor), every structure a well-formed box inside the map), plus the skybox face
+// size and the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not an in-test
+// rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is no independent generator to
+// cross-check against; ter_to_source.py's own tests (maps/tools/ter_to_source_test.py) cover the
+// converter's numeric core instead. Real (non-centred) missions are not equidistant from their own
+// MissionArea's centre (Dangerous Crossing's flags sit 345 m and 254 m from it), so this contract
+// checks the flag-to-flag distance and the opposite-halves rule instead of "equidistant from the
+// centre".
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -99,7 +98,11 @@ TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
 }
 
 TEST_P(ClassicMapsTest, HasAPedestalBoxUnderEachFlag) {
-    GameMap const map = loadMap(mapPath(GetParam()));
+    std::string const name = GetParam();
+    if (!name.starts_with("ta_") && !name.ends_with("_ta")) {
+        GTEST_SKIP() << "T1 and T2 flags stand on their interior's floor, without a pedestal";
+    }
+    GameMap const map = loadMap(mapPath(name));
     ASSERT_EQ(map.objectives.size(), 2u);
     for (MapObjective const& objective : map.objectives) {
         bool found = false;

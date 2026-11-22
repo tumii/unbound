@@ -1,7 +1,7 @@
-// End to end through stepWorld: six agents on and beside the highest base of katabatic_t2 run,
-// jet, ski, jump, fire discs at its roof and cast the grapple at it, with a seeded mine and box on
-// the roof. The same run on a copy of the map whose structure grid is cleared must serialize to
-// the same bytes on every tick.
+// End to end through stepWorld: six agents on and beside the highest broad base of katabatic_t2
+// run, jet, ski, jump, fire discs at its roof and cast the grapple at it, with a seeded mine and
+// box on the roof. The same run on a copy of the map whose structure grid is cleared must serialize
+// to the same bytes on every tick.
 
 #include <algorithm>
 #include <array>
@@ -78,6 +78,24 @@ Loadout scenarioLoadout(suit::SuitType suit) {
     return loadout;
 }
 
+/// \brief The smallest half extent (mm) of a roof the scene stands agents on: the roof agents
+///   spawn half of it from the centre, so a capsule there keeps a margin to the edge.
+constexpr double k_min_roof_half_mm = 4000.0;
+
+/// \brief The index of the plain box (testing::isPlainBox) of `map.structures` with both
+///   horizontal half extents >= k_min_roof_half_mm and the greatest top, the lowest index on a tie;
+///   `std::nullopt` when the map has none.
+std::optional<std::size_t> highestBroadPlainBox(GameMap const& map) {
+    std::optional<std::size_t> best;
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        StructurePrimitive const& s = map.structures[i];
+        if (!testing::isPlainBox(s)) continue;
+        if (std::min(s.half_x_mm, s.half_y_mm) < k_min_roof_half_mm) continue;
+        if (!best || topOf(s) > topOf(map.structures[*best])) best = i;
+    }
+    return best;
+}
+
 struct Scene {
     std::size_t base = 0;
     double cx = 0.0;
@@ -91,7 +109,7 @@ struct Scene {
 
 Scene sceneOf(GameMap const& map) {
     Scene sc;
-    std::optional<std::size_t> const base = testing::highestPlainBox(map);
+    std::optional<std::size_t> const base = highestBroadPlainBox(map);
     EXPECT_TRUE(base.has_value());
     sc.base = base.value_or(0);
     StructurePrimitive const& b = map.structures[sc.base];
