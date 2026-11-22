@@ -1,8 +1,10 @@
 """Generation-independent placement rules for converted classic maps: the manifest boxes and
-wedges of a placed interior, upright or tilted, the world corners of a manifest structure, the
-drop of structures buried under the terrain, flag clearance through interiors, the quarter-turn
-orientation and the flag objectives with their pedestals. Stdlib only; every
-function is pure."""
+wedges of a placed interior, upright or tilted, the manifest structures of a fitted interior
+(boxes, tapered boxes, frustums, wedges), the world corners of a manifest structure, the drop of
+structures buried under the terrain and its unification over copies of one interior file, flag
+clearance through interiors, the floor a flag stands on, twin flags, the quarter-turn
+orientation and the flag objectives, with or without pedestals. Stdlib only; every function is
+pure."""
 import copy
 import math
 
@@ -12,6 +14,10 @@ PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 FOOTPRINT_TOLERANCE_MM = 1.0
 MIN_CLEARED_HEIGHT_MM = 500.0
 BURIAL_STEP_MM = 1000.0
+FLAG_FLOOR_BELOW_MM = 1000.0
+FLAG_FLOOR_ABOVE_MM = 500.0
+TWIN_FLAG_XY_M = 1.0
+TWIN_FLAG_Z_M = 0.5
 
 
 # ISSUE 26-11-19-12 Classic interiors as solid boxes play differently from the originals
@@ -221,13 +227,18 @@ def structure_world_corners(s):
     structureCorners order (bottom face (-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy) at z = -hz,
     then a box's top face in the same order at +hz, or a wedge's (hx, -hy, hz), (hx, hy, hz)),
     turned by R from its yaw_deg/pitch_deg/roll_deg (absent = 0) and moved to center_mm.
-    \\pre s has kind "box" or "wedge", center_mm and half_mm; a box has no top insets."""
+    \\pre s has kind "box" or "wedge", center_mm and half_mm.
+    \\detail A box with "top_inset_mm" [neg_x, pos_x, neg_y, pos_y] (a tapered box) has its top
+    corners at (-hx + neg_x, -hy + neg_y), (hx - pos_x, -hy + neg_y), (hx - pos_x, hy - pos_y),
+    (-hx + neg_x, hy - pos_y) (negative insets: an overhanging top)."""
     hx, hy, hz = s["half_mm"]
     local = [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz)]
     if s["kind"] == "wedge":
         local += [(hx, -hy, hz), (hx, hy, hz)]
     else:
-        local += [(-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]
+        n_x, p_x, n_y, p_y = s.get("top_inset_mm", (0.0, 0.0, 0.0, 0.0))
+        local += [(-hx + n_x, -hy + n_y, hz), (hx - p_x, -hy + n_y, hz), (hx - p_x, hy - p_y, hz),
+                  (-hx + n_x, hy - p_y, hz)]
     r = _rotation(math.radians(s.get("yaw_deg", 0.0)), math.radians(s.get("pitch_deg", 0.0)),
                   math.radians(s.get("roll_deg", 0.0)))
     center = s["center_mm"]
@@ -257,6 +268,18 @@ def _lattice(half_mm, step_mm):
     return values
 
 
+def _hull_half(structure):
+    """\\brief The half extents (hx, hy, hz) of an untilted box or wedge's footprint hull: its
+    half_mm, x and y widened by max(0, -min(neg, pos)) of a tapered box's top insets on that
+    axis."""
+    hx, hy, hz = structure["half_mm"]
+    if "top_inset_mm" in structure:
+        n_x, p_x, n_y, p_y = structure["top_inset_mm"]
+        hx += max(0.0, -min(n_x, p_x))
+        hy += max(0.0, -min(n_y, p_y))
+    return hx, hy, hz
+
+
 def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
     """\\brief The structures whose top lies above the terrain somewhere on their footprint, in
     order.
@@ -265,14 +288,24 @@ def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
     \\detail An untilted box or wedge (no non-zero pitch_deg or roll_deg) uses its box hull: the
     yawed footprint is sampled on the box-local lattice u in {-hx + n*step_mm for n >= 0 while
     < hx} plus u = +hx, v likewise with hy, mapped to (x, y) by the yaw about its centre, and its
-    top is cz + hz. A tilted structure's top is the highest z of structure_world_corners, and its
+    top is cz + hz. An untilted tapered box ("top_inset_mm" [neg_x, pos_x, neg_y, pos_y]) does the
+    same with the half extents hx + max(0, -min(neg_x, pos_x)) and hy + max(0, -min(neg_y,
+    pos_y)) (widened by an overhanging top). A frustum ("bottom_radius_mm", "top_radius_mm",
+    "half_height_mm", never tilted) uses the axis-aligned square of half side max(bottom radius,
+    top radius) about its centre, sampled likewise, and its top is cz + half_height_mm. A tilted
+    structure's top is the highest z of structure_world_corners (top insets applied), and its
     footprint is the axis-aligned rectangle around their (x, y), sampled on the same lattice rule
     with u, v along x and y about the rectangle's centre. A structure is kept iff its top > min
     over those samples of height_mm. A structure whose top equals the minimum is dropped. Pure;
     the kept structures are the input objects."""
     kept = []
     for box in boxes:
-        if is_tilted(box):
+        if box.get("kind") == "frustum":
+            cx, cy, cz = box["center_mm"]
+            hx = hy = max(box["bottom_radius_mm"], box["top_radius_mm"])
+            top = cz + box["half_height_mm"]
+            cos_yaw, sin_yaw = 1.0, 0.0
+        elif is_tilted(box):
             x0, y0, x1, y1 = _corner_rectangle(box)
             cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
             hx, hy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
@@ -280,7 +313,7 @@ def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
             cos_yaw, sin_yaw = 1.0, 0.0
         else:
             cx, cy, cz = box["center_mm"]
-            hx, hy, hz = box["half_mm"]
+            hx, hy, hz = _hull_half(box)
             top = cz + hz
             yaw = math.radians(box.get("yaw_deg", 0.0))
             cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
@@ -393,3 +426,262 @@ def flag_objectives_and_pedestals(flags_mm):
             "ground_relative": False,
         })
     return objectives, pedestals
+
+
+def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)):
+    """\\brief One manifest structure per fitted piece, same order, absolute (ground_relative
+    false).
+    \\pre scale components > 0; a frustum piece only with zero pitch and roll; |pitch| < pi/2;
+    pieces as interior_fit.FitPiece (read through the attributes kind, centre, half, yaw_deg,
+    top_inset, bottom_radius, top_radius).
+    \\detail angles_rad = (yaw, pitch, roll), R = Rz(yaw)·Ry(pitch)·Rx(roll) (the engine's
+    structureAxes rule), S = scale per axis. centre_mm = (position + R·(S * piece.centre) - origin
+    (x, y only)) * 1000. box and tapered: {"kind": "box", "center_mm", "half_mm": S * half * 1000,
+    "ground_relative": False} with the orientation R·Rz(piece.yaw_deg) written as yaw_deg,
+    pitch_deg, roll_deg (decomposed and rounded as place_tilted_interior does, each omitted when
+    it rounds to 0 at 1e-6 degrees); a tapered piece adds "top_inset_mm" = [neg_u, pos_u, neg_v,
+    pos_v] with u scaled by S_x and v by S_y, * 1000. wedge: {"kind": "wedge", ...} likewise
+    (without insets). frustum: {"kind": "frustum", "center_mm", "bottom_radius_mm": S_x *
+    bottom_radius * 1000, "top_radius_mm": S_x * top_radius * 1000, "half_height_mm": S_z *
+    half[2] * 1000, "ground_relative": False}, no angle keys. The half extents scale per piece
+    axis (u by S_x, v by S_y), so every box or wedge's world corners (structure_world_corners)
+    equal position - origin + R·(S * local corners) to 1e-6 mm, up to the angle rounding, when
+    S_x == S_y or the piece's yaw is a multiple of 90 degrees."""
+    r = _rotation(*angles_rad)
+    result = []
+    for piece in pieces:
+        turned = _apply(r, [scale[axis] * piece.centre[axis] for axis in range(3)])
+        centre = [(position_m[0] + turned[0] - origin_m[0]) * 1000.0,
+                  (position_m[1] + turned[1] - origin_m[1]) * 1000.0,
+                  (position_m[2] + turned[2]) * 1000.0]
+        if piece.kind == "frustum":
+            result.append({
+                "kind": "frustum",
+                "center_mm": centre,
+                "bottom_radius_mm": scale[0] * piece.bottom_radius * 1000.0,
+                "top_radius_mm": scale[0] * piece.top_radius * 1000.0,
+                "half_height_mm": scale[2] * piece.half[2] * 1000.0,
+                "ground_relative": False,
+            })
+            continue
+        structure = {
+            "kind": "wedge" if piece.kind == "wedge" else "box",
+            "center_mm": centre,
+            "half_mm": [scale[axis] * piece.half[axis] * 1000.0 for axis in range(3)],
+            "ground_relative": False,
+        }
+        _set_angles(structure,
+                    _angles(_matmul(r, _rotation(math.radians(piece.yaw_deg), 0.0, 0.0))))
+        if piece.kind == "tapered":
+            n_u, p_u, n_v, p_v = piece.top_inset
+            structure["top_inset_mm"] = [scale[0] * n_u * 1000.0, scale[0] * p_u * 1000.0,
+                                         scale[1] * n_v * 1000.0, scale[1] * p_v * 1000.0]
+        result.append(structure)
+    return result
+
+
+def unify_burial(placed, kept):
+    """\\brief The structures of `placed` whose ("_file", "_piece") pair occurs in `kept`, in
+    `placed` order.
+    \\pre every structure of both lists carries "_file" (interior file key) and "_piece" (int).
+    \\detail So a piece is kept on every copy of its file when drop_buried kept it on any copy, and
+    two copies of one file always carry the same pieces. Pure; returns the input objects."""
+    pairs = {(structure["_file"], structure["_piece"]) for structure in kept}
+    return [structure for structure in placed
+            if (structure["_file"], structure["_piece"]) in pairs]
+
+
+def _top_holds(structure, x_mm, y_mm):
+    """\\brief Whether (x, y) lies in an untilted box's top rectangle (its yawed footprint shrunk by
+    its top insets, absent = 0) within FOOTPRINT_TOLERANCE_MM."""
+    cx, cy, _ = structure["center_mm"]
+    hx, hy, _ = structure["half_mm"]
+    n_x, p_x, n_y, p_y = structure.get("top_inset_mm", (0.0, 0.0, 0.0, 0.0))
+    yaw = math.radians(structure.get("yaw_deg", 0.0))
+    dx, dy = x_mm - cx, y_mm - cy
+    u = math.cos(yaw) * dx + math.sin(yaw) * dy
+    v = -math.sin(yaw) * dx + math.cos(yaw) * dy
+    tolerance = FOOTPRINT_TOLERANCE_MM
+    return (-hx + n_x - tolerance <= u <= hx - p_x + tolerance
+            and -hy + n_y - tolerance <= v <= hy - p_y + tolerance)
+
+
+def flag_floor(structures, terrain_mm, flag_mm):
+    """\\brief (floor z, floor structure) for a flag at flag_mm = (x, y, z) (local mm): the highest
+    top surface at the flag's (x, y) within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM]
+    (bounds inclusive) and the structure dict it belongs to (None for the terrain); None when
+    there is no surface in that window.
+    \\detail Candidates: the top face z (cz + hz) of every untilted box (tapered or not) whose top
+    rectangle (the footprint shrunk by its top insets, yaw applied) holds (x, y) within
+    FOOTPRINT_TOLERANCE_MM; the top z (cz + half_height_mm) of every frustum whose top disc
+    (top_radius_mm about its centre) holds (x, y) within FOOTPRINT_TOLERANCE_MM; the terrain
+    height terrain_mm(x, y). Wedges and tilted structures are never floors. Ties go to the
+    earliest structure, and to a structure before the terrain."""
+    x, y, z = flag_mm
+    low, high = z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM
+    best = None
+    for structure in structures:
+        kind = structure.get("kind")
+        if kind == "frustum":
+            cx, cy, cz = structure["center_mm"]
+            if math.hypot(x - cx, y - cy) > structure["top_radius_mm"] + FOOTPRINT_TOLERANCE_MM:
+                continue
+            top = cz + structure["half_height_mm"]
+        elif kind == "box" and not is_tilted(structure):
+            if not _top_holds(structure, x, y):
+                continue
+            top = structure["center_mm"][2] + structure["half_mm"][2]
+        else:
+            continue
+        if low <= top <= high and (best is None or top > best[0]):
+            best = (top, structure)
+    ground = terrain_mm(x, y)
+    if low <= ground <= high and (best is None or ground > best[0]):
+        best = (ground, None)
+    return best
+
+
+def flag_floor_mm(structures, terrain_mm, flag_mm):
+    """\\brief The z (mm) the flag at flag_mm = (x, y, z) stands on: the floor z of flag_floor, or
+    None when there is no surface within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM].
+    \\detail Candidates as flag_floor: untilted box tops (top insets applied) and frustum top discs
+    holding (x, y) within FOOTPRINT_TOLERANCE_MM, and the terrain; wedges and tilted structures
+    are never floors. Bounds inclusive; the highest candidate wins."""
+    floor = flag_floor(structures, terrain_mm, flag_mm)
+    return None if floor is None else floor[0]
+
+
+def _column_extent(structure):
+    """\\brief (x0, y0, x1, y1, bottom, top): a structure's bounding footprint and z range (mm).
+    \\detail A frustum: the square of half side max(bottom, top radius) about its centre. A tilted
+    structure: the rectangle and z range of structure_world_corners. An untilted box or wedge:
+    the axis-aligned rectangle around its yawed footprint hull (_hull_half) and cz -+ hz."""
+    cx, cy, cz = structure["center_mm"]
+    if structure.get("kind") == "frustum":
+        r = max(structure["bottom_radius_mm"], structure["top_radius_mm"])
+        hz = structure["half_height_mm"]
+        return cx - r, cy - r, cx + r, cy + r, cz - hz, cz + hz
+    if is_tilted(structure):
+        corners = structure_world_corners(structure)
+        xs = [corner[0] for corner in corners]
+        ys = [corner[1] for corner in corners]
+        zs = [corner[2] for corner in corners]
+        return min(xs), min(ys), max(xs), max(ys), min(zs), max(zs)
+    hx, hy, hz = _hull_half(structure)
+    yaw = math.radians(structure.get("yaw_deg", 0.0))
+    ex = abs(math.cos(yaw)) * hx + abs(math.sin(yaw)) * hy
+    ey = abs(math.sin(yaw)) * hx + abs(math.cos(yaw)) * hy
+    return cx - ex, cy - ey, cx + ex, cy + ey, cz - hz, cz + hz
+
+
+def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
+    """\\brief clear_flags without the floor clip: opens the FLAG_HEADROOM_MM column above each
+    flag's floor; structures elsewhere are returned unchanged and in order. Pure (inputs are not
+    modified).
+    \\pre floors_mm: (team, x, y, floor_z) in the structures' local mm; structures absolute
+    manifest dicts as place_fitted, place_interior_boxes, place_interior_wedges and
+    place_tilted_interior return.
+    \\detail For each flag (team, x, y, floor_z) in turn, a structure whose top <= floor_z +
+    FOOTPRINT_TOLERANCE_MM (the floor and everything under it) or whose bottom >= floor_z +
+    FLAG_HEADROOM_MM is never touched. Otherwise: an untilted, untapered box whose yawed
+    footprint holds (x, y) within FOOTPRINT_TOLERANCE_MM gets its bottom raised to floor_z +
+    FLAG_HEADROOM_MM (keeping its x/y centre, footprint, yaw and top) and is dropped when that
+    reaches its top; any other structure (wedge, tapered box, frustum, tilted structure) whose
+    bounding footprint holds (x, y) within FOOTPRINT_TOLERANCE_MM is dropped. The bounding
+    footprint and z range are: a frustum's square of half side max(bottom, top radius) about its
+    centre and cz -+ half_height_mm; a tilted structure's axis-aligned rectangle and z range of
+    structure_world_corners; an untilted wedge's or tapered box's axis-aligned rectangle around
+    its yawed footprint (a tapered box widened by max(0, -min(neg, pos)) of its insets per axis)
+    and cz -+ hz. Additionally, a box this function raised is dropped when its remaining height
+    is < min_height_mm; boxes it did not move are never dropped by that rule."""
+    result = [copy.deepcopy(structure) for structure in structures]
+    moved = set()
+    tolerance = FOOTPRINT_TOLERANCE_MM
+    for _team, fx, fy, floor_z in floors_mm:
+        ceiling = floor_z + FLAG_HEADROOM_MM
+        kept = []
+        for structure in result:
+            x0, y0, x1, y1, bottom, top = _column_extent(structure)
+            if top <= floor_z + tolerance or bottom >= ceiling:
+                kept.append(structure)
+                continue
+            plain_box = (structure.get("kind") == "box" and not is_tilted(structure)
+                         and "top_inset_mm" not in structure)
+            if plain_box:
+                if not _footprint_holds(structure, fx, fy):
+                    kept.append(structure)
+                    continue
+                if ceiling >= top:
+                    continue
+                moved.add(id(structure))
+                structure["center_mm"][2] = (ceiling + top) / 2.0
+                structure["half_mm"][2] = (top - ceiling) / 2.0
+                kept.append(structure)
+                continue
+            if not (x0 - tolerance <= fx <= x1 + tolerance
+                    and y0 - tolerance <= fy <= y1 + tolerance):
+                kept.append(structure)
+        result = kept
+    return [structure for structure in result
+            if id(structure) not in moved or structure["half_mm"][2] * 2.0 >= min_height_mm]
+
+
+def flag_objectives(flags_mm):
+    """\\brief One absolute flag_stand objective per flag, sorted by team: {"kind": "flag_stand",
+    "team", "position_mm": [x, y, z], "ground_relative": False}; no pedestal.
+    \\pre flags_mm: (team, x, y, z) in local mm."""
+    return [{
+        "kind": "flag_stand",
+        "team": team,
+        "position_mm": [x, y, z],
+        "ground_relative": False,
+    } for team, x, y, z in sorted(flags_mm, key=lambda flag: flag[0])]
+
+
+def interior_point_mm(position_m, angles_rad, local_m, origin_m, scale=(1.0, 1.0, 1.0)):
+    """\\brief The map-frame point (local mm) of interior-local point local_m (metres) of a copy
+    placed at position_m with angles_rad = (yaw, pitch, roll) and scale: (position + R·(S * local)
+    - origin (x, y only)) * 1000, place_fitted's transform."""
+    turned = _apply(_rotation(*angles_rad), [scale[axis] * local_m[axis] for axis in range(3)])
+    return ((position_m[0] + turned[0] - origin_m[0]) * 1000.0,
+            (position_m[1] + turned[1] - origin_m[1]) * 1000.0,
+            (position_m[2] + turned[2]) * 1000.0)
+
+
+def interior_local_m(position_m, angles_rad, point_mm, origin_m, scale=(1.0, 1.0, 1.0)):
+    """\\brief The interior-local point (metres) of map-frame point point_mm for a copy placed as
+    interior_point_mm describes, its inverse: S^-1 · R^T · (point / 1000 + origin (x, y only) -
+    position).
+    \\pre scale components > 0."""
+    r = _rotation(*angles_rad)
+    d = (point_mm[0] / 1000.0 + origin_m[0] - position_m[0],
+         point_mm[1] / 1000.0 + origin_m[1] - position_m[1],
+         point_mm[2] / 1000.0 - position_m[2])
+    back = [sum(r[row][axis] * d[row] for row in range(3)) for axis in range(3)]
+    return tuple(back[axis] / scale[axis] for axis in range(3))
+
+
+def twin_flags(flags_mm, floor_copies):
+    """\\brief flags_mm with team 2's flag moved onto team 1's local point when both flags stand on
+    copies of one interior file at nearly the same local point.
+    \\pre flags_mm: (team, x, y, z) local mm, one per team 1 and 2; floor_copies: {team: None or
+    (file key, position_m, angles_rad, origin_m, scale)}, the copy holding each flag's floor
+    structure (None or absent: the floor is no interior's).
+    \\detail When both copies are given, of the same file, and the flags' interior-local points
+    (interior_local_m) differ by at most TWIN_FLAG_XY_M horizontally and TWIN_FLAG_Z_M vertically
+    (bounds inclusive), team 2's flag becomes (2, x, y, z) of team 1's local point mapped through
+    team 2's copy (interior_point_mm); otherwise the flags are returned unchanged. Order kept;
+    returns a new list."""
+    result = list(flags_mm)
+    copies = [floor_copies.get(1), floor_copies.get(2)]
+    if copies[0] is None or copies[1] is None or copies[0][0] != copies[1][0]:
+        return result
+    by_team = {flag[0]: flag for flag in flags_mm}
+    local = [interior_local_m(placed[1], placed[2], by_team[team][1:], placed[3], placed[4])
+             for team, placed in zip((1, 2), copies)]
+    if (math.hypot(local[0][0] - local[1][0], local[0][1] - local[1][1]) > TWIN_FLAG_XY_M
+            or abs(local[0][2] - local[1][2]) > TWIN_FLAG_Z_M):
+        return result
+    _key, position, angles, origin, scale = copies[1]
+    moved = (2,) + interior_point_mm(position, angles, local[0], origin, scale)
+    return [moved if flag[0] == 2 else flag for flag in result]
