@@ -95,7 +95,11 @@ def _normalised_deg(value):
 def _wedge_local(wedge, scale):
     """\\brief (local centre, half extents, turn q in degrees) of a SlopeWedge scaled by `scale`:
     centre S * (footprint mid on (axis, other), mid z), half (S[axis]*(a1 - a0)/2,
-    S[other]*(b1 - b0)/2, S_z*(z_hi - z_lo)/2), q by (axis, rises_positive)."""
+    S[other]*(b1 - b0)/2, S_z*(z_hi - z_lo)/2), q by (axis, rises_positive).
+    \\detail A wedge whose `down` attribute is true (absent = upward) is placed rolled 180 degrees
+    about its wedge-local x: its flat face is on top and its sloped face descends toward
+    wedge-local +x, so its high edge lies at wedge-local -x and q mirrors: q is looked up by
+    (axis, rises_positive != down)."""
     other = 1 - wedge.axis
     mid = [0.0, 0.0, 0.0]
     mid[wedge.axis] = scale[wedge.axis] * (wedge.a0 + wedge.a1) / 2.0
@@ -104,21 +108,27 @@ def _wedge_local(wedge, scale):
     half = (scale[wedge.axis] * (wedge.a1 - wedge.a0) / 2.0,
             scale[other] * (wedge.b1 - wedge.b0) / 2.0,
             scale[2] * (wedge.z_hi - wedge.z_lo) / 2.0)
-    return mid, half, _WEDGE_TURN_DEG[(wedge.axis, wedge.rises_positive)]
+    down = getattr(wedge, "down", False)
+    return mid, half, _WEDGE_TURN_DEG[(wedge.axis, wedge.rises_positive != down)]
 
 
 def place_interior_wedges(position_m, yaw_rad, wedges, origin_m, scale=(1.0, 1.0, 1.0)):
-    """\\brief One manifest wedge per SlopeWedge, same order, untilted interior.
-    \\pre as interior_box; every wedge as SlopeWedge documents (a0 < a1, b0 < b1, z_lo < z_hi).
+    """\\brief One manifest wedge per SlopeWedge, same order, interior turned about z only.
+    \\pre as interior_box; every wedge as SlopeWedge documents (a0 < a1, b0 < b1, z_lo < z_hi);
+    `down` is read with getattr (absent = upward).
     \\detail With S = scale, local centre m = S * (mid of footprint on axes (axis, other), mid z);
     centre = position + Rz(yaw)·m (x, y), position.z + m.z (z), minus the map origin (x, y),
     in mm. Half extents (wedge-local x along the slope): (S[axis]*(a1 - a0)/2,
     S[other]*(b1 - b0)/2, S_z*(z_hi - z_lo)/2) in mm. Turn q: 0 degrees for (axis 0,
     rises_positive), 180 for (0, not), 90 for (1, rises_positive), -90 for (1, not), so the
     wedge's high edge (wedge-local +x) lies at the slope's high end. yaw_deg = degrees(yaw_rad) +
-    q, normalised to (-180, 180], omitted when 0.
+    q, normalised to (-180, 180], omitted when 0. A downward wedge (`down` true) has the same
+    centre and half extents, q looked up by (axis, not rises_positive), and additionally
+    roll_deg 180.0 written after yaw_deg. Its world corners (structure_world_corners) are the
+    column's four top corners (z_hi) plus the two bottom corners (z_lo) at the slope's low end
+    (a0 along `axis` when rises_positive, else a1), spanning the whole width.
     \\return {"kind": "wedge", "center_mm", "half_mm", "ground_relative": False} plus
-    "yaw_deg"."""
+    "yaw_deg" and, for a downward wedge, "roll_deg"."""
     cos_yaw, sin_yaw = math.cos(yaw_rad), math.sin(yaw_rad)
     result = []
     for wedge in wedges:
@@ -135,6 +145,8 @@ def place_interior_wedges(position_m, yaw_rad, wedges, origin_m, scale=(1.0, 1.0
         yaw_deg = _normalised_deg(math.degrees(yaw_rad) + turn)
         if yaw_deg != 0.0:
             structure["yaw_deg"] = yaw_deg
+        if getattr(wedge, "down", False):
+            structure["roll_deg"] = 180.0
         result.append(structure)
     return result
 
@@ -156,7 +168,8 @@ def place_tilted_interior(position_m, angles_rad, boxes, wedges, origin_m,
     place_interior_wedges.
     \\detail A box's centre is position + R·(S * local mid), minus the origin (x, y), in mm;
     half = S * local half in mm; its yaw/pitch/roll are the interior's. A wedge as in
-    place_interior_wedges, with its centre turned by R and its orientation R·Rz(q) decomposed as
+    place_interior_wedges, with its centre turned by R and its orientation R·Rz(q)·Rx(roll),
+    roll = pi for a downward wedge (`down` true) and 0 otherwise, decomposed as
     yaw = atan2(M[1][0], M[0][0]), pitch = asin(-M[2][0]), roll = atan2(M[2][1], M[2][2]).
     Angles are written as yaw_deg, pitch_deg, roll_deg rounded to 1e-6 degrees, each omitted
     when it rounds to 0. Every structure's world corners (structure_world_corners) equal
@@ -191,7 +204,8 @@ def place_tilted_interior(position_m, angles_rad, boxes, wedges, origin_m,
             "half_mm": [value * 1000.0 for value in half],
             "ground_relative": False,
         }
-        _set_angles(structure, _angles(_matmul(r, _rotation(math.radians(turn), 0.0, 0.0))))
+        roll = math.pi if getattr(wedge, "down", False) else 0.0
+        _set_angles(structure, _angles(_matmul(r, _rotation(math.radians(turn), 0.0, roll))))
         result.append(structure)
     return result
 
