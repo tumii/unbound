@@ -22,6 +22,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -798,11 +799,13 @@ TEST(HudStateInputFromTest, UnsetPlayFieldStaysUnset) {
               std::nullopt);
 }
 
-// Smoke: a round play field reaches the default layout's minimap through the shell entry points.
-// No existing test loads maps/drop.fpsmap, so drop's field is stood in for by a centred circle.
-TEST(MinimapPlayFieldSmokeTest, ACircleFieldDrawsTheDefaultMinimapRoundAndFitted) {
+// Smoke: drop's round play field reaches the default layout's minimap through the shell entry
+// points.
+TEST(MinimapPlayFieldSmokeTest, DropsCircleFieldDrawsTheDefaultMinimapRoundAndFitted) {
+    GameMap const map = loadMap("maps/drop.fpsmap");
     ShellHudInputs shell;
-    shell.play_field = circleBounds(0.0, 0.0, 200'000.0);
+    shell.play_field = effectivePlayBounds(map);
+    ASSERT_EQ(shell.play_field->shape, PlayBoundsShape::k_circle);
     HudState const state = buildHudState(hudStateInputFrom(bodiedView(), shell));
     ASSERT_TRUE(state.play_field.has_value());
 
@@ -812,12 +815,14 @@ TEST(MinimapPlayFieldSmokeTest, ACircleFieldDrawsTheDefaultMinimapRoundAndFitted
     });
     ASSERT_NE(it, layout.elements.end());
 
-    PlayBoundsMm const field = render::minimapField(state.play_field, 1.0, 1.0);
+    PlayBoundsMm const field =
+        render::minimapField(state.play_field, map.width_m * 1000.0, map.depth_m * 1000.0);
     EXPECT_TRUE(render::minimapRound(*it, field));
     render::HudRect const d = render::minimapDrawRect(*it, 1280.0f, 720.0f, field);
     EXPECT_NEAR(d.w, d.h, 1e-3);
     render::OverviewView const v = render::fitOverviewView(d, field, it->range_m, 0.0, 0.0);
-    render::OverviewScreenPoint const east = render::overviewToScreen(v, 200'000.0, 0.0);
+    render::OverviewScreenPoint const east =
+        render::overviewToScreen(v, field.center_x_mm + field.radius_mm, field.center_y_mm);
     EXPECT_NEAR(east.x, d.x + d.w, 1e-3);
 }
 
