@@ -421,13 +421,16 @@ def _extract_round(grid, axes, planes, keep_open, ids):
     its outside ring).
     \\detail Per axis (cx, cy, r0, cot) and 1 m z layer k with radius r = r(k + 0.5) >=
     ROUND_MIN_RADIUS_M: the layer passes when at least ROUND_FILL_MIN of the cells with centre
-    within r - 0.5 m of the axis are in `ids`, none is in keep_open, and at least
+    within r - 0.5 m of the axis are in `ids`, no keep_open cell has its centre within
+    r + ROUND_RIM_M of the axis, and at least
     ROUND_OUTSIDE_EMPTY_MIN of the shell cells with centre between r + ROUND_RIM_M and
     r + ROUND_OUTSIDE_M from the axis are empty (the cone's surface is open air). Each run of
     consecutive passing layers (at least ROUND_MIN_LAYERS) becomes a frustum from the run's
     bottom to its top cell boundary with the cone's radii there, heights snapped as
-    _snap_frustum does; the cells with centre within r(z) + ROUND_RIM_M of the axis in those
-    layers leave `ids` (the rim's partly filled cells go with the frustum)."""
+    _snap_frustum does (the unsnapped heights when the snapped frustum would hold a keep_open
+    cell centre; the run is dropped when that frustum still would); the cells with centre within
+    r(z) + ROUND_RIM_M of the axis in those layers leave `ids` (the rim's partly filled cells go
+    with the frustum). So no extracted frustum holds the centre of a keep_open cell."""
     left = set(ids)
     nx_, ny_, nz_ = grid.dims
     ox, oy, oz = grid.origin_m
@@ -456,7 +459,8 @@ def _extract_round(grid, axes, planes, keep_open, ids):
                     if dist <= r - 0.5:
                         inner += 1
                         filled += c in left
-                        blocked = blocked or c in keep_open
+                    if dist <= r + ROUND_RIM_M and c in keep_open:
+                        blocked = True
                     if dist <= r + ROUND_RIM_M:
                         ring.append(c)
                     elif dist <= r + ROUND_OUTSIDE_M:
@@ -476,8 +480,12 @@ def _extract_round(grid, axes, planes, keep_open, ids):
             if k - start < ROUND_MIN_LAYERS:
                 continue
             z0, z1 = oz + start, oz + k
-            shape = ("frustum", cx, cy, r0 - cot * z0, r0 - cot * z1, z0, z1)
-            shape = _snap_frustum(shape, planes, grid)
+            raw = ("frustum", cx, cy, r0 - cot * z0, r0 - cot * z1, z0, z1)
+            shape = _snap_frustum(raw, planes, grid)
+            if _holds_any(grid, shape, keep_open):
+                shape = raw
+            if _holds_any(grid, shape, keep_open):
+                continue
             shapes.append(shape)
             for layer in range(start, k):
                 left.difference_update(passing[layer][0])
