@@ -89,6 +89,7 @@ py_test(
         "classic_placement.py",
         "darkstar_volume.py",
         "interior_bytes_testlib.py",
+        "interior_fit.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t1_to_source.py",
@@ -109,6 +110,7 @@ py_test(
     srcs = [
         "classic_placement.py",
         "interior_bytes_testlib.py",
+        "interior_fit.py",
         "interior_solid.py",
         "interior_slopes.py",
         "t2_to_source.py",
