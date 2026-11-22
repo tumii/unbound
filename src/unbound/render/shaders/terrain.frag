@@ -122,13 +122,6 @@ float lineFade(float spacing_px) {
 }
 
 const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
-
-// Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
-// from directly above where slope light gives no cue. g in [gray_min, gray_max]
-// over the map's height span, blended into the lit color by gray_strength.
-const float k_overview_gray_min = 0.1;      // darkest overview gray (lowest z)
-const float k_overview_gray_max = 1.0;       // brightest overview gray (highest z)
-const float k_overview_gray_strength = 0.9;  // 0=palette only, 1=pure grayscale
 // ---------------------------------------------------------------------------
 
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over
@@ -286,20 +279,13 @@ void main() {
                        smoothstep(u.fade_range_mm.x, u.fade_range_mm.y, v_world_pos.z));
     }
 
-    // Overview is shadeless (full ambient) so nothing reads dark from a steep
-    // top-down angle; gameplay keeps the directional key light for 3D relief.
+    // The map's scene light in every mode; overview only binds no sun shadow
+    // and packs no local lights.
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, u.light_dir.xyz), 0.0);
-    vec3 light = overview ? vec3(1.0)
-                          : k_ambient * u.light_ambient.rgb +
-                                k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) *
-                                    u.light_key.rgb;
+    vec3 light = k_ambient * u.light_ambient.rgb +
+                 k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
-
-    if (overview) {
-        float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
-        lit = mix(lit, vec3(g), k_overview_gray_strength);
-    }
 
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);

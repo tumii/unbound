@@ -110,8 +110,9 @@ class StructureRenderer {
     ///   structures first through the double-sided pipeline, then the styled region walls through
     ///   the back-culled one. A map with styled walls and no structure still draws its walls.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
-    ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
-    ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer);
+    ///   `camera_z_mm` is the camera world position for fog. `overview` selects the fog-free
+    ///   look for the map-select camera, lit by the same scene light as play (matches
+    ///   TerrainRenderer);
     ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its
     ///   alpha) but the outline still draws -- substituted from the fill when the style authored
     ///   none, so overview structures always show a crease edge (see `makeStructureFragUniforms`).
