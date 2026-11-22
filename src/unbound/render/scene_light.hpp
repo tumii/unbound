@@ -53,26 +53,28 @@ static_assert(sizeof(SceneLightFragUniforms) == 48);
     return block;
 }
 
-/// \brief The scene light of `map` for a frame; `overview` is the map-select camera.
+/// \brief The scene light of `map` for a frame, for every camera (play, follow, death zoom,
+///   spectator and the map-select overview alike).
 /// \pre When `map.skybox.sun` has a value: its azimuth and elevation are finite and its `color`,
 ///   `intensity` and `ambient` are finite and not negative.
-/// \detail `k_neutral_scene_light` when `overview`, when `map.sky_color` is set, and when
+/// \detail `k_neutral_scene_light` when `map.sky_color` is set and when
 ///   `map.skybox.sun` is empty. Otherwise `direction = sunDirection(*map.skybox.sun)`
 ///   (render/sky.hpp), `key = sun.color * sun.intensity` per channel and `ambient = (sun.ambient,
 ///   sun.ambient, sun.ambient)`, whatever the sun's diameter (0 included), `map.skybox.face_size`
 ///   and `map.skybox.stars`. So a white sun with intensity 1 and ambient 1 differs from the
 ///   neutral light in its direction alone; intensity 0 leaves the ambient part only; nothing is
 ///   clamped. Pure.
-[[nodiscard]] SceneLight sceneLight(GameMap const& map, bool overview);
+[[nodiscard]] SceneLight sceneLight(GameMap const& map);
 
 /// \brief The light factor terrain.frag and structure.frag multiply a surface colour with, before
-///   local lights: the written definition of their `light` term outside overview.
+///   local lights: the written definition of their `light` term.
 /// \pre `normal` unit; `light.direction` unit.
 /// \detail Per channel `k_world_ambient_weight * light.ambient + k_world_diffuse_weight *
 ///   max(dot(normal, light.direction), 0) * light.key`. So a normal turned away from the light
 ///   gets the ambient part alone, the result is non-decreasing in `dot(normal, direction)`, and
 ///   with `k_neutral_scene_light` every channel equals `0.65 + 0.35 * max(dot(normal,
-///   k_default_light_direction), 0)`. In overview the shaders use (1, 1, 1) instead. Pure.
+///   k_default_light_direction), 0)`. The shaders use this term in every mode; overview differs
+///   only in having no sun shadow and no local lights. Pure.
 [[nodiscard]] std::array<float, 3> worldLightAt(SceneLight const& light,
                                                 std::array<float, 3> const& normal);
 
