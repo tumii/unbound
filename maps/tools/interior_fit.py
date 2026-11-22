@@ -27,6 +27,8 @@ ROUND_RADIUS_SLACK_M = 0.75
 TAPER_MIN_TOP_M = 0.1
 SNAP_ANGLE_DEG = 1.0
 SNAP_MAX_M = 0.5
+SNAP_BIAS_M = 0.25
+EXPOSURE_STEP_M = 0.5
 FLAG_OPEN_RADIUS_M = 8.0
 FLAG_OPEN_HEIGHT_M = 12.0
 FLAG_SEED_RISE_M = 1.0
@@ -99,20 +101,17 @@ def _centre(grid, c):
     return (grid.origin_m[0] + i + 0.5, grid.origin_m[1] + j + 0.5, grid.origin_m[2] + k + 0.5)
 
 
-def open_flag_space(sh, points):
-    """\\brief `sh` (an InteriorShell) with the empty space around each local flag point kept
-    open.
+def flag_space_cells(sh, points):
+    """\\brief The set of 1 m cell indices (into sh.raw and sh.shell) of the empty space around the
+    local flag points: the cells open_flag_space sets to 0.
     \\detail For each point p: the seed is the 1 m cell holding (p.x, p.y, p.z + 1.0); when that
-    cell is raw-solid, or lies outside the grid, nothing is opened for p. Otherwise every cell
-    that is raw-empty, whose centre lies within FLAG_OPEN_RADIUS_M horizontally of p and between
+    cell is raw-solid, or lies outside the grid, p contributes nothing. Otherwise every cell that
+    is raw-empty, whose centre lies within FLAG_OPEN_RADIUS_M horizontally of p and between
     p.z - 0.5 m and p.z + FLAG_OPEN_HEIGHT_M (bounds inclusive), and that is 6-connected to the
-    seed through such cells, is set to 0 in the shell (the connecting path stays inside those
-    limits). Raw-solid cells are never changed. points == () returns `sh` unchanged (the same
-    object). Pure; otherwise returns a new InteriorShell sharing bsp and raw."""
-    if not points:
-        return sh
+    seed through such cells (the connecting path stays inside those limits), belongs to the set.
+    points == () gives the empty set. Pure."""
     raw = sh.raw
-    cells = bytearray(sh.shell.cells)
+    result = set()
     for px, py, pz in points:
         seed = _cell_index(raw, (px, py, pz + FLAG_SEED_RISE_M))
         if seed is None or raw.cells[seed]:
@@ -127,14 +126,33 @@ def open_flag_space(sh, points):
         stack = [seed]
         while stack:
             c = stack.pop()
-            cells[c] = 0
+            result.add(c)
             for n in _neighbours(raw, c):
                 if n not in seen and allowed(n):
                     seen.add(n)
                     stack.append(n)
+    return result
+
+
+def open_flag_space(sh, points):
+    """\\brief `sh` (an InteriorShell) with the empty space around each local flag point kept
+    open.
+    \\detail For each point p: the seed is the 1 m cell holding (p.x, p.y, p.z + 1.0); when that
+    cell is raw-solid, or lies outside the grid, nothing is opened for p. Otherwise every cell
+    that is raw-empty, whose centre lies within FLAG_OPEN_RADIUS_M horizontally of p and between
+    p.z - 0.5 m and p.z + FLAG_OPEN_HEIGHT_M (bounds inclusive), and that is 6-connected to the
+    seed through such cells (the connecting path stays inside those limits), is set to 0 in the
+    shell: the cells of flag_space_cells(sh, points). Raw-solid cells are never changed.
+    points == () returns `sh` unchanged (the same object). Pure; otherwise returns a new
+    InteriorShell sharing bsp and raw."""
+    if not points:
+        return sh
+    cells = bytearray(sh.shell.cells)
+    for c in flag_space_cells(sh, points):
+        cells[c] = 0
     shell = interior_solid.VoxelGrid(tuple(sh.shell.origin_m), tuple(sh.shell.dims),
                                      sh.shell.cell_m, cells)
-    return interior_solid.InteriorShell(sh.bsp, raw, shell)
+    return interior_solid.InteriorShell(sh.bsp, sh.raw, shell)
 
 
 def _yaw_candidates(bsp):
@@ -448,10 +466,12 @@ def _shape_bounds(shape):
     return (min(xs), min(ys), z0), (max(xs), max(ys), z1)
 
 
-def _has_passage(grid, shape):
-    """\\brief Whether the empty 1 m shell cells whose centres lie in `shape` form a 6-connected
+def _blocked(grid, shape, keep_open):
+    """\\brief Whether a candidate shape may not be accepted: the centre of a cell of `keep_open`
+    lies in it, or the empty 1 m shell cells whose centres lie in it form a 6-connected
     component that touches both the lowest and the highest 1 m layer (floor of the frame
-    coordinate) of the covered cells along the frame's u axis, or along its v axis."""
+    coordinate) of the covered cells along the frame's u axis, or along its v axis (the passage
+    rule)."""
     low, high = _shape_bounds(shape)
     nx_, ny_, nz_ = grid.dims
     ranges = []
@@ -478,6 +498,8 @@ def _has_passage(grid, shape):
                 lu, lv = math.floor(u), math.floor(v)
                 lo_u, hi_u = min(lo_u, lu), max(hi_u, lu)
                 lo_v, hi_v = min(lo_v, lv), max(hi_v, lv)
+                if row + i in keep_open:
+                    return True
                 if not grid.cells[row + i]:
                     layers[row + i] = (lu, lv)
                     empty.append(row + i)
@@ -532,19 +554,78 @@ def _frame_normal(yaw_deg, nu, nv, nz):
     return x, y, nz
 
 
-def _snap_prism(shape, planes):
-    """\\brief A prism shape with its faces snapped (sides first, then bottom and top), each face
-    kept where it is when no plane qualifies or when the snapped prism would lose its top face,
-    its bottom face or its height."""
+def _face_exposed(grid, corners, normal):
+    """\\brief Whether no shell-solid 1 m cell of `grid` lies just beyond a planar face: the face
+    is the quad of local `corners` (4 points in order), sampled on a lattice of at most
+    EXPOSURE_STEP_M per edge (edges and corners included), each sample moved EXPOSURE_STEP_M out
+    along the unit local `normal`; samples outside the grid count as empty."""
+    p0, p1, _p2, p3 = corners
+    steps = [max(1, math.ceil(math.dist(p0, q) / EXPOSURE_STEP_M)) for q in (p1, p3)]
+    for i in range(steps[0] + 1):
+        s = i / steps[0]
+        for j in range(steps[1] + 1):
+            t = j / steps[1]
+            point = [(1 - s) * (1 - t) * corners[0][a] + s * (1 - t) * corners[1][a]
+                     + s * t * corners[2][a] + (1 - s) * t * corners[3][a]
+                     + EXPOSURE_STEP_M * normal[a] for a in range(3)]
+            c = _cell_index(grid, point)
+            if c is not None and grid.cells[c]:
+                return False
+    return True
+
+
+def _frame_quad(yaw_deg, points):
+    """\\brief Frame points (u, v, z) of the frame of `yaw_deg` as local (x, y, z) points."""
+    return [_to_local(u, v, yaw_deg) + (z,) for u, v, z in points]
+
+
+def _side_bias(yaw_deg):
+    """\\brief How far (m) a side face fitted around 1 m cell centres in the frame of `yaw_deg`
+    lies outside the surface on average: half the cell's extent across the face, 0.5 (|cos yaw| +
+    |sin yaw|), less SNAP_BIAS_M (a cell is solid when its sub-sample a quarter cell inside is)."""
+    c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
+    return 0.5 * (abs(c) + abs(s)) - SNAP_BIAS_M
+
+
+def _prism_face(shape, face):
+    """\\brief The local corners of a prism face: 0..3 the sides u low, u high, v low, v high, 4 the
+    bottom, 5 the top."""
     _kind, yaw, sides, z0, z1 = shape
+    lo = [a + b * z0 for a, b in sides]
+    hi = [a + b * z1 for a, b in sides]
+    if face >= 4:
+        e, z = (lo, z0) if face == 4 else (hi, z1)
+        return _frame_quad(yaw, [(e[0], e[2], z), (e[1], e[2], z), (e[1], e[3], z),
+                                 (e[0], e[3], z)])
+    if face < 2:
+        return _frame_quad(yaw, [(lo[face], lo[2], z0), (lo[face], lo[3], z0),
+                                 (hi[face], hi[3], z1), (hi[face], hi[2], z1)])
+    return _frame_quad(yaw, [(lo[0], lo[face], z0), (lo[1], lo[face], z0),
+                             (hi[1], hi[face], z1), (hi[0], hi[face], z1)])
+
+
+def _snap_prism(shape, planes, grid):
+    """\\brief A prism shape with its exposed faces snapped (sides first, then bottom and top),
+    each face kept where it is when no plane qualifies or when the snapped prism would lose its
+    top face, its bottom face or its height.
+    \\detail Only a face with no shell-solid cell just beyond it (_face_exposed) snaps, so a face
+    on a region cut keeps its contact with the neighbouring piece. A face snaps to the plane
+    nearest to its expected surface: the face moved inward by _side_bias (sides, horizontally)
+    or SNAP_BIAS_M (bottom and top)."""
+    _kind, yaw, sides, z0, z1 = shape
+    exposed = [_face_exposed(grid, _prism_face(shape, face), normal) for face, normal in
+               enumerate(_prism_normals(shape))]
     sides = list(sides)
+    bias = _side_bias(yaw)
     for e in range(4):
+        if not exposed[e]:
+            continue
         a, b = sides[e]
         length = math.sqrt(1.0 + b * b)
         sign = 1.0 if e in (1, 3) else -1.0
         nu, nv = (sign, 0.0) if e < 2 else (0.0, sign)
         normal = _frame_normal(yaw, nu / length, nv / length, -sign * b / length)
-        offset = sign * a / length
+        offset = (sign * a - bias) / length
         snapped = planes.snap(normal, offset)
         if snapped is None:
             continue
@@ -552,14 +633,56 @@ def _snap_prism(shape, planes):
         trial[e] = (sign * snapped * length, b)
         if _prism_valid(trial, z0, z1):
             sides = trial
-    for normal_z, current in ((-1.0, z0), (1.0, z1)):
-        snapped = planes.snap((0.0, 0.0, normal_z), normal_z * current)
+    z0, z1 = _snap_heights(z0, z1, planes, lambda nz0, nz1: _prism_valid(sides, nz0, nz1),
+                           exposed[4:])
+    return ("prism", yaw, tuple(sides), z0, z1)
+
+
+def _prism_normals(shape):
+    """\\brief The outward local unit normals of a prism's faces in _prism_face order."""
+    _kind, yaw, sides, _z0, _z1 = shape
+    result = []
+    for e, (_a, b) in enumerate(sides):
+        length = math.sqrt(1.0 + b * b)
+        sign = 1.0 if e in (1, 3) else -1.0
+        nu, nv = (sign, 0.0) if e < 2 else (0.0, sign)
+        result.append(_frame_normal(yaw, nu / length, nv / length, -sign * b / length))
+    return result + [(0.0, 0.0, -1.0), (0.0, 0.0, 1.0)]
+
+
+def _snap_heights(z0, z1, planes, valid, exposed):
+    """\\brief (z0, z1) with the bottom, then the top, snapped to the horizontal plane nearest to
+    the face moved inward by SNAP_BIAS_M (within SNAP_MAX_M of that); a face whose `exposed`
+    entry (bottom, top) is False stays, and a snap is skipped unless the result keeps z0 < z1
+    and passes valid(z0, z1)."""
+    for normal_z, current, free in ((-1.0, z0, exposed[0]), (1.0, z1, exposed[1])):
+        if not free:
+            continue
+        snapped = planes.snap((0.0, 0.0, normal_z), normal_z * current - SNAP_BIAS_M)
         if snapped is None:
             continue
         nz0, nz1 = (normal_z * snapped, z1) if normal_z < 0 else (z0, normal_z * snapped)
-        if nz1 > nz0 and _prism_valid(sides, nz0, nz1):
+        if nz1 > nz0 and valid(nz0, nz1):
             z0, z1 = nz0, nz1
-    return ("prism", yaw, tuple(sides), z0, z1)
+    return z0, z1
+
+
+def _snap_frustum(shape, planes, grid):
+    """\\brief A frustum shape with its bottom and top snapped as _snap_heights does, each only
+    when exposed (_face_exposed over the square around its disc); the radii are not snapped (a
+    radius line moves with its height)."""
+    _kind, cx, cy, rb, rt, z0, z1 = shape
+    exposed = []
+    for z, r, normal_z in ((z0, rb, -1.0), (z1, rt, 1.0)):
+        r = max(r, EXPOSURE_STEP_M)
+        corners = [(cx - r, cy - r, z), (cx + r, cy - r, z), (cx + r, cy + r, z),
+                   (cx - r, cy + r, z)]
+        exposed.append(_face_exposed(grid, corners, (0.0, 0.0, normal_z)))
+    n0, n1 = _snap_heights(z0, z1, planes, lambda a, b: True, exposed)
+
+    def radius(z):
+        return max(0.0, rb + (rt - rb) * (z - z0) / (z1 - z0))
+    return ("frustum", cx, cy, radius(n0), radius(n1), n0, n1)
 
 
 def _prism_valid(sides, z0, z1):
@@ -571,14 +694,32 @@ def _prism_valid(sides, z0, z1):
     return True
 
 
-def _snap_wedge(shape, planes):
-    """\\brief A wedge shape with its faces snapped: bottom, the two sides across the slope and the
-    high end, then the sloped face (moved parallel; its toe and its high edge follow), each kept
-    where it is when no plane qualifies or the wedge would lose its extent."""
+def _wedge_box_face(shape, index):
+    """\\brief The local corners of the vertical rectangle of a wedge's column at bound `index`
+    (0 u low, 1 u high, 2 v low, 3 v high) over [z0, z1]; for a side across the slope this
+    covers its triangle."""
+    _kind, yaw, _axis, _rising, u0, u1, v0, v1, z0, z1 = shape
+    at = (u0, u1, v0, v1)[index]
+    if index < 2:
+        return _frame_quad(yaw, [(at, v0, z0), (at, v1, z0), (at, v1, z1), (at, v0, z1)])
+    return _frame_quad(yaw, [(u0, at, z0), (u1, at, z0), (u1, at, z1), (u0, at, z1)])
+
+
+def _snap_wedge(shape, planes, grid):
+    """\\brief A wedge shape with its exposed faces snapped: bottom, the two sides across the slope
+    and the high end, then the sloped face (moved parallel; its toe and its high edge follow),
+    each kept where it is when no plane qualifies, when it is not exposed (_face_exposed; a
+    vertical face is tested over its whole column rectangle) or when the wedge would lose its
+    extent.
+    \\detail The bottom and the vertical faces snap to the plane nearest to their expected surface
+    as in _snap_prism; the sloped face to the plane nearest to itself."""
     _kind, yaw, axis, rising, u0, u1, v0, v1, z0, z1 = shape
     b = [u0, u1, v0, v1]
-    snapped = planes.snap((0.0, 0.0, -1.0), -z0)
-    if snapped is not None and -snapped < z1:
+    bias = _side_bias(yaw)
+    bottom = _frame_quad(yaw, [(u0, v0, z0), (u1, v0, z0), (u1, v1, z0), (u0, v1, z0)])
+    snapped = planes.snap((0.0, 0.0, -1.0), -z0 - SNAP_BIAS_M)
+    if (snapped is not None and -snapped < z1
+            and _face_exposed(grid, bottom, (0.0, 0.0, -1.0))):
         z0 = -snapped
     other = 1 - axis
     faces = [(2 * other, -1.0), (2 * other + 1, 1.0), (2 * axis + 1 if rising else 2 * axis,
@@ -586,7 +727,10 @@ def _snap_wedge(shape, planes):
     for index, sign in faces:
         normal_axis = index // 2
         nu, nv = (sign, 0.0) if normal_axis == 0 else (0.0, sign)
-        value = planes.snap(_frame_normal(yaw, nu, nv, 0.0), sign * b[index])
+        normal = _frame_normal(yaw, nu, nv, 0.0)
+        if not _face_exposed(grid, _wedge_box_face(shape, index), normal):
+            continue
+        value = planes.snap(normal, sign * b[index] - bias)
         if value is None:
             continue
         trial = list(b)
@@ -600,7 +744,15 @@ def _snap_wedge(shape, planes):
     length = math.sqrt(1.0 + slope * slope)
     na = -slope / length
     normal = _frame_normal(yaw, na if axis == 0 else 0.0, na if axis == 1 else 0.0, 1.0 / length)
+    low_end, high_end = (lo, hi) if rising else (hi, lo)
+    o0, o1 = b[2 * other], b[2 * other + 1]
+    if axis == 0:
+        slope_face = [(low_end, o0, z0), (low_end, o1, z0), (high_end, o1, z1), (high_end, o0, z1)]
+    else:
+        slope_face = [(o0, low_end, z0), (o1, low_end, z0), (o1, high_end, z1), (o0, high_end, z1)]
     value = planes.snap(normal, intercept / length)
+    if value is not None and not _face_exposed(grid, _frame_quad(yaw, slope_face), normal):
+        value = None
     if value is not None:
         moved = value * length
         toe = (z0 - moved) / slope
@@ -722,29 +874,74 @@ def _main_pieces(pieces):
     return kept, len(pieces) - len(kept)
 
 
-def _pool_pieces(sh, pool):
-    """\\brief The pool's 1 m cells as box pieces: coarsened to SHELL_CELL_M, merged best of
-    MERGE_ORDERS (fewest boxes, ties to the earliest order), each box tightened with tighten_box
-    (faces shared with another pool box kept) and clipped to the BSP bounds; a box that tightens
-    to nothing or is clipped empty is dropped. Merge order."""
-    grid = sh.shell
-    mask = bytearray(len(grid.cells))
-    for c in pool:
-        mask[c] = 1
-    coarse = interior_solid.coarsen(
-        interior_solid.VoxelGrid(tuple(grid.origin_m), tuple(grid.dims), 1, mask),
-        interior_solid.SHELL_CELL_M)
+def _best_merge(grid):
+    """\\brief merge_boxes of `grid` in the order of MERGE_ORDERS with the fewest boxes, ties to the
+    earliest."""
     best = None
     for order in interior_solid.MERGE_ORDERS:
-        merged = interior_solid.merge_boxes(coarse, order)
+        merged = interior_solid.merge_boxes(grid, order)
         if best is None or len(merged) < len(best):
             best = merged
+    return best
+
+
+def _box_face(box, axis, side):
+    """\\brief The 4 local corners of face (axis, side 0 low / 1 high) of box (lo, hi)."""
+    lo, hi = box
+    at = hi[axis] if side else lo[axis]
+    a, b = [x for x in range(3) if x != axis]
+    corners = []
+    for ca, cb in ((lo[a], lo[b]), (hi[a], lo[b]), (hi[a], hi[b]), (lo[a], hi[b])):
+        point = [0.0, 0.0, 0.0]
+        point[axis], point[a], point[b] = at, ca, cb
+        corners.append(tuple(point))
+    return corners
+
+
+def _pool_pieces(sh, pool, keep_open):
+    """\\brief The pool's 1 m cells as box pieces.
+    \\detail The pool is coarsened to SHELL_CELL_M cells and merged best of MERGE_ORDERS (fewest
+    boxes, ties to the earliest order), except that a coarse cell holding a cell of `keep_open`
+    is left out and its pool cells are merged at 1 m instead (best of MERGE_ORDERS likewise).
+    Each box is tightened with tighten_box, keeping the faces shared with another pool box of
+    either size and the faces with a shell-solid cell just beyond them (not _face_exposed: in
+    contact with an accepted piece), and clipped to the BSP bounds; a box that tightens to nothing or is clipped empty is
+    dropped. Order: the coarse boxes, then the 1 m boxes, each in merge order."""
+    grid = sh.shell
+    nx_, ny_, _ = grid.dims
+    factor = interior_solid.SHELL_CELL_M
+    cdims = tuple((size + factor - 1) // factor for size in grid.dims)
+
+    def coarse_index(c):
+        i, j, k = c % nx_, (c // nx_) % ny_, c // (nx_ * ny_)
+        return ((k // factor) * cdims[1] + j // factor) * cdims[0] + i // factor
+
+    held = {coarse_index(c) for c in keep_open}
+    mask = bytearray(len(grid.cells))
+    fine = bytearray(len(grid.cells))
+    for c in pool:
+        if coarse_index(c) in held:
+            fine[c] = 1
+        else:
+            mask[c] = 1
+    coarse = interior_solid.coarsen(
+        interior_solid.VoxelGrid(tuple(grid.origin_m), tuple(grid.dims), 1, mask), factor)
+    boxes = [tuple(value * factor for value in cell_box) for cell_box in _best_merge(coarse)]
+    if any(fine):
+        boxes += _best_merge(
+            interior_solid.VoxelGrid(tuple(grid.origin_m), tuple(grid.dims), 1, fine))
     bsp = sh.bsp
     result = []
-    for cell_box in best:
-        box = interior_solid._cell_box(sh, cell_box, interior_solid.SHELL_CELL_M)
-        tight = interior_solid.tighten_box(
-            sh, box, kept_faces=interior_solid._shared_faces(cell_box, best))
+    for cell_box in boxes:
+        box = interior_solid._cell_box(sh, cell_box, 1)
+        kept = set(interior_solid._shared_faces(cell_box, boxes))
+        for axis in range(3):
+            for side in (0, 1):
+                normal = [0.0, 0.0, 0.0]
+                normal[axis] = 1.0 if side else -1.0
+                if not _face_exposed(grid, _box_face(box, axis, side), normal):
+                    kept.add((axis, side))
+        tight = interior_solid.tighten_box(sh, box, kept_faces=kept)
         if tight is None:
             continue
         lo = tuple(max(tight[0][a], bsp.low[a]) for a in range(3))
@@ -756,9 +953,11 @@ def _pool_pieces(sh, pool):
     return result
 
 
-def fit_pieces(sh, allow_round=True):
+def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     """\\brief (pieces, dropped): the fitted pieces of shell `sh` (an InteriorShell) and the number
     of detached pieces dropped.
+    \\pre keep_open: 1 m cell indices into sh.shell of empty cells (shell 0), as
+    flag_space_cells gives.
     \\detail Top-down per 6-connected region of shell cells (regions in the order of their
     smallest cell index, a LIFO stack of regions): the candidates over the frame yaws (0, then up
     to two dominant wall yaws of the BSP's vertical node planes, mod 90 rounded to 0.5 degrees and
@@ -766,28 +965,33 @@ def fit_pieces(sh, allow_round=True):
     layers), frustum (unless allow_round is False; only for regions of >= 50 cells whose big
     layers are round) and wedge (rising along u or v, either way); IoU = hits / (cells + volume -
     hits), hits sub-sampled at 8 points per cell for regions of <= 4096 cells. The candidate with
-    the highest IoU that reaches FIT_IOU_MIN and passes the passage rule is accepted: a candidate
-    fails when the empty shell cells with centre inside it form a 6-connected component touching
-    both the lowest and the highest 1 m layer of its covered cells along its frame's u axis, or
-    along its v axis. Otherwise the region is split at choose_cut's cut (largest extent-profile
-    break, in the frame of the best box candidate's yaw) and each half's components are pushed;
-    a region under SPLIT_MIN_M3 cells, at SPLIT_MAX_DEPTH splits deep or without a cut goes to
-    the pool. The pool is coarsened to 2 m, merged best-of-six and each box tightened against
-    the shell (tighten_box, faces shared with another pool box kept) and clipped to the BSP
-    bounds. The faces of accepted boxes, tapered boxes and wedges snap to BSP node planes: each
-    face moves to the nearest plane whose normal is within SNAP_ANGLE_DEG of its own and whose
-    offset is within SNAP_MAX_M (a wedge's sloped face moves parallel, its toe and high edge
-    following); a snap that would leave a face without extent is skipped; frustum radii are not
-    snapped. A tapered piece's top and bottom extents are widened about their mid-lines to at
-    least TAPER_MIN_TOP_M, a frustum's bottom radius to at least TAPER_MIN_TOP_M. Last, only the
-    largest-volume group of pieces whose axis-aligned bounds touch (WEDGE_CONTACT_EPS_M) is
-    kept; the others are counted in `dropped`. Output: accepted pieces in acceptance order, then
-    pool boxes in merge order.
+    the highest IoU that reaches FIT_IOU_MIN and is not blocked is accepted. A candidate is
+    blocked when the centre of a keep_open cell lies in it, or by the passage rule: the empty
+    shell cells with centre inside it form a 6-connected component touching both the lowest and
+    the highest 1 m layer of its covered cells along its frame's u axis, or along its v axis.
+    Otherwise the region is split at choose_cut's cut (largest extent-profile break, in the
+    frame of the best box candidate's yaw) and each half's components are pushed; a region under
+    SPLIT_MIN_M3 cells, at SPLIT_MAX_DEPTH splits deep or without a cut goes to the pool. The
+    pool is coarsened to 2 m (1 m in the 2 m cells that hold a keep_open cell), merged
+    best-of-six and each box tightened against the shell (tighten_box, faces shared with another
+    pool box kept) and clipped to the BSP bounds. The planar faces of accepted boxes, tapered
+    boxes and wedges, and the bottom and top of frustums, snap to BSP node planes: each face
+    moves to the plane nearest to its expected surface whose normal is within SNAP_ANGLE_DEG of
+    its own and whose offset is within SNAP_MAX_M of that surface. The expected surface is the
+    fitted face moved inward by the voxelisation's outward bias: SNAP_BIAS_M for a bottom or top,
+    0.5 (|cos yaw| + |sin yaw|) - SNAP_BIAS_M horizontally for a side; a wedge's sloped face is
+    its own expected surface and moves parallel, its toe and high edge following. A snap that
+    would leave a face without extent is skipped; frustum radii are not snapped (they follow the
+    snapped heights along the radius line). A tapered piece's top and bottom extents are widened
+    about their mid-lines to at least TAPER_MIN_TOP_M, a frustum's bottom radius to at least
+    TAPER_MIN_TOP_M. Last, only the largest-volume group of pieces whose axis-aligned bounds touch
+    (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: accepted pieces
+    in acceptance order, then pool boxes (2 m, then 1 m, each in merge order).
     Properties: every shell cell whose centre is in no returned piece lies in a dropped group, a
-    dropped tightened-empty pool box or in the up-to-half-a-cell margin a 2 m pool box tightens
-    away; no accepted piece covers a through-passage of empty cells (passage rule); a single
-    solid axis-aligned box BSP with every extent >= 2 m whose faces lie on the 0.5 m lattice
-    gives exactly one "box" piece equal to its bounds (yaw 0); deterministic for equal input."""
+    dropped tightened-empty pool box or in the up-to-half-a-cell margin a pool box tightens away;
+    no accepted piece covers a through-passage of empty cells (passage rule) or the centre of a
+    keep_open cell; a single solid axis-aligned box BSP with every extent >= 2 m gives exactly one
+    "box" piece equal to its bounds (yaw 0); deterministic for equal input."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
@@ -807,15 +1011,17 @@ def fit_pieces(sh, allow_round=True):
         for i in order:
             if cands[i][0] < FIT_IOU_MIN:
                 break
-            if not _has_passage(grid, cands[i][2]):
+            if not _blocked(grid, cands[i][2], keep_open):
                 chosen = cands[i]
                 break
         if chosen is not None:
             shape = chosen[2]
             if shape[0] == "prism":
-                shape = _snap_prism(shape, planes)
+                shape = _snap_prism(shape, planes, grid)
             elif shape[0] == "wedge":
-                shape = _snap_wedge(shape, planes)
+                shape = _snap_wedge(shape, planes, grid)
+            else:
+                shape = _snap_frustum(shape, planes, grid)
             accepted.append(_piece(chosen[1], shape))
             continue
         if n < SPLIT_MIN_M3 or depth >= SPLIT_MAX_DEPTH:
@@ -837,18 +1043,19 @@ def fit_pieces(sh, allow_round=True):
         for half in (left, right):
             for comp in _components(grid, half):
                 stack.append((comp, depth + 1))
-    pieces = accepted + (_pool_pieces(sh, pool) if pool else [])
+    pieces = accepted + (_pool_pieces(sh, pool, keep_open) if pool else [])
     return _main_pieces(pieces)
 
 
 def classic_shapes(bsp, flag_points=(), allow_round=True):
     """\\brief ("fit", pieces, dropped) or ("legacy", boxes, wedges, dropped) for one interior file.
     \\detail sh = open_flag_space(interior_shell(bsp), flag_points). Fitted = fit_pieces(sh,
-    allow_round). When flag_points is non-empty the result is always "fit". Otherwise legacy =
+    allow_round, flag_space_cells(sh, flag_points)), so no accepted piece covers the centre of a
+    cell of the flags' open space and the pool there is merged at 1 m. When flag_points is non-empty the result is always "fit". Otherwise legacy =
     interior_slopes.interior_shapes(bsp); "fit" when len(pieces) <= len(legacy boxes) + len(legacy
     wedges), else "legacy" (ties go to the fit). flag_points are local (x, y, z) metres."""
     sh = open_flag_space(interior_solid.interior_shell(bsp), tuple(flag_points))
-    pieces, dropped = fit_pieces(sh, allow_round)
+    pieces, dropped = fit_pieces(sh, allow_round, frozenset(flag_space_cells(sh, tuple(flag_points))))
     if flag_points:
         return "fit", pieces, dropped
     boxes, wedges, legacy_dropped = interior_slopes.interior_shapes(bsp)
