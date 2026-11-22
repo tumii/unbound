@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks over the ten committed T1/T2 classic manifests (//maps:classic_t12_manifests): the
-interior boxes stay within their budget, keep the known arches open, carry hole carves only
-where the missions have holes, and leave no thin sliver over a flag."""
+interior structures stay within their budget with no flag pedestal, keep the known arches open,
+carry hole carves only where the missions have holes, and leave no thin sliver over a flag."""
 import json
 import math
 import os
@@ -13,27 +13,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 
-# Interior structure ceiling per map (boxes and wedges, pedestals excluded): the map's interior
-# structure count with wedges on every visible axis-aligned slope of both facings (Rule W),
-# plus 5 %, rounded down.
+# Interior structure ceiling per map (every structure is an interior's): the map's structure
+# count with the fitted interior shapes (Rule S), plus 5 %, rounded down.
 BUDGET = {
-    "t1_raindance": 439,
-    "t1_dangerous_crossing": 244,
-    "t1_rollercoaster": 1174,
-    "t1_stonehenge": 108,
-    "t1_scarabrae": 1093,
-    "t2_dangerous_crossing": 263,
-    "t2_katabatic": 2983,
-    "t2_raindance": 619,
-    "t2_riverdance": 709,
-    "t2_scarabrae": 3177,
+    "t1_raindance": 289,
+    "t1_dangerous_crossing": 218,
+    "t1_rollercoaster": 238,
+    "t1_stonehenge": 115,
+    "t1_scarabrae": 302,
+    "t2_dangerous_crossing": 241,
+    "t2_katabatic": 1081,
+    "t2_raindance": 497,
+    "t2_riverdance": 604,
+    "t2_scarabrae": 642,
 }
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
-# Maps whose interiors have visible axis-aligned slopes: all ten.
-WITH_WEDGES = tuple(BUDGET)
-# Maps with a visible downward slope (a wedge rolled half a turn).
-WITH_DOWN_WEDGES = tuple(name for name in BUDGET if name != "t1_stonehenge")
+PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 # The RiverDance mission tilts its bridge interiors about local x; the source's roll, in the
 # engine's convention.
 BRIDGE_ROLL_DEG = -9.740
@@ -46,7 +42,12 @@ def manifest(name):
 
 
 def holds(box, p, tol=0.0):
-    """Whether point p (x, y, z) mm lies strictly inside the yawed box, shrunk by tol."""
+    """Whether point p (x, y, z) mm lies strictly inside the yawed box (a frustum: the cylinder of
+    its larger radius), shrunk by tol."""
+    if box["kind"] == "frustum":
+        r = max(box["bottom_radius_mm"], box["top_radius_mm"])
+        return (math.hypot(p[0] - box["center_mm"][0], p[1] - box["center_mm"][1]) < r - tol
+                and abs(p[2] - box["center_mm"][2]) < box["half_height_mm"] - tol)
     yaw = math.radians(box.get("yaw_deg", 0.0))
     dx = p[0] - box["center_mm"][0]
     dy = p[1] - box["center_mm"][1]
@@ -58,6 +59,10 @@ def holds(box, p, tol=0.0):
 
 
 def footprint_holds(box, x, y):
+    if box["kind"] == "frustum":
+        r = max(box["bottom_radius_mm"], box["top_radius_mm"])
+        return (math.hypot(x - box["center_mm"][0], y - box["center_mm"][1])
+                <= r + cp.FOOTPRINT_TOLERANCE_MM)
     yaw = math.radians(box.get("yaw_deg", 0.0))
     dx, dy = x - box["center_mm"][0], y - box["center_mm"][1]
     u = math.cos(yaw) * dx + math.sin(yaw) * dy
@@ -71,13 +76,13 @@ def flags_mm(doc):
 
 
 def interior_boxes(doc):
-    """The manifest's structures without the flag pedestals."""
-    _, pedestals = cp.flag_objectives_and_pedestals(flags_mm(doc))
+    """The manifest's structures (all of them are interior structures)."""
+    return list(doc["structures"])
 
-    def key(b):
-        return tuple(round(v, 1) for v in list(b["center_mm"]) + list(b["half_mm"]))
-    pedestal_keys = {key(p) for p in pedestals}
-    return [s for s in doc["structures"] if key(s) not in pedestal_keys]
+
+def height_mm(s):
+    """A structure's height (mm)."""
+    return 2.0 * (s["half_height_mm"] if s["kind"] == "frustum" else s["half_mm"][2])
 
 
 class ClassicInteriorMapsTest(unittest.TestCase):
@@ -86,8 +91,13 @@ class ClassicInteriorMapsTest(unittest.TestCase):
         for name, budget in BUDGET.items():
             with self.subTest(name):
                 doc = manifest(name)
-                self.assertLessEqual(len(doc["structures"]), budget + 2)
-                self.assertEqual(len(doc["structures"]) - len(interior_boxes(doc)), 2)
+                self.assertLessEqual(len(doc["structures"]), budget)
+                for _, x, y, z in flags_mm(doc):
+                    for s in doc["structures"]:
+                        self.assertFalse(
+                            s["kind"] == "box" and s.get("half_mm") == list(PEDESTAL_HALF_MM)
+                            and abs(s["center_mm"][0] - x) <= 1.0
+                            and abs(s["center_mm"][1] - y) <= 1.0, s)
 
     def test_stonehenge_arch_is_open(self):
         boxes = interior_boxes(manifest("t1_stonehenge"))
@@ -120,25 +130,15 @@ class ClassicInteriorMapsTest(unittest.TestCase):
                     self.assertLess(r["z_min_mm"], r["z_max_mm"])
 
     def test_no_sliver_over_a_flag(self):
+        # Over the flag: above the floor it stands on (the floor itself is the interior's own).
         for name in BUDGET:
             doc = manifest(name)
-            for _, x, y, _ in flags_mm(doc):
+            for _, x, y, z in flags_mm(doc):
                 for b in interior_boxes(doc):
-                    if footprint_holds(b, x, y):
+                    bottom = b["center_mm"][2] - height_mm(b) / 2.0
+                    if footprint_holds(b, x, y) and bottom >= z - cp.FOOTPRINT_TOLERANCE_MM:
                         with self.subTest(name, box=b):
-                            self.assertGreaterEqual(2.0 * b["half_mm"][2], cp.MIN_CLEARED_HEIGHT_MM)
-
-    def test_maps_with_walkable_slopes_hold_wedges(self):
-        for name in WITH_WEDGES:
-            with self.subTest(name):
-                kinds = [s["kind"] for s in manifest(name)["structures"]]
-                self.assertIn("wedge", kinds)
-
-    def test_maps_with_downward_slopes_hold_downward_wedges(self):
-        for name in WITH_DOWN_WEDGES:
-            with self.subTest(name):
-                self.assertTrue(any(s["kind"] == "wedge" and s.get("roll_deg") == 180.0
-                                    for s in manifest(name)["structures"]))
+                            self.assertGreaterEqual(height_mm(b), cp.MIN_CLEARED_HEIGHT_MM)
 
     def test_riverdance_bridge_pieces_carry_the_mission_roll(self):
         bridge = [s for s in manifest("t2_riverdance")["structures"]
