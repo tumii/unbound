@@ -323,7 +323,7 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         lines = self.stdout.strip().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertRegex(lines[0], r"^ta_to_source: grid \d+x\d+, bounds .* m, buildings \d+ "
-                                   r"instances, boxes \d+, cylinders \d+, carves \d+$")
+                                   r"instances, boxes \d+, cylinders \d+, troughs \d+, bends \d+, carves \d+$")
 
     def test_manifest_has_the_assembly_keys(self):
         for key in ("structures", "spawn_zones", "objectives", "layers", "skybox",
