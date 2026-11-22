@@ -508,11 +508,11 @@ struct GameConfig {
     // the ego: confirming there updates the NEXT spawn point/loadout (and
     // re-broadcasts the spawn marker) and returns to play -- it never publishes
     // a respawn. Distinct from bind_respawn, which is the death/respawn path.
-    Binding bind_map{"M", ""};
+    Binding bind_map{"M", "F1"};
     // Opens/closes the in-game loadout screen (app/loadout_screen.hpp): from play or the map
     // screen, edit/select one of the nine named loadouts. While open, gameplay input and
     // mouselook capture are suppressed exactly as the settings menu's are.
-    Binding bind_loadout_screen{"L", ""};
+    Binding bind_loadout_screen{"L", "F2"};
     // Cycles the end-of-match summary screen (app/match_summary_screen.hpp): closed -> focused,
     // passive -> focused, focused -> closed. While focused, gameplay input and mouselook capture
     // are suppressed as the loadout screen's are; during a highlight replay it leaves the replay.
