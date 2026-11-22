@@ -113,6 +113,8 @@ const float k_fog_density_per_mm = 1.2e-6;
 const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
 const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px
 const float k_min_line_width_mm = 1e-3;   // clamps fwidth() to avoid /0 on flat runs
+const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
 // Density fade: at the terrain's 5 m spacing distant lines fog out before they
 // merge, but this grid's 1 m spacing merges ~5x nearer (well inside the fog),
 // so far faces would wash to a flat gray -- read by the player as the overview
@@ -146,8 +148,17 @@ const float k_overview_gray_max = 1.0;       // brightest overview gray (highest
 const float k_overview_gray_strength = 0.2;  // 0=palette only, 1=pure grayscale
 // ---------------------------------------------------------------------------
 
+// Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
+// pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
+float lineFade(float spacing_px) {
+    float t = clamp((spacing_px - k_line_fade_end_px) / (k_line_fade_start_px - k_line_fade_end_px),
+                    0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over `width_px`
-// screen pixels via fwidth()-based AA. (Identical to terrain.frag's lineMask.)
+// screen pixels via fwidth()-based AA, times the density fade below and
+// lineFade of the on-screen spacing.
 float lineMask(float coord, float spacing, float width_px) {
     float half_spacing = spacing * 0.5;
     float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
@@ -157,7 +168,8 @@ float lineMask(float coord, float spacing, float width_px) {
     // Lines fully merge once their AA half-width reaches half the spacing; fade
     // to zero over [start, 0.5] * spacing so density never washes to a gray.
     float fade = 1.0 - smoothstep(spacing * k_grid_fade_start, half_spacing, aa);
-    return line * fade;
+    float spacing_px = spacing / max(fwidth(coord), k_min_line_width_mm);
+    return line * fade * lineFade(spacing_px);
 }
 
 // One outline edge_mm component's own line mask: a screen-space-safe band

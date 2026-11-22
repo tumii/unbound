@@ -110,6 +110,17 @@ const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
 
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
 
+const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
+
+// Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
+// pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
+float lineFade(float spacing_px) {
+    float t = clamp((spacing_px - k_line_fade_end_px) / (k_line_fade_start_px - k_line_fade_end_px),
+                    0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
 
 // Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
@@ -122,12 +133,14 @@ const float k_overview_gray_strength = 0.9;  // 0=palette only, 1=pure grayscale
 
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over
 // `width_px` screen pixels via fwidth()-based AA so the line neither
-// shimmers at a distance nor grows fatter than intended up close.
+// shimmers at a distance nor grows fatter than intended up close, then faded
+// by lineFade as the on-screen spacing shrinks so far terrain shows its fill.
 float lineMask(float coord, float spacing, float width_px) {
     float half_spacing = spacing * 0.5;
     float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
     float width = max(fwidth(coord) * width_px, k_min_line_width_mm);
-    return 1.0 - smoothstep(0.0, width, dist_to_line);
+    float spacing_px = spacing / max(fwidth(coord), k_min_line_width_mm);
+    return (1.0 - smoothstep(0.0, width, dist_to_line)) * lineFade(spacing_px);
 }
 
 const float k_two_pi = 6.28318530718;
