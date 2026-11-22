@@ -2502,6 +2502,7 @@ cc_library(
         "//src/unbound/overview",
         "//unbound/game:loadout",
         "//unbound/game:game_mode",
+        "//src/unbound/world:map_data",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
         "//unbound/common:angle",
