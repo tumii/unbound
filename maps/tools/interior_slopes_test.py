@@ -65,7 +65,7 @@ def ramp(**kw):
 
 
 def wedges_of(bsp):
-    return sl.walkable_wedges(s.interior_shell(bsp))
+    return sl.slope_wedges(s.interior_shell(bsp))
 
 
 def surface_z(planes_plane, axis, a):
@@ -305,7 +305,7 @@ class CutBoxesTest(unittest.TestCase):
         low, high, planes = ramp_bsp()
         cls.sh = s.interior_shell(union_bsp(low, high, [planes]))
         cls.merged = s.merged_boxes(cls.sh)
-        cls.wedges = sl.walkable_wedges(cls.sh)
+        cls.wedges = sl.slope_wedges(cls.sh)
         cls.boxes = sl.cut_boxes(cls.sh, cls.merged, cls.wedges)
         cls.columns = [sl.wedge_column(w) for w in cls.wedges]
 

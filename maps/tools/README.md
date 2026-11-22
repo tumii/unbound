@@ -140,6 +140,11 @@ done
 `I=maps/classic_import`; after each group run `gen_sky.py` for the new names,
 then `bazel build //maps:all`.
 
+The T1 and T2 inputs can also be taken from local copies instead of the downloads:
+`T1` a flat GameData copy, and for T2 a folder `$T2` holding each interior as
+`<name>.dif` (a copy stored as `int_<name>.dif` is linked without the prefix),
+passed as `--game-data` and `--t2-data`.
+
 Every command converts at the source's own density (no `--upsample`, no
 `refine` key); the default variants refine at bake time through `--refine`.
 
@@ -328,14 +333,15 @@ Exit 0 on success, 2 with a message on any input or validation error.
   half a step, and clipped to the interior's bounds; a face lying on another
   box's face keeps that shared seam, so no slit opens between boxes. The
   boxes partition the shell (no overlaps). Openings are kept at 2 m
-  resolution only. Sloped surfaces become 2 m steps, except the walkable
-  slopes of Rule W.
-- Rule W, walkable-slope wedges (`interior_slopes.py`, local unscaled frame,
-  once per interior file): `walkable_wedges` fits an upright wedge to each
-  visible, axis-aligned slope that faces up and is at most
-  `WEDGE_MAX_SLOPE_DEG` 45 degrees steep. W1: the faces of the solid BSP
-  cells (`leaf_faces`) with `cos(45 degrees) <= n_z < WEDGE_FLAT_NZ` (1 - 1e-4)
-  and a horizontal direction within `WEDGE_AXIS_TOL_DEG` 0.1 degrees of x or
+  resolution only. Sloped surfaces become 2 m steps, except the slopes of
+  Rule W.
+- Rule W, slope wedges (`interior_slopes.py`, local unscaled frame, once per
+  interior file): `slope_wedges` fits a wedge to each visible, axis-aligned
+  slope that faces up and is at most `WEDGE_MAX_SLOPE_DEG` 89 degrees steep,
+  or faces down and is at most `WEDGE_MAX_DOWN_SLOPE_DEG` 89 degrees steep.
+  W1: the faces of the solid BSP cells (`leaf_faces`) with
+  `cos(89 degrees) <= n_z < WEDGE_FLAT_NZ` (1 - 1e-4) or
+  `cos(89 degrees) <= -n_z < WEDGE_FLAT_NZ`, and a horizontal direction within `WEDGE_AXIS_TOL_DEG` 0.1 degrees of x or
   y. W2: a face takes part when at least `WEDGE_VISIBLE_MIN` 0.5 of its area
   is visible, a sample (`face_samples`: fan triangles split into k x k parts,
   k from `FACE_SAMPLE_STEP_M` 1 m edges, at most `FACE_SAMPLE_CAP` 24)
@@ -353,8 +359,12 @@ Exit 0 on success, 2 with a message on any input or validation error.
   `WEDGE_MIN_RISE_M` 0.5 m, or when its column (footprint x [z_lo, z_hi])
   overlaps an accepted one; it is accepted when, on a `WEDGE_LATTICE_M`
   0.5 m lattice over its column (points within `WEDGE_SLOPE_SKIP_M` 0.05 m of
-  the slope skipped), at least `WEDGE_SOLID_MIN` 0.95 of the points under the
-  slope are shell solid and 0.95 of those above are open air; otherwise it is
+  the slope skipped), at least `WEDGE_SOLID_MIN` 0.95 of the points on the
+  solid side of the slope (below an upward slope, above a downward one) are
+  shell solid and 0.95 of those on the other side are open air, and (rule A)
+  no point of the 0.25 m tightening lattice inside the column on the air side
+  of the slope by more than `WEDGE_SLOPE_SKIP_M` is shell solid, so the solid
+  standing on a slope is never swallowed by its column; otherwise it is
   split in halves along the slope (rise >= 1 m and length >= 1 m) or across
   it (width >= 2 m) and the halves are tried, else rejected. Without a wedge
   an interior keeps exactly its box output above. With wedges, `cut_boxes`
@@ -364,11 +374,16 @@ Exit 0 on success, 2 with a message on any input or validation error.
   (points inside a column count as empty, column faces are snap
   coordinates, and a face lying on another box or on a column keeps its
   place, so boxes and wedges partition the shell without slits). A wedge
-  with a box over its slope (overlapping its footprint, bottom below the
-  column top + 0.25 m, top above its z_lo) is removed and the cut redone
-  until none is left, so no empty slot stays between a slope and a box
-  resting on it. Steeper slopes, slopes facing down, slopes off the axes,
-  hidden slopes and covered slopes stay 2 m steps. Thickness is judged by
+  with a box over its slope (overlapping its footprint and, upward, with its
+  bottom below the column top + 0.25 m and its top above z_lo; downward, with
+  its top above z_lo - 0.25 m and its bottom below z_hi) is covered (rule B):
+  it is replaced by its parts outside the first covering box's footprint (the
+  bands across the slope at full length, then the parts along the slope in
+  the middle band), each kept when it passes the size minima, the lattice
+  test and rule A, and the cut is redone until no wedge is covered, so no
+  empty slot stays between a slope and a box resting on it. Slopes steeper
+  than 89 degrees, slopes more than 0.1 degrees off the axes, hidden slopes
+  and the covered parts of slopes stay 2 m steps. Thickness is judged by
   the lattice test only, per rectangle tried: the solid under a candidate or
   split piece must reach down to that piece's own low end height over its
   footprint. A slab over air therefore becomes a run of wedges on split
@@ -388,7 +403,8 @@ Exit 0 on success, 2 with a message on any input or validation error.
   centre position + Rz(rz)·(min + max)/2, `yaw_deg` = degrees(rz), absolute
   z. Every wedge is placed the same way as a `wedge` structure turned so its
   high edge lies at the slope's high end (`yaw_deg` = degrees(rz) + 0, 180,
-  90 or -90). Tilt (rx, ry) is ignored with a warning. A box or wedge centred
+  90 or -90). A downward wedge is placed with `roll_deg` 180 (its turn
+  mirrored), and on a tilted interior with the composed angles. Tilt (rx, ry) is ignored with a warning. A box or wedge centred
   outside the crop is skipped (each by its own centre). Per interior, its
   boxes come first, then its wedges.
 - Burial drop (`drop_buried`): a box or wedge is kept only when the top of
@@ -487,7 +503,7 @@ flag more than 0.5 m under the terrain.
   -1152 with the crop margin; that strip is the terrain's east edge, not
   clamped edge heights.
 - Interior shapes: detail 0's BSP of the `.dif`, made into outer-shell boxes
-  and walkable-slope wedges once per file exactly as in `t1_to_source.py`
+  and slope wedges once per file exactly as in `t1_to_source.py`
   (Rule W); bridges get no special rule.
 - Rule P, yaw: a `rotation = "ax ay az deg"` turns the interior by -deg
   about the axis; the box heading is that rotation's image of local +x
