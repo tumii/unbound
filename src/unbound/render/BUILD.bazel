@@ -2901,6 +2901,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":depth_only_frag",
+        ":distance_fog",
         ":gpu_context",
         ":local_light",
         ":region_wall_mesh",
@@ -2987,6 +2988,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":depth_only_frag",
+        ":distance_fog",
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",

@@ -15,7 +15,7 @@ TEST(MakeStructureFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
     EXPECT_EQ(sizeof(StructureFragUniforms), 8 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
-TEST(MakeStructureFragUniformsTest, OverviewFlagLandsInCameraPosW) {
+TEST(MakeStructureFragUniformsTest, FogWeightLandsInCameraPosW) {
     StructureStyle const style;
     StructureFragUniforms const on = makeStructureFragUniforms(
         0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
@@ -23,8 +23,8 @@ TEST(MakeStructureFragUniformsTest, OverviewFlagLandsInCameraPosW) {
     StructureFragUniforms const off = makeStructureFragUniforms(
         0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style, unbound::render::k_neutral_scene_light,
         unbound::render::noShadow());
-    EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
-    EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
+    EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 0.0f);
+    EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 1.0f);
 }
 
 TEST(MakeStructureFragUniformsTest, PacksCameraPositionAndHeightRange) {

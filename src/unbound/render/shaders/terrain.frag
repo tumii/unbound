@@ -3,7 +3,8 @@
 // Terrain fragment shader. Shades by height (reproducing the 2D birds-eye
 // palette in render/renderer.cpp's drawBirdsEyeView) plus a slope/relief key
 // light for 3D form the flat top-down view lacks, then blends toward the
-// clear color with distance fog.
+// clear color with distance fog, weighted by the camera's height above the map
+// (render/distance_fog.hpp).
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame (once per layer
@@ -19,7 +20,7 @@ layout(location = 1) in vec3 v_normal;
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;       // xyz: camera world position (mm); w: overview flag (>0.5 on)
+    vec4 camera_pos_mm;       // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
     vec4 height_range_mm;     // x: min terrain height, y: max (mm); zw unused
     vec4 fill_color;          // straight rgba, blended over the height palette by its alpha
     vec4 grid_color;          // straight rgba, x/y grid line colour; alpha is line strength
@@ -96,6 +97,7 @@ const float k_diffuse = 0.35;
 // Distance fog: blend toward the clear color (20,20,30)/255, exponential in
 // world-space view distance (mm). Density picked so the far hills of the
 // 800 m map wash out gently: ~40% fog at 400 m, ~62% at 800 m, ~83% at 1.5 km.
+// camera_pos_mm.w scales it: 1 is this full fog, 0 none (overview and high cameras).
 const vec3 k_fog_color = vec3(20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0);
 const float k_fog_density_per_mm = 1.2e-6;
 
@@ -240,8 +242,6 @@ float sunShadow(vec3 p, vec3 n, vec3 l) {
 }
 
 void main() {
-    bool overview = u.camera_pos_mm.w > 0.5;
-
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
@@ -315,14 +315,11 @@ void main() {
         }
     }
 
-    // Fog is skipped in overview so the whole map stays visible, not faded to
-    // the clear color.
-    vec3 color = lit + emissive;
-    if (!overview) {
-        float dist = length(v_world_pos - u.camera_pos_mm.xyz);
-        float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);
-        color = mix(k_fog_color, lit, fog) + emissive * fog;
-    }
+    // The fog survival is scaled by the weight in camera_pos_mm.w: 1 is the
+    // full gameplay fog, 0 keeps the whole map unfaded (overview, high cameras).
+    float dist = length(v_world_pos - u.camera_pos_mm.xyz);
+    float fog = mix(1.0, clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0), u.camera_pos_mm.w);
+    vec3 color = mix(k_fog_color, lit, fog) + emissive * fog;
 
     out_color = vec4(color, 1.0);
 }
