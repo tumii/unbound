@@ -134,7 +134,7 @@ class ShellSmokeTest : public ::testing::Test {
 TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
 
-    ShellOutputs const team = frame(view(false), {keyDown(k_key_f1)});
+    ShellOutputs const team = frame(view(false), {keyDown(k_key_1)});
     ASSERT_TRUE(team.requests.team.has_value());
     EXPECT_EQ(team.requests.team->team_id, 1);
     EXPECT_FALSE(team.requests.respawn.has_value());
@@ -182,7 +182,7 @@ TEST_F(ShellSmokeTest, MapChangeForgetsTheSpotUntilTheFunnelIsWalkedAgain) {
     m_bindings.respawn.keys[0] = k_key_k;
     m_bindings.map.keys[0] = k_key_m;
 
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -212,7 +212,7 @@ TEST_F(ShellSmokeTest, MapChangeForgetsTheSpotUntilTheFunnelIsWalkedAgain) {
     EXPECT_EQ(ui::joinStage(m_state.funnel.join_funnel), ui::JoinStage::k_pick_team);
 
     int spawns = 0;
-    ShellOutputs const team = frame(view(false), {keyDown(k_key_f1)});
+    ShellOutputs const team = frame(view(false), {keyDown(k_key_1)});
     spawns += team.requests.respawn.has_value() ? 1 : 0;
     ShellOutputs const loadout = frame(view(false), {keyDown(k_key_1)});
     spawns += loadout.requests.respawn.has_value() ? 1 : 0;
@@ -256,7 +256,7 @@ TEST_F(ShellSmokeTest, CtfTeamThenRolePickReachesTheLoadoutStep) {
 // once its hold and fade have run.
 TEST_F(ShellSmokeTest, PressOutsideTheZonesVeilsTheMapUntilTheFadeEnds) {
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     ShellOutputs const before = frame(view(false));
     ASSERT_TRUE(before.frame.overlays.show_spawn_zones);
@@ -278,7 +278,7 @@ TEST_F(ShellSmokeTest, PressOutsideTheZonesVeilsTheMapUntilTheFadeEnds) {
 // the setting is off, and then Escape leaves.
 TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
     m_bindings.map.keys[0] = k_key_q;
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -305,7 +305,7 @@ TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
 // F8 on a fresh join ends the spawn screen on its own frame.
 TEST_F(ShellSmokeTest, SpectateOnAFreshJoinClosesTheScreen) {
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
-    ShellOutputs const spectate = frame(view(false), {keyDown(k_key_f8)});
+    ShellOutputs const spectate = frame(view(false), {keyDown(k_key_8)});
     ASSERT_TRUE(spectate.requests.team.has_value());
     EXPECT_TRUE(spectate.requests.team->spectate);
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
@@ -316,7 +316,7 @@ TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
     m_bindings.map.keys[0] = k_key_q;
     m_bindings.loadout[1].keys[0] = k_key_2;
     app::loadoutToConfig(m_config, 2, "Heavy", defaultLoadout(suit::SuitType::k_heavy));
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -342,7 +342,7 @@ TEST_F(ShellSmokeTest, HeldLoadoutKeyOnAReopenRespawnsWithTheNewLoadout) {
 // The first spawn arrives in a timed hold; a pick on the loadout screen in play re-spawns it at the
 // spot with the new loadout, not held for SPAWN NOW.
 TEST_F(ShellSmokeTest, LoadoutPickInPlayDuringATimedHoldRespawnsWithTheNewLoadout) {
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -376,7 +376,7 @@ TEST_F(ShellSmokeTest, SavedRowPickOnTheSpawnScreenRespawnsTheHeldBodyWithTheNew
         SCOPED_TRACE(auto_close ? "auto close" : "stays open");
         m_config.auto_close_spawn_screen = auto_close;
         m_state = makeShellState(m_session, m_config);
-        (void)frame(view(false), {keyDown(k_key_f1)});
+        (void)frame(view(false), {keyDown(k_key_1)});
         (void)frame(view(false), {keyDown(k_key_1)});
         MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
         MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -411,7 +411,7 @@ TEST_F(ShellSmokeTest, SavedRowPickOnTheSpawnScreenRespawnsTheHeldBodyWithTheNew
 // prompt, and the spectator camera goes to the teammate now at the front of the line.
 TEST_F(ShellSmokeTest, WaitingForAShootoutTurnWatchesTheTeamsFighter) {
     constexpr std::uint64_t k_teammate = 5;
-    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
     (void)frame(view(false), {keyDown(k_key_1)});
     MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
     MouseButtonEvent release{k_button_left, false, 600.0F, 300.0F, 1, k_pick, std::nullopt};

@@ -12,6 +12,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/ui/funnel_keys.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -162,13 +163,15 @@ struct ChooseLoadout {
 struct PickTeam {
     std::uint8_t team = 0;
 };
-/// \brief F5 on the funnel in a team mode: ask the server to pick a team.
+/// \brief The Auto digit (ui::k_auto_team_digit) or button on the team step of a team mode: ask
+///   the server to pick a team.
 struct AutoTeam {};
-/// \brief A role button of the funnel panel: pick `role` for the current team.
+/// \brief A role digit (ui::roleDigit) or button on the role step: pick `role` for the current
+///   team.
 struct PickRole {
     PlayerRole role = PlayerRole::k_flex;
 };
-/// \brief F8 on the funnel: ask to spectate.
+/// \brief The spectate digit (ui::k_spectate_digit) or button on the team step: ask to spectate.
 struct Spectate {};
 /// \brief Enter on the spawn screen: confirm the remembered spot.
 struct ConfirmRememberedSpawn {};
@@ -290,12 +293,15 @@ struct RouteContext {
     bool slice_toggle_allowed = true;
     bool funnel_input_live = false;
     bool map_active = false;
+    /// ui::funnelKeyStep(panels.team == ui::PanelState::k_active, panels.role_step) of the
+    /// funnel's funnelPanelsOf: the step the top-row digits address in k_funnel_keys.
+    ui::FunnelKeyStep funnel_key_step = ui::FunnelKeyStep::k_loadout;
     bool has_remembered_spawn = false;
     bool have_live_pick = false;
     bool map_pan_active = false;
     /// The tutorial lets the map key (MapKey, SpawnScreenExit) and the spawn screen's loadout
     /// digits 1-9 (ChooseLoadout) through: its map gate is open or it is completed; false outside
-    /// a tutorial. F1-F5 (team, auto-team) and F8 (spectate) never open in a tutorial, and the
+    /// a tutorial. The team, auto-team, role and spectate digits never act in a tutorial, and the
     /// funnel panel's team, Auto and spectate clicks are neither drawn nor applied there.
     bool tutorial_map_screen = false;
     /// The tutorial lets the loadout screen key (ToggleLoadoutScreen) and the keypad loadout keys
@@ -489,10 +495,13 @@ void beginRouteFrame(RoutingState& state);
 ///     slice_toggle_allowed: SideView.
 ///   - k_debug_overlay: F3 down, not a repeat, in play with no panel open: ToggleDebugOverlay.
 ///   - k_funnel_keys: a non-repeat key down outside a replay, outside the tutorial or with
-///     tutorial_map_screen, no panel open, not connecting, with funnel_input_live: ChooseLoadout
-///     for keys 1-9; PickTeam{0} for F1 when team_count is 0, else PickTeam{1..4} for F1..F4 and
-///     AutoTeam for F5; Spectate for F8. In a tutorial only ChooseLoadout fires: the team,
-///     auto-team and spectate keys stay inert at every phase, completed included.
+///     tutorial_map_screen, no panel open, not connecting, with funnel_input_live, on a top-row
+///     digit (k_key_1..k_key_9 as 1-9, k_key_0 as 0): ui::funnelDigitAction(funnel_key_step,
+///     team_count, digit) -> k_loadout ChooseLoadout{loadout}, k_team PickTeam{team},
+///     k_auto_team AutoTeam, k_spectate Spectate, k_role PickRole{role}; k_none and every other
+///     key emit nothing here. In a tutorial only k_loadout fires: team, auto-team, spectate and
+///     role digits stay inert at every phase, completed included. No function key is a funnel
+///     key.
 ///   - k_keypad_loadout: a non-repeat down outside a replay and any playback, outside the
 ///     tutorial or with tutorial_loadout_screen, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not

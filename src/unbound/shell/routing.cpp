@@ -577,7 +577,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 }
                 break;
             }
-            // ISSUE 26-10-17-14 F3 toggles the overlay and picks team 3 at once while watching
             case RouteStage::k_debug_overlay: {
                 stage = RouteStage::k_funnel_keys;
                 if (no_panel && playing && fresh_down && key_event->key == k_key_f3) {
@@ -590,26 +589,41 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 if (!session.replay_mode && no_panel &&
                     (!session.tutorial_active || context.tutorial_map_screen) && !connecting &&
                     fresh_down && context.funnel_input_live) {
-                    std::vector<ShellCommand> commands;
-                    KeyCode const key = key_event->key;
+                    std::optional<int> digit;
                     for (int index = 1; index <= 9; ++index) {
-                        if (isDigitKey(key, index)) commands.emplace_back(ChooseLoadout{index});
+                        if (isDigitKey(key_event->key, index)) digit = index;
                     }
-                    if (!session.tutorial_active && context.team_count == 0) {
-                        if (key == k_key_f1) commands.emplace_back(PickTeam{0});
-                    } else if (!session.tutorial_active) {
-                        for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
-                            if (key == k_key_f1 + static_cast<KeyCode>(team - 1)) {
-                                commands.emplace_back(PickTeam{team});
-                            }
+                    if (key_event->key == k_key_0) digit = 0;
+                    if (digit) {
+                        ui::FunnelDigitAction const action = ui::funnelDigitAction(
+                            context.funnel_key_step, context.team_count, *digit);
+                        std::optional<ShellCommand> command;
+                        switch (action.kind) {
+                            case ui::FunnelDigitKind::k_loadout:
+                                command = ChooseLoadout{action.loadout};
+                                break;
+                            case ui::FunnelDigitKind::k_team:
+                                command = PickTeam{action.team};
+                                break;
+                            case ui::FunnelDigitKind::k_auto_team:
+                                command = AutoTeam{};
+                                break;
+                            case ui::FunnelDigitKind::k_spectate:
+                                command = Spectate{};
+                                break;
+                            case ui::FunnelDigitKind::k_role:
+                                command = PickRole{action.role};
+                                break;
+                            case ui::FunnelDigitKind::k_none:
+                                break;
                         }
-                        if (key == k_key_f5) commands.emplace_back(AutoTeam{});
-                    }
-                    if (key == k_key_f8 && !session.tutorial_active) {
-                        commands.emplace_back(Spectate{});
-                    }
-                    if (!commands.empty()) {
-                        return fired(RouteConsumer::k_shell, std::move(commands), stage);
+                        if (session.tutorial_active &&
+                            action.kind != ui::FunnelDigitKind::k_loadout) {
+                            command.reset();
+                        }
+                        if (command) {
+                            return fired(RouteConsumer::k_shell, {*command}, stage);
+                        }
                     }
                 }
                 break;
