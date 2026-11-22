@@ -3,14 +3,17 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // Pure fit/projection/symbol-size math for the `minimap` HUD element: a
-// rect showing either the whole map or `range` metres around the viewer.
+// rect showing either the whole play field or `range` metres around the viewer.
 // No ImGui, no SDL, no drawing -- render/hud.cpp's drawMinimapElement is
 // the one consumer that turns this into ImDrawList calls.
 
@@ -68,17 +71,33 @@ struct OverviewView {
     double center_y_mm = 0.0;
 };
 
-/// \brief Fits a map of `map_width_mm` x `map_depth_mm` into `rect`.
-/// \detail `range_m <= 0`: the whole map, `pixels_per_mm = min(rect.w / map_width_mm, rect.h /
-///   map_depth_mm)` (letterboxed, centre = (0, 0), `center_*_mm` arguments ignored). `range_m >
-///   0`: `pixels_per_mm = rect.w / (range_m * 1000)` and the view is centred on
-///   (`center_x_mm`, `center_y_mm`) -- the caller passes the viewer's position (or (0, 0) when
-///   there is none); the centre is NOT clamped to the map, so a viewer at the map edge sees the
-///   outside as background. Pure.
-/// \pre rect.w > 0 && rect.h > 0 && map_width_mm > 0 && map_depth_mm > 0.
-[[nodiscard]] OverviewView fitOverviewView(HudRect const& rect, double map_width_mm,
-                                           double map_depth_mm, double range_m, double center_x_mm,
-                                           double center_y_mm);
+/// \brief How many straight edges approximate a round minimap -- engineering choice: the
+///   polygon's sagitta is 0.11 px at a 180 px element and 0.27 px at 450 px.
+inline constexpr int k_minimap_circle_segments = 64;
+
+/// \brief The play field the minimap frames: `*play_field` when set, else the map extent as a
+///   rectangle `[-map_width_mm / 2, +map_width_mm / 2] x [-map_depth_mm / 2, +map_depth_mm / 2]`.
+/// \pre map_width_mm > 0 && map_depth_mm > 0 (only read when `play_field` is nullopt); a set
+///   `play_field` is well-formed (rectangle min < max on both axes, or circle radius > 0).
+///   Pure.
+[[nodiscard]] PlayBoundsMm minimapField(std::optional<PlayBoundsMm> const& play_field,
+                                        double map_width_mm, double map_depth_mm);
+
+/// \brief Whether the `minimap` element `e` draws round over `field`: true exactly when
+///   `e.range_m <= 0` (whole-map mode) and `field.shape == PlayBoundsShape::k_circle`. Pure.
+[[nodiscard]] bool minimapRound(HudElement const& e, PlayBoundsMm const& field);
+
+/// \brief Fits the play field `field` into `rect`.
+/// \detail With `A = boundsAabb(field)`, `W = A.max_x_mm - A.min_x_mm`, `D = A.max_y_mm -
+///   A.min_y_mm`: `range_m <= 0`: `pixels_per_mm = min(rect.w / W, rect.h / D)`, centre =
+///   A's centre `((A.min_x_mm + A.max_x_mm) / 2, (A.min_y_mm + A.max_y_mm) / 2)` (the
+///   `center_*_mm` arguments ignored), so `field`'s bounding box is centred in `rect` and touches
+///   its two limiting sides. `range_m > 0`: unchanged -- `pixels_per_mm = rect.w / (range_m *
+///   1000)`, centred on (`center_x_mm`, `center_y_mm`), `field` ignored, the centre not clamped.
+///   `left/top/width/height` are `rect`'s. Pure.
+/// \pre rect.w > 0 && rect.h > 0; `field` well-formed (see minimapField).
+[[nodiscard]] OverviewView fitOverviewView(HudRect const& rect, PlayBoundsMm const& field,
+                                           double range_m, double center_x_mm, double center_y_mm);
 
 /// \brief One screen point in element pixels.
 struct OverviewScreenPoint {
@@ -92,20 +111,56 @@ struct OverviewScreenPoint {
 [[nodiscard]] OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm,
                                                    double y_mm);
 
-/// \brief The rect the `minimap` element `e` draws its background, border, clip and map in.
-/// \detail With `R = resolveHudRect(e, viewport_w, viewport_h, 0, 0)`:
+/// \brief The rect the `minimap` element `e` draws its background, clip and map in.
+/// \detail With `R = resolveHudRect(e, viewport_w, viewport_h, 0, 0)` and `W`, `D` the
+///   width and depth of `boundsAabb(field)`:
 ///   - `e.range_m > 0`: `R`.
-///   - otherwise the largest rect of the map's aspect `map_width_mm : map_depth_mm` inside
-///     `R`: when `R.w / map_width_mm <= R.h / map_depth_mm` its width is exactly `R.w` and its
-///     height `map_depth_mm * R.w / map_width_mm`, else its height is exactly `R.h` and its
-///     width `map_width_mm * R.h / map_depth_mm`. It is placed like `R`: the point of the
-///     rect at `e.pivot` coincides with the same point of `R` (a top-left pivot keeps the
-///     top-left corner, a centre pivot the centre).
-///   A square map in a square element gives `R`. Pure.
-/// \pre viewport_w > 0 && viewport_h > 0; e.width > 0 && e.height > 0; map_width_mm > 0 &&
-///   map_depth_mm > 0.
+///   - otherwise the largest rect of aspect `W : D` inside `R`: when `R.w / W <= R.h / D` its
+///     width is exactly `R.w` and its height `D * R.w / W`, else its height is exactly `R.h` and
+///     its width `W * R.h / D`; the point of it at `e.pivot` coincides with the same point of
+///     `R`.
+///   A circle field gives a square; a circle field in a square element gives `R`. Pure.
+/// \pre viewport_w > 0 && viewport_h > 0; e.width > 0 && e.height > 0; `field` well-formed.
 [[nodiscard]] HudRect minimapDrawRect(HudElement const& e, float viewport_w, float viewport_h,
-                                      double map_width_mm, double map_depth_mm);
+                                      PlayBoundsMm const& field);
+
+/// \brief The outline of `field` in screen points through `view` (overviewToScreen), clockwise
+///   on screen (y down: a positive shoelace sum), as ImGui's filled shapes need.
+/// \detail Rectangle: 4 points, the field's corners (min_x, max_y), (max_x, max_y),
+///   (max_x, min_y), (min_x, min_y) -- top-left, top-right, bottom-right, bottom-left on screen.
+///   Circle: `k_minimap_circle_segments` points, point `i` the world point at angle
+///   `-2 pi i / k_minimap_circle_segments` from world +x on the circle (centre + radius *
+///   (cos, sin)), so point 0 is the field's east point and the sequence runs east, south, west,
+///   north; every point lies on the circle (the polygon is inscribed). No point is repeated.
+///   Pure.
+/// \pre `field` well-formed; `view.pixels_per_mm > 0`.
+[[nodiscard]] std::vector<OverviewScreenPoint> minimapFieldOutline(OverviewView const& view,
+                                                                   PlayBoundsMm const& field);
+
+/// \brief The intersection of two convex polygons in the plane (Sutherland-Hodgman, `subject`
+///   clipped by each edge of `clip`).
+/// \detail A point on a `clip` edge counts as inside. The result's vertices are `subject`
+///   vertices inside `clip`, `clip` vertices inside `subject`, or crossings of a `subject` edge
+///   with a `clip` edge, in `subject`'s orientation; consecutive vertices closer than 1e-4
+///   (also the last and the first) are merged into one. `clip` may wind either way. Cases:
+///   `subject` inside `clip` -> `subject`'s vertices, possibly starting at a different vertex;
+///   `clip` inside `subject` -> `clip`'s vertices in `subject`'s orientation; the
+///   intersection's area below 1e-6 (disjoint, touching at a point or along an edge) -> an
+///   empty vector, as is any result with fewer than 3 vertices. Pure.
+/// \pre Both polygons convex, at least 3 vertices, area > 0, no repeated consecutive vertex.
+///   A violated precondition gives an unspecified polygon (no throw, no crash).
+[[nodiscard]] std::vector<OverviewScreenPoint> clipConvexPolygon(
+    std::span<OverviewScreenPoint const> subject, std::span<OverviewScreenPoint const> clip);
+
+/// \brief Whether the world rectangle [x0_mm, x1_mm] x [y0_mm, y1_mm] lies inside `field`'s
+///   minimap outline, so it needs no clipping.
+/// \detail Rectangle field: all four corners pass `boundsContain`. Circle field: all four corners
+///   lie within `radius_mm * cos(pi / k_minimap_circle_segments)` of the centre (edges
+///   inclusive) -- the inscribed polygon's inradius, so a true answer means the rectangle is
+///   inside the drawn polygon. A false answer does not mean disjoint. Pure.
+/// \pre x0_mm <= x1_mm && y0_mm <= y1_mm; `field` well-formed.
+[[nodiscard]] bool minimapCellInsideField(PlayBoundsMm const& field, double x0_mm, double y0_mm,
+                                          double x1_mm, double y1_mm);
 
 /// \brief The symbol scale for a view: `clamp(min(width, height) / k_overview_reference_px,
 ///   k_overview_symbol_scale_min, k_overview_symbol_scale_max)`, so a 180 px element draws at 1.

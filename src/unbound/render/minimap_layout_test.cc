@@ -23,20 +23,24 @@
 namespace unbound::render {
 namespace {
 
+// The centred rectangle field of a map of `w` x `d` mm (the map extent).
+PlayBoundsMm mapField(double w, double d) {
+    return PlayBoundsMm{-w / 2.0, w / 2.0, -d / 2.0, d / 2.0};
+}
+
 // -- fitOverviewView ----------------------------------------------------------
 
 TEST(FitOverviewViewTest, WholeMapFitPicksTheLimitingAxisAndCentresOnTheOriginIgnoringCenterArgs) {
     HudRect rect{0.0f, 0.0f, 300.0f, 100.0f};  // wide rect
-    OverviewView const wide =
-        fitOverviewView(rect, /*map_width_mm=*/1000.0, /*map_depth_mm=*/2000.0, /*range_m=*/0.0,
-                        /*center_x_mm=*/555.0, /*center_y_mm=*/-777.0);
+    OverviewView const wide = fitOverviewView(rect, mapField(1000.0, 2000.0), /*range_m=*/0.0,
+                                              /*center_x_mm=*/555.0, /*center_y_mm=*/-777.0);
     // w/map_width = 0.3, h/map_depth = 0.05 -> height is the limiting axis.
     EXPECT_DOUBLE_EQ(wide.pixels_per_mm, 100.0 / 2000.0);
     EXPECT_DOUBLE_EQ(wide.center_x_mm, 0.0);
     EXPECT_DOUBLE_EQ(wide.center_y_mm, 0.0);
 
     HudRect const tall{0.0f, 0.0f, 100.0f, 300.0f};  // tall rect, same map
-    OverviewView const from_tall = fitOverviewView(tall, 1000.0, 2000.0, 0.0, 0.0, 0.0);
+    OverviewView const from_tall = fitOverviewView(tall, mapField(1000.0, 2000.0), 0.0, 0.0, 0.0);
     // w/map_width = 0.1, h/map_depth = 0.15 -> width is the limiting axis this time.
     EXPECT_DOUBLE_EQ(from_tall.pixels_per_mm, 100.0 / 1000.0);
 }
@@ -44,7 +48,7 @@ TEST(FitOverviewViewTest, WholeMapFitPicksTheLimitingAxisAndCentresOnTheOriginIg
 TEST(FitOverviewViewTest, RangeModeUsesRectWidthOverRangeAndKeepsTheGivenCentreUnclamped) {
     HudRect const rect{10.0f, 20.0f, 200.0f, 200.0f};
     OverviewView const view =
-        fitOverviewView(rect, /*map_width_mm=*/500.0, /*map_depth_mm=*/500.0, /*range_m=*/100.0,
+        fitOverviewView(rect, mapField(500.0, 500.0), /*range_m=*/100.0,
                         /*center_x_mm=*/999'999.0, /*center_y_mm=*/-999'999.0);
     EXPECT_DOUBLE_EQ(view.pixels_per_mm, 200.0 / (100.0 * 1000.0));
     // Unclamped: a centre far outside the (tiny) map is kept exactly.
@@ -668,7 +672,7 @@ enum class Bound { k_width, k_height };
 
 void expectFitted(HudElement const& e, double map_w, double map_d, Bound bound) {
     HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
-    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, mapField(map_w, map_d));
     float const f = pivotFraction(e.pivot);
     EXPECT_NEAR(d.w / d.h, map_w / map_d, 1e-4 * map_w / map_d);
     if (bound == Bound::k_width) {
@@ -688,7 +692,7 @@ void expectFitted(HudElement const& e, double map_w, double map_d, Bound bound) 
 
 void expectEqualsR(HudElement const& e, double map_w, double map_d, float tol) {
     HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
-    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, mapField(map_w, map_d));
     EXPECT_NEAR(d.x, r.x, tol);
     EXPECT_NEAR(d.y, r.y, tol);
     EXPECT_NEAR(d.w, r.w, tol);
