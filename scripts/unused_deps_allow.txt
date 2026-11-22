@@ -151,3 +151,4 @@
 //src/unbound/app:hand_follow_smoke_test -> //src/unbound/physics:sim  # link: stepWorld, which its :types headers declare, is defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:projectile_path_rule_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/physics:tilt_collision_test -> //src/unbound/physics:sim  # link: capsuleBoxOverlap/capsuleWedgeOverlap/step and the surface queries its :types headers declare are defined in :sim; step() in the smoke test
+//src/unbound/physics:steep_wedge_support_smoke_test -> //src/unbound/physics:sim  # link: classifyFaceSupport, which its :types header volume_contact.hpp declares, is defined in :sim
