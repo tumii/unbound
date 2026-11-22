@@ -33,6 +33,8 @@ inline constexpr KeyCode k_key_6 = 35;
 inline constexpr KeyCode k_key_7 = 36;
 inline constexpr KeyCode k_key_8 = 37;
 inline constexpr KeyCode k_key_9 = 38;
+/// \brief The letter-row digit key 0 (SDL_SCANCODE_0, right after SDL_SCANCODE_9).
+inline constexpr KeyCode k_key_0 = 39;
 /// \brief Return (SDL_SCANCODE_RETURN).
 inline constexpr KeyCode k_key_return = 40;
 /// \brief Escape (SDL_SCANCODE_ESCAPE).
