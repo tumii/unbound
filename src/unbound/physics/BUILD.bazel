@@ -1473,11 +1473,11 @@ cc_test(
 
 # Smoke: an agent stands and walks on the refined rolling_hills map through stepWorld.
 # The 45-60 degree walkable band end to end: a medium suit on the largest such wedge of the
-# converted t2_katabatic is walking support.
+# converted t1_stonehenge is walking support.
 cc_test(
     name = "steep_wedge_support_smoke_test",
     srcs = ["steep_wedge_support_smoke_test.cc"],
-    data = ["//maps:t2_katabatic_fpsmap"],
+    data = ["//maps:t1_stonehenge_fpsmap"],
     deps = [
         ":sim",
         ":types",

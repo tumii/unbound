@@ -1,5 +1,5 @@
 // Smoke: the 45-60 degree walkable band end to end, from the classic converter to stance. On the
-// committed t2_katabatic map, an upright medium-suit capsule standing on the sloped face of the
+// committed t1_stonehenge map, an upright medium-suit capsule standing on the sloped face of the
 // largest untilted wedge steeper than 45 and shallower than 60 degrees is walking support.
 #include <gtest/gtest.h>
 
@@ -45,7 +45,7 @@ std::optional<std::size_t> largestSteepWalkableWedge(GameMap const& map) {
 }
 
 TEST(SteepWedgeSupportSmoke, MediumSuitStandsOnTheLargestFortyFiveToSixtyDegreeWedge) {
-    GameMap const map = loadMap("maps/t2_katabatic.fpsmap");
+    GameMap const map = loadMap("maps/t1_stonehenge.fpsmap");
     std::optional<std::size_t> const index = largestSteepWalkableWedge(map);
     ASSERT_TRUE(index.has_value());
     StructurePrimitive const& w = map.structures[*index];
