@@ -178,13 +178,14 @@ class TerrainRenderer {
     ///   the buffers, and issues one indexed draw per chunk through four pipelines: layer 0
     ///   unbiased; region walls and caps unbiased with their back side (rock) culled; ceiling
     ///   layers biased away from the camera with the upper side culled; the other layers above 0
-    ///   biased towards the camera. `overview` selects the shadeless grayscale-by-height, fog-free
-    ///   look for the map-select camera. `rubber` is pushed as fragment uniform slot 1 for every
-    ///   draw this frame (the shader's `RubberParams`). `lights` is pushed as fragment uniform
-    ///   slot 3 for every draw this frame (the shader's `LocalLights`). Pushes fragment slot 2 with
-    ///   makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot 0 is pushed
-    ///   for a layer; the region-wall draws get a slot-2 block with count 0, so walls are never
-    ///   painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside `frustum`
+    ///   biased towards the camera. `overview` selects the fog-free look for the map-select
+    ///   camera, lit by the same scene light as play. `rubber` is pushed as fragment uniform slot 1
+    ///   for every draw this frame (the shader's `RubberParams`). `lights` is pushed as fragment
+    ///   uniform slot 3 for every draw this frame (the shader's `LocalLights`). Pushes fragment
+    ///   slot 2 with makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot
+    ///   0 is pushed for a layer; the region-wall draws get a slot-2 block with count 0, so walls
+    ///   are never painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside
+    ///   `frustum`
     ///   (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is always
     ///   drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed one
     ///   draws every chunk. `light` is the frame's scene light (render/scene_light.hpp), written
