@@ -286,7 +286,10 @@ class Frame {
                 m_view.session.slice_view_allowed});
         context.funnel_input_live =
             ui::funnelInputLive(m_s.funnel.join_funnel, m_s.screen.app_mode != AppMode::k_playing);
-        context.map_active = funnelPanelsOf(m_s.funnel, m_session).map_active;
+        ui::FunnelPanels const panels = funnelPanelsOf(m_s.funnel, m_session);
+        context.map_active = panels.map_active;
+        context.funnel_key_step =
+            ui::funnelKeyStep(panels.team == ui::PanelState::k_active, panels.role_step);
         context.has_remembered_spawn = m_s.funnel.remembered_spawn.has_value();
         context.have_live_pick = m_s.funnel.have_live_pick;
         context.map_pan_active = m_s.funnel.map_pan_active;

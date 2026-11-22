@@ -285,7 +285,7 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     return state.spawn.team_id;
 }
 
-/// \brief Whether the funnel's own input (team/suit keys, F8) should answer right
+/// \brief Whether the funnel's own input (the funnel digits) should answer right
 ///   now.
 /// \detail `on_map_screen` is the ordinary case (whatever screen shows the
 ///   picker). A watcher's OWN screen also answers to it -- the team panel offers

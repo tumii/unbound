@@ -169,7 +169,31 @@ cc_test(
     ],
 )
 
-# The funnel's key hints and spawn-pick refusal texts. Pure constants.
+# The spawn screen's digit keys: which step the digits address, what
+# each digit does there and the digit each team and role button shows. Pure.
+cc_library(
+    name = "funnel_keys",
+    hdrs = ["funnel_keys.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+    ],
+)
+
+cc_test(
+    name = "funnel_keys_test",
+    srcs = ["funnel_keys_test.cc"],
+    deps = [
+        ":funnel_keys",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The spawn-pick refusal texts and the loadout-screen key hint. Pure constants.
 cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],

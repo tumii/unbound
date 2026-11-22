@@ -11,7 +11,7 @@ namespace unbound::ui {
 /// The reasons a session can be bodiless once LocalPlayerView::has_body is false.
 enum class BodilessKind : std::uint8_t {
     k_owed,          ///< the join funnel is not yet walked -- belongs on the map screen
-    k_watching,      ///< asked to watch (F8) -- gets the spectator cameras
+    k_watching,      ///< asked to watch (Spectate) -- gets the spectator cameras
     k_waiting_turn,  ///< a shootout player on team 1 or 2 without a body while a shootout round
                      ///< runs (game/round_roster.hpp shootoutRoundRunning): out of the round or
                      ///< not yet up -- gets the spectator cameras; the spawn screen only on M
