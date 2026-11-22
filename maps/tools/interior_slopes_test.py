@@ -65,7 +65,7 @@ def ramp(**kw):
 
 
 def wedges_of(bsp):
-    return sl.walkable_wedges(s.interior_shell(bsp))
+    return sl.slope_wedges(s.interior_shell(bsp))
 
 
 def surface_z(planes_plane, axis, a):
@@ -75,6 +75,77 @@ def surface_z(planes_plane, axis, a):
 
 def overlap_interior(a, b):
     return all(min(a[1][k], b[1][k]) - max(a[0][k], b[0][k]) > TOL for k in range(3))
+
+
+def underside_bsp(length=8.0, width=4.0, slope_deg=30.0, z_low=1.0, top=10.0):
+    """A block [0, length] x [0, width] x [0, top] whose bottom is a slope rising along +x at
+    slope_deg from z_low at x = 0, open air below; returns (bsp, underside plane)."""
+    low, high = (0.0, 0.0, 0.0), (length, width, top)
+    under = slope_plane(slope_deg, 0.0, (0.0, width / 2.0, z_low), down=True)
+    return union_bsp(low, high, [box_planes(low, high) + [under]]), under
+
+
+def ramp_with_cube():
+    """The default ramp with a 1 m cube standing on its slope at the high end, sunk 0.5 m into
+    it and rising well above the slope; returns (bsp, cube bounds)."""
+    low, high, planes = ramp_bsp()
+    z = surface_z(planes[-1], 0, 7.0)
+    cube = ((7.0, 1.5, z - 0.5), (8.0, 2.5, z + 1.0))
+    top = (high[0], high[1], max(high[2], cube[1][2]))
+    return union_bsp(low, top, [planes, box_planes(*cube)]), cube
+
+
+def wedge_plane_z(w, a):
+    """The sloped face's height at coordinate a along the wedge's axis."""
+    a_low, a_high = (w.a0, w.a1) if w.rises_positive else (w.a1, w.a0)
+    return w.z_lo + (w.z_hi - w.z_lo) * (a - a_low) / (a_high - a_low)
+
+
+def strictly_inside(p, box):
+    return all(box[0][k] + TOL < p[k] < box[1][k] - TOL for k in range(3))
+
+
+def air_side_solid_points(sh, wedges):
+    """The shell-solid tightening-lattice points (sh.raw.origin_m + (n + 0.5) * TIGHTEN_STEP_M)
+    inside a wedge's column on its air side beyond WEDGE_SLOPE_SKIP_M."""
+    bad = []
+    for w in wedges:
+        column = sl.wedge_column(w)
+        for p in lattice_points(sh, column):
+            if not strictly_inside(p, column):
+                continue
+            gap = p[2] - wedge_plane_z(w, p[w.axis])
+            air = gap < -sl.WEDGE_SLOPE_SKIP_M if w.down else gap > sl.WEDGE_SLOPE_SKIP_M
+            if air and s.shell_solid(sh, p):
+                bad.append((w, p))
+    return bad
+
+
+def footprints_overlap(a, b):
+    return all(min(a[1][k], b[1][k]) - max(a[0][k], b[0][k]) > TOL for k in range(2))
+
+
+def in_any(p, boxes):
+    return any(all(b[0][k] - TOL <= p[k] <= b[1][k] + TOL for k in range(3)) for b in boxes)
+
+
+def half_lid_ramp():
+    """The default ramp with a 1 m box over its y < 2 half, its bottom at the slope's high edge;
+    returns (bsp, ramp planes, box)."""
+    low, high, planes = ramp_bsp()
+    z_hi = surface_z(planes[-1], 0, high[0])
+    lid = ((0.0, 0.0, z_hi), (high[0], 2.0, z_hi + 1.0))
+    top = (high[0], high[1], max(high[2], lid[1][2]))
+    return union_bsp(low, top, [planes, box_planes(*lid)]), planes, lid
+
+
+def ramp_and_underside():
+    """The default ramp beside (y in [4, 8]) a block with a 30 degree underside over open air."""
+    low, high, planes = ramp_bsp()
+    b_low, b_high = (0.0, 4.0, 0.0), (8.0, 8.0, 10.0)
+    under = slope_plane(30.0, 0.0, (0.0, 6.0, 1.0), down=True)
+    top = (8.0, 8.0, max(high[2], b_high[2]))
+    return union_bsp(low, top, [planes, box_planes(b_low, b_high) + [under]])
 
 
 class LeafFacesTest(unittest.TestCase):
@@ -162,21 +233,70 @@ class WalkableWedgesTest(unittest.TestCase):
         self.assertAlmostEqual(w.z_hi, surface_z(planes[-1], 1, w.a0), delta=TOL)
         self.assertAlmostEqual(w.z_lo, surface_z(planes[-1], 1, w.a1), delta=TOL)
 
-    def test_steepness_bound(self):
-        inside = sl.WEDGE_MAX_SLOPE_DEG
-        self.assertEqual(len(wedges_of(ramp(length=6.0, slope_deg=inside))), 1)
-        self.assertEqual(wedges_of(ramp(length=6.0, slope_deg=inside + 1.0)), [])
+    def test_thirty_degree_ramp_faces_up(self):
+        w, = wedges_of(ramp())
+        self.assertFalse(w.down)
+
+    def test_fifty_degree_ramp_gives_a_wedge(self):
+        wedges = wedges_of(ramp(length=6.0, slope_deg=50.0))
+        self.assertTrue(wedges)
+        self.assertTrue(all(not w.down for w in wedges))
+
+    def test_ramp_just_under_the_steepness_bound_gives_a_wedge(self):
+        # Plan footprint 1 m x 4 m, at least the minimum area.
+        self.assertGreaterEqual(1.0 * 4.0, sl.WEDGE_MIN_AREA_M2)
+        wedges = wedges_of(ramp(length=1.0, width=4.0, slope_deg=sl.WEDGE_MAX_SLOPE_DEG - 1.0))
+        self.assertTrue(wedges)
+
+    def test_face_beyond_the_steepness_bound_gives_none(self):
+        steep = (sl.WEDGE_MAX_SLOPE_DEG + 90.0) / 2.0
+        self.assertEqual(wedges_of(ramp(length=1.0, width=4.0, slope_deg=steep)), [])
 
     def test_axis_tolerance(self):
         tol = sl.WEDGE_AXIS_TOL_DEG
         self.assertEqual(wedges_of(ramp(heading_deg=2.0 * tol)), [])
         self.assertEqual(len(wedges_of(ramp(heading_deg=0.5 * tol))), 1)
 
-    def test_sloped_underside_gives_none(self):
-        low, high = (0.0, 0.0, 0.0), (8.0, 4.0, 10.0)
-        under = slope_plane(30.0, 0.0, (0.0, 2.0, 1.0), down=True)
-        bsp = union_bsp(low, high, [box_planes(low, high) + [under]])
+    def test_sloped_underside_gives_one_downward_wedge(self):
+        bsp, under = underside_bsp()
+        wedges = wedges_of(bsp)
+        self.assertEqual(len(wedges), 1, wedges)
+        w, = wedges
+        self.assertTrue(w.down)
+
+    def test_downward_wedge_follows_the_underside(self):
+        bsp, under = underside_bsp()
+        w, = wedges_of(bsp)
+        self.assertEqual(w.axis, 0)
+        # The underside rises toward +x.
+        self.assertTrue(w.rises_positive)
+        self.assertAlmostEqual(w.z_lo, surface_z(under, 0, w.a0), delta=TOL)
+        self.assertAlmostEqual(w.z_hi, surface_z(under, 0, w.a1), delta=TOL)
+        self.assertEqual(sl.wedge_column(w), ((w.a0, w.b0, w.z_lo), (w.a1, w.b1, w.z_hi)))
+
+    def test_underside_beyond_the_steepness_bound_gives_none(self):
+        steep = (sl.WEDGE_MAX_DOWN_SLOPE_DEG + 90.0) / 2.0
+        bsp, _ = underside_bsp(length=1.0, slope_deg=steep, top=40.0)
         self.assertEqual(wedges_of(bsp), [])
+
+    def test_sealed_underside_gives_none(self):
+        bsp, under = underside_bsp()
+        low, high = (0.0, 0.0, 0.0), (8.0, 4.0, 10.0)
+        o_low, o_high = (-1.0, -1.0, -1.0), (9.0, 5.0, 10.0)
+        walls = [box_planes((-1.0, -1.0, -1.0), (0.0, 5.0, 10.0)),
+                 box_planes((8.0, -1.0, -1.0), (9.0, 5.0, 10.0)),
+                 box_planes((0.0, -1.0, -1.0), (8.0, 0.0, 10.0)),
+                 box_planes((0.0, 4.0, -1.0), (8.0, 5.0, 10.0)),
+                 box_planes((0.0, 0.0, -1.0), (8.0, 4.0, 0.0))]
+        sealed = union_bsp(o_low, o_high, [box_planes(low, high) + [under]] + walls)
+        self.assertEqual(wedges_of(sealed), [])
+
+    def test_solid_on_the_slope_leaves_the_air_side_of_every_column_empty(self):
+        bsp, cube = ramp_with_cube()
+        sh = s.interior_shell(bsp)
+        wedges = sl.slope_wedges(sh)
+        self.assertTrue(wedges)
+        self.assertEqual(air_side_solid_points(sh, wedges), [])
 
     def test_thin_ramp_slab_over_open_air_gives_none(self):
         # Vertically half the minimum rise thick: no column of a large enough rise is mostly solid
@@ -186,7 +306,7 @@ class WalkableWedgesTest(unittest.TestCase):
         bottom = slope_plane(30.0, 0.0, (0.0, 2.0, 3.0 - 0.5 * sl.WEDGE_MIN_RISE_M),
                              down=True)
         bsp = union_bsp(low, high, [box_planes(low, high) + [top, bottom]])
-        self.assertEqual(wedges_of(bsp), [])
+        self.assertEqual([w for w in wedges_of(bsp) if not w.down], [])
 
     def test_ramp_under_a_closed_roof_gives_none(self):
         low, high, planes = ramp_bsp()
@@ -225,17 +345,21 @@ class WalkableWedgesTest(unittest.TestCase):
             parts.append(box_planes(low, high) + [tuple(-v for v in bottom)])
         return union_bsp(low, high, parts)
 
+    def _upward(self, bsp):
+        # A slab over air also offers its underside; these tests judge the upward face.
+        return [w for w in wedges_of(bsp) if not w.down]
+
     def test_half_metre_slab_over_solid_ground_is_accepted(self):
-        self.assertTrue(wedges_of(self._slab(1.0, ground=True)))
+        self.assertTrue(self._upward(self._slab(1.0, ground=True)))
 
     def test_half_metre_slab_over_air_gives_wedges_on_metre_pieces_only(self):
-        wedges = wedges_of(self._slab(3.0, ground=False))
+        wedges = self._upward(self._slab(3.0, ground=False))
         self.assertTrue(wedges)
         for w in wedges:
             self.assertLessEqual(w.a1 - w.a0, 1.0 + TOL, w)
 
     def test_half_metre_slab_over_ground_gives_one_wedge(self):
-        self.assertEqual(len(wedges_of(self._slab(1.0, ground=True))), 1)
+        self.assertEqual(len(self._upward(self._slab(1.0, ground=True))), 1)
 
     def test_main_group_contact_eps(self):
         a = ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
@@ -305,7 +429,7 @@ class CutBoxesTest(unittest.TestCase):
         low, high, planes = ramp_bsp()
         cls.sh = s.interior_shell(union_bsp(low, high, [planes]))
         cls.merged = s.merged_boxes(cls.sh)
-        cls.wedges = sl.walkable_wedges(cls.sh)
+        cls.wedges = sl.slope_wedges(cls.sh)
         cls.boxes = sl.cut_boxes(cls.sh, cls.merged, cls.wedges)
         cls.columns = [sl.wedge_column(w) for w in cls.wedges]
 
@@ -363,13 +487,41 @@ class InteriorShapesTest(unittest.TestCase):
     def test_without_slopes_equals_interior_shape(self):
         low, high = (-1.3, -0.7, 0.1), (2.6, 1.9, 3.3)
         box = union_bsp(low, high, [box_planes(low, high)])
-        under = union_bsp((0.0, 0.0, 0.0), (8.0, 4.0, 10.0), [
-            box_planes((0.0, 0.0, 0.0), (8.0, 4.0, 10.0))
-            + [slope_plane(30.0, 0.0, (0.0, 2.0, 1.0), down=True)]])
-        for bsp in (box, under):
-            boxes, dropped = s.interior_shape(bsp)
-            self.assertEqual(sl.interior_shapes(bsp), (boxes, [], dropped))
-            self.assertEqual(s.interior_boxes(bsp), boxes)
+        boxes, dropped = s.interior_shape(box)
+        self.assertEqual(sl.interior_shapes(box), (boxes, [], dropped))
+        self.assertEqual(s.interior_boxes(box), boxes)
+
+    def test_box_over_half_a_ramp_keeps_a_wedge_on_the_other_half(self):
+        bsp, planes, lid = half_lid_ramp()
+        boxes, wedges, _ = sl.interior_shapes(bsp)
+        self.assertTrue(any(not footprints_overlap(sl.wedge_column(w), lid) for w in wedges))
+        # A wedge the box rests on (bottom within TIGHTEN_STEP_M of its z_hi) is covered: it
+        # keeps no footprint under the box.
+        for w in wedges:
+            if lid[0][2] < w.z_hi + s.TIGHTEN_STEP_M:
+                self.assertFalse(footprints_overlap(sl.wedge_column(w), lid), w)
+
+    def test_box_over_half_a_ramp_leaves_no_slot_under_it(self):
+        bsp, planes, lid = half_lid_ramp()
+        boxes, _, _ = sl.interior_shapes(bsp)
+        z_hi = lid[0][2]
+        for x in (1.0, 3.0, 5.0, 7.0):
+            for y in (0.5, 1.5):
+                for frac in (0.25, 0.5, 0.75):
+                    z_s = surface_z(planes[-1], 0, x)
+                    p = (x, y, z_s + frac * (z_hi - z_s))
+                    self.assertTrue(in_any(p, boxes), p)
+
+    def test_box_under_part_of_an_underside_leaves_no_wedge_over_it(self):
+        under_bsp, under = underside_bsp()
+        z_lo = surface_z(under, 0, 0.0)
+        floor = ((0.0, 0.0, z_lo - 1.0), (8.0, 2.0, z_lo))
+        parts = [box_planes((0.0, 0.0, 0.0), (8.0, 4.0, 10.0)) + [under], box_planes(*floor)]
+        bsp = union_bsp((0.0, 0.0, z_lo - 1.0), (8.0, 4.0, 10.0), parts)
+        _, wedges, _ = sl.interior_shapes(bsp)
+        for w in wedges:
+            if w.down:
+                self.assertFalse(footprints_overlap(sl.wedge_column(w), floor), w)
 
     def test_ramp_under_a_flush_box_gives_no_wedge_and_no_void(self):
         # A box over the whole footprint whose bottom sits at the slope's high edge.
@@ -387,6 +539,28 @@ class InteriorShapesTest(unittest.TestCase):
             p = (x, 2.0, z)
             self.assertTrue(any(all(b[0][k] - TOL <= p[k] <= b[1][k] + TOL for k in range(3))
                                 for b in boxes), p)
+
+    def test_ramp_and_underside_shapes_keep_the_invariants(self):
+        bsp = ramp_and_underside()
+        boxes, wedges, _ = sl.interior_shapes(bsp)
+        self.assertTrue(any(w.down for w in wedges) and any(not w.down for w in wedges), wedges)
+        columns = [sl.wedge_column(w) for w in wedges]
+        for box in boxes:
+            for column in columns:
+                self.assertFalse(overlap_interior(box, column), (box, column))
+        for a, b in itertools.combinations(boxes, 2):
+            self.assertFalse(overlap_interior(a, b), (a, b))
+        for a, b in itertools.combinations(columns, 2):
+            self.assertFalse(overlap_interior(a, b), (a, b))
+        sh = s.interior_shell(bsp)
+        self.assertEqual(air_side_solid_points(sh, wedges), [])
+        checked = 0
+        for p in lattice_points(sh, (bsp.low, bsp.high)):
+            if not s.shell_solid(sh, p) or any(strictly_inside(p, c) for c in columns):
+                continue
+            checked += 1
+            self.assertTrue(in_any(p, boxes), p)
+        self.assertGreater(checked, 0)
 
     def test_ramp_keeps_its_wedge_and_boxes_clear_of_it(self):
         bsp = ramp()

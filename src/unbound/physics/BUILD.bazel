@@ -1472,6 +1472,27 @@ cc_test(
 )
 
 # Smoke: an agent stands and walks on the refined rolling_hills map through stepWorld.
+# The 45-60 degree walkable band end to end: a medium suit on the largest such wedge of the
+# converted t2_katabatic is walking support.
+cc_test(
+    name = "steep_wedge_support_smoke_test",
+    srcs = ["steep_wedge_support_smoke_test.cc"],
+    data = ["//maps:t2_katabatic_fpsmap"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "refined_terrain_smoke_test",
     srcs = ["refined_terrain_smoke_test.cc"],

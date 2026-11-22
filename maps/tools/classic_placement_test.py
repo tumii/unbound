@@ -278,6 +278,14 @@ class _Wedge:
         self.a0, self.a1, self.b0, self.b1, self.z_lo, self.z_hi = a0, a1, b0, b1, z_lo, z_hi
 
 
+class _DownWedge(_Wedge):
+    """A SlopeWedge-shaped value carrying `down`."""
+
+    def __init__(self, *args, down=True):
+        super().__init__(*args)
+        self.down = down
+
+
 def _rz(a):
     c, s = math.cos(a), math.sin(a)
     return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
@@ -312,6 +320,17 @@ def _wedge_local_corners(w):
             + [p(high, b, w.z_hi) for b in (w.b0, w.b1)])
 
 
+def _down_wedge_local_corners(w):
+    """The six local corners (metres) of a downward SlopeWedge's solid: the footprint at z_hi,
+    then the low edge at z_lo."""
+    low = w.a0 if w.rises_positive else w.a1
+
+    def p(a, b, z):
+        return (a, b, z) if w.axis == 0 else (b, a, z)
+    return ([p(a, b, w.z_hi) for a in (w.a0, w.a1) for b in (w.b0, w.b1)]
+            + [p(low, b, w.z_lo) for b in (w.b0, w.b1)])
+
+
 def _box_local_corners(lo, hi):
     return [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
 
@@ -330,6 +349,16 @@ def _close(test, got, want, delta):
     for g, w in zip(sorted(got), sorted(want)):
         for k in range(3):
             test.assertAlmostEqual(g[k], w[k], delta=delta, msg=(g, w))
+
+
+def _same_points(test, got, want, delta):
+    """got and want hold the same points to delta, in any order (one to one)."""
+    test.assertEqual(len(got), len(want))
+    left = list(got)
+    for w in want:
+        hit = [g for g in left if all(abs(g[k] - w[k]) <= delta for k in range(3))]
+        test.assertTrue(hit, (w, got))
+        left.remove(hit[0])
 
 
 RAMP_X = _Wedge(0, True, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
@@ -390,6 +419,100 @@ class PlaceInteriorWedgesTest(unittest.TestCase):
         b = _Wedge(0, True, 10.0, 12.0, 0.0, 2.0, 0.0, 1.0)
         out = cp.place_interior_wedges(POS, 0.0, [a, b], ORIGIN)
         self.assertLess(out[0]["center_mm"][0], out[1]["center_mm"][0])
+
+
+TURN = {(0, True): 0.0, (0, False): 180.0, (1, True): 90.0, (1, False): -90.0}
+CASES = [(axis, rising) for axis in (0, 1) for rising in (True, False)]
+
+
+class PlaceDownwardWedgesTest(unittest.TestCase):
+
+    def test_downward_wedge_rolls_half_a_turn_with_the_mirrored_yaw(self):
+        yaw = 30.0
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                w = _DownWedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                out, = cp.place_interior_wedges(POS, math.radians(yaw), [w], ORIGIN)
+                self.assertEqual(out["kind"], "wedge")
+                self.assertFalse(out["ground_relative"])
+                self.assertEqual(out["roll_deg"], 180.0)
+                self.assertNotIn("pitch_deg", out)
+                want = _norm180(yaw + TURN[(axis, not rising)])
+                self.assertAlmostEqual(out.get("yaw_deg", 0.0), want, places=6)
+
+    def test_downward_wedge_keeps_the_upward_centre_and_half_extents(self):
+        scale = (1.5, 0.5, 2.0)
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                args = (axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                up, = cp.place_interior_wedges(POS, 0.4, [_Wedge(*args)], ORIGIN, scale)
+                down, = cp.place_interior_wedges(POS, 0.4, [_DownWedge(*args)], ORIGIN, scale)
+                for k in range(3):
+                    self.assertAlmostEqual(down["center_mm"][k], up["center_mm"][k], places=6)
+                    self.assertAlmostEqual(down["half_mm"][k], up["half_mm"][k], places=6)
+
+    def test_downward_corners_are_the_top_face_and_the_low_edge(self):
+        yaw = math.radians(-35.0)
+        scale = (1.5, 0.5, 2.0)
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                w = _DownWedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                out, = cp.place_interior_wedges(POS, yaw, [w], ORIGIN, scale)
+                corners = [tuple(c) for c in cp.structure_world_corners(out)]
+                want = [_world(p, _rz(yaw), scale) for p in _down_wedge_local_corners(w)]
+                _same_points(self, corners, want, 1e-3)
+                z_hi_mm, z_lo_mm = (POS[2] + scale[2] * 2.5) * 1000.0, (POS[2] + scale[2] * 0.5) * 1000.0
+                self.assertEqual(sum(abs(c[2] - z_hi_mm) < 1e-3 for c in corners), 4)
+                lows = [c for c in corners if abs(c[2] - z_lo_mm) < 1e-3]
+                self.assertEqual(len(lows), 2)
+                # Their `axis` coordinate is the slope's low end.
+                low_end = 1.0 if rising else 5.0
+                b_mid = 0.0
+                for c in lows:
+                    local = (c[0] / 1000.0 - POS[0] + ORIGIN[0], c[1] / 1000.0 - POS[1] + ORIGIN[1])
+                    back = _apply(_rz(-yaw), (local[0], local[1], 0.0))
+                    self.assertAlmostEqual(back[axis] / scale[axis], low_end, delta=1e-6)
+                    b_mid += back[1 - axis] / scale[1 - axis]
+                self.assertAlmostEqual(b_mid, 0.0, delta=1e-6)
+
+    def test_tilted_path_at_zero_angles_matches_the_untilted_corners(self):
+        scale = (1.5, 0.5, 2.0)
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                w = _DownWedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                flat, = cp.place_interior_wedges(POS, 0.0, [w], ORIGIN, scale)
+                tilted, = cp.place_tilted_interior(POS, (0.0, 0.0, 0.0), [], [w], ORIGIN, scale)
+                _same_points(self, [tuple(c) for c in cp.structure_world_corners(tilted)],
+                       [tuple(c) for c in cp.structure_world_corners(flat)], 1e-6)
+
+    def test_tilted_downward_corners_follow_r_times_local_corners(self):
+        angles = (0.0, 0.0, math.radians(9.74))
+        r = _rx(angles[2])
+        scale = (1.0, 1.0, 1.0)
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                w = _DownWedge(axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                out, = cp.place_tilted_interior(POS, angles, [], [w], ORIGIN, scale)
+                _same_points(self, [tuple(c) for c in cp.structure_world_corners(out)],
+                       [_world(p, r, scale) for p in _down_wedge_local_corners(w)], 1e-6)
+
+    def test_down_false_and_missing_down_place_as_upward(self):
+        yaw = math.radians(20.0)
+        angles = (0.3, -0.2, 0.1)
+        for axis, rising in CASES:
+            with self.subTest(axis=axis, rising=rising):
+                args = (axis, rising, 1.0, 5.0, -2.0, 2.0, 0.5, 2.5)
+                plain, explicit = _Wedge(*args), _DownWedge(*args, down=False)
+                self.assertFalse(hasattr(plain, "down"))
+                self.assertEqual(cp.place_interior_wedges(POS, yaw, [plain], ORIGIN),
+                                 cp.place_interior_wedges(POS, yaw, [explicit], ORIGIN))
+                self.assertEqual(cp.place_tilted_interior(POS, angles, [], [plain], ORIGIN),
+                                 cp.place_tilted_interior(POS, angles, [], [explicit], ORIGIN))
+                out, = cp.place_interior_wedges(POS, yaw, [plain], ORIGIN)
+                self.assertNotIn("roll_deg", out)
+                _same_points(self, [tuple(c) for c in cp.structure_world_corners(out)],
+                       [_world(p, _rz(yaw), (1.0, 1.0, 1.0)) for p in _wedge_local_corners(plain)],
+                       1e-3)
 
 
 class PlaceTiltedInteriorTest(unittest.TestCase):
