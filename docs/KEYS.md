@@ -44,8 +44,8 @@ Two mechanisms exist:
 | FOV set to min / max / reset to `fov_deg` | `bind_fov_min` / `bind_fov_max` / `bind_fov_reset` | unbound |
 | Open config menu | `bind_open_menu` | Escape |
 | Respawn key: suicide while alive (immediate zoom-out, no spawn screen); while dead, in the kill-cam, the death zoom or held in the capsule, requests the release on your remembered spot (latched until the body is ready) | `bind_respawn` | K |
-| Open the map/spawn screen, from every state (never gated in a kill-cam or the death zoom); alive and not held it opens the non-destructive re-pick | `bind_map` | M |
-| Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | L |
+| Open the map/spawn screen, from every state (never gated in a kill-cam or the death zoom); alive and not held it opens the non-destructive re-pick | `bind_map` | M, F1 |
+| Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | L, F2 |
 | Match summary: a passive screen opens itself at a match or map end; the key focuses it (passive -> focused), closes it (focused -> closed) or reopens the newest summary focused. Escape closes a focused screen. A click on a replayable award plays its highlight; during a highlight Escape, N or a left click returns to the summary | `bind_match_summary` | N |
 | Chat (all) / chat (team) | `bind_chat` / `bind_chat_team` | Y / U |
 | Screenshot | `bind_screenshot` | PrintScreen |
@@ -178,7 +178,7 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = false`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team, auto, spectate and role digits and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
+and respawn at the section spawn; F3-F10 are inert; M/F1 and L/F2 stay inert until their map and loadout steps (M/F1 from the map step after leg E), from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team, auto, spectate and role digits and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
 opens at the first 3D view step, `bind_toggle_slice_view` (slice/side view, unbound by default) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
