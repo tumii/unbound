@@ -95,6 +95,8 @@ struct HudStateInput {
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;
     OverviewStructures const* overview_structures = nullptr;
+    /// The map's play field (see `HudState::play_field`); copied through unchanged.
+    std::optional<PlayBoundsMm> play_field;
     /// True while a modal window sits over the game this frame (the settings menu, the loadout
     /// screen, or the connecting box) -- see `HudState::modal_open` (render/view_state.hpp) for
     /// what it gates. The caller (main.cpp, tools/scene_viewer) owns deciding this from its own
@@ -156,8 +158,8 @@ struct HudStateInput {
 ///   anything else here). `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) :
 ///   nullopt` (with `snapshot` the followed agent's state when following, per the rule above) --
 ///   the one derived field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`,
-///   `fov_deg`, `announcements`, `event_log`, `follow_announcement` are copied through like every
-///   other field. Pure.
+///   `fov_deg`, `announcements`, `event_log`, `follow_announcement`, `play_field` are copied
+///   through like every other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
@@ -182,6 +184,8 @@ struct ShellHudInputs {
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;
     OverviewStructures const* overview_structures = nullptr;
+    /// The map's play field (see `HudState::play_field`); copied through unchanged.
+    std::optional<PlayBoundsMm> play_field;
     bool modal_open = false;
     render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
@@ -219,7 +223,7 @@ struct ShellHudInputs {
 ///   `hide_melee_slot`/`hide_arm_slot` are `view.tutorial.has_value() &&
 ///   view.tutorial->hide_melee`/ `hide_arm` (false outside the tutorial). `playback =
 ///   &view.replay_playback` while `view.replay_playback.active`, else null. Every other field is
-///   the same-named `shell` field, copied through unchanged. Pure.
+///   the same-named `shell` field (`play_field` among them), copied through unchanged. Pure.
 [[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 
 }  // namespace unbound::app

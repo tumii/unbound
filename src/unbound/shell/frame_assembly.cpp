@@ -328,6 +328,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     }
     hud.overview = &state.overview_frame;
     hud.overview_terrain = context.overview_terrain;
+    hud.play_field = effectivePlayBounds(map);
     hud.overview_structures = context.overview_structures;
     hud.match = context.match;
     hud.fov_deg = static_cast<double>(config.fov_deg);
