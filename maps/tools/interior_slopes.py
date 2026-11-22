@@ -1,15 +1,19 @@
-"""Walkable slopes of classic Tribes interiors: the faces of an interior's solid BSP cells, the
-upright wedges that fit its visible, axis-aligned slopes facing up at most 45 degrees steep, and
-the shell boxes cut around those wedges, in the interior's local frame (metres, unscaled). Stdlib
-only; every function is pure."""
+"""Slopes of classic Tribes interiors: the faces of an interior's solid BSP cells, the wedges that
+fit its visible, axis-aligned slopes (facing up at most WEDGE_MAX_SLOPE_DEG steep, facing down at
+most WEDGE_MAX_DOWN_SLOPE_DEG steep), and the shell boxes cut around those wedges, in the
+interior's local frame (metres, unscaled). A wedge keeps the solid above a slope it stands on (no
+shell-solid lattice point on the slope's air side inside its column) and a wedge partly covered by
+a box is cut around the box's footprint instead of removed. Stdlib only; every function is
+pure."""
 import math
 from dataclasses import dataclass
 
-from interior_solid import (SOLID_LEAF, TIGHTEN_STEP_M, axis_planes, holds_solid, interior_shape,
-                            interior_shell, main_group, merged_boxes, point_solid, shell_solid,
-                            tighten_box)
+from interior_solid import (SOLID_LEAF, TIGHTEN_STEP_M, _lattice_range, axis_planes, holds_solid,
+                            interior_shape, interior_shell, main_group, merged_boxes, point_solid,
+                            shell_solid, tighten_box)
 
-WEDGE_MAX_SLOPE_DEG = 45.0
+WEDGE_MAX_SLOPE_DEG = 89.0
+WEDGE_MAX_DOWN_SLOPE_DEG = 89.0
 WEDGE_AXIS_TOL_DEG = 0.1
 WEDGE_FLAT_NZ = 1.0 - 1e-4
 FACE_SAMPLE_STEP_M = 1.0
@@ -160,7 +164,7 @@ def leaf_faces(bsp):
     front child, each leaf's faces in clip order (the surviving box faces in the order -x, +x, -y,
     +y, -z, +z, then each node's cap in path order). A box BSP gives its six faces, with normals
     +-x, +-y, +-z and a total area of the box surface. Faces between two solid cells are included
-    (they are not visible; walkable_wedges' visibility test removes them). A cell clipped to
+    (they are not visible; slope_wedges' visibility test removes them). A cell clipped to
     nothing gives no faces."""
     result = []
     stack = [(0, _box_faces(bsp.low, bsp.high))]
@@ -216,11 +220,13 @@ def face_samples(face):
 
 @dataclass(frozen=True)
 class SlopeWedge:
-    """\\brief A walkable-slope wedge in an interior's local frame, metres.
-    \\detail `axis` 0: the slope rises along local x; 1: along local y. `rises_positive`: z grows
-    toward +axis. Footprint a0 < a1 along `axis`, b0 < b1 along the other horizontal axis;
-    z_lo < z_hi. The solid is the points of the footprint between z_lo and the sloped plane
-    through (a_low_end, z_lo) and (a_high_end, z_hi). Its column is footprint x [z_lo, z_hi]."""
+    """\\brief A slope wedge in an interior's local frame, metres.
+    \\detail `axis` 0: the slope rises along local x; 1: along local y. `rises_positive`: z of the
+    sloped face grows toward +axis. Footprint a0 < a1 along `axis`, b0 < b1 along the other
+    horizontal axis; z_lo < z_hi. The sloped plane runs through (a_low_end, z_lo) and
+    (a_high_end, z_hi). `down` (default False): the face looks down and the solid is the
+    footprint's points between the sloped plane and z_hi; upward, between z_lo and the plane. Its
+    column is footprint x [z_lo, z_hi], for both facings."""
     axis: int
     rises_positive: bool
     a0: float
@@ -229,6 +235,7 @@ class SlopeWedge:
     b1: float
     z_lo: float
     z_hi: float
+    down: bool = False
 
 
 def wedge_column(wedge):
@@ -304,7 +311,8 @@ def _open_air(sh, p):
 
 
 def _lattice_fits(sh, g, plane, column):
-    """\\brief W8's lattice test of a candidate column against the sloped plane (n_g, n_z, d)."""
+    """\\brief W8's lattice test of a candidate column against the sloped plane (n_g, n_z, d). The
+    "in" side is the solid side: below the plane for n_z > 0, above it for n_z < 0."""
     n_g, n_z, d = plane
     inside = solid_inside = outside = empty_outside = 0
     axes = [_lattice(column[0][axis], column[1][axis], WEDGE_LATTICE_M) for axis in range(3)]
@@ -314,7 +322,8 @@ def _lattice_fits(sh, g, plane, column):
             for z in axes[2]:
                 if abs(z - surface) < WEDGE_SLOPE_SKIP_M:
                     continue
-                if z < surface:
+                below = z < surface
+                if below if n_z > 0 else not below:
                     inside += 1
                     solid_inside += shell_solid(sh, (x, y, z))
                 else:
@@ -324,14 +333,54 @@ def _lattice_fits(sh, g, plane, column):
             and (outside == 0 or empty_outside >= WEDGE_SOLID_MIN * outside))
 
 
-# ISSUE 26-11-21-04 Wedge columns lose solid above the slope; covered-wedge rule is all or nothing
-def walkable_wedges(sh):
-    """\\brief The upright wedges on the visible, axis-aligned slopes that face up and are at most
-    45 degrees steep, in acceptance order. Columns of different wedges never overlap.
+def _air_side_solid(sh, plane, g, column, down):
+    """\\brief Whether a tightening-lattice point (sh.raw.origin_m + (n + 0.5) * TIGHTEN_STEP_M,
+    indices from _lattice_range over the column's bounds) inside `column` lies on the air side
+    of the plane (above an upward wedge's, below a downward one's) by more than
+    WEDGE_SLOPE_SKIP_M and is shell_solid."""
+    n_g, n_z, d = plane
+    origin = sh.raw.origin_m
+    ranges = [_lattice_range(column[0][a] - origin[a], column[1][a] - origin[a])
+              for a in range(3)]
+    for i in range(*ranges[0]):
+        x = origin[0] + (i + 0.5) * TIGHTEN_STEP_M
+        for j in range(*ranges[1]):
+            y = origin[1] + (j + 0.5) * TIGHTEN_STEP_M
+            surface = -(d + n_g * (x, y)[g]) / n_z
+            for k in range(*ranges[2]):
+                z = origin[2] + (k + 0.5) * TIGHTEN_STEP_M
+                if down:
+                    air = z < surface - WEDGE_SLOPE_SKIP_M
+                else:
+                    air = z > surface + WEDGE_SLOPE_SKIP_M
+                if air and shell_solid(sh, (x, y, z)):
+                    return True
+    return False
+
+
+def _wedge_plane(wedge):
+    """\\brief A plane (n_g, n_z, d) through the wedge's sloped face, as _lattice_fits and
+    _air_side_solid take it: n_z = 1 for an upward wedge, -1 for a downward one (not unit
+    length)."""
+    k = (wedge.z_hi - wedge.z_lo) / (wedge.a1 - wedge.a0)
+    if not wedge.rises_positive:
+        k = -k
+    z_a0 = wedge.z_lo if wedge.rises_positive else wedge.z_hi
+    if wedge.down:
+        return (k, -1.0, z_a0 - k * wedge.a0)
+    return (-k, 1.0, -(z_a0 - k * wedge.a0))
+
+
+def slope_wedges(sh):
+    """\\brief The wedges on the visible, axis-aligned slopes of the shell, facing up at most
+    WEDGE_MAX_SLOPE_DEG steep or facing down at most WEDGE_MAX_DOWN_SLOPE_DEG steep, in
+    acceptance order. Columns of different wedges never overlap.
     \\detail
-    W1 Faces: leaf_faces(sh.bsp) with cos(WEDGE_MAX_SLOPE_DEG) - 1e-9 <= n_z < WEDGE_FLAT_NZ and
+    W1 Faces: leaf_faces(sh.bsp) with cos(WEDGE_MAX_SLOPE_DEG) - 1e-9 <= n_z < WEDGE_FLAT_NZ
+       (upward) or cos(WEDGE_MAX_DOWN_SLOPE_DEG) - 1e-9 <= -n_z < WEDGE_FLAT_NZ (downward) and
        the horizontal direction within WEDGE_AXIS_TOL_DEG of an axis: g = 0 when
-       atan2(|n_y|, |n_x|) <= 0.1 degrees, g = 1 when >= 89.9 degrees; h = 1 - g.
+       atan2(|n_y|, |n_x|) <= 0.1 degrees, g = 1 when >= 89.9 degrees; h = 1 - g. The key
+       carries the sign of n_z.
     W2 Visibility: a sample s of face_samples is visible iff s + VISIBLE_PUSH_M * n is open air:
        not point_solid, and its 1 m cell is outside the grid or has shell bit 0 (air the outer
        shell's flood reached), or that cell is raw solid (it holds the surface) and one of its six
@@ -363,27 +412,32 @@ def walkable_wedges(sh):
        - reject when its column overlaps an accepted column by more than 1e-6 on every axis;
        - lattice test: per axis n = max(1, ceil(extent / WEDGE_LATTICE_M)) points at
          (k + 0.5) * extent / n over the column; a point within WEDGE_SLOPE_SKIP_M of z(p_g) is
-         skipped; below the plane is "in", above is "out". Accept iff in > 0 and at least
-         WEDGE_SOLID_MIN of the in-points are shell_solid and at least WEDGE_SOLID_MIN of the
-         out-points are open air as in W2 (or there are no out-points);
-       - otherwise split: when rise >= 2 * WEDGE_MIN_RISE_M and a1 - a0 >= 1 m, into halves along
-         g; else when b1 - b0 >= 2 m, into halves along h; else reject. The half at the lower
-         coordinates is tried first.
-    A wedge's z_lo and z_hi are z at its two g ends; rises_positive iff n_g < 0.
-    A slope steeper than 45 degrees, a slope facing down, a slope more than 0.1 degrees off an
-    axis and a hidden slope give no wedge. Thickness is judged only by the lattice test, per
-    rectangle tried (the candidate or a split piece): its in-points span its own column from its
-    own z_lo up to the slope, so a piece is accepted when the solid under its slope reaches down
-    to that piece's z_lo over its footprint. A slab over air passes when its vertical thickness
-    covers the rise of a piece the splits reach (rise >= 0.5 m, length >= 0.5 m): a 0.5 m slab
-    at 30 degrees (vertical thickness 0.577 m) over air gives wedges on 1 m pieces (rise
+         skipped; for n_z > 0 below the plane is "in" and above is "out", for n_z < 0 the
+         reverse. Accept iff in > 0 and at least WEDGE_SOLID_MIN of the in-points are shell_solid
+         and at least WEDGE_SOLID_MIN of the out-points are open air as in W2 (or there are no
+         out-points), and (rule A) no point of the tightening lattice (sh.raw.origin_m +
+         (n + 0.5) * TIGHTEN_STEP_M) inside the column on the air side of the plane by more than
+         WEDGE_SLOPE_SKIP_M (above an upward plane, below a downward one) is shell_solid;
+       - otherwise (lattice test or rule A failed) split: when rise >= 2 * WEDGE_MIN_RISE_M and
+         a1 - a0 >= 1 m, into halves along g; else when b1 - b0 >= 2 m, into halves along h;
+         else reject. The half at the lower coordinates is tried first.
+    A wedge's z_lo and z_hi are z at its two g ends; rises_positive iff n_g < 0 for an upward
+    face and n_g > 0 for a downward one; down iff n_z < 0.
+    A slope steeper than 89 degrees, a slope more than 0.1 degrees off an axis, a hidden slope
+    and the covered part of a slope (interior_shapes) give no wedge. Thickness is judged only by
+    the lattice test, per rectangle tried (the candidate or a split piece): its in-points span
+    its own column from its own z_lo up to the slope, so a piece is accepted when the solid under
+    its slope reaches down to that piece's z_lo over its footprint. A slab over air passes when
+    its vertical thickness covers the rise of a piece the splits reach (rise >= 0.5 m, length >=
+    0.5 m): a 0.5 m slab at 30 degrees (vertical thickness 0.577 m) over air gives wedges on 1 m pieces (rise
     0.577 m), and over solid ground it gives one wedge over the whole slope."""
     min_nz = math.cos(math.radians(WEDGE_MAX_SLOPE_DEG)) - 1e-9
+    min_down_nz = math.cos(math.radians(WEDGE_MAX_DOWN_SLOPE_DEG)) - 1e-9
     planes_by_key = {}
     faces_by_key = {}
     for face in leaf_faces(sh.bsp):
         nx, ny, nz = face.normal
-        if not min_nz <= nz < WEDGE_FLAT_NZ:
+        if not (min_nz <= nz < WEDGE_FLAT_NZ or min_down_nz <= -nz < WEDGE_FLAT_NZ):
             continue
         heading = math.degrees(math.atan2(abs(ny), abs(nx)))
         if heading <= WEDGE_AXIS_TOL_DEG:
@@ -478,11 +532,13 @@ def walkable_wedges(sh):
             if (r1 - r0 < WEDGE_MIN_SIDE_M or s1 - s0 < WEDGE_MIN_SIDE_M
                     or (r1 - r0) * (s1 - s0) < WEDGE_MIN_AREA_M2 or rise < WEDGE_MIN_RISE_M):
                 continue
-            wedge = SlopeWedge(g, n_g < 0, r0, r1, s0, s1, min(z0, z1), max(z0, z1))
+            wedge = SlopeWedge(g, n_g < 0 if n_z > 0 else n_g > 0, r0, r1, s0, s1,
+                               min(z0, z1), max(z0, z1), n_z < 0)
             column = wedge_column(wedge)
             if any(_column_overlap(column, other) for other in columns):
                 continue
-            if _lattice_fits(sh, g, (n_g, n_z, d), column):
+            if (_lattice_fits(sh, g, (n_g, n_z, d), column)
+                    and not _air_side_solid(sh, (n_g, n_z, d), g, column, n_z < 0)):
                 accepted.append(wedge)
                 columns.append(column)
             elif rise >= 2 * WEDGE_MIN_RISE_M and r1 - r0 >= 1.0:
@@ -577,7 +633,7 @@ def _contact_faces(box, others):
 def cut_boxes(sh, boxes, wedges):
     """\\brief `boxes` (merged_boxes output) with every wedge column cut out, emptied pieces
     dropped, pieces merged back, tightened and clipped to [low, high].
-    \\pre wedges as walkable_wedges(sh) returns (columns pairwise non-overlapping).
+    \\pre wedges as slope_wedges(sh) returns (columns pairwise non-overlapping).
     \\detail
     1 Cut: each box against each column in wedge order; an overlapping box (positive overlap on
       every axis) splits, per axis x, y, z in turn, off a piece below the column and a piece above
@@ -635,46 +691,111 @@ def cut_boxes(sh, boxes, wedges):
 
 
 def _covered(wedge, boxes):
-    """\\brief Whether a box lies over the wedge's slope inside its column or just above it: some
-    box overlaps the footprint by more than 1e-6 on both horizontal axes and has its bottom below
-    z_hi + TIGHTEN_STEP_M and its top above z_lo."""
+    """\\brief Whether a box lies over the wedge's slope inside its column or just beyond its
+    flat face: some box overlaps the footprint by more than 1e-6 on both horizontal axes and,
+    for an upward wedge, has its bottom below z_hi + TIGHTEN_STEP_M and its top above z_lo; for a
+    downward wedge, has its top above z_lo - TIGHTEN_STEP_M and its bottom below z_hi."""
     column = wedge_column(wedge)
     for box in boxes:
-        if all(min(box[1][a], column[1][a]) - max(box[0][a], column[0][a]) > _RANGE_EPS
-               for a in range(2)) and box[0][2] < column[1][2] + TIGHTEN_STEP_M and (
-                   box[1][2] > column[0][2]):
+        if not all(min(box[1][a], column[1][a]) - max(box[0][a], column[0][a]) > _RANGE_EPS
+                   for a in range(2)):
+            continue
+        if wedge.down:
+            if box[1][2] > column[0][2] - TIGHTEN_STEP_M and box[0][2] < column[1][2]:
+                return True
+        elif box[0][2] < column[1][2] + TIGHTEN_STEP_M and box[1][2] > column[0][2]:
             return True
     return False
+
+
+def _first_cover(wedge, boxes):
+    """\\brief The first box of `boxes` that _covered finds over the wedge, or None."""
+    for box in boxes:
+        if _covered(wedge, [box]):
+            return box
+    return None
+
+
+def _uncovered_parts(sh, wedge, box):
+    """\\brief The parts of `wedge` outside `box`'s footprint that pass W8's size checks, its
+    lattice test and rule A, in the order: low h band, high h band, then in the middle h band
+    the low g part and the high g part."""
+    g, h = wedge.axis, 1 - wedge.axis
+    ba0, ba1 = box[0][g], box[1][g]
+    bb0, bb1 = box[0][h], box[1][h]
+    m0, m1 = max(wedge.b0, bb0), min(wedge.b1, bb1)
+    rects = []
+    if bb0 > wedge.b0:
+        rects.append((wedge.a0, wedge.a1, wedge.b0, m0))
+    if bb1 < wedge.b1:
+        rects.append((wedge.a0, wedge.a1, m1, wedge.b1))
+    if ba0 > wedge.a0:
+        rects.append((wedge.a0, min(ba0, wedge.a1), m0, m1))
+    if ba1 < wedge.a1:
+        rects.append((max(ba1, wedge.a0), wedge.a1, m0, m1))
+    plane = _wedge_plane(wedge)
+    n_g, n_z, d = plane
+    parts = []
+    for r0, r1, s0, s1 in rects:
+        z0 = -(d + n_g * r0) / n_z
+        z1 = -(d + n_g * r1) / n_z
+        if (r1 - r0 < WEDGE_MIN_SIDE_M or s1 - s0 < WEDGE_MIN_SIDE_M
+                or (r1 - r0) * (s1 - s0) < WEDGE_MIN_AREA_M2 or abs(z1 - z0) < WEDGE_MIN_RISE_M):
+            continue
+        part = SlopeWedge(g, wedge.rises_positive, r0, r1, s0, s1, min(z0, z1), max(z0, z1),
+                          wedge.down)
+        column = wedge_column(part)
+        if not _lattice_fits(sh, g, plane, column):
+            continue
+        if _air_side_solid(sh, plane, g, column, wedge.down):
+            continue
+        parts.append(part)
+    return parts
 
 
 def interior_shapes(bsp):
     """\\brief (boxes, wedges, dropped) of an interior, with sh = interior_shell(bsp).
     \\pre as interior_shape.
-    \\detail wedges = walkable_wedges(sh). Without a wedge the result is interior_shape(bsp) with
-    an empty wedge list, so an interior without walkable slopes keeps its box output exactly.
+    \\detail wedges = slope_wedges(sh) after the covered rule. Without a wedge the result is
+    interior_shape(bsp) with an empty wedge list, so an interior without slopes keeps its box
+    output exactly.
     Otherwise the boxes of cut_boxes(sh, merged_boxes(sh), wedges) and the wedges form one
     connectivity set: a wedge takes part as its column (wedge_column), boxes and columns connect
     by face or edge contact within WEDGE_CONTACT_EPS_M 1e-4 m (corner contact not counting; a
     column snapped to a float32 plane sits about 1e-6 m off the 2 m grid), and only the connected
     group with the largest volume (a wedge counted by its column's volume) is kept, ties to the
     group holding the earliest member (boxes before wedges). A wedge touching the main group is
-    kept with it. Before that, a wedge with a box over its slope is removed: while some wedge has
-    a box of cut_boxes overlapping its footprint (more than 1e-6 on both horizontal axes) with the
-    box's bottom below z_hi + TIGHTEN_STEP_M and its top above z_lo, every such wedge is removed and
-    cut_boxes runs again with the rest; when none is left the boxes are interior_shape's. So no
-    wedge leaves an empty slot between its slope and a box resting on its column. `dropped`
-    counts the boxes and wedges of every other group. Boxes keep
-    cut_boxes' order and wedges walkable_wedges' order."""
+    kept with it. Before that, a covered wedge is cut: a wedge is covered when a box of cut_boxes
+    overlaps its footprint (more than 1e-6 on both horizontal axes) and, upward, the box's bottom
+    is below z_hi + TIGHTEN_STEP_M and its top above z_lo, or, downward, the box's top is above
+    z_lo - TIGHTEN_STEP_M and its bottom below z_hi. A covered wedge is replaced, in place, by its
+    parts outside the first covering box's footprint (low and high bands across the slope at full
+    length, then the low and high parts along the slope in the middle band), each kept only when
+    it passes W8's size minima, its lattice test and the air-side rule; cut_boxes then runs again,
+    until no wedge is covered (every replacement is strictly smaller, so it ends); when no wedge
+    is left the boxes are interior_shape's. So no returned box overlaps a wedge column, and no
+    wedge leaves an empty slot between its slope and a box resting on its column. No
+    shell-solid tightening-lattice point inside a returned wedge's column lies on its air side
+    beyond WEDGE_SLOPE_SKIP_M. `dropped` counts the boxes and wedges of every other group. Boxes
+    keep cut_boxes' order and wedges slope_wedges' order (a cut wedge's parts take its place)."""
     sh = interior_shell(bsp)
-    wedges = walkable_wedges(sh)
+    wedges = slope_wedges(sh)
     if not wedges:
         boxes, dropped = interior_shape(bsp)
         return boxes, [], dropped
     merged = merged_boxes(sh)
     while True:
         boxes = cut_boxes(sh, merged, wedges)
-        remaining = [w for w in wedges if not _covered(w, boxes)]
-        if len(remaining) == len(wedges):
+        remaining = []
+        changed = False
+        for w in wedges:
+            cover = _first_cover(w, boxes)
+            if cover is None:
+                remaining.append(w)
+                continue
+            changed = True
+            remaining.extend(_uncovered_parts(sh, w, cover))
+        if not changed:
             break
         wedges = remaining
         if not wedges:
