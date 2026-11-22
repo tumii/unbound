@@ -13,6 +13,7 @@ import interior_solid
 FIT_IOU_MIN = 0.90
 PLANE_IOU_MIN = 0.80
 SPLIT_MIN_M3 = 64
+# ISSUE 26-11-22-09 curved walls and off-frame sloped facets stay 2 m pool steps
 SPLIT_MAX_DEPTH = 8
 SUBSAMPLE_MAX_CELLS = 4096
 SUBSAMPLE_OFFSETS_M = (-0.25, 0.25)
@@ -414,6 +415,7 @@ def _solve_normal(m):
     return tuple(m[i][3] / m[i][i] for i in range(3))
 
 
+# ISSUE 26-11-22-10 box corners poke out past an extracted round top
 def _extract_round(grid, axes, planes, keep_open, ids):
     """\\brief (frustum shapes, remaining ids, open round surface m2): the solid runs of the cones
     and cylinders of _round_axes taken out of the shell cells `ids` before the top-down fit, and

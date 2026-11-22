@@ -663,6 +663,7 @@ def _disc_hits(structure, fx_mm, fy_mm):
     return False
 
 
+# ISSUE 26-11-22-11 the frustum disc rule is missing from the public docstring
 def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
     """\\brief clear_flags without the floor clip: opens the FLAG_HEADROOM_MM column over each
     flag's whole stand disc; structures elsewhere are returned unchanged and in order. Pure
