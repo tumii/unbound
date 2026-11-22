@@ -128,6 +128,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.overview = input.overview;
     hud_state.overview_terrain = input.overview_terrain;
     hud_state.overview_structures = input.overview_structures;
+    hud_state.play_field = input.play_field;
     hud_state.modal_open = input.modal_open;
     hud_state.speed_unit = input.speed_unit;
     hud_state.bar_stat_visible = input.bar_stat_visible;
@@ -175,6 +176,7 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.overview = shell.overview;
     input.overview_terrain = shell.overview_terrain;
     input.overview_structures = shell.overview_structures;
+    input.play_field = shell.play_field;
     input.modal_open = shell.modal_open;
     input.speed_unit = shell.speed_unit;
     input.bar_stat_visible = shell.bar_stat_visible;
