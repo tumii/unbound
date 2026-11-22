@@ -46,7 +46,7 @@ ROUND_MIN_LAYERS = 1
 ROUND_RIM_M = 0.75
 ROUND_OUTSIDE_M = 1.75
 ROUND_OUTSIDE_EMPTY_MIN = 0.5
-ROUND_MAX_GROWTH = 1.25
+ROUND_MIN_SURFACE_M2 = 20.0
 LOCAL_YAW_SNAP_DEG = 3.0
 EXPOSURE_STEP_M = 0.5
 FLAG_OPEN_RADIUS_M = 8.0
@@ -415,8 +415,10 @@ def _solve_normal(m):
 
 
 def _extract_round(grid, axes, planes, keep_open, ids):
-    """\\brief (frustum shapes, remaining ids): the solid runs of the cones and cylinders of
-    _round_axes taken out of the shell cells `ids` before the top-down fit.
+    """\\brief (frustum shapes, remaining ids, open round surface m2): the solid runs of the cones
+    and cylinders of _round_axes taken out of the shell cells `ids` before the top-down fit, and
+    the round surface they put in open air (per extracted layer 2 pi r * 1 m * the empty share of
+    its outside ring).
     \\detail Per axis (cx, cy, r0, cot) and 1 m z layer k with radius r = r(k + 0.5) >=
     ROUND_MIN_RADIUS_M: the layer passes when at least ROUND_FILL_MIN of the cells with centre
     within r - 0.5 m of the axis are in `ids`, none is in keep_open, and at least
@@ -430,6 +432,7 @@ def _extract_round(grid, axes, planes, keep_open, ids):
     nx_, ny_, nz_ = grid.dims
     ox, oy, oz = grid.origin_m
     shapes = []
+    surface = 0.0
     for cx, cy, r0, cot in axes:
         passing = []
         for k in range(nz_):
@@ -461,7 +464,7 @@ def _extract_round(grid, axes, planes, keep_open, ids):
                         empty += not grid.cells[c]
             ok = (inner > 0 and not blocked and filled >= ROUND_FILL_MIN * inner
                   and empty >= ROUND_OUTSIDE_EMPTY_MIN * outer)
-            passing.append(ring if ok else None)
+            passing.append((ring, 2.0 * math.pi * r * empty / outer) if ok else None)
         k = 0
         while k < nz_:
             if passing[k] is None:
@@ -477,8 +480,9 @@ def _extract_round(grid, axes, planes, keep_open, ids):
             shape = _snap_frustum(shape, planes, grid)
             shapes.append(shape)
             for layer in range(start, k):
-                left.difference_update(passing[layer])
-    return shapes, sorted(left)
+                left.difference_update(passing[layer][0])
+                surface += passing[layer][1]
+    return shapes, sorted(left), surface
 
 
 def _components(grid, ids):
@@ -1362,9 +1366,10 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     flag_space_cells gives.
     \\detail The fit reads only the occupancy grid sh.shell, the source planes sh.bsp.nodes (each
     (nx, ny, nz, d, ...), plane n·p + d = 0), the bounds sh.bsp.low / high and, for pool boxes,
-    tighten_box(sh). With allow_round the fit runs twice, with and without the round extraction
-    (step 1); the extracted result is kept unless it has more than ROUND_MAX_GROWTH times the
-    pieces of the other (taking a cone out can fragment what is around it).
+    tighten_box(sh). With allow_round the fit first runs with the round extraction (step 1)
+    and keeps that result when the extracted frustums put at least ROUND_MIN_SURFACE_M2 of round
+    surface in open air (stepped round faces replaced, whatever it costs in pieces around them);
+    otherwise, and without allow_round, it runs without step 1.
     1. Round extraction: the cones and cylinders the source planes outline (_round_axes) whose
        layers are solid inside and open air just outside (_extract_round) become frustums, and
        their cells leave the fit.
@@ -1429,24 +1434,25 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     >= 4 m and height >= 3 m gives exactly one "frustum" piece when allow_round is True, and no
     frustum when allow_round is False.
     """
-    pieces = _fit(sh, allow_round, keep_open, False)
     if allow_round:
-        rounded = _fit(sh, allow_round, keep_open, True)
-        if len(rounded[0]) <= ROUND_MAX_GROWTH * len(pieces[0]):
+        rounded, surface = _fit(sh, allow_round, keep_open, True)
+        if surface >= ROUND_MIN_SURFACE_M2:
             return rounded
-    return pieces
+    return _fit(sh, allow_round, keep_open, False)[0]
 
 
 def _fit(sh, allow_round, keep_open, extract):
-    """\\brief fit_pieces' steps 1 (only when `extract`) to 6."""
+    """\\brief ((pieces, dropped), open round surface m2 of step 1): fit_pieces' steps 1 (only
+    when `extract`; the surface is 0 otherwise) to 6."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
     azimuths = _plane_azimuths(sh.bsp)
     planes = _Planes(sh.bsp)
     accepted = []
+    surface = 0.0
     if extract:
-        rounds, ids = _extract_round(grid, _round_axes(sh.bsp), planes, keep_open, ids)
+        rounds, ids, surface = _extract_round(grid, _round_axes(sh.bsp), planes, keep_open, ids)
         accepted += [_piece("frustum", shape) for shape in rounds]
     pool = []
     stack = [(comp, 0) for comp in _components(grid, ids)]
@@ -1509,7 +1515,7 @@ def _fit(sh, allow_round, keep_open, extract):
             for comp in _components(grid, half):
                 stack.append((comp, depth + 1))
     pieces = accepted + (_pool_pieces(sh, pool, keep_open) if pool else [])
-    return _main_pieces(pieces)
+    return _main_pieces(pieces), surface
 
 
 def classic_shapes(bsp, flag_points=(), allow_round=True):
