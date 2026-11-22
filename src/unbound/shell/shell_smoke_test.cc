@@ -252,6 +252,46 @@ TEST_F(ShellSmokeTest, CtfTeamThenRolePickReachesTheLoadoutStep) {
     EXPECT_EQ(ui::joinStage(m_state.funnel.join_funnel), ui::JoinStage::k_pick_loadout);
 }
 
+// The digits walk the whole funnel: a team, the role CTF owes, a loadout, and the spawn panel
+// opens; a teamless view's digit 1 joins its one team.
+TEST_F(ShellSmokeTest, DigitsWalkTeamRoleAndLoadoutThenATeamlessViewJoinsOnOne) {
+    auto ctf = [this] {
+        auto v = view(false);
+        v->match.mode = ModeKind::k_ctf;
+        v->match.mode_announced = true;
+        return v;
+    };
+    (void)frame(ctf());
+
+    ShellOutputs const team = frame(ctf(), {keyDown(k_key_1)});
+    ASSERT_TRUE(team.requests.team.has_value());
+    EXPECT_EQ(team.requests.team->team_id, 1);
+    (void)frame(ctf());
+    ASSERT_TRUE(funnelPanelsOf(m_state.funnel, m_session).role_step);
+
+    ShellOutputs const role = frame(ctf(), {keyDown(KeyCode{k_key_1 + 1})});
+    ASSERT_TRUE(role.requests.team.has_value());
+    EXPECT_EQ(role.requests.team->team_id, 1);
+    EXPECT_EQ(role.requests.team->role, PlayerRole::k_offense);
+    EXPECT_FALSE(funnelPanelsOf(m_state.funnel, m_session).role_step);
+
+    (void)frame(ctf(), {keyDown(KeyCode{k_key_1 + 2})});
+    (void)frame(ctf());
+    EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(3));
+    EXPECT_EQ(funnelPanelsOf(m_state.funnel, m_session).spawn, ui::PanelState::k_active);
+
+    m_state = makeShellState(m_session, m_config);
+    auto teamless = [this] {
+        auto v = view(false);
+        v->team_count = 0;
+        return v;
+    };
+    (void)frame(teamless());
+    ShellOutputs const join = frame(teamless(), {keyDown(k_key_1)});
+    ASSERT_TRUE(join.requests.team.has_value());
+    EXPECT_EQ(join.requests.team->team_id, 0);
+}
+
 // A press outside every zone of the picked team veils the map at full strength; the veil is gone
 // once its hold and fade have run.
 TEST_F(ShellSmokeTest, PressOutsideTheZonesVeilsTheMapUntilTheFadeEnds) {

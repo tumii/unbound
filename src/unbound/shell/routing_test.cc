@@ -13,7 +13,9 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/ui/funnel_keys.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
 #include "unbound/game/voice_line.hpp"
 
@@ -792,6 +794,112 @@ TEST_F(RoutingTest, FunnelKeysPickTeamsLoadoutsAndSpectate) {
 
     m_context.funnel_input_live = false;
     EXPECT_EQ(countOf<PickTeam>(route(down(k_key_1)).commands), 0u);
+}
+
+// The funnel commands a route carries (team, auto, spectate, role, loadout).
+std::size_t funnelCommandCount(EventRoute const& r) {
+    return countOf<PickTeam>(r.commands) + countOf<AutoTeam>(r.commands) +
+           countOf<Spectate>(r.commands) + countOf<PickRole>(r.commands) +
+           countOf<ChooseLoadout>(r.commands);
+}
+
+TEST_F(RoutingTest, TeamStepDigitsOnTheSpawnScreenPickTeamAutoAndSpectate) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    m_context.team_count = 2;
+    EventRoute r = route(down(k_key_1));
+    ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 1);
+    r = route(down(KeyCode{k_key_1 + 1}));
+    ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 2);
+    EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_0)).commands), 1u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_8)).commands), 1u);
+    EXPECT_EQ(funnelCommandCount(route(down(KeyCode{k_key_1 + 2}))), 0u);
+    EXPECT_EQ(funnelCommandCount(route(down(k_key_9))), 0u);
+}
+
+TEST_F(RoutingTest, TeamlessTeamStepDigitOnePlaysAndZeroDoesNothing) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    m_context.team_count = 0;
+    EventRoute r = route(down(k_key_1));
+    ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 0);
+    EXPECT_EQ(funnelCommandCount(route(down(k_key_0))), 0u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_8)).commands), 1u);
+}
+
+TEST_F(RoutingTest, RoleStepDigitsPickRolesByRoleDigit) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_role;
+    m_context.team_count = 2;
+    EventRoute r = route(down(KeyCode{k_key_1 + 1}));
+    ASSERT_EQ(countOf<PickRole>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickRole>(r.commands[*indexOf<PickRole>(r.commands)]).role,
+              PlayerRole::k_offense);
+    r = route(down(k_key_0));
+    ASSERT_EQ(countOf<PickRole>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickRole>(r.commands[*indexOf<PickRole>(r.commands)]).role,
+              PlayerRole::k_flex);
+    EXPECT_EQ(funnelCommandCount(route(down(KeyCode{k_key_1 + 4}))), 0u);
+}
+
+TEST_F(RoutingTest, LoadoutStepDigitNineChoosesNineAndZeroNothing) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    m_context.team_count = 2;
+    EventRoute r = route(down(k_key_9));
+    ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+    EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index, 9);
+    EXPECT_EQ(funnelCommandCount(route(down(k_key_0))), 0u);
+}
+
+TEST_F(RoutingTest, NoFunctionKeyIsAFunnelKeyAtAnyStep) {
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    for (std::uint8_t const teams : {std::uint8_t{0}, std::uint8_t{2}}) {
+        m_context.team_count = teams;
+        for (ui::FunnelKeyStep const step :
+             {ui::FunnelKeyStep::k_team, ui::FunnelKeyStep::k_role, ui::FunnelKeyStep::k_loadout}) {
+            m_context.funnel_key_step = step;
+            for (KeyCode code : {k_key_f1, KeyCode{k_key_f1 + 3}, k_key_f8}) {
+                EXPECT_EQ(funnelCommandCount(route(down(code))), 0u) << code;
+            }
+        }
+    }
+}
+
+TEST_F(RoutingTest, WatchingInPlayF3TogglesOnlyTheOverlayAndDigitThreePicksTeamThree) {
+    m_context.app_mode = AppMode::k_playing;
+    m_context.funnel_input_live = true;
+    m_context.team_count = 3;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    EventRoute r = route(down(k_key_f3));
+    EXPECT_EQ(countOf<ToggleDebugOverlay>(r.commands), 1u);
+    EXPECT_EQ(countOf<PickTeam>(r.commands), 0u);
+    r = route(down(KeyCode{k_key_1 + 2}));
+    ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
+    EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 3);
+}
+
+TEST_F(RoutingTest, TutorialMapScreenLoadoutStepStillChoosesEachLoadout) {
+    m_session.tutorial_active = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.funnel_input_live = true;
+    m_context.tutorial_map_screen = true;
+    m_context.team_count = 2;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
+    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
+        EventRoute const r = route(down(code));
+        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
+        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
+                  static_cast<int>(code - k_key_1) + 1);
+    }
 }
 
 TEST_F(RoutingTest, EnterOnSpawnScreenConfirmsRememberedSpot) {
