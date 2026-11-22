@@ -273,10 +273,10 @@ SMOKE_FLAGS = ((0, "-150 0 44.2"), (1, "150 0 10.2"))
 SMOKE_FLOORS_MM = {1: DIG_HI[2] * 1000.0, 2: FLAT_M * 1000.0}
 
 
-def build_game_data(root, drop_z="10.5", with_dig=True):
+def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS):
     missions = root / "missions"
     missions.mkdir(parents=True)
-    (missions / "Test.mis").write_text(mission_text(flags=SMOKE_FLAGS, drop_z=drop_z,
+    (missions / "Test.mis").write_text(mission_text(flags=flags, drop_z=drop_z,
                                                     interiors=INTERIORS))
     with zipfile.ZipFile(missions / "Test.ted", "w") as z:
         z.writestr("Test.dtf", _gfil("lush.dml", 3, [0]))
@@ -365,6 +365,24 @@ class MainSmokeTest(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
+
+    def test_flag_without_a_floor_exits_2(self):
+        # Flag 2 hangs 5 m over the flat terrain with nothing under it.
+        build_game_data(self.root / "gd", flags=(SMOKE_FLAGS[0], (1, "150 0 %.1f" % (FLAT_M + 5.0))))
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("has no floor within", stderr)
+
+    def test_flag_stands_on_its_floor_without_a_pedestal(self):
+        build_game_data(self.root / "gd")
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        doc = json.loads((self.out / "t1_test.json").read_text())
+        floors = sorted(SMOKE_FLOORS_MM.values())
+        self.assertEqual(sorted(o["position_mm"][2] for o in doc["objectives"]), floors)
+        for o in doc["objectives"]:
+            self.assertNotIn("pedestal", o)
+        self.assertEqual(len(doc["structures"]), len(INTERIORS))
 
     def test_missing_dig_exits_2(self):
         build_game_data(self.root / "gd", with_dig=False)

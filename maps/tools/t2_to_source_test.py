@@ -286,6 +286,39 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
 
+    def test_flag_without_a_floor_exits_2(self):
+        # Flag 2 hangs 5 m over the flat terrain with no interior under it.
+        build_t2_data(self.data, flag2_z=TERRAIN_M + 5.0)
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("has no floor within", stderr)
+
+    def test_summary_line_names_frusta_and_fitted_files(self):
+        build_t2_data(self.data)
+        code, stdout, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        summary = stdout.strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        structures = self.doc()["structures"]
+        frusta = sum(1 for s in structures if s["kind"] == "frustum")
+        self.assertEqual(int(re.search(r"\bfrusta (\d+)", summary).group(1)), frusta, summary)
+        boxes = sum(1 for s in structures if s["kind"] == "box")
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), boxes, summary)
+        # Two non-rock interior files (bbunk1, bbrdg1), each fit or legacy.
+        fitted = int(re.search(r"\bfitted (\d+)", summary).group(1))
+        self.assertTrue(0 <= fitted <= 2, summary)
+
+    def test_flags_stand_on_their_floor_without_a_pedestal(self):
+        build_t2_data(self.data)
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        doc = self.doc()
+        for o in doc["objectives"]:
+            self.assertAlmostEqual(o["position_mm"][2], TERRAIN_M * 1000.0, places=2)
+            for s in doc["structures"]:
+                self.assertFalse(s["kind"] == "box" and s["half_mm"] == list(cp.PEDESTAL_HALF_MM)
+                                 and abs(s["center_mm"][0] - o["position_mm"][0]) <= 1.0, s)
+
     def test_missing_mission_exits_2(self):
         self.data.mkdir()
         code, _, stderr = self.run_main()
