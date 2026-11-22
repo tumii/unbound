@@ -97,11 +97,10 @@ spectator third/freelook it dollies.
 | Action | Key | Context |
 |---|---|---|
 | Scoreboard (held) | Tab | in game |
-| Loadout pick (confirms the loadout step; 1-3 are the suit defaults, 4-9 your own) | 1 .. 9 | map/spawn screen or while watching; with the loadout screen open they select its row |
-| Join team 1-4 | F1-F4 | team modes; map/spawn screen or while watching |
-| Play (the "no team" team) | F1 | teamless modes; map/spawn screen or while watching |
-| Auto-join (server picks the team that needs a player) | F5 | team modes; map/spawn screen or while watching |
-| Spectate (a duelist in warmup: forfeit) | F8 | map/spawn screen or while watching |
+| Funnel digits (top row; the step decides; each button shows its digit in a clickable box) | 1 .. 9, 0 | map/spawn screen or while watching |
+|  team step: join team 1-4 (teamless: 1 plays as MERC), 0 auto-join (team modes; server picks the team that needs a player), 8 spectate (a duelist in warmup: forfeit) | 1-4, 0, 8 | while SELECT TEAM is active |
+|  role step (modes with roles): 1 CAPPER, 2 OFFENSE, 3 DEFENSE, 4 ON FLAG, 0 AUTO/FLEX | 1-4, 0 | after a team pick |
+|  loadout step: pick loadout n (1-3 are the suit defaults, 4-9 your own); with the loadout screen open they select its row | 1 .. 9 | otherwise |
 | Confirm spawn at the remembered point; with a held body, Enter (without Alt) releases it once ready | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre; a press on a UI panel over the map is the panel's | LMB | map/spawn screen |
 | Pan the map (not when the press lands on a UI panel) | RMB drag | map/spawn screen |
@@ -113,12 +112,7 @@ spectator third/freelook it dollies.
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
 
-**F5 has two meanings, on disjoint gates**: on the map/spawn screen and while
-watching it is auto-join (team modes only; the server answers with
-`k_team_assigned`: fewer present players, then lower score, then alternating);
-in game (`app_mode == k_playing`) it is debug spectate. F3 is team 3 on the
-picker and the debug overlay in game; both it and F5 stay gated to
-`k_playing`. Team keys are gated by `join_flow.hpp`'s `funnelInputLive` (the map
+F5 in game (`app_mode == k_playing`) is debug spectate and F3 the debug overlay; neither acts on the spawn screen. Funnel digits are gated by `join_flow.hpp`'s `funnelInputLive` (the map
 screen or a deliberate watch), because the app's render mode reads `k_playing`
 while watching. The weapon-slot keys take the exact negation of that
 predicate, so 1/2/3 never mean two things at once. Held keys never repeat a
@@ -184,7 +178,7 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = false`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
+and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team, auto, spectate and role digits and panel buttons never act in the tutorial, nor does debug spectate (F5), and chat commands other than `/help` and `/map` answer "not in the tutorial"; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; the view key (`bind_toggle_view`, C)
 opens at the first 3D view step, `bind_toggle_slice_view` (slice/side view, unbound by default) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
