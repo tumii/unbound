@@ -34,7 +34,8 @@
 // angles and dissolved thin arcs into dots in the map-select camera. An
 // overview mode (map-select camera) keeps the map's scene light without sun
 // shadow or local lights and goes fog-free so the whole map is legible from
-// directly overhead -- the grid and outline still show in overview.
+// directly overhead -- the outline still shows in overview, the grid does not
+// (its alpha arrives zeroed).
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via

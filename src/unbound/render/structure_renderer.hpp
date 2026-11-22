@@ -110,16 +110,15 @@ class StructureRenderer {
     ///   structures first through the double-sided pipeline, then the styled region walls through
     ///   the back-culled one. A map with styled walls and no structure still draws its walls.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
-    ///   `camera_z_mm` is the camera world position for fog. `overview` selects the fog-free
-    ///   look for the map-select camera, lit by the same scene light as play (matches
-    ///   TerrainRenderer);
-    ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its
-    ///   alpha) but the outline still draws -- substituted from the fill when the style authored
-    ///   none, so overview structures always show a crease edge (see `makeStructureFragUniforms`).
+    ///   `camera_z_mm` is the camera world position for fog. `overview` selects the fog-free look
+    ///   for the map-select camera, lit by the same scene light as play (matches TerrainRenderer);
+    ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its alpha)
+    ///   but the outline still draws -- substituted from the fill when the style authored none, so
+    ///   overview structures always show a crease edge (see `makeStructureFragUniforms`).
     ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
     ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
     ///   (the shader's `LocalLights`). `light` is the frame's scene light (render/scene_light.hpp),
-    ///   written into every slot 0 block; ignored by the shader in overview. `shadow.texture` and
+    ///   written into every slot 0 block and used by the shader in every mode. `shadow.texture` and
     ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
     ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
     ///   structures draw as without shadows.
