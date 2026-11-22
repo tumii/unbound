@@ -53,6 +53,25 @@ inline constexpr double k_bounds_2d_tick_mm = 400.0;
 ///   rasterize there; a flat quad facing that camera does).
 inline constexpr double k_bounds_overview_ring_width_mm = 1000.0;
 
+/// \brief The narrowest the map-select overview ring may be on screen at the whole-map fit zoom,
+///   in screen pixels (engineering choice: a steady border, never a broken sub-pixel line).
+inline constexpr double k_bounds_overview_ring_min_px = 2.0;
+
+/// \brief The overview ring's width in world millimetres for a map-select camera whose ortho
+///   half-height is `ortho_half_height_mm` on a viewport `viewport_height_px` tall:
+///   `max(k_bounds_overview_ring_width_mm, k_bounds_overview_ring_min_px * 2 *
+///   ortho_half_height_mm / viewport_height_px)`.
+/// \pre `ortho_half_height_mm > 0`, `viewport_height_px > 0` (undefined otherwise).
+/// \detail So the ring covers at least k_bounds_overview_ring_min_px pixels at that camera and is
+///   never narrower than k_bounds_overview_ring_width_mm; non-decreasing in
+///   `ortho_half_height_mm`, non-increasing in `viewport_height_px`. Pure, constexpr.
+[[nodiscard]] constexpr double overviewRingWidthMm(double ortho_half_height_mm,
+                                                   int viewport_height_px) {
+    double const pixel_width_mm = k_bounds_overview_ring_min_px * 2.0 * ortho_half_height_mm /
+                                  static_cast<double>(viewport_height_px);
+    return std::max(k_bounds_overview_ring_width_mm, pixel_width_mm);
+}
+
 /// \brief How far above the map's highest sample the overview ring sits, in world millimetres, so
 ///   it is never occluded by terrain in the map-select camera's depth test (engineering choice).
 inline constexpr double k_bounds_overview_ring_height_mm = 2000.0;

@@ -30,6 +30,7 @@
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
+#include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/core_beard.hpp"
@@ -366,8 +367,9 @@ class Renderer3d final : public Renderer {
         m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
         // The play-area boundary is static map data too: built + uploaded once, here.
-        m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
-                              render3d::k_depth_format, map);
+        m_bounds_grid.emplace(
+            m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format, map,
+            render::overviewRingWidthMm(m_map_camera_fit.ortho_half_height_mm, height));
         m_sign_strokes.reserve(map.signs.size());
         for (MapSign const& sign : map.signs) {
             std::vector<std::string> const lines = signLines(sign.content);

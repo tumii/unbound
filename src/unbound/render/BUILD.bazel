@@ -2785,6 +2785,7 @@ cc_library(
         ":api",
         ":arm_mesh",
         ":bounds_grid_renderer",
+        ":bounds_grid_tuning",
         ":camera3d",
         ":contact_shadow",
         ":core_beard",
