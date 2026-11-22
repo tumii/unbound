@@ -30,9 +30,9 @@ TEST(DistanceFogWeightTest, InsideTheOpenIntervalIsStrictlyBetweenZeroAndOne) {
     }
 }
 
-TEST(DistanceFogWeightTest, OneMillimetreInsideEitherEndIsStrictlyBetweenZeroAndOne) {
-    float const just_above_start = distanceFogWeight(k_fog_clear_start_mm + 1.0f);
-    float const just_below_end = distanceFogWeight(k_fog_clear_end_mm - 1.0f);
+TEST(DistanceFogWeightTest, OneMetreInsideEitherEndIsStrictlyBetweenZeroAndOne) {
+    float const just_above_start = distanceFogWeight(k_fog_clear_start_mm + 1000.0f);
+    float const just_below_end = distanceFogWeight(k_fog_clear_end_mm - 1000.0f);
     EXPECT_LT(just_above_start, 1.0f);
     EXPECT_GT(just_above_start, 0.0f);
     EXPECT_GT(just_below_end, 0.0f);

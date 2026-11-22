@@ -63,9 +63,8 @@ class BoundsGridRenderer {
     ///   flat overview ring (buildBoundsRingMesh at heightRangeMm(map).max +
     ///   k_bounds_overview_ring_height_mm, `min(overview_ring_width_mm, limit)` wide, where limit
     ///   is half the inset rectangle's smaller side or the inset circle's radius) -- uploads them,
-    ///   and creates
-    ///   the translucent pipeline (terrain.vert + bounds_grid.frag, cull none, depth test on,
-    ///   depth write off, straight-alpha blend) matching `color_format`/`depth_format`.
+    ///   and creates the translucent pipeline (terrain.vert + bounds_grid.frag, cull none, depth
+    ///   test on, depth write off, straight-alpha blend) matching `color_format`/`depth_format`.
     /// \pre `device` must outlive this renderer; `overview_ring_width_mm > 0`.
     /// \throws std::runtime_error on any GPU-object creation failure.
     BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
