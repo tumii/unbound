@@ -1265,6 +1265,9 @@ std::pair<std::uint32_t, std::uint32_t> visibleCellRange(double center_mm, doubl
 /// \detail When `round` is set, a cell not wholly inside `field`'s outline
 ///   (render::minimapCellInsideField) is clipped to `outline` (render::clipConvexPolygon) and drawn
 ///   as a convex polygon, and skipped when nothing of it is left; otherwise every cell is a rect.
+///   The clipped polygons are filled with ImDrawListFlags_AntiAliasedFill cleared: ImGui's fill
+///   fringe ramps alpha across every polygon edge, which would leave half-transparent seams where
+///   a clipped cell meets its neighbours; the caller's round border covers the hard outer edge.
 void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
                         OverviewTerrain const& terrain, PlayBoundsMm const& field, bool round,
                         std::span<render::OverviewScreenPoint const> outline) {
@@ -1303,7 +1306,10 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
             std::vector<ImVec2> points;
             points.reserve(clipped.size());
             for (render::OverviewScreenPoint const& p : clipped) points.emplace_back(p.x, p.y);
+            ImDrawListFlags const saved_flags = draw_list->Flags;
+            draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
             draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), color);
+            draw_list->Flags = saved_flags;
         }
     }
 }
@@ -1416,6 +1422,18 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
                             heading_dy, !agent.sparse);
 }
 
+/// \brief A structure footprint already clipped to a round minimap (`points`, a convex polygon
+///   in screen pixels): filled in `fill`, outlined closed in `rim` at
+///   `k_overview_structure_outline_px * scale`, like drawOverviewStructureSymbol.
+void drawClippedStructureSymbol(ImDrawList* draw_list, std::span<ImVec2 const> points,
+                                LayerRgba fill, LayerRgba rim, float scale) {
+    ImU32 const fill_col = colorU32FromSDL(SDL_FColor{fill.r, fill.g, fill.b, fill.a}, fill.a);
+    ImU32 const rim_col = colorU32FromSDL(SDL_FColor{rim.r, rim.g, rim.b, rim.a}, rim.a);
+    draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), fill_col);
+    draw_list->AddPolyline(points.data(), static_cast<int>(points.size()), rim_col,
+                           ImDrawFlags_Closed, render::k_overview_structure_outline_px * scale);
+}
+
 // ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
 void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                         render::HudRect const& configured_rect, render::HudElement const& e,
@@ -1476,12 +1494,24 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                 if (!boundsContain(field, cx, cy)) continue;
             }
             std::array<ImVec2, 4> corners{};
+            std::array<render::OverviewScreenPoint, 4> screen_corners{};
             for (std::size_t i = 0; i < corners.size(); ++i) {
-                render::OverviewScreenPoint const p = render::overviewToScreen(
-                    view, structure.corners[i].x_mm, structure.corners[i].y_mm);
-                corners[i] = ImVec2(p.x, p.y);
+                screen_corners[i] = render::overviewToScreen(view, structure.corners[i].x_mm,
+                                                             structure.corners[i].y_mm);
+                corners[i] = ImVec2(screen_corners[i].x, screen_corners[i].y);
             }
-            drawOverviewStructureSymbol(draw_list, corners, structure.fill, structure.rim, scale);
+            if (!round) {
+                drawOverviewStructureSymbol(draw_list, corners, structure.fill, structure.rim,
+                                            scale);
+                continue;
+            }
+            std::vector<render::OverviewScreenPoint> const clipped =
+                render::clipConvexPolygon(screen_corners, outline);
+            if (clipped.empty()) continue;
+            std::vector<ImVec2> points;
+            points.reserve(clipped.size());
+            for (render::OverviewScreenPoint const& p : clipped) points.emplace_back(p.x, p.y);
+            drawClippedStructureSymbol(draw_list, points, structure.fill, structure.rim, scale);
         }
     }
 
