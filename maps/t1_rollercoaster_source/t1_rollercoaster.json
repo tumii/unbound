@@ -664,13 +664,25 @@
     {
       "kind": "frustum",
       "center_mm": [
-        70875.0,
-        348152.00000000006,
-        88478.70023841858
+        70874.99989043601,
+        348152.00010262115,
+        93978.7
       ],
-      "bottom_radius_mm": 4012.154741871645,
-      "top_radius_mm": 4012.154741871645,
-      "half_height_mm": 6999.999761581421,
+      "bottom_radius_mm": 4460.885564109929,
+      "top_radius_mm": 2164.786717501406,
+      "half_height_mm": 1500.0,
+      "ground_relative": false
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        70874.99989692435,
+        348152.0000387968,
+        86978.70023841858
+      ],
+      "bottom_radius_mm": 3695.5261690666284,
+      "top_radius_mm": 3695.5261690666284,
+      "half_height_mm": 5499.999761581421,
       "ground_relative": false
     },
     {
