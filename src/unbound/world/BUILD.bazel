@@ -394,7 +394,7 @@ cc_test(
         "//maps:dangerous_crossing_t2_fpsmap",
         "//maps:pipe_park_fpsmap",
         "//maps:skatepark_fpsmap",
-        "//maps:ta_drydock_fpsmap",
+        "//maps:ta_dangerous_crossing_fpsmap",
     ],
     deps = [
         ":overview_terrain",

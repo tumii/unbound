@@ -164,9 +164,8 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# Tribes: Ascend homonyms: every .r16 sample at 5.12 m (r16_to_layer.py), with
-# hand-authored flags, bases and spawns; defaults --refine 2. See
-# maps/tools/README.md.
+# Tribes: Ascend: converted from the extracted level bundles by ta_to_source.py;
+# defaults --refine 2. See maps/tools/README.md.
 genrule(
     name = "ta_katabatic_fpsmap_gen",
     srcs = glob(["ta_katabatic_source/**"]),
@@ -215,7 +214,6 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# ISSUE 26-09-06-01 Classic ports: aqueduct arches
 genrule(
     name = "ta_arx_novena_fpsmap_gen",
     srcs = glob(["ta_arx_novena_source/**"]),

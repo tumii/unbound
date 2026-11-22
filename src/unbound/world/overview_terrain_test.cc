@@ -200,8 +200,8 @@ TEST(BuildOverviewTerrainTest, FlatLayerZeroUnderAnUnevenTopIsNotConstant) {
 // On single-layer maps without carve regions the top surface is layer 0 bit for bit at every
 // overview cell centre, so the overview shades exactly what it shaded from layer 0.
 TEST(BuildOverviewTerrainTest, SingleLayerShippedMapsShadeLayerZeroUnchanged) {
-    for (char const* path :
-         {"maps/dangerous_crossing_t2.fpsmap", "maps/pipe_park.fpsmap", "maps/ta_drydock.fpsmap"}) {
+    for (char const* path : {"maps/dangerous_crossing_t2.fpsmap", "maps/pipe_park.fpsmap",
+                             "maps/ta_dangerous_crossing.fpsmap"}) {
         GameMap const map = loadMap(path);
         ASSERT_TRUE(map.regions.empty()) << path;
         double const w_mm = map.width_m * 1000.0;

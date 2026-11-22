@@ -196,7 +196,8 @@ struct StructurePlanarFace {
 ///   structureAxes. Crease edges (finite `edge_mm`): every edge of a box or wedge face; on an arc
 ///   the two rims of each shell, the inner/outer arcs of each end ring, every edge of a straight
 ///   end cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
-///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges. An arc end that is
+///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges, and its end rings are
+///   full annuli between the two shells. An arc end that is
 ///   joined (start_joined: local y = -length/2, end_joined: +length/2) has no end ring, and none of
 ///   its shell, lip or straight cap rims at that end is a crease. An arc with `sweep_rad <= 0`
 ///   contributes no geometry (its batch has `index_count 0`). A sloped arc (slope != 0) emits the
