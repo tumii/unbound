@@ -25,7 +25,7 @@ enum class SpawnScreenExit : std::uint8_t {
 
 /// \brief The facts `spawnScreenExit` decides on.
 struct SpawnScreenExitInputs {
-    bool watching = false;         ///< a deliberate spectator (F8)
+    bool watching = false;         ///< a deliberate spectator (Spectate)
     bool funnel_complete = false;  ///< team and loadout picked (`canRequestSpawn`)
     bool has_spot = false;         ///< a remembered spawn spot exists
     bool alive = false;         ///< the player has a live, not held, body (map_edit_mode re-pick)
