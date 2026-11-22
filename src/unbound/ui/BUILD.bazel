@@ -182,6 +182,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "funnel_keys_test",
+    srcs = ["funnel_keys_test.cc"],
+    deps = [
+        ":funnel_keys",
+        "//unbound/game:game_mode",
+        "//unbound/game:player_role",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],
