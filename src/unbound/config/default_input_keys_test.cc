@@ -104,6 +104,26 @@ TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheSummaryKey) {
     EXPECT_FALSE(GameConfig{}.bind_match_summary.primary.empty());
 }
 
+// The map and loadout screens carry F1 and F2 as secondary keys beside their letters.
+TEST(DefaultInputKeysTest, ScreenKeysCarryFunctionKeySecondaries) {
+    GameConfig const d{};
+    expectBinding(d.bind_map, {"M", "F1"}, "bind_map");
+    expectBinding(d.bind_loadout_screen, {"L", "F2"}, "bind_loadout_screen");
+}
+
+TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheScreenKeys) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    GameConfig scrambled;
+    scrambled.bind_map = {"F12", "F11"};
+    scrambled.bind_loadout_screen = {"F12", "F11"};
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text, scrambled);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig const d{};
+    expectBinding(parsed.config.bind_map, d.bind_map, "bind_map");
+    expectBinding(parsed.config.bind_loadout_screen, d.bind_loadout_screen, "bind_loadout_screen");
+}
+
 TEST(DefaultInputKeysTest, NoDefaultKeyDrivesTwoGameplayActions) {
     std::vector<NamedBinding> const actions = {
         {"bind_up_jump", &GameConfig::bind_up_jump},
