@@ -585,6 +585,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 break;
             }
             case RouteStage::k_funnel_keys: {
+                // ISSUE 26-11-22-08 A loadout key bound to a top-row digit acts twice on the team
+                // and role steps
                 stage = RouteStage::k_keypad_loadout;
                 if (!session.replay_mode && no_panel &&
                     (!session.tutorial_active || context.tutorial_map_screen) && !connecting &&
