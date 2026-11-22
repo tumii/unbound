@@ -387,7 +387,9 @@ def _convert(args):
     objectives = flag_objectives(floors_mm)
 
     crop_area = (origin[0] - crop_w / 2.0, origin[1] - crop_h / 2.0, crop_w, crop_h)
-    zones = spawn_boxes(crop_area, mission.flags, SPAWN_BOX_MIN_BEHIND_M)
+    stands_m = [(team, x / 1000.0 + origin[0], y / 1000.0 + origin[1], z / 1000.0)
+                for team, x, y, z in floors_mm]
+    zones = spawn_boxes(crop_area, stands_m, SPAWN_BOX_MIN_BEHIND_M)
     spawn_zones = [{
         "shape": "polygon",
         "points_mm": [[(x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0] for x, y in zones[team]],
