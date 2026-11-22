@@ -113,6 +113,9 @@ const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat 
 const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
 const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
 
+const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
+// ---------------------------------------------------------------------------
+
 // Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
 // pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
 float lineFade(float spacing_px) {
@@ -120,9 +123,6 @@ float lineFade(float spacing_px) {
                     0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
-
-const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
-// ---------------------------------------------------------------------------
 
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over
 // `width_px` screen pixels via fwidth()-based AA so the line neither

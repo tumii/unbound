@@ -185,11 +185,10 @@ class TerrainRenderer {
     ///   slot 2 with makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot
     ///   0 is pushed for a layer; the region-wall draws get a slot-2 block with count 0, so walls
     ///   are never painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside
-    ///   `frustum`
-    ///   (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is always
-    ///   drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed one
-    ///   draws every chunk. `light` is the frame's scene light (render/scene_light.hpp), written
-    ///   into every slot 0 block; ignored by the shader in overview. `shadow.texture` and
+    ///   `frustum` (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is
+    ///   always drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed
+    ///   one draws every chunk. `light` is the frame's scene light (render/scene_light.hpp),
+    ///   written into every slot 0 block and used by the shader in every mode. `shadow.texture` and
     ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
     ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
     ///   terrain draws as without shadows.
