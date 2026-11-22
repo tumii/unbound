@@ -472,8 +472,13 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
   then stands on its floor (`flag_floor_mm`): the highest untilted box top
   (top insets applied), frustum top disc or terrain under its (x, y) from
   `FLAG_FLOOR_BELOW_MM` 1 m below to `FLAG_FLOOR_ABOVE_MM` 0.5 m above the
-  authored z; wedges and tilted structures are never floors, and a flag with
-  no floor is an error. Headroom (`clear_flag_headroom`): a box reaching into
+  authored z that carries the whole flag stand disc (`FLAG_STAND_RADIUS_MM`
+  1.5 m, the engine's stand radius; sampled at the centre and 16 points on
+  each of three rings, every sample on a top face at that height, pieces of
+  one floor counting together); a block narrower than the disc, such as the
+  cargo crates T1 Scarabrae's flags stand on, is never the floor and falls
+  to the headroom rule below. Wedges and tilted structures are never floors,
+  and a flag with no floor is an error. Headroom (`clear_flag_headroom`): a box reaching into
   the 3 m column above the floor gets its bottom raised to floor + 3 m and is
   dropped below `MIN_CLEARED_HEIGHT_MM` 500 mm of height; a wedge, tapered
   box, frustum or tilted structure there is dropped; the floor itself is
