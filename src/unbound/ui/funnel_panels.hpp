@@ -31,8 +31,10 @@ enum class PanelState : std::uint8_t {
 inline constexpr float k_active_panel_alpha = 1.0F;
 inline constexpr float k_locked_panel_alpha = 0.2F;
 inline constexpr float k_done_panel_alpha = 0.6F;
-/// \brief The veil alpha over an inactive map (FrameScene::spawn_zone_veil).
-inline constexpr float k_map_inactive_veil_alpha = 0.8F;
+/// \brief The veil alpha over an inactive map (FrameScene::spawn_zone_veil): low enough that the
+///   lit overview keeps its relief and landmarks readable through it, so the map reads dimmed,
+///   not hidden.
+inline constexpr float k_map_inactive_veil_alpha = 0.3F;
 
 /// \brief The titles a collapsed panel shows.
 inline constexpr char const* k_team_panel_title = "SELECT TEAM";

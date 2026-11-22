@@ -110,24 +110,30 @@ const float k_contour_line_width_px = 1.0;   // AA line half-width, in screen px
 
 const float k_min_line_width_mm = 1e-3;  // clamps fwidth() to avoid /0 on flat runs
 
-const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
+const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
 
-// Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
-// from directly above where slope light gives no cue. g in [gray_min, gray_max]
-// over the map's height span, blended into the lit color by gray_strength.
-const float k_overview_gray_min = 0.1;      // darkest overview gray (lowest z)
-const float k_overview_gray_max = 1.0;       // brightest overview gray (highest z)
-const float k_overview_gray_strength = 0.9;  // 0=palette only, 1=pure grayscale
+const float k_paint_edge_px = 1.0;  // terrain paint edge anti-aliasing width, in screen px
 // ---------------------------------------------------------------------------
+
+// Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
+// pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
+float lineFade(float spacing_px) {
+    float t = clamp((spacing_px - k_line_fade_end_px) / (k_line_fade_start_px - k_line_fade_end_px),
+                    0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
 
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over
 // `width_px` screen pixels via fwidth()-based AA so the line neither
-// shimmers at a distance nor grows fatter than intended up close.
+// shimmers at a distance nor grows fatter than intended up close, then faded
+// by lineFade as the on-screen spacing shrinks so far terrain shows its fill.
 float lineMask(float coord, float spacing, float width_px) {
     float half_spacing = spacing * 0.5;
     float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
     float width = max(fwidth(coord) * width_px, k_min_line_width_mm);
-    return 1.0 - smoothstep(0.0, width, dist_to_line);
+    float spacing_px = spacing / max(fwidth(coord), k_min_line_width_mm);
+    return (1.0 - smoothstep(0.0, width, dist_to_line)) * lineFade(spacing_px);
 }
 
 const float k_two_pi = 6.28318530718;
@@ -273,20 +279,13 @@ void main() {
                        smoothstep(u.fade_range_mm.x, u.fade_range_mm.y, v_world_pos.z));
     }
 
-    // Overview is shadeless (full ambient) so nothing reads dark from a steep
-    // top-down angle; gameplay keeps the directional key light for 3D relief.
+    // The map's scene light in every mode; overview only binds no sun shadow
+    // and packs no local lights.
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, u.light_dir.xyz), 0.0);
-    vec3 light = overview ? vec3(1.0)
-                          : k_ambient * u.light_ambient.rgb +
-                                k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) *
-                                    u.light_key.rgb;
+    vec3 light = k_ambient * u.light_ambient.rgb +
+                 k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
-
-    if (overview) {
-        float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
-        lit = mix(lit, vec3(g), k_overview_gray_strength);
-    }
 
     float grid_x = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
     float grid_y = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);

@@ -32,9 +32,10 @@
 // discontinuous wherever the arg-min switches between adjacent fragments,
 // which is exactly what aliased the line into dashes at distance/grazing
 // angles and dissolved thin arcs into dots in the map-select camera. An
-// overview mode (map-select camera) goes shadeless + grayscale-by-height +
-// fog-free so the whole map is legible from directly overhead -- the grid and
-// outline still show in overview.
+// overview mode (map-select camera) keeps the map's scene light without sun
+// shadow or local lights and goes fog-free so the whole map is legible from
+// directly overhead -- the outline still shows in overview, the grid does not
+// (its alpha arrives zeroed).
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
@@ -113,10 +114,11 @@ const float k_fog_density_per_mm = 1.2e-6;
 const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
 const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px
 const float k_min_line_width_mm = 1e-3;   // clamps fwidth() to avoid /0 on flat runs
+const float k_line_fade_start_px = 16.0;  // source: render/line_fade.hpp. Keep in sync.
+const float k_line_fade_end_px = 6.0;     // source: render/line_fade.hpp. Keep in sync.
 // Density fade: at the terrain's 5 m spacing distant lines fog out before they
 // merge, but this grid's 1 m spacing merges ~5x nearer (well inside the fog),
-// so far faces would wash to a flat gray -- read by the player as the overview
-// grayscale bleeding into normal play. Fade the whole line out as its AA width
+// so far faces would wash to a flat gray. Fade the whole line out as its AA width
 // approaches the spacing: distinct scrolling lines up close, nothing (not gray)
 // in the distance. Only structures need this; terrain's wider grid does not.
 const float k_grid_fade_start = 0.25;  // fade begins when AA width hits this * spacing
@@ -137,17 +139,19 @@ const float k_min_local_normal_len2 = 1.0e-12;
 // it wins where the two cross, and enough to survive AA at any distance or
 // grazing angle (see the per-component band in outlineComponentMask below).
 const float k_outline_min_px = 1.25;
-
-// Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
-// from directly above where slope light gives no cue. g in [gray_min, gray_max]
-// over the map's height span, blended into the lit color by gray_strength.
-const float k_overview_gray_min = 0.14;      // darkest overview gray (lowest z)
-const float k_overview_gray_max = 1.0;       // brightest overview gray (highest z)
-const float k_overview_gray_strength = 0.2;  // 0=palette only, 1=pure grayscale
 // ---------------------------------------------------------------------------
 
+// Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
+// pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
+float lineFade(float spacing_px) {
+    float t = clamp((spacing_px - k_line_fade_end_px) / (k_line_fade_start_px - k_line_fade_end_px),
+                    0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 // 1.0 exactly on a `coord` multiple of `spacing`, falling off over `width_px`
-// screen pixels via fwidth()-based AA. (Identical to terrain.frag's lineMask.)
+// screen pixels via fwidth()-based AA, times the density fade below and
+// lineFade of the on-screen spacing.
 float lineMask(float coord, float spacing, float width_px) {
     float half_spacing = spacing * 0.5;
     float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
@@ -157,7 +161,8 @@ float lineMask(float coord, float spacing, float width_px) {
     // Lines fully merge once their AA half-width reaches half the spacing; fade
     // to zero over [start, 0.5] * spacing so density never washes to a gray.
     float fade = 1.0 - smoothstep(spacing * k_grid_fade_start, half_spacing, aa);
-    return line * fade;
+    float spacing_px = spacing / max(fwidth(coord), k_min_line_width_mm);
+    return line * fade * lineFade(spacing_px);
 }
 
 // One outline edge_mm component's own line mask: a screen-space-safe band
@@ -252,19 +257,12 @@ void main() {
     float grid_mask = max(grid_x, max(grid_y, grid_z));
     base = mix(base, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
-    // Overview is shadeless (full ambient) so no face reads dark from a steep
-    // top-down angle; gameplay keeps the directional key light for 3D form.
+    // The map's scene light in every mode; overview only binds no sun shadow
+    // and packs no local lights.
     float lambert = max(dot(n, u.light_dir.xyz), 0.0);
-    vec3 light = overview ? vec3(1.0)
-                          : k_ambient * u.light_ambient.rgb +
-                                k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) *
-                                    u.light_key.rgb;
+    vec3 light = k_ambient * u.light_ambient.rgb +
+                 k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
-
-    if (overview) {
-        float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
-        lit = mix(lit, vec3(g), k_overview_gray_strength);
-    }
 
     // Crease-edge outline: deliberately unlit (see header comment), read on
     // top of the lit result. Each edge_mm component contributes its own mask

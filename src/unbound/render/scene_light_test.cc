@@ -71,7 +71,7 @@ TEST(SceneLightTest, TheSunsKeyHasTheChannelRatiosOfItsColour) {
          {Rgb{0.4f, 0.8f, 0.6f}, Rgb{1.0f, 0.5f, 0.25f}, Rgb{0.9f, 0.9f, 1.0f}}) {
         SkySun sun = k_sun;
         sun.color = colour;
-        SceneLight const l = sceneLight(withSun(sun), false);
+        SceneLight const l = sceneLight(withSun(sun));
         ASSERT_GT(l.key[0], 0.0f);
         for (int c = 1; c < 3; ++c)
             EXPECT_NEAR(l.key[c] / l.key[0], colour[c] / colour[0], 1e-5) << "channel " << c;
@@ -85,13 +85,13 @@ TEST(SceneLightTest, ASunWithTheDefaultColourLightsLikeADefaultSunAtThatPosition
     plain.azimuth_rad = sun.azimuth_rad;
     plain.elevation_rad = sun.elevation_rad;
     for (bool const faces : {false, true})
-        expectLightEq(sceneLight(withSun(sun, true, faces), false),
-                      sceneLight(withSun(plain, true, faces), false));
+        expectLightEq(sceneLight(withSun(sun, true, faces)),
+                      sceneLight(withSun(plain, true, faces)));
 }
 
 TEST(SceneLightTest, TwoSunAzimuthsGiveDifferentDirectionsAndEqualColours) {
-    SceneLight const a = sceneLight(withSun(SkySun{0.3, 0.7, 0.01}), false);
-    SceneLight const b = sceneLight(withSun(SkySun{2.1, 0.7, 0.01}), false);
+    SceneLight const a = sceneLight(withSun(SkySun{0.3, 0.7, 0.01}));
+    SceneLight const b = sceneLight(withSun(SkySun{2.1, 0.7, 0.01}));
     EXPECT_NE(a.direction, b.direction);
     EXPECT_EQ(a.key, b.key);
     EXPECT_EQ(a.ambient, b.ambient);
@@ -105,32 +105,28 @@ SkySun litSun() {
     return sun;
 }
 
-TEST(SceneLightTest, OverviewWithASunIsNeutral) {
-    expectLightEq(sceneLight(withSun(litSun()), true), k_neutral_scene_light);
-}
-
 TEST(SceneLightTest, ASkyColourWithASunIsNeutral) {
     GameMap map = withSun(litSun());
     map.sky_color = LayerRgba{.r = 0.2F, .g = 0.3F, .b = 0.4F, .a = 1.0F};
-    expectLightEq(sceneLight(map, false), k_neutral_scene_light);
+    expectLightEq(sceneLight(map), k_neutral_scene_light);
 }
 
 TEST(SceneLightTest, NoSunIsNeutralWithAndWithoutStars) {
     for (float const stars : {0.0f, 1.0f}) {
         GameMap map;
         map.skybox.stars = stars;
-        expectLightEq(sceneLight(map, false), k_neutral_scene_light);
-        expectLightEq(sceneLight(withFaces(map), false), k_neutral_scene_light);
+        expectLightEq(sceneLight(map), k_neutral_scene_light);
+        expectLightEq(sceneLight(withFaces(map)), k_neutral_scene_light);
     }
 }
 
 TEST(SceneLightTest, ADefaultMapIsNeutral) {
-    expectLightEq(sceneLight(GameMap{}, false), k_neutral_scene_light);
+    expectLightEq(sceneLight(GameMap{}), k_neutral_scene_light);
 }
 
 TEST(SceneLightTest, ASunGivesItsDirectionColourTimesIntensityAndItsAmbient) {
     SkySun const sun = litSun();
-    SceneLight const l = sceneLight(withSun(sun), false);
+    SceneLight const l = sceneLight(withSun(sun));
     EXPECT_EQ(l.direction, sunDirection(sun));
     expectRgbNear(l.key, scaled(sun.color, sun.intensity), "key");
     expectRgbNear(l.ambient, Rgb{sun.ambient, sun.ambient, sun.ambient}, "ambient");
@@ -138,19 +134,19 @@ TEST(SceneLightTest, ASunGivesItsDirectionColourTimesIntensityAndItsAmbient) {
 
 TEST(SceneLightTest, IgnoresDiameterFacesAndStars) {
     SkySun sun = litSun();
-    SceneLight const ref = sceneLight(withSun(sun, true, false), false);
+    SceneLight const ref = sceneLight(withSun(sun, true));
     for (double const diameter : {0.0, 0.01, 0.05}) {
         sun.diameter_rad = diameter;
         for (bool const stars : {false, true})
             for (bool const faces : {false, true})
-                expectLightEq(sceneLight(withSun(sun, stars, faces), false), ref);
+                expectLightEq(sceneLight(withSun(sun, stars, faces)), ref);
     }
 }
 
 TEST(SceneLightTest, IntensityZeroLeavesTheAmbientOnly) {
     SkySun sun = litSun();
     sun.intensity = 0.0f;
-    SceneLight const l = sceneLight(withSun(sun), false);
+    SceneLight const l = sceneLight(withSun(sun));
     expectRgbNear(l.key, Rgb{0.0f, 0.0f, 0.0f}, "key");
     expectRgbNear(l.ambient, Rgb{sun.ambient, sun.ambient, sun.ambient}, "ambient");
 }
@@ -158,7 +154,7 @@ TEST(SceneLightTest, IntensityZeroLeavesTheAmbientOnly) {
 TEST(SceneLightTest, AmbientZeroLeavesTheKeyOnly) {
     SkySun sun = litSun();
     sun.ambient = 0.0f;
-    SceneLight const l = sceneLight(withSun(sun), false);
+    SceneLight const l = sceneLight(withSun(sun));
     expectRgbNear(l.ambient, Rgb{0.0f, 0.0f, 0.0f}, "ambient");
     expectRgbNear(l.key, scaled(sun.color, sun.intensity), "key");
 }
@@ -168,7 +164,7 @@ TEST(SceneLightTest, LevelsAboveOneAreNotClamped) {
     sun.color = {1.0f, 1.0f, 1.0f};
     sun.intensity = 2.5f;
     sun.ambient = 1.8f;
-    SceneLight const l = sceneLight(withSun(sun), false);
+    SceneLight const l = sceneLight(withSun(sun));
     expectRgbNear(l.key, Rgb{2.5f, 2.5f, 2.5f}, "key");
     expectRgbNear(l.ambient, Rgb{1.8f, 1.8f, 1.8f}, "ambient");
 }
@@ -178,7 +174,7 @@ TEST(SceneLightTest, AWhiteUnitSunDiffersFromNeutralInDirectionOnly) {
     sun.color = {1.0f, 1.0f, 1.0f};
     sun.intensity = 1.0f;
     sun.ambient = 1.0f;
-    SceneLight const l = sceneLight(withSun(sun), false);
+    SceneLight const l = sceneLight(withSun(sun));
     EXPECT_EQ(l.key, k_neutral_scene_light.key);
     EXPECT_EQ(l.ambient, k_neutral_scene_light.ambient);
     EXPECT_EQ(l.direction, sunDirection(sun));
@@ -275,7 +271,7 @@ TEST(SceneLitEntitySmokeTest, ADimBluishSunDarkensTheSuitAndLeavesTheFlatSetUnch
     sun.color = {0.5f, 0.6f, 0.9f};
     sun.intensity = 0.8f;
     sun.ambient = 0.6f;
-    SceneLight const light = sceneLight(withSun(sun), false);
+    SceneLight const light = sceneLight(withSun(sun));
     for (int c = 0; c < 3; ++c) {
         ASSERT_LT(light.key[c], 1.0f);
         ASSERT_LT(light.ambient[c], 1.0f);
