@@ -304,9 +304,10 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(int(re.search(r"\bfrusta (\d+)", summary).group(1)), frusta, summary)
         boxes = sum(1 for s in structures if s["kind"] == "box")
         self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), boxes, summary)
-        # Two non-rock interior files (bbunk1, bbrdg1), each fit or legacy.
-        fitted = int(re.search(r"\bfitted (\d+)", summary).group(1))
-        self.assertTrue(0 <= fitted <= 2, summary)
+        # Two non-rock interior files (bbunk1, bbrdg1), each one solid box with every extent
+        # >= 2 m: the fit gives exactly one box, no more than the legacy shapes, and ties go to
+        # the fit, so both files are fitted.
+        self.assertEqual(int(re.search(r"\bfitted (\d+)", summary).group(1)), 2, summary)
 
     def test_flags_stand_on_their_floor_without_a_pedestal(self):
         build_t2_data(self.data)
