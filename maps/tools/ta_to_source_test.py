@@ -150,6 +150,8 @@ OPEN_HOLE_XY = (-120.0, 100.0)       # a hole in open terrain over a buried cave
 AQUADUCT_XY = (100.0, 110.0)
 PILLAR_XY = (HULL_XY[0] + 20.0, HULL_XY[1])   # reaches into the cylinder from below
 ROCK_BESIDE_XY = (ROCK_UNDER_HUT_XY[0] + 15.0, ROCK_UNDER_HUT_XY[1])   # beside the plinth
+RIDGE_X = (TROUGH_XY[0] - 38.0, TROUGH_XY[0] - 32.0)   # terrain ridge across the trough
+RIDGE_M = 16.0
 BRIDGE_XY = (TROUGH_XY[0] + 30.0, TROUGH_XY[1])   # spans the trough above its rims
 MAST_XY = (HULL_XY[0] - 20.0, HULL_XY[1])         # reaches into the cylinder from above
 SPINE_XY = (HULL_XY[0] + 10.0, HULL_XY[1])        # passes through the cylinder
@@ -223,6 +225,11 @@ def heights():
     h = [0.0] * (RES * RES)
     h[0] = -3.2
     h[-1] = 10.0
+    # A 16 m ridge across the trough's west end, above its ride floor (13.6 m) and under its rim.
+    for i in range(int((RIDGE_X[0] - ORIGIN) / CELL), int((RIDGE_X[1] - ORIGIN) / CELL) + 1):
+        for j in range(int((-TROUGH_XY[1] - 15.0 - ORIGIN) / CELL),
+                       int((-TROUGH_XY[1] + 15.0 - ORIGIN) / CELL) + 1):
+            h[j * RES + i] = RIDGE_M
     for xy, z in ((HIGH_GROUND_XY, 0.6), (LOW_GROUND_XY, 0.4)):
         ci = round((xy[0] - ORIGIN) / CELL)
         cj = round((-xy[1] - ORIGIN) / CELL)
@@ -479,6 +486,47 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         for dy in (-12000.0, 0.0, 12000.0):
             self.assertTrue(any(self.box_contains(b, BRIDGE_XY[0] * 1000.0, cy + dy, z)
                                 for b in self.boxes()), dy)
+
+    def trough(self):
+        return [a for a in self.arcs() if a.get("concave")][0]
+
+    def void_regions_at(self, x_mm, y_mm):
+        out = []
+        for r in self.manifest.get("regions", []):
+            xs = [p[0] for p in r["points_mm"]]
+            ys = [p[1] for p in r["points_mm"]]
+            if r["sign"] == "void" and min(xs) <= x_mm <= max(xs) and min(ys) <= y_mm <= max(ys):
+                out.append(r)
+        return out
+
+    def test_trough_carves_cover_its_length(self):
+        cx, cy, _ = self.trough()["center_mm"]
+        half = self.trough()["length_mm"] / 2
+        for dx in range(-int(half) + 1000, int(half), 4000):
+            for dy in (-9000.0, 0.0, 9000.0):
+                self.assertTrue(self.void_regions_at(cx + dx, cy + dy), (dx, dy))
+
+    def test_ridge_inside_the_trough_is_carved_below_its_ride_surface(self):
+        t = self.trough()
+        cx, cy, cz = t["center_mm"]
+        r = t["radius_mm"]
+        ridge_mm = (RIDGE_M + 4.0) * 1000.0   # the carve reaches up past the terrain there
+        for x_m in (RIDGE_X[0] + 1.0, sum(RIDGE_X) / 2, RIDGE_X[1] - 1.0):
+            for dy in (-9000.0, -4500.0, 0.0, 4500.0, 9000.0):
+                ride_mm = cz - math.sqrt(r * r - dy * dy)
+                carves = self.void_regions_at(x_m * 1000.0, cy + dy)
+                self.assertTrue(any(c["z_min_mm"] <= ride_mm and c["z_max_mm"] > ridge_mm
+                                    for c in carves), (x_m, dy))
+
+    def test_summary_counts_hole_and_trough_carves(self):
+        regions = self.manifest.get("regions", [])
+        cx, cy, _ = self.trough()["center_mm"]
+        trough_regions = [c for c in regions if c in self.void_regions_at(cx, cy)
+                          or c in self.void_regions_at(cx - 40000.0, cy)
+                          or c in self.void_regions_at(cx + 40000.0, cy)]
+        self.assertTrue(trough_regions)
+        self.assertGreater(len(regions), len(trough_regions))   # the open hole's carve too
+        self.assertRegex(self.stdout, rf"carves {len(regions)}$")
 
     def cylinder(self):
         return [a for a in self.arcs() if a["sweep_deg"] == 360][0]
