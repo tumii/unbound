@@ -214,6 +214,7 @@ cc_library(
 cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
+    data = ["//maps:drop_fpsmap"],
     deps = [
         ":hud_state",
         ":session_datums",
