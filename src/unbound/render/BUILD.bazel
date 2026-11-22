@@ -1834,6 +1834,13 @@ cc_library(
     ],
 )
 
+# The on-screen fade of repeating grid and height lines the terrain and structure shaders mirror.
+cc_library(
+    name = "line_fade",
+    hdrs = ["line_fade.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The per-map scene light (sun, moon, overcast, neutral) terrain and structures are lit by.
 cc_library(
     name = "scene_light",
