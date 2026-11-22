@@ -330,6 +330,7 @@ cc_library(
         ":session_datums",
         ":time_scale",
         "//src/unbound/render:api",
+        "//src/unbound/ui:funnel_keys",
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",

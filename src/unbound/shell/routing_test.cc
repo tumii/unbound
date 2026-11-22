@@ -509,6 +509,7 @@ TEST_F(RoutingTest, HeldF3WhileWatchingTogglesOverlayOnceAndPicksNoTeam) {
     m_context.spectating = true;
     m_context.funnel_input_live = true;
     m_context.team_count = 3;
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
     EXPECT_EQ(countOf<ToggleDebugOverlay>(route(down(k_key_f3)).commands), 1u);
     EventRoute r = route(down(k_key_f3, true));
     EXPECT_EQ(countOf<ToggleDebugOverlay>(r.commands), 0u);
@@ -518,12 +519,14 @@ TEST_F(RoutingTest, HeldF3WhileWatchingTogglesOverlayOnceAndPicksNoTeam) {
 TEST_F(RoutingTest, FunnelKeyRepeatsGiveNothingWhileNonRepeatsWork) {
     m_context.funnel_input_live = true;
     m_context.team_count = 4;
-    for (KeyCode code : {k_key_f1, KeyCode{k_key_f1 + 1}, k_key_f3, KeyCode{k_key_f1 + 3}}) {
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    for (KeyCode code = k_key_1; code <= KeyCode{k_key_1 + 3}; ++code) {
         EXPECT_EQ(countOf<PickTeam>(route(down(code, true)).commands), 0u) << code;
         EXPECT_EQ(countOf<PickTeam>(route(down(code)).commands), 1u) << code;
     }
-    EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8, true)).commands), 0u);
-    EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 1u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_8, true)).commands), 0u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_8)).commands), 1u);
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
     for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
         EXPECT_EQ(countOf<ChooseLoadout>(route(down(code, true)).commands), 0u) << code;
         EXPECT_EQ(countOf<ChooseLoadout>(route(down(code)).commands), 1u) << code;
@@ -646,8 +649,8 @@ TEST_F(RoutingTest, TutorialMapScreenDigitsOneToNineChooseTheirLoadout) {
     }
 }
 
-// Team, auto-team and spectate keys stay inert in a tutorial whether or not its map gate is open
-// (the shell's flag covers every phase, completed included).
+// Team, auto-team, spectate and role digits stay inert in a tutorial whether or not its map gate
+// is open (the shell's flag covers every phase, completed included).
 TEST_F(RoutingTest, TutorialNeverRoutesTeamAutoTeamOrSpectateKeys) {
     m_session.tutorial_active = true;
     m_context.funnel_input_live = true;
@@ -657,12 +660,18 @@ TEST_F(RoutingTest, TutorialNeverRoutesTeamAutoTeamOrSpectateKeys) {
             m_context.app_mode = mode;
             for (std::uint8_t const teams : {std::uint8_t{0}, std::uint8_t{2}, std::uint8_t{4}}) {
                 m_context.team_count = teams;
-                for (KeyCode code = k_key_f1; code <= KeyCode{k_key_f1 + 4}; ++code) {
-                    EventRoute const r = route(down(code));
-                    EXPECT_EQ(countOf<PickTeam>(r.commands) + countOf<AutoTeam>(r.commands), 0u)
-                        << code << " flag " << flag;
+                for (ui::FunnelKeyStep const step :
+                     {ui::FunnelKeyStep::k_team, ui::FunnelKeyStep::k_role}) {
+                    m_context.funnel_key_step = step;
+                    for (KeyCode code = k_key_1; code <= k_key_0; ++code) {
+                        EventRoute const r = route(down(code));
+                        EXPECT_EQ(countOf<PickTeam>(r.commands) + countOf<AutoTeam>(r.commands) +
+                                      countOf<Spectate>(r.commands) + countOf<PickRole>(r.commands),
+                                  0u)
+                            << code << " flag " << flag;
+                    }
                 }
-                EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 0u) << flag;
+                m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
             }
         }
     }
@@ -698,9 +707,11 @@ TEST_F(RoutingTest, OutsideATutorialTheMapScreenFlagChangesNothing) {
         EXPECT_EQ(countOf<SpawnScreenExit>(route(down(k_m)).commands), 1u) << flag;
         EXPECT_EQ(countOf<ChooseLoadout>(route(down(KeyCode{k_key_1 + 2})).commands), 1u) << flag;
         m_context.team_count = 2;
-        EXPECT_EQ(countOf<PickTeam>(route(down(k_key_f1)).commands), 1u) << flag;
-        EXPECT_EQ(countOf<AutoTeam>(route(down(KeyCode{k_key_f1 + 4})).commands), 1u) << flag;
-        EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 1u) << flag;
+        m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+        EXPECT_EQ(countOf<PickTeam>(route(down(k_key_1)).commands), 1u) << flag;
+        EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_0)).commands), 1u) << flag;
+        EXPECT_EQ(countOf<Spectate>(route(down(k_key_8)).commands), 1u) << flag;
+        m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
     }
 }
 
@@ -758,23 +769,29 @@ TEST_F(RoutingTest, PixelSizeChangeResizesOnlyWhenDifferent) {
 TEST_F(RoutingTest, FunnelKeysPickTeamsLoadoutsAndSpectate) {
     m_context.funnel_input_live = true;
     m_context.team_count = 2;
-    EventRoute r = route(down(k_key_f1));
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    EventRoute r = route(down(k_key_1));
     ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
     EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 1);
-    EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_f5)).commands), 1u);
-    EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 1u);
+    EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_0)).commands), 1u);
+    EXPECT_EQ(countOf<Spectate>(route(down(k_key_8)).commands), 1u);
+    for (KeyCode code : {k_key_f1, k_key_f5, k_key_f8}) {
+        EXPECT_TRUE(route(down(code)).commands.empty()) << code;
+    }
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_loadout;
     r = route(down(k_key_3));
     ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
     EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index, 3);
 
     m_context.team_count = 0;
-    r = route(down(k_key_f1));
+    m_context.funnel_key_step = ui::FunnelKeyStep::k_team;
+    r = route(down(k_key_1));
     ASSERT_EQ(countOf<PickTeam>(r.commands), 1u);
     EXPECT_EQ(std::get<PickTeam>(r.commands[*indexOf<PickTeam>(r.commands)]).team, 0);
-    EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_f5)).commands), 0u);
+    EXPECT_EQ(countOf<AutoTeam>(route(down(k_key_0)).commands), 0u);
 
     m_context.funnel_input_live = false;
-    EXPECT_EQ(countOf<PickTeam>(route(down(k_key_f1)).commands), 0u);
+    EXPECT_EQ(countOf<PickTeam>(route(down(k_key_1)).commands), 0u);
 }
 
 TEST_F(RoutingTest, EnterOnSpawnScreenConfirmsRememberedSpot) {
