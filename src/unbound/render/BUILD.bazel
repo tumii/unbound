@@ -1841,6 +1841,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "distance_fog_test",
+    srcs = ["distance_fog_test.cc"],
+    deps = [
+        ":distance_fog",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "line_fade",
     hdrs = ["line_fade.hpp"],
@@ -2926,6 +2936,7 @@ cc_test(
     name = "terrain_renderer_test",
     srcs = ["terrain_renderer_test.cc"],
     deps = [
+        ":distance_fog",
         ":scene_light",
         ":shadow_fit",
         ":sky",
@@ -3011,6 +3022,7 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":distance_fog",
         ":scene_light",
         ":shadow_fit",
         ":structure_renderer",
