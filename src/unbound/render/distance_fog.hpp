@@ -18,8 +18,8 @@ inline constexpr float k_fog_clear_end_mm = 300000.0f;
 /// \detail 1 for `height_above_top_mm <= k_fog_clear_start_mm` (negative values and NaN
 ///   included), 0 for `height_above_top_mm >= k_fog_clear_end_mm` (+infinity included), between
 ///   them `1 - t * t * (3 - 2 t)` with `t = (h - start) / (end - start)`: continuous and
-///   non-increasing in the height, strictly between 0 and 1 inside the open interval. Pure,
-///   constexpr.
+///   non-increasing in the height, strictly between 0 and 1 from 1 m inside either end and within
+///   float rounding of the plateau closer to the ends. Pure, constexpr.
 [[nodiscard]] constexpr float distanceFogWeight(float height_above_top_mm) {
     if (!(height_above_top_mm > k_fog_clear_start_mm)) {
         return 1.0f;

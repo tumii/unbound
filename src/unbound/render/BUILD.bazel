@@ -1834,7 +1834,7 @@ cc_library(
     ],
 )
 
-# The on-screen fade of repeating grid and height lines the terrain and structure shaders mirror.
+# The distance-fog weight by camera height the terrain and structure shaders read.
 cc_library(
     name = "distance_fog",
     hdrs = ["distance_fog.hpp"],
@@ -1851,6 +1851,7 @@ cc_test(
     ],
 )
 
+# The on-screen fade of repeating grid and height lines the terrain and structure shaders mirror.
 cc_library(
     name = "line_fade",
     hdrs = ["line_fade.hpp"],
