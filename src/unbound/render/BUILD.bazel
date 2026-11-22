@@ -305,6 +305,7 @@ cc_test(
         ":hud_layout",
         ":minimap_layout",
         "//src/unbound/overview",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
