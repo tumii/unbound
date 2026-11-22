@@ -16,6 +16,10 @@ MIN_CLEARED_HEIGHT_MM = 500.0
 BURIAL_STEP_MM = 1000.0
 FLAG_FLOOR_BELOW_MM = 1000.0
 FLAG_FLOOR_ABOVE_MM = 500.0
+FLAG_STAND_RADIUS_MM = 1500.0
+STAND_DISC_RINGS = 3
+STAND_DISC_SAMPLES = 16
+QUARTER_TURN_EPS_DEG = 1e-9
 TWIN_FLAG_XY_M = 1.0
 TWIN_FLAG_Z_M = 0.5
 
@@ -433,20 +437,24 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
     false).
     \\pre scale components > 0; a frustum piece only with zero pitch and roll; |pitch| < pi/2;
     pieces as interior_fit.FitPiece (read through the attributes kind, centre, half, yaw_deg,
-    top_inset, bottom_radius, top_radius).
+    top_inset, bottom_radius, top_radius); S_x == S_y unless every box, tapered box and wedge
+    piece has a yaw_deg that is a multiple of 90 degrees and no piece is a frustum (a scale that
+    differs across x and y cannot be written for other pieces; it is then undefined).
     \\detail angles_rad = (yaw, pitch, roll), R = Rz(yaw)·Ry(pitch)·Rx(roll) (the engine's
     structureAxes rule), S = scale per axis. centre_mm = (position + R·(S * piece.centre) - origin
-    (x, y only)) * 1000. box and tapered: {"kind": "box", "center_mm", "half_mm": S * half * 1000,
-    "ground_relative": False} with the orientation R·Rz(piece.yaw_deg) written as yaw_deg,
-    pitch_deg, roll_deg (decomposed and rounded as place_tilted_interior does, each omitted when
-    it rounds to 0 at 1e-6 degrees); a tapered piece adds "top_inset_mm" = [neg_u, pos_u, neg_v,
-    pos_v] with u scaled by S_x and v by S_y, * 1000. wedge: {"kind": "wedge", ...} likewise
-    (without insets). frustum: {"kind": "frustum", "center_mm", "bottom_radius_mm": S_x *
-    bottom_radius * 1000, "top_radius_mm": S_x * top_radius * 1000, "half_height_mm": S_z *
-    half[2] * 1000, "ground_relative": False}, no angle keys. The half extents scale per piece
-    axis (u by S_x, v by S_y), so every box or wedge's world corners (structure_world_corners)
-    equal position - origin + R·(S * local corners) to 1e-6 mm, up to the angle rounding, when
-    S_x == S_y or the piece's yaw is a multiple of 90 degrees."""
+    (x, y only)) * 1000. The piece's u axis is local x and v local y when its yaw_deg is an even
+    multiple of 90 degrees, and swapped (u along local y, v along local x) at an odd multiple, so
+    (s_u, s_v) = (S_x, S_y), else (S_y, S_x) at an odd quarter turn (within 1e-9 degrees). box
+    and tapered: {"kind": "box", "center_mm", "half_mm": [s_u * half_u, s_v * half_v, S_z *
+    half_z] * 1000, "ground_relative": False} with the orientation R·Rz(piece.yaw_deg) written as
+    yaw_deg, pitch_deg, roll_deg (decomposed and rounded as place_tilted_interior does, each
+    omitted when it rounds to 0 at 1e-6 degrees); a tapered piece adds "top_inset_mm" = [neg_u,
+    pos_u, neg_v, pos_v] with u scaled by s_u and v by s_v, * 1000. wedge: {"kind": "wedge", ...}
+    likewise (without insets). frustum: {"kind": "frustum", "center_mm", "bottom_radius_mm": S_x
+    * bottom_radius * 1000, "top_radius_mm": S_x * top_radius * 1000, "half_height_mm": S_z *
+    half[2] * 1000, "ground_relative": False}, no angle keys. Under the precondition every box or
+    wedge's world corners (structure_world_corners) equal position - origin + R·(S * local
+    corners) to 1e-6 mm, up to the angle rounding."""
     r = _rotation(*angles_rad)
     result = []
     for piece in pieces:
@@ -464,18 +472,22 @@ def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)
                 "ground_relative": False,
             })
             continue
+        quarter = round(piece.yaw_deg / 90.0)
+        odd = quarter % 2 == 1 and abs(piece.yaw_deg - 90.0 * quarter) <= QUARTER_TURN_EPS_DEG
+        s_u, s_v = (scale[1], scale[0]) if odd else (scale[0], scale[1])
         structure = {
             "kind": "wedge" if piece.kind == "wedge" else "box",
             "center_mm": centre,
-            "half_mm": [scale[axis] * piece.half[axis] * 1000.0 for axis in range(3)],
+            "half_mm": [s_u * piece.half[0] * 1000.0, s_v * piece.half[1] * 1000.0,
+                        scale[2] * piece.half[2] * 1000.0],
             "ground_relative": False,
         }
         _set_angles(structure,
                     _angles(_matmul(r, _rotation(math.radians(piece.yaw_deg), 0.0, 0.0))))
         if piece.kind == "tapered":
             n_u, p_u, n_v, p_v = piece.top_inset
-            structure["top_inset_mm"] = [scale[0] * n_u * 1000.0, scale[0] * p_u * 1000.0,
-                                         scale[1] * n_v * 1000.0, scale[1] * p_v * 1000.0]
+            structure["top_inset_mm"] = [s_u * n_u * 1000.0, s_u * p_u * 1000.0,
+                                         s_v * n_v * 1000.0, s_v * p_v * 1000.0]
         result.append(structure)
     return result
 
@@ -506,47 +518,91 @@ def _top_holds(structure, x_mm, y_mm):
             and -hy + n_y - tolerance <= v <= hy - p_y + tolerance)
 
 
+def _floor_top(structure, x_mm, y_mm):
+    """\\brief The top z (mm) of a floor candidate whose top face holds (x, y) within
+    FOOTPRINT_TOLERANCE_MM, else None: an untilted box (tapered or not) by its top rectangle (the
+    footprint shrunk by its top insets, yaw applied), a frustum by its top disc (top_radius_mm
+    about its centre). Wedges and tilted structures are never floors."""
+    kind = structure.get("kind")
+    if kind == "frustum":
+        cx, cy, cz = structure["center_mm"]
+        if math.hypot(x_mm - cx, y_mm - cy) > structure["top_radius_mm"] + FOOTPRINT_TOLERANCE_MM:
+            return None
+        return cz + structure["half_height_mm"]
+    if kind == "box" and not is_tilted(structure) and _top_holds(structure, x_mm, y_mm):
+        return structure["center_mm"][2] + structure["half_mm"][2]
+    return None
+
+
+def stand_disc_samples(x_mm, y_mm):
+    """\\brief The sample points (mm) of a flag stand disc about (x, y): the centre, then
+    STAND_DISC_SAMPLES points on each circle of radius FLAG_STAND_RADIUS_MM * k / STAND_DISC_RINGS,
+    k = 1 .. STAND_DISC_RINGS, at angles 2 pi j / STAND_DISC_SAMPLES."""
+    points = [(x_mm, y_mm)]
+    for k in range(1, STAND_DISC_RINGS + 1):
+        r = FLAG_STAND_RADIUS_MM * k / STAND_DISC_RINGS
+        for j in range(STAND_DISC_SAMPLES):
+            a = 2.0 * math.pi * j / STAND_DISC_SAMPLES
+            points.append((x_mm + r * math.cos(a), y_mm + r * math.sin(a)))
+    return points
+
+
 def flag_floor(structures, terrain_mm, flag_mm):
     """\\brief (floor z, floor structure) for a flag at flag_mm = (x, y, z) (local mm): the highest
-    top surface at the flag's (x, y) within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM]
-    (bounds inclusive) and the structure dict it belongs to (None for the terrain); None when
-    there is no surface in that window.
-    \\detail Candidates: the top face z (cz + hz) of every untilted box (tapered or not) whose top
-    rectangle (the footprint shrunk by its top insets, yaw applied) holds (x, y) within
-    FOOTPRINT_TOLERANCE_MM; the top z (cz + half_height_mm) of every frustum whose top disc
-    (top_radius_mm about its centre) holds (x, y) within FOOTPRINT_TOLERANCE_MM; the terrain
-    height terrain_mm(x, y). Wedges and tilted structures are never floors. Ties go to the
-    earliest structure, and to a structure before the terrain."""
+    surface within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM] (bounds inclusive) that
+    carries the whole flag stand disc, and the structure dict holding the flag's (x, y) at that
+    height (None for the terrain); None when there is no such surface.
+    \\detail Structure candidates: the top heights of the floor candidates (untilted boxes, tapered
+    or not, by their top rectangle; frustums by their top disc; within FOOTPRINT_TOLERANCE_MM)
+    that hold the flag's (x, y). A height h carries the disc when every point of
+    stand_disc_samples(x, y) lies on the top face of some floor candidate whose top is within
+    FOOTPRINT_TOLERANCE_MM of h (pieces of one floor meeting under the disc count together). So
+    a block narrower than the disc (a crate or a pedestal-like piece under the flag) is never the
+    floor; clear_flag_headroom then drops it from the column. The terrain height terrain_mm(x, y)
+    always carries the disc. Wedges and tilted structures are never floors. Of the heights that
+    carry the disc the highest wins; the structure returned is the earliest candidate holding
+    (x, y) at that height, and a structure height wins a tie with the terrain."""
     x, y, z = flag_mm
     low, high = z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM
-    best = None
+    holders = []
     for structure in structures:
-        kind = structure.get("kind")
-        if kind == "frustum":
-            cx, cy, cz = structure["center_mm"]
-            if math.hypot(x - cx, y - cy) > structure["top_radius_mm"] + FOOTPRINT_TOLERANCE_MM:
-                continue
-            top = cz + structure["half_height_mm"]
-        elif kind == "box" and not is_tilted(structure):
-            if not _top_holds(structure, x, y):
-                continue
-            top = structure["center_mm"][2] + structure["half_mm"][2]
-        else:
-            continue
-        if low <= top <= high and (best is None or top > best[0]):
-            best = (top, structure)
+        top = _floor_top(structure, x, y)
+        if top is not None and low <= top <= high:
+            holders.append((top, structure))
+    samples = stand_disc_samples(x, y)[1:]
+    best = None
+    for top, structure in sorted(holders, key=lambda h: -h[0]):
+        if best is not None and top <= best[0]:
+            break
+        level = [s for s in structures
+                 if s.get("kind") in ("box", "frustum") and _level_top(s) is not None
+                 and abs(_level_top(s) - top) <= FOOTPRINT_TOLERANCE_MM]
+        if all(any(_floor_top(s, px, py) is not None for s in level) for px, py in samples):
+            best = (top, next(t[1] for t in holders if abs(t[0] - top) <= FOOTPRINT_TOLERANCE_MM
+                              and _floor_top(t[1], x, y) is not None))
     ground = terrain_mm(x, y)
     if low <= ground <= high and (best is None or ground > best[0]):
         best = (ground, None)
     return best
 
 
+def _level_top(structure):
+    """\\brief The top z (mm) of an untilted box or a frustum, None for any other structure."""
+    if structure.get("kind") == "frustum":
+        return structure["center_mm"][2] + structure["half_height_mm"]
+    if structure.get("kind") == "box" and not is_tilted(structure):
+        return structure["center_mm"][2] + structure["half_mm"][2]
+    return None
+
+
 def flag_floor_mm(structures, terrain_mm, flag_mm):
     """\\brief The z (mm) the flag at flag_mm = (x, y, z) stands on: the floor z of flag_floor, or
-    None when there is no surface within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM].
-    \\detail Candidates as flag_floor: untilted box tops (top insets applied) and frustum top discs
-    holding (x, y) within FOOTPRINT_TOLERANCE_MM, and the terrain; wedges and tilted structures
-    are never floors. Bounds inclusive; the highest candidate wins."""
+    None when no surface within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM] carries the
+    flag stand disc.
+    \\detail Candidates as flag_floor: the heights of untilted box tops (top insets applied) and
+    frustum top discs holding (x, y) within FOOTPRINT_TOLERANCE_MM whose level's tops cover every
+    stand_disc_samples point, and the terrain; wedges and tilted structures are never floors.
+    Bounds inclusive; the highest candidate wins."""
     floor = flag_floor(structures, terrain_mm, flag_mm)
     return None if floor is None else floor[0]
 
