@@ -267,13 +267,17 @@ def _dig(lo, hi):
 
 
 INTERIORS = [("BETower2.0.dis", "0 40 5", "0 0 0.5"),   # free-standing
-             ("BETower2.0.dis", "-150 0 0", "0 0 0")]   # around flag 1
+             ("BETower2.0.dis", "-150 0 0", "0 0 0")]   # under flag 1
+# Flag 1 stands 0.2 m above the top of the tower under it, flag 2 0.2 m above the flat terrain.
+SMOKE_FLAGS = ((0, "-150 0 44.2"), (1, "150 0 10.2"))
+SMOKE_FLOORS_MM = {1: DIG_HI[2] * 1000.0, 2: FLAT_M * 1000.0}
 
 
-def build_game_data(root, drop_z="10.5", with_dig=True):
+def build_game_data(root, drop_z="10.5", with_dig=True, flags=SMOKE_FLAGS):
     missions = root / "missions"
     missions.mkdir(parents=True)
-    (missions / "Test.mis").write_text(mission_text(drop_z=drop_z, interiors=INTERIORS))
+    (missions / "Test.mis").write_text(mission_text(flags=flags, drop_z=drop_z,
+                                                    interiors=INTERIORS))
     with zipfile.ZipFile(missions / "Test.ted", "w") as z:
         z.writestr("Test.dtf", _gfil("lush.dml", 3, [0]))
         z.writestr("Test#0.dtb", _gblk(SIZE, FLAT_M))
@@ -309,7 +313,7 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual((self.out / "t1_test_layer0.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         doc = json.loads((self.out / "t1_test.json").read_text())
 
-        mis = m.parse_t1_mission(mission_text(interiors=INTERIORS))
+        mis = m.parse_t1_mission(mission_text(flags=SMOKE_FLAGS, interiors=INTERIORS))
         block = TerrainBlock(size=SIZE, heights_m=(FLAT_M,) * ((SIZE + 1) ** 2))
         _, (cx, cy), _ = m.crop_t1_grid(mis, block, 8)
         flags_mm = [(t, (x - cx) * 1000.0, (y - cy) * 1000.0, z * 1000.0) for t, x, y, z in mis.flags]
@@ -317,7 +321,7 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(doc["cell_size_mm"], 8000)
         self.assertEqual(doc["skybox"]["equirect"], "skybox/t1_test_sky.png")
 
-        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+        want_objectives = cp.flag_objectives([(t, x, y, SMOKE_FLOORS_MM[t]) for t, x, y, _ in flags_mm])
         self.assertEqual(len(doc["objectives"]), 2)
         for got, want in zip(sorted(doc["objectives"], key=lambda o: o["team"]), want_objectives):
             self.assertEqual(got["kind"], "flag_stand")
@@ -327,7 +331,7 @@ class MainSmokeTest(unittest.TestCase):
 
         boxes = [cp.interior_box(tuple(map(float, p.split())), float(r.split()[2]), (DIG_LO, DIG_HI), (cx, cy))
                  for _, p, r in INTERIORS]
-        want_structures = cp.clear_flags(boxes, flags_mm, cp.MIN_CLEARED_HEIGHT_MM) + list(pedestals)
+        want_structures = boxes
 
         def key(b):
             return tuple(round(v, 3) for v in list(b["center_mm"]) + list(b["half_mm"])
@@ -349,8 +353,10 @@ class MainSmokeTest(unittest.TestCase):
         summary = stdout.strip()
         self.assertEqual(len(summary.splitlines()), 1, summary)
         doc = json.loads((self.out / "t1_test.json").read_text())
-        n_boxes = len(doc["structures"]) - len(doc["objectives"])  # one pedestal per flag
+        n_boxes = len(doc["structures"])  # no pedestals
         self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
+        self.assertEqual(int(re.search(r"\bfrusta (\d+)", summary).group(1)), 0, summary)
+        self.assertEqual(int(re.search(r"\bfitted (\d+)", summary).group(1)), 1, summary)
         # The synthetic .dig is one solid box: nothing detached to drop.
         self.assertEqual(int(re.search(r"fragments dropped (\d+)$", summary).group(1)), 0, summary)
 
@@ -359,6 +365,28 @@ class MainSmokeTest(unittest.TestCase):
         code, _, stderr = self.run_main()
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
+
+    def test_flag_without_a_floor_exits_2(self):
+        # Flag 2 hangs 5 m over the flat terrain with nothing under it.
+        build_game_data(self.root / "gd", flags=(SMOKE_FLAGS[0], (1, "150 0 %.1f" % (FLAT_M + 5.0))))
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("has no floor within", stderr)
+
+    def test_flag_stands_on_its_floor_without_a_pedestal(self):
+        build_game_data(self.root / "gd")
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        doc = json.loads((self.out / "t1_test.json").read_text())
+        floors = sorted(SMOKE_FLOORS_MM.values())
+        self.assertEqual(sorted(o["position_mm"][2] for o in doc["objectives"]), floors)
+        for o in doc["objectives"]:
+            x, y = o["position_mm"][0], o["position_mm"][1]
+            for s in doc["structures"]:
+                self.assertFalse(s["kind"] == "box" and s.get("half_mm") == list(cp.PEDESTAL_HALF_MM)
+                                 and abs(s["center_mm"][0] - x) <= 1.0
+                                 and abs(s["center_mm"][1] - y) <= 1.0, s)
+        self.assertEqual(len(doc["structures"]), len(INTERIORS))
 
     def test_missing_dig_exits_2(self):
         build_game_data(self.root / "gd", with_dig=False)
