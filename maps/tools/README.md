@@ -261,8 +261,10 @@ Converts an original Tribes 1 mission into the source format above, reading
 the terrain, flags and interiors from the Tribes 1 files themselves. Stdlib
 only. Helpers: `darkstar_volume.py` (LZH, PVOL/zip volumes, `.dtf`, `.dtb`,
 `.dis`, `.dig` decoders), `interior_solid.py` (the interiors' BSP decoders and
-their outer-shell boxes) and `classic_placement.py` (interior box placement,
-the burial drop, flag clearance, quarter turns, flag stands and pedestals).
+their outer-shell boxes), `interior_slopes.py` (the box and slope-wedge
+shapes), `interior_fit.py` (the fitted shapes) and `classic_placement.py`
+(interior placement, the burial drop, flag floors and headroom, twin flags,
+quarter turns and flag stands).
 
 ### Inputs
 
@@ -299,10 +301,14 @@ python3 maps/tools/t1_to_source.py --game-data maps/classic_import/t1gd \
 `--skybox` is written verbatim as `skybox.equirect`. Prints one line: the
 terrain block's height range, the grid size, the interiors kept and skipped
 and the interior structures written (`interiors kept K skipped S, boxes B,
-wedges W`: K counts the non-rock interiors with at least one structure in the
-manifest, S every other placed interior, B the interior boxes, pedestals
-excluded, W the interior wedges; then `fragments dropped F`).
-Exit 0 on success, 2 with a message on any input or validation error.
+wedges W, frusta R, fitted N`: K counts the non-rock interiors with at least
+one structure in the manifest, S every other placed interior, B the interior
+boxes including tapered boxes, W the interior wedges, R the interior
+frustums, N the interior files that use the fitted shapes; then `fragments
+dropped F`). Every manifest structure is an interior's; there are no
+pedestals.
+Exit 0 on success, 2 with a message on any input or validation error,
+including a flag with no floor (`flag ... has no floor within`, Rule F).
 
 ### Rules
 
@@ -316,11 +322,15 @@ Exit 0 on success, 2 with a message on any input or validation error.
   `cell_size_mm` = `unit` x 1000.
 - Height encoding: `z_step_mm` 31.25; `z_zero_mm` = 1000 x floor(lowest
   height in m) when that is negative, else 0; a level above 65535 is an error.
-- Interior shapes (`interior_slopes.interior_shapes`, once per `.dig`): rocks
-  (`classify_interior`) are skipped. Each other `InteriorShape` loads its
-  `.dis` (from `<Map>.zip`, then every other zip) and the first `.dig` it
+- Interior shapes, once per interior file (`interior_fit.classic_shapes`):
+  rocks (`classify_interior`) are skipped. Each other `InteriorShape` loads
+  its `.dis` (from `<Map>.zip`, then every other zip) and the first `.dig` it
   lists; a missing one, or one whose `ITRGeometry` BSP does not decode, is an
-  error. The BSP is sampled into 1 m cells (a cell is solid when any of its
+  error. A file uses the fitted shapes (Rule S) unless its legacy shapes
+  (below and Rule W, `interior_slopes.interior_shapes`) have fewer pieces
+  and the fit has no frustum or tapered box (a round or sloped form the
+  legacy shapes can only step); ties go to the fit, and a file holding a
+  flag (Rule F) always uses the fit. Legacy shapes: the BSP is sampled into 1 m cells (a cell is solid when any of its
   eight sample points at 0.25/0.75 m is), padded by `VOXEL_PAD_CELLS` 8 empty
   cells per side. The outer shell then fills every empty cell a cube of
   `SHELL_OPENING_M` 6 m cannot reach from outside, so arches, gaps under
@@ -390,6 +400,56 @@ Exit 0 on success, 2 with a message on any input or validation error.
   pieces whose rise fits in the slab's vertical thickness (a 0.5 m slab at
   30 degrees, 0.577 m vertical, gives wedges on 1 m pieces), and the same
   slab over solid ground gives one wedge.
+- Rule S, fitted shapes (`interior_fit.py`, local unscaled frame, once per
+  interior file). The fit reads only an occupancy grid, its source planes
+  (here the BSP's node planes) and the bounds, plus `tighten_box` for the
+  pool, so it can serve other voxel sources. The target is the outer shell
+  above (1 m cells, openings under 6 m filled) with the empty space around
+  the file's flag points kept open (`open_flag_space`): from the 1 m cell
+  1 m above each flag point, every raw-empty cell connected to it within
+  `FLAG_OPEN_RADIUS_M` 8 m horizontally and from 0.5 m under the flag to
+  `FLAG_OPEN_HEIGHT_M` 12 m above it is empty again, and no piece may hold
+  such a cell's centre.
+  1. Round extraction: groups of source planes at one tilt that are all
+     tangent to one vertical cone or cylinder (at least 5 off-axis azimuths
+     spanning 120 degrees, within 0.1 m) give its axis; every 1 m layer whose
+     disc is at least 90 % solid and whose outside ring is at least half open
+     air becomes part of a frustum, and those cells leave the fit. The file
+     keeps this when the frustums put at least `ROUND_MIN_SURFACE_M2` 20 m2
+     of round surface in open air (per layer 2 pi r times the open share of
+     its outside ring), whatever it costs in pieces around them: replacing
+     stepped round faces outranks the piece count. An extracted frustum never
+     holds the centre of a cell of the flags' open space.
+  2. The shell's 6-connected regions are fitted top down: per region the
+     candidates in the frame yaws (0, the two most frequent wall yaws of the
+     vertical planes, and the region's own minimum-area-rectangle yaw moved
+     to a nearby plane azimuth) are a box, a tapered box (pyramids and
+     inverted pyramids as one piece), a cylinder and a frustum (round
+     regions; never for a file placed tilted) and a wedge. The candidate
+     with the best IoU is taken when it reaches `FIT_IOU_MIN` 0.90, or
+     `PLANE_IOU_MIN` 0.80 for a box or tapered box whose four sides each lie
+     on a source plane, and covers no through-passage (the empty cells inside
+     it form no connected group touching both its lowest and highest 1 m
+     layer along a frame axis), so arches and tunnels stay open.
+  3. Otherwise the region is cut where its halves fit best (of the largest
+     extent-profile break and the largest slab-count jump per axis) and the
+     halves are fitted again; a region under `SPLIT_MIN_M3` 64 cells or at
+     `SPLIT_MAX_DEPTH` 8 cuts goes to a pool, coarsened to 2 m (1 m next to
+     the flags' open space), merged best-of-six and tightened like the legacy
+     boxes, keeping the faces that touch another piece.
+  4. Faces with no solid just beyond them move onto the original surfaces:
+     a side of a box or tapered box takes the source plane that best fits
+     the region's surface on that side (azimuth within 3 degrees, slope
+     within 20 degrees, RMS within `SNAP_MAX_M` 0.5 m), offset and slope, so
+     stacked pieces on one sloped wall share its plane; bottoms, tops, wedge
+     faces and frustum heights snap to the plane within `SNAP_ANGLE_DEG`
+     1 degree and 0.5 m of the face's expected surface (the fitted face less
+     the voxelisation's outward bias: 0.25 m for a bottom or top). A tapered
+     top is at least `TAPER_MIN_TOP_M` 0.1 m wide per axis.
+  5. Of the pieces only the connected group (bounding boxes touching within
+     1e-4 m) with the largest volume is kept. Curved walls and rims that are
+     neither a full cone nor a planar facet the region yaw catches stay 2 m
+     steps from the pool.
 - Detached fragments: of an interior's boxes and wedges only the connected
   group (face or edge contact; a wedge takes part as its column) with the
   largest volume is kept; every other group is dropped, so a wedge touching
@@ -398,8 +458,12 @@ Exit 0 on success, 2 with a message on any input or validation error.
   ends); a genuinely detached part of an interior is dropped too. The summary
   line counts these boxes and wedges (`fragments dropped F`, summed over
   every placed non-rock interior).
-- Rule P, placement (`classic_placement.place_interior_boxes`, then
-  `place_interior_wedges`): every local box is placed like the interior:
+- Rule P, placement: fitted shapes go through `classic_placement.place_fitted`
+  (one structure per piece in piece order: a box, a tapered box as a box with
+  `top_inset_mm`, a frustum without angle keys, a wedge; each turned and moved
+  like the interior, angles rounded to 1e-6 degrees); legacy shapes through
+  `place_interior_boxes`, then `place_interior_wedges`: every local box is
+  placed like the interior:
   centre position + Rz(rz)·(min + max)/2, `yaw_deg` = degrees(rz), absolute
   z. Every wedge is placed the same way as a `wedge` structure turned so its
   high edge lies at the slope's high end (`yaw_deg` = degrees(rz) + 0, 180,
@@ -407,21 +471,44 @@ Exit 0 on success, 2 with a message on any input or validation error.
   mirrored), and on a tilted interior with the composed angles. Tilt (rx, ry) is ignored with a warning. A box or wedge centred
   outside the crop is skipped (each by its own centre). Per interior, its
   boxes come first, then its wedges.
-- Burial drop (`drop_buried`): a box or wedge is kept only when the top of
-  its box hull lies above the terrain (bilinear) at some point of its
-  footprint, sampled on a `BURIAL_STEP_MM` 1 m lattice plus the footprint's
-  edges.
-- Flag clearance: a box whose footprint holds a flag's (x, y) and whose
-  bottom is below the flag gets its top lowered to flag z - 1 m; otherwise a
-  bottom under flag z + 3 m is raised to flag z + 3 m. A box this clips to
-  less than `MIN_CLEARED_HEIGHT_MM` 500 mm of height is dropped. A wedge
-  whose footprint holds a flag's (x, y) is dropped, never clipped. Each flag
-  gets an absolute `flag_stand` at the mission position and an 8 x 8 x 1 m
-  pedestal under it (exempt from clearance).
-- Rule T, summary: `boxes B` counts the interior boxes only, `wedges W` the
-  interior wedges written.
-- Spawn zones: `spawn_boxes` behind each flag; `rotate_quarter_turns` from
-  `flag2 - flag1` by the rule above.
+- Burial drop (`drop_buried`), once per interior file: a structure is kept
+  only when the top of its hull lies above the terrain (bilinear) at some
+  point of its footprint, sampled on a `BURIAL_STEP_MM` 1 m lattice plus the
+  footprint's edges (a tapered box's footprint widened by its overhang, a
+  frustum's the square around its larger radius). A piece kept on any copy of
+  its file is kept on every copy (`unify_burial`), so copies of one file are
+  identical twins.
+- Rule F, flags: the flag points of a file are the flags' local points in
+  every placed copy whose bounds hold the flag's (x, y); they keep the space
+  around the flag open (Rule S). Twin flags (`twin_flags`): when both flags'
+  floors are copies of one file and their local points differ by at most
+  `TWIN_FLAG_XY_M` 1 m horizontally and `TWIN_FLAG_Z_M` 0.5 m vertically,
+  team 2's flag moves to team 1's local point in team 2's copy. Each flag
+  then stands on its floor (`flag_floor_mm`): the highest untilted box top
+  (top insets applied), frustum top disc or terrain under its (x, y) from
+  `FLAG_FLOOR_BELOW_MM` 1 m below to `FLAG_FLOOR_ABOVE_MM` 0.5 m above the
+  authored z that carries the whole flag stand disc (`FLAG_STAND_RADIUS_MM`
+  1.5 m, the engine's stand radius; sampled at the centre and 16 points on
+  each of three rings, every sample on a top face at that height, pieces of
+  one floor counting together); a block narrower than the disc, such as the
+  cargo crates T1 Scarabrae's flags stand on, is never the floor and falls
+  to the headroom rule below. Wedges and tilted structures are never floors,
+  and a flag with no floor is an error. Headroom (`clear_flag_headroom`): the
+  column is the whole stand disc times 3 m above the floor. A structure whose
+  footprint reaches into the disc (a disc sample point in its footprint, its
+  footprint's centre within 1.5 m, or for a frustum its circle within 1.5 m)
+  and whose z range enters the column is cleared: a plain untilted box gets its
+  bottom raised to floor + 3 m and is dropped below `MIN_CLEARED_HEIGHT_MM`
+  500 mm of height; a wedge, tapered box, frustum or tilted structure is
+  dropped. Pieces whose top is at most 1 mm above the floor (the floor itself
+  and everything under it) are never touched, so there is no pit and no
+  pedestal. Each flag gets an
+  absolute `flag_stand` at its floor (`flag_objectives`).
+- Rule T, summary: `boxes B` counts the interior boxes (tapered boxes
+  included), `wedges W` the interior wedges, `frusta R` the interior
+  frustums written, `fitted N` the files using the fitted shapes.
+- Spawn zones: `spawn_boxes` behind each flag stand (after the twin move);
+  `rotate_quarter_turns` from the mission's `flag2 - flag1` by the rule above.
 - Layer style by the `.dtf` material list (any other is an error):
 
   | Material list | `fill_color` | `grid_color` | `height_line_color` |
@@ -441,9 +528,9 @@ Exit 0 on success, 2 with a message on any input or validation error.
 ## t2_to_source.py
 
 Converts an original Tribes 2 mission into the source format above with the
-same placement rules as `t1_to_source.py`: bases are the real interior boxes
-at the mission's positions, and flags stand at the mission's height on their
-base. Stdlib only. Interior shapes come from `interior_solid.py` and
+same placement rules as `t1_to_source.py`: bases are the real interior shapes
+at the mission's positions, and flags stand on their base's floor. Stdlib
+only. Interior shapes come from `interior_fit.py`, `interior_solid.py` and
 `interior_slopes.py`. Reuses
 `parse_mis`, `read_ter`, `crop_grid`, `sample_grid_height_m`, `spawn_boxes`,
 `write_png16` and `classify_interior` from `ter_to_source.py` and the rules of
@@ -478,14 +565,14 @@ python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 \
 `--t2-data` is searched by case-insensitive file name in `missions/`,
 `terrains/`, `interiors/`, then at the top. The terrain is `<mission>.ter`.
 Prints one line: the grid size, the interiors kept and skipped, the interior
-boxes and wedges and the terrain carves written (`interiors kept K skipped S,
-boxes B, wedges W, carves C, fragments dropped F`, K, S, B, W and F as in
-`t1_to_source.py`, C the regions). Exit 0 on
+structures and the terrain carves written (`interiors kept K skipped S,
+boxes B, wedges W, frusta R, fitted N, carves C, fragments dropped F`, K, S,
+B, W, R, N and F as in `t1_to_source.py`, C the regions). Exit 0 on
 success, 2 with a message on any input or validation error: a missing `.mis`,
 `.ter` or `.dif`, a `.dif` whose detail-0 BSP `interior_solid.dif_bsp` cannot
 decode (not container version 44, a preview image, interior version not 0),
-a `parse_mis` check (exactly one flag per team 1 and 2, `squareSize` 8 or 9), or a
-flag more than 0.5 m under the terrain.
+a `parse_mis` check (exactly one flag per team 1 and 2, `squareSize` 8 or 9), a
+flag more than 0.5 m under the terrain, or a flag with no floor (Rule F).
 
 ### Rules
 
@@ -502,9 +589,9 @@ flag more than 0.5 m under the terrain.
   the engine draws it. Scarabrae_nef starts at x -1215, about 127 m west of
   -1152 with the crop margin; that strip is the terrain's east edge, not
   clamped edge heights.
-- Interior shapes: detail 0's BSP of the `.dif`, made into outer-shell boxes
-  and slope wedges once per file exactly as in `t1_to_source.py`
-  (Rule W); bridges get no special rule.
+- Interior shapes: detail 0's BSP of the `.dif`, made into fitted or legacy
+  shapes once per file exactly as in `t1_to_source.py` (Rules S and W); a
+  file with a tilted copy gets no frustum. Bridges get no special rule.
 - Rule P, yaw: a `rotation = "ax ay az deg"` turns the interior by -deg
   about the axis; the box heading is that rotation's image of local +x
   projected on the ground, so `0 0 1 30` is yaw -30 degrees. Boxes and
@@ -513,12 +600,14 @@ flag more than 0.5 m under the terrain.
 - Rule P, tilt: `t2_angles` splits the rotation into yaw, pitch and roll
   (R = Rz(yaw)·Ry(pitch)·Rx(roll), the engine's structure rule). An
   interior whose pitch or roll exceeds `TILT_MIN_DEG` 0.05 degrees is placed
-  whole by `place_tilted_interior`: every box and wedge centre turned by R,
+  whole by `place_fitted` with those angles (fitted shapes) or by
+  `place_tilted_interior` (legacy shapes): every structure centre turned by R,
   each structure carrying the interior's `yaw_deg`, `pitch_deg` and
   `roll_deg` (a wedge its own turn composed with R), rounded to 1e-6
   degrees. RiverDance's bridge pieces are the tilted interiors of the T2
   pack.
-- Scale: the per-axis `scale` multiplies every local box and wedge.
+- Scale: the per-axis `scale` multiplies every local piece (a frustum's radii by
+  the x scale).
 - Rocks and spires are skipped. A box or wedge centred outside the crop is
   skipped (each by its own centre). Per interior, its boxes come first, then
   its wedges.
@@ -527,8 +616,9 @@ flag more than 0.5 m under the terrain.
   squares along +x) is placed at its centre, `terrain origin + (x + 0.5,
   y + 0.5)` squares; of its tile copies at -256, 0 and +256 squares (x outer,
   y inner) the first whose centre lies in some interior box's footprint is
-  used, and a square with none is skipped. Only untilted boxes count here
-  and in `hole_carve` (no wedge, no tilted structure). `hole_carve` then makes it a void
+  used, and a square with none is skipped. Only untilted, untapered boxes
+  count here and in `hole_carve` (no wedge, tapered box, frustum or tilted
+  structure). `hole_carve` then makes it a void
   `z_span` polygon region of the square, from the highest box top under the
   terrain (bilinear, `terrain_height_m`) up to the highest crop height plus
   1 m (the bake's carve sky margin). No region is made when a box there
@@ -539,11 +629,13 @@ flag more than 0.5 m under the terrain.
   inside every carve square to the carve's floor; a tilted structure is kept
   when the highest of its world corners (`structure_world_corners`) lies
   above the terrain somewhere in the axis-aligned rectangle around them.
-- Flag clearance (with the 500 mm minimum height), flag stands, pedestals,
-  spawn zones and `rotate_quarter_turns` as in `t1_to_source.py` (Rule F); a
-  tilted structure whose corner rectangle holds a flag's (x, y) is dropped,
+- Flag points, twin flags, flag floors (against the carved terrain), headroom
+  (with the 500 mm minimum height), flag stands, spawn zones and
+  `rotate_quarter_turns` as in `t1_to_source.py` (Rule F); a tilted structure
+  whose corner rectangle reaches into a flag's stand-disc column is dropped,
   never clipped.
-- Rule T, summary: as in `t1_to_source.py`, `wedges W` after `boxes B`.
+- Rule T, summary: as in `t1_to_source.py`, `wedges W, frusta R, fitted N`
+  after `boxes B`.
 - Style: `--style-from` copies `layers[0]`'s `fill_color`, `grid_color`,
   `height_line_color`, `fade_color`, `fade_heights_mm` and `skybox.stars` and
   `skybox.sun` from an existing manifest, only the keys it has; it is read

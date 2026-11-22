@@ -4,6 +4,7 @@ import copy
 import math
 import sys
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -631,6 +632,498 @@ class WedgeAndTiltFlagRulesTest(unittest.TestCase):
         self.assertFalse(cp.is_tilted({"pitch_deg": 0.0, "roll_deg": 0.0}))
         self.assertTrue(cp.is_tilted({"pitch_deg": 1.0}))
         self.assertTrue(cp.is_tilted({"roll_deg": -9.7}))
+
+
+
+# --- fitted pieces, burial unification, flag floors and headroom ---
+
+
+def _piece(kind, centre, half, yaw_deg=0.0, top_inset=None, bottom_radius=None, top_radius=None):
+    """A piece read through the attributes place_fitted documents."""
+    return SimpleNamespace(kind=kind, centre=centre, half=half, yaw_deg=yaw_deg,
+                           top_inset=top_inset, bottom_radius=bottom_radius,
+                           top_radius=top_radius)
+
+
+def _piece_local_corners(p):
+    """The interior-local corners (m) of a box, tapered or wedge piece, structureCorners order."""
+    hu, hv, hz = p.half
+    bottom = [(-hu, -hv, -hz), (hu, -hv, -hz), (hu, hv, -hz), (-hu, hv, -hz)]
+    if p.kind == "wedge":
+        top = [(hu, -hv, hz), (hu, hv, hz)]
+    else:
+        nu, pu, nv, pv = p.top_inset if p.kind == "tapered" else (0.0, 0.0, 0.0, 0.0)
+        top = [(-hu + nu, -hv + nv, hz), (hu - pu, -hv + nv, hz), (hu - pu, hv - pv, hz),
+               (-hu + nu, hv - pv, hz)]
+    turn = _rz(math.radians(p.yaw_deg))
+    return [tuple(p.centre[k] + _apply(turn, c)[k] for k in range(3)) for c in bottom + top]
+
+
+def _frustum(x, y, z_bottom, z_top, bottom_r, top_r):
+    return {"kind": "frustum", "center_mm": [x, y, (z_bottom + z_top) / 2.0],
+            "bottom_radius_mm": bottom_r, "top_radius_mm": top_r,
+            "half_height_mm": (z_top - z_bottom) / 2.0, "ground_relative": False}
+
+
+def _tapered(x, y, z_bottom, z_top, half_xy, inset):
+    box = _box(x, y, z_bottom, z_top, half_xy)
+    box["top_inset_mm"] = list(inset)
+    return box
+
+
+def _wedge(x, y, z_bottom, z_top, half_xy=(2000.0, 2000.0)):
+    box = _box(x, y, z_bottom, z_top, half_xy)
+    box["kind"] = "wedge"
+    return box
+
+
+NOWHERE = lambda x, y: -1.0e9  # noqa: E731 - a terrain far below every window
+
+
+class PlaceFittedTest(unittest.TestCase):
+
+    def test_box_has_the_documented_keys_and_transform(self):
+        out = cp.place_fitted(POS, (0.0, 0.0, 0.0), [_piece("box", (1.0, 2.0, 3.0), (4.0, 5.0, 6.0))],
+                              ORIGIN)
+        self.assertEqual(len(out), 1)
+        s = out[0]
+        self.assertEqual(set(s), {"kind", "center_mm", "half_mm", "ground_relative"})
+        self.assertEqual(s["kind"], "box")
+        self.assertIs(s["ground_relative"], False)
+        for g, w in zip(s["center_mm"], ((POS[0] + 1.0 - ORIGIN[0]) * 1000.0,
+                                         (POS[1] + 2.0 - ORIGIN[1]) * 1000.0, (POS[2] + 3.0) * 1000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+        for g, w in zip(s["half_mm"], (4000.0, 5000.0, 6000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_tapered_is_a_box_with_scaled_top_insets(self):
+        scale = (2.0, 3.0, 4.0)
+        out = cp.place_fitted(POS, (0.0, 0.0, 0.0),
+                              [_piece("tapered", (0.0, 0.0, 0.0), (4.0, 5.0, 6.0),
+                                      top_inset=(1.0, 0.5, -0.25, 2.0))], ORIGIN, scale)
+        s = out[0]
+        self.assertEqual(s["kind"], "box")
+        self.assertEqual(set(s), {"kind", "center_mm", "half_mm", "ground_relative", "top_inset_mm"})
+        for g, w in zip(s["top_inset_mm"], (2000.0, 1000.0, -750.0, 6000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_wedge_has_no_insets(self):
+        s = cp.place_fitted(POS, (0.0, 0.0, 0.0), [_piece("wedge", (0.0, 0.0, 0.0), (4.0, 5.0, 6.0))],
+                            ORIGIN)[0]
+        self.assertEqual(s["kind"], "wedge")
+        self.assertNotIn("top_inset_mm", s)
+        self.assertIs(s["ground_relative"], False)
+
+    def test_frustum_is_written_without_angle_keys(self):
+        scale = (2.0, 2.0, 3.0)
+        s = cp.place_fitted(POS, (0.7, 0.0, 0.0),
+                            [_piece("frustum", (1.0, 0.0, 2.0), (3.0, 3.0, 1.5), bottom_radius=3.0,
+                                    top_radius=1.0)], ORIGIN, scale)[0]
+        self.assertEqual(set(s), {"kind", "center_mm", "bottom_radius_mm", "top_radius_mm",
+                                  "half_height_mm", "ground_relative"})
+        self.assertEqual(s["kind"], "frustum")
+        self.assertAlmostEqual(s["bottom_radius_mm"], 6000.0, places=6)
+        self.assertAlmostEqual(s["top_radius_mm"], 2000.0, places=6)
+        self.assertAlmostEqual(s["half_height_mm"], 4500.0, places=6)
+        # The centre follows the yawed, scaled transform.
+        want_x = (POS[0] + math.cos(0.7) * 2.0 - ORIGIN[0]) * 1000.0
+        want_y = (POS[1] + math.sin(0.7) * 2.0 - ORIGIN[1]) * 1000.0
+        self.assertAlmostEqual(s["center_mm"][0], want_x, places=6)
+        self.assertAlmostEqual(s["center_mm"][1], want_y, places=6)
+        self.assertAlmostEqual(s["center_mm"][2], (POS[2] + 6.0) * 1000.0, places=6)
+
+    def test_scale_applies_per_axis(self):
+        s = cp.place_fitted(POS, (0.0, 0.0, 0.0), [_piece("box", (1.0, 1.0, 1.0), (1.0, 2.0, 3.0))],
+                            ORIGIN, (2.0, 3.0, 4.0))[0]
+        for g, w in zip(s["half_mm"], (2000.0, 6000.0, 12000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+        for g, w in zip(s["center_mm"], ((POS[0] + 2.0 - ORIGIN[0]) * 1000.0,
+                                         (POS[1] + 3.0 - ORIGIN[1]) * 1000.0, (POS[2] + 4.0) * 1000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def _check_corners(self, piece, angles, scale):
+        s = cp.place_fitted(POS, angles, [piece], ORIGIN, scale)[0]
+        r = _mul(_mul(_rz(angles[0]), _ry(angles[1])), _rx(angles[2]))
+        got = [tuple(c) for c in cp.structure_world_corners(s)]
+        want = [_world(p, r, scale) for p in _piece_local_corners(piece)]
+        self.assertEqual(len(got), len(want))
+        # In order (structureCorners order), to 1e-6 mm up to the 1e-6 degree angle rounding.
+        for g, w in zip(got, want):
+            for k in range(3):
+                self.assertAlmostEqual(g[k], w[k], delta=1e-2, msg=(g, w))
+
+    def test_yawed_tapered_box_corners_follow_the_documented_transform(self):
+        piece = _piece("tapered", (1.0, -2.0, 3.0), (4.0, 2.5, 1.5), yaw_deg=30.0,
+                       top_inset=(1.0, 0.5, -0.5, 0.75))
+        self._check_corners(piece, (math.radians(20.0), 0.0, 0.0), (1.5, 1.5, 2.0))
+
+    def test_tilted_wedge_corners_follow_the_documented_transform(self):
+        piece = _piece("wedge", (2.0, 1.0, -1.0), (3.0, 1.5, 1.0), yaw_deg=40.0)
+        self._check_corners(piece, (math.radians(25.0), math.radians(-12.0), math.radians(8.0)),
+                            (1.25, 1.25, 0.5))
+
+    def test_quarter_yawed_wedge_with_unequal_scale_follows_the_transform(self):
+        piece = _piece("wedge", (2.0, 1.0, -1.0), (3.0, 1.5, 1.0), yaw_deg=90.0)
+        self._check_corners(piece, (math.radians(10.0), math.radians(5.0), 0.0), (1.0, 2.0, 3.0))
+
+    def test_odd_quarter_turn_swaps_the_horizontal_scale(self):
+        scale = (2.0, 3.0, 4.0)
+        for yaw, want in ((90.0, (3000.0, 4000.0)), (-90.0, (3000.0, 4000.0)),
+                          (270.0, (3000.0, 4000.0)), (0.0, (2000.0, 6000.0)),
+                          (180.0, (2000.0, 6000.0))):
+            with self.subTest(yaw=yaw):
+                s = cp.place_fitted(POS, (0.3, 0.0, 0.0),
+                                    [_piece("box", (0.0, 0.0, 0.0), (1.0, 2.0, 1.0), yaw_deg=yaw)],
+                                    ORIGIN, scale)[0]
+                self.assertAlmostEqual(s["half_mm"][0], want[0], places=6)
+                self.assertAlmostEqual(s["half_mm"][1], want[1], places=6)
+                self.assertAlmostEqual(s["half_mm"][2], 4000.0, places=6)
+
+    def test_odd_quarter_turn_swaps_the_scale_of_top_insets(self):
+        s = cp.place_fitted(POS, (0.0, 0.0, 0.0),
+                            [_piece("tapered", (0.0, 0.0, 0.0), (4.0, 5.0, 6.0), yaw_deg=90.0,
+                                    top_inset=(1.0, 0.5, -0.25, 2.0))], ORIGIN, (2.0, 3.0, 1.0))[0]
+        for g, w in zip(s["top_inset_mm"], (3000.0, 1500.0, -500.0, 4000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_odd_quarter_turned_tapered_box_corners_follow_the_transform(self):
+        piece = _piece("tapered", (1.0, -2.0, 3.0), (4.0, 2.5, 1.5), yaw_deg=-90.0,
+                       top_inset=(1.0, 0.5, -0.5, 0.75))
+        self._check_corners(piece, (math.radians(35.0), 0.0, 0.0), (1.0, 2.5, 2.0))
+
+    def test_order_is_kept(self):
+        pieces = [_piece("wedge", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
+                  _piece("box", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
+                  _piece("frustum", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), bottom_radius=1.0, top_radius=0.5)]
+        out = cp.place_fitted(POS, (0.0, 0.0, 0.0), pieces, ORIGIN)
+        self.assertEqual([s["kind"] for s in out], ["wedge", "box", "frustum"])
+
+
+class UnifyBurialTest(unittest.TestCase):
+
+    @staticmethod
+    def _s(file, piece, copy_):
+        return {"kind": "box", "_file": file, "_piece": piece, "copy": copy_}
+
+    def test_piece_kept_on_one_copy_is_kept_on_both(self):
+        placed = [self._s("a", 0, 1), self._s("a", 1, 1), self._s("a", 0, 2), self._s("a", 1, 2)]
+        kept = [placed[1]]  # piece 1 survived on copy 1 only
+        out = cp.unify_burial(placed, kept)
+        self.assertEqual(out, [placed[1], placed[3]])
+        self.assertIs(out[0], placed[1])
+        self.assertIs(out[1], placed[3])
+
+    def test_piece_dropped_on_both_copies_is_dropped(self):
+        placed = [self._s("a", 0, 1), self._s("a", 0, 2), self._s("b", 0, 1)]
+        self.assertEqual(cp.unify_burial(placed, [placed[2]]), [placed[2]])
+
+    def test_order_follows_placed(self):
+        placed = [self._s("b", 3, 1), self._s("a", 0, 1), self._s("b", 1, 1), self._s("a", 2, 1)]
+        kept = list(reversed(placed))
+        self.assertEqual(cp.unify_burial(placed, kept), placed)
+
+    def test_same_piece_index_of_another_file_does_not_count(self):
+        placed = [self._s("a", 0, 1), self._s("b", 0, 1)]
+        self.assertEqual(cp.unify_burial(placed, [placed[1]]), [placed[1]])
+
+
+class FlagFloorTest(unittest.TestCase):
+
+    FLAG = (0.0, 0.0, 10000.0)
+
+    def floor(self, structures, terrain=NOWHERE, flag=FLAG):
+        return cp.flag_floor_mm(structures, terrain, flag)
+
+    def test_window_bounds_are_inclusive(self):
+        z = self.FLAG[2]
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, z - cp.FLAG_FLOOR_BELOW_MM)]),
+                         z - cp.FLAG_FLOOR_BELOW_MM)
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, z + cp.FLAG_FLOOR_ABOVE_MM)]),
+                         z + cp.FLAG_FLOOR_ABOVE_MM)
+
+    def test_one_millimetre_outside_the_window_is_excluded(self):
+        z = self.FLAG[2]
+        self.assertIsNone(self.floor([_box(0.0, 0.0, 0.0, z - cp.FLAG_FLOOR_BELOW_MM - 1.0)]))
+        self.assertIsNone(self.floor([_box(0.0, 0.0, 0.0, z + cp.FLAG_FLOOR_ABOVE_MM + 1.0)]))
+
+    def test_highest_candidate_wins(self):
+        low, high = _box(0.0, 0.0, 0.0, 9500.0), _box(0.0, 0.0, 0.0, 10200.0)
+        self.assertEqual(self.floor([low, high]), 10200.0)
+        self.assertEqual(self.floor([high, low]), 10200.0)
+
+    def test_terrain_counts_and_competes_with_structures(self):
+        self.assertEqual(self.floor([], lambda x, y: 9800.0), 9800.0)
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, 9500.0)], lambda x, y: 9800.0), 9800.0)
+        self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, 10100.0)], lambda x, y: 9800.0), 10100.0)
+
+    def test_tilted_box_is_never_the_floor(self):
+        box = _box(0.0, 0.0, 0.0, 10000.0)
+        box["roll_deg"] = 5.0
+        self.assertIsNone(self.floor([box]))
+        box = _box(0.0, 0.0, 0.0, 10000.0)
+        box["pitch_deg"] = -5.0
+        self.assertIsNone(self.floor([box]))
+
+    def test_wedge_is_never_the_floor(self):
+        self.assertIsNone(self.floor([_wedge(0.0, 0.0, 0.0, 10000.0)]))
+
+    def test_box_beside_the_flag_is_not_a_floor(self):
+        self.assertIsNone(self.floor([_box(5000.0, 0.0, 0.0, 10000.0)]))
+
+    def test_tapered_box_counts_only_where_its_top_holds_the_flag(self):
+        # Footprint +-2 m about x 1.5 m; the top is shrunk by 2.5 m on -x, so it starts at x 1 m.
+        tapered = _tapered(1500.0, 0.0, 0.0, 10000.0, (2000.0, 2000.0), (2500.0, 0.0, 0.0, 0.0))
+        self.assertIsNone(self.floor([tapered]))
+        # Footprint x 1..5 m; the top overhangs 3 m on -x, so it spans x -2..5 m, the whole disc.
+        overhang = _tapered(3000.0, 0.0, 0.0, 10000.0, (2000.0, 2000.0), (-3000.0, 0.0, 0.0, 0.0))
+        self.assertEqual(self.floor([overhang]), 10000.0)
+
+    def test_frustum_top_disc_is_a_floor(self):
+        top_r = cp.FLAG_STAND_RADIUS_MM + 500.0
+        self.assertEqual(self.floor([_frustum(0.0, 0.0, 0.0, 10000.0, 4000.0, top_r)]), 10000.0)
+        self.assertIsNone(self.floor([_frustum(3000.0, 0.0, 0.0, 10000.0, 4000.0, 2000.0)]))
+
+    def test_frustum_top_holding_the_flag_but_not_the_disc_is_not_a_floor(self):
+        top_r = cp.FLAG_STAND_RADIUS_MM + 500.0
+        self.assertIsNone(self.floor([_frustum(1000.0, 0.0, 0.0, 10000.0, 4000.0, top_r)]))
+
+    def test_block_narrower_than_the_stand_disc_is_not_a_floor(self):
+        half = cp.FLAG_STAND_RADIUS_MM / 2.0
+        crate = _box(0.0, 0.0, 0.0, 10000.0, (half, half))
+        self.assertIsNone(self.floor([crate]))
+        # The flag then stands on what does carry the disc, here the terrain under the crate.
+        self.assertEqual(self.floor([crate], lambda x, y: 9500.0), 9500.0)
+        self.assertEqual(cp.flag_floor([crate], lambda x, y: 9500.0, self.FLAG), (9500.0, None))
+
+    def test_two_touching_pieces_at_one_height_carry_the_disc_together(self):
+        left = _box(-1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        right = _box(1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        self.assertIsNone(self.floor([left]))
+        self.assertIsNone(self.floor([right]))
+        self.assertEqual(self.floor([left, right]), 10000.0)
+        z, structure = cp.flag_floor([left, right], NOWHERE, self.FLAG)
+        self.assertEqual(z, 10000.0)
+        self.assertTrue(structure is left or structure is right)
+
+    def test_touching_pieces_at_different_heights_do_not_carry_the_disc(self):
+        left = _box(-1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        right = _box(1000.0, 0.0, 0.0, 9600.0, (1000.0, 2000.0))
+        self.assertIsNone(self.floor([left, right]))
+
+    def test_stand_disc_samples_are_the_centre_and_the_rings(self):
+        pts = list(cp.stand_disc_samples(300.0, -200.0))
+        self.assertEqual(len(pts), 1 + cp.STAND_DISC_RINGS * cp.STAND_DISC_SAMPLES)
+        self.assertAlmostEqual(pts[0][0], 300.0, places=6)
+        self.assertAlmostEqual(pts[0][1], -200.0, places=6)
+        radii = sorted({round(math.hypot(p[0] - 300.0, p[1] + 200.0), 3) for p in pts[1:]})
+        self.assertEqual(len(radii), cp.STAND_DISC_RINGS)
+        self.assertAlmostEqual(radii[-1], cp.FLAG_STAND_RADIUS_MM, places=2)
+
+    def test_no_surface_gives_none(self):
+        self.assertIsNone(self.floor([]))
+
+    def test_flag_floor_names_the_structure_or_none_for_terrain(self):
+        box = _box(0.0, 0.0, 0.0, 10000.0)
+        z, structure = cp.flag_floor([box], lambda x, y: 9500.0, self.FLAG)
+        self.assertEqual(z, 10000.0)
+        self.assertIs(structure, box)
+        self.assertEqual(cp.flag_floor([box], lambda x, y: 10200.0, self.FLAG), (10200.0, None))
+        self.assertIsNone(cp.flag_floor([], NOWHERE, self.FLAG))
+
+
+class ClearFlagHeadroomTest(unittest.TestCase):
+
+    FLOOR_Z = 10000.0
+    FLOORS = [(1, 0.0, 0.0, FLOOR_Z)]
+
+    def clear(self, structures, min_height=0.0):
+        return cp.clear_flag_headroom(structures, self.FLOORS, min_height)
+
+    def test_floor_box_is_untouched(self):
+        floor = _box(0.0, 0.0, 0.0, self.FLOOR_Z)
+        self.assertEqual(self.clear([floor]), [floor])
+
+    def test_box_reaching_into_the_column_is_raised_to_the_headroom(self):
+        out = self.clear([_box(0.0, 0.0, 11000.0, 20000.0, yaw_deg=10.0)])
+        self.assertEqual(len(out), 1)
+        bottom, top = _bottom_top(out[0])
+        self.assertAlmostEqual(bottom, self.FLOOR_Z + cp.FLAG_HEADROOM_MM, places=6)
+        self.assertAlmostEqual(top, 20000.0, places=6)
+        self.assertEqual(out[0]["center_mm"][:2], [0.0, 0.0])
+        self.assertEqual(out[0]["half_mm"][:2], [2000.0, 2000.0])
+        self.assertEqual(out[0]["yaw_deg"], 10.0)
+
+    def test_box_inside_the_column_is_dropped(self):
+        self.assertEqual(self.clear([_box(0.0, 0.0, 11000.0, 12500.0)]), [])
+
+    def test_raised_box_under_the_minimum_height_is_dropped(self):
+        self.assertEqual(self.clear([_box(0.0, 0.0, 11000.0, 13400.0)], 500.0), [])
+        self.assertEqual(len(self.clear([_box(0.0, 0.0, 11000.0, 13600.0)], 500.0)), 1)
+
+    def test_box_above_the_headroom_is_untouched(self):
+        box = _box(0.0, 0.0, self.FLOOR_Z + cp.FLAG_HEADROOM_MM, 20000.0)
+        self.assertEqual(self.clear([box], 1.0e6), [box])
+
+    def test_tapered_frustum_and_wedge_in_the_column_are_dropped(self):
+        for s in (_tapered(0.0, 0.0, 11000.0, 20000.0, (2000.0, 2000.0), (500.0, 500.0, 500.0, 500.0)),
+                  _frustum(0.0, 0.0, 11000.0, 20000.0, 3000.0, 1000.0),
+                  _wedge(0.0, 0.0, 11000.0, 20000.0)):
+            with self.subTest(kind=s["kind"]):
+                self.assertEqual(self.clear([s]), [])
+
+    def test_structures_elsewhere_are_unchanged_and_order_kept(self):
+        elsewhere = [_box(9000.0, 0.0, 11000.0, 20000.0), _frustum(0.0, 9000.0, 11000.0, 20000.0, 2000.0, 1000.0),
+                     _wedge(-9000.0, 0.0, 11000.0, 20000.0)]
+        before = copy.deepcopy(elsewhere)
+        out = self.clear([elsewhere[0], _box(0.0, 0.0, 11000.0, 12000.0)] + elsewhere[1:])
+        self.assertEqual(out, before)
+        self.assertEqual(elsewhere, before)
+
+    def test_inputs_are_not_modified(self):
+        box = _box(0.0, 0.0, 11000.0, 20000.0)
+        before = copy.deepcopy(box)
+        self.clear([box])
+        self.assertEqual(box, before)
+
+
+
+class ClearFlagHeadroomDiscTest(unittest.TestCase):
+    """The column is cleared over the whole stand disc, not only over the flag point."""
+
+    FLOOR_Z = 10000.0
+    FLOORS = [(1, 0.0, 0.0, FLOOR_Z)]
+    OFF = 1000.0          # inside the disc, beside the flag point
+    SMALL = (400.0, 400.0)
+
+    def clear(self, structures):
+        return cp.clear_flag_headroom(structures, self.FLOORS, 0.0)
+
+    def test_crate_inside_the_disc_off_the_flag_point_is_raised(self):
+        crate = _box(self.OFF, 0.0, 9000.0, 14000.0, self.SMALL)
+        out = self.clear([crate])
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(_bottom_top(out[0])[0], self.FLOOR_Z + cp.FLAG_HEADROOM_MM, places=6)
+        self.assertEqual(self.clear([_box(self.OFF, 0.0, 9000.0, 12000.0, self.SMALL)]), [])
+
+    def test_piece_just_outside_the_disc_stays(self):
+        x = cp.FLAG_STAND_RADIUS_MM + self.SMALL[0] + 50.0
+        crate = _box(x, 0.0, 9000.0, 12000.0, self.SMALL)
+        self.assertEqual(self.clear([crate]), [crate])
+
+    def test_crate_top_at_the_floor_is_untouched(self):
+        crate = _box(self.OFF, 0.0, 9000.0, self.FLOOR_Z + cp.FOOTPRINT_TOLERANCE_MM, self.SMALL)
+        self.assertEqual(self.clear([crate]), [crate])
+
+    def test_other_kinds_inside_the_disc_are_dropped(self):
+        tilted = _box(self.OFF, 0.0, 11000.0, 12000.0, self.SMALL)
+        tilted["roll_deg"] = 5.0
+        for s in (_tapered(self.OFF, 0.0, 11000.0, 20000.0, self.SMALL, (100.0, 100.0, 100.0, 100.0)),
+                  _frustum(self.OFF, 0.0, 11000.0, 20000.0, 400.0, 200.0),
+                  _wedge(self.OFF, 0.0, 11000.0, 20000.0, self.SMALL), tilted):
+            with self.subTest(kind=s["kind"], tilted="roll_deg" in s):
+                self.assertEqual(self.clear([s]), [])
+
+    def test_frustum_whose_circle_reaches_the_disc_is_dropped(self):
+        r = 1000.0
+        near = _frustum(cp.FLAG_STAND_RADIUS_MM + r - 100.0, 0.0, 11000.0, 20000.0, r, r)
+        far = _frustum(cp.FLAG_STAND_RADIUS_MM + r + 100.0, 0.0, 11000.0, 20000.0, r, r)
+        self.assertEqual(self.clear([near]), [])
+        self.assertEqual(self.clear([far]), [far])
+
+class DropBuriedFittedTest(unittest.TestCase):
+
+    def test_frustum_clearing_the_terrain_at_one_sample_is_kept(self):
+        # Terrain high everywhere but beyond x = 2.5 m: the square of half side max radius 3 m
+        # reaches there; the frustum's top (5 m) stands under the high terrain.
+        terrain = lambda x, y: 0.0 if x > 2500.0 else 1.0e6  # noqa: E731
+        frustum = _frustum(0.0, 0.0, 0.0, 5000.0, 3000.0, 1000.0)
+        self.assertEqual(cp.drop_buried([frustum], terrain), [frustum])
+        narrow = _frustum(0.0, 0.0, 0.0, 5000.0, 2000.0, 1000.0)
+        self.assertEqual(cp.drop_buried([narrow], terrain), [])
+
+    def test_frustum_top_is_its_centre_plus_half_height(self):
+        frustum = _frustum(0.0, 0.0, 0.0, 5000.0, 3000.0, 1000.0)
+        self.assertEqual(cp.drop_buried([frustum], lambda x, y: 4999.0), [frustum])
+        self.assertEqual(cp.drop_buried([frustum], lambda x, y: 5000.0), [])
+
+    def test_overhanging_tapered_top_widens_the_footprint(self):
+        terrain = lambda x, y: 0.0 if x < -2500.0 else 1.0e6  # noqa: E731
+        overhang = _tapered(0.0, 0.0, 0.0, 5000.0, (1000.0, 1000.0), (-2000.0, 0.0, 0.0, 0.0))
+        plain = _tapered(0.0, 0.0, 0.0, 5000.0, (1000.0, 1000.0), (500.0, 0.0, 0.0, 0.0))
+        self.assertEqual(cp.drop_buried([overhang, plain], terrain), [overhang])
+
+    def test_tilted_tapered_top_uses_its_inset_corners(self):
+        # Rolled 90 degrees about x: the top face (+z local) faces world -y; with a large inset the
+        # highest world corner is the bottom face's, hz higher than an untilted top.
+        box = _tapered(0.0, 0.0, 0.0, 2000.0, (1000.0, 3000.0), (0.0, 0.0, 0.0, 0.0))
+        box["roll_deg"] = 90.0
+        top = max(c[2] for c in cp.structure_world_corners(box))
+        self.assertEqual(cp.drop_buried([box], lambda x, y: top - 1.0), [box])
+        self.assertEqual(cp.drop_buried([box], lambda x, y: top), [])
+
+
+class FlagObjectivesTest(unittest.TestCase):
+
+    def test_one_stand_per_team_sorted_without_pedestal(self):
+        out = cp.flag_objectives([(2, 5.0, 6.0, 7.0), (1, 1.0, 2.0, 3.0)])
+        self.assertEqual(out, [
+            {"kind": "flag_stand", "team": 1, "position_mm": [1.0, 2.0, 3.0], "ground_relative": False},
+            {"kind": "flag_stand", "team": 2, "position_mm": [5.0, 6.0, 7.0], "ground_relative": False}])
+
+
+class InteriorPointTest(unittest.TestCase):
+
+    ANGLES = (math.radians(25.0), math.radians(-12.0), math.radians(8.0))
+    SCALE = (1.5, 0.75, 2.0)
+
+    def test_point_follows_the_place_fitted_transform(self):
+        local = (1.0, -2.0, 3.0)
+        r = _mul(_mul(_rz(self.ANGLES[0]), _ry(self.ANGLES[1])), _rx(self.ANGLES[2]))
+        got = cp.interior_point_mm(POS, self.ANGLES, local, ORIGIN, self.SCALE)
+        for g, w in zip(got, _world(local, r, self.SCALE)):
+            self.assertAlmostEqual(g, w, places=6)
+        centre = cp.place_fitted(POS, self.ANGLES, [_piece("box", local, (1.0, 1.0, 1.0))], ORIGIN,
+                                 self.SCALE)[0]["center_mm"]
+        for g, w in zip(got, centre):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_local_is_the_inverse(self):
+        local = (1.0, -2.0, 3.0)
+        point = cp.interior_point_mm(POS, self.ANGLES, local, ORIGIN, self.SCALE)
+        for g, w in zip(cp.interior_local_m(POS, self.ANGLES, point, ORIGIN, self.SCALE), local):
+            self.assertAlmostEqual(g, w, places=9)
+
+
+class TwinFlagsTest(unittest.TestCase):
+
+    COPY1 = ("tower", (10.0, 0.0, 5.0), (0.0, 0.0, 0.0), ORIGIN, (1.0, 1.0, 1.0))
+    COPY2 = ("tower", (200.0, 0.0, 5.0), (math.pi, 0.0, 0.0), ORIGIN, (1.0, 1.0, 1.0))
+
+    def flags(self, d_local):
+        """Team 1 at local (1, 2, 3) of COPY1; team 2 at local (1, 2, 3) + d_local of COPY2."""
+        p1 = cp.interior_point_mm(*self.COPY1[1:3], (1.0, 2.0, 3.0), *self.COPY1[3:])
+        p2 = cp.interior_point_mm(*self.COPY2[1:3], tuple(a + b for a, b in zip((1.0, 2.0, 3.0), d_local)),
+                                  *self.COPY2[3:])
+        return [(1,) + tuple(p1), (2,) + tuple(p2)]
+
+    def test_near_twins_move_team_two_onto_team_ones_local_point(self):
+        flags = self.flags((0.6, 0.0, -0.4))
+        out = cp.twin_flags(flags, {1: self.COPY1, 2: self.COPY2})
+        self.assertEqual(out[0], flags[0])
+        want = cp.interior_point_mm(*self.COPY2[1:3], (1.0, 2.0, 3.0), *self.COPY2[3:])
+        self.assertEqual(out[1][0], 2)
+        for g, w in zip(out[1][1:], want):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_far_twins_or_other_files_are_unchanged(self):
+        for d, copies in (((1.2, 0.0, 0.0), {1: self.COPY1, 2: self.COPY2}),
+                          ((0.0, 0.0, 0.7), {1: self.COPY1, 2: self.COPY2}),
+                          ((0.2, 0.0, 0.0), {1: self.COPY1, 2: ("other",) + self.COPY2[1:]}),
+                          ((0.2, 0.0, 0.0), {1: self.COPY1, 2: None}),
+                          ((0.2, 0.0, 0.0), {1: self.COPY1})):
+            with self.subTest(d=d, copies=copies):
+                flags = self.flags(d)
+                self.assertEqual(cp.twin_flags(flags, copies), flags)
 
 
 if __name__ == "__main__":
