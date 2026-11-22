@@ -32,6 +32,7 @@ from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, 
 SMALL_M = 3.0
 HULL_GAP_M = 2.0
 HULL_MIN_LENGTH_M = 50.0
+# ISSUE 26-11-22-05 the core bore shows in corvette end caps
 CYLINDER_CORE_M = 1.0
 TROUGH_RADIUS_M = 11.0
 TROUGH_THICKNESS_M = 1.0
@@ -144,6 +145,8 @@ def _column_bottoms(cells):
     return bottoms
 
 
+# ISSUE 26-11-22-04 ta_drydock carries 21,421 boxes, mostly voxelized rocks
+# ISSUE 26-11-22-03 ta_katabatic ice-tunnel mouths filled by the hole rule
 def _load_bearing_rocks(rocks, supported, hole_squares, cell):
     """\\brief Indices (ascending) of the rocks (triangles, lo, hi) that bear a load.
     \\detail supported: (lo, hi, bottoms) per building instance, its AABB and _column_bottoms of
@@ -234,6 +237,7 @@ def _box_from_range(box, x0, x1, y0, y1, z0, z1):
     return out
 
 
+# ISSUE 26-11-22-05 slivers on sloped troughs, oblique cylinders cut whole footprints
 def _arc_band(boxes, fit, frame, closed):
     """\\brief The boxes (manifest mm), in order, with the space of an arc cut out of them.
     \\detail fit: a fit_cylinder dict (closed, radius r = fit radius, the band is the whole
@@ -430,6 +434,7 @@ def _box_groups(boxes):
     return list(groups.values())
 
 
+# ISSUE 26-11-22-02 flat box tops cut through sloped terrain as grey patches
 def drop_low_patches(boxes, height_mm, step_mm):
     """\\brief The boxes (manifest mm) without the low patches, in order: a connected group
     (_box_groups) every box of which has its top less than LOW_PATCH_MM (1.5 m) above the highest
@@ -654,6 +659,7 @@ def _convert(args):
     unburied = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
                                 cell * 500.0)
     cleared = clear_flags(unburied, flags_mm, MIN_CLEARED_HEIGHT_MM)
+    # ISSUE 26-11-22-01 TA flag pedestals stand 0.32 m above the roof under them
     objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
     flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in flags_mm]
     bx0, bx1, by0, by1 = bounds
