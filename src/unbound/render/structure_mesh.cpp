@@ -298,6 +298,7 @@ bool addFacetedTri(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, 
     return swapped;
 }
 
+// ISSUE 26-11-22-07 hairline cracks along seams between coplanar structure faces
 void addBox(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const& box,
             std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
             std::vector<FaceEdgeSlots>* slots) {

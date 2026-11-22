@@ -371,6 +371,7 @@ def _wedge_plane(wedge):
     return (-k, 1.0, -(z_a0 - k * wedge.a0))
 
 
+# ISSUE 26-11-22-06 flared wall corners show a comb of wedge teeth
 def slope_wedges(sh):
     """\\brief The wedges on the visible, axis-aligned slopes of the shell, facing up at most
     WEDGE_MAX_SLOPE_DEG steep or facing down at most WEDGE_MAX_DOWN_SLOPE_DEG steep, in
