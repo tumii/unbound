@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/scene_light.hpp"
 #include "src/unbound/render/shadow_fit.hpp"
 #include "src/unbound/render/sky.hpp"
@@ -140,6 +141,38 @@ TEST(MakeTerrainFragUniformsTest, FogWeightLandsInCameraPosW) {
                                 unbound::render::k_neutral_scene_light, render::noShadow());
     EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 0.0f);
     EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 1.0f);
+}
+
+float terrainFogW(float camera_z_mm, bool overview, HeightRangeMm range) {
+    return makeTerrainFragUniforms(0.0f, 0.0f, camera_z_mm, overview, range, LayerStyle{},
+                                   unbound::render::k_neutral_scene_light, render::noShadow())
+        .camera_pos_mm[3];
+}
+
+TEST(MakeTerrainFragUniformsTest, OverviewHasNoFogWeightAtAnyCameraHeight) {
+    HeightRangeMm const range{-2000.0f, 5000.0f};
+    EXPECT_EQ(terrainFogW(range.max_mm - 50000.0f, true, range), 0.0f);
+    EXPECT_EQ(terrainFogW(range.max_mm, true, range), 0.0f);
+    EXPECT_EQ(terrainFogW(range.max_mm + 10.0f * render::k_fog_clear_end_mm, true, range), 0.0f);
+}
+
+TEST(MakeTerrainFragUniformsTest, GameplayFogWeightFollowsTheHeightAboveTheRangeMax) {
+    HeightRangeMm const range{-2000.0f, 5000.0f};
+    EXPECT_EQ(terrainFogW(range.max_mm, false, range), 1.0f);
+    EXPECT_EQ(terrainFogW(range.max_mm + render::k_fog_clear_end_mm, false, range), 0.0f);
+    float const above =
+        0.5f * (render::k_fog_clear_start_mm + render::k_fog_clear_end_mm) + 7000.0f;
+    EXPECT_FLOAT_EQ(terrainFogW(range.max_mm + above, false, range),
+                    render::distanceFogWeight(above));
+}
+
+TEST(MakeTerrainFragUniformsTest, GameplayFogWeightSubtractsTheMaxNotTheMin) {
+    float const z = 250000.0f;
+    HeightRangeMm const low{0.0f, 10000.0f};
+    HeightRangeMm const high{0.0f, 80000.0f};
+    EXPECT_FLOAT_EQ(terrainFogW(z, false, low), render::distanceFogWeight(z - low.max_mm));
+    EXPECT_FLOAT_EQ(terrainFogW(z, false, high), render::distanceFogWeight(z - high.max_mm));
+    EXPECT_LT(terrainFogW(z, false, low), terrainFogW(z, false, high));
 }
 
 TEST(MakeTerrainFragUniformsTest, PacksCameraPositionAndHeightRange) {
