@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 import interior_bytes_testlib
+import interior_fit
 import t2_to_source as m
 import interior_solid
 import ter_to_source
@@ -101,12 +102,13 @@ class ParseT2InteriorsTest(unittest.TestCase):
 
 # Every u16 sample is 0x0A0A, so the height is the same whatever header length read_ter skips.
 TERRAIN_M = 0x0A0A / 32.0
-FLAG_Z = 90.0
+# Flags stand 0.2 m above the flat terrain, which is their floor.
+FLAG_Z = TERRAIN_M + 0.2
 BUILDING = ("bbunk1", "-300 0 85", "0 0 1 30", ((-10.0, -8.0, -5.0), (10.0, 8.0, 10.0)))
 BRIDGE = ("bbrdg1", "0 100 82", "1 0 0 0", ((-3.0, -20.0, -4.0), (3.0, 20.0, 7.0)))
 
 
-def t2_mission(flag1_z=FLAG_Z):
+def t2_mission(flag1_z=FLAG_Z, flag2_z=FLAG_Z):
     def interior(name, pos, rot):
         return ('    new InteriorInstance() {\n      position = "%s";\n      rotation = "%s";\n'
                 '      scale = "1 1 1";\n      interiorFile = "%s.dif";\n    };\n' % (pos, rot, name))
@@ -127,17 +129,17 @@ def t2_mission(flag1_z=FLAG_Z):
         '    new SimGroup(Team2) {\n'
         '      new Item() {\n        dataBlock = "Flag";\n        position = "300 0 %s";\n      };\n'
         '    };\n'
-        '  };\n' % (flag1_z, FLAG_Z)
+        '  };\n' % (flag1_z, flag2_z)
         + interior(BUILDING[0], BUILDING[1], BUILDING[2])
         + interior(BRIDGE[0], BRIDGE[1], BRIDGE[2])
         + interior("brock7", "100 -100 81", "1 0 0 0")
         + '};\n')
 
 
-def build_t2_data(root, flag1_z=FLAG_Z, with_bridge_dif=True):
+def build_t2_data(root, flag1_z=FLAG_Z, with_bridge_dif=True, flag2_z=FLAG_Z):
     for sub in ("missions", "terrains", "interiors"):
         (root / sub).mkdir(parents=True)
-    (root / "missions" / "Test.mis").write_text(t2_mission(flag1_z))
+    (root / "missions" / "Test.mis").write_text(t2_mission(flag1_z, flag2_z))
     (root / "terrains" / "Test.ter").write_bytes(b"\x0a" * (256 * 256 * 2 + 64))
     (root / "interiors" / "bbunk1.dif").write_bytes(dif_bytes(*BUILDING[3]))
     if with_bridge_dif:
@@ -190,7 +192,8 @@ class MainSmokeTest(unittest.TestCase):
         self.assertLessEqual(abs(oy), 4.0)
         flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
                     (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
-        want_objectives, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
+        floors_mm = [(t, x, y, TERRAIN_M * 1000.0) for t, x, y, _ in flags_mm]
+        want_objectives = cp.flag_objectives(floors_mm)
         for got, want in zip(got_objectives, want_objectives):
             self.assertEqual(got["kind"], "flag_stand")
             self.assertEqual(got["team"], want["team"])
@@ -201,7 +204,7 @@ class MainSmokeTest(unittest.TestCase):
         building = cp.interior_box(tuple(map(float, BUILDING[1].split())), m.t2_yaw(tuple(map(float, BUILDING[2].split()))),
                                    BUILDING[3], (ox, oy))
         deck = cp.interior_box(tuple(map(float, BRIDGE[1].split())), 0.0, BRIDGE[3], (ox, oy))
-        want = cp.clear_flags([building, deck], flags_mm, cp.MIN_CLEARED_HEIGHT_MM) + list(pedestals)
+        want = cp.clear_flag_headroom([building, deck], floors_mm, cp.MIN_CLEARED_HEIGHT_MM)
         self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, want)))
 
         self.assertEqual(doc["rotate_quarter_turns"], cp.quarter_turns(flags_mm))
@@ -283,6 +286,40 @@ class MainSmokeTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertTrue(stderr.strip())
 
+    def test_flag_without_a_floor_exits_2(self):
+        # Flag 2 hangs 5 m over the flat terrain with no interior under it.
+        build_t2_data(self.data, flag2_z=TERRAIN_M + 5.0)
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("has no floor within", stderr)
+
+    def test_summary_line_names_frusta_and_fitted_files(self):
+        build_t2_data(self.data)
+        code, stdout, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        summary = stdout.strip()
+        self.assertEqual(len(summary.splitlines()), 1, summary)
+        structures = self.doc()["structures"]
+        frusta = sum(1 for s in structures if s["kind"] == "frustum")
+        self.assertEqual(int(re.search(r"\bfrusta (\d+)", summary).group(1)), frusta, summary)
+        boxes = sum(1 for s in structures if s["kind"] == "box")
+        self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), boxes, summary)
+        # Two non-rock interior files (bbunk1, bbrdg1), each one solid box with every extent
+        # >= 2 m: the fit gives exactly one box, no more than the legacy shapes, and ties go to
+        # the fit, so both files are fitted.
+        self.assertEqual(int(re.search(r"\bfitted (\d+)", summary).group(1)), 2, summary)
+
+    def test_flags_stand_on_their_floor_without_a_pedestal(self):
+        build_t2_data(self.data)
+        code, _, stderr = self.run_main()
+        self.assertEqual(code, 0, stderr)
+        doc = self.doc()
+        for o in doc["objectives"]:
+            self.assertAlmostEqual(o["position_mm"][2], TERRAIN_M * 1000.0, places=2)
+            for s in doc["structures"]:
+                self.assertFalse(s["kind"] == "box" and s["half_mm"] == list(cp.PEDESTAL_HALF_MM)
+                                 and abs(s["center_mm"][0] - o["position_mm"][0]) <= 1.0, s)
+
     def test_missing_mission_exits_2(self):
         self.data.mkdir()
         code, _, stderr = self.run_main()
@@ -291,6 +328,8 @@ class MainSmokeTest(unittest.TestCase):
 
 
 LOW = 0x0101   # both bytes equal: a byte shift inside a run of samples keeps the value
+# The square missions' flags stand 0.2 m above the LOW half, their floor.
+SQUARE_FLAG_Z = "%.4f" % (LOW / 32.0 + 0.2)
 HIGH = 0x7F7F
 
 
@@ -301,7 +340,8 @@ def split_ter():
 
 
 def square_mission(square_size, terrain_position):
-    """Flags at x 100 and 400 (east half), 20 m up; area x -200..700 centred on (250, 0)."""
+    """Flags at x 100 and 400 (east half), 0.2 m above the LOW half; area x -200..700 centred on
+    (250, 0)."""
     return (
         'new SimGroup(MissionGroup) {\n'
         '  new TerrainBlock(Terrain) {\n'
@@ -313,12 +353,12 @@ def square_mission(square_size, terrain_position):
         '    area = "-200 -300 900 600";\n'
         '  };\n'
         '  new SimGroup(Team1) {\n'
-        '    new Item() {\n      dataBlock = "Flag";\n      position = "100 0 20";\n    };\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "100 0 %s";\n    };\n'
         '  };\n'
         '  new SimGroup(Team2) {\n'
-        '    new Item() {\n      dataBlock = "Flag";\n      position = "400 0 20";\n    };\n'
+        '    new Item() {\n      dataBlock = "Flag";\n      position = "400 0 %s";\n    };\n'
         '  };\n'
-        '};\n' % (terrain_position, square_size))
+        '};\n' % (terrain_position, square_size, SQUARE_FLAG_Z, SQUARE_FLAG_Z))
 
 
 class SquareSizeTest(unittest.TestCase):
@@ -348,7 +388,8 @@ class SquareSizeTest(unittest.TestCase):
         objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         self.assertEqual(len(objectives), 2)
         # The area may shift by up to half a 9 m square to sit on the .ter vertices.
-        for got, want in zip(objectives, [(-150000.0, 0.0, 20000.0), (150000.0, 0.0, 20000.0)]):
+        floor_mm = LOW / 32.0 * 1000.0
+        for got, want in zip(objectives, [(-150000.0, 0.0, floor_mm), (150000.0, 0.0, floor_mm)]):
             for g, w in zip(got["position_mm"][:2], want[:2]):
                 self.assertLessEqual(abs(g - w), 4500.0)
             self.assertAlmostEqual(got["position_mm"][2], want[2], places=2)
@@ -371,7 +412,8 @@ class SquareSizeTest(unittest.TestCase):
     def test_flag_over_the_high_half_is_buried(self):
         # Control for the test above: the same terrain does bury a flag west of x 0.
         (self.root / "Sq.mis").write_text(
-            square_mission("8", "-1024 -1024 0").replace('"100 0 20"', '"-100 0 20"'))
+            square_mission("8", "-1024 -1024 0").replace('"100 0 %s"' % SQUARE_FLAG_Z,
+                                                         '"-100 0 %s"' % SQUARE_FLAG_Z))
         (self.root / "Sq.ter").write_bytes(split_ter())
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = m.main(["--t2-data", str(self.root), "--mission", "Sq", "--name", "sq",
@@ -415,9 +457,17 @@ def read_png16_gray(path):
     return rows
 
 
-# A ramp in both axes: neighbours along a row differ by RAMP_DC, along a column by RAMP_DR, and the
-# highest vertex stays below FLAG_Z so the flags are not buried.
+# A ramp in both axes: neighbours along a row differ by RAMP_DC, along a column by RAMP_DR.
 RAMP_DC, RAMP_DR = 7, 3
+
+
+def ramp_flag_z(x, y):
+    """A flag z 0.2 m above the ramp at world (x, y), away from the terrain's wrap seam: the ramp's
+    height there is (RAMP_DC * column + RAMP_DR * row) / 32 with column (x + 1024) / 8 mod 256 and
+    row (y + 1024) / 8."""
+    column = ((x + 1024.0) / 8.0) % 256.0
+    row = (y + 1024.0) / 8.0
+    return (RAMP_DC * column + RAMP_DR * row) / 32.0 + 0.2
 
 
 def ramp_ter():
@@ -433,7 +483,7 @@ class FullResolutionTest(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.data = self.root / "t2"
         self.out = self.root / "out"
-        build_t2_data(self.data)
+        build_t2_data(self.data, flag1_z=ramp_flag_z(-300.0, 0.0), flag2_z=ramp_flag_z(300.0, 0.0))
         (self.data / "terrains" / "Test.ter").write_bytes(ramp_ter())
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             self.code = m.main(["--t2-data", str(self.data), "--mission", "Test", "--name", "t2_test",
@@ -493,7 +543,7 @@ def seam_mission():
         '  new SimGroup(Team2) {\n'
         '    new Item() {\n      dataBlock = "Flag";\n      position = "-700 0 %s";\n    };\n'
         '  };\n'
-        '};\n' % (FLAG_Z, FLAG_Z))
+        '};\n' % (ramp_flag_z(-1100.0, 0.0), ramp_flag_z(-700.0, 0.0)))
 
 
 class AreaPastTheTerrainEdgeTest(unittest.TestCase):
@@ -736,18 +786,19 @@ class HoleSmokeTest(unittest.TestCase):
         objectives = sorted(doc["objectives"], key=lambda o: o["team"])
         ox = -(objectives[0]["position_mm"][0] + 300000.0) / 1000.0
         oy = -objectives[0]["position_mm"][1] / 1000.0
-        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
-                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
-        _, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
-
-        local = interior_solid.interior_boxes(interior_solid.dif_bsp(self.dif))
-        boxes = cp.place_interior_boxes(ARCH_POS, 0.0, local, (ox, oy))
         terrain_mm = TERRAIN_M * 1000.0
-        kept = cp.clear_flags(cp.drop_buried(boxes, lambda x, y: terrain_mm), flags_mm,
-                              cp.MIN_CLEARED_HEIGHT_MM)
+        floors_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, terrain_mm),
+                     (2, (300.0 - ox) * 1000.0, -oy * 1000.0, terrain_mm)]
+
+        shape = interior_fit.classic_shapes(interior_solid.dif_bsp(self.dif))
+        if shape[0] == "fit":
+            boxes = cp.place_fitted(ARCH_POS, (0.0, 0.0, 0.0), shape[1], (ox, oy))
+        else:
+            boxes = cp.place_interior_boxes(ARCH_POS, 0.0, shape[1], (ox, oy))
+        kept = cp.clear_flag_headroom(cp.drop_buried(boxes, lambda x, y: terrain_mm), floors_mm,
+                                      cp.MIN_CLEARED_HEIGHT_MM)
         self.assertTrue(kept)
-        self.assertEqual(sorted(map(box_key, doc["structures"])),
-                         sorted(map(box_key, kept + list(pedestals))))
+        self.assertEqual(sorted(map(box_key, doc["structures"])), sorted(map(box_key, kept)))
 
         regions = doc.get("regions", [])
         self.assertEqual(len(regions), 1, regions)
@@ -766,10 +817,8 @@ class HoleSmokeTest(unittest.TestCase):
 
         summary = stdout.getvalue().strip()
         self.assertEqual(len(summary.splitlines()), 1, summary)
-        n_boxes = len(doc["structures"]) - len(pedestals)
-        _, dropped = interior_solid.interior_shape(interior_solid.dif_bsp(self.dif),
-                                                   interior_solid.SHELL_CELL_M,
-                                                   interior_solid.SHELL_OPENING_M)
+        n_boxes = len(doc["structures"])
+        dropped = shape[-1]
         self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
         self.assertEqual(int(re.search(r"\bcarves (\d+)", summary).group(1)), len(regions), summary)
         self.assertEqual(int(re.search(r"fragments dropped (\d+)$", summary).group(1)), dropped,
@@ -917,21 +966,11 @@ class SlopeSmokeTest(unittest.TestCase):
             self.assertAlmostEqual(s["roll_deg"], -10.0, places=4)
             self.assertNotIn("pitch_deg", s)
 
-        objectives = sorted(doc["objectives"], key=lambda o: o["team"])
-        ox = -(objectives[0]["position_mm"][0] + 300000.0) / 1000.0
-        oy = -objectives[0]["position_mm"][1] / 1000.0
-        flags_mm = [(1, (-300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0),
-                    (2, (300.0 - ox) * 1000.0, -oy * 1000.0, FLAG_Z * 1000.0)]
-        _, pedestals = cp.flag_objectives_and_pedestals(flags_mm)
-        keys = list(map(box_key, structures))
-        for p in pedestals:
-            self.assertIn(box_key(p), keys)
-
         summary = stdout.getvalue().strip()
         self.assertEqual(len(summary.splitlines()), 1, summary)
         self.assertEqual(int(re.search(r"\bwedges (\d+)", summary).group(1)), len(wedges),
                          summary)
-        n_boxes = len([s for s in structures if s["kind"] == "box"]) - len(pedestals)
+        n_boxes = len([s for s in structures if s["kind"] == "box"])
         self.assertEqual(int(re.search(r"\bboxes (\d+)", summary).group(1)), n_boxes, summary)
 
 

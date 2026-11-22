@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Converts an original Tribes 2 mission (.mis text, .ter heightfield, the placed .dif interiors)
 into this engine's map source: a 16-bit grayscale PNG heightmap layer and a JSON manifest (flag
-stands, pedestals, interior boxes, terrain hole carves, spawn zones, layer style, skybox, sun).
+stands, interior structures, terrain hole carves, spawn zones, layer style, skybox, sun).
 
 Usage:
     python3 maps/tools/t2_to_source.py --t2-data maps/classic_import/t2 --mission Katabatic \\
@@ -20,10 +20,12 @@ import re
 import struct
 import sys
 
-from classic_placement import (MIN_CLEARED_HEIGHT_MM, _footprint_holds, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, is_tilted, place_interior_boxes,
-                               place_interior_wedges, place_tilted_interior, quarter_turns)
-from interior_slopes import interior_shapes
+from classic_placement import (FLAG_FLOOR_ABOVE_MM, FLAG_FLOOR_BELOW_MM, MIN_CLEARED_HEIGHT_MM,
+                               _footprint_holds, clear_flag_headroom, drop_buried, flag_floor,
+                               flag_objectives, interior_local_m, is_tilted, place_fitted,
+                               place_interior_boxes, place_interior_wedges, place_tilted_interior,
+                               quarter_turns, twin_flags, unify_burial)
+from interior_fit import classic_shapes
 from interior_solid import dif_bsp
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, TER_HEIGHT_UNITS_PER_METER,
                            Z_STEP_MM, Z_ZERO_MM,
@@ -36,6 +38,8 @@ TILT_MIN_DEG = 0.05
 HOLE_MIN_DEPTH_M = 0.5
 CARVE_SKY_MARGIN_MM = 1000.0
 INTERIOR_KEY = "_interior"
+FILE_KEY = "_file"
+PIECE_KEY = "_piece"
 TERRAIN_ORIGIN_SQUARES = -128
 DEFAULT_LAYER_STYLE = {
     "fill_color": [0.42, 0.46, 0.4, 0.5],
@@ -175,7 +179,8 @@ def terrain_height_m(grid, origin_m, cell_m, x_m, y_m):
 def hole_carve(center_mm, square_mm, boxes, terrain_mm, z_max_mm):
     """\\brief The void z-span region a T2 hole square becomes, or None.
     \\pre center_mm: the square's centre (x, y) in manifest mm; square_mm > 0 its side; boxes: the
-    map's interior boxes after the crop skip, before drop_buried and clear_flags; terrain_mm:
+    map's upright untapered interior boxes after the crop skip, before drop_buried and
+    clear_flag_headroom; terrain_mm:
     terrain height at the centre.
     \\detail Among boxes whose yawed footprint holds the centre (FOOTPRINT_TOLERANCE_MM): if one
     has bottom < terrain_mm < top, None (solid reaches the surface); floor = max top of those with
@@ -269,30 +274,53 @@ def _convert(args):
     rows, cols = len(grid), len(grid[0])
     crop_w, crop_h = (cols - 1) * cell_m, (rows - 1) * cell_m
 
-    shapes = {}
-    fragments = 0
-    boxes = []
+    bsps = {}
+    copies = []
+    round_ok = {}
     for index, (name, position, rotation, scale) in enumerate(placements):
         if classify_interior(name) is None:
             continue
         key = name.lower()
-        if key not in shapes:
-            shapes[key] = interior_shapes(dif_bsp(_read_required(args.t2_data, name)))
-        local_boxes, local_wedges, dropped = shapes[key]
-        fragments += dropped
+        if key not in bsps:
+            bsps[key] = dif_bsp(_read_required(args.t2_data, name))
         angles = t2_angles(rotation)
-        if max(abs(angles[1]), abs(angles[2])) > math.radians(TILT_MIN_DEG):
-            placed = place_tilted_interior(position, angles, local_boxes, local_wedges, origin,
-                                           scale)
+        tilted = max(abs(angles[1]), abs(angles[2])) > math.radians(TILT_MIN_DEG)
+        if not tilted:
+            angles = (t2_yaw(rotation), 0.0, 0.0)
+        round_ok[key] = round_ok.get(key, True) and not tilted
+        copies.append((index, key, position, angles, scale, tilted))
+
+    flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
+                for team, x, y, z in mission.flags]
+    flag_points = {}
+    for _team, fx, fy, fz in flags_mm:
+        for _index, key, position, angles, scale, _tilted in copies:
+            local = interior_local_m(position, angles, (fx, fy, fz), origin, scale)
+            bsp = bsps[key]
+            if bsp.low[0] <= local[0] <= bsp.high[0] and bsp.low[1] <= local[1] <= bsp.high[1]:
+                flag_points.setdefault(key, []).append(local)
+    shapes = {key: classic_shapes(bsp, tuple(flag_points.get(key, ())), round_ok[key])
+              for key, bsp in bsps.items()}
+
+    fragments = 0
+    boxes = []
+    for index, key, position, angles, scale, tilted in copies:
+        shape = shapes[key]
+        if shape[0] == "fit":
+            placed = place_fitted(position, angles, shape[1], origin, scale)
+        elif tilted:
+            placed = place_tilted_interior(position, angles, shape[1], shape[2], origin, scale)
         else:
-            yaw = t2_yaw(rotation)
-            placed = (place_interior_boxes(position, yaw, local_boxes, origin, scale)
-                      + place_interior_wedges(position, yaw, local_wedges, origin, scale))
-        for box in placed:
+            placed = (place_interior_boxes(position, angles[0], shape[1], origin, scale)
+                      + place_interior_wedges(position, angles[0], shape[2], origin, scale))
+        fragments += shape[-1]
+        for piece, box in enumerate(placed):
             cx, cy, _ = box["center_mm"]
             if abs(cx) > crop_w * 500.0 or abs(cy) > crop_h * 500.0:
                 continue
             box[INTERIOR_KEY] = index
+            box[FILE_KEY] = key
+            box[PIECE_KEY] = piece
             boxes.append(box)
 
     def terrain_mm(x_mm, y_mm):
@@ -302,7 +330,8 @@ def _convert(args):
     z_max_mm = max(max(row) for row in grid) * 1000.0 / TER_HEIGHT_UNITS_PER_METER
     z_max_mm += CARVE_SKY_MARGIN_MM
     square_mm = cell_m * 1000.0
-    upright = [box for box in boxes if box["kind"] == "box" and not is_tilted(box)]
+    upright = [box for box in boxes
+               if box["kind"] == "box" and not is_tilted(box) and "top_inset_mm" not in box]
     regions = []
     for sx, sy in empty_squares(mis_text):
         for tx in (-256, 0, 256):
@@ -333,15 +362,34 @@ def _convert(args):
         if z - ground_m < FLAG_MIN_ABOVE_TERRAIN_M:
             raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) lies {:.2f} m under the "
                              "terrain".format(team, x, y, z, ground_m - z))
-    flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
-                for team, x, y, z in mission.flags]
-    cleared = clear_flags(drop_buried(boxes, carved_terrain_mm), flags_mm, MIN_CLEARED_HEIGHT_MM)
+    kept_structures = unify_burial(boxes, drop_buried(boxes, carved_terrain_mm))
+    copy_of = {index: (key, position, angles, origin, scale)
+               for index, key, position, angles, scale, _tilted in copies}
+    floors = [flag_floor(kept_structures, carved_terrain_mm, flag[1:]) for flag in flags_mm]
+    flags_mm = twin_flags(flags_mm, {
+        flag[0]: copy_of[floor[1][INTERIOR_KEY]]
+        for flag, floor in zip(flags_mm, floors) if floor is not None and floor[1] is not None})
+    floors_mm = []
+    for team, x, y, z in flags_mm:
+        floor = flag_floor(kept_structures, carved_terrain_mm, (x, y, z))
+        if floor is None:
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within {:.1f} m "
+                             "below to {:.1f} m above it".format(
+                                 team, x / 1000.0 + origin[0], y / 1000.0 + origin[1],
+                                 z / 1000.0, FLAG_FLOOR_BELOW_MM / 1000.0,
+                                 FLAG_FLOOR_ABOVE_MM / 1000.0))
+        floors_mm.append((team, x, y, floor[0]))
+    cleared = clear_flag_headroom(kept_structures, floors_mm, MIN_CLEARED_HEIGHT_MM)
     kept = len({box.pop(INTERIOR_KEY) for box in cleared})
+    for box in cleared:
+        del box[FILE_KEY], box[PIECE_KEY]
     skipped = len(placements) - kept
-    objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
+    objectives = flag_objectives(floors_mm)
 
     crop_area = (origin[0] - crop_w / 2.0, origin[1] - crop_h / 2.0, crop_w, crop_h)
-    zones = spawn_boxes(crop_area, mission.flags, SPAWN_BOX_MIN_BEHIND_M)
+    stands_m = [(team, x / 1000.0 + origin[0], y / 1000.0 + origin[1], z / 1000.0)
+                for team, x, y, z in floors_mm]
+    zones = spawn_boxes(crop_area, stands_m, SPAWN_BOX_MIN_BEHIND_M)
     spawn_zones = [{
         "shape": "polygon",
         "points_mm": [[(x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0] for x, y in zones[team]],
@@ -358,7 +406,7 @@ def _convert(args):
         "cell_size_mm": int(round(cell_m * 1000.0)),
         "mirror": "none",
         "layers": [layer],
-        "structures": pedestals + cleared,
+        "structures": cleared,
         "spawn_zones": spawn_zones,
         "objectives": objectives,
         "skybox": skybox,
@@ -373,17 +421,20 @@ def _convert(args):
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
     wedges = sum(1 for structure in cleared if structure["kind"] == "wedge")
+    frusta = sum(1 for structure in cleared if structure["kind"] == "frustum")
+    fitted = sum(1 for shape in shapes.values() if shape[0] == "fit")
     return ("t2_to_source: grid {}x{}, interiors kept {} skipped {}, boxes {}, wedges {}, "
-            "carves {}, fragments dropped {}".format(cols, rows, kept, skipped,
-                                                     len(cleared) - wedges, wedges, len(regions),
-                                                     fragments))
+            "frusta {}, fitted {}, carves {}, fragments dropped {}".format(
+                cols, rows, kept, skipped, len(cleared) - wedges - frusta, wedges, frusta, fitted,
+                len(regions), fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --t2-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (grid size, interiors kept and skipped,
-    interior boxes, interior wedges (`wedges W`) and terrain carves written, detached fragment
-    boxes and wedges dropped summed over every placed non-rock interior).
+    interior boxes including tapered boxes (`boxes B`), interior wedges (`wedges W`), interior
+    frustums (`frusta R`), interior files using the fitted shapes (`fitted F`) and terrain carves
+    written, detached fragment pieces dropped summed over every placed non-rock interior).
     \\detail --style-from reads an existing manifest completely before anything is written, so it
     may be the manifest --out overwrites; it copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present, and no
@@ -398,7 +449,8 @@ def main(argv=None):
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     .mis, .ter or .dif, a .dif that interior_solid.dif_bsp rejects, a parse_mis check
     with squareSize 8 or 9 accepted, a
-    flag more than 0.5 m under the terrain, an unreadable --style-from)."""
+    flag more than 0.5 m under the terrain, a flag with no floor within 1.0 m below to 0.5 m above
+    it (`flag ... has no floor within`), an unreadable --style-from)."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--t2-data", dest="t2_data", required=True,

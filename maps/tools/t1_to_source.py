@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Converts an original Tribes 1 mission (.mis text, .ted terrain volume, .dis/.dig interiors in
 the GameData zips) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
-JSON manifest (flag stands, pedestals, interior boxes, spawn zones, layer style, skybox, sun).
+JSON manifest (flag stands, interior structures, spawn zones, layer style, skybox, sun).
 
 Usage:
     python3 maps/tools/t1_to_source.py --game-data GameData --mission Raindance \\
@@ -18,12 +18,13 @@ import struct
 import sys
 from dataclasses import dataclass
 
-from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, place_interior_boxes,
-                               place_interior_wedges, quarter_turns)
+from classic_placement import (FLAG_FLOOR_ABOVE_MM, FLAG_FLOOR_BELOW_MM, MIN_CLEARED_HEIGHT_MM,
+                               clear_flag_headroom, drop_buried, flag_floor, flag_objectives,
+                               interior_local_m, place_fitted, place_interior_boxes,
+                               place_interior_wedges, quarter_turns, twin_flags, unify_burial)
 from darkstar_volume import (TerrainBlock, interior_dig_names, open_volume, read_terrain_block,
                              read_terrain_index)
-from interior_slopes import interior_shapes
+from interior_fit import classic_shapes
 from interior_solid import dig_bsp
 from ter_to_source import (CROP_MARGIN_M, SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM,
                            classify_interior, spawn_boxes, write_png16)
@@ -32,6 +33,8 @@ MAX_LEVEL = 65535
 DROP_POINT_MIN_ABOVE_M = -0.5
 TILT_WARN_RAD = 1e-3
 INTERIOR_KEY = "_interior"
+FILE_KEY = "_file"
+PIECE_KEY = "_piece"
 LAYER_STYLES = {
     "lush.dml": {
         "fill_color": [0.42, 0.46, 0.4, 0.5],
@@ -352,9 +355,8 @@ def _convert(args):
 
     volumes = _Volumes(_zip_paths(args.game_data, args.mission))
     half_w_mm, half_h_mm = extent[2] * 500.0, extent[3] * 500.0
-    shapes = {}
-    fragments = 0
-    boxes = []
+    bsps = {}
+    copies = []
     for index, (file_name, position, rotation) in enumerate(mission.interiors):
         if classify_interior(file_name) is None:
             continue
@@ -362,34 +364,75 @@ def _convert(args):
         if not digs:
             raise ValueError("{} lists no .dig".format(file_name))
         key = digs[0].lower()
-        if key not in shapes:
-            shapes[key] = interior_shapes(dig_bsp(volumes.read(digs[0])))
-        local_boxes, local_wedges, dropped = shapes[key]
-        fragments += dropped
+        if key not in bsps:
+            bsps[key] = dig_bsp(volumes.read(digs[0]))
         if abs(rotation[0]) > TILT_WARN_RAD or abs(rotation[1]) > TILT_WARN_RAD:
             print("t1_to_source: warning: {} tilt ({:.3f}, {:.3f}) rad ignored".format(
                 file_name, rotation[0], rotation[1]), file=sys.stderr)
-        placed = (place_interior_boxes(position, rotation[2], local_boxes, origin)
-                  + place_interior_wedges(position, rotation[2], local_wedges, origin))
-        for box in placed:
-            cx, cy, _ = box["center_mm"]
+        copies.append((index, key, position, (rotation[2], 0.0, 0.0)))
+
+    flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
+                for team, x, y, z in mission.flags]
+    flag_points = {}
+    for _team, fx, fy, fz in flags_mm:
+        for _index, key, position, angles in copies:
+            local = interior_local_m(position, angles, (fx, fy, fz), origin)
+            bsp = bsps[key]
+            if bsp.low[0] <= local[0] <= bsp.high[0] and bsp.low[1] <= local[1] <= bsp.high[1]:
+                flag_points.setdefault(key, []).append(local)
+    shapes = {key: classic_shapes(bsp, tuple(flag_points.get(key, ())))
+              for key, bsp in bsps.items()}
+
+    fragments = 0
+    placed = []
+    for index, key, position, angles in copies:
+        shape = shapes[key]
+        if shape[0] == "fit":
+            structures = place_fitted(position, angles, shape[1], origin)
+        else:
+            structures = (place_interior_boxes(position, angles[0], shape[1], origin)
+                          + place_interior_wedges(position, angles[0], shape[2], origin))
+        fragments += shape[-1]
+        for piece, structure in enumerate(structures):
+            cx, cy, _ = structure["center_mm"]
             if abs(cx) > half_w_mm or abs(cy) > half_h_mm:
                 continue
-            box[INTERIOR_KEY] = index
-            boxes.append(box)
+            structure[INTERIOR_KEY] = index
+            structure[FILE_KEY] = key
+            structure[PIECE_KEY] = piece
+            placed.append(structure)
 
     def ground_mm(x_mm, y_mm):
         return 1000.0 * _terrain_bilinear_m(block, unit_m, mission.terrain_position_m,
                                             x_mm / 1000.0 + origin[0], y_mm / 1000.0 + origin[1])
 
-    flags_mm = [(team, (x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0, z * 1000.0)
-                for team, x, y, z in mission.flags]
-    cleared = clear_flags(drop_buried(boxes, ground_mm), flags_mm, MIN_CLEARED_HEIGHT_MM)
-    kept = len({box.pop(INTERIOR_KEY) for box in cleared})
+    kept_structures = unify_burial(placed, drop_buried(placed, ground_mm))
+    copy_of = {index: (key, position, angles, origin, (1.0, 1.0, 1.0))
+               for index, key, position, angles in copies}
+    floors = [flag_floor(kept_structures, ground_mm, flag[1:]) for flag in flags_mm]
+    flags_mm = twin_flags(flags_mm, {
+        flag[0]: copy_of[floor[1][INTERIOR_KEY]]
+        for flag, floor in zip(flags_mm, floors) if floor is not None and floor[1] is not None})
+    floors_mm = []
+    for team, x, y, z in flags_mm:
+        floor = flag_floor(kept_structures, ground_mm, (x, y, z))
+        if floor is None:
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within {:.1f} m "
+                             "below to {:.1f} m above it".format(
+                                 team, x / 1000.0 + origin[0], y / 1000.0 + origin[1],
+                                 z / 1000.0, FLAG_FLOOR_BELOW_MM / 1000.0,
+                                 FLAG_FLOOR_ABOVE_MM / 1000.0))
+        floors_mm.append((team, x, y, floor[0]))
+    cleared = clear_flag_headroom(kept_structures, floors_mm, MIN_CLEARED_HEIGHT_MM)
+    kept = len({structure.pop(INTERIOR_KEY) for structure in cleared})
+    for structure in cleared:
+        del structure[FILE_KEY], structure[PIECE_KEY]
     skipped = len(mission.interiors) - kept
-    objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
+    objectives = flag_objectives(floors_mm)
 
-    zones = spawn_boxes(extent, mission.flags, SPAWN_BOX_MIN_BEHIND_M)
+    stands_m = [(team, x / 1000.0 + origin[0], y / 1000.0 + origin[1], z / 1000.0)
+                for team, x, y, z in floors_mm]
+    zones = spawn_boxes(extent, stands_m, SPAWN_BOX_MIN_BEHIND_M)
     spawn_zones = [{
         "shape": "polygon",
         "points_mm": [[(x - origin[0]) * 1000.0, (y - origin[1]) * 1000.0] for x, y in zones[team]],
@@ -409,7 +452,7 @@ def _convert(args):
         "cell_size_mm": int(unit_m * 1000),
         "mirror": "none",
         "layers": [layer],
-        "structures": pedestals + cleared,
+        "structures": cleared,
         "spawn_zones": spawn_zones,
         "objectives": objectives,
         "skybox": skybox,
@@ -422,21 +465,26 @@ def _convert(args):
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), levels)
     wedges = sum(1 for structure in cleared if structure["kind"] == "wedge")
+    frusta = sum(1 for structure in cleared if structure["kind"] == "frustum")
+    fitted = sum(1 for shape in shapes.values() if shape[0] == "fit")
     return ("t1_to_source: block range {:.2f}..{:.2f} m, grid {}x{}, interiors kept {} skipped "
-            "{}, boxes {}, wedges {}, fragments dropped {}".format(
+            "{}, boxes {}, wedges {}, frusta {}, fitted {}, fragments dropped {}".format(
                 min(block.heights_m), max(block.heights_m), len(grid[0]), len(grid), kept, skipped,
-                len(cleared) - wedges, wedges, fragments))
+                len(cleared) - wedges - frusta, wedges, frusta, fitted, fragments))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --mission from --game-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line (block range, grid size, interiors kept
-    and skipped, interior boxes written, interior wedges written (`wedges W`), detached fragment
-    boxes and wedges dropped summed over every placed non-rock interior).
+    and skipped, interior boxes written including tapered boxes (`boxes B`), interior wedges
+    written (`wedges W`), interior frustums written (`frusta R`), interior files using the fitted
+    shapes (`fitted F`), detached fragment pieces dropped summed over every placed non-rock
+    interior).
     \\return 0 on success, 2 with a message on stderr on any input or validation error (missing
     file, unreadable volume, missing .dis or .dig, a .dig that interior_solid.dig_bsp rejects,
     unsupported terrain or material list, height out of the 16-bit range, a drop point more than
-    0.5 m under the terrain)."""
+    0.5 m under the terrain, a flag with no floor within 1.0 m below to 0.5 m above it (`flag ...
+    has no floor within`))."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game-data", dest="game_data", required=True,
