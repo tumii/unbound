@@ -986,6 +986,50 @@ class ClearFlagHeadroomTest(unittest.TestCase):
         self.assertEqual(box, before)
 
 
+
+class ClearFlagHeadroomDiscTest(unittest.TestCase):
+    """The column is cleared over the whole stand disc, not only over the flag point."""
+
+    FLOOR_Z = 10000.0
+    FLOORS = [(1, 0.0, 0.0, FLOOR_Z)]
+    OFF = 1000.0          # inside the disc, beside the flag point
+    SMALL = (400.0, 400.0)
+
+    def clear(self, structures):
+        return cp.clear_flag_headroom(structures, self.FLOORS, 0.0)
+
+    def test_crate_inside_the_disc_off_the_flag_point_is_raised(self):
+        crate = _box(self.OFF, 0.0, 9000.0, 14000.0, self.SMALL)
+        out = self.clear([crate])
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(_bottom_top(out[0])[0], self.FLOOR_Z + cp.FLAG_HEADROOM_MM, places=6)
+        self.assertEqual(self.clear([_box(self.OFF, 0.0, 9000.0, 12000.0, self.SMALL)]), [])
+
+    def test_piece_just_outside_the_disc_stays(self):
+        x = cp.FLAG_STAND_RADIUS_MM + self.SMALL[0] + 50.0
+        crate = _box(x, 0.0, 9000.0, 12000.0, self.SMALL)
+        self.assertEqual(self.clear([crate]), [crate])
+
+    def test_crate_top_at_the_floor_is_untouched(self):
+        crate = _box(self.OFF, 0.0, 9000.0, self.FLOOR_Z + cp.FOOTPRINT_TOLERANCE_MM, self.SMALL)
+        self.assertEqual(self.clear([crate]), [crate])
+
+    def test_other_kinds_inside_the_disc_are_dropped(self):
+        tilted = _box(self.OFF, 0.0, 11000.0, 12000.0, self.SMALL)
+        tilted["roll_deg"] = 5.0
+        for s in (_tapered(self.OFF, 0.0, 11000.0, 20000.0, self.SMALL, (100.0, 100.0, 100.0, 100.0)),
+                  _frustum(self.OFF, 0.0, 11000.0, 20000.0, 400.0, 200.0),
+                  _wedge(self.OFF, 0.0, 11000.0, 20000.0, self.SMALL), tilted):
+            with self.subTest(kind=s["kind"], tilted="roll_deg" in s):
+                self.assertEqual(self.clear([s]), [])
+
+    def test_frustum_whose_circle_reaches_the_disc_is_dropped(self):
+        r = 1000.0
+        near = _frustum(cp.FLAG_STAND_RADIUS_MM + r - 100.0, 0.0, 11000.0, 20000.0, r, r)
+        far = _frustum(cp.FLAG_STAND_RADIUS_MM + r + 100.0, 0.0, 11000.0, 20000.0, r, r)
+        self.assertEqual(self.clear([near]), [])
+        self.assertEqual(self.clear([far]), [far])
+
 class DropBuriedFittedTest(unittest.TestCase):
 
     def test_frustum_clearing_the_terrain_at_one_sample_is_kept(self):

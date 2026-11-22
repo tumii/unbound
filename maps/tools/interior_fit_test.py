@@ -382,6 +382,27 @@ class FlagSpaceAfterSnappingTest(unittest.TestCase):
     def test_beside_a_cylinder(self):
         self.check(cylinder_bsp(radius=6.0, height=6.0, sides=32), (6.5, 0.5, 0.0))
 
+    def test_extracted_frustum_keeps_out_of_flag_space_beside_a_faceted_rim(self):
+        # The flag stands at a facet's midpoint, where the cylinder's circle bulges past the
+        # flat facet into cells that are empty and kept open.
+        for sides in (12, 32):
+            with self.subTest(sides=sides):
+                a = math.pi / sides
+                r = 6.0 * math.cos(a) + 1.0
+                b = cylinder_bsp(radius=6.0, height=6.0, sides=sides)
+                sh = shell(b)
+                point = (r * math.cos(a), r * math.sin(a), 0.0)
+                keep = f.flag_space_cells(sh, [point])
+                self.assertTrue(keep)
+                self.assertTrue(any(not sh.raw.cells[c] for c in keep))
+                pieces, _ = f.fit_pieces(sh, keep_open=frozenset(keep))
+                for c in keep:
+                    centre = cell_centre(sh.shell, c)
+                    for p in pieces:
+                        if p.kind == "frustum":
+                            self.assertFalse(piece_holds(p, centre), (p, centre))
+                self.check(b, point)
+
     def test_under_an_overhanging_top(self):
         self.check(inverted_pyramid_bsp(0.0, 6.0, 9.0), (5.5, 0.5, 0.0))
 
