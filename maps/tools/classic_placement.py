@@ -630,26 +630,57 @@ def _column_extent(structure):
     return cx - ex, cy - ey, cx + ex, cy + ey, cz - hz, cz + hz
 
 
+def _disc_hits(structure, fx_mm, fy_mm):
+    """\\brief Whether a structure's footprint reaches into the flag stand disc about (fx, fy).
+    \\detail The footprint: a frustum's circle of radius max(bottom, top radius); a tilted
+    structure's axis-aligned rectangle around the (x, y) of structure_world_corners; an untilted
+    box or wedge's yawed rectangle of its hull half extents (_hull_half: a tapered box widened by
+    its overhang). It reaches into the disc when a frustum's circle comes within
+    FLAG_STAND_RADIUS_MM of (fx, fy), or when a point of stand_disc_samples(fx, fy) lies in the
+    rectangle (FOOTPRINT_TOLERANCE_MM tolerance) or the rectangle's centre lies within
+    FLAG_STAND_RADIUS_MM of (fx, fy) (so a piece smaller than the sample spacing is found)."""
+    tolerance = FOOTPRINT_TOLERANCE_MM
+    cx, cy = structure["center_mm"][0], structure["center_mm"][1]
+    if structure.get("kind") == "frustum":
+        r = max(structure["bottom_radius_mm"], structure["top_radius_mm"])
+        return math.hypot(cx - fx_mm, cy - fy_mm) <= FLAG_STAND_RADIUS_MM + r + tolerance
+    if is_tilted(structure):
+        x0, y0, x1, y1 = _corner_rectangle(structure)
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        hx, hy, cos_yaw, sin_yaw = (x1 - x0) / 2.0, (y1 - y0) / 2.0, 1.0, 0.0
+    else:
+        hx, hy, _hz = _hull_half(structure)
+        yaw = math.radians(structure.get("yaw_deg", 0.0))
+        cos_yaw, sin_yaw = math.cos(yaw), math.sin(yaw)
+    if math.hypot(cx - fx_mm, cy - fy_mm) <= FLAG_STAND_RADIUS_MM + tolerance:
+        return True
+    for px, py in stand_disc_samples(fx_mm, fy_mm):
+        dx, dy = px - cx, py - cy
+        u = cos_yaw * dx + sin_yaw * dy
+        v = -sin_yaw * dx + cos_yaw * dy
+        if abs(u) <= hx + tolerance and abs(v) <= hy + tolerance:
+            return True
+    return False
+
+
 def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
-    """\\brief clear_flags without the floor clip: opens the FLAG_HEADROOM_MM column above each
-    flag's floor; structures elsewhere are returned unchanged and in order. Pure (inputs are not
-    modified).
+    """\\brief clear_flags without the floor clip: opens the FLAG_HEADROOM_MM column over each
+    flag's whole stand disc; structures elsewhere are returned unchanged and in order. Pure
+    (inputs are not modified).
     \\pre floors_mm: (team, x, y, floor_z) in the structures' local mm; structures absolute
     manifest dicts as place_fitted, place_interior_boxes, place_interior_wedges and
     place_tilted_interior return.
     \\detail For each flag (team, x, y, floor_z) in turn, a structure whose top <= floor_z +
     FOOTPRINT_TOLERANCE_MM (the floor and everything under it) or whose bottom >= floor_z +
-    FLAG_HEADROOM_MM is never touched. Otherwise: an untilted, untapered box whose yawed
-    footprint holds (x, y) within FOOTPRINT_TOLERANCE_MM gets its bottom raised to floor_z +
-    FLAG_HEADROOM_MM (keeping its x/y centre, footprint, yaw and top) and is dropped when that
-    reaches its top; any other structure (wedge, tapered box, frustum, tilted structure) whose
-    bounding footprint holds (x, y) within FOOTPRINT_TOLERANCE_MM is dropped. The bounding
-    footprint and z range are: a frustum's square of half side max(bottom, top radius) about its
-    centre and cz -+ half_height_mm; a tilted structure's axis-aligned rectangle and z range of
-    structure_world_corners; an untilted wedge's or tapered box's axis-aligned rectangle around
-    its yawed footprint (a tapered box widened by max(0, -min(neg, pos)) of its insets per axis)
-    and cz -+ hz. Additionally, a box this function raised is dropped when its remaining height
-    is < min_height_mm; boxes it did not move are never dropped by that rule."""
+    FLAG_HEADROOM_MM is never touched, and neither is one whose footprint does not reach into the
+    stand disc (_disc_hits: the disc of FLAG_STAND_RADIUS_MM about (x, y), tested on
+    stand_disc_samples and by the footprint's centre). Otherwise: an untilted, untapered box gets
+    its bottom raised to floor_z + FLAG_HEADROOM_MM (keeping its x/y centre, footprint, yaw and
+    top) and is dropped when that reaches its top; any other structure (wedge, tapered box,
+    frustum, tilted structure) is dropped. A structure's z range: a frustum's cz -+
+    half_height_mm, a tilted structure's range of structure_world_corners, otherwise cz -+ hz.
+    Additionally, a box this function raised is dropped when its remaining height is <
+    min_height_mm; boxes it did not move are never dropped by that rule."""
     result = [copy.deepcopy(structure) for structure in structures]
     moved = set()
     tolerance = FOOTPRINT_TOLERANCE_MM
@@ -657,26 +688,19 @@ def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
         ceiling = floor_z + FLAG_HEADROOM_MM
         kept = []
         for structure in result:
-            x0, y0, x1, y1, bottom, top = _column_extent(structure)
-            if top <= floor_z + tolerance or bottom >= ceiling:
+            _x0, _y0, _x1, _y1, bottom, top = _column_extent(structure)
+            if (top <= floor_z + tolerance or bottom >= ceiling
+                    or not _disc_hits(structure, fx, fy)):
                 kept.append(structure)
                 continue
             plain_box = (structure.get("kind") == "box" and not is_tilted(structure)
                          and "top_inset_mm" not in structure)
-            if plain_box:
-                if not _footprint_holds(structure, fx, fy):
-                    kept.append(structure)
-                    continue
-                if ceiling >= top:
-                    continue
-                moved.add(id(structure))
-                structure["center_mm"][2] = (ceiling + top) / 2.0
-                structure["half_mm"][2] = (top - ceiling) / 2.0
-                kept.append(structure)
+            if not plain_box or ceiling >= top:
                 continue
-            if not (x0 - tolerance <= fx <= x1 + tolerance
-                    and y0 - tolerance <= fy <= y1 + tolerance):
-                kept.append(structure)
+            moved.add(id(structure))
+            structure["center_mm"][2] = (ceiling + top) / 2.0
+            structure["half_mm"][2] = (top - ceiling) / 2.0
+            kept.append(structure)
         result = kept
     return [structure for structure in result
             if id(structure) not in moved or structure["half_mm"][2] * 2.0 >= min_height_mm]
