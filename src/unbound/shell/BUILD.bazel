@@ -214,6 +214,7 @@ cc_library(
 cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
+    data = ["//maps:drop_fpsmap"],
     deps = [
         ":hud_state",
         ":session_datums",
@@ -221,8 +222,10 @@ cc_test(
         "//src/unbound/input:keymap",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/render:minimap_layout",
         "//src/unbound/render:speed_unit",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world:map_data",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/profile:data",

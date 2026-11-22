@@ -2,16 +2,21 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -23,20 +28,24 @@
 namespace unbound::render {
 namespace {
 
+// The centred rectangle field of a map of `w` x `d` mm (the map extent).
+PlayBoundsMm mapField(double w, double d) {
+    return PlayBoundsMm{-w / 2.0, w / 2.0, -d / 2.0, d / 2.0};
+}
+
 // -- fitOverviewView ----------------------------------------------------------
 
 TEST(FitOverviewViewTest, WholeMapFitPicksTheLimitingAxisAndCentresOnTheOriginIgnoringCenterArgs) {
     HudRect rect{0.0f, 0.0f, 300.0f, 100.0f};  // wide rect
-    OverviewView const wide =
-        fitOverviewView(rect, /*map_width_mm=*/1000.0, /*map_depth_mm=*/2000.0, /*range_m=*/0.0,
-                        /*center_x_mm=*/555.0, /*center_y_mm=*/-777.0);
+    OverviewView const wide = fitOverviewView(rect, mapField(1000.0, 2000.0), /*range_m=*/0.0,
+                                              /*center_x_mm=*/555.0, /*center_y_mm=*/-777.0);
     // w/map_width = 0.3, h/map_depth = 0.05 -> height is the limiting axis.
     EXPECT_DOUBLE_EQ(wide.pixels_per_mm, 100.0 / 2000.0);
     EXPECT_DOUBLE_EQ(wide.center_x_mm, 0.0);
     EXPECT_DOUBLE_EQ(wide.center_y_mm, 0.0);
 
     HudRect const tall{0.0f, 0.0f, 100.0f, 300.0f};  // tall rect, same map
-    OverviewView const from_tall = fitOverviewView(tall, 1000.0, 2000.0, 0.0, 0.0, 0.0);
+    OverviewView const from_tall = fitOverviewView(tall, mapField(1000.0, 2000.0), 0.0, 0.0, 0.0);
     // w/map_width = 0.1, h/map_depth = 0.15 -> width is the limiting axis this time.
     EXPECT_DOUBLE_EQ(from_tall.pixels_per_mm, 100.0 / 1000.0);
 }
@@ -44,7 +53,7 @@ TEST(FitOverviewViewTest, WholeMapFitPicksTheLimitingAxisAndCentresOnTheOriginIg
 TEST(FitOverviewViewTest, RangeModeUsesRectWidthOverRangeAndKeepsTheGivenCentreUnclamped) {
     HudRect const rect{10.0f, 20.0f, 200.0f, 200.0f};
     OverviewView const view =
-        fitOverviewView(rect, /*map_width_mm=*/500.0, /*map_depth_mm=*/500.0, /*range_m=*/100.0,
+        fitOverviewView(rect, mapField(500.0, 500.0), /*range_m=*/100.0,
                         /*center_x_mm=*/999'999.0, /*center_y_mm=*/-999'999.0);
     EXPECT_DOUBLE_EQ(view.pixels_per_mm, 200.0 / (100.0 * 1000.0));
     // Unclamped: a centre far outside the (tiny) map is kept exactly.
@@ -668,7 +677,7 @@ enum class Bound { k_width, k_height };
 
 void expectFitted(HudElement const& e, double map_w, double map_d, Bound bound) {
     HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
-    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, mapField(map_w, map_d));
     float const f = pivotFraction(e.pivot);
     EXPECT_NEAR(d.w / d.h, map_w / map_d, 1e-4 * map_w / map_d);
     if (bound == Bound::k_width) {
@@ -688,7 +697,7 @@ void expectFitted(HudElement const& e, double map_w, double map_d, Bound bound) 
 
 void expectEqualsR(HudElement const& e, double map_w, double map_d, float tol) {
     HudRect const r = resolveHudRect(e, k_mm_vw, k_mm_vh, 0, 0);
-    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, map_w, map_d);
+    HudRect const d = minimapDrawRect(e, k_mm_vw, k_mm_vh, mapField(map_w, map_d));
     EXPECT_NEAR(d.x, r.x, tol);
     EXPECT_NEAR(d.y, r.y, tol);
     EXPECT_NEAR(d.w, r.w, tol);
@@ -744,6 +753,294 @@ TEST(MinimapDrawRectTest, AnAspectOneFloatStepFromTheElementsGivesTheElementRect
                           1e-3f);
         }
     }
+}
+
+// -- play field: minimapField / minimapRound --------------------------------------------------
+
+PlayBoundsMm rectField(double x0, double x1, double y0, double y1) {
+    return PlayBoundsMm{x0, x1, y0, y1};
+}
+
+HudElement minimapElement(float w, float h, float range_m, HudAnchor pivot) {
+    HudElement e;
+    e.type = HudElementType::k_minimap;
+    e.anchor = HudAnchor::k_top_left;
+    e.pivot = pivot;
+    e.offset_x = 40.0f;
+    e.offset_y = 30.0f;
+    e.width = w;
+    e.height = h;
+    e.range_m = range_m;
+    return e;
+}
+
+double shoelace(std::span<OverviewScreenPoint const> poly) {
+    double sum = 0.0;
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        OverviewScreenPoint const a = poly[i];
+        OverviewScreenPoint const b = poly[(i + 1) % poly.size()];
+        sum += static_cast<double>(a.x) * b.y - static_cast<double>(b.x) * a.y;
+    }
+    return sum;
+}
+
+double polyArea(std::span<OverviewScreenPoint const> poly) {
+    return std::abs(shoelace(poly)) / 2.0;
+}
+
+// Clockwise on screen (y down): positive shoelace.
+std::vector<OverviewScreenPoint> square(float x0, float y0, float x1, float y1) {
+    return {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+}
+
+bool samePoint(OverviewScreenPoint a, OverviewScreenPoint b) {
+    return std::abs(a.x - b.x) < 1e-4f && std::abs(a.y - b.y) < 1e-4f;
+}
+
+TEST(MinimapFieldTest, ASetPlayFieldIsReturnedUnchanged) {
+    for (PlayBoundsMm const& f :
+         {rectField(-500.0, 500.0, -300.0, 300.0), circleBounds(1000.0, -2000.0, 50'000.0),
+          rectField(-1000.0, 3000.0, 500.0, 1500.0)}) {
+        EXPECT_EQ(minimapField(f, 999'000.0, 777'000.0), f);
+    }
+}
+
+TEST(MinimapFieldTest, NoPlayFieldGivesTheCentredMapExtent) {
+    EXPECT_EQ(minimapField(std::nullopt, 4000.0, 4000.0),
+              rectField(-2000.0, 2000.0, -2000.0, 2000.0));
+    EXPECT_EQ(minimapField(std::nullopt, 6000.0, 2000.0),
+              rectField(-3000.0, 3000.0, -1000.0, 1000.0));
+}
+
+TEST(MinimapRoundTest, CircleFieldInWholeMapModeIsRound) {
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, 1000.0);
+    EXPECT_TRUE(minimapRound(minimapElement(200, 200, 0.0f, HudAnchor::k_top_left), c));
+    EXPECT_TRUE(minimapRound(minimapElement(200, 200, -5.0f, HudAnchor::k_top_left), c));
+}
+
+TEST(MinimapRoundTest, RangeModeOrARectangleFieldIsNotRound) {
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, 1000.0);
+    PlayBoundsMm const r = rectField(-10.0, 10.0, -10.0, 10.0);
+    EXPECT_FALSE(minimapRound(minimapElement(200, 200, 50.0f, HudAnchor::k_top_left), c));
+    for (float range : {-5.0f, 0.0f, 50.0f}) {
+        EXPECT_FALSE(minimapRound(minimapElement(200, 200, range, HudAnchor::k_top_left), r));
+    }
+}
+
+// -- fitOverviewView over a field ------------------------------------------------------------
+
+TEST(FitOverviewViewFieldTest, OffCentreRectangleFieldIsCentredAndTouchesTheLimitingEdges) {
+    HudRect const rect{10.0f, 20.0f, 300.0f, 200.0f};
+    PlayBoundsMm const f = rectField(-1000.0, 3000.0, 500.0, 1500.0);  // W 4000, D 1000
+    OverviewView const v = fitOverviewView(rect, f, 0.0, 77.0, 88.0);
+    EXPECT_DOUBLE_EQ(v.center_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(v.center_y_mm, 1000.0);
+    // Width limits (300/4000 < 200/1000): x corners on the left/right edges, y strictly inside.
+    OverviewScreenPoint const tl = overviewToScreen(v, f.min_x_mm, f.max_y_mm);
+    OverviewScreenPoint const br = overviewToScreen(v, f.max_x_mm, f.min_y_mm);
+    EXPECT_NEAR(tl.x, rect.x, 1e-3);
+    EXPECT_NEAR(br.x, rect.x + rect.w, 1e-3);
+    EXPECT_GT(tl.y, rect.y + 1e-3);
+    EXPECT_LT(br.y, rect.y + rect.h - 1e-3);
+    EXPECT_LT(tl.y, br.y);  // north up
+}
+
+TEST(FitOverviewViewFieldTest, CircleFieldFitsTheDiameterAndCentresOnTheCircle) {
+    HudRect const rect{0.0f, 0.0f, 300.0f, 200.0f};
+    OverviewView const v =
+        fitOverviewView(rect, circleBounds(5000.0, -3000.0, 1000.0), 0.0, 0.0, 0.0);
+    EXPECT_DOUBLE_EQ(v.pixels_per_mm, 200.0 / 2000.0);
+    EXPECT_DOUBLE_EQ(v.center_x_mm, 5000.0);
+    EXPECT_DOUBLE_EQ(v.center_y_mm, -3000.0);
+}
+
+TEST(FitOverviewViewFieldTest, RangeModeIgnoresTheField) {
+    HudRect const rect{0.0f, 0.0f, 300.0f, 200.0f};
+    OverviewView const a =
+        fitOverviewView(rect, circleBounds(5000.0, -3000.0, 1000.0), 50.0, 1.0, 2.0);
+    OverviewView const b = fitOverviewView(rect, rectField(-9.0, 9.0, -1.0, 1.0), 50.0, 1.0, 2.0);
+    EXPECT_DOUBLE_EQ(a.pixels_per_mm, 300.0 / 50'000.0);
+    EXPECT_DOUBLE_EQ(a.pixels_per_mm, b.pixels_per_mm);
+    EXPECT_DOUBLE_EQ(a.center_x_mm, b.center_x_mm);
+    EXPECT_DOUBLE_EQ(a.center_y_mm, b.center_y_mm);
+}
+
+// -- minimapDrawRect over a field -------------------------------------------------------------
+
+TEST(MinimapDrawRectFieldTest, RangeModeIsTheElementRectForAnyField) {
+    HudElement const e = minimapElement(300, 200, 80.0f, HudAnchor::k_center);
+    HudRect const r = resolveHudRect(e, 1280, 720, 0, 0);
+    for (PlayBoundsMm const& f :
+         {circleBounds(0, 0, 1000), rectField(-1000.0, 3000.0, 500.0, 1500.0)}) {
+        HudRect const d = minimapDrawRect(e, 1280, 720, f);
+        EXPECT_FLOAT_EQ(d.x, r.x);
+        EXPECT_FLOAT_EQ(d.y, r.y);
+        EXPECT_FLOAT_EQ(d.w, r.w);
+        EXPECT_FLOAT_EQ(d.h, r.h);
+    }
+}
+
+TEST(MinimapDrawRectFieldTest, CircleFieldGivesASquareKeepingThePivotPoint) {
+    PlayBoundsMm const c = circleBounds(100, 200, 1000);
+    HudElement const tl = minimapElement(300, 200, 0.0f, HudAnchor::k_top_left);
+    HudRect const r = resolveHudRect(tl, 1280, 720, 0, 0);
+    HudRect const d = minimapDrawRect(tl, 1280, 720, c);
+    EXPECT_NEAR(d.w, std::min(r.w, r.h), 1e-3);
+    EXPECT_NEAR(d.h, std::min(r.w, r.h), 1e-3);
+    EXPECT_NEAR(d.x, r.x, 1e-3);
+    EXPECT_NEAR(d.y, r.y, 1e-3);
+
+    HudElement const ce = minimapElement(300, 200, 0.0f, HudAnchor::k_center);
+    HudRect const rc = resolveHudRect(ce, 1280, 720, 0, 0);
+    HudRect const dc = minimapDrawRect(ce, 1280, 720, c);
+    EXPECT_NEAR(dc.w, std::min(rc.w, rc.h), 1e-3);
+    EXPECT_NEAR(dc.h, std::min(rc.w, rc.h), 1e-3);
+    EXPECT_NEAR(dc.x + dc.w / 2, rc.x + rc.w / 2, 1e-3);
+    EXPECT_NEAR(dc.y + dc.h / 2, rc.y + rc.h / 2, 1e-3);
+}
+
+TEST(MinimapDrawRectFieldTest, RectangleFieldTakesItsAspectAndTheLimitingSide) {
+    HudElement const e = minimapElement(300, 200, 0.0f, HudAnchor::k_top_left);
+    HudRect const r = resolveHudRect(e, 1280, 720, 0, 0);
+    // 4 : 1, width limits in a 3 : 2 element.
+    HudRect const d = minimapDrawRect(e, 1280, 720, rectField(-1000.0, 3000.0, 500.0, 1500.0));
+    EXPECT_NEAR(d.w / d.h, 4.0, 4e-4);
+    EXPECT_FLOAT_EQ(d.w, r.w);
+    // 1 : 3, height limits.
+    HudRect const dt = minimapDrawRect(e, 1280, 720, rectField(-1000.0, 0.0, 0.0, 3000.0));
+    EXPECT_NEAR(dt.w / dt.h, 1.0 / 3.0, 1e-4 / 3.0);
+    EXPECT_FLOAT_EQ(dt.h, r.h);
+}
+
+// -- minimapFieldOutline ----------------------------------------------------------------------
+
+TEST(MinimapFieldOutlineTest, RectangleIsItsFourCornersClockwiseFromTopLeft) {
+    PlayBoundsMm const f = rectField(-1000.0, 3000.0, 500.0, 1500.0);
+    OverviewView const v = fitOverviewView({0, 0, 300, 200}, f, 0.0, 0.0, 0.0);
+    std::vector<OverviewScreenPoint> const o = minimapFieldOutline(v, f);
+    ASSERT_EQ(o.size(), 4u);
+    std::array<OverviewScreenPoint, 4> const want{
+        overviewToScreen(v, f.min_x_mm, f.max_y_mm), overviewToScreen(v, f.max_x_mm, f.max_y_mm),
+        overviewToScreen(v, f.max_x_mm, f.min_y_mm), overviewToScreen(v, f.min_x_mm, f.min_y_mm)};
+    for (std::size_t i = 0; i < 4; ++i) {
+        EXPECT_FLOAT_EQ(o[i].x, want[i].x) << i;
+        EXPECT_FLOAT_EQ(o[i].y, want[i].y) << i;
+    }
+    EXPECT_GT(shoelace(o), 0.0);
+}
+
+TEST(MinimapFieldOutlineTest, CircleIsInscribedStartsEastAndRunsClockwiseOnScreen) {
+    PlayBoundsMm const c = circleBounds(5000, -3000, 1000);
+    OverviewView const v = fitOverviewView({10, 20, 300, 200}, c, 0.0, 0.0, 0.0);
+    std::vector<OverviewScreenPoint> const o = minimapFieldOutline(v, c);
+    ASSERT_EQ(o.size(), static_cast<std::size_t>(k_minimap_circle_segments));
+    OverviewScreenPoint const centre = overviewToScreen(v, 5000, -3000);
+    double const r_px = 1000.0 * v.pixels_per_mm;
+    for (OverviewScreenPoint const p : o) {
+        EXPECT_NEAR(std::hypot(p.x - centre.x, p.y - centre.y), r_px, 1e-3);
+    }
+    EXPECT_GT(o[0].x, centre.x);
+    EXPECT_NEAR(o[0].y, centre.y, 1e-3);
+    EXPECT_GT(o[1].y, centre.y);
+    EXPECT_GT(shoelace(o), 0.0);
+}
+
+// -- clipConvexPolygon ------------------------------------------------------------------------
+
+TEST(ClipConvexPolygonTest, SubjectInsideClipIsACyclicRotationOfTheSubject) {
+    std::vector<OverviewScreenPoint> const subject = square(1, 1, 2, 2);
+    std::vector<OverviewScreenPoint> const out = clipConvexPolygon(subject, square(0, 0, 3, 3));
+    ASSERT_EQ(out.size(), subject.size());
+    bool rotation = false;
+    for (std::size_t k = 0; k < subject.size() && !rotation; ++k) {
+        rotation = true;
+        for (std::size_t i = 0; i < subject.size(); ++i) {
+            rotation = rotation && samePoint(out[i], subject[(i + k) % subject.size()]);
+        }
+    }
+    EXPECT_TRUE(rotation);
+}
+
+TEST(ClipConvexPolygonTest, ClipInsideSubjectIsTheClipInTheSubjectsOrientation) {
+    std::vector<OverviewScreenPoint> clip = square(1, 1, 2, 2);
+    std::ranges::reverse(clip);  // counter-clockwise; the subject is clockwise
+    std::vector<OverviewScreenPoint> const out = clipConvexPolygon(square(0, 0, 3, 3), clip);
+    ASSERT_EQ(out.size(), clip.size());
+    for (OverviewScreenPoint const c : clip) {
+        EXPECT_TRUE(
+            std::ranges::any_of(out, [&](OverviewScreenPoint p) { return samePoint(p, c); }));
+    }
+    EXPECT_GT(shoelace(out), 0.0);
+}
+
+TEST(ClipConvexPolygonTest, DisjointOrTouchingPolygonsGiveAnEmptyResult) {
+    std::vector<OverviewScreenPoint> const clip = square(0, 0, 1, 1);
+    EXPECT_TRUE(clipConvexPolygon(square(5, 5, 6, 6), clip).empty());
+    EXPECT_TRUE(clipConvexPolygon(square(1, 1, 2, 2), clip).empty());  // one vertex
+    EXPECT_TRUE(clipConvexPolygon(square(1, 0, 2, 1), clip).empty());  // one edge
+}
+
+TEST(ClipConvexPolygonTest, PartialOverlapGivesTheOverlapArea) {
+    std::vector<OverviewScreenPoint> const clip = square(0, 0, 1, 1);
+    EXPECT_NEAR(polyArea(clipConvexPolygon(square(0.5f, 0, 1.5f, 1), clip)), 0.5, 1e-6);
+    EXPECT_NEAR(polyArea(clipConvexPolygon(square(0.5f, 0.5f, 1.5f, 1.5f), clip)), 0.25, 1e-6);
+}
+
+TEST(ClipConvexPolygonTest, ClipWindingDoesNotChangeTheResultAndTheSubjectKeepsItsOrientation) {
+    std::vector<OverviewScreenPoint> const subject = square(0.5f, 0.25f, 1.5f, 1.25f);
+    std::vector<OverviewScreenPoint> const cw = square(0, 0, 1, 1);
+    std::vector<OverviewScreenPoint> ccw = cw;
+    std::ranges::reverse(ccw);
+    std::vector<OverviewScreenPoint> const a = clipConvexPolygon(subject, cw);
+    std::vector<OverviewScreenPoint> const b = clipConvexPolygon(subject, ccw);
+    EXPECT_NEAR(polyArea(a), 0.375, 1e-6);
+    EXPECT_NEAR(polyArea(a), polyArea(b), 1e-6);
+    EXPECT_GT(shoelace(a), 0.0);
+    EXPECT_GT(shoelace(b), 0.0);
+
+    std::vector<OverviewScreenPoint> subject_ccw = subject;
+    std::ranges::reverse(subject_ccw);
+    EXPECT_LT(shoelace(clipConvexPolygon(subject_ccw, cw)), 0.0);
+}
+
+TEST(ClipConvexPolygonTest, SquareStraddlingACircleOutlineStaysInsideTheCircle) {
+    PlayBoundsMm const c = circleBounds(0, 0, 1000);
+    OverviewView const v = fitOverviewView({0, 0, 200, 200}, c, 0.0, 0.0, 0.0);
+    std::vector<OverviewScreenPoint> const circle = minimapFieldOutline(v, c);
+    OverviewScreenPoint const centre = overviewToScreen(v, 0, 0);
+    OverviewScreenPoint const east = overviewToScreen(v, 1000, 0);
+    std::vector<OverviewScreenPoint> const out =
+        clipConvexPolygon(square(east.x - 10, east.y - 10, east.x + 10, east.y + 10), circle);
+    ASSERT_FALSE(out.empty());
+    double const r_px = 1000.0 * v.pixels_per_mm;
+    for (OverviewScreenPoint const p : out) {
+        EXPECT_LE(std::hypot(p.x - centre.x, p.y - centre.y), r_px + 1e-3);
+    }
+}
+
+TEST(ClipConvexPolygonTest, ATwoVertexSubjectDoesNotCrash) {
+    std::vector<OverviewScreenPoint> const subject{{0, 0}, {1, 1}};
+    (void)clipConvexPolygon(subject, square(0, 0, 1, 1));
+}
+
+// -- minimapCellInsideField -------------------------------------------------------------------
+
+TEST(MinimapCellInsideFieldTest, RectangleFieldEdgesAreInclusive) {
+    PlayBoundsMm const f = rectField(-100.0, 100.0, -50.0, 50.0);
+    EXPECT_TRUE(minimapCellInsideField(f, -10, -10, 10, 10));
+    EXPECT_TRUE(minimapCellInsideField(f, 0, 0, 100, 10));
+    double const past = std::nextafter(100.0, std::numeric_limits<double>::infinity());
+    EXPECT_FALSE(minimapCellInsideField(f, 0, 0, past, 10));
+}
+
+TEST(MinimapCellInsideFieldTest, CircleFieldUsesTheInscribedPolygonsInradius) {
+    double const r = 1000.0;
+    PlayBoundsMm const c = circleBounds(0, 0, r);
+    double const in = r * std::cos(std::numbers::pi / k_minimap_circle_segments);
+    EXPECT_TRUE(minimapCellInsideField(c, 0, 0, in, 0));
+    EXPECT_FALSE(minimapCellInsideField(c, 0, 0, in * (1 + 1e-9), 0));
+    EXPECT_FALSE(minimapCellInsideField(c, 0.5 * r, 0, 1.5 * r, 10));     // straddles the circle
+    EXPECT_FALSE(minimapCellInsideField(c, 2 * r, 2 * r, 3 * r, 3 * r));  // entirely outside
 }
 
 }  // namespace

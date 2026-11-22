@@ -41,6 +41,7 @@
 #include "src/unbound/render/weapon_pips.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/color.hpp"
@@ -1260,8 +1261,16 @@ std::pair<std::uint32_t, std::uint32_t> visibleCellRange(double center_mm, doubl
     return {clamp_index(begin_raw), clamp_index(end_raw)};
 }
 
+/// \brief Draws `terrain`'s cells visible through `view` as opaque rects.
+/// \detail When `round` is set, a cell not wholly inside `field`'s outline
+///   (render::minimapCellInsideField) is clipped to `outline` (render::clipConvexPolygon) and drawn
+///   as a convex polygon, and skipped when nothing of it is left; otherwise every cell is a rect.
+///   The clipped polygons are filled with ImDrawListFlags_AntiAliasedFill cleared: ImGui's fill
+///   fringe ramps alpha across every polygon edge, which would leave half-transparent seams where
+///   a clipped cell meets its neighbours; the caller's round border covers the hard outer edge.
 void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
-                        OverviewTerrain const& terrain) {
+                        OverviewTerrain const& terrain, PlayBoundsMm const& field, bool round,
+                        std::span<render::OverviewScreenPoint const> outline) {
     double const cell_w = static_cast<double>(terrain.map_width_mm) / terrain.cols;
     double const cell_h = static_cast<double>(terrain.map_depth_mm) / terrain.rows;
     double const half_w = static_cast<double>(terrain.map_width_mm) / 2.0;
@@ -1283,8 +1292,24 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
             render::OverviewScreenPoint const p0 = render::overviewToScreen(view, x0, y0);
             render::OverviewScreenPoint const p1 =
                 render::overviewToScreen(view, x0 + cell_w, y0 + cell_h);
-            draw_list->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y),
-                                     terrainCellColorU32(terrain.at(col, row)));
+            ImU32 const color = terrainCellColorU32(terrain.at(col, row));
+            if (!round || render::minimapCellInsideField(field, x0, y0, x0 + cell_w, y0 + cell_h)) {
+                draw_list->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), color);
+                continue;
+            }
+            std::array<render::OverviewScreenPoint, 4> const cell{
+                render::OverviewScreenPoint{p0.x, p1.y}, render::OverviewScreenPoint{p1.x, p1.y},
+                render::OverviewScreenPoint{p1.x, p0.y}, render::OverviewScreenPoint{p0.x, p0.y}};
+            std::vector<render::OverviewScreenPoint> const clipped =
+                render::clipConvexPolygon(cell, outline);
+            if (clipped.empty()) continue;
+            std::vector<ImVec2> points;
+            points.reserve(clipped.size());
+            for (render::OverviewScreenPoint const& p : clipped) points.emplace_back(p.x, p.y);
+            ImDrawListFlags const saved_flags = draw_list->Flags;
+            draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+            draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), color);
+            draw_list->Flags = saved_flags;
         }
     }
 }
@@ -1397,19 +1422,31 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
                             heading_dy, !agent.sparse);
 }
 
+/// \brief A structure footprint already clipped to a round minimap (`points`, a convex polygon
+///   in screen pixels): filled in `fill`, outlined closed in `rim` at
+///   `k_overview_structure_outline_px * scale`, like drawOverviewStructureSymbol.
+void drawClippedStructureSymbol(ImDrawList* draw_list, std::span<ImVec2 const> points,
+                                LayerRgba fill, LayerRgba rim, float scale) {
+    ImU32 const fill_col = colorU32FromSDL(SDL_FColor{fill.r, fill.g, fill.b, fill.a}, fill.a);
+    ImU32 const rim_col = colorU32FromSDL(SDL_FColor{rim.r, rim.g, rim.b, rim.a}, rim.a);
+    draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), fill_col);
+    draw_list->AddPolyline(points.data(), static_cast<int>(points.size()), rim_col,
+                           ImDrawFlags_Closed, render::k_overview_structure_outline_px * scale);
+}
+
 // ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
 void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                         render::HudRect const& configured_rect, render::HudElement const& e,
                         float viewport_w, float viewport_h) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
     OverviewFrame const& frame = *hud_state.overview;
-    render::HudRect const rect =
-        render::minimapDrawRect(e, viewport_w, viewport_h, frame.map_width_mm, frame.map_depth_mm);
+    PlayBoundsMm const field =
+        render::minimapField(hud_state.play_field, frame.map_width_mm, frame.map_depth_mm);
+    render::HudRect const rect = render::minimapDrawRect(e, viewport_w, viewport_h, field);
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     draw_list->PushClipRect(box_min, box_max, true);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
 
     OverviewAgent const* viewer = nullptr;
     for (OverviewAgent const& agent : frame.agents) {
@@ -1420,39 +1457,72 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
     }
     double const center_x_mm = viewer != nullptr ? static_cast<double>(viewer->x_mm) : 0.0;
     double const center_y_mm = viewer != nullptr ? static_cast<double>(viewer->y_mm) : 0.0;
-    render::OverviewView const view = render::fitOverviewView(
-        rect, frame.map_width_mm, frame.map_depth_mm, e.range_m, center_x_mm, center_y_mm);
+    render::OverviewView const view =
+        render::fitOverviewView(rect, field, e.range_m, center_x_mm, center_y_mm);
     float const scale = render::overviewSymbolScale(
-        render::fitOverviewView(configured_rect, frame.map_width_mm, frame.map_depth_mm, e.range_m,
-                                center_x_mm, center_y_mm));
+        render::fitOverviewView(configured_rect, field, e.range_m, center_x_mm, center_y_mm));
+    bool const round = render::minimapRound(e, field);
+    std::vector<render::OverviewScreenPoint> const outline =
+        render::minimapFieldOutline(view, field);
+    std::vector<ImVec2> outline_points;
+    outline_points.reserve(outline.size());
+    for (render::OverviewScreenPoint const& p : outline) outline_points.emplace_back(p.x, p.y);
+    int const outline_count = static_cast<int>(outline_points.size());
+
+    if (e.bg.a != 0) {
+        if (round) {
+            draw_list->AddConvexPolyFilled(outline_points.data(), outline_count,
+                                           bgColorU32(hud_state, palette, e));
+        } else {
+            draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
+        }
+    }
 
     if (e.terrain && hud_state.overview_terrain != nullptr) {
-        drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain);
+        drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain, field, round, outline);
     }
 
     if (e.terrain && hud_state.overview_structures != nullptr) {
         for (OverviewStructure const& structure : *hud_state.overview_structures) {
-            std::array<ImVec2, 4> corners{};
-            for (std::size_t i = 0; i < corners.size(); ++i) {
-                render::OverviewScreenPoint const p = render::overviewToScreen(
-                    view, structure.corners[i].x_mm, structure.corners[i].y_mm);
-                corners[i] = ImVec2(p.x, p.y);
+            if (round) {
+                double cx = 0.0;
+                double cy = 0.0;
+                for (auto const& corner : structure.corners) {
+                    cx += corner.x_mm / static_cast<double>(structure.corners.size());
+                    cy += corner.y_mm / static_cast<double>(structure.corners.size());
+                }
+                if (!boundsContain(field, cx, cy)) continue;
             }
-            drawOverviewStructureSymbol(draw_list, corners, structure.fill, structure.rim, scale);
+            std::array<ImVec2, 4> corners{};
+            std::array<render::OverviewScreenPoint, 4> screen_corners{};
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                screen_corners[i] = render::overviewToScreen(view, structure.corners[i].x_mm,
+                                                             structure.corners[i].y_mm);
+                corners[i] = ImVec2(screen_corners[i].x, screen_corners[i].y);
+            }
+            if (!round) {
+                drawOverviewStructureSymbol(draw_list, corners, structure.fill, structure.rim,
+                                            scale);
+                continue;
+            }
+            std::vector<render::OverviewScreenPoint> const clipped =
+                render::clipConvexPolygon(screen_corners, outline);
+            if (clipped.empty()) continue;
+            std::vector<ImVec2> points;
+            points.reserve(clipped.size());
+            for (render::OverviewScreenPoint const& p : clipped) points.emplace_back(p.x, p.y);
+            drawClippedStructureSymbol(draw_list, points, structure.fill, structure.rim, scale);
         }
     }
 
-    render::OverviewScreenPoint const map_min =
-        render::overviewToScreen(view, -frame.map_width_mm / 2.0, -frame.map_depth_mm / 2.0);
-    render::OverviewScreenPoint const map_max =
-        render::overviewToScreen(view, frame.map_width_mm / 2.0, frame.map_depth_mm / 2.0);
-    draw_list->AddRect(ImVec2(map_min.x, map_min.y), ImVec2(map_max.x, map_max.y),
-                       colorU32(e.color), 0.0f, 0, 1.0f);
+    draw_list->AddPolyline(outline_points.data(), outline_count, colorU32(e.color),
+                           ImDrawFlags_Closed, 1.0f);
 
     if (e.shots) {
         for (OverviewBlast const& blast : frame.blasts) {
             std::int64_t const age_ns = std::max<std::int64_t>(blast.age_ns, 0);
             if (age_ns >= k_explosion_visual_lifetime_ns) continue;
+            if (round && !boundsContain(field, blast.x_mm, blast.y_mm)) continue;
             float const alpha = 1.0f - static_cast<float>(age_ns) /
                                            static_cast<float>(k_explosion_visual_lifetime_ns);
             render::OverviewScreenPoint const p =
@@ -1464,6 +1534,7 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
         }
 
         for (OverviewShot const& shot : frame.shots) {
+            if (round && !boundsContain(field, shot.x_mm, shot.y_mm)) continue;
             render::OverviewScreenPoint const p =
                 render::overviewToScreen(view, shot.x_mm, shot.y_mm);
             drawOverviewShotSymbol(draw_list, ImVec2(p.x, p.y),
@@ -1499,8 +1570,14 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
 
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
-                           e.border_px);
+        if (round) {
+            draw_list->AddPolyline(outline_points.data(), outline_count,
+                                   borderColorU32(hud_state, palette, e), ImDrawFlags_Closed,
+                                   e.border_px);
+        } else {
+            draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                               e.border_px);
+        }
     }
 }
 

@@ -882,6 +882,7 @@ int main(int argc, char** argv) {
             shell_hud_inputs.overview = &overview_frame;
         }
         shell_hud_inputs.overview_terrain = &overview_terrain;
+        shell_hud_inputs.play_field = unbound::effectivePlayBounds(map);
         shell_hud_inputs.overview_structures = &overview_structures;
         shell_hud_inputs.match = script.match ? &scripted_match : nullptr;
         shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);

@@ -14,6 +14,7 @@
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -320,6 +321,10 @@ struct HudState {
     /// \brief The map's once-per-map visible structure footprints (overview/
     ///   overview_structures.hpp); nullptr draws none. Non-owning, like `overview_terrain`.
     OverviewStructures const* overview_structures = nullptr;
+    /// \brief The map's play field (world/map_data.hpp's effectivePlayBounds), which the `minimap`
+    ///   element frames in whole-map mode and outlines in both modes; nullopt = the overview's
+    ///   map extent (render/minimap_layout.hpp's minimapField).
+    std::optional<PlayBoundsMm> play_field;
     /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
     ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
     ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
