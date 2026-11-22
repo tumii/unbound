@@ -130,7 +130,7 @@ TEST(MakeTerrainFragUniformsTest, StructSizeIsTenVec4PlusTheShadowBlock) {
               10 * sizeof(float[4]) + sizeof(render::ShadowFragUniforms));
 }
 
-TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
+TEST(MakeTerrainFragUniformsTest, FogWeightLandsInCameraPosW) {
     LayerStyle const style;
     TerrainFragUniforms const on =
         makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style,
@@ -138,8 +138,8 @@ TEST(MakeTerrainFragUniformsTest, OverviewFlagLandsInCameraPosW) {
     TerrainFragUniforms const off =
         makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style,
                                 unbound::render::k_neutral_scene_light, render::noShadow());
-    EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 1.0f);
-    EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 0.0f);
+    EXPECT_FLOAT_EQ(on.camera_pos_mm[3], 0.0f);
+    EXPECT_FLOAT_EQ(off.camera_pos_mm[3], 1.0f);
 }
 
 TEST(MakeTerrainFragUniformsTest, PacksCameraPositionAndHeightRange) {

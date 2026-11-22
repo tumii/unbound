@@ -32,10 +32,10 @@
 namespace unbound::render3d {
 
 /// \brief The structure fragment uniform block, std140-trivial (thirteen vec4, 208 bytes): camera
-///   xyz plus the overview flag in w, height range min/max in xy, fill, grid and outline colours as
-///   straight RGBA, then the scene light: `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0)
-///   and `light_ambient` (rgb, a 0); then `shadow` (render/shadow_fit.hpp ShadowFragUniforms: the
-///   shadow matrix and its params).
+///   xyz plus the distance fog weight in w (render/distance_fog.hpp), height range min/max in xy,
+///   fill, grid and outline colours as straight RGBA, then the scene light: `light_dir` (xyz
+///   direction, w 0), `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then `shadow`
+///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params).
 struct StructureFragUniforms {
     float camera_pos_mm[4];
     float height_range_mm[4];
@@ -49,7 +49,9 @@ struct StructureFragUniforms {
 };
 static_assert(sizeof(StructureFragUniforms) == 208);
 
-/// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
+/// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, w}` with `w = 0` when `overview`,
+///   else `w = distanceFogWeight(camera_z_mm - range.max_mm)` (render/distance_fog.hpp), the fog
+///   weight structure.frag scales its distance fog by;
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
 ///   copied r, g, b, a in order -- except that `overview` writes `grid_color[3] = 0`, and when
 ///   `overview` is set AND `style.outline_color.a == 0` (every stock map's default), the outline
@@ -111,17 +113,18 @@ class StructureRenderer {
     ///   the back-culled one. A map with styled walls and no structure still draws its walls.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the fog-free look
-    ///   for the map-select camera, lit by the same scene light as play (matches TerrainRenderer);
-    ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its alpha)
-    ///   but the outline still draws -- substituted from the fill when the style authored none, so
-    ///   overview structures always show a crease edge (see `makeStructureFragUniforms`).
-    ///   `rubber` is pushed as fragment uniform slot 1 for every draw this frame (the shader's
-    ///   `RubberParams`). `lights` is pushed as fragment uniform slot 2 for every draw this frame
-    ///   (the shader's `LocalLights`). `light` is the frame's scene light (render/scene_light.hpp),
-    ///   written into every slot 0 block and used by the shader in every mode. `shadow.texture` and
-    ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
-    ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
-    ///   structures draw as without shadows.
+    ///   for the map-select camera (otherwise the fog is weighted by the camera's height above the
+    ///   map, see makeStructureFragUniforms), lit by the same scene light as play (matches
+    ///   TerrainRenderer); the structure-local grid is off in overview (`makeStructureFragUniforms`
+    ///   zeroes its alpha) but the outline still draws -- substituted from the fill when the style
+    ///   authored none, so overview structures always show a crease edge (see
+    ///   `makeStructureFragUniforms`). `rubber` is pushed as fragment uniform slot 1 for every draw
+    ///   this frame (the shader's `RubberParams`). `lights` is pushed as fragment uniform slot 2
+    ///   for every draw this frame (the shader's `LocalLights`). `light` is the frame's scene light
+    ///   (render/scene_light.hpp), written into every slot 0 block and used by the shader in every
+    ///   mode. `shadow.texture` and `shadow.sampler` are bound at fragment sampler slot 0 after
+    ///   every pipeline bind and `shadow.uniforms` is written into every slot 0 block; with
+    ///   `uniforms.params[3]` 0 the structures draw as without shadows.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
