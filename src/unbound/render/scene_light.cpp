@@ -17,8 +17,8 @@ std::array<float, 3> scaled(std::array<float, 3> const& color, float level) {
 }  // namespace
 
 /// \brief The neutral light, or the authored sun's direction, colour times intensity and ambient.
-SceneLight sceneLight(GameMap const& map, bool overview) {
-    if (overview || map.sky_color.has_value() || !map.skybox.sun.has_value()) {
+SceneLight sceneLight(GameMap const& map) {
+    if (map.sky_color.has_value() || !map.skybox.sun.has_value()) {
         return k_neutral_scene_light;
     }
     SkySun const& sun = *map.skybox.sun;

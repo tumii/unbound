@@ -1588,7 +1588,7 @@ class Renderer3d final : public Renderer {
         render::RubberPatchFragUniforms const rubber = render::makeRubberPatchFragUniforms(
             s.rubber_patches, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.pose_ns,
             map_select);
-        render::SceneLight const scene_light = render::sceneLight(*m_map, map_select);
+        render::SceneLight const scene_light = render::sceneLight(*m_map);
         render3d::ShadowBinding const shadow{m_shadow->texture(), m_shadow->sampler(),
                                              map_select ? render::noShadow() : m_shadow_uniforms};
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent

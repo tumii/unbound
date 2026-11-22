@@ -254,7 +254,7 @@ TEST(SceneLightSmokeTest, DimmerSunGroundIsDarkerAndSunFacingIsBrighter) {
 
     auto const block = [](GameMap const& map) {
         return makeTerrainFragUniforms(0.0f, 0.0f, 5000.0f, false, HeightRangeMm{}, LayerStyle{},
-                                       render::sceneLight(map, false), render::noShadow());
+                                       render::sceneLight(map), render::noShadow());
     };
     render::SceneLight const sun = lightFromBlock(block(sun_map));
     render::SceneLight const dim = lightFromBlock(block(dim_map));
