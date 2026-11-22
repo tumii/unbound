@@ -2123,10 +2123,12 @@ class Renderer3d final : public Renderer {
         m_gpu->renderFrame(
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                if (render::drawsSkybox(*m_map) && m_skybox) {
+                // An orthographic top-down view has no sky; drawn stars land under the funnel
+                // panels.
+                if (!map_select && render::drawsSkybox(*m_map) && m_skybox) {
                     m_skybox->render(cmd, pass, skybox_view, proj, render::sunDisc(*m_map));
                 }
-                if (star_level > 0.0f) {
+                if (!map_select && star_level > 0.0f) {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, star_level);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,
