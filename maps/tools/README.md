@@ -417,14 +417,21 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
   regions of up to 4096 cells) is taken when its IoU reaches `FIT_IOU_MIN`
   0.90 and it covers no through-passage (the passage rule: the empty shell
   cells inside it form no connected group touching both its lowest and its
-  highest 1 m layer along a frame axis), so arches and tunnels stay open.
-  Otherwise the region is cut at its largest extent-profile break and the
-  halves are fitted again; a region under `SPLIT_MIN_M3` 64 cells or at
-  `SPLIT_MAX_DEPTH` 8 cuts goes to a pool, coarsened to 2 m, merged
-  best-of-six and tightened like the legacy boxes. The faces of every
-  accepted box, tapered box and wedge snap to the BSP plane within
-  `SNAP_ANGLE_DEG` 1 degree and `SNAP_MAX_M` 0.5 m (so repeated walls and
-  twin copies land on the original surfaces); a tapered top is at least
+  highest 1 m layer along a frame axis), so arches and tunnels stay open,
+  and that holds the centre of no cell of the flags' open space, so every
+  flag keeps the floor it stands on. Otherwise the region is cut at its
+  largest extent-profile break and the halves are fitted again; a region
+  under `SPLIT_MIN_M3` 64 cells or at `SPLIT_MAX_DEPTH` 8 cuts goes to a
+  pool, coarsened to 2 m (1 m in the 2 m cells that touch the flags' open
+  space), merged best-of-six and tightened like the legacy boxes, keeping
+  the faces that touch another piece. The exposed faces (no solid just
+  beyond them) of every accepted box, tapered box and wedge, and the bottom
+  and top of a frustum, snap to the BSP plane within `SNAP_ANGLE_DEG`
+  1 degree and `SNAP_MAX_M` 0.5 m of the face's expected surface (the
+  fitted face less the voxelisation's outward bias: `SNAP_BIAS_M` 0.25 m
+  for a bottom or top, 0.5 (|cos yaw| + |sin yaw|) - 0.25 m for a side), so
+  repeated walls, floors and twin copies land on the original surfaces while
+  faces between two pieces stay in contact; a tapered top is at least
   `TAPER_MIN_TOP_M` 0.1 m wide per axis. Of the pieces only the connected
   group (bounding boxes touching within 1e-4 m) with the largest volume is
   kept. Non-axis-aligned slopes inside the pool stay 2 m steps.
@@ -475,8 +482,8 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
 - Rule T, summary: `boxes B` counts the interior boxes (tapered boxes
   included), `wedges W` the interior wedges, `frusta R` the interior
   frustums written, `fitted N` the files using the fitted shapes.
-- Spawn zones: `spawn_boxes` behind each flag; `rotate_quarter_turns` from
-  `flag2 - flag1` by the rule above.
+- Spawn zones: `spawn_boxes` behind each flag stand (after the twin move);
+  `rotate_quarter_turns` from the mission's `flag2 - flag1` by the rule above.
 - Layer style by the `.dtf` material list (any other is an error):
 
   | Material list | `fill_color` | `grid_color` | `height_line_color` |
