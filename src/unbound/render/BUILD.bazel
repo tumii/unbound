@@ -1836,6 +1836,12 @@ cc_library(
 
 # The on-screen fade of repeating grid and height lines the terrain and structure shaders mirror.
 cc_library(
+    name = "distance_fog",
+    hdrs = ["distance_fog.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "line_fade",
     hdrs = ["line_fade.hpp"],
     visibility = ["//visibility:public"],
