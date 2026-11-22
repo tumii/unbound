@@ -143,6 +143,8 @@ render:backend_3d -> render:rubber_patch_visual
 render:backend_3d -> state
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
+# The overview ring's width comes from overviewRingWidthMm at the map-select fit camera.
+render:backend_3d -> render:bounds_grid_tuning
 render:backend_3d -> render:camera3d
 render:backend_3d -> render:ski_dish
 # The mouselook cameras and drawn bodies sink by the drawn step dip.
@@ -1096,6 +1098,8 @@ render:shadow_map -> render:gpu_context
 # reads its shadow uniforms through shadow_fit.
 render:terrain_renderer -> render:shadow_fit
 render:terrain_renderer -> render:depth_only_frag
+# The terrain packer writes distanceFogWeight, the fog weight by camera height.
+render:terrain_renderer -> render:distance_fog
 render:terrain_renderer -> render:shadow_map
 
 # The backend owns the map's sun shadow map: it fits it to the terrain and binds it each frame.
@@ -1107,3 +1111,5 @@ render:backend_3d -> render:shadow_fit
 render:structure_renderer -> render:shadow_fit
 render:structure_renderer -> render:shadow_map
 render:structure_renderer -> render:depth_only_frag
+# The structure packer writes distanceFogWeight, the fog weight by camera height.
+render:structure_renderer -> render:distance_fog
