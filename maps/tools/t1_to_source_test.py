@@ -381,7 +381,11 @@ class MainSmokeTest(unittest.TestCase):
         floors = sorted(SMOKE_FLOORS_MM.values())
         self.assertEqual(sorted(o["position_mm"][2] for o in doc["objectives"]), floors)
         for o in doc["objectives"]:
-            self.assertNotIn("pedestal", o)
+            x, y = o["position_mm"][0], o["position_mm"][1]
+            for s in doc["structures"]:
+                self.assertFalse(s["kind"] == "box" and s.get("half_mm") == list(cp.PEDESTAL_HALF_MM)
+                                 and abs(s["center_mm"][0] - x) <= 1.0
+                                 and abs(s["center_mm"][1] - y) <= 1.0, s)
         self.assertEqual(len(doc["structures"]), len(INTERIORS))
 
     def test_missing_dig_exits_2(self):

@@ -16,17 +16,35 @@ import classic_placement as cp
 # Interior structure ceiling per map (every structure is an interior's): the map's structure
 # count with the fitted interior shapes (Rule S), plus 5 %, rounded down.
 BUDGET = {
-    "t1_raindance": 289,
-    "t1_dangerous_crossing": 218,
-    "t1_rollercoaster": 238,
-    "t1_stonehenge": 115,
-    "t1_scarabrae": 302,
-    "t2_dangerous_crossing": 241,
-    "t2_katabatic": 1081,
-    "t2_raindance": 497,
-    "t2_riverdance": 604,
-    "t2_scarabrae": 642,
+    "t1_raindance": 197,
+    "t1_dangerous_crossing": 92,
+    "t1_rollercoaster": 81,
+    "t1_stonehenge": 102,
+    "t1_scarabrae": 165,
+    "t2_dangerous_crossing": 134,
+    "t2_katabatic": 1386,
+    "t2_raindance": 361,
+    "t2_riverdance": 882,
+    "t2_scarabrae": 232,
 }
+# The interior structure count per map before the fitted shapes (boxes + wedges). Each map stays
+# within 1.10 x its count, and the ten maps together within half of their sum.
+BEFORE_FIT = {
+    "t1_raindance": 419,
+    "t1_dangerous_crossing": 233,
+    "t1_rollercoaster": 1119,
+    "t1_stonehenge": 103,
+    "t1_scarabrae": 1041,
+    "t2_dangerous_crossing": 251,
+    "t2_katabatic": 2841,
+    "t2_raindance": 590,
+    "t2_riverdance": 676,
+    "t2_scarabrae": 3026,
+}
+PER_MAP_SLACK = 1.10
+# Maps holding a file kept by the round extraction for its open round surface (README, Rule S
+# step 1), exempt from the per-map bound; the ten-map sum still bounds them.
+ROUND_SURFACE_EXEMPT = ("t2_riverdance",)
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
 PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
@@ -98,6 +116,17 @@ class ClassicInteriorMapsTest(unittest.TestCase):
                             s["kind"] == "box" and s.get("half_mm") == list(PEDESTAL_HALF_MM)
                             and abs(s["center_mm"][0] - x) <= 1.0
                             and abs(s["center_mm"][1] - y) <= 1.0, s)
+
+    def test_count_within_the_per_map_slack_of_the_count_before_the_fit(self):
+        for name, before in BEFORE_FIT.items():
+            if name in ROUND_SURFACE_EXEMPT:
+                continue
+            with self.subTest(name):
+                self.assertLessEqual(len(manifest(name)["structures"]), PER_MAP_SLACK * before)
+
+    def test_ten_maps_together_stay_within_half_of_their_count_before_the_fit(self):
+        total = sum(len(manifest(name)["structures"]) for name in BEFORE_FIT)
+        self.assertLessEqual(total, sum(BEFORE_FIT.values()) // 2)
 
     def test_stonehenge_arch_is_open(self):
         boxes = interior_boxes(manifest("t1_stonehenge"))
