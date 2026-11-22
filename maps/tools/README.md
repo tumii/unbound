@@ -415,8 +415,12 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
      spanning 120 degrees, within 0.1 m) give its axis; every 1 m layer whose
      disc is at least 90 % solid and whose outside ring is at least half open
      air becomes part of a frustum, and those cells leave the fit. The file
-     keeps this only when it does not raise its piece count by more than
-     25 % (`ROUND_MAX_GROWTH`).
+     keeps this when the frustums put at least `ROUND_MIN_SURFACE_M2` 20 m2
+     of round surface in open air (per layer 2 pi r times the open share of
+     its outside ring), whatever it costs in pieces around them: replacing
+     stepped round faces outranks the piece count. Such files are exempt
+     from the 1.10 x per-map count bound of the plan; the ten maps together
+     stay under half of the box-and-wedge count they had before the fit.
   2. The shell's 6-connected regions are fitted top down: per region the
      candidates in the frame yaws (0, the two most frequent wall yaws of the
      vertical planes, and the region's own minimum-area-rectangle yaw moved
