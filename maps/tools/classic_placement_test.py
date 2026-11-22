@@ -634,9 +634,6 @@ class WedgeAndTiltFlagRulesTest(unittest.TestCase):
         self.assertTrue(cp.is_tilted({"roll_deg": -9.7}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 # --- fitted pieces, burial unification, flag floors and headroom ---
 
@@ -769,6 +766,31 @@ class PlaceFittedTest(unittest.TestCase):
         piece = _piece("wedge", (2.0, 1.0, -1.0), (3.0, 1.5, 1.0), yaw_deg=90.0)
         self._check_corners(piece, (math.radians(10.0), math.radians(5.0), 0.0), (1.0, 2.0, 3.0))
 
+    def test_odd_quarter_turn_swaps_the_horizontal_scale(self):
+        scale = (2.0, 3.0, 4.0)
+        for yaw, want in ((90.0, (3000.0, 4000.0)), (-90.0, (3000.0, 4000.0)),
+                          (270.0, (3000.0, 4000.0)), (0.0, (2000.0, 6000.0)),
+                          (180.0, (2000.0, 6000.0))):
+            with self.subTest(yaw=yaw):
+                s = cp.place_fitted(POS, (0.3, 0.0, 0.0),
+                                    [_piece("box", (0.0, 0.0, 0.0), (1.0, 2.0, 1.0), yaw_deg=yaw)],
+                                    ORIGIN, scale)[0]
+                self.assertAlmostEqual(s["half_mm"][0], want[0], places=6)
+                self.assertAlmostEqual(s["half_mm"][1], want[1], places=6)
+                self.assertAlmostEqual(s["half_mm"][2], 4000.0, places=6)
+
+    def test_odd_quarter_turn_swaps_the_scale_of_top_insets(self):
+        s = cp.place_fitted(POS, (0.0, 0.0, 0.0),
+                            [_piece("tapered", (0.0, 0.0, 0.0), (4.0, 5.0, 6.0), yaw_deg=90.0,
+                                    top_inset=(1.0, 0.5, -0.25, 2.0))], ORIGIN, (2.0, 3.0, 1.0))[0]
+        for g, w in zip(s["top_inset_mm"], (3000.0, 1500.0, -500.0, 4000.0)):
+            self.assertAlmostEqual(g, w, places=6)
+
+    def test_odd_quarter_turned_tapered_box_corners_follow_the_transform(self):
+        piece = _piece("tapered", (1.0, -2.0, 3.0), (4.0, 2.5, 1.5), yaw_deg=-90.0,
+                       top_inset=(1.0, 0.5, -0.5, 0.75))
+        self._check_corners(piece, (math.radians(35.0), 0.0, 0.0), (1.0, 2.5, 2.0))
+
     def test_order_is_kept(self):
         pieces = [_piece("wedge", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
                   _piece("box", (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
@@ -852,12 +874,50 @@ class FlagFloorTest(unittest.TestCase):
         # Footprint +-2 m about x 1.5 m; the top is shrunk by 2.5 m on -x, so it starts at x 1 m.
         tapered = _tapered(1500.0, 0.0, 0.0, 10000.0, (2000.0, 2000.0), (2500.0, 0.0, 0.0, 0.0))
         self.assertIsNone(self.floor([tapered]))
-        overhang = _tapered(3000.0, 0.0, 0.0, 10000.0, (2000.0, 2000.0), (-2000.0, 0.0, 0.0, 0.0))
+        # Footprint x 1..5 m; the top overhangs 3 m on -x, so it spans x -2..5 m, the whole disc.
+        overhang = _tapered(3000.0, 0.0, 0.0, 10000.0, (2000.0, 2000.0), (-3000.0, 0.0, 0.0, 0.0))
         self.assertEqual(self.floor([overhang]), 10000.0)
 
     def test_frustum_top_disc_is_a_floor(self):
-        self.assertEqual(self.floor([_frustum(1500.0, 0.0, 0.0, 10000.0, 4000.0, 2000.0)]), 10000.0)
+        top_r = cp.FLAG_STAND_RADIUS_MM + 500.0
+        self.assertEqual(self.floor([_frustum(0.0, 0.0, 0.0, 10000.0, 4000.0, top_r)]), 10000.0)
         self.assertIsNone(self.floor([_frustum(3000.0, 0.0, 0.0, 10000.0, 4000.0, 2000.0)]))
+
+    def test_frustum_top_holding_the_flag_but_not_the_disc_is_not_a_floor(self):
+        top_r = cp.FLAG_STAND_RADIUS_MM + 500.0
+        self.assertIsNone(self.floor([_frustum(1000.0, 0.0, 0.0, 10000.0, 4000.0, top_r)]))
+
+    def test_block_narrower_than_the_stand_disc_is_not_a_floor(self):
+        half = cp.FLAG_STAND_RADIUS_MM / 2.0
+        crate = _box(0.0, 0.0, 0.0, 10000.0, (half, half))
+        self.assertIsNone(self.floor([crate]))
+        # The flag then stands on what does carry the disc, here the terrain under the crate.
+        self.assertEqual(self.floor([crate], lambda x, y: 9500.0), 9500.0)
+        self.assertEqual(cp.flag_floor([crate], lambda x, y: 9500.0, self.FLAG), (9500.0, None))
+
+    def test_two_touching_pieces_at_one_height_carry_the_disc_together(self):
+        left = _box(-1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        right = _box(1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        self.assertIsNone(self.floor([left]))
+        self.assertIsNone(self.floor([right]))
+        self.assertEqual(self.floor([left, right]), 10000.0)
+        z, structure = cp.flag_floor([left, right], NOWHERE, self.FLAG)
+        self.assertEqual(z, 10000.0)
+        self.assertTrue(structure is left or structure is right)
+
+    def test_touching_pieces_at_different_heights_do_not_carry_the_disc(self):
+        left = _box(-1000.0, 0.0, 0.0, 10000.0, (1000.0, 2000.0))
+        right = _box(1000.0, 0.0, 0.0, 9600.0, (1000.0, 2000.0))
+        self.assertIsNone(self.floor([left, right]))
+
+    def test_stand_disc_samples_are_the_centre_and_the_rings(self):
+        pts = list(cp.stand_disc_samples(300.0, -200.0))
+        self.assertEqual(len(pts), 1 + cp.STAND_DISC_RINGS * cp.STAND_DISC_SAMPLES)
+        self.assertAlmostEqual(pts[0][0], 300.0, places=6)
+        self.assertAlmostEqual(pts[0][1], -200.0, places=6)
+        radii = sorted({round(math.hypot(p[0] - 300.0, p[1] + 200.0), 3) for p in pts[1:]})
+        self.assertEqual(len(radii), cp.STAND_DISC_RINGS)
+        self.assertAlmostEqual(radii[-1], cp.FLAG_STAND_RADIUS_MM, places=2)
 
     def test_no_surface_gives_none(self):
         self.assertIsNone(self.floor([]))
@@ -1020,3 +1080,7 @@ class TwinFlagsTest(unittest.TestCase):
             with self.subTest(d=d, copies=copies):
                 flags = self.flags(d)
                 self.assertEqual(cp.twin_flags(flags, copies), flags)
+
+
+if __name__ == "__main__":
+    unittest.main()

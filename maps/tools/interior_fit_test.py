@@ -308,6 +308,83 @@ class FitPiecesTest(unittest.TestCase):
             self.assertEqual(repr(f.fit_pieces(sh)), repr(f.fit_pieces(sh)))
 
 
+
+class FitPiecesShapePromisesTest(unittest.TestCase):
+    """The shape promises of fit_pieces' docstring, one case per promised shape."""
+
+    W = 6.0
+
+    def test_square_pyramid_gives_one_tapered_piece_at_each_promised_height(self):
+        for rise in (1.0, 1.5, 2.0):
+            with self.subTest(rise=rise):
+                pieces, _ = f.fit_pieces(shell(pyramid_bsp(self.W, rise * self.W)))
+                self.assertEqual([p.kind for p in pieces], ["tapered"], pieces)
+                p = pieces[0]
+                nu, pu, nv, pv = p.top_inset
+                self.assertGreaterEqual(2.0 * p.half[0] - nu - pu, f.TAPER_MIN_TOP_M - 1e-9)
+                self.assertGreaterEqual(2.0 * p.half[1] - nv - pv, f.TAPER_MIN_TOP_M - 1e-9)
+
+    def test_inverted_square_pyramid_gives_one_overhanging_tapered_piece(self):
+        for rise in (1.0, 1.5, 2.0):
+            with self.subTest(rise=rise):
+                pieces, _ = f.fit_pieces(shell(inverted_pyramid_bsp(0.0, self.W, rise * self.W)))
+                self.assertEqual([p.kind for p in pieces], ["tapered"], pieces)
+                self.assertLess(max(pieces[0].top_inset), 0.0)
+
+    def test_cylinder_gives_one_frustum_with_round_allowed(self):
+        pieces, _ = f.fit_pieces(shell(cylinder_bsp(radius=6.0, height=6.0, sides=32)),
+                                 allow_round=True)
+        self.assertEqual([p.kind for p in pieces], ["frustum"], pieces)
+
+    def test_cylinder_gives_no_frustum_without_round(self):
+        pieces, _ = f.fit_pieces(shell(cylinder_bsp(radius=6.0, height=6.0, sides=32)),
+                                 allow_round=False)
+        self.assertTrue(pieces)
+        self.assertNotIn("frustum", [p.kind for p in pieces])
+
+    def test_region_failing_the_round_gate_with_little_round_surface_gives_no_frustum(self):
+        # About 7 cells per layer (under ROUND_LAYER_MIN_CELLS) and under ROUND_MIN_CELLS in all;
+        # its round surface 2 pi r h stays under ROUND_MIN_SURFACE_M2, so step 1 is not kept.
+        radius, height = 1.5, 2.0
+        self.assertLess(2.0 * math.pi * radius * height, f.ROUND_MIN_SURFACE_M2)
+        pieces, _ = f.fit_pieces(shell(cylinder_bsp(radius=radius, height=height, sides=32)))
+        self.assertNotIn("frustum", [p.kind for p in pieces])
+
+    def test_long_narrow_region_failing_the_round_gate_gives_no_frustum(self):
+        # 20 x 4 m: its farthest cell lies far beyond 1.25 r + 0.75 m of its layer's disc.
+        pieces, _ = f.fit_pieces(shell(box_bsp((-10.0, -2.0, 0.0), (10.0, 2.0, 4.0))))
+        self.assertTrue(pieces)
+        self.assertNotIn("frustum", [p.kind for p in pieces])
+
+
+class FlagSpaceAfterSnappingTest(unittest.TestCase):
+    """No piece holds a keep_open cell centre, also after the face moves (step 5), but for the
+    documented TAPER_MIN_TOP_M widening of tapered pieces and frustum bottoms."""
+
+    def check(self, b, point):
+        sh = shell(b)
+        keep = f.flag_space_cells(sh, [point])
+        self.assertTrue(keep)
+        pieces, _ = f.fit_pieces(sh, keep_open=frozenset(keep))
+        self.assertTrue(pieces)
+        for c in keep:
+            centre = cell_centre(sh.shell, c)
+            for p in pieces:
+                tol = f.TAPER_MIN_TOP_M / 2.0 if p.kind in ("tapered", "frustum") else 1e-6
+                self.assertFalse(piece_holds(p, centre, tol), (p, centre))
+
+    def test_beside_a_pyramid(self):
+        self.check(pyramid_bsp(6.0, 9.0), (6.5, 0.5, 0.0))
+
+    def test_beside_a_yawed_box(self):
+        self.check(yawed_box_bsp(30.0, (5.0, 3.0, 2.0)), (6.5, 0.5, -2.0))
+
+    def test_beside_a_cylinder(self):
+        self.check(cylinder_bsp(radius=6.0, height=6.0, sides=32), (6.5, 0.5, 0.0))
+
+    def test_under_an_overhanging_top(self):
+        self.check(inverted_pyramid_bsp(0.0, 6.0, 9.0), (5.5, 0.5, 0.0))
+
 class ClassicShapesTest(unittest.TestCase):
 
     def test_with_flag_points_always_fit(self):
