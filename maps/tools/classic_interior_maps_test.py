@@ -13,26 +13,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
 
-# Interior structure ceiling per map (boxes and wedges, pedestals excluded): the box and wedge
-# total measured over every placed non-rock interior with no crop, burial drop or tightening
-# drop applied (an upper bound), plus 5 % rounded down.
+# Interior structure ceiling per map (boxes and wedges, pedestals excluded): the map's interior
+# structure count with wedges on every visible axis-aligned slope of both facings (Rule W),
+# plus 5 %, rounded down.
 BUDGET = {
-    "t1_raindance": 463,
-    "t1_dangerous_crossing": 247,
-    "t1_rollercoaster": 201,
-    "t1_stonehenge": 144,
-    "t1_scarabrae": 220,
-    "t2_dangerous_crossing": 216,
-    "t2_katabatic": 3028,
-    "t2_raindance": 563,
-    "t2_riverdance": 697,
-    "t2_scarabrae": 1017,
+    "t1_raindance": 439,
+    "t1_dangerous_crossing": 244,
+    "t1_rollercoaster": 1174,
+    "t1_stonehenge": 108,
+    "t1_scarabrae": 1093,
+    "t2_dangerous_crossing": 263,
+    "t2_katabatic": 2983,
+    "t2_raindance": 619,
+    "t2_riverdance": 709,
+    "t2_scarabrae": 3177,
 }
 WITH_HOLES = ("t2_katabatic", "t2_raindance")
 MAY_HAVE_HOLES = ("t2_riverdance",)
-# Maps whose interiors have visible, walkable, axis-aligned slopes.
-WITH_WEDGES = ("t1_raindance", "t1_dangerous_crossing", "t2_dangerous_crossing", "t2_katabatic",
-               "t2_raindance", "t2_riverdance", "t2_scarabrae")
+# Maps whose interiors have visible axis-aligned slopes: all ten.
+WITH_WEDGES = tuple(BUDGET)
+# Maps with a visible downward slope (a wedge rolled half a turn).
+WITH_DOWN_WEDGES = tuple(name for name in BUDGET if name != "t1_stonehenge")
 # The RiverDance mission tilts its bridge interiors about local x; the source's roll, in the
 # engine's convention.
 BRIDGE_ROLL_DEG = -9.740
@@ -133,28 +134,32 @@ class ClassicInteriorMapsTest(unittest.TestCase):
                 kinds = [s["kind"] for s in manifest(name)["structures"]]
                 self.assertIn("wedge", kinds)
 
-    def test_no_wedge_is_tilted(self):
-        for name in BUDGET:
-            for s in manifest(name)["structures"]:
-                if s["kind"] == "wedge":
-                    with self.subTest(name, wedge=s):
-                        self.assertNotIn("pitch_deg", s)
-                        self.assertNotIn("roll_deg", s)
+    def test_maps_with_downward_slopes_hold_downward_wedges(self):
+        for name in WITH_DOWN_WEDGES:
+            with self.subTest(name):
+                self.assertTrue(any(s["kind"] == "wedge" and s.get("roll_deg") == 180.0
+                                    for s in manifest(name)["structures"]))
 
     def test_riverdance_bridge_pieces_carry_the_mission_roll(self):
         bridge = [s for s in manifest("t2_riverdance")["structures"]
                   if s["kind"] == "box" and abs(s.get("roll_deg", 0.0) - BRIDGE_ROLL_DEG) <= 0.01]
         self.assertGreaterEqual(len(bridge), BRIDGE_MIN_PIECES)
 
-    def test_only_the_riverdance_bridge_is_tilted(self):
+    def test_local_z_is_vertical_but_for_the_riverdance_bridge(self):
+        # Local z (third column of R) is parallel or antiparallel to world z; on RiverDance it may
+        # instead make the bridge roll with world +z or -z. Antiparallel only for a wedge.
         for name in BUDGET:
             for s in manifest(name)["structures"]:
-                if "roll_deg" in s or "pitch_deg" in s:
-                    with self.subTest(name, structure=s):
+                r = cp._rotation(*(math.radians(s.get(k, 0.0))
+                                   for k in ("yaw_deg", "pitch_deg", "roll_deg")))
+                zz = max(-1.0, min(1.0, r[2][2]))
+                angle = math.degrees(math.acos(abs(zz)))
+                with self.subTest(name, structure=s):
+                    if angle > 0.01:
                         self.assertEqual(name, "t2_riverdance")
-                        self.assertEqual(s["kind"], "box")
-                        self.assertLessEqual(abs(s.get("roll_deg", 0.0) - BRIDGE_ROLL_DEG), 0.01)
-                        self.assertLess(abs(s.get("pitch_deg", 0.0)), 0.01)
+                        self.assertLessEqual(abs(angle - abs(BRIDGE_ROLL_DEG)), 0.01)
+                    if zz < 0.0:
+                        self.assertEqual(s["kind"], "wedge")
 
 
 if __name__ == "__main__":
