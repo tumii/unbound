@@ -2,19 +2,15 @@
 
 // ISSUE 26-11-01-05 k_loadout_screen_key_hint is read by no production code.
 
-// The join funnel's key hints and spawn-pick refusal texts: the words the spawn screen's panels
-// (ui/funnel_panels.hpp) and the picker print, named once so they never advertise different keys.
-// The loadout-screen hint is read only by the test that pins it to the schema default.
+// The join funnel's spawn-pick refusal texts and the loadout-screen key hint: the words the picker
+// prints, named once. The loadout-screen hint is read only by the test that pins it to the schema
+// default. The spawn screen's digit keys live in ui/funnel_keys.hpp.
 // Pure constants -- no ImGui, no window.
 namespace unbound::ui {
 
-/// The spectate key, named on the team panel's Spectate button.
-inline constexpr char const* k_spectate_key_hint = "F8";
 /// \brief The key that opens the full loadout editor (app/loadout_screen.hpp): the shipped default
 ///   of bind_loadout_screen, which app/loadout_screen_default_key_test.cc pins it to.
 inline constexpr char const* k_loadout_screen_key_hint = "L";
-/// \brief The auto-join key (F5 / the Auto button), named on the team panel.
-inline constexpr char const* k_auto_team_key_hint = "F5";
 
 /// \brief What the picker says when it REFUSES a spawn pick: the map declares
 ///   zones for this player's team and the point clicked is not in one, so no pick

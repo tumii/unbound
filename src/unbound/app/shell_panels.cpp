@@ -14,7 +14,7 @@
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/funnel_keys.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
@@ -244,6 +244,29 @@ std::optional<ImVec4> plainGlow(bool glowing) {
     return glowing ? std::optional<ImVec4>(k_glow_fill) : std::nullopt;
 }
 
+/// \brief A key box showing `digit` followed by a glowButton labelled `label`, as one click target.
+///   Returns whether the box or the button was clicked; sets `*hovered` (when non-null) to whether
+///   either is hovered.
+/// \detail The box is a square of side `size.y` at the cursor, drawn with render::drawKeycaps and
+///   lit in `*glow_fill` (else unlit) when `glow_fill` is set; an InvisibleButton over it takes its
+///   click. The button takes the rest of `size.x` after the box and the item spacing (at least 0).
+bool keyedButton(char const* label, int digit, ImVec2 size, std::optional<ImVec4> glow_fill,
+                 bool* hovered) {
+    ImVec2 const origin = ImGui::GetCursorScreenPos();
+    render::Keycap const cap{std::to_string(digit), {}, glow_fill.has_value(), 0, 0};
+    render::drawKeycaps(
+        ImGui::GetWindowDrawList(), ImVec2(std::round(origin.x), std::round(origin.y)), size.y,
+        0.0f, std::span(&cap, 1), false,
+        ImGui::ColorConvertFloat4ToU32(glow_fill.value_or(k_glow_fill)), ImGui::GetStyle().Alpha);
+    bool const box_clicked = ImGui::InvisibleButton("##key", ImVec2(size.y, size.y));
+    bool const box_hovered = ImGui::IsItemHovered();
+    ImGui::SameLine();
+    float const button_w = std::max(0.0f, size.x - size.y - ImGui::GetStyle().ItemSpacing.x);
+    bool const button_clicked = glowButton(label, ImVec2(button_w, size.y), glow_fill);
+    if (hovered != nullptr) *hovered = box_hovered || ImGui::IsItemHovered();
+    return box_clicked || button_clicked;
+}
+
 /// \brief `team`'s effect colour, opaque.
 ImVec4 teamGlowFill(ColorPalette const& palette, std::uint8_t team) {
     Color const effect = paletteTeam(palette, team).effect;
@@ -272,50 +295,54 @@ void drawTeamPanelBody(FunnelColumnView const& view, FunnelColumnActions const& 
     for (int row = 0; row < team_rows; ++row) {
         std::uint8_t const team =
             funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : k_merc_team;
-        std::string const label =
-            teamDisplayName(team) + "  (F" + std::to_string(funnel.team_count > 0 ? team : 1) + ")";
+        std::string const label = teamDisplayName(team);
         bool const glowing = !funnel.watching && funnel.team == team;
         ImGui::PushID(team);
-        bool const clicked = glowButton(
-            label.c_str(), ImVec2(inner_w, ui::k_funnel_team_button_height_px),
-            glowing ? std::optional<ImVec4>(teamGlowFill(*view.palette, team)) : std::nullopt);
-        if (ImGui::IsItemHovered()) *hovered = team;
+        bool team_hovered = false;
+        bool const clicked = keyedButton(
+            label.c_str(), ui::teamDigit(team, funnel.team_count),
+            ImVec2(inner_w, ui::k_funnel_team_button_height_px),
+            glowing ? std::optional<ImVec4>(teamGlowFill(*view.palette, team)) : std::nullopt,
+            &team_hovered);
+        if (team_hovered) *hovered = team;
         ImGui::PopID();
         if (clicked && actions.request_team) actions.request_team(team);
     }
     bool const teamed = funnel.team_count > 0;
     float const half_w = (inner_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     if (teamed) {
-        std::string const auto_label = std::string("AUTO  (") + ui::k_auto_team_key_hint + ")";
-        if (glowButton(auto_label.c_str(), ImVec2(half_w, ui::k_funnel_auto_spectate_height_px),
-                       plainGlow(funnel.auto_pending)) &&
-            actions.request_auto_team) {
-            actions.request_auto_team();
-        }
+        ImGui::PushID("auto");
+        bool const auto_clicked = keyedButton("AUTO", ui::k_auto_team_digit,
+                                              ImVec2(half_w, ui::k_funnel_auto_spectate_height_px),
+                                              plainGlow(funnel.auto_pending), nullptr);
+        ImGui::PopID();
+        if (auto_clicked && actions.request_auto_team) actions.request_auto_team();
         ImGui::SameLine();
     }
     std::string spectate_word(ui::spectateActionWord(*view.match));
     std::ranges::transform(spectate_word, spectate_word.begin(), [](unsigned char letter) {
         return static_cast<char>(std::toupper(letter));
     });
-    std::string const spectate_label = spectate_word + "  (" + ui::k_spectate_key_hint + ")";
-    if (glowButton(spectate_label.c_str(),
-                   ImVec2(teamed ? half_w : inner_w, ui::k_funnel_auto_spectate_height_px),
-                   plainGlow(funnel.watching)) &&
-        actions.request_spectate) {
-        actions.request_spectate();
-    }
+    ImGui::PushID("spectate");
+    bool const spectate_clicked =
+        keyedButton(spectate_word.c_str(), ui::k_spectate_digit,
+                    ImVec2(teamed ? half_w : inner_w, ui::k_funnel_auto_spectate_height_px),
+                    plainGlow(funnel.watching), nullptr);
+    ImGui::PopID();
+    if (spectate_clicked && actions.request_spectate) actions.request_spectate();
 }
 
 /// \brief The role step's contents in the active team panel: two rows of two half-width role
-///   buttons, then AUTO/FLEX at full width; a click calls request_role.
+///   buttons, then AUTO/FLEX at full width, each behind a key box showing its ui::roleDigit; a
+///   click on the box or the button calls request_role.
 void drawRolePanelBody(FunnelColumnActions const& actions) {
     float const inner_w = ImGui::GetContentRegionAvail().x;
     float const half_w = (inner_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     auto const role_button = [&](PlayerRole role, float width, float height) {
         std::string const label(playerRoleLabel(role));
         ImGui::PushID(static_cast<int>(role));
-        bool const clicked = glowButton(label.c_str(), ImVec2(width, height), std::nullopt);
+        bool const clicked = keyedButton(label.c_str(), ui::roleDigit(role), ImVec2(width, height),
+                                         std::nullopt, nullptr);
         ImGui::PopID();
         if (clicked && actions.request_role) actions.request_role(role);
     };
@@ -348,9 +375,10 @@ void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions cons
             ImVec2(std::round(row_origin.x + columns.key_x), std::round(row_origin.y)),
             columns.key_w, 0.0f, std::span(&cap, 1), false,
             ImGui::ColorConvertFloat4ToU32(k_glow_fill), ImGui::GetStyle().Alpha);
-        ImGui::Dummy(ImVec2(columns.key_w, ui::k_funnel_loadout_row_height_px));
+        bool const key_clicked = ImGui::InvisibleButton(
+            "##key", ImVec2(columns.key_w, ui::k_funnel_loadout_row_height_px));
         ImGui::SameLine();
-        bool const clicked =
+        bool const button_clicked =
             glowButton(label.c_str(), ImVec2(columns.button_w, ui::k_funnel_loadout_row_height_px),
                        plainGlow(glowing));
         ImVec2 const row_min = ImGui::GetItemRectMin();
@@ -369,7 +397,9 @@ void drawLoadoutPanelBody(FunnelColumnView const& view, FunnelColumnActions cons
         draw_list->AddText(ImVec2(readout_x, text_y), text_color, readout.c_str());
         ImGui::EndDisabled();
         ImGui::PopID();
-        if (clicked && actions.choose_loadout) actions.choose_loadout(i, loadout);
+        if ((key_clicked || button_clicked) && actions.choose_loadout) {
+            actions.choose_loadout(i, loadout);
+        }
     }
     std::string const edit_label = "EDIT LOADOUTS  (" + view.edit_key + ")";
     ImGui::BeginDisabled(!view.edit_loadouts_enabled);

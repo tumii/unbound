@@ -207,9 +207,12 @@ struct ShellOutputs {
 ///      nothing and leaves the field open; an empty one issues nothing and closes the field), then
 ///      every event handler by handler (routeEventStep). Between two steps the RouteContext is
 ///      rebuilt from the live state, so a later handler sees what an earlier one changed (never the
-///      frozen routeEvents form); its map_active is funnelPanelsOf(...).map_active. ChooseLoadout
-///      does nothing on the spawn screen while funnelPanelsOf(...).team is k_active. Each step's
-///      commands go, in order, to the death module (applyDeathCommand), the funnel
+///      frozen routeEvents form); its map_active is funnelPanelsOf(...).map_active and its
+///      funnel_key_step is ui::funnelKeyStep over the same funnelPanelsOf result (team ==
+///      k_active, role_step), so the step the top-row digits address follows the funnel within a
+///      frame: after a team pick in a mode with roles (CTF) the next digit picks a role.
+///      ChooseLoadout does nothing on the spawn screen while funnelPanelsOf(...).team is k_active.
+///      Each step's commands go, in order, to the death module (applyDeathCommand), the funnel
 ///      (applyFunnelCommand) and the frame's own actions (panels, chat draft, replay, time-scale
 ///      and playback keys, window mode, suicide, map view, HUD press, spectator click, scrub end),
 ///      then as one batch to the cameras (applyCameraCommands). The panel flags follow the panel

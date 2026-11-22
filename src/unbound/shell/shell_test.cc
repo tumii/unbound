@@ -94,7 +94,7 @@ class StepShellTest : public ::testing::Test {
         m_bindings.screenshot.keys[0] = k_screenshot_key;
         m_bindings.time_faster.keys[0] = k_faster_key;
         m_bindings.replay_record.keys[0] = k_record_key;
-        m_bindings.loadout[0].keys[0] = k_key_1;
+        m_bindings.loadout[0].keys[0] = k_key_kp_1;
         m_state = makeShellState(m_session, m_config);
     }
 
@@ -142,7 +142,7 @@ class StepShellTest : public ::testing::Test {
 
     // Team, loadout and a spawn pick through the funnel; returns the spawn frame's outputs.
     ShellOutputs pickAndSpawn() {
-        frame(view(false), {keyDown(k_key_f1)});
+        frame(view(false), {keyDown(k_key_1)});
         frame(view(false), {keyDown(k_key_1)});
         EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(1));
         MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, k_pick, std::nullopt};
@@ -302,7 +302,7 @@ TEST_F(StepShellTest, ReplayKeyIssuesAReplayRequest) {
 // Requests
 
 TEST_F(StepShellTest, RequestIsIssuedOnlyInTheFrameThatAskedForIt) {
-    ShellOutputs const pick = frame(view(false), {keyDown(k_key_f1)});
+    ShellOutputs const pick = frame(view(false), {keyDown(k_key_1)});
     ASSERT_TRUE(pick.requests.team.has_value());
     EXPECT_EQ(pick.requests.team->team_id, 1);
     EXPECT_FALSE(frame(view(false)).requests.team.has_value());
@@ -474,26 +474,33 @@ MouseButtonEvent leftPress() {
 
 TEST_F(StepShellTest, AFreshJoinIgnoresMapPressesAndLoadoutKeys) {
     EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
-    frame(view(false), {keyDown(k_key_1)});
+    frame(view(false), {keyDown(k_key_kp_1)});
     EXPECT_EQ(m_state.funnel.loadout_picks, 0U);
     EXPECT_FALSE(m_state.funnel.pending_loadout_index.has_value());
 }
 
 TEST_F(StepShellTest, TheLoadoutStepIgnoresMapPressesAndKeysPickWithoutClosing) {
-    frame(view(false), {keyDown(k_key_f1)});
+    frame(view(false), {keyDown(k_key_1)});
     EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
     frame(view(false), {keyDown(k_key_1)});
     EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(1));
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
 }
 
+// The keypad loadout key the blocking tests press does pick once the team step is done.
+TEST_F(StepShellTest, TheKeypadLoadoutKeyPicksOnTheLoadoutStep) {
+    frame(view(false), {keyDown(k_key_1)});
+    frame(view(false), {keyDown(k_key_kp_1)});
+    EXPECT_EQ(m_state.funnel.pending_loadout_index, std::optional<int>(1));
+}
+
 TEST_F(StepShellTest, AReopenedTeamPanelBlocksMapPressesAndLoadoutKeys) {
-    frame(view(false), {keyDown(k_key_f1)});
+    frame(view(false), {keyDown(k_key_1)});
     frame(view(false), {keyDown(k_key_1)});
     std::uint32_t const picks = m_state.funnel.loadout_picks;
     m_state.funnel.team_panel_open = true;
     EXPECT_FALSE(anyMapPress(frame(view(false), {leftPress()})));
-    frame(view(false), {keyDown(k_key_1)});
+    frame(view(false), {keyDown(k_key_kp_1)});
     EXPECT_EQ(m_state.funnel.loadout_picks, picks);
 }
 

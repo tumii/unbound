@@ -558,9 +558,9 @@ struct GameConfig {
     Binding bind_spec_next{"F7", ""};
     // ISSUE 26-09-30-29 Keypad loadout picks: gate lag, unearth test, refusal notice
     // Pick saved loadout i for the next spawn while alive
-    // and on the map screen. Inert while spectating or watching (F8), in a replay or live rewind,
-    // and in the kill-cam: there the spectator camera keys and the playback keys above own the
-    // keypad, so one press never does both.
+    // and on the map screen. Inert while spectating or watching (Spectate), in a replay or live
+    // rewind, and in the kill-cam: there the spectator camera keys and the playback keys above own
+    // the keypad, so one press never does both.
     Binding bind_loadout_1{"Keypad 1", ""};
     Binding bind_loadout_2{"Keypad 2", ""};
     Binding bind_loadout_3{"Keypad 3", ""};
