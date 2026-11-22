@@ -1477,7 +1477,7 @@ cc_test(
 cc_test(
     name = "steep_wedge_support_smoke_test",
     srcs = ["steep_wedge_support_smoke_test.cc"],
-    data = ["//maps:t1_stonehenge_fpsmap"],
+    data = ["//maps:t2_dangerous_crossing_fpsmap"],
     deps = [
         ":sim",
         ":types",
