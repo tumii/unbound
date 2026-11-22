@@ -213,6 +213,7 @@ One package, layers (`render_api/` and `render3d/` do not exist). Render code st
 - `step_dip_view` (leaf: `drawnStepDip`, the step dip as the cameras and drawn bodies use it).
 - `shadow_map` (`ShadowMap`: the sun shadow depth texture and comparison sampler, drawn once at map load; `ShadowBinding`, what a renderer binds); `TerrainRenderer::renderDepth` draws into it.
 - `shadow_fit` (pure leaf: whether the map's sun casts shadows, the light-space fit and shadow-map size, the slope bias, the packed `ShadowFragUniforms`, the `UNBOUND_NO_SUN_SHADOWS` switch); read by the backend and `terrain.frag`.
+- `line_fade` (leaf: on-screen fade of grid and height lines, the definition the terrain and structure shaders mirror)
 - `scene_light` (leaf: `SceneLight` from the map's authored sun, else neutral; `worldLightAt` mirroring the terrain and structure shaders); `drawWorld` passes it to the terrain and structure `FragParams` and, packed by `packSceneLight`, to the entity and spawn-zone renderers' fragment slot 0.
 - `local_light` (leaf: `LocalLight`, the 4 KB `LocalLightFragUniforms` block) and `local_lights` (pure: hues, explosion and round lights, ranking and packing, `localLightAt` mirroring the shader, the test grid); `renderer3d_impl` packs per frame and pushes to the terrain and structure renderers.
 - `jet_trail` (leaf over `vec3` and SDL colour: the contrail field per `(agent, pod)`, observe/finish per frame, `jetTrailSegments`; drawn by `renderer3d_impl` in `render.jet_trails` through `EntityRenderer::addTranslucentFrustumSide`).
