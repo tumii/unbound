@@ -349,6 +349,8 @@ render:backend_3d -> render:imgui_ui_scale
 
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
+# The minimap frames the play field (world/play_bounds.hpp).
+render:minimap_layout -> world
 
 # One key-cap drawer shared by the ordinary keymap HUD element and the tutorial checklist panel.
 render:keycaps -> render:api

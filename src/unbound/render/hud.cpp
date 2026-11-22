@@ -1403,8 +1403,9 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                         float viewport_w, float viewport_h) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
     OverviewFrame const& frame = *hud_state.overview;
-    render::HudRect const rect =
-        render::minimapDrawRect(e, viewport_w, viewport_h, frame.map_width_mm, frame.map_depth_mm);
+    PlayBoundsMm const field =
+        render::minimapField(hud_state.play_field, frame.map_width_mm, frame.map_depth_mm);
+    render::HudRect const rect = render::minimapDrawRect(e, viewport_w, viewport_h, field);
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
@@ -1420,11 +1421,10 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
     }
     double const center_x_mm = viewer != nullptr ? static_cast<double>(viewer->x_mm) : 0.0;
     double const center_y_mm = viewer != nullptr ? static_cast<double>(viewer->y_mm) : 0.0;
-    render::OverviewView const view = render::fitOverviewView(
-        rect, frame.map_width_mm, frame.map_depth_mm, e.range_m, center_x_mm, center_y_mm);
+    render::OverviewView const view =
+        render::fitOverviewView(rect, field, e.range_m, center_x_mm, center_y_mm);
     float const scale = render::overviewSymbolScale(
-        render::fitOverviewView(configured_rect, frame.map_width_mm, frame.map_depth_mm, e.range_m,
-                                center_x_mm, center_y_mm));
+        render::fitOverviewView(configured_rect, field, e.range_m, center_x_mm, center_y_mm));
 
     if (e.terrain && hud_state.overview_terrain != nullptr) {
         drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain);
