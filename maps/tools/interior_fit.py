@@ -11,6 +11,7 @@ import interior_slopes
 import interior_solid
 
 FIT_IOU_MIN = 0.90
+PLANE_IOU_MIN = 0.80
 SPLIT_MIN_M3 = 64
 SPLIT_MAX_DEPTH = 8
 SUBSAMPLE_MAX_CELLS = 4096
@@ -28,6 +29,25 @@ TAPER_MIN_TOP_M = 0.1
 SNAP_ANGLE_DEG = 1.0
 SNAP_MAX_M = 0.5
 SNAP_BIAS_M = 0.25
+SIDE_AZIMUTH_TOL_DEG = 3.0
+SIDE_TILT_TOL_DEG = 20.0
+SIDE_MIN_HORIZONTAL = 0.2
+SIDE_VERTICAL_EPS = 1e-6
+ROUND_MIN_TILT_DEG = 30.0
+ROUND_AXIS_SKIP_DEG = 0.5
+ROUND_TRIPLE_WINDOW = 10
+ROUND_TRIPLE_MIN_DEG = 20.0
+ROUND_PLANE_TOL_M = 0.1
+ROUND_MIN_PLANES = 5
+ROUND_MIN_SPAN_DEG = 120.0
+ROUND_MIN_RADIUS_M = 1.5
+ROUND_FILL_MIN = 0.9
+ROUND_MIN_LAYERS = 1
+ROUND_RIM_M = 0.75
+ROUND_OUTSIDE_M = 1.75
+ROUND_OUTSIDE_EMPTY_MIN = 0.5
+ROUND_MAX_GROWTH = 1.25
+LOCAL_YAW_SNAP_DEG = 3.0
 EXPOSURE_STEP_M = 0.5
 FLAG_OPEN_RADIUS_M = 8.0
 FLAG_OPEN_HEIGHT_M = 12.0
@@ -177,6 +197,290 @@ def _yaw_candidates(bsp):
     return result
 
 
+def _plane_azimuths(bsp):
+    """\\brief The sorted azimuths (degrees mod 90) of the horizontal parts of the BSP's node
+    plane normals whose horizontal part is at least SIDE_MIN_HORIZONTAL long."""
+    result = set()
+    for nx, ny, nz, _d, _front, _back in bsp.nodes:
+        length = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if length > 0.0 and math.hypot(nx, ny) >= SIDE_MIN_HORIZONTAL * length:
+            result.add(math.degrees(math.atan2(ny, nx)) % 90.0)
+    return sorted(result)
+
+
+def _hull(points):
+    """\\brief The convex hull (counter-clockwise, no collinear points) of 2D points."""
+    pts = sorted(set(points))
+    if len(pts) <= 2:
+        return pts
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def _region_yaw(pts, azimuths):
+    """\\brief The yaw (degrees in [0, 90)) of the minimum-area rectangle around a region's cell
+    centres (x, y), moved to the nearest plane azimuth within LOCAL_YAW_SNAP_DEG (mod 90);
+    None for fewer than 3 hull points."""
+    hull = _hull([(p[0], p[1]) for p in pts])
+    if len(hull) < 3:
+        return None
+    best = None
+    for i in range(len(hull)):
+        (x0, y0), (x1, y1) = hull[i], hull[(i + 1) % len(hull)]
+        yaw = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 90.0
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        us = [x * c + y * s for x, y in hull]
+        vs = [-x * s + y * c for x, y in hull]
+        area = (max(us) - min(us)) * (max(vs) - min(vs))
+        if best is None or area < best[0] - 1e-9:
+            best = (area, yaw)
+    yaw = best[1]
+    near = [a for a in azimuths
+            if min(abs(a - yaw), 90.0 - abs(a - yaw)) <= LOCAL_YAW_SNAP_DEG]
+    if near:
+        yaw = min(near, key=lambda a: min(abs(a - yaw), 90.0 - abs(a - yaw)))
+    return yaw
+
+
+def _round_axes(bsp):
+    """\\brief The cones and cylinders the BSP's node planes outline: [(cx, cy, r0, cot)], radius
+    r(z) = r0 - cot * z about the vertical axis through (cx, cy).
+    \\detail Planes whose normal is at least ROUND_MIN_TILT_DEG from vertical and whose azimuth is
+    at least ROUND_AXIS_SKIP_DEG off the local axes are grouped by that angle (rounded to
+    1 degree). A plane with unit normal (sin t cos a, sin t sin a, cos t), taken in either
+    orientation, and offset d is tangent to the cone when cx cos a + cy sin a + r0 = d / sin t with
+    cot = cos t / sin t. Repeatedly, the exact solutions of triples (each member with the next
+    ROUND_TRIPLE_WINDOW in azimuth order, azimuths pairwise at least ROUND_TRIPLE_MIN_DEG apart,
+    orientations chosen so the cot signs agree) with the axis inside the BSP's x, y bounds and
+    0 < r0 <= the BSP's largest extent are scored by their inliers (residual <=
+    ROUND_PLANE_TOL_M in either orientation with that cot sign); the best with >=
+    ROUND_MIN_PLANES distinct inlier azimuths spanning (360 less the largest gap) >=
+    ROUND_MIN_SPAN_DEG is refit on its inliers (least squares) and kept, and its inliers leave the
+    group. Deterministic."""
+    groups = {}
+    seen = set()
+    for nx, ny, nz, d, _front, _back in bsp.nodes:
+        length = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if length == 0.0:
+            continue
+        nx, ny, nz, d = nx / length, ny / length, nz / length, -d / length
+        horizontal = math.hypot(nx, ny)
+        tilt = math.degrees(math.atan2(horizontal, abs(nz)))
+        if tilt < ROUND_MIN_TILT_DEG:
+            continue
+        azimuth = math.degrees(math.atan2(ny, nx)) % 360.0
+        if min(azimuth % 90.0, 90.0 - azimuth % 90.0) < ROUND_AXIS_SKIP_DEG:
+            continue
+        if azimuth >= 180.0:
+            nx, ny, nz, d = -nx, -ny, -nz, -d
+            azimuth -= 180.0
+        member = (math.radians(azimuth), d / horizontal, nz / horizontal)
+        key = round(tilt)
+        rounded = (key, round(member[0], 5), round(member[1], 4), round(member[2], 5))
+        if rounded in seen:
+            continue
+        seen.add(rounded)
+        groups.setdefault(key, []).append(member)
+    result = []
+    extent = max(bsp.high[a] - bsp.low[a] for a in range(3))
+    for key in sorted(groups):
+        members = sorted(groups[key])
+        while len(members) >= ROUND_MIN_PLANES:
+            found = _best_circle(members, bsp, extent)
+            if found is None:
+                break
+            circle, inliers = found
+            result.append(circle)
+            members = [m for i, m in enumerate(members) if i not in inliers]
+    return result
+
+
+def _oriented(member, flip):
+    """\\brief A plane member (azimuth, e, cot) in its stored or opposite orientation."""
+    if not flip:
+        return member
+    return (member[0] + math.pi, -member[1], -member[2])
+
+
+def _residual(member, circle):
+    """\\brief (residual, orientation) of a plane member against (cx, cy, r0, cot): the smaller
+    |cx cos a + cy sin a + r0 - e| over the orientations whose cot has the circle's sign."""
+    best = None
+    for flip in (False, True):
+        a, e, cot = _oriented(member, flip)
+        if cot * circle[3] < -1e-9:
+            continue
+        value = abs(math.cos(a) * circle[0] + math.sin(a) * circle[1] + circle[2] - e)
+        if best is None or value < best[0]:
+            best = (value, flip)
+    return best
+
+
+def _solve3(rows):
+    """\\brief (cx, cy, r) solving cos a cx + sin a cy + r = e for three (a, e) rows, None when
+    singular."""
+    m = [[math.cos(a), math.sin(a), 1.0, e] for a, e in rows]
+    return _solve_normal(m)
+
+
+def _span_deg(azimuths):
+    """\\brief 360 degrees less the largest gap between the sorted azimuths (radians)."""
+    values = sorted(math.degrees(a) % 360.0 for a in azimuths)
+    gaps = [values[i + 1] - values[i] for i in range(len(values) - 1)]
+    gaps.append(values[0] + 360.0 - values[-1])
+    return 360.0 - max(gaps)
+
+
+def _best_circle(members, bsp, extent):
+    """\\brief ((cx, cy, r0, cot), inlier indices) of the best circle of a plane group (sorted by
+    azimuth) as _round_axes describes, or None."""
+    best = None
+    count = len(members)
+    min_sep = math.radians(ROUND_TRIPLE_MIN_DEG)
+    window = min(count - 1, ROUND_TRIPLE_WINDOW)
+
+    def apart(a, b):
+        diff = abs(a - b) % (2.0 * math.pi)
+        return min(diff, 2.0 * math.pi - diff) >= min_sep
+    for i in range(count):
+        for dj in range(1, window + 1):
+            for dk in range(dj + 1, window + 1):
+                j, k = (i + dj) % count, (i + dk) % count
+                for fj in (False, True):
+                    for fk in (False, True):
+                        rows = [members[i], _oriented(members[j], fj), _oriented(members[k], fk)]
+                        cots = [row[2] for row in rows]
+                        if (max(cots) > 1e-9 and min(cots) < -1e-9) or not (
+                                apart(rows[0][0], rows[1][0]) and apart(rows[0][0], rows[2][0])
+                                and apart(rows[1][0], rows[2][0])):
+                            continue
+                        sol = _solve3([(row[0], row[1]) for row in rows])
+                        if (sol is None or not 0.0 < sol[2] <= extent
+                                or not bsp.low[0] <= sol[0] <= bsp.high[0]
+                                or not bsp.low[1] <= sol[1] <= bsp.high[1]):
+                            continue
+                        circle = sol + (sum(cots) / 3.0,)
+                        inliers = [m for m in range(count)
+                                   if (_residual(members[m], circle) or (math.inf,))[0]
+                                   <= ROUND_PLANE_TOL_M]
+                        if best is None or len(inliers) > len(best[1]):
+                            best = (circle, inliers)
+    if best is None:
+        return None
+    circle, inliers = best
+    oriented = [_oriented(members[m], _residual(members[m], circle)[1]) for m in inliers]
+    azimuths = {round(row[0] % (2.0 * math.pi), 4) for row in oriented}
+    if len(azimuths) < ROUND_MIN_PLANES or _span_deg([row[0] for row in oriented]) < (
+            ROUND_MIN_SPAN_DEG):
+        return None
+    sums = [[0.0] * 4 for _ in range(3)]
+    for a, e, _c in oriented:
+        row = (math.cos(a), math.sin(a), 1.0)
+        for r in range(3):
+            for c in range(3):
+                sums[r][c] += row[r] * row[c]
+            sums[r][3] += row[r] * e
+    solved = _solve_normal(sums)
+    if solved is None or solved[2] <= 0.0:
+        return None
+    cot = sum(row[2] for row in oriented) / len(oriented)
+    return (solved[0], solved[1], solved[2], cot), set(inliers)
+
+
+def _solve_normal(m):
+    """\\brief The solution of a 3x3 linear system given as an augmented matrix, None when
+    singular."""
+    m = [list(row) for row in m]
+    for col in range(3):
+        pivot = max(range(col, 3), key=lambda r: abs(m[r][col]))
+        if abs(m[pivot][col]) < 1e-9:
+            return None
+        m[col], m[pivot] = m[pivot], m[col]
+        for r in range(3):
+            if r != col:
+                f = m[r][col] / m[col][col]
+                m[r] = [m[r][i] - f * m[col][i] for i in range(4)]
+    return tuple(m[i][3] / m[i][i] for i in range(3))
+
+
+def _extract_round(grid, axes, planes, keep_open, ids):
+    """\\brief (frustum shapes, remaining ids): the solid runs of the cones and cylinders of
+    _round_axes taken out of the shell cells `ids` before the top-down fit.
+    \\detail Per axis (cx, cy, r0, cot) and 1 m z layer k with radius r = r(k + 0.5) >=
+    ROUND_MIN_RADIUS_M: the layer passes when at least ROUND_FILL_MIN of the cells with centre
+    within r - 0.5 m of the axis are in `ids`, none is in keep_open, and at least
+    ROUND_OUTSIDE_EMPTY_MIN of the shell cells with centre between r + ROUND_RIM_M and
+    r + ROUND_OUTSIDE_M from the axis are empty (the cone's surface is open air). Each run of
+    consecutive passing layers (at least ROUND_MIN_LAYERS) becomes a frustum from the run's
+    bottom to its top cell boundary with the cone's radii there, heights snapped as
+    _snap_frustum does; the cells with centre within r(z) + ROUND_RIM_M of the axis in those
+    layers leave `ids` (the rim's partly filled cells go with the frustum)."""
+    left = set(ids)
+    nx_, ny_, nz_ = grid.dims
+    ox, oy, oz = grid.origin_m
+    shapes = []
+    for cx, cy, r0, cot in axes:
+        passing = []
+        for k in range(nz_):
+            z = oz + k + 0.5
+            r = r0 - cot * z
+            if r < ROUND_MIN_RADIUS_M:
+                passing.append(None)
+                continue
+            inner, filled, blocked = 0, 0, False
+            outer, empty = 0, 0
+            ring = []
+            reach = r + ROUND_OUTSIDE_M + 1.0
+            for j in range(max(0, math.floor(cy - reach - oy)),
+                           min(ny_, math.ceil(cy + reach - oy))):
+                y = oy + j + 0.5
+                for i in range(max(0, math.floor(cx - reach - ox)),
+                               min(nx_, math.ceil(cx + reach - ox))):
+                    x = ox + i + 0.5
+                    dist = math.hypot(x - cx, y - cy)
+                    c = (k * ny_ + j) * nx_ + i
+                    if dist <= r - 0.5:
+                        inner += 1
+                        filled += c in left
+                        blocked = blocked or c in keep_open
+                    if dist <= r + ROUND_RIM_M:
+                        ring.append(c)
+                    elif dist <= r + ROUND_OUTSIDE_M:
+                        outer += 1
+                        empty += not grid.cells[c]
+            ok = (inner > 0 and not blocked and filled >= ROUND_FILL_MIN * inner
+                  and empty >= ROUND_OUTSIDE_EMPTY_MIN * outer)
+            passing.append(ring if ok else None)
+        k = 0
+        while k < nz_:
+            if passing[k] is None:
+                k += 1
+                continue
+            start = k
+            while k < nz_ and passing[k] is not None:
+                k += 1
+            if k - start < ROUND_MIN_LAYERS:
+                continue
+            z0, z1 = oz + start, oz + k
+            shape = ("frustum", cx, cy, r0 - cot * z0, r0 - cot * z1, z0, z1)
+            shape = _snap_frustum(shape, planes, grid)
+            shapes.append(shape)
+            for layer in range(start, k):
+                left.difference_update(passing[layer])
+    return shapes, sorted(left)
+
+
 def _components(grid, ids):
     """\\brief The 6-connected components of the cell index list `ids`, each component starting
     from the earliest unvisited id of `ids` (so components come in the order of their first
@@ -290,10 +594,8 @@ def _fit_candidates(pts, yaw_deg, allow_round):
             sides = ((lines[0][0] - 0.5, lines[0][1]), (lines[1][0] + 0.5, lines[1][1]),
                      (lines[2][0] - 0.5, lines[2][1]), (lines[3][0] + 0.5, lines[3][1]))
             out.append((hits / (n + vt - hits), "tapered", ("prism", yaw_deg, sides, z0, z1)))
-        if allow_round:
-            frustum = _frustum_candidate(pts, probe, w, lay, ks, zc, z0, z1)
-            if frustum is not None:
-                out.append(frustum)
+    if allow_round:
+        out.extend(_frustum_candidates(pts, probe, w, lay, ks, z0, z1))
     vw = vbox / 2.0
     for axis in (0, 1):
         for rising in (True, False):
@@ -310,12 +612,14 @@ def _fit_candidates(pts, yaw_deg, allow_round):
     return out
 
 
-def _frustum_candidate(pts, probe, w, lay, ks, zc, z0, z1):
-    """\\brief (iou, "frustum", shape) of a region, or None when it fails the round gate.
-    \\detail Gate: >= ROUND_MIN_CELLS cells, layers of >= ROUND_LAYER_MIN_CELLS cells at least
-    max(2, layers // 2), and in each such layer the farthest cell centre from the region's
-    centroid (x, y) <= ROUND_RADIUS_FACTOR r + ROUND_RADIUS_SLACK_M with r = sqrt(cells / pi).
-    The radius is the least-squares line over the layers' r, clamped at 0 at z0 and z1."""
+def _frustum_candidates(pts, probe, w, lay, ks, z0, z1):
+    """\\brief [(iou, "frustum", shape)] of a region: none when it fails the round gate, else a
+    cylinder and, with >= 2 layers, a frustum.
+    \\detail Gate: >= ROUND_MIN_CELLS cells, layers of >= ROUND_LAYER_MIN_CELLS cells ("big")
+    at least max(1, layers // 2), and in each big layer the farthest cell centre from the
+    region's centroid (x, y) <= ROUND_RADIUS_FACTOR r + ROUND_RADIUS_SLACK_M with
+    r = sqrt(cells / pi). The cylinder's radius is sqrt(mean big-layer cells / pi); the
+    frustum's radius is the least-squares line over the layers' r, clamped at 0 at z0 and z1."""
     n = len(pts)
     cx = sum(p[0] for p in pts) / n
     cy = sum(p[1] for p in pts) / n
@@ -323,24 +627,29 @@ def _frustum_candidate(pts, probe, w, lay, ks, zc, z0, z1):
     for x, y, z in pts:
         k = math.floor(z)
         dist_by[k] = max(dist_by.get(k, 0.0), math.hypot(x - cx, y - cy))
-    big_layers = sum(1 for k in ks if lay[k][4] >= ROUND_LAYER_MIN_CELLS)
-    if n < ROUND_MIN_CELLS or big_layers < max(2, len(ks) // 2):
-        return None
+    big = [k for k in ks if lay[k][4] >= ROUND_LAYER_MIN_CELLS]
+    if n < ROUND_MIN_CELLS or len(big) < max(1, len(ks) // 2):
+        return []
     radii = []
     for k in ks:
         r = math.sqrt(lay[k][4] / math.pi)
         radii.append(r)
         if (lay[k][4] >= ROUND_LAYER_MIN_CELLS
                 and dist_by[k] > ROUND_RADIUS_FACTOR * r + ROUND_RADIUS_SLACK_M):
-            return None
-    a, b = _linfit(zc, radii)
-    rb, rt = max(0.0, a + b * z0), max(0.0, a + b * z1)
-    vf = math.pi * (z1 - z0) / 3.0 * (rb * rb + rb * rt + rt * rt)
-    if vf <= 0:
-        return None
-    hits = w * sum(1 for x, y, z in probe if z0 <= z <= z1
-                   and math.hypot(x - cx, y - cy) <= a + b * z)
-    return hits / (n + vf - hits), "frustum", ("frustum", cx, cy, rb, rt, z0, z1)
+            return []
+    lines = [(math.sqrt(sum(lay[k][4] for k in big) / len(big) / math.pi), 0.0)]
+    if len(ks) >= 2:
+        lines.append(_linfit([k + 0.5 for k in ks], radii))
+    out = []
+    for a, b in lines:
+        rb, rt = max(0.0, a + b * z0), max(0.0, a + b * z1)
+        vf = math.pi * (z1 - z0) / 3.0 * (rb * rb + rb * rt + rt * rt)
+        if vf <= 0:
+            continue
+        hits = w * sum(1 for x, y, z in probe if z0 <= z <= z1
+                       and math.hypot(x - cx, y - cy) <= a + b * z)
+        out.append((hits / (n + vf - hits), "frustum", ("frustum", cx, cy, rb, rt, z0, z1)))
+    return out
 
 
 def _sse_prefix(xs, ys):
@@ -370,16 +679,13 @@ def _range_sse(pre, a, b):
     return max(0.0, vyy - vxy * vxy / vxx)
 
 
-def _choose_cut(pts, yaw_deg):
-    """\\brief (axis 0 u / 1 v / 2 z, cut coordinate) in the frame of `yaw_deg`, None when the
-    region is one 1 m slab on every axis.
-    \\detail Per axis (z, u, v in that order) the region's 1 m slabs and their extents on the
-    other two axes; the cut is the slab boundary with the largest drop in the summed piecewise
-    linear-fit SSE of the four extent profiles (largest extent-profile break); without a gain
-    above 1e-6 the boundary with the largest jump in slab cell count."""
+def _cut_options(pts, yaw_deg):
+    """\\brief The candidate cuts (axis 0 u / 1 v / 2 z, coordinate) of a region in the frame of
+    `yaw_deg`, in the order z, u, v: per axis with >= 2 slabs the boundary with the largest drop
+    in the summed piecewise linear-fit SSE of the four extent profiles (when above 1e-6) and the
+    boundary with the largest jump in slab cell count, duplicates removed."""
     fp = _frame(pts, yaw_deg)
-    best = None
-    fallback = None
+    options = []
     for axis in (2, 0, 1):
         others = [a for a in (0, 1, 2) if a != axis]
         slabs = {}
@@ -401,19 +707,37 @@ def _choose_cut(pts, yaw_deg):
         xs = [t + 0.5 for t in ts]
         pres = [_sse_prefix(xs, [slabs[t][e] for t in ts]) for e in range(4)]
         total = sum(_range_sse(p, 0, len(ts)) for p in pres)
+        best = None
+        jump = None
         for c in range(1, len(ts)):
-            cost = sum(_range_sse(p, 0, c) + _range_sse(p, c, len(ts)) for p in pres)
-            gain = total - cost
+            gain = total - sum(_range_sse(p, 0, c) + _range_sse(p, c, len(ts)) for p in pres)
             if best is None or gain > best[0] + _CUT_GAIN_EPS:
-                best = (gain, axis, float(ts[c]))
-            jump = abs(slabs[ts[c]][4] - slabs[ts[c - 1]][4])
-            if fallback is None or jump > fallback[0]:
-                fallback = (jump, axis, float(ts[c]))
-    if best is not None and best[0] > _CUT_GAIN_MIN:
-        return best[1], best[2]
-    if fallback is not None:
-        return fallback[1], fallback[2]
-    return None
+                best = (gain, float(ts[c]))
+            step = abs(slabs[ts[c]][4] - slabs[ts[c - 1]][4])
+            if jump is None or step > jump[0]:
+                jump = (step, float(ts[c]))
+        for option in ((axis, best[1]) if best[0] > _CUT_GAIN_MIN else None, (axis, jump[1])):
+            if option is not None and option not in options:
+                options.append(option)
+    return options
+
+
+def _best_cut(pts, yaw_deg, allow_round):
+    """\\brief The cut of _cut_options whose halves fit best: the largest sum over both halves of
+    cells * best candidate IoU (_fit_candidates in the frame of `yaw_deg`), ties to the earliest;
+    None without an option that leaves cells on both sides."""
+    fp = _frame(pts, yaw_deg)
+    best = None
+    for axis, at in _cut_options(pts, yaw_deg):
+        halves = ([p for p, f in zip(pts, fp) if f[axis] < at],
+                  [p for p, f in zip(pts, fp) if f[axis] >= at])
+        if not halves[0] or not halves[1]:
+            continue
+        score = sum(len(h) * max(c[0] for c in _fit_candidates(h, yaw_deg, allow_round))
+                    for h in halves)
+        if best is None or score > best[0] + _CUT_GAIN_EPS:
+            best = (score, axis, at)
+    return None if best is None else (best[1], best[2])
 
 
 def _frame_point(shape, x, y):
@@ -538,6 +862,53 @@ class _Planes:
         self.groups = [(n, sorted(offsets)) for n, offsets in groups.values()]
         self.cos_max = math.cos(math.radians(SNAP_ANGLE_DEG))
 
+    def fit_side(self, yaw_deg, side, slope, surface):
+        """\\brief The side line (a, b), w = a + b z for the side's frame coordinate w, of the node
+        plane that best fits a prism side's surface points, or None.
+        \\detail side 0..3: u low, u high, v low, v high in the frame of `yaw_deg`; slope: the
+        side's fitted dw/dz; surface: (w, perpendicular frame coordinate, z) points. A plane
+        qualifies when its normal (either orientation) has a horizontal part pointing out of the
+        side within SIDE_AZIMUTH_TOL_DEG and a slope dw/dz whose angle from vertical is within
+        SIDE_TILT_TOL_DEG of the side's, and the RMS horizontal distance from the points to it is
+        <= SNAP_MAX_M; of those the lowest RMS wins (ties to the earlier group and offset). The
+        plane's line is taken at the points' mean perpendicular coordinate."""
+        sign = 1.0 if side in (1, 3) else -1.0
+        axis = 0 if side < 2 else 1
+        c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
+        frame_axes = ((c, s), (-s, c))
+        cos_az = math.cos(math.radians(SIDE_AZIMUTH_TOL_DEG))
+        perp_mean = sum(p[1] for p in surface) / len(surface)
+        target_tilt = math.degrees(math.atan(slope))
+        best = None
+        for n, offsets in self.groups:
+            along = n[0] * frame_axes[axis][0] + n[1] * frame_axes[axis][1]
+            perp = n[0] * frame_axes[1 - axis][0] + n[1] * frame_axes[1 - axis][1]
+            horizontal = math.hypot(along, perp)
+            if horizontal < SIDE_MIN_HORIZONTAL or abs(along) < cos_az * horizontal:
+                continue
+            flip = sign if along * sign > 0 else -sign
+            na, npp, nz = flip * along, flip * perp, flip * n[2]
+            b = -nz / na
+            if abs(b) < SIDE_VERTICAL_EPS:
+                b = 0.0
+            if abs(math.degrees(math.atan(b)) - target_tilt) > SIDE_TILT_TOL_DEG:
+                continue
+            scale = 1.0 / math.sqrt(1.0 + b * b)
+            want = sum(na * w + npp * perp_mean + nz * z for w, _p, z in surface) / len(surface)
+            signed = [flip * value for value in offsets]
+            ordered = sorted(signed)
+            at = bisect.bisect_left(ordered, want)
+            for index in (at - 1, at):
+                if not 0 <= index < len(ordered):
+                    continue
+                offset = ordered[index]
+                a = (offset - npp * perp_mean) / na
+                rms = math.sqrt(sum(((a + b * z) - w) ** 2 for w, _p, z in surface)
+                                / len(surface)) * scale
+                if rms <= SNAP_MAX_M and (best is None or rms < best[0]):
+                    best = (rms, (a, b))
+        return None if best is None else best[1]
+
     def snap(self, normal, offset):
         """\\brief The offset of the plane nearest to `offset` among the node planes whose normal
         (either orientation) is within SNAP_ANGLE_DEG of local `normal` and whose offset (in that
@@ -614,38 +985,58 @@ def _prism_face(shape, face):
                              (hi[1], hi[face], z1), (hi[0], hi[face], z1)])
 
 
-def _snap_prism(shape, planes, grid):
-    """\\brief A prism shape with its exposed faces snapped (sides first, then bottom and top),
-    each face kept where it is when no plane qualifies or when the snapped prism would lose its
-    top face, its bottom face or its height.
-    \\detail Only a face with no shell-solid cell just beyond it (_face_exposed) snaps, so a face
-    on a region cut keeps its contact with the neighbouring piece. A face snaps to the plane
-    nearest to its expected surface: the face moved inward by _side_bias (sides, horizontally)
-    or SNAP_BIAS_M (bottom and top)."""
+def _snap_prism(shape, planes, grid, pts):
+    """\\brief A prism shape with its exposed sides fitted to source planes, then its exposed bottom
+    and top snapped, each face kept where it is when no plane qualifies or when the result would
+    lose its top face, its bottom face or its height.
+    \\detail Only a face with no shell-solid cell just beyond it (_face_exposed) moves, so a face
+    on a region cut keeps its contact with the neighbouring piece. A side takes the plane of
+    _Planes.fit_side for the region's per-layer surface points on that side (its extreme cell
+    centre moved out by half a cell less _side_bias): the plane's offset and slope replace the
+    side's, so stacked pieces on one sloped wall share its plane. The bottom and top snap to the
+    plane nearest to their expected surface (moved inward by SNAP_BIAS_M)."""
     _kind, yaw, sides, z0, z1 = shape
     exposed = [_face_exposed(grid, _prism_face(shape, face), normal) for face, normal in
                enumerate(_prism_normals(shape))]
     sides = list(sides)
     bias = _side_bias(yaw)
+    lay = _layers(_frame(pts, yaw))
     for e in range(4):
         if not exposed[e]:
             continue
-        a, b = sides[e]
-        length = math.sqrt(1.0 + b * b)
         sign = 1.0 if e in (1, 3) else -1.0
-        nu, nv = (sign, 0.0) if e < 2 else (0.0, sign)
-        normal = _frame_normal(yaw, nu / length, nv / length, -sign * b / length)
-        offset = (sign * a - bias) / length
-        snapped = planes.snap(normal, offset)
-        if snapped is None:
+        other = 2 if e < 2 else 0
+        surface = [(lay[k][e] + sign * (0.5 - bias), (lay[k][other] + lay[k][other + 1]) / 2.0,
+                    k + 0.5) for k in sorted(lay)]
+        line = planes.fit_side(yaw, e, sides[e][1], surface)
+        if line is None:
             continue
         trial = list(sides)
-        trial[e] = (sign * snapped * length, b)
+        trial[e] = line
         if _prism_valid(trial, z0, z1):
             sides = trial
     z0, z1 = _snap_heights(z0, z1, planes, lambda nz0, nz1: _prism_valid(sides, nz0, nz1),
                            exposed[4:])
     return ("prism", yaw, tuple(sides), z0, z1)
+
+
+def _sides_on_planes(shape, planes, grid, pts):
+    """\\brief Whether all four sides of a prism shape are exposed (_face_exposed) and each takes a
+    source plane by _Planes.fit_side (the plane evidence that lets a prism with IoU in
+    [PLANE_IOU_MIN, FIT_IOU_MIN) be accepted)."""
+    _kind, yaw, sides, _z0, _z1 = shape
+    bias = _side_bias(yaw)
+    lay = _layers(_frame(pts, yaw))
+    for e, normal in enumerate(_prism_normals(shape)[:4]):
+        if not _face_exposed(grid, _prism_face(shape, e), normal):
+            return False
+        sign = 1.0 if e in (1, 3) else -1.0
+        other = 2 if e < 2 else 0
+        surface = [(lay[k][e] + sign * (0.5 - bias), (lay[k][other] + lay[k][other + 1]) / 2.0,
+                    k + 0.5) for k in sorted(lay)]
+        if planes.fit_side(yaw, e, sides[e][1], surface) is None:
+            return False
+    return True
 
 
 def _prism_normals(shape):
@@ -969,62 +1360,94 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     of detached pieces dropped.
     \\pre keep_open: 1 m cell indices into sh.shell of empty cells (shell 0), as
     flag_space_cells gives.
-    \\detail Top-down per 6-connected region of shell cells (regions in the order of their
-    smallest cell index, a LIFO stack of regions): the candidates over the frame yaws (0, then up
-    to two dominant wall yaws of the BSP's vertical node planes, mod 90 rounded to 0.5 degrees and
-    at least 2 degrees apart) are box, tapered (each side a least-squares line over the 1 m
-    layers), frustum (unless allow_round is False; only for regions passing the round gate below)
-    and wedge (rising along u or v, either way); IoU = hits / (cells + volume -
-    hits), hits sub-sampled at 8 points per cell for regions of <= 4096 cells. The candidate with
-    the highest IoU that reaches FIT_IOU_MIN and is not blocked is accepted. A candidate is
-    blocked when the centre of a keep_open cell lies in it, or by the passage rule: the empty
-    shell cells with centre inside it form a 6-connected component touching both the lowest and
-    the highest 1 m layer of its covered cells along its frame's u axis, or along its v axis.
-    Otherwise the region is split at choose_cut's cut (largest extent-profile break, in the
-    frame of the best box candidate's yaw) and each half's components are pushed; a region under
-    SPLIT_MIN_M3 cells, at SPLIT_MAX_DEPTH splits deep or without a cut goes to the pool. The
-    pool is coarsened to 2 m (1 m in the 2 m cells that hold a keep_open cell), merged
-    best-of-six and each box tightened against the shell (tighten_box, faces shared with another
-    pool box kept) and clipped to the BSP bounds. The planar faces of accepted boxes, tapered
-    boxes and wedges, and the bottom and top of frustums, snap to BSP node planes: each face
-    moves to the plane nearest to its expected surface whose normal is within SNAP_ANGLE_DEG of
-    its own and whose offset is within SNAP_MAX_M of that surface. The expected surface is the
-    fitted face moved inward by the voxelisation's outward bias: SNAP_BIAS_M for a bottom or top,
-    0.5 (|cos yaw| + |sin yaw|) - SNAP_BIAS_M horizontally for a side; a wedge's sloped face is
-    its own expected surface and moves parallel, its toe and high edge following. A snap that
-    would leave a face without extent is skipped; frustum radii are not snapped (they follow the
-    snapped heights along the radius line). A tapered piece's top and bottom extents are widened
-    about their mid-lines to at least TAPER_MIN_TOP_M, a frustum's bottom radius to at least
-    TAPER_MIN_TOP_M. A snapped shape that would hold the centre of a keep_open cell is replaced by
-    its unsnapped shape. Last, only the largest-volume group of pieces whose axis-aligned bounds
-    touch (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: accepted pieces
-    in acceptance order, then pool boxes (2 m, then 1 m, each in merge order).
-    Round gate: a region gets a frustum candidate only when it has >= ROUND_MIN_CELLS (50) cells,
-    its 1 m z layers of >= ROUND_LAYER_MIN_CELLS (8) cells number at least max(2, layers // 2),
-    and in each such layer the farthest cell centre from the region's centroid (x, y) lies within
-    ROUND_RADIUS_FACTOR (1.25) r + ROUND_RADIUS_SLACK_M (0.75 m), r = sqrt(layer cells / pi);
-    its radius is the least-squares line over the layers' r (clamped at 0) about the centroid.
-    Properties: every shell cell lies in a region that was accepted (its piece reaching
-    FIT_IOU_MIN against the region before snapping, so about 1 - IoU of the region's cells may
-    lie outside it), in a pool box, in the up-to-half-a-cell margin a pool box tightens away, or
-    in a dropped group; no accepted piece covers a through-passage of empty cells (passage rule);
-    no accepted piece holds the centre of a keep_open cell, except by the TAPER_MIN_TOP_M
+    \\detail The fit reads only the occupancy grid sh.shell, the source planes sh.bsp.nodes (each
+    (nx, ny, nz, d, ...), plane n·p + d = 0), the bounds sh.bsp.low / high and, for pool boxes,
+    tighten_box(sh). With allow_round the fit runs twice, with and without the round extraction
+    (step 1); the extracted result is kept unless it has more than ROUND_MAX_GROWTH times the
+    pieces of the other (taking a cone out can fragment what is around it).
+    1. Round extraction: the cones and cylinders the source planes outline (_round_axes) whose
+       layers are solid inside and open air just outside (_extract_round) become frustums, and
+       their cells leave the fit.
+    2. Top-down per 6-connected region of the remaining shell cells (regions in the order of
+       their smallest cell index, a LIFO stack): the candidates in the frame yaws (0, up to two
+       dominant wall yaws of the vertical source planes, mod 90 rounded to 0.5 degrees and at
+       least 2 degrees apart, plus the region's own yaw: its cells' minimum-area rectangle, moved
+       to the nearest source-plane azimuth within LOCAL_YAW_SNAP_DEG) are box, tapered (each side
+       a least-squares line over the 1 m layers), cylinder and frustum (with allow_round, for
+       regions passing the round gate below) and wedge (rising along u or v, either way); IoU =
+       hits / (cells + volume - hits), hits sub-sampled at 8 points per cell for regions of
+       <= 4096 cells. The candidate with the highest IoU that is not blocked and either reaches
+       FIT_IOU_MIN, or reaches PLANE_IOU_MIN as a box or tapered box whose four sides are all
+       exposed and each fit a source plane (_sides_on_planes), is accepted. A candidate is
+       blocked when the centre of a keep_open cell lies in it, or by the passage rule: the
+       empty shell cells with centre inside it form a 6-connected component touching both the
+       lowest and the highest 1 m layer of its covered cells along its frame's u axis, or along
+       its v axis.
+    3. Otherwise the region is cut, in the frame of its best box candidate's yaw, at the option
+       of _cut_options (per axis the largest extent-profile break and the largest slab-count
+       jump) whose halves fit best (_best_cut), and each half's components are pushed; a region
+       under SPLIT_MIN_M3 cells, at SPLIT_MAX_DEPTH cuts deep or without a cut goes to the pool.
+    4. The pool is coarsened to 2 m (1 m in the 2 m cells that hold a keep_open cell), merged
+       best-of-six and each box tightened against the shell (tighten_box, faces shared with
+       another pool box or touching solid beyond kept) and clipped to the BSP bounds.
+    5. Faces of accepted pieces (only those with no shell-solid cell just beyond them): a prism
+       side takes the source plane that best fits the region's surface points on that side
+       (_Planes.fit_side: azimuth within SIDE_AZIMUTH_TOL_DEG, slope within SIDE_TILT_TOL_DEG of
+       the fitted one, RMS <= SNAP_MAX_M), offset and slope both, so stacked pieces on one sloped
+       wall share its plane and a box may become a tapered box; bottoms and tops, wedge faces and
+       frustum heights snap to the plane nearest to their expected surface (the fitted face moved
+       inward by SNAP_BIAS_M for a bottom or top, 0.5 (|cos yaw| + |sin yaw|) - SNAP_BIAS_M for a
+       vertical side; a wedge's sloped face itself) whose normal is within SNAP_ANGLE_DEG and
+       offset within SNAP_MAX_M. A move that would leave a face without extent is skipped;
+       frustum radii follow the snapped heights. A tapered piece's top and bottom extents are
+       widened about their mid-lines to at least TAPER_MIN_TOP_M, a frustum's bottom radius to at
+       least TAPER_MIN_TOP_M. A moved shape that would hold the centre of a keep_open cell is
+       replaced by its unmoved shape.
+    6. Only the largest-volume group of pieces whose axis-aligned bounds touch
+       (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: extracted
+       frustums, accepted pieces in acceptance order, then pool boxes (2 m, then 1 m).
+    Round gate (step 2): >= ROUND_MIN_CELLS (50) cells, 1 m z layers of >= ROUND_LAYER_MIN_CELLS
+    (8) cells numbering at least max(1, layers // 2), and in each such layer the farthest cell
+    centre from the region's centroid (x, y) within ROUND_RADIUS_FACTOR (1.25) r +
+    ROUND_RADIUS_SLACK_M (0.75 m), r = sqrt(layer cells / pi); the cylinder's radius is
+    sqrt(mean big-layer cells / pi), the frustum's the least-squares line over the layers' r.
+    Properties: every shell cell lies in an extracted frustum's rim, a region that was accepted
+    (its piece reaching FIT_IOU_MIN against the region before the face moves, so about 1 - IoU of
+    the region's cells may lie outside it), a pool box, the up-to-half-a-cell margin a pool box
+    tightens away, or a dropped group; no accepted piece covers a through-passage of empty cells
+    (passage rule); no piece holds the centre of a keep_open cell, except by the TAPER_MIN_TOP_M
     widening of a tapered top or bottom (at most TAPER_MIN_TOP_M / 2 per side) or a frustum's
     bottom radius; deterministic for equal input. Shapes (BSPs as interior_bytes_testlib writes
     them): a single solid axis-aligned box with every extent >= 2 m gives exactly one "box"
-    piece equal to its bounds (yaw 0); the same box turned 45 degrees about z gives exactly one
-    "box" piece with yaw_deg 45 (mod 90) and half extents within SNAP_MAX_M of the box's; a
-    solid pyramid (four planes sloping in from a square base of side >= 8 m to an apex above its
-    centre) gives exactly one "tapered" piece, every top extent >= TAPER_MIN_TOP_M; the same
-    pyramid inverted (apex down, square top) gives exactly one "tapered" piece with negative
-    insets (an overhanging top); a solid vertical cylinder (>= 32 faces) of radius >= 4 m and
-    height >= 3 m gives exactly one "frustum" piece when allow_round is True.
+    piece equal to its bounds (yaw 0); a solid box with horizontal extents >= 4 m and height
+    >= 2 m turned 45 degrees about z gives exactly one "box" piece with yaw_deg 45 (mod 90) and
+    half extents within SNAP_MAX_M of the box's; a solid square pyramid (four planes sloping in
+    from a base of half-width W, 4 m <= W <= 10 m, to an apex at height W, 1.5 W or 2 W above
+    the base centre) gives exactly one "tapered" piece, every top extent >= TAPER_MIN_TOP_M; the
+    same pyramid inverted (apex down, square top) gives exactly one "tapered" piece with
+    negative insets (an overhanging top); a solid vertical cylinder (>= 32 faces) of radius
+    >= 4 m and height >= 3 m gives exactly one "frustum" piece when allow_round is True, and no
+    frustum when allow_round is False.
     """
+    pieces = _fit(sh, allow_round, keep_open, False)
+    if allow_round:
+        rounded = _fit(sh, allow_round, keep_open, True)
+        if len(rounded[0]) <= ROUND_MAX_GROWTH * len(pieces[0]):
+            return rounded
+    return pieces
+
+
+def _fit(sh, allow_round, keep_open, extract):
+    """\\brief fit_pieces' steps 1 (only when `extract`) to 6."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
+    azimuths = _plane_azimuths(sh.bsp)
     planes = _Planes(sh.bsp)
     accepted = []
+    if extract:
+        rounds, ids = _extract_round(grid, _round_axes(sh.bsp), planes, keep_open, ids)
+        accepted += [_piece("frustum", shape) for shape in rounds]
     pool = []
     stack = [(comp, 0) for comp in _components(grid, ids)]
     while stack:
@@ -1032,34 +1455,46 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
         pts = [_centre(grid, c) for c in region]
         n = len(pts)
         cands = []
-        for index, yaw in enumerate(yaws):
+        region_yaws = list(yaws)
+        local = _region_yaw(pts, azimuths)
+        if local is not None and all(min(abs(local - r), 90.0 - abs(local - r))
+                                     >= YAW_MIN_SEPARATION_DEG for r in region_yaws):
+            region_yaws.append(local)
+        for index, yaw in enumerate(region_yaws):
             cands.extend(_fit_candidates(pts, yaw, allow_round and index == 0))
         order = sorted(range(len(cands)), key=lambda i: (-cands[i][0], i))
         chosen = None
         for i in order:
-            if cands[i][0] < FIT_IOU_MIN:
+            iou, kind, shape = cands[i]
+            if iou < PLANE_IOU_MIN:
                 break
-            if not _blocked(grid, cands[i][2], keep_open):
+            if iou < FIT_IOU_MIN and not (
+                    shape[0] == "prism" and _sides_on_planes(shape, planes, grid, pts)):
+                continue
+            if not _blocked(grid, shape, keep_open):
                 chosen = cands[i]
                 break
         if chosen is not None:
             shape = chosen[2]
             if shape[0] == "prism":
-                shape = _snap_prism(shape, planes, grid)
+                shape = _snap_prism(shape, planes, grid, pts)
             elif shape[0] == "wedge":
                 shape = _snap_wedge(shape, planes, grid)
             else:
                 shape = _snap_frustum(shape, planes, grid)
             if _holds_any(grid, shape, keep_open):
                 shape = chosen[2]
-            accepted.append(_piece(chosen[1], shape))
+            kind = chosen[1]
+            if kind in ("box", "tapered") and shape[0] == "prism":
+                kind = "tapered" if any(b != 0.0 for _a, b in shape[2]) else "box"
+            accepted.append(_piece(kind, shape))
             continue
         if n < SPLIT_MIN_M3 or depth >= SPLIT_MAX_DEPTH:
             pool.extend(region)
             continue
         box_best = max((c for c in cands if c[1] == "box"), key=lambda c: c[0])
         yaw = box_best[2][1]
-        cut = _choose_cut(pts, yaw)
+        cut = _best_cut(pts, yaw, allow_round)
         if cut is None:
             pool.extend(region)
             continue
@@ -1084,13 +1519,16 @@ def classic_shapes(bsp, flag_points=(), allow_round=True):
     cell of the flags' open space and the pool there is merged at 1 m. When flag_points is
     non-empty the result is always "fit". Otherwise legacy =
     interior_slopes.interior_shapes(bsp); "fit" when len(pieces) <= len(legacy boxes) + len(legacy
-    wedges), else "legacy" (ties go to the fit). flag_points are local (x, y, z) metres."""
+    wedges) (ties go to the fit) or when a fitted piece is a frustum or a tapered box (a round or
+    sloped form the legacy shapes can only step), else "legacy". flag_points are local (x, y, z)
+    metres."""
     sh = open_flag_space(interior_solid.interior_shell(bsp), tuple(flag_points))
     keep_open = frozenset(flag_space_cells(sh, tuple(flag_points)))
     pieces, dropped = fit_pieces(sh, allow_round, keep_open)
     if flag_points:
         return "fit", pieces, dropped
     boxes, wedges, legacy_dropped = interior_slopes.interior_shapes(bsp)
-    if len(pieces) <= len(boxes) + len(wedges):
+    if (len(pieces) <= len(boxes) + len(wedges)
+            or any(piece.kind in ("frustum", "tapered") for piece in pieces)):
         return "fit", pieces, dropped
     return "legacy", boxes, wedges, legacy_dropped
