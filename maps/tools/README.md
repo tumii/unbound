@@ -8,6 +8,9 @@ of which enter the Bazel game graph.
 | Tool | Purpose |
 |---|---|
 | `ter_to_source.py` | Tribes 1 / 2 / Ascend map data to a `<name>_source/` directory |
+| `ta_to_source.py` | An extracted Tribes: Ascend level bundle to a `<name>_source/` directory |
+| `mesh_solid.py` | Triangle meshes to surface voxels, tiled outer-shell boxes, cylinder and trough fits |
+| `ta_dump.ts` | The extraction script that writes the Tribes: Ascend level bundles (runs in the Tribes_Ascend_Reborn importer, not built) |
 | `gen_sky.py` | Small procedural skybox PNGs for the classic maps |
 | `map_pack.py` | Pack, unpack and check the portable `.unbmap` bundle |
 | `editor/` | Dependency-free browser map editor |
@@ -87,7 +90,7 @@ terrain density with no `refine` key, named by a generation prefix:
 |---|---|---|
 | `:classic_t1` | `t1_raindance`, `t1_dangerous_crossing`, `t1_rollercoaster`, `t1_stonehenge`, `t1_scarabrae` | 8 m Torque triangles (`cell_size_mm` 8000) |
 | `:classic_t2` | `t2_katabatic`, `t2_dangerous_crossing`, `t2_raindance`, `t2_riverdance`, `t2_scarabrae` | the mission's Torque square: 8 m (`cell_size_mm` 8000), `t2_scarabrae` 9 m (`cell_size_mm` 9000) |
-| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every `.r16` sample at 5.12 m (`cell_size_mm` 5120) |
+| `:classic_ta` | `ta_katabatic`, `ta_raindance`, `ta_dangerous_crossing`, `ta_arx_novena`, `ta_drydock` | every terrain sample of the extracted level at 5.12 m (`cell_size_mm` 5120) |
 
 The default playtest set (`:default_fpsmaps`, the only maps `//dist` ships)
 keeps the smoothed postfix maps, but none has a source folder of its own: each
@@ -116,8 +119,8 @@ gitignored and only the derived PNG / JSON source is committed. T2 missions
 come from `exogen/t2-mapper` (MIT-licensed viewer hosting the extracted
 freeware base game and Classic mod files); the T1 missions and terrains come
 from the Tribes 1.41 server repository (download under "t1_to_source.py",
-"Inputs"); the Tribes: Ascend `.r16` pack (`outs.zip`) is
-supplied by the developer and unpacked to `maps/classic_import/ta/outs/`.
+"Inputs"); the Tribes: Ascend level bundles are extracted with `ta_dump.ts` into
+`maps/classic_import/ta/extract/` (see "ta_to_source.py", "Inputs").
 
 ```sh
 B=https://raw.githubusercontent.com/exogen/t2-mapper/main/docs/base/@vl2
@@ -166,38 +169,86 @@ for m in Raindance:t1_raindance DangerousCrossing:t1_dangerous_crossing \
       --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png
 done
 
-# Tribes: Ascend: every .r16 sample at 5.12 m (256 uu at 0.02 m/uu), z = (raw - raw_min) * Q.
-# KATA is 529 columns x 585 rows: its file name reads height585_529.
-R=$I/ta/outs
-python3 maps/tools/r16_to_layer.py --r16 $R/KATA_height585_529.r16 --size 529 585 --m-per-unit 0.0666 \
-    --out maps/ta_katabatic_source/ta_katabatic_layer0.png
-python3 maps/tools/r16_to_layer.py --r16 $R/rain.r16 --size 513 513 --m-per-unit 0.01 \
-    --out maps/ta_raindance_source/ta_raindance_layer0.png
-python3 maps/tools/r16_to_layer.py --r16 $R/DX.r16 --size 513 513 --m-per-unit 0.01 \
-    --out maps/ta_dangerous_crossing_source/ta_dangerous_crossing_layer0.png
-python3 maps/tools/r16_to_layer.py --r16 $R/arx.r16 --size 513 513 --m-per-unit 0.01 \
-    --out maps/ta_arx_novena_source/ta_arx_novena_layer0.png
-python3 maps/tools/r16_to_layer.py --r16 $R/drydock.r16 --size 513 513 --m-per-unit 0.01 \
-    --out maps/ta_drydock_source/ta_drydock_layer0.png
+# Tribes: Ascend: the extracted level bundles, converted by ta_to_source.py (inputs under
+# "ta_to_source.py"). --style-from names the map's own manifest, read before it is overwritten.
+A=$I/ta/extract
+for m in Katabatic:ta_katabatic Raindance:ta_raindance DangerousCrossing:ta_dangerous_crossing \
+         ArxNovena:ta_arx_novena Drydock:ta_drydock; do
+  python3 maps/tools/ta_to_source.py --ta-data $A --level TrCTF-${m%%:*} --name ${m#*:} \
+      --out maps/${m#*:}_source --skybox skybox/${m#*:}_sky.png \
+      --style-from maps/${m#*:}_source/${m#*:}.json
+done
 ```
 
 Gotchas:
 
-- `.r16` files are headerless little-endian u16 (big-endian decodes as noise). Every file except KATA is 513x513 (526,338 bytes); KATA is 529 x 585 x 2 = 618,930 bytes. Getting the axes wrong shows up as near-vertical walls along one axis.
-- TA scale: 0.02 m per uu, so a 256-uu heightmap sample is 5.12 m (`cell_size_mm` 5120); every TA playfield is a whole number of samples. Height: `--m-per-unit` 0.01 (UE3's DrawScale.Z 64) on the four 513-square maps, which makes their slopes about as steep as their T2 twins'; Katabatic's `.r16` (529x585, a much smaller raw span) uses 0.0666, matched to the T2 twin's slopes, since a `.r16` carries no height scale. The layer decodes at `z_zero_mm` 0 and `z_step_mm` 31.25.
-- The `ta_` pack keeps the raw 5.12 m mesh, faceted by design; the `_ta` defaults smooth it with `--refine 2`. `ta_katabatic` (north of y = +1137 m, outside its `play_bounds`) and `ta_drydock` (outer rows and columns) contain genuine flat plateaus in the source data.
 - Route D (`ter_to_source.py --r16`) converts no shipped map; it crops a stub mission at a chosen pitch and stays for experiments.
 
 ### Hand-edited content
 
-These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1 and T2 maps have none: every T1 and T2 source is exactly what its conversion command writes (the T2 colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1, T2 and T:A maps have none: every T1, T2 and T:A source is exactly what its conversion command writes (the T2 and T:A colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
 
-- Colour seeds (`fill_color` / `grid_color` / `height_line_color`) on every T:A classic map, and `rotate_quarter_turns` on `rolling_hills`.
-- Every T:A manifest except its layer PNG: `r16_to_layer.py` writes only the PNG. The placements are hand-authored from the TA placement probes (flag distances from the TA playfield table, sites from the terrain): each flag is a `flag_stand` on top of an 8 x 8 m pedestal, in front of a small base kit mirrored by the map's symmetry (Katabatic, without symmetry, has the same offsets along its own axis); each spawn zone is a rectangle from 60 m to 260 m behind its flag along the flag axis and up to 300 m across, lying inside `play_bounds` (Drydock's stop 5 m short of its west edge); `rotate_quarter_turns` puts team 1 south. `ta_katabatic`, `ta_drydock` and `ta_arx_novena` carry `play_bounds`.
-- Seating on the T:A maps: no structure top lies below the terrain anywhere under its footprint. Heights are read from the layer PNG; a footprint's terrain range is the minimum and maximum PNG vertex over every cell its axis-aligned bounding box touches, which bounds both the plain and the refined (slope-limited, non-overshooting) bake. Every pedestal and kit box has an absolute z: its top is the higher of its design top (the terrain at its centre plus its design height: 1 m for a pedestal, 1.5 m for a pad) and the footprint maximum plus 0.1 m, and its bottom is 0.5 m under the footprint minimum, so on a slope a box becomes a plinth. The manifest generator reports every structure whose footprint terrain range exceeds 3 m; every flag pedestal stays under that (the Arx flags stand on the 35 m plateau at (∓348, ±46.5) m), while landing pads may exceed it and are listed by the guard (Raindance's pads, 5.81 m, sit on the flag hill's crest at (±230, ∓511.2) m, about 22 m in front of the flag towards midfield; Arx's 3.38 m; Drydock team 1's 6.78 m), and buildings and towers stand into their slopes and the Katabatic team-2 building rests on a 14.7 m plinth. Each flag stands at its pedestal's top. The bridge decks of `ta_dangerous_crossing` and `ta_arx_novena` have their top 0.1 m above the maximum over the whole deck footprint, width included. The two aqueduct arcs of `ta_arx_novena` share one centre z, the radius (6 m) plus 0.5 m above the maximum under either channel's footprint (400 m by 12 m), and are exact 180-degree partners (`classic_maps_test` requires every arc to have an opposite-centre, opposite-yaw partner, because the map is point-symmetric).
+- `rotate_quarter_turns` on `rolling_hills`.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
-- The `sun` of `ta_katabatic` and `ta_drydock`.
+
+## ta_to_source.py
+
+Converts one Tribes: Ascend CTF level, extracted from the game files, into a
+`<name>_source/` directory: the terrain at its own 5.12 m samples, the terrain
+holes as void carves, the flag stands on pedestals, spawn zones, the play
+bounds, the buildings as tiled 2 m outer-shell boxes (`mesh_solid.py`),
+Drydock's corvettes as cylinders and Arx Novena's aqueduct half-pipes as
+trough arcs. Foliage is left out, and so are rocks and cliffs except those that
+carry a building or open onto a terrain hole.
+
+### Inputs
+
+`ta_dump.ts` runs inside the Tribes_Ascend_Reborn importer (`tools/ta-import`,
+Apache-2.0): copy it into that importer's `src` folder and run
+`node --import tsx tools/ta-import/src/ta_dump.ts <TribesGame/CookedPC> maps/classic_import/ta/extract TrCTF-ArxNovena TrCTF-Drydock TrCTF-Katabatic TrCTF-DangerousCrossing TrCTF-Raindance`.
+Per level it writes `<level>.heights.f32` (float32 little-endian metres, index
+`j * res_x + i`) and `<level>.ta.json` (terrain grid and hole vertices, gameplay
+entities, every colliding mesh once and its placed instances as 3x4 matrices),
+all in the importer's frame: metres, y up. Nothing of it is committed.
+
+The `.ta.json` keys `ta_to_source.py` reads:
+
+- `terrain`: `res_x`, `res_z` (sample counts), `cell_x`, `cell_z` (metres), `origin_x`,
+  `origin_z` (the position of sample (0, 0)), `heights` (the `.heights.f32` file name, next to
+  the json), `holes` (hole vertex indices k, i = k mod res_x, j = k div res_x).
+- `entities`: objects with `kind` (`flag_stand` is read; others are ignored), `team` (0 or 1),
+  `x`, `y`, `z` (metres) and `yaw`.
+- `meshes`: objects with `name`, `hidden`, `force_field` (booleans), `positions` (flat x, y, z
+  list) and `indices` (flat triangle list).
+- `instances`: objects with `mesh` (an index into `meshes`) and `m` (12 numbers, the 3x4
+  row-major placement matrix).
+
+### CLI
+
+```sh
+python3 maps/tools/ta_to_source.py --ta-data DIR --level TrCTF-<Level> --name ta_<map> \
+    --out maps/ta_<map>_source --skybox skybox/ta_<map>_sky.png [--style-from MANIFEST]
+```
+
+It prints `ta_to_source: grid CxR, bounds X x Y m, buildings B instances, boxes N, cylinders K, carves H`
+and exits 0; on a bad command line, a missing or malformed bundle, or any check
+below failing it exits 2 with `ta_to_source: <message>` on stderr.
+`--style-from` copies layer 0's colours and fade keys and the skybox stars and
+sun, as for `t2_to_source.py`. One map takes 1.5 to 6 minutes.
+
+### Rules
+
+1. Frame: an importer point (x, y, z) is ours (x, -z, y); an instance's points are `m · (p, 1)` then that map. Bundle team 0 is team 1, team 1 is team 2.
+2. Terrain: `cell_x` must equal `cell_z`. Sample (i, j) lies at ours (origin_x + i·cell, -(origin_z + j·cell)); grid row 0 (south) is j = res_z - 1. Manifest x/y are relative to the grid centre. Every z is raised by z_off = -floor(min height) whole metres; a height unit is round((h + z_off) · 32), at most 65535 (`z_zero_mm` 0, `z_step_mm` 31.25). `cell_size_mm` is 5120.
+3. Play bounds: exactly four `SM_CreativityWall` instances; `play_bounds` is the rectangle of their AABB centres.
+4. Instances, first match: hidden or force field, centre outside the bounds, or largest extent under 3 m: skipped; foliage and rock names skipped (but see load-bearing rocks); `_HP` names are half pipes, except names containing `aquaduct` (Arx Novena's aqueduct bodies, which are buildings); corvette and `ShipPart` names are hulls; everything else is a building.
+5. Load-bearing rocks: a rock or cliff instance that passes the first three tests is voxelized as a building when a building rests on it (x/y AABBs overlap within 0.5 m each, the rock's bottom below the building's bottom and its top reaching to 1 m under it; each rock found this way is in turn checked for the rocks it rests on, which join as well) or when a hole square overlaps its x/y AABB and its bottom lies below the terrain there + 1 m; such a rock becomes solid boxes that fill the hole, so no carve is written for that square. "Rests on" is cell contact: in some 1 m column a surface cell of the rock lies within 1 m under the building's lowest surface cell in that column (with the x/y AABBs overlapping within 0.5 m each and the rock's bottom below the building's). Other rocks stay out.
+6. Ships: hull instances cluster when their AABBs lie at most 2 m apart; a cluster at least 50 m long becomes a closed cylinder arc along its principal axis; shorter clusters are buildings. Arc fields: `center_mm` the fit centre, `yaw_deg` = fit yaw - 90 (the arc extrudes along local y), `length_mm` the fit length, `radius_mm` r = (W + H)/4, `sweep_deg` 360, `concave` false, `thickness_mm` r - 1 m (a 1 m core), `ground_relative` false. The cylinder's space is cut out of the building boxes: a box passing through it is split into the part below and the part above, and a box wholly inside it dropped (axis-parallel cylinders split a box's footprint at the cylinder's sides and ends first).
+7. Half pipes: each becomes a concave arc, the lower segment of an 11 m circle whose chord is the trough's rim, with the trough's slope. Arc fields: `center_mm` the axis at mid-length, `yaw_deg` = fit yaw - 90, `length_mm` the fit length, `radius_mm` 11000 (the ride surface), `sweep_deg` the chord's angle, `sweep_start_deg` = -`sweep_deg` / 2 (opening upward), `concave` true, `slope`, `ground_relative` false, and `thickness_mm` deep enough to reach the building voxels under it: the median, over samples every 2 m along the centre line, of the distance from the ride floor down to the highest voxel under it (at least 1 m, searched to 16 m; samples with no voxel under them are skipped), so the shell sits on an arched viaduct's deck and its arches stay open. The triangles wholly below the 1 m shell (the viaduct) stay buildings; the trough's open segment (inside the 11 m ride circle, below the rim chord) is cut out of the building boxes, so boxes above the rims stay whole and those under the trough end at the ride surface. The terrain inside the trough is carved away: the trough is cut along its axis into 8 m segments, and each segment's chord-wide rectangle, grown by 0.25 m on every side, becomes a void `z_span` region from 0.5 m under its lowest ride floor up to the sky, written after the hole carves.
+8. Buildings: the 1 m surface voxels of every building triangle go through `tiled_shell_boxes` (256 m tiles, 24 m overlap, one global z lattice, openings under 6 m filled, 2 m merge) and become absolute boxes.
+9. Flags: exactly one `flag_stand` per team, none more than 0.5 m under the terrain; each gets a pedestal.
+10. Holes and terrain: each hole vertex's square becomes a void `z_span` carve over open space under it (`t2_to_source.hole_carve`). A box is kept only when its top lies above the carved terrain somewhere under its footprint (`classic_placement.drop_buried`). Then low patches go: a connected group of touching boxes is dropped when every one of its boxes has its top less than 1.5 m above the highest carved terrain under its footprint (`drop_low_patches`), so flat box tops that only break through a slope are removed while base floors that anything stands on stay. Boxes over a flag are cleared (`classic_placement.clear_flags`); spawn zones follow `spawn_boxes`; `rotate_quarter_turns` puts team 1 south.
 
 ## t1_to_source.py
 

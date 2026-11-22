@@ -1,0 +1,758 @@
+#!/usr/bin/env python3
+"""Converts one extracted Tribes: Ascend level bundle (<level>.ta.json and <level>.heights.f32,
+written by ta_dump.ts) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
+JSON manifest (terrain hole carves, flag stands with pedestals, spawn zones, play bounds, building
+boxes, ship cylinders and half-pipe troughs).
+
+Usage:
+    python3 maps/tools/ta_to_source.py --ta-data maps/classic_import/ta/extract \\
+        --level TrCTF-ArxNovena --name ta_arx_novena --out maps/ta_arx_novena_source \\
+        --skybox skybox/ta_arx_novena_sky.png \\
+        [--style-from maps/ta_arx_novena_source/ta_arx_novena.json]
+
+maps/tools/README.md describes the inputs, the rules and the exit codes.
+"""
+import argparse
+import collections
+import json
+import math
+import os
+import re
+import statistics
+import struct
+import sys
+
+from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
+                               flag_objectives_and_pedestals, quarter_turns)
+from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
+from t2_to_source import _style, hole_carve, terrain_height_m
+from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, spawn_boxes,
+                           write_png16)
+
+SMALL_M = 3.0
+HULL_GAP_M = 2.0
+HULL_MIN_LENGTH_M = 50.0
+CYLINDER_CORE_M = 1.0
+TROUGH_RADIUS_M = 11.0
+TROUGH_THICKNESS_M = 1.0
+TROUGH_MAX_THICKNESS_M = 16.0
+TROUGH_SUPPORT_SAMPLE_M = 2.0
+ROCK_REST_GAP_M = 1.0
+ROCK_FOOTPRINT_TOLERANCE_M = 0.5
+LOW_PATCH_MM = 1500.0
+CONTACT_MM = 1.0
+SPLIT_EPS_M = 1e-6
+ALIGN_EPS = 1e-3
+TROUGH_CARVE_SEGMENT_M = 8.0
+TROUGH_CARVE_MARGIN_M = 0.5
+TROUGH_CARVE_GROW_M = 0.25
+FLAG_MIN_ABOVE_TERRAIN_M = -0.5
+HEIGHT_UNITS_PER_METER = 32.0
+MAX_HEIGHT_UNIT = 65535
+CARVE_SKY_MARGIN_MM = 1000.0
+MM_DECIMALS = 3
+FOLIAGE_RE = re.compile(r"vegetation|plant|tree|bush|ivy|grass|fern|icicle", re.IGNORECASE)
+ROCK_RE = re.compile(r"landscape|rock|cliff(?!bldg)|mountain|iceberg|shard|boulder|skirt",
+                     re.IGNORECASE)
+HALF_PIPE_RE = re.compile(r"^(?!.*aquaduct).*_HP(\d|_|$)", re.IGNORECASE)
+HULL_RE = re.compile(r"Corvette_(\d|0\dA|01Top|Jet|Ring|Combined|Gate0\d|IneteriorFloor|Plate01)"
+                     r"|ShipPart", re.IGNORECASE)
+WALL_RE = re.compile(r"creativitywall", re.IGNORECASE)
+
+
+def importer_to_ours(p):
+    """\\brief (x, y, z) importer map frame (metres, y up) -> (x, -z, y), this engine's frame."""
+    return (p[0], -p[2], p[1])
+
+
+def instance_class(name, hidden, force_field, centre_xy, extent_m, bounds):
+    """\\brief "skip" | "half_pipe" | "hull" | "building" by the first matching rule: hidden or
+    force_field -> skip; centre outside bounds -> skip; extent_m < SMALL_M -> skip; name matches
+    FOLIAGE_RE or ROCK_RE -> skip; HALF_PIPE_RE -> half_pipe; HULL_RE -> hull; else building.
+    HALF_PIPE_RE matches `_HP` followed by a digit, `_` or the end, except in names containing
+    `aquaduct` (Arx Novena's aqueduct bodies are buildings). A skipped rock can still be
+    voxelized by the converter's load-bearing rule (main).
+    \\detail extent_m: the largest AABB extent; centre_xy in our frame; bounds = (bx0, bx1, by0,
+    by1) as tiled_shell_boxes takes them. A centre on a bound counts as inside. Every pattern is
+    case-insensitive."""
+    bx0, bx1, by0, by1 = bounds
+    if hidden or force_field:
+        return "skip"
+    if not (bx0 <= centre_xy[0] <= bx1 and by0 <= centre_xy[1] <= by1):
+        return "skip"
+    if extent_m < SMALL_M:
+        return "skip"
+    if FOLIAGE_RE.search(name) or ROCK_RE.search(name):
+        return "skip"
+    if HALF_PIPE_RE.search(name):
+        return "half_pipe"
+    if HULL_RE.search(name):
+        return "hull"
+    return "building"
+
+
+def _world_triangles(mesh, m):
+    """\\brief The mesh's triangles placed by the 3x4 row-major matrix m, in our frame."""
+    pos = mesh["positions"]
+    points = []
+    for i in range(0, len(pos), 3):
+        x, y, z = pos[i], pos[i + 1], pos[i + 2]
+        points.append(importer_to_ours((m[0] * x + m[1] * y + m[2] * z + m[3],
+                                        m[4] * x + m[5] * y + m[6] * z + m[7],
+                                        m[8] * x + m[9] * y + m[10] * z + m[11])))
+    idx = mesh["indices"]
+    return [(points[idx[i]], points[idx[i + 1]], points[idx[i + 2]])
+            for i in range(0, len(idx) - 2, 3)]
+
+
+def _aabb(triangles):
+    """\\brief (lo, hi) corner 3-tuples of the triangles' vertices."""
+    return (tuple(min(p[k] for t in triangles for p in t) for k in range(3)),
+            tuple(max(p[k] for t in triangles for p in t) for k in range(3)))
+
+
+def _clusters(items, gap):
+    """\\brief Index groups of items (triangles, lo, hi) whose AABBs lie at most gap apart on all
+    three axes, joined transitively; groups in order of their first member."""
+    parent = list(range(len(items)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            la, ha, lb, hb = items[i][1], items[i][2], items[j][1], items[j][2]
+            if all(la[k] - gap <= hb[k] and lb[k] - gap <= ha[k] for k in range(3)):
+                ri, rj = find(i), find(j)
+                if ri != rj:
+                    parent[max(ri, rj)] = min(ri, rj)
+    groups = collections.OrderedDict()
+    for i in range(len(items)):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def _column_bottoms(cells):
+    """\\brief {(ix, iy): lowest iz} over the cells (ix, iy, iz)."""
+    bottoms = {}
+    for ix, iy, iz in cells:
+        if iz < bottoms.get((ix, iy), iz + 1):
+            bottoms[(ix, iy)] = iz
+    return bottoms
+
+
+def _load_bearing_rocks(rocks, supported, hole_squares, cell):
+    """\\brief Indices (ascending) of the rocks (triangles, lo, hi) that bear a load.
+    \\detail supported: (lo, hi, bottoms) per building instance, its AABB and _column_bottoms of
+    its surface_cells. A rock bears a load when (a) a supported item rests on it: their x/y AABBs
+    overlap (each grown by ROCK_FOOTPRINT_TOLERANCE_M), the rock's bottom lies below the item's
+    bottom, and in some 1 m column (ix, iy) a surface cell of the rock lies at iz with
+    0 <= bottom - iz <= 1 + ROCK_REST_GAP_M, bottom being the item's lowest surface cell in that
+    column (so the rock touches the item's underside within ROCK_REST_GAP_M); every load-bearing
+    rock is itself a supported item, with its own AABB and column bottoms, so rocks under it are
+    found the same way; or (b) a hole square (x, y, terrain z in our frame, side `cell`) overlaps
+    its x/y AABB and its bottom lies below that terrain z + ROCK_REST_GAP_M. A rock chosen by (b)
+    becomes solid boxes that fill the hole: hole_carve finds solid reaching the surface there and
+    writes no carve for that square."""
+    tol = ROCK_FOOTPRINT_TOLERANCE_M
+    half = cell / 2.0
+    rock_cells = {}
+
+    def cells_of(index):
+        if index not in rock_cells:
+            rock_cells[index] = surface_cells(rocks[index][0])
+        return rock_cells[index]
+
+    def overlaps(lo_a, hi_a, lo_b, hi_b, grow):
+        return all(lo_a[k] - grow <= hi_b[k] and lo_b[k] - grow <= hi_a[k] for k in range(2))
+
+    chosen = set()
+    queue = list(supported)
+    for index, (_tris, lo, hi) in enumerate(rocks):
+        for hx, hy, ground in hole_squares:
+            if (overlaps(lo, hi, (hx - half, hy - half), (hx + half, hy + half), 0.0)
+                    and lo[2] < ground + ROCK_REST_GAP_M):
+                chosen.add(index)
+                queue.append((lo, hi, _column_bottoms(cells_of(index))))
+                break
+    reach = int(math.floor(1 + ROCK_REST_GAP_M))
+    while queue:
+        s_lo, s_hi, bottoms = queue.pop()
+        for index, (_tris, lo, hi) in enumerate(rocks):
+            if index in chosen:
+                continue
+            if not (overlaps(lo, hi, s_lo, s_hi, 2.0 * tol) and lo[2] < s_lo[2]
+                    and hi[2] >= s_lo[2] - ROCK_REST_GAP_M):
+                continue
+            rc = cells_of(index)
+            x0, x1 = math.floor(lo[0] - tol), math.floor(hi[0] + tol)
+            y0, y1 = math.floor(lo[1] - tol), math.floor(hi[1] + tol)
+            if any(x0 <= ix <= x1 and y0 <= iy <= y1
+                   and any((ix, iy, bottom - d) in rc for d in range(reach + 1))
+                   for (ix, iy), bottom in bottoms.items()):
+                chosen.add(index)
+                queue.append((lo, hi, _column_bottoms(rc)))
+    return sorted(chosen)
+
+
+def _trough_thickness(fit, cells):
+    """\\brief The shell thickness (m) of a trough arc, deep enough to reach the building voxels
+    under it.
+    \\detail Samples every TROUGH_SUPPORT_SAMPLE_M along the trough's centre line; under each,
+    the highest voxel in the column from TROUGH_THICKNESS_M to TROUGH_MAX_THICKNESS_M below the
+    ride floor (axis height - TROUGH_RADIUS_M, following the slope). The thickness is the median,
+    over the samples that have such a voxel, of the distance from the ride floor down to its top,
+    and at least TROUGH_THICKNESS_M; with no voxel under any sample it is TROUGH_THICKNESS_M. The
+    median reaches the deck of an arched viaduct and leaves its arch openings open."""
+    u = (math.cos(fit["yaw_rad"]), math.sin(fit["yaw_rad"]))
+    fx, fy, axis_z = fit["center"]
+    length = fit["length"]
+    steps = max(1, int(length // TROUGH_SUPPORT_SAMPLE_M))
+    depths = []
+    for n in range(steps + 1):
+        a = -length / 2.0 + length * n / steps
+        floor = axis_z - TROUGH_RADIUS_M + fit["slope"] * a
+        ix, iy = math.floor(fx + a * u[0]), math.floor(fy + a * u[1])
+        for iz in range(math.floor(floor - TROUGH_THICKNESS_M) - 1,
+                        math.floor(floor - TROUGH_MAX_THICKNESS_M) - 1, -1):
+            if (ix, iy, iz) in cells:
+                depths.append(floor - (iz + 1))
+                break
+    if not depths:
+        return TROUGH_THICKNESS_M
+    return max(TROUGH_THICKNESS_M, statistics.median(depths))
+
+
+def _box_from_range(box, x0, x1, y0, y1, z0, z1):
+    """\\brief A copy of box (manifest mm) spanning [x0, x1] x [y0, y1] x [z0, z1]."""
+    out = dict(box)
+    out["center_mm"] = [_mm((x0 + x1) / 2.0), _mm((y0 + y1) / 2.0), _mm((z0 + z1) / 2.0)]
+    out["half_mm"] = [_mm((x1 - x0) / 2.0), _mm((y1 - y0) / 2.0), _mm((z1 - z0) / 2.0)]
+    return out
+
+
+def _arc_band(boxes, fit, frame, closed):
+    """\\brief The boxes (manifest mm), in order, with the space of an arc cut out of them.
+    \\detail fit: a fit_cylinder dict (closed, radius r = fit radius, the band is the whole
+    cylinder) or a fit_trough dict (not closed, radius R = TROUGH_RADIUS_M, the band is the
+    trough's open segment: inside the ride circle and below the rim chord). frame = (cx, cy,
+    z_off) maps our frame to manifest mm. The axis runs along u = (cos yaw, sin yaw) with half
+    length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u, b = (p - center)·v.
+    A u within ALIGN_EPS (a component, about 0.06 degrees) of the x or y axis is snapped to it.
+    When u is parallel to x or y, a box's footprint is first split at the lines a = ±L/2 and
+    b = ±w (w = r for a cylinder, chord / 2 for a trough); otherwise the box is one piece. A piece
+    whose footprint reaches |a| < L/2 and |b| < w gets the band [lo, hi] with bmin the least |b|
+    of the piece (0 when it straddles the axis): lo = axis_low - sqrt(radius^2 - bmin^2) and
+    hi = axis_high + sqrt(r^2 - bmin^2) for a cylinder or the rim height axis_high - sqrt(R^2 -
+    (chord/2)^2) for a trough, with axis_low and axis_high the axis heights at the two ends of the
+    piece's a range; a piece that meets the axis range or the width only within SPLIT_EPS_M (as
+    the pieces beside a split line do) is untouched. The piece keeps its parts below lo and above hi (a box that passes through a
+    cylinder comes back as two boxes, one wholly inside it as none); every other piece and every
+    untouched box is returned unchanged, an untouched box as the same object."""
+    cx, cy, z_off = frame
+    u = (math.cos(fit["yaw_rad"]), math.sin(fit["yaw_rad"]))
+    if abs(u[1]) < ALIGN_EPS:
+        u = (math.copysign(1.0, u[0]), 0.0)
+    elif abs(u[0]) < ALIGN_EPS:
+        u = (0.0, math.copysign(1.0, u[1]))
+    v = (-u[1], u[0])
+    fx, fy, fz = fit["center"]
+    half_len = fit["length"] / 2.0
+    slope = fit.get("slope", 0.0)
+    if closed:
+        radius = width = fit["radius"]
+    else:
+        radius = TROUGH_RADIUS_M
+        width = fit["chord"] / 2.0
+    aligned_x = u[1] == 0.0
+    aligned_y = u[0] == 0.0
+
+    def world_mm(along, across):
+        return ((fx + along * u[0] + across * v[0] - cx) * 1000.0,
+                (fy + along * u[1] + across * v[1] - cy) * 1000.0)
+
+    xs_split, ys_split = [], []
+    if aligned_x or aligned_y:
+        for along in (-half_len, half_len):
+            px, py = world_mm(along, 0.0)
+            (xs_split if aligned_x else ys_split).append(px if aligned_x else py)
+        for across in (-width, width):
+            px, py = world_mm(0.0, across)
+            (ys_split if aligned_x else xs_split).append(py if aligned_x else px)
+
+    def band(x0, x1, y0, y1):
+        corners = [(x / 1000.0 + cx - fx, y / 1000.0 + cy - fy) for x in (x0, x1) for y in (y0, y1)]
+        a_vals = [p[0] * u[0] + p[1] * u[1] for p in corners]
+        b_vals = [p[0] * v[0] + p[1] * v[1] for p in corners]
+        a0, a1 = max(min(a_vals), -half_len), min(max(a_vals), half_len)
+        b0, b1 = min(b_vals), max(b_vals)
+        bmin = 0.0 if b0 <= 0.0 <= b1 else min(abs(b0), abs(b1))
+        if a1 - a0 <= SPLIT_EPS_M or bmin >= width - SPLIT_EPS_M:
+            return None
+        axis_low = fz + min(slope * a0, slope * a1)
+        axis_high = fz + max(slope * a0, slope * a1)
+        lo = axis_low - math.sqrt(radius * radius - bmin * bmin)
+        if closed:
+            hi = axis_high + math.sqrt(radius * radius - bmin * bmin)
+        else:
+            hi = axis_high - math.sqrt(radius * radius - width * width)
+        return (lo + z_off) * 1000.0, (hi + z_off) * 1000.0
+
+    def cuts(lo, hi, splits):
+        values = sorted(c for c in splits if lo < c < hi)
+        edges = [lo] + values + [hi]
+        return list(zip(edges[:-1], edges[1:]))
+
+    kept = []
+    for box in boxes:
+        (bx, by, bz), (hx, hy, hz) = box["center_mm"], box["half_mm"]
+        bottom, top = bz - hz, bz + hz
+        pieces = []
+        changed = False
+        for x0, x1 in cuts(bx - hx, bx + hx, xs_split):
+            for y0, y1 in cuts(by - hy, by + hy, ys_split):
+                limits = band(x0, x1, y0, y1)
+                if limits is None or top <= limits[0] or bottom >= limits[1]:
+                    pieces.append((x0, x1, y0, y1, bottom, top))
+                    continue
+                changed = True
+                if limits[0] > bottom:
+                    pieces.append((x0, x1, y0, y1, bottom, limits[0]))
+                if limits[1] < top:
+                    pieces.append((x0, x1, y0, y1, limits[1], top))
+        if not changed:
+            kept.append(box)
+            continue
+        kept.extend(_box_from_range(box, *piece) for piece in pieces)
+    return kept
+
+
+def _trough_carves(fit, frame, z_max_mm):
+    """\\brief Void z_span regions (manifest mm) over a trough's open segment that keep the
+    terrain inside the trough below its ride surface.
+    \\detail The trough (a fit_trough dict, our frame; frame = (cx, cy, z_off)) is cut along its
+    axis into n = ceil(length / TROUGH_CARVE_SEGMENT_M) equal segments. Each segment gives one
+    region {"shape": "polygon", "points_mm": the rectangle a in [a0 - g, a1 + g], b in
+    [-chord/2 - g, chord/2 + g] (g = TROUGH_CARVE_GROW_M, so the rims and the trough ends lie
+    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y within ALIGN_EPS as
+    _arc_band does), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": the lower
+    of the ride floor heights (axis - TROUGH_RADIUS_M, following the slope) at a0 and a1, minus
+    TROUGH_CARVE_MARGIN_M, "z_max_mm": z_max_mm}, in increasing a. The ride surface lies at or
+    above the ride floor everywhere across the chord, so terrain lowered to z_min_mm stays under
+    it."""
+    cx, cy, z_off = frame
+    u = (math.cos(fit["yaw_rad"]), math.sin(fit["yaw_rad"]))
+    if abs(u[1]) < ALIGN_EPS:
+        u = (math.copysign(1.0, u[0]), 0.0)
+    elif abs(u[0]) < ALIGN_EPS:
+        u = (0.0, math.copysign(1.0, u[1]))
+    v = (-u[1], u[0])
+    fx, fy, fz = fit["center"]
+    length = fit["length"]
+    w = fit["chord"] / 2.0
+    n = max(1, int(math.ceil(length / TROUGH_CARVE_SEGMENT_M)))
+    regions = []
+    for k in range(n):
+        a0 = -length / 2.0 + length * k / n
+        a1 = -length / 2.0 + length * (k + 1) / n
+        floor = fz - TROUGH_RADIUS_M + min(fit["slope"] * a0, fit["slope"] * a1)
+        g = TROUGH_CARVE_GROW_M
+        corners = [(a0 - g, -w - g), (a1 + g, -w - g), (a1 + g, w + g), (a0 - g, w + g)]
+        regions.append({
+            "shape": "polygon",
+            "points_mm": [[_mm((fx + a * u[0] + b * v[0] - cx) * 1000.0),
+                           _mm((fy + a * u[1] + b * v[1] - cy) * 1000.0)] for a, b in corners],
+            "sign": "void",
+            "extent": "z_span",
+            "base_layer": 0,
+            "z_min_mm": _mm((floor - TROUGH_CARVE_MARGIN_M + z_off) * 1000.0),
+            "z_max_mm": z_max_mm,
+        })
+    return regions
+
+
+def _inside_polygon(points, x, y):
+    """\\brief True when (x, y) lies inside or on the convex counter-clockwise polygon."""
+    count = len(points)
+    for i in range(count):
+        (x0, y0), (x1, y1) = points[i], points[(i + 1) % count]
+        if (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) < -1e-6:
+            return False
+    return True
+
+
+def _footprint_max_terrain_mm(box, height_mm, step_mm):
+    """\\brief The highest height_mm over the box's footprint, sampled on a lattice of at most
+    step_mm plus the footprint's edges and corners."""
+    (bx, by, _bz), (hx, hy, _hz) = box["center_mm"], box["half_mm"]
+    nx = max(1, int(math.ceil(2.0 * hx / step_mm)))
+    ny = max(1, int(math.ceil(2.0 * hy / step_mm)))
+    return max(height_mm(bx - hx + 2.0 * hx * i / nx, by - hy + 2.0 * hy * j / ny)
+               for i in range(nx + 1) for j in range(ny + 1))
+
+
+def _box_groups(boxes):
+    """\\brief Index groups of the boxes (manifest mm, axis-aligned) that touch: two boxes join
+    when their extents overlap or meet within CONTACT_MM on all three axes, transitively; groups
+    in order of their first member."""
+    lo = [[b["center_mm"][k] - b["half_mm"][k] for k in range(3)] for b in boxes]
+    hi = [[b["center_mm"][k] + b["half_mm"][k] for k in range(3)] for b in boxes]
+    parent = list(range(len(boxes)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    bucket_mm = 16000.0
+    buckets = collections.defaultdict(list)
+    for i in range(len(boxes)):
+        for gx in range(int(math.floor((lo[i][0] - CONTACT_MM) / bucket_mm)),
+                        int(math.floor((hi[i][0] + CONTACT_MM) / bucket_mm)) + 1):
+            for gy in range(int(math.floor((lo[i][1] - CONTACT_MM) / bucket_mm)),
+                            int(math.floor((hi[i][1] + CONTACT_MM) / bucket_mm)) + 1):
+                buckets[(gx, gy)].append(i)
+    for members in buckets.values():
+        for n, i in enumerate(members):
+            for j in members[n + 1:]:
+                if all(lo[i][k] - CONTACT_MM <= hi[j][k] and lo[j][k] - CONTACT_MM <= hi[i][k]
+                       for k in range(3)):
+                    ri, rj = find(i), find(j)
+                    if ri != rj:
+                        parent[max(ri, rj)] = min(ri, rj)
+    groups = collections.OrderedDict()
+    for i in range(len(boxes)):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def drop_low_patches(boxes, height_mm, step_mm):
+    """\\brief The boxes (manifest mm) without the low patches, in order: a connected group
+    (_box_groups) every box of which has its top less than LOW_PATCH_MM (1.5 m) above the highest
+    height_mm under its footprint (_footprint_max_terrain_mm at step_mm) is dropped whole. Such a
+    group touches no box that rises clear of the ground, so nothing rests on it; groups with any
+    taller box, which include every base floor something stands on, are kept whole. Pure; the
+    kept boxes are the input objects."""
+    dropped = set()
+    for members in _box_groups(boxes):
+        if all(boxes[i]["center_mm"][2] + boxes[i]["half_mm"][2]
+               < _footprint_max_terrain_mm(boxes[i], height_mm, step_mm) + LOW_PATCH_MM
+               for i in members):
+            dropped.update(members)
+    return [box for i, box in enumerate(boxes) if i not in dropped]
+
+
+def _mm(value):
+    """\\brief value rounded to MM_DECIMALS."""
+    return round(value, MM_DECIMALS)
+
+
+def _read_bundle(ta_data, level):
+    """\\brief (bundle dict, heights tuple) of `level` in ta_data.
+    \\throws ValueError, OSError on a missing or malformed file."""
+    with open(os.path.join(ta_data, level + ".ta.json")) as handle:
+        bundle = json.load(handle)
+    if not isinstance(bundle, dict):
+        raise ValueError("{}.ta.json is not a bundle object".format(level))
+    terrain = bundle["terrain"]
+    with open(os.path.join(ta_data, terrain["heights"]), "rb") as handle:
+        raw = handle.read()
+    count = terrain["res_x"] * terrain["res_z"]
+    if len(raw) != 4 * count:
+        raise ValueError("{} holds {} bytes, expected {}".format(terrain["heights"], len(raw),
+                                                                 4 * count))
+    return bundle, struct.unpack("<{}f".format(count), raw)
+
+
+def _convert(args):
+    """\\brief Runs every conversion rule for parsed CLI `args`; returns the summary line.
+    \\throws ValueError (and KeyError, OSError, TypeError, IndexError on a malformed bundle) on any
+    input or validation error."""
+    layer_style, skybox_style = _style(args.style_from)
+    bundle, heights = _read_bundle(args.ta_data, args.level)
+    terrain = bundle["terrain"]
+    res_x, res_z = terrain["res_x"], terrain["res_z"]
+    cell = terrain["cell_x"]
+    if cell != terrain["cell_z"]:
+        raise ValueError("terrain cell_x {} differs from cell_z {}".format(cell, terrain["cell_z"]))
+    ox, oz = terrain["origin_x"], terrain["origin_z"]
+    cx = ox + (res_x - 1) * cell / 2.0
+    cy = -(oz + (res_z - 1) * cell / 2.0)
+    z_off = -math.floor(min(heights))
+    grid = []
+    for r in range(res_z):
+        j = res_z - 1 - r
+        row = [int(round((h + z_off) * HEIGHT_UNITS_PER_METER))
+               for h in heights[j * res_x:(j + 1) * res_x]]
+        grid.append(row)
+    top_unit = max(max(row) for row in grid)
+    if top_unit > MAX_HEIGHT_UNIT:
+        raise ValueError("height unit {} exceeds {}".format(top_unit, MAX_HEIGHT_UNIT))
+
+    def manifest_xyz(p):
+        return [_mm((p[0] - cx) * 1000.0), _mm((p[1] - cy) * 1000.0),
+                _mm((p[2] + z_off) * 1000.0)]
+
+    meshes = bundle["meshes"]
+    placed = []
+    walls = []
+    for inst in bundle["instances"]:
+        mesh = meshes[inst["mesh"]]
+        triangles = _world_triangles(mesh, inst["m"])
+        if not triangles:
+            continue
+        lo, hi = _aabb(triangles)
+        placed.append((mesh, triangles, lo, hi))
+        if WALL_RE.search(mesh["name"]):
+            walls.append(((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0))
+    if len(walls) != 4:
+        raise ValueError("{} creativity walls, expected exactly 4".format(len(walls)))
+    bounds = (min(w[0] for w in walls), max(w[0] for w in walls),
+              min(w[1] for w in walls), max(w[1] for w in walls))
+
+    def terrain_mm(x_mm, y_mm):
+        return 1000.0 * terrain_height_m(grid, (cx, cy), cell, x_mm / 1000.0 + cx,
+                                         y_mm / 1000.0 + cy)
+
+    building_triangles = []
+    building_instances = 0
+    hulls = []
+    pipes = []
+    rocks = []
+    supported = []
+    for mesh, triangles, lo, hi in placed:
+        centre_xy = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
+        extent = max(hi[k] - lo[k] for k in range(3))
+        kind = instance_class(mesh["name"], mesh["hidden"], mesh["force_field"], centre_xy,
+                              extent, bounds)
+        if (kind == "skip" and ROCK_RE.search(mesh["name"])
+                and not FOLIAGE_RE.search(mesh["name"])
+                and instance_class("", mesh["hidden"], mesh["force_field"], centre_xy, extent,
+                                   bounds) == "building"):
+            rocks.append((triangles, lo, hi))
+        if kind == "building":
+            building_triangles.extend(triangles)
+            building_instances += 1
+            supported.append((lo, hi, _column_bottoms(surface_cells(triangles))))
+        elif kind == "hull":
+            hulls.append((triangles, lo, hi))
+        elif kind == "half_pipe":
+            pipes.append(triangles)
+
+    arcs = []
+    cylinders = 0
+    cylinder_fits = []
+    for group in _clusters(hulls, HULL_GAP_M):
+        triangles = [t for i in group for t in hulls[i][0]]
+        fit = fit_cylinder(triangles)
+        if fit["length"] < HULL_MIN_LENGTH_M:
+            building_triangles.extend(triangles)
+            building_instances += len(group)
+            continue
+        cylinders += 1
+        cylinder_fits.append(fit)
+        arcs.append({
+            "kind": "arc",
+            "center_mm": manifest_xyz(fit["center"]),
+            "yaw_deg": _mm(math.degrees(fit["yaw_rad"]) - 90.0),
+            "length_mm": _mm(fit["length"] * 1000.0),
+            "radius_mm": _mm(fit["radius"] * 1000.0),
+            "sweep_deg": 360.0,
+            "concave": False,
+            "thickness_mm": _mm((fit["radius"] - CYLINDER_CORE_M) * 1000.0),
+            "ground_relative": False,
+        })
+    trough_fits = []
+    for triangles in pipes:
+        fit = fit_trough(triangles, TROUGH_RADIUS_M)
+        sweep = _mm(fit["sweep_deg"])
+        arcs.append({
+            "kind": "arc",
+            "center_mm": manifest_xyz(fit["center"]),
+            "yaw_deg": _mm(math.degrees(fit["yaw_rad"]) - 90.0),
+            "length_mm": _mm(fit["length"] * 1000.0),
+            "radius_mm": TROUGH_RADIUS_M * 1000.0,
+            "sweep_deg": sweep,
+            "sweep_start_deg": -sweep / 2.0,
+            "concave": True,
+            "thickness_mm": TROUGH_THICKNESS_M * 1000.0,
+            "slope": round(fit["slope"], 6),
+            "ground_relative": False,
+        })
+        trough_fits.append((arcs[-1], fit))
+        cut_z = fit["cut_z"]
+        below = [t for t in triangles if all(p[2] < cut_z(p[0], p[1]) for p in t)]
+        if below:
+            building_triangles.extend(below)
+            building_instances += 1
+
+    hole_squares = []
+    for k in terrain["holes"]:
+        i, j = k % res_x, k // res_x
+        hx, hy = ox + (i + 0.5) * cell, -(oz + (j + 0.5) * cell)
+        ground = terrain_mm((hx - cx) * 1000.0, (hy - cy) * 1000.0) / 1000.0 - z_off
+        hole_squares.append((hx, hy, ground))
+    for index in _load_bearing_rocks(rocks, supported, hole_squares, cell):
+        building_triangles.extend(rocks[index][0])
+        building_instances += 1
+
+    cells = surface_cells(building_triangles)
+    for arc, fit in trough_fits:
+        arc["thickness_mm"] = _mm(_trough_thickness(fit, cells) * 1000.0)
+
+    boxes = []
+    for lo, hi in tiled_shell_boxes(cells, bounds):
+        boxes.append({
+            "kind": "box",
+            "center_mm": manifest_xyz(tuple((lo[k] + hi[k]) / 2.0 for k in range(3))),
+            "half_mm": [_mm((hi[k] - lo[k]) * 500.0) for k in range(3)],
+            "ground_relative": False,
+        })
+
+    for fit in cylinder_fits:
+        boxes = _arc_band(boxes, fit, (cx, cy, z_off), True)
+    for _arc, fit in trough_fits:
+        boxes = _arc_band(boxes, fit, (cx, cy, z_off), False)
+
+    z_max_mm = top_unit * 1000.0 / HEIGHT_UNITS_PER_METER + CARVE_SKY_MARGIN_MM
+    square_mm = cell * 1000.0
+    regions = []
+    for hx, hy, _ground in hole_squares:
+        x_mm = (hx - cx) * 1000.0
+        y_mm = (hy - cy) * 1000.0
+        region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
+        if region is not None:
+            regions.append(region)
+    for _arc, fit in trough_fits:
+        regions.extend(_trough_carves(fit, (cx, cy, z_off), z_max_mm))
+
+    def carved_terrain_mm(x_mm, y_mm):
+        height = terrain_mm(x_mm, y_mm)
+        for region in regions:
+            if _inside_polygon(region["points_mm"], x_mm, y_mm):
+                height = min(height, region["z_min_mm"])
+        return height
+
+    stands = [e for e in bundle["entities"] if e["kind"] == "flag_stand"]
+    teams = collections.Counter(e["team"] for e in stands)
+    if sorted(teams.items()) != [(0, 1), (1, 1)]:
+        raise ValueError("flag stands per team {}, expected exactly one for team 0 and one for "
+                         "team 1".format(dict(sorted(teams.items()))))
+    flags_mm = []
+    for stand in sorted(stands, key=lambda e: e["team"]):
+        x, y, z = manifest_xyz(importer_to_ours((stand["x"], stand["y"], stand["z"])))
+        ground_mm = terrain_mm(x, y)
+        if (z - ground_mm) / 1000.0 < FLAG_MIN_ABOVE_TERRAIN_M:
+            raise ValueError("Team {} flag lies {:.2f} m under the terrain".format(
+                stand["team"], (ground_mm - z) / 1000.0))
+        flags_mm.append((stand["team"] + 1, x, y, z))
+
+    unburied = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
+                                cell * 500.0)
+    cleared = clear_flags(unburied, flags_mm, MIN_CLEARED_HEIGHT_MM)
+    objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
+    flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in flags_mm]
+    bx0, bx1, by0, by1 = bounds
+    zones = spawn_boxes((bx0 - cx, by0 - cy, bx1 - bx0, by1 - by0), flags_m,
+                        SPAWN_BOX_MIN_BEHIND_M)
+    spawn_zones = [{
+        "shape": "polygon",
+        "points_mm": [[_mm(x * 1000.0), _mm(y * 1000.0)] for x, y in zones[team]],
+        "team": team,
+    } for team in (1, 2)]
+
+    layer = {"heightmap": "{}_layer0.png".format(args.name), "z_zero_mm": 0.0,
+             "z_step_mm": Z_STEP_MM}
+    layer.update(layer_style)
+    skybox = {"equirect": args.skybox, "face_size": SKYBOX_FACE_SIZE, "yaw_deg": 0.0}
+    skybox.update(skybox_style)
+    manifest = {
+        "name": args.name,
+        "cell_size_mm": int(round(cell * 1000.0)),
+        "mirror": "none",
+        "layers": [layer],
+        "structures": pedestals + cleared + arcs,
+        "spawn_zones": spawn_zones,
+        "objectives": objectives,
+        "skybox": skybox,
+        "rotate_quarter_turns": quarter_turns(flags_mm),
+        "play_bounds": {"shape": "rectangle",
+                        "x_mm": [_mm((bx0 - cx) * 1000.0), _mm((bx1 - cx) * 1000.0)],
+                        "y_mm": [_mm((by0 - cy) * 1000.0), _mm((by1 - cy) * 1000.0)]},
+    }
+    if regions:
+        manifest["regions"] = regions
+
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, args.name + ".json"), "w") as handle:
+        json.dump(manifest, handle, indent=2)
+        handle.write("\n")
+    write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
+    return ("ta_to_source: grid {}x{}, bounds {:.0f} x {:.0f} m, buildings {} instances, boxes {}, "
+            "cylinders {}, carves {}".format(res_x, res_z, bx1 - bx0, by1 - by0,
+                                             building_instances, len(cleared), cylinders,
+                                             len(regions)))
+
+
+def main(argv=None):
+    """\\brief The CLI: converts --level from --ta-data into --out/<name>.json and
+    --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
+    buildings B instances, boxes N, cylinders K, carves H` (B counts building instances, hull
+    instances of short clusters and half pipes with kept viaduct triangles; N the building boxes
+    after drop_buried and clear_flags; K the ship cylinders; H the carve regions: hole carves plus the trough carves).
+    \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
+    instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
+    assembly), written with indent 2 and a trailing newline. A rock or cliff instance (ROCK_RE)
+    that passes the hidden, bounds and size tests is voxelized as a building when a building
+    rests on it or a hole carve opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
+    yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
+    false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Trough arcs:
+    yaw_deg = fit yaw - 90, radius_mm 11000, sweep_deg from fit_trough, sweep_start_deg =
+    -sweep_deg / 2, concave true, slope, ground_relative false, thickness_mm from
+    _trough_thickness (1000 when nothing lies under the trough). The space of every cylinder and
+    of every trough's open segment is cut out of the building boxes, a box passing through it
+    split in two (_arc_band). A box is kept iff its top lies above the carved terrain (terrain
+    lowered to each carve's z_min_mm inside its square) somewhere under its footprint
+    (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
+    the carved terrain's highest point under them is dropped (drop_low_patches, sampled every
+    half cell); then clear_flags clips the boxes over each flag. After the hole carves, each
+    trough adds the void z_span regions of _trough_carves, so the terrain inside its open segment
+    stays below its ride surface; the carved terrain counts them as well. --style-from is read completely before anything is written
+    (it may be the manifest being replaced) and copies layers[0]'s fill_color, grid_color,
+    height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present.
+    \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
+    missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
+    flag stand per team, a flag more than 0.5 m under the terrain, a height unit above 65535, a
+    half pipe wider than the trough diameter, spawn_boxes' ValueError (a clipped spawn box thinner
+    than 1 m, or a quarter of the flag distance not beyond 50 m), or an unreadable --style-from."""
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--ta-data", dest="ta_data", required=True,
+                        help="folder with <level>.ta.json and <level>.heights.f32")
+    parser.add_argument("--level", required=True, help="level name, e.g. TrCTF-ArxNovena")
+    parser.add_argument("--name", required=True, help="map stem, e.g. ta_arx_novena")
+    parser.add_argument("--out", required=True, help="output folder (<name>_source)")
+    parser.add_argument("--skybox", required=True,
+                        help="skybox equirect path relative to --out, written verbatim")
+    parser.add_argument("--style-from", dest="style_from",
+                        help="existing manifest whose layer colours and skybox stars/sun are "
+                             "copied")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exit_:
+        return 0 if exit_.code == 0 else 2
+    try:
+        summary = _convert(args)
+    except (ValueError, KeyError, OSError, TypeError, IndexError, struct.error) as error:
+        print("ta_to_source: {}".format(error), file=sys.stderr)
+        return 2
+    print(summary)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

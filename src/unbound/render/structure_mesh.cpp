@@ -381,15 +381,15 @@ void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, doub
 // `sign`), the ring between the inner and outer shells across the sweep. The
 // r_lo/r_hi arc edges are always a crease; the radial seams between quads are
 // not, except the first quad's start and the last quad's end (the sweep-end
-// radial edges).
+// radial edges) when the pipe is not `closed`.
 void addArcEndRing(StructureMesh& mesh, LocalToWorld const& x, double r_lo, double r_hi,
-                   double start, double sweep, double y, int segs, double sign) {
+                   double start, double sweep, double y, int segs, double sign, bool closed) {
     double const da = sweep / static_cast<double>(segs);
     Vec3d const n{0.0, sign, 0.0};
     for (int i = 0; i < segs; ++i) {
         Vec3d const d0 = arcRadial(start + static_cast<double>(i) * da);
         Vec3d const d1 = arcRadial(start + static_cast<double>(i + 1) * da);
-        std::array<bool, 4> const crease{i == 0, true, i == segs - 1, true};
+        std::array<bool, 4> const crease{i == 0 && !closed, true, i == segs - 1 && !closed, true};
         addArcLocalQuad(mesh, x, {r_lo * d0.x, y, r_lo * d0.z}, {r_hi * d0.x, y, r_hi * d0.z},
                         {r_hi * d1.x, y, r_hi * d1.z}, {r_lo * d1.x, y, r_lo * d1.z}, n, start,
                         crease);
@@ -467,8 +467,9 @@ int bendSectionSegments(StructurePrimitive const& b, std::optional<int> fixed) {
 // Arc: a thick-walled pipe. The ride surface stays at `radius`; the wall's
 // other shell sits `thickness` away on the non-ride side (outward for a concave
 // ride, inward for convex). Inner + outer shells, two annular end faces (none at
-// a joined end, whose rims are no crease either), and a finished edge (flat or
-// rounded) at each sweep end. A non-positive sweep
+// a joined end, whose rims are no crease either; a closed ring's are full
+// annuli), and a finished edge (flat or rounded) at each sweep end (none on a
+// closed ring). A non-positive sweep
 // contributes no geometry.
 void addArc(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const& arc, int segments,
             std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
@@ -495,11 +496,13 @@ void addArc(StructureMesh& mesh, LocalToWorld const& x, StructurePrimitive const
 
     addArcShell(mesh, x, r_lo, start, sweep, half_len, segs, -1.0, closed, rim_neg, rim_pos);
     addArcShell(mesh, x, r_hi, start, sweep, half_len, segs, 1.0, closed, rim_neg, rim_pos);
-    if (closed) return;  // a closed ring has no end faces or edge lips
-    if (!arc.end_joined) addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, half_len, segs, 1.0);
-    if (!arc.start_joined) {
-        addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, -half_len, segs, -1.0);
+    if (!arc.end_joined) {
+        addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, half_len, segs, 1.0, closed);
     }
+    if (!arc.start_joined) {
+        addArcEndRing(mesh, x, r_lo, r_hi, start, sweep, -half_len, segs, -1.0, closed);
+    }
+    if (closed) return;  // a closed ring has no sweep ends, so no edge lips
     int const cap_segs = std::max(2, k_arc_edge_segments);
     addArcEndCap(mesh, x, start, r_lo, r_hi, half_len, -1.0, arc.arc_edge, cap_segs, rim_neg,
                  rim_pos, structure_index, faces, slots);
