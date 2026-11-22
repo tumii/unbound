@@ -342,7 +342,7 @@ TEST_F(ShellSmokeTest, FirstWalkThenReopensCloseOnALoadoutKeyAsTheSettingSays) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_playing);
 }
 
-// F8 on a fresh join ends the spawn screen on its own frame.
+// The spectate digit 8 on a fresh join ends the spawn screen on its own frame.
 TEST_F(ShellSmokeTest, SpectateOnAFreshJoinClosesTheScreen) {
     ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     ShellOutputs const spectate = frame(view(false), {keyDown(k_key_8)});

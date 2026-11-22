@@ -216,7 +216,7 @@ TEST(JoinFlowTest, AdoptServerTeamDestroysTheBodyOnASwitchLikeAManualPick) {
 
 // The funnel's own input (the funnel digits) must answer while a watcher
 // looks at ITS OWN screen, not just the map screen -- the funnel's prompt
-// promises "F1-F4 to join in whenever you want" and that promise must hold
+// invites the watcher to join in whenever they want with the digits and that promise must hold
 // even though the app's render mode reads "playing" for the spectator
 // cameras' unrelated sake (the keys are not gated on the render mode alone).
 TEST(JoinFlowTest, FunnelInputAnswersOnTheMapScreenAndWhileWatching) {
