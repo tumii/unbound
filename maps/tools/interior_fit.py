@@ -987,11 +987,13 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     TAPER_MIN_TOP_M. Last, only the largest-volume group of pieces whose axis-aligned bounds touch
     (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: accepted pieces
     in acceptance order, then pool boxes (2 m, then 1 m, each in merge order).
-    Properties: every shell cell whose centre is in no returned piece lies in a dropped group, a
-    dropped tightened-empty pool box or in the up-to-half-a-cell margin a pool box tightens away;
-    no accepted piece covers a through-passage of empty cells (passage rule) or the centre of a
-    keep_open cell; a single solid axis-aligned box BSP with every extent >= 2 m gives exactly one
-    "box" piece equal to its bounds (yaw 0); deterministic for equal input."""
+    Properties: every shell cell lies in a region that was accepted (its piece reaching
+    FIT_IOU_MIN against the region before snapping, so up to that IoU's share of the region's
+    cells may lie outside it), in a pool box, in the up-to-half-a-cell margin a pool box tightens
+    away, or in a dropped group; no accepted piece covers a through-passage of empty cells
+    (passage rule) or the centre of a keep_open cell; a single solid axis-aligned box BSP with
+    every extent >= 2 m gives exactly one "box" piece equal to its bounds (yaw 0); deterministic
+    for equal input."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
