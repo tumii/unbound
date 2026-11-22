@@ -1834,6 +1834,23 @@ cc_library(
     ],
 )
 
+# The distance-fog weight by camera height the terrain and structure shaders read.
+cc_library(
+    name = "distance_fog",
+    hdrs = ["distance_fog.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "distance_fog_test",
+    srcs = ["distance_fog_test.cc"],
+    deps = [
+        ":distance_fog",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The on-screen fade of repeating grid and height lines the terrain and structure shaders mirror.
 cc_library(
     name = "line_fade",
@@ -2779,6 +2796,7 @@ cc_library(
         ":api",
         ":arm_mesh",
         ":bounds_grid_renderer",
+        ":bounds_grid_tuning",
         ":camera3d",
         ":contact_shadow",
         ":core_beard",
@@ -2895,6 +2913,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":depth_only_frag",
+        ":distance_fog",
         ":gpu_context",
         ":local_light",
         ":region_wall_mesh",
@@ -2918,6 +2937,7 @@ cc_test(
     name = "terrain_renderer_test",
     srcs = ["terrain_renderer_test.cc"],
     deps = [
+        ":distance_fog",
         ":scene_light",
         ":shadow_fit",
         ":sky",
@@ -2981,6 +3001,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":depth_only_frag",
+        ":distance_fog",
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
@@ -3002,6 +3023,7 @@ cc_test(
     name = "structure_renderer_test",
     srcs = ["structure_renderer_test.cc"],
     deps = [
+        ":distance_fog",
         ":scene_light",
         ":shadow_fit",
         ":structure_renderer",

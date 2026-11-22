@@ -114,10 +114,10 @@ inline constexpr float k_layer_depth_bias_constant_factor = 4.0f;
 }
 
 /// \brief The terrain fragment uniform block, std140-trivial (fifteen vec4, 240 bytes): camera
-///   xyz plus the overview flag in w, height range min/max in xy, the layer's fill, grid and
-///   height-line colours as straight RGBA, then the scene light: `light_dir` (xyz direction, w 0),
-///   `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then `shadow`
-///   (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params); then
+///   xyz plus the distance fog weight in w (render/distance_fog.hpp), height range min/max in xy,
+///   the layer's fill, grid and height-line colours as straight RGBA, then the scene light:
+///   `light_dir` (xyz direction, w 0), `light_key` (rgb, a 0) and `light_ambient` (rgb, a 0); then
+///   `shadow` (render/shadow_fit.hpp ShadowFragUniforms: the shadow matrix and its params); then
 ///   `fade_color` (straight rgba) and `fade_range_mm` (x: start, y: full, z = w = 0), the layer
 ///   style's fade.
 struct TerrainFragUniforms {
@@ -135,7 +135,9 @@ struct TerrainFragUniforms {
 };
 static_assert(sizeof(TerrainFragUniforms) == 240);
 
-/// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
+/// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, w}` with `w = 0` when `overview`,
+///   else `w = distanceFogWeight(camera_z_mm - range.max_mm)` (render/distance_fog.hpp), the fog
+///   weight terrain.frag scales its distance fog by;
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
 ///   copied r, g, b, a in order -- except that `overview` additionally writes `grid_color[3] = 0`
 ///   and `height_line_color[3] = 0` (their rgb still copied): the map-select view shows neither
@@ -179,19 +181,20 @@ class TerrainRenderer {
     ///   unbiased; region walls and caps unbiased with their back side (rock) culled; ceiling
     ///   layers biased away from the camera with the upper side culled; the other layers above 0
     ///   biased towards the camera. `overview` selects the fog-free look for the map-select
-    ///   camera, lit by the same scene light as play. `rubber` is pushed as fragment uniform slot 1
-    ///   for every draw this frame (the shader's `RubberParams`). `lights` is pushed as fragment
-    ///   uniform slot 3 for every draw this frame (the shader's `LocalLights`). Pushes fragment
-    ///   slot 2 with makeTerrainPaintFragUniforms(map paints, chunk layer, overview) whenever slot
-    ///   0 is pushed for a layer; the region-wall draws get a slot-2 block with count 0, so walls
-    ///   are never painted. A terrain chunk whose bounding sphere (`terrainChunkSphere`) is outside
-    ///   `frustum` (`sphereOutside`, render/view_cull.hpp) is not drawn; the region-wall draw is
-    ///   always drawn. `frustum` is the view volume of the matrix in `mvp`; a default-constructed
-    ///   one draws every chunk. `light` is the frame's scene light (render/scene_light.hpp),
-    ///   written into every slot 0 block and used by the shader in every mode. `shadow.texture` and
-    ///   `shadow.sampler` are bound at fragment sampler slot 0 after every pipeline bind and
-    ///   `shadow.uniforms` is written into every slot 0 block; with `uniforms.params[3]` 0 the
-    ///   terrain draws as without shadows.
+    ///   camera (otherwise the fog is weighted by the camera's height above the map, see
+    ///   makeTerrainFragUniforms), lit by the same scene light as play. `rubber` is pushed as
+    ///   fragment uniform slot 1 for every draw this frame (the shader's `RubberParams`). `lights`
+    ///   is pushed as fragment uniform slot 3 for every draw this frame (the shader's
+    ///   `LocalLights`). Pushes fragment slot 2 with makeTerrainPaintFragUniforms(map paints, chunk
+    ///   layer, overview) whenever slot 0 is pushed for a layer; the region-wall draws get a slot-2
+    ///   block with count 0, so walls are never painted. A terrain chunk whose bounding sphere
+    ///   (`terrainChunkSphere`) is outside `frustum` (`sphereOutside`, render/view_cull.hpp) is not
+    ///   drawn; the region-wall draw is always drawn. `frustum` is the view volume of the matrix in
+    ///   `mvp`; a default-constructed one draws every chunk. `light` is the frame's scene light
+    ///   (render/scene_light.hpp), written into every slot 0 block and used by the shader in every
+    ///   mode. `shadow.texture` and `shadow.sampler` are bound at fragment sampler slot 0 after
+    ///   every pipeline bind and `shadow.uniforms` is written into every slot 0 block; with
+    ///   `uniforms.params[3]` 0 the terrain draws as without shadows.
     /// \pre `shadow.texture` and `shadow.sampler` are valid GPU objects (render/shadow_map.hpp).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],

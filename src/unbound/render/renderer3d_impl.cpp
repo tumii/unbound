@@ -30,6 +30,7 @@
 #include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
+#include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/core_beard.hpp"
@@ -366,8 +367,9 @@ class Renderer3d final : public Renderer {
         m_spawn_zones.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
         // The play-area boundary is static map data too: built + uploaded once, here.
-        m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
-                              render3d::k_depth_format, map);
+        m_bounds_grid.emplace(
+            m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format, map,
+            render::overviewRingWidthMm(m_map_camera_fit.ortho_half_height_mm, height));
         m_sign_strokes.reserve(map.signs.size());
         for (MapSign const& sign : map.signs) {
             std::vector<std::string> const lines = signLines(sign.content);
@@ -2121,10 +2123,12 @@ class Renderer3d final : public Renderer {
         m_gpu->renderFrame(
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                if (render::drawsSkybox(*m_map) && m_skybox) {
+                // An orthographic top-down view has no sky; drawn stars land under the funnel
+                // panels.
+                if (!map_select && render::drawsSkybox(*m_map) && m_skybox) {
                     m_skybox->render(cmd, pass, skybox_view, proj, render::sunDisc(*m_map));
                 }
-                if (star_level > 0.0f) {
+                if (!map_select && star_level > 0.0f) {
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, star_level);
                 }
                 m_terrain->render(cmd, pass, mvp_f, view_frustum, cam_x, cam_y, cam_z, map_select,

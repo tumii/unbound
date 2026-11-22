@@ -82,7 +82,8 @@ BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_
 }
 
 BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
-                                       SDL_GPUTextureFormat depth_format, GameMap const& map)
+                                       SDL_GPUTextureFormat depth_format, GameMap const& map,
+                                       double overview_ring_width_mm)
     : m_device(device),
       m_style(map.bounds_style),
       m_inset_bounds(
@@ -92,11 +93,15 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
     BoundsGridMesh const tall_mesh =
         buildBoundsGridMesh(inset, range.min_mm - unbound::render::k_bounds_wall_below_mm,
                             range.max_mm + unbound::render::k_bounds_wall_above_mm);
+    double const ring_limit_mm =
+        inset.shape == PlayBoundsShape::k_circle
+            ? inset.radius_mm
+            : 0.5 * std::min(inset.max_x_mm - inset.min_x_mm, inset.max_y_mm - inset.min_y_mm);
     // Flat, not vertical (see the header comment): the map-select camera's own view is exactly
     // edge-on to a vertical face.
     BoundsGridMesh const overview_mesh =
         buildBoundsRingMesh(inset, range.max_mm + unbound::render::k_bounds_overview_ring_height_mm,
-                            unbound::render::k_bounds_overview_ring_width_mm);
+                            std::min(overview_ring_width_mm, ring_limit_mm));
 
     std::vector<TerrainVertex> vertices = tall_mesh.vertices;
     std::vector<std::uint32_t> indices = tall_mesh.indices;
