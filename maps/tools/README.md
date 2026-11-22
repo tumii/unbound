@@ -418,9 +418,8 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
      keeps this when the frustums put at least `ROUND_MIN_SURFACE_M2` 20 m2
      of round surface in open air (per layer 2 pi r times the open share of
      its outside ring), whatever it costs in pieces around them: replacing
-     stepped round faces outranks the piece count. Such files are exempt
-     from the 1.10 x per-map count bound of the plan; the ten maps together
-     stay under half of the box-and-wedge count they had before the fit.
+     stepped round faces outranks the piece count. An extracted frustum never
+     holds the centre of a cell of the flags' open space.
   2. The shell's 6-connected regions are fitted top down: per region the
      candidates in the frame yaws (0, the two most frequent wall yaws of the
      vertical planes, and the region's own minimum-area-rectangle yaw moved
@@ -494,11 +493,16 @@ including a flag with no floor (`flag ... has no floor within`, Rule F).
   one floor counting together); a block narrower than the disc, such as the
   cargo crates T1 Scarabrae's flags stand on, is never the floor and falls
   to the headroom rule below. Wedges and tilted structures are never floors,
-  and a flag with no floor is an error. Headroom (`clear_flag_headroom`): a box reaching into
-  the 3 m column above the floor gets its bottom raised to floor + 3 m and is
-  dropped below `MIN_CLEARED_HEIGHT_MM` 500 mm of height; a wedge, tapered
-  box, frustum or tilted structure there is dropped; the floor itself is
-  never touched, so there is no pit and no pedestal. Each flag gets an
+  and a flag with no floor is an error. Headroom (`clear_flag_headroom`): the
+  column is the whole stand disc times 3 m above the floor. A structure whose
+  footprint reaches into the disc (a disc sample point in its footprint, its
+  footprint's centre within 1.5 m, or for a frustum its circle within 1.5 m)
+  and whose z range enters the column is cleared: a plain untilted box gets its
+  bottom raised to floor + 3 m and is dropped below `MIN_CLEARED_HEIGHT_MM`
+  500 mm of height; a wedge, tapered box, frustum or tilted structure is
+  dropped. Pieces whose top is at most 1 mm above the floor (the floor itself
+  and everything under it) are never touched, so there is no pit and no
+  pedestal. Each flag gets an
   absolute `flag_stand` at its floor (`flag_objectives`).
 - Rule T, summary: `boxes B` counts the interior boxes (tapered boxes
   included), `wedges W` the interior wedges, `frusta R` the interior
@@ -628,7 +632,7 @@ flag more than 0.5 m under the terrain, or a flag with no floor (Rule F).
 - Flag points, twin flags, flag floors (against the carved terrain), headroom
   (with the 500 mm minimum height), flag stands, spawn zones and
   `rotate_quarter_turns` as in `t1_to_source.py` (Rule F); a tilted structure
-  whose corner rectangle reaches into a flag's headroom column is dropped,
+  whose corner rectangle reaches into a flag's stand-disc column is dropped,
   never clipped.
 - Rule T, summary: as in `t1_to_source.py`, `wedges W, frusta R, fitted N`
   after `boxes B`.
