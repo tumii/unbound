@@ -169,7 +169,6 @@ cc_test(
     ],
 )
 
-# The funnel's key hints and spawn-pick refusal texts. Pure constants.
 # The spawn screen's digit keys: which step the digits address, what
 # each digit does there and the digit each team and role button shows. Pure.
 cc_library(
@@ -194,6 +193,7 @@ cc_test(
     ],
 )
 
+# The spawn-pick refusal texts and the loadout-screen key hint. Pure constants.
 cc_library(
     name = "join_prompt",
     hdrs = ["join_prompt.hpp"],
