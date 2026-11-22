@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -15,11 +16,13 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -782,6 +785,40 @@ TEST(HudStateInputFromTest, SpectatorLayoutAndRowsAreCopiedFromTheShell) {
     HudStateInput const input = hudStateInputFrom(SessionView{}, shell);
     EXPECT_TRUE(input.spectator_layout);
     EXPECT_EQ(input.spectator_rows, &rows);
+}
+
+TEST(HudStateInputFromTest, PlayFieldFlowsThroughToTheHudState) {
+    ShellHudInputs shell;
+    shell.play_field = circleBounds(1000.0, -2000.0, 200'000.0);
+    EXPECT_EQ(buildHudState(hudStateInputFrom(bodiedView(), shell)).play_field, shell.play_field);
+}
+
+TEST(HudStateInputFromTest, UnsetPlayFieldStaysUnset) {
+    EXPECT_EQ(buildHudState(hudStateInputFrom(bodiedView(), ShellHudInputs{})).play_field,
+              std::nullopt);
+}
+
+// Smoke: a round play field reaches the default layout's minimap through the shell entry points.
+// No existing test loads maps/drop.fpsmap, so drop's field is stood in for by a centred circle.
+TEST(MinimapPlayFieldSmokeTest, ACircleFieldDrawsTheDefaultMinimapRoundAndFitted) {
+    ShellHudInputs shell;
+    shell.play_field = circleBounds(0.0, 0.0, 200'000.0);
+    HudState const state = buildHudState(hudStateInputFrom(bodiedView(), shell));
+    ASSERT_TRUE(state.play_field.has_value());
+
+    render::HudLayout const layout = render::parseHudLayout(hudLinesFromConfig(GameConfig{}));
+    auto const it = std::ranges::find_if(layout.elements, [](render::HudElement const& e) {
+        return e.type == render::HudElementType::k_minimap;
+    });
+    ASSERT_NE(it, layout.elements.end());
+
+    PlayBoundsMm const field = render::minimapField(state.play_field, 1.0, 1.0);
+    EXPECT_TRUE(render::minimapRound(*it, field));
+    render::HudRect const d = render::minimapDrawRect(*it, 1280.0f, 720.0f, field);
+    EXPECT_NEAR(d.w, d.h, 1e-3);
+    render::OverviewView const v = render::fitOverviewView(d, field, it->range_m, 0.0, 0.0);
+    render::OverviewScreenPoint const east = render::overviewToScreen(v, 200'000.0, 0.0);
+    EXPECT_NEAR(east.x, d.x + d.w, 1e-3);
 }
 
 }  // namespace
