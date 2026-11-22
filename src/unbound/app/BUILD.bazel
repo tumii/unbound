@@ -2008,6 +2008,25 @@ cc_test(
     ],
 )
 
+# With the default bindings resolved, F1 routes as the map key and F2 as the loadout-screen key.
+cc_test(
+    name = "screen_function_keys_test",
+    srcs = ["screen_function_keys_test.cc"],
+    deps = [
+        ":binding_resolve",
+        "//src/unbound/config",
+        "//src/unbound/input:bindings",
+        "//src/unbound/render:api",
+        "//src/unbound/shell:frame_inputs",
+        "//src/unbound/shell:keys",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/shell:routing",
+        "//src/unbound/ui:spawn_screen_exit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke test: the shipped rabbit server preset, loaded as a named set, runs on rabbit_hole as a
 # teamless kill-scoring match with the preset's limit and flag score values.
 cc_test(
