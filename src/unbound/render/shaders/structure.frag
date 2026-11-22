@@ -1,6 +1,7 @@
 #version 450
 
-// Structure fragment shader. Height-palette + slope key light + distance fog,
+// Structure fragment shader. Height-palette + slope key light + distance fog
+// (weighted by the camera's height above the map, render/distance_fog.hpp),
 // matching terrain.frag so structures sit in the same light and palette as the
 // ground; the map/structure-authored fill blends over that palette by its
 // alpha. The grid is drawn in each structure's OWN frame (a world x/y grid would draw diagonal
@@ -33,7 +34,7 @@
 // which is exactly what aliased the line into dashes at distance/grazing
 // angles and dissolved thin arcs into dots in the map-select camera. An
 // overview mode (map-select camera) keeps the map's scene light without sun
-// shadow or local lights and goes fog-free so the whole map is legible from
+// shadow or local lights and goes fog-free (fog weight 0) so the whole map is legible from
 // directly overhead -- the outline still shows in overview, the grid does not
 // (its alpha arrives zeroed).
 //
@@ -50,7 +51,7 @@ layout(location = 3) in vec4 v_edge_mm;    // distance (mm) to each of the face'
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
-    vec4 camera_pos_mm;    // xyz: camera world position (mm); w: overview flag (>0.5 on)
+    vec4 camera_pos_mm;    // xyz: camera world position (mm); w: distance fog weight in [0, 1], render/distance_fog.hpp
     vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
     vec4 fill_color;       // straight rgba, blended over the height palette by its alpha
     vec4 grid_color;       // straight rgba, world x/y grid line colour; alpha is line strength
@@ -100,7 +101,8 @@ const float k_blue_attenuation = 0.9;
 const float k_ambient = 0.65;
 const float k_diffuse = 0.35;
 
-// Distance fog toward the clear color, matching terrain.frag.
+// Distance fog toward the clear color, matching terrain.frag; camera_pos_mm.w
+// scales it: 1 is this full fog, 0 none (overview and high cameras).
 const vec3 k_fog_color = vec3(20.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0);
 const float k_fog_density_per_mm = 1.2e-6;
 
@@ -222,8 +224,6 @@ float sunShadow(vec3 p, vec3 n, vec3 l) {
 }
 
 void main() {
-    bool overview = u.camera_pos_mm.w > 0.5;
-
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
@@ -291,15 +291,12 @@ void main() {
         }
     }
 
-    // Fog is skipped in overview so the whole map stays visible, not faded to
-    // the clear color; the grid and outline above are unaffected by overview
-    // either way (they help the map-select camera read structures too).
-    vec3 color = lit + emissive;
-    if (!overview) {
-        float dist = length(v_world_pos - u.camera_pos_mm.xyz);
-        float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);
-        color = mix(k_fog_color, lit, fog) + emissive * fog;
-    }
+    // The fog survival is scaled by the weight in camera_pos_mm.w: 1 is the
+    // full gameplay fog, 0 keeps the whole map unfaded (overview, high cameras);
+    // the grid and outline above do not depend on it.
+    float dist = length(v_world_pos - u.camera_pos_mm.xyz);
+    float fog = mix(1.0, clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0), u.camera_pos_mm.w);
+    vec3 color = mix(k_fog_color, lit, fog) + emissive * fog;
 
     out_color = vec4(color, 1.0);
 }

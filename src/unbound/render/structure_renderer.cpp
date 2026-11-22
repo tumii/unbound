@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/depth_only_frag.spv.h"
+#include "src/unbound/render/distance_fog.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
@@ -70,7 +71,7 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
     u.camera_pos_mm[2] = camera_z_mm;
-    u.camera_pos_mm[3] = overview ? 1.0f : 0.0f;
+    u.camera_pos_mm[3] = overview ? 0.0f : render::distanceFogWeight(camera_z_mm - range.max_mm);
     u.height_range_mm[0] = range.min_mm;
     u.height_range_mm[1] = range.max_mm;
     u.fill_color[0] = style.fill_color.r;
