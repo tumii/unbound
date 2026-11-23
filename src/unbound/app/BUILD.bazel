@@ -1205,6 +1205,26 @@ cc_test(
 # Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
 # large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
 # claws on the rail, an even draw.
+# A spot callout through publishChatLine, read back by shell::spotPingsFrom and timed by the
+# minimap's spot-ping functions.
+cc_test(
+    name = "spot_ping_smoke_test",
+    srcs = ["spot_ping_smoke_test.cc"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/render:minimap_layout",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_view",
+        "//src/unbound/shell:spot_pings",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "arm_ready_smoke_test",
     size = "medium",
