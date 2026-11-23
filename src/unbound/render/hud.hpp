@@ -83,10 +83,11 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp). `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
-///   is set) per render/minimap_layout.hpp's fit, gated on `hud_state.world_hud &&
-///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. In
-///   whole-map mode the element frames `hud_state.play_field` (minimapField); a circle field draws
-///   round (minimapRound): disc background, terrain and border, and shots, blasts and structures
+///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
+///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`
+///   as the `MinimapViewer` (none when no row has `is_viewer`), gated on `hud_state.world_hud &&
+///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
+///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
 ///   outside the field are not drawn. Every drawer draws into ImGui's background draw list (no
 ///   ImGui::Begin window), so elements never fight over window IDs no matter how many of the same
 ///   type appear, and every ImGui window (menus, panels, chat, prompts) covers the HUD; the backend
