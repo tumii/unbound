@@ -144,12 +144,8 @@ ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
     };
 
     auto const lean_pose = [&](Vec3<Length> const& grip, double share) {
-        double const root_mm = static_cast<double>(geometry.arm.root.right.numerical_value_in(mm));
-        double const root_side = root_mm > 0.0 ? 1.0 : root_mm < 0.0 ? -1.0 : 0.0;
-        return detail::flagLeanJoints(
-            root, grip, lengths, chest,
-            detail::flagLean(root, grip, chest, detail::flagLeanHead(state, torso), root_side),
-            share);
+        return detail::flagReachChain(root, grip, lengths, chest,
+                                      detail::flagLeanHead(state, torso), share);
     };
 
     ArmMotion const arm_motion = armMotion(state);
