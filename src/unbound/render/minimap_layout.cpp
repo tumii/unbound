@@ -355,4 +355,18 @@ std::optional<double> minimapViewerHeadingYaw(std::optional<double> own_heading_
     return std::nullopt;
 }
 
+bool spotPingActive(std::int64_t age_ns) { return age_ns >= 0 && age_ns < k_spot_ping_duration_ns; }
+
+float spotPingRadiusPx(std::int64_t age_ns, double pixels_per_mm, float symbol_radius_px) {
+    double const f = std::clamp(
+        static_cast<double>(age_ns) / static_cast<double>(k_spot_ping_duration_ns), 0.0, 1.0);
+    double const ring = k_spot_ping_radius_mm * (1.0 - f) * pixels_per_mm;
+    return std::max(symbol_radius_px, static_cast<float>(ring));
+}
+
+bool spotPingPulseOn(std::int64_t age_ns) {
+    return spotPingActive(age_ns) &&
+           age_ns % k_spot_ping_pulse_period_ns < k_spot_ping_pulse_period_ns / 2;
+}
+
 }  // namespace unbound::render
