@@ -1298,5 +1298,85 @@ TEST(OverviewSymbolOutlineTest, RadiusScalesEveryShapeLinearly) {
     }
 }
 
+// -- spot pings ------------------------------------------------------------------
+
+TEST(SpotPingActiveTest, RunsOnZeroToDurationOnly) {
+    EXPECT_FALSE(spotPingActive(-1));
+    EXPECT_TRUE(spotPingActive(0));
+    EXPECT_TRUE(spotPingActive(k_spot_ping_duration_ns - 1));
+    EXPECT_FALSE(spotPingActive(k_spot_ping_duration_ns));
+}
+
+TEST(SpotPingRadiusPxTest, ZeroScaleIsTheSymbolRadius) {
+    for (std::int64_t age :
+         {std::int64_t{0}, k_spot_ping_duration_ns / 2, k_spot_ping_duration_ns}) {
+        EXPECT_FLOAT_EQ(spotPingRadiusPx(age, 0.0, 6.0f), 6.0f);
+    }
+}
+
+TEST(SpotPingRadiusPxTest, LargeScaleStartsAtTheWorldRadiusAndShrinksOntoTheSymbol) {
+    double const ppm = 0.002;
+    float const symbol = 4.0f;
+    float const start = static_cast<float>(k_spot_ping_radius_mm * ppm);
+    ASSERT_GT(start, symbol);
+    EXPECT_FLOAT_EQ(spotPingRadiusPx(0, ppm, symbol), start);
+    EXPECT_FLOAT_EQ(spotPingRadiusPx(-1'000'000, ppm, symbol), start);
+    ASSERT_GT(start / 2.0f, symbol);
+    EXPECT_FLOAT_EQ(spotPingRadiusPx(k_spot_ping_duration_ns / 2, ppm, symbol), start / 2.0f);
+    float const last = spotPingRadiusPx(k_spot_ping_duration_ns - 1, ppm, symbol);
+    EXPECT_GE(last, symbol);
+    EXPECT_LT(last, start / 2.0f);
+    EXPECT_FLOAT_EQ(spotPingRadiusPx(k_spot_ping_duration_ns, ppm, symbol), symbol);
+    EXPECT_FLOAT_EQ(spotPingRadiusPx(2 * k_spot_ping_duration_ns, ppm, symbol), symbol);
+}
+
+TEST(SpotPingRadiusPxTest, SmallScaleIsAlwaysTheSymbolRadius) {
+    float const symbol = 8.0f;
+    double const ppm = 0.5 * symbol / k_spot_ping_radius_mm;
+    for (std::int64_t age :
+         {std::int64_t{-1}, std::int64_t{0}, k_spot_ping_duration_ns / 2,
+          k_spot_ping_duration_ns - 1, k_spot_ping_duration_ns, 2 * k_spot_ping_duration_ns}) {
+        EXPECT_FLOAT_EQ(spotPingRadiusPx(age, ppm, symbol), symbol) << age;
+    }
+}
+
+TEST(SpotPingRadiusPxTest, NonIncreasingOverASweep) {
+    double const ppm = 0.002;
+    float previous = spotPingRadiusPx(-k_spot_ping_duration_ns / 10, ppm, 4.0f);
+    for (std::int64_t age = -k_spot_ping_duration_ns / 10; age <= 2 * k_spot_ping_duration_ns;
+         age += k_spot_ping_duration_ns / 100) {
+        float const r = spotPingRadiusPx(age, ppm, 4.0f);
+        EXPECT_LE(r, previous) << age;
+        EXPECT_GE(r, 4.0f) << age;
+        previous = r;
+    }
+}
+
+TEST(SpotPingPulseOnTest, OnForTheFirstHalfOfEachPeriod) {
+    std::int64_t const half = k_spot_ping_pulse_period_ns / 2;
+    EXPECT_TRUE(spotPingPulseOn(0));
+    EXPECT_TRUE(spotPingPulseOn(half - 1));
+    EXPECT_FALSE(spotPingPulseOn(half));
+    EXPECT_FALSE(spotPingPulseOn(k_spot_ping_pulse_period_ns - 1));
+    EXPECT_TRUE(spotPingPulseOn(k_spot_ping_pulse_period_ns));
+}
+
+TEST(SpotPingPulseOnTest, OffOutsideTheRunningPing) {
+    EXPECT_FALSE(spotPingPulseOn(-1));
+    EXPECT_FALSE(spotPingPulseOn(k_spot_ping_duration_ns));
+}
+
+TEST(SpotPingPulseOnTest, OnPhaseCountIsDurationOverPeriod) {
+    std::int64_t constexpr k_ms = 1'000'000;
+    int on_phases = 0;
+    bool was_on = false;
+    for (std::int64_t age = 0; age < k_spot_ping_duration_ns; age += k_ms) {
+        bool const on = spotPingPulseOn(age);
+        if (on && !was_on) ++on_phases;
+        was_on = on;
+    }
+    EXPECT_EQ(on_phases, k_spot_ping_duration_ns / k_spot_ping_pulse_period_ns);
+}
+
 }  // namespace
 }  // namespace unbound::render
