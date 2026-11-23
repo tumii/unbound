@@ -21,6 +21,7 @@ struct ShadowBinding {
     render::ShadowFragUniforms uniforms{};
 };
 
+/// \todo ISSUE 26-11-23-06 Sunlit tilted faces show fine stripes
 /// \brief A map's sun shadow map on the GPU: a depth texture drawn once and its sampler.
 class ShadowMap {
    public:
