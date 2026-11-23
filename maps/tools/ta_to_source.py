@@ -378,20 +378,23 @@ def bend_band(boxes, bend_fit, frame):
     quarter-turn bend cut out of them.
     \\detail bend_fit: dict "center" (x, y, axis z) our frame, "bend_radius" r, "yaw_deg" (phi = 0
     direction; the quarter runs counter-clockwise to yaw + 90) and "chord"; w = chord / 2.
-    frame = (cx, cy, z_off) maps our frame to manifest mm. The quadrant square runs from the
-    centre C to C + (r + w + 0.25) (u(yaw) + u(yaw + 90)). A box whose footprint overlaps the
-    square is split at the square's edges and on lines every 4 m from its low corner (least x and
-    y). Each piece inside the square whose footprint distance range [dmin, dmax] from C overlaps
-    [r - w, r + w] by more than SPLIT_EPS_M loses its part between lo = axis - sqrt(R^2 - bmin^2)
-    and the rim height axis - sqrt(R^2 - w^2) (R = TROUGH_RADIUS_M), with bmin = the least
-    |d - r| over the footprint (0 when it straddles radius r); a piece below or above that range
-    is kept whole. A box no piece of which is cut is returned unchanged as the same object;
-    otherwise all its pieces are returned, the cut ones as their parts below lo and above the
-    rim.
-    \\throws ValueError when yaw_deg is not a multiple of 90 within 1e-6."""
+    frame = (cx, cy, z_off) maps our frame to manifest mm. The quadrant square runs from
+    C - g (u(yaw) + u(yaw + 90)) to C + (r + w + g) (u(yaw) + u(yaw + 90)), C the centre and
+    g = TROUGH_CARVE_GROW_M (0.25 m): the margin behind the bend's end planes overlaps the joined
+    arcs' bands, so no sliver between an arc's end and the bend stays uncut. A box whose
+    footprint overlaps the square is split at the square's edges and on lines every BEND_SPLIT_M
+    (4 m) from its low corner (least x and y). Each piece inside the square whose footprint
+    distance range [dmin, dmax] from C overlaps [r - w, r + w] by more than SPLIT_EPS_M loses its
+    part between lo = axis - sqrt(R^2 - bmin^2) and the rim height axis - sqrt(R^2 - w^2)
+    (R = TROUGH_RADIUS_M), with bmin = the least |d - r| over the footprint (0 when it straddles
+    radius r); a piece below or above that range is kept whole. A box no piece of which is cut is
+    returned unchanged as the same object; otherwise all its pieces are returned, the cut ones as
+    their parts below lo and above the rim. A yaw within ALIGN_EPS (a sine of about 0.06 degrees)
+    of a multiple of 90 is snapped to it, as _arc_band snaps an axis.
+    \\throws ValueError when yaw_deg is farther than that from a multiple of 90 degrees."""
     cx, cy, z_off = frame
     yaw = bend_fit["yaw_deg"]
-    if abs(yaw / 90.0 - round(yaw / 90.0)) * 90.0 > 1e-6:
+    if abs(math.sin(math.radians(2.0 * yaw))) > 2.0 * ALIGN_EPS:
         raise ValueError("bend yaw {} is not a multiple of 90 degrees".format(yaw))
     q = int(round(yaw / 90.0)) % 4
     fx, fy, axis = bend_fit["center"]
@@ -399,8 +402,9 @@ def bend_band(boxes, bend_fit, frame):
     w = bend_fit["chord"] / 2.0
     side = r + w + TROUGH_CARVE_GROW_M
     sx, sy = [(1, 1), (-1, 1), (-1, -1), (1, -1)][q]
-    x_lo, x_hi = sorted(((fx - cx) * 1000.0, (fx + sx * side - cx) * 1000.0))
-    y_lo, y_hi = sorted(((fy - cy) * 1000.0, (fy + sy * side - cy) * 1000.0))
+    g = TROUGH_CARVE_GROW_M
+    x_lo, x_hi = sorted(((fx - sx * g - cx) * 1000.0, (fx + sx * side - cx) * 1000.0))
+    y_lo, y_hi = sorted(((fy - sy * g - cy) * 1000.0, (fy + sy * side - cy) * 1000.0))
     step_mm = BEND_SPLIT_M * 1000.0
     rim = (axis - math.sqrt(TROUGH_RADIUS_M ** 2 - w * w) + z_off) * 1000.0
 
@@ -901,8 +905,9 @@ def main(argv=None):
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
     flag stand per team, a flag more than 0.5 m under the terrain, a height unit above 65535, a
     half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
-    whose yaw is not a multiple of 90 degrees, spawn_boxes' ValueError (a clipped spawn box thinner
-    than 1 m, or a quarter of the flag distance not beyond 50 m), or an unreadable --style-from."""
+    whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, spawn_boxes' ValueError (a
+    clipped spawn box thinner than 1 m, or a quarter of the flag distance not beyond 50 m), or an
+    unreadable --style-from."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ta-data", dest="ta_data", required=True,
