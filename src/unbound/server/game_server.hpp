@@ -823,11 +823,11 @@ class GameServer {
     ///   ticks and always in a mode without teams (modeRules().team_count == 0).
     /// \detail Per tick, when team_count > 0: foldSpots(memory, the stepped world, match() as it
     ///   was before the tick's stepMatch); each Spot whose target is in the stepped world gives
-    ///   ChatLine{spotter, ChatScope::k_team, spotLineText(facts)} with facts read from the
-    ///   target's stepped state: speed llround of |velocity| in mm/s, vitals.armor,
-    ///   spawn.suit_type, agentRole(target), and calloutAt(map(), position x, position y) (mm). A
-    ///   Spot whose target left the world in that step gives no line. The lines never enter
-    ///   recentChat(). resetWorld and setModeRules empty the spot memory.
+    ///   ChatLine{spotter, ChatScope::k_team, spotLineText(facts), spotted_agent = target} with
+    ///   facts read from the target's stepped state: speed llround of |velocity| in mm/s,
+    ///   vitals.armor, spawn.suit_type, agentRole(target), and calloutAt(map(), position x,
+    ///   position y) (mm). A Spot whose target left the world in that step gives no line. The lines
+    ///   never enter recentChat(). resetWorld and setModeRules empty the spot memory.
     [[nodiscard]] std::vector<ChatLine> const& spotLines() const { return m_spot_lines; }
 
     /// \brief The spots behind spotLines() (same order, one per line): who spotted whom.
