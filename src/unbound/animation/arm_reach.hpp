@@ -24,7 +24,7 @@ namespace unbound {
 /// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
 /// (presentation only,
 ///   the grab radius is unchanged).
-inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 3000.0 * mm;
+inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 5000.0 * mm;
 
 /// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
 ///   body (`flagPullInGrip`). Engineering.
@@ -56,6 +56,17 @@ inline constexpr double k_flag_reach_lean_cap_deg = 45.0;
 /// \brief The gap the flag lean keeps between the utility arm's surface and the drawn helmet
 ///   (`detail::flagLeanHead`). Developer decision.
 inline constexpr MilliMeterF64 k_flag_reach_head_margin_mm = 10.0 * mm;
+
+/// \brief The largest tilt of the utility arm's segment 1 from the chest's up toward its route
+///   azimuth in the flag reach, degrees (`detail::flagReachChain`). Engineering, picked by a
+///   throwaway probe: the largest of 30/45/60/75/90 that keeps the thigh, pelvis and orb clearance
+///   of `armPose`'s flag clause.
+inline constexpr double k_flag_reach_tilt_cap_deg = 45.0;
+
+/// \brief Within this angle of the helmet's azimuth seen from the arm root, the flag reach's tilt
+///   of segment 1 fades linearly to 0, so the arm passes over the helmet as the flag crosses it
+///   (`detail::flagReachChain`). Developer decision.
+inline constexpr double k_flag_reach_fade_deg = 10.0;
 
 // unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
 // names, which headers outside the animation package already use.
@@ -139,6 +150,110 @@ struct LeanArc {
 ///   `arc` is `nullopt`, `arc->hi <= 0` or `arc->lo >= want`; otherwise `max(0, arc->lo)`. Pure.
 /// \pre `want >= 0`.
 [[nodiscard]] double flagLeanLimit(double want, std::optional<LeanArc> const& arc);
+
+/// \brief `head` shrunk about its centre so the line through `from` along `along` lies just
+///   outside it. Pure.
+/// \pre `along` unit; `head`'s axes orthonormal, semi-axes positive.
+/// \detail With `p0_i = dot(from − centre, axes_i) / s_i` and `q_i = dot(along, axes_i) / s_i`
+/// (mm),
+///   `g = |p0|² − (p0·q)² / |q|²`. For `g < 1` every semi-axis is multiplied by
+///   `sqrt(max(g, 0)) (1 − 1e-9)`; otherwise `head` is returned unchanged. Centre and axes are
+///   always unchanged. So afterwards the line is outside or tangent: the smallest of
+///   `|p0 + τ q|²` over τ, in the result's unit-sphere coordinates, is at least `1 − 1e-6`, and
+///   for `g >= 1` it is `g`.
+[[nodiscard]] LeanEllipsoid flagLeanFitted(LeanEllipsoid head, Vec3<Length> const& from,
+                                           Vec3<double> const& along);
+
+/// \brief Azimuths (radians, from `chest.forward` toward `chest.right`) of `head` seen from
+///   `root` in the chest's horizontal plane: `centre` its centre's, `lo <= centre <= hi` the two
+///   vertical planes through `root` that touch it.
+struct LeanBand {
+    double centre;
+    double lo;
+    double hi;
+};
+
+/// \brief The azimuth band `head` covers seen from `root`, as `LeanBand` documents. Pure.
+/// \pre `chest` orthonormal; `head`'s axes orthonormal, semi-axes positive; `head.centre − root`
+///   has a horizontal part longer than 1e-9 mm.
+/// \detail With `d = head.centre − root`, `c = (d·F, d·Rt)` (mm), `S = Σ_i s_i² (a_i·F, a_i·Rt)
+///   (a_i·F, a_i·Rt)ᵀ` (the shadow ellipse of `head` along `chest.up`; `a_i, s_i` its axes and
+///   semi-axes), `L` the lower Cholesky factor of `S` (`l11 = sqrt(S11)`, `l21 = S12 / l11`,
+///   `l22 = sqrt(max(S22 − l21², 1e-12))`), `c' = L⁻¹ c`:
+///   - `centre = atan2(c_r, c_f)`;
+///   - `|c'| <= 1` (root's shadow point on or inside the shadow): `lo = centre − π/2`,
+///     `hi = centre + π/2`;
+///   - else, with `δ = asin(1 / |c'|)` and `β = atan2(c'_2, c'_1)`, the edges are the azimuths
+///     `atan2(l21 cos x + l22 sin x, l11 cos x)` for `x = β − δ` and `x = β + δ`, each taken within
+///     π of `centre`; `lo` is the smaller, `hi` the larger.
+///   Equivalently, the vertical plane through `root` with horizontal normal `n = −sin φ F +
+///   cos φ Rt` meets `head` iff `(n·d)² <= nᵀ S n`. For |c'| > 1 that holds for φ in `[lo, hi]`
+///   (and their opposites), and for no other φ, up to rounding at the edges.
+///   For an unmoved, unrolled body with the root on the chest's mid-plane, the band is symmetric
+///   about `centre == 0`.
+[[nodiscard]] LeanBand flagLeanBand(LeanEllipsoid const& head, Vec3<Length> const& root,
+                                    BoneFrame const& chest);
+
+/// \brief The direction reached turning from `v` toward `t` along their great circle by `share`
+///   of the angle between them, stopped at the first direction whose ray from `from` meets
+///   `head`. Pure.
+/// \pre `v`, `t` unit; `share` in [0, 1]; `head`'s axes orthonormal, semi-axes positive.
+/// \detail `θ = acos(clamp(v·t, −1, 1))`. If `θ <= 1e-12` or `|t − v cos θ| <= 1e-12` (equal or
+///   opposite directions), the result is `v`. Else `w = unit(t − v cos θ)`, `h = share θ / 2`,
+///   `rot(v, w, x) = v cos x + w sin x`, and:
+///   - `x1 = flagLeanLimit(h, flagLeanBlockedArc(head, from, v, w))`; if `x1 < h` the result is
+///     `rot(v, w, x1)`;
+///   - else `v2 = rot(v, w, h)`, `w2 = w cos h − v sin h`, `x2 = flagLeanLimit(h,
+///     flagLeanBlockedArc(head, from, v2, w2))`, and the result is `rot(v2, w2, x2)`.
+///   So the result is unit, lies on the arc from `v` toward `t` within angle `share θ` of `v`, is
+///   `v` for share 0, is `rot(v, w, share θ)` when no ray of that arc meets `head` (`t` itself for
+///   share 1), and is `v` when `from` is inside `head`. If the ray along `v` misses `head`, the
+///   ray along the result misses it too or touches it (a stop direction is an arc end).
+[[nodiscard]] Vec3<double> flagReachSweep(LeanEllipsoid const& head, Vec3<Length> const& from,
+                                          Vec3<double> const& v, Vec3<double> const& t,
+                                          double share);
+
+/// \brief The utility arm at share `share` of its reach for the flag grip `grip` around the
+///   helmet: joints root, j1, j2, hand. `armPose` poses the approach and the pull-in with it.
+///   Pure.
+/// \pre `chest` orthonormal; `lengths` positive; `share` in [0, 1]; `head` as `flagLeanHead`
+///   returns it for the torso `chest` belongs to; `grip − root` has a horizontal part longer than
+///   1e-9 mm or none at all.
+/// \detail `U, F, Rt` = `chest.up, forward, right`; `(l1, l2, l3) = lengths`;
+///   `H = flagLeanFitted(head, root, U)`. `ψ` is the grip's azimuth from `root` (0 without a
+///   horizontal part), and `e = max(0, its elevation above the chest's horizontal)`. Then:
+///   - `band = flagLeanBand(H, root, chest)` and `rel = remainder(ψ − band.centre, 2π)`. For `rel`
+///     strictly inside `(band.lo − centre, band.hi − centre)`: `φ = rel >= 0 ? band.hi : band.lo`
+///     and `fade = min(1, |rel| / k_flag_reach_fade_deg)`. Otherwise `φ = ψ` and `fade = 1`.
+///   - `τ = share fade min(k_flag_reach_tilt_cap_deg, 90° − e)` (as radians). `a1 = rot(U, b(φ),
+///     τ)` with `b(φ) = F cos φ + Rt sin φ`, and `j1 = root + a1 l1`.
+///   - `level(t)` is `t` when `t·U >= 0`, else `unit(t − U (t·U))`. `a2 =
+///     flagReachSweep(H, j1, a1, level(unit(grip − j1)), share)` and `j2 = j1 + a2 l2`.
+///   - `a3* = flagReachSweep(H, j2, a2, level(unit(grip − j2)), 1)`, `a3 = unit(−F (1 − share) +
+///     a3* share + U 2 share (1 − share))` and `hand = j2 + a3 l3`.
+///   Promised:
+///   - `joint[0] == root`; every segment is its length (relative 1e-9).
+///   - Share 0 is `FK(k_flag_carry)` (`armForward(root, chest, armKeyframeDirections(k_flag_carry,
+///     suit, 1), lengths, 3)`) within 1e-9 mm.
+///   - Every segment direction has `dot(·, U) >= −1e-9` (never below the chest's horizontal).
+///   - At share 1 no point of any segment axis lies inside `H` (unit-sphere radius below
+///     `1 − 1e-6`).
+///   - For a grip outside the band, segment 1 lies in the vertical plane of the grip's azimuth
+///     and tilts toward it: `dot(j1 − root, b(ψ)) > 0` for share > 0 and `e < 90°`.
+///   - For a grip inside the band with `|rel| >= k_flag_reach_fade_deg`, segment 1 tilts by
+///     `share min(cap, 90° − e)` toward the band edge on the grip's side.
+///   - With `head` symmetric about the mid-plane through a midline root, mirrored grips give
+///     mirrored joints.
+///   - The joints are continuous in `share`. They are continuous in `grip` except where a sweep
+///     first touches `H` side-on.
+///   Measured, not promised: such steps occur only on the heavy at full reach, 85 and 105 mm at
+///   bearings of about 5.5 and 110 degrees left of the heading at 1501 mm. No 0.1-degree step
+///   exceeds 5.6 mm on light and medium.
+[[nodiscard]] std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root,
+                                                         Vec3<Length> const& grip,
+                                                         std::array<Length, 3> const& lengths,
+                                                         BoneFrame const& chest,
+                                                         LeanEllipsoid const& head, double share);
 
 /// \brief The full flag lean of segments 1 and 2: the side `side` (+1 toward `chest.right`, -1
 ///   away), the side tilt `sigma` and the forward swing `omega` (radians, `sigma >= 0`).

@@ -74,18 +74,17 @@ std::array<double, 3> flagLeanDirection(LeanEllipsoid const& e, Vec3<double> con
             dot(direction, e.axes[2]) / e.semi_axes_mm[2]};
 }
 
-/// \brief `e` shrunk about its centre, as `flagLean` documents, so the line from `root` along
-///   `up` lies just outside it.
-LeanEllipsoid flagLeanFitted(LeanEllipsoid e, Vec3<Length> const& root, Vec3<double> const& up) {
-    std::array<double, 3> const p0 = flagLeanPoint(e, root);
-    std::array<double, 3> const q = flagLeanDirection(e, up);
-    double const pq = flagLeanDot(p0, q);
-    double const g = flagLeanDot(p0, p0) - (pq * pq / flagLeanDot(q, q));
-    if (g < 1.0) {
-        double const scale = std::sqrt(std::max(g, 0.0)) * (1.0 - 1e-9);
-        for (double& semi : e.semi_axes_mm) semi *= scale;
-    }
-    return e;
+/// \brief `v cos x + w sin x`.
+Vec3<double> flagReachRotate(Vec3<double> const& v, Vec3<double> const& w, double x) {
+    return (v * std::cos(x)) + (w * std::sin(x));
+}
+
+/// \brief `t` when it does not point below the plane normal to `up`, else its unit projection on
+///   that plane.
+Vec3<double> flagReachLevel(Vec3<double> const& t, Vec3<double> const& up) {
+    double const rise = dot(t, up);
+    if (rise >= 0.0) return t;
+    return normalized(t - (up * rise));
 }
 
 /// \brief The segment 1 and 2 direction of a side tilt `sigma` toward `side` `chest.right`
@@ -163,6 +162,112 @@ std::optional<LeanArc> flagLeanBlockedArc(LeanEllipsoid const& e, Vec3<Length> c
 double flagLeanLimit(double want, std::optional<LeanArc> const& arc) {
     if (!arc.has_value() || arc->hi <= 0.0 || arc->lo >= want) return want;
     return std::max(0.0, arc->lo);
+}
+
+LeanEllipsoid flagLeanFitted(LeanEllipsoid head, Vec3<Length> const& from,
+                             Vec3<double> const& along) {
+    std::array<double, 3> const p0 = flagLeanPoint(head, from);
+    std::array<double, 3> const q = flagLeanDirection(head, along);
+    double const pq = flagLeanDot(p0, q);
+    double const g = flagLeanDot(p0, p0) - (pq * pq / flagLeanDot(q, q));
+    if (g < 1.0) {
+        double const scale = std::sqrt(std::max(g, 0.0)) * (1.0 - 1e-9);
+        for (double& semi : head.semi_axes_mm) semi *= scale;
+    }
+    return head;
+}
+
+LeanBand flagLeanBand(LeanEllipsoid const& head, Vec3<Length> const& root, BoneFrame const& chest) {
+    double const pi = std::numbers::pi;
+    Vec3<Length> const d = head.centre - root;
+    double const cf = dot(d, chest.forward).numerical_value_in(mm);
+    double const cr = dot(d, chest.right).numerical_value_in(mm);
+    double s11 = 0.0;
+    double s12 = 0.0;
+    double s22 = 0.0;
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const af = dot(head.axes[i], chest.forward);
+        double const ar = dot(head.axes[i], chest.right);
+        double const s2 = head.semi_axes_mm[i] * head.semi_axes_mm[i];
+        s11 += s2 * af * af;
+        s12 += s2 * af * ar;
+        s22 += s2 * ar * ar;
+    }
+    double const l11 = std::sqrt(s11);
+    double const l21 = s12 / l11;
+    double const l22 = std::sqrt(std::max(s22 - (l21 * l21), 1e-12));
+    double const c1 = cf / l11;
+    double const c2 = (cr - (l21 * c1)) / l22;
+    double const centre = std::atan2(cr, cf);
+    double const n = std::hypot(c1, c2);
+    if (n <= 1.0) {
+        return LeanBand{.centre = centre, .lo = centre - (pi / 2.0), .hi = centre + (pi / 2.0)};
+    }
+    double const delta = std::asin(1.0 / n);
+    double const beta = std::atan2(c2, c1);
+    auto const edge = [&](double x) {
+        double const azimuth =
+            std::atan2((l21 * std::cos(x)) + (l22 * std::sin(x)), l11 * std::cos(x));
+        return std::remainder(azimuth - centre, 2.0 * pi);
+    };
+    double const ra = edge(beta - delta);
+    double const rb = edge(beta + delta);
+    return LeanBand{
+        .centre = centre, .lo = centre + std::min(ra, rb), .hi = centre + std::max(ra, rb)};
+}
+
+Vec3<double> flagReachSweep(LeanEllipsoid const& head, Vec3<Length> const& from,
+                            Vec3<double> const& v, Vec3<double> const& t, double share) {
+    double const c = std::clamp(dot(v, t), -1.0, 1.0);
+    double const theta = std::acos(c);
+    if (theta <= 1e-12) return v;
+    Vec3<double> const perp = t - (v * c);
+    if (magnitude(perp) <= 1e-12) return v;
+    Vec3<double> const w = perp * (1.0 / magnitude(perp));
+    double const half = 0.5 * share * theta;
+    double const x1 = flagLeanLimit(half, flagLeanBlockedArc(head, from, v, w));
+    if (x1 < half) return flagReachRotate(v, w, x1);
+    Vec3<double> const v2 = flagReachRotate(v, w, half);
+    Vec3<double> const w2 = flagReachRotate(w, v * -1.0, half);
+    double const x2 = flagLeanLimit(half, flagLeanBlockedArc(head, from, v2, w2));
+    return flagReachRotate(v2, w2, x2);
+}
+
+std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root, Vec3<Length> const& grip,
+                                           std::array<Length, 3> const& lengths,
+                                           BoneFrame const& chest, LeanEllipsoid const& head,
+                                           double share) {
+    double const pi = std::numbers::pi;
+    LeanEllipsoid const fitted = flagLeanFitted(head, root, chest.up);
+    Vec3<Length> const toward = grip - root;
+    double const f = dot(toward, chest.forward).numerical_value_in(mm);
+    double const r = dot(toward, chest.right).numerical_value_in(mm);
+    double const z = dot(toward, chest.up).numerical_value_in(mm);
+    double const level = std::hypot(f, r);
+    double const psi = level > 1e-9 ? std::atan2(r, f) : 0.0;
+    LeanBand const band = flagLeanBand(fitted, root, chest);
+    double const rel = std::remainder(psi - band.centre, 2.0 * pi);
+    double phi = psi;
+    double fade = 1.0;
+    if (rel > band.lo - band.centre && rel < band.hi - band.centre) {
+        phi = rel >= 0.0 ? band.hi : band.lo;
+        fade = std::min(1.0, std::abs(rel) / detail::armRadians(k_flag_reach_fade_deg));
+    }
+    double const elevation = std::max(0.0, std::atan2(z, level));
+    double const tau =
+        share * fade *
+        std::min(detail::armRadians(k_flag_reach_tilt_cap_deg), (pi / 2.0) - elevation);
+    Vec3<double> const bearing = (chest.forward * std::cos(phi)) + (chest.right * std::sin(phi));
+    Vec3<double> const a1 = flagReachRotate(chest.up, bearing, tau);
+    Vec3<Length> const joint1 = root + (a1 * lengths[0]);
+    Vec3<double> const a2 = flagReachSweep(
+        fitted, joint1, a1, flagReachLevel(normalized(grip - joint1), chest.up), share);
+    Vec3<Length> const joint2 = joint1 + (a2 * lengths[1]);
+    Vec3<double> const a3_full = flagReachSweep(
+        fitted, joint2, a2, flagReachLevel(normalized(grip - joint2), chest.up), 1.0);
+    Vec3<double> const a3 = normalized((chest.forward * -(1.0 - share)) + (a3_full * share) +
+                                       (chest.up * (2.0 * share * (1.0 - share))));
+    return {root, joint1, joint2, joint2 + (a3 * lengths[2])};
 }
 
 FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip, BoneFrame const& chest,
