@@ -838,6 +838,7 @@ cc_binary(
         "//src/unbound/shell:frame_pacing",
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
+        "//src/unbound/shell:spot_pings",
         "//src/unbound/shell:hud_weapon_keys",
         "//src/unbound/shell:killcam",
         ":launch",

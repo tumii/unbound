@@ -211,6 +211,18 @@ cc_library(
     ],
 )
 
+# The minimap's spot pings of one frame from the published chat ring and the frame's scene.
+cc_library(
+    name = "spot_pings",
+    srcs = ["spot_pings.cpp"],
+    hdrs = ["spot_pings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/world:color_palette",
+    ],
+)
+
 cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
