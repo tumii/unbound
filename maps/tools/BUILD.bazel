@@ -187,6 +187,25 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# Triangle meshes to fitted primitives: mesh components, parity and segment
+# cells, the world-tiled fit and piece images, on synthetic meshes.
+py_test(
+    name = "mesh_fit_test",
+    srcs = [
+        "interior_fit.py",
+        "interior_slopes.py",
+        "interior_solid.py",
+        "mesh_fit.py",
+        "mesh_fit_test.py",
+        "mesh_solid.py",
+    ],
+    legacy_create_init = False,
+    main = "mesh_fit_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # The Tribes: Ascend aqueduct ride network: section pairs, floor runs, corner
 # bends and their manifest structures, on synthetic troughs.
 py_test(
@@ -228,8 +247,10 @@ py_test(
     name = "ta_to_source_test",
     srcs = [
         "classic_placement.py",
+        "interior_fit.py",
         "interior_slopes.py",
         "interior_solid.py",
+        "mesh_fit.py",
         "mesh_solid.py",
         "t2_to_source.py",
         "ta_ride.py",
