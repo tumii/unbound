@@ -447,10 +447,16 @@ def bend_carves(bend, delta, chord, frame, z_max_mm):
     stays outside the circle of radius bend_radius + w + CARVE_GROW_M): convex and
     counter-clockwise. Each region is {"shape": "polygon", "points_mm" (frame as arc_structure,
     rounded to 1e-3), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": floor +
-    delta - TROUGH_RADIUS_M - CARVE_MARGIN_M, "z_max_mm": z_max_mm}. Pure."""
+    delta - TROUGH_RADIUS_M - CARVE_MARGIN_M, "z_max_mm": z_max_mm}. Pure.
+    \\pre CARVE_GROW_M / r_in radians is less than 90 / BEND_SECTORS degrees (r_in above about
+    1.27 m), so no sector reaches behind an end plane.
+    \\throws ValueError when that precondition fails."""
     cx, cy, z_off = frame
     w = chord / 2.0
     r_in = bend.bend_radius - w - CARVE_GROW_M
+    if r_in <= 0.0 or math.degrees(CARVE_GROW_M / r_in) >= 90.0 / BEND_SECTORS:
+        raise ValueError("bend radius {:.3f} m is too tight for its carve sectors".format(
+            bend.bend_radius))
     overlap = math.degrees(CARVE_GROW_M / r_in)
     z_min = _mm((bend.floor + delta - TROUGH_RADIUS_M - CARVE_MARGIN_M + z_off) * 1000.0)
 

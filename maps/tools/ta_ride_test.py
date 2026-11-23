@@ -530,12 +530,10 @@ class BendCarvesTest(unittest.TestCase):
     def test_outer_edges_lie_on_the_end_planes(self):
         r_in, r_out = self.r_in_out()
         first, last = self.carves[0]["points_mm"], self.carves[-1]["points_mm"]
-        for p in (self.point_mm(r_in, 0.0), ):
-            self.assertIn(list(map(lambda v: round(v, 3), p)), [[round(v, 3) for v in q]
-                                                                 for q in first])
-        for p in (self.point_mm(r_in, 90.0), ):
-            self.assertIn([round(v, 3) for v in p], [[round(v, 3) for v in q] for q in last])
-        # nothing of the bend's carves reaches behind an end plane at the rim radius
+        p = self.point_mm(r_in, 0.0)
+        self.assertIn([round(v, 3) for v in p], [[round(v, 3) for v in q] for q in first])
+        p = self.point_mm(r_in, 90.0)
+        self.assertIn([round(v, 3) for v in p], [[round(v, 3) for v in q] for q in last])
         self.assertFalse(any(inside(c["points_mm"], self.point_mm((r_in + r_out) / 2, -0.5))
                              for c in self.carves))
         self.assertFalse(any(inside(c["points_mm"], self.point_mm((r_in + r_out) / 2, 90.5))
