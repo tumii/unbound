@@ -771,6 +771,23 @@ class BendBandTest(unittest.TestCase):
             for h in b["half_mm"]:
                 self.assertGreaterEqual(2 * h, m.CONTACT_MM - 1e-9)
 
+    def test_box_edge_under_contact_outside_the_square_still_counts_inside(self):
+        g = m.TROUGH_CARVE_GROW_M
+        slack_m = m.CONTACT_MM / 2 / 1000.0
+        box = mbox_range(-g - slack_m, -0.2 * g, 16.0, 24.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, -0.5 * g, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertFalse(any_contains(out, -g - slack_m / 2, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, -0.5 * g, 20.0, 2.0))
+
+    def test_box_edge_beyond_contact_outside_the_square_keeps_its_outer_piece(self):
+        g = m.TROUGH_CARVE_GROW_M
+        slack_m = 3 * m.CONTACT_MM / 1000.0
+        box = mbox_range(-g - slack_m, -0.2 * g, 16.0, 24.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, -0.5 * g, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, -g - slack_m / 2, 20.0, INSIDE_TROUGH_Z_M))
+
 
 class NetworkThicknessTest(unittest.TestCase):
 
@@ -783,6 +800,51 @@ class NetworkThicknessTest(unittest.TestCase):
                                   bends=[], delta=11.0, chord=20.0, lines=[], cut_z=None)
         fits = [ta_ride.arc_fit(a, net.delta, net.chord) for a in net.arcs]
         self.assertEqual(m.network_thickness(net, fits, set()), m.TROUGH_THICKNESS_M)
+
+    def deep_network(self, bends):
+        net = ta_ride.RideNetwork(arcs=[ta_ride.RideArc((0.0, 0.0, 10.0), (40.0, 0.0, 10.0))],
+                                  bends=bends, delta=11.0, chord=20.0, lines=[], cut_z=None)
+        fits = [ta_ride.arc_fit(a, net.delta, net.chord) for a in net.arcs]
+        # a deck about 6 m under the ride floor (10 m) along the whole arc
+        cells = {(ix, iy, 3) for ix in range(-3, 44) for iy in range(-3, 4)}
+        return net, fits, cells
+
+    def bend(self, radius):
+        return ta_ride.RideBend(centre=(100.0, 100.0), bend_radius=radius, yaw_deg=0.0,
+                                floor=10.0)
+
+    def test_deck_under_the_arcs_thickens_the_shell(self):
+        net, fits, cells = self.deep_network([])
+        self.assertGreater(m.network_thickness(net, fits, cells), m.TROUGH_THICKNESS_M)
+
+    def test_tight_bend_clamps_the_thickness_to_keep_radius_plus_thickness(self):
+        net, fits, cells = self.deep_network([])
+        free = m.network_thickness(net, fits, cells)
+        radius = m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M \
+            + (free - m.TROUGH_THICKNESS_M) / 2
+        net, fits, cells = self.deep_network([self.bend(radius), self.bend(radius + 5.0)])
+        got = m.network_thickness(net, fits, cells)
+        self.assertLess(got, free)
+        self.assertAlmostEqual(got, radius - m.TROUGH_RADIUS_M - m.BEND_THICKNESS_GAP_M,
+                               delta=1e-9)
+
+    def test_wide_bend_leaves_the_thickness_unclamped(self):
+        net, fits, cells = self.deep_network([])
+        free = m.network_thickness(net, fits, cells)
+        net, fits, cells = self.deep_network([self.bend(m.TROUGH_RADIUS_M + free + 5.0)])
+        self.assertEqual(m.network_thickness(net, fits, cells), free)
+
+    def test_bend_at_the_least_radius_takes_the_minimum_thickness(self):
+        net, fits, cells = self.deep_network(
+            [self.bend(m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M)])
+        self.assertAlmostEqual(m.network_thickness(net, fits, cells), m.TROUGH_THICKNESS_M,
+                               delta=1e-9)
+
+    def test_bend_tighter_than_the_least_radius_raises(self):
+        net, fits, cells = self.deep_network(
+            [self.bend(m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M - 0.1)])
+        with self.assertRaises(ValueError):
+            m.network_thickness(net, fits, cells)
 
 
 # --- the ride bundle: the synthetic bundle plus waterway pieces --------------------------------
