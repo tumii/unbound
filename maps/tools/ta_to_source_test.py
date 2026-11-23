@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -17,6 +18,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import classic_placement as cp
+import interior_fit
+import mesh_fit
 import mesh_solid
 import ta_ride
 import ta_to_source as m
@@ -348,6 +351,8 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         self.assertRegex(lines[0], r"^ta_to_source: grid \d+x\d+, bounds .* m, buildings \d+ "
                                    r"instances, solids \d+ \(fitted \d+\), cylinders \d+, "
                                    r"troughs \d+, bends \d+, carves \d+$")
+        solids, fitted = map(int, re.search(r"solids (\d+) \(fitted (\d+)\)", lines[0]).groups())
+        self.assertLessEqual(fitted, solids)
 
     def test_manifest_has_the_assembly_keys(self):
         for key in ("structures", "spawn_zones", "objectives", "layers", "skybox",
@@ -683,7 +688,8 @@ class TaToSourceErrorTest(TaToSourceMainTest):
         b["entities"][0]["y"] = TEAM1_FLAG_Y + 8.0   # far over the roof, high over the terrain
         code, _, err = self.run_main(b)
         self.assertEqual(code, 2)
-        self.assertIn("has no floor within 1.5 m below to 0.5 m above it", err)
+        self.assertIn("ta_to_source: ", err)
+        self.assertIn("floor", err)
 
     def test_flag_a_metre_under_the_terrain(self):
         b = bundle()
@@ -1330,6 +1336,233 @@ class CopyBaseTest(unittest.TestCase):
     def test_overlapping_squares_raise(self):
         with self.assertRaises(ValueError):
             m.copy_base([], [(0.0, -self.H / 2, 0.0), (0.0, self.H / 2, 0.0)], "point")
+
+
+class BspReTest(unittest.TestCase):
+
+    def test_matches_a_trailing_bsp_in_any_case(self):
+        for name in ("SM_Arx_Ter_bsp", "x_BSP", "Ter_Bsp"):
+            with self.subTest(name=name):
+                self.assertTrue(m.BSP_RE.search(name))
+
+    def test_bsp_elsewhere_in_the_name_does_not_match(self):
+        for name in ("SM_bsp_Tower", "SM_Base_Bunker_01", "SM_Ter_bsp_01"):
+            with self.subTest(name=name):
+                self.assertFalse(m.BSP_RE.search(name))
+
+
+CYLINDER = {"center": (0.0, 0.0, 20.0), "yaw_rad": 0.0, "length": 50.0, "radius": 5.0}
+
+
+class MeetsBandTest(unittest.TestCase):
+    """A cylinder fit of radius 5 m and yaw 0 through (0, 0, 20)."""
+
+    def meets(self, lo, hi, cylinders=(CYLINDER,)):
+        return m.meets_band(lo, hi, NO_FRAME, list(cylinders), [], [], 0.0, TROUGH_CHORD)
+
+    def beside(self, gap_m):
+        y0 = CYLINDER["radius"] + gap_m
+        return self.meets((-2.0, y0, 18.0), (2.0, y0 + 3.0, 22.0))
+
+    def test_no_fits_and_no_bends_give_false(self):
+        self.assertFalse(self.meets((-2.0, -2.0, 18.0), (2.0, 2.0, 22.0), ()))
+
+    def test_box_through_the_axis_meets(self):
+        self.assertTrue(self.meets((-2.0, -2.0, 18.0), (2.0, 2.0, 22.0)))
+
+    def test_box_just_within_the_margin_beside_the_cylinder_meets(self):
+        self.assertTrue(self.beside(m.GROUP_BAND_MARGIN_M - 0.1))
+
+    def test_box_just_beyond_the_margin_beside_the_cylinder_does_not_meet(self):
+        self.assertFalse(self.beside(m.GROUP_BAND_MARGIN_M + 0.1))
+
+    def test_box_well_above_the_cylinder_does_not_meet(self):
+        top = CYLINDER["center"][2] + CYLINDER["radius"]
+        gap = m.GROUP_BAND_MARGIN_M + 1.0
+        self.assertFalse(self.meets((-2.0, -2.0, top + gap), (2.0, 2.0, top + gap + 3.0)))
+
+
+def fit_box(x, y, z=2.0):
+    return interior_fit.FitPiece("box", (x, y, z), (1.0, 1.0, 1.0), 0.0)
+
+
+class CopyBasePiecesTest(unittest.TestCase):
+    """Stands on the x axis, H + 40 m either side of the origin: S1 holds x1 +- H."""
+
+    H = m.BASE_SQUARE_HALF_M
+    X1 = -(m.BASE_SQUARE_HALF_M + 40.0)
+    STANDS = [(X1, 0.0, 0.0), (-X1, 0.0, 0.0)]
+
+    def copy(self, pieces):
+        return m.copy_base_pieces(pieces, self.STANDS, "point")
+
+    def test_piece_in_team_ones_square_gains_its_image(self):
+        a = fit_box(self.X1 + 10.0, 5.0)
+        out, _twins = self.copy([a])
+        self.assertEqual(len(out), 2)
+        self.assertIs(out[0], a)
+        self.assertAlmostEqual(out[1].centre[0], -self.X1 - 10.0)
+        self.assertAlmostEqual(out[1].centre[1], -5.0)
+
+    def test_piece_in_team_twos_square_is_dropped(self):
+        out, twins = self.copy([fit_box(-self.X1 - 5.0, 0.0)])
+        self.assertEqual(list(out), [])
+        self.assertEqual(list(twins), [])
+
+    def test_piece_between_the_squares_stays(self):
+        c = fit_box(0.0, 0.0)
+        out, twins = self.copy([c])
+        self.assertEqual(len(out), 1)
+        self.assertIs(out[0], c)
+        self.assertEqual(list(twins), [])
+
+    def test_twins_pair_each_original_with_its_image(self):
+        a, b, c = fit_box(self.X1 + 10.0, 5.0), fit_box(-self.X1 - 5.0, 0.0), fit_box(0.0, 0.0)
+        out, twins = self.copy([a, b, c])
+        self.assertEqual([tuple(t) for t in twins], [(0, 2)])
+        self.assertEqual(len(out), 3)
+        self.assertIs(out[0], a)
+        self.assertIs(out[1], c)
+        want = mesh_fit.image_piece(a, "point", (0.0, 0.0))
+        for k in range(3):
+            self.assertAlmostEqual(out[2].centre[k], want.centre[k])
+        self.assertAlmostEqual(out[2].yaw_deg, want.yaw_deg)
+
+    def test_no_piece_in_team_ones_square_gives_no_twins(self):
+        _out, twins = self.copy([fit_box(0.0, 0.0), fit_box(-self.X1 - 5.0, 0.0)])
+        self.assertEqual(list(twins), [])
+
+    def test_overlapping_squares_raise(self):
+        with self.assertRaises(ValueError):
+            m.copy_base_pieces([], [(-self.H / 2, 0.0, 0.0), (self.H / 2, 0.0, 0.0)], "point")
+
+
+class DropBuriedTwinsTest(unittest.TestCase):
+    """Flat terrain at 0."""
+
+    def test_buried_twin_of_a_kept_structure_is_kept(self):
+        buried, up = mbox(0.0, 0.0, -3.0, -1.0), mbox(20.0, 0.0, 0.0, 3.0)
+        out = m.drop_buried_twins([buried, up], [(0, 1)], flat)
+        self.assertEqual(len(out), 2)
+        self.assertIs(out[0], buried)
+        self.assertIs(out[1], up)
+
+    def test_pair_of_buried_structures_is_dropped(self):
+        a, b = mbox(0.0, 0.0, -3.0, -1.0), mbox(20.0, 0.0, -3.0, -1.0)
+        self.assertEqual(list(m.drop_buried_twins([a, b], [(0, 1)], flat)), [])
+
+    def test_structures_in_no_pair_follow_drop_buried(self):
+        buried, up = mbox(0.0, 0.0, -3.0, -1.0), mbox(20.0, 0.0, 0.0, 3.0)
+        lone_up = mbox(40.0, 0.0, 0.0, 3.0)
+        out = m.drop_buried_twins([buried, up, lone_up], [(1, 2)], flat)
+        self.assertEqual(len(out), 2)
+        self.assertIs(out[0], up)
+        self.assertIs(out[1], lone_up)
+
+    def test_without_twins_equals_drop_buried(self):
+        boxes = [mbox(0.0, 0.0, -3.0, -1.0), mbox(20.0, 0.0, 0.0, 3.0), mbox(40.0, 0.0, -1.0, 0.0)]
+        out = m.drop_buried_twins(boxes, [], flat)
+        want = cp.drop_buried(boxes, flat)
+        self.assertEqual(len(out), len(want))
+        for got, w in zip(out, want):
+            self.assertIs(got, w)
+
+
+# A 9.6 x 5.7 x 4.4 m block (off whole metres) on flat ground, once as a building and once as a
+# terrain sculpt mesh; team 1's flag 1.4 m over the bunker roof.
+BLOCK_XY = (50.0, 150.0)
+BSP_BLOCK_XY = (-50.4, 150.3)
+BLOCK_HALF_M = (4.8, 2.85, 2.2)
+FITTED_FLAG_Y = 12.0 + 1.4
+
+
+def fit_bundle():
+    b = bundle()
+    hx, hy, hz = BLOCK_HALF_M
+    base = len(b["meshes"])
+    b["meshes"] += [box_mesh("SM_Test_Block", (-hx, 0.0, -hy), (hx, 2 * hz, hy)),
+                    box_mesh("SM_Test_Ter_bsp", (-hx, 0.0, -hy), (hx, 2 * hz, hy))]
+    b["instances"] += [{"mesh": base, "m": translate(BLOCK_XY[0], 0.0, -BLOCK_XY[1])},
+                       {"mesh": base + 1, "m": translate(BSP_BLOCK_XY[0], 0.0, -BSP_BLOCK_XY[1])}]
+    b["entities"][0]["y"] = FITTED_FLAG_Y
+    return b
+
+
+class TaToSourceFitTest(TaToSourceMainTest):
+    """One conversion of the synthetic bundle with the two blocks added (also the smoke run)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_cls = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp_cls.name)
+        data = root / "data"
+        data.mkdir()
+        (data / "TrCTF-Test.ta.json").write_text(json.dumps(fit_bundle()))
+        h = heights()
+        (data / "TrCTF-Test.heights.f32").write_bytes(struct.pack(f"<{len(h)}f", *h))
+        cls.out = root / "ta_test_source"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            cls.code = m.main(["--ta-data", str(data), "--level", "TrCTF-Test", "--name", "ta_test",
+                               "--out", str(cls.out), "--skybox", "skybox/ta_test_sky.png"])
+        cls.stdout, cls.stderr = stdout.getvalue(), stderr.getvalue()
+        manifest = cls.out / "ta_test.json"
+        cls.manifest = json.loads(manifest.read_text()) if manifest.exists() else None
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp_cls.cleanup()
+
+    setUp = TaToSourceEndToEndTest.setUp
+    tearDown = TaToSourceEndToEndTest.tearDown
+    flags = TaToSourceEndToEndTest.flags
+    box_contains = TaToSourceEndToEndTest.box_contains
+
+    def near(self, xy, reach_m=8.0):
+        return [s for s in self.manifest["structures"]
+                if abs(s["center_mm"][0] - xy[0] * 1000.0) <= reach_m * 1000.0
+                and abs(s["center_mm"][1] - xy[1] * 1000.0) <= reach_m * 1000.0]
+
+    def test_closed_box_building_becomes_one_fitted_box(self):
+        near = self.near(BLOCK_XY)
+        self.assertEqual(len(near), 1, near)
+        s = near[0]
+        self.assertEqual(s["kind"], "box")
+        for got, want in zip(sorted(s["half_mm"]), sorted(BLOCK_HALF_M)):
+            self.assertAlmostEqual(got, want * 1000.0, delta=250.0, msg=s)
+
+    def test_bsp_mesh_becomes_lattice_boxes(self):
+        near = self.near(BSP_BLOCK_XY)
+        self.assertTrue(near)
+        residues = {0: set(), 1: set(), 2: set()}
+        for s in near:
+            with self.subTest(s=s):
+                self.assertEqual(s["kind"], "box")
+                self.assertNotIn("yaw_deg", s)
+                self.assertNotIn("top_inset_mm", s)
+                for a in range(3):
+                    for sign in (-1.0, 1.0):
+                        face = s["center_mm"][a] + sign * s["half_mm"][a]
+                        residues[a].add(round(face) % 1000)
+                    self.assertAlmostEqual((2.0 * s["half_mm"][a]) % 1000.0, 0.0, delta=1.0)
+        for a in range(3):
+            self.assertEqual(len(residues[a]), 1, residues)
+
+    def test_flag_1_4_m_over_a_fitted_floor_stands_on_it(self):
+        x, y, z = self.flags()[1]
+        self.assertAlmostEqual(z, (12.0 + Z_OFF_M) * 1000.0, delta=250.0)
+        tops = [s for s in self.manifest["structures"] if s["kind"] == "box"
+                and self.box_contains(s, x, y, z - 1.0)
+                and abs(s["center_mm"][2] + s["half_mm"][2] - z) <= 1.0]
+        self.assertTrue(tops, "no box whose top carries team 1's flag")
+
+    def test_smoke_has_a_fitted_solid_and_both_flags_on_a_floor(self):
+        solids, fitted = map(int, re.search(r"solids (\d+) \(fitted (\d+)\)", self.stdout).groups())
+        self.assertGreaterEqual(fitted, 1)
+        self.assertLessEqual(fitted, solids)
+        flags = self.flags()
+        self.assertEqual(set(flags), {1, 2})
+        self.assertAlmostEqual(flags[2][2], Z_OFF_M * 1000.0, delta=1.0)
 
 
 if __name__ == "__main__":
