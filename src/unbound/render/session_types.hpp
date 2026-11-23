@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,8 @@ struct ChatLineTag {
     ChatScope scope = ChatScope::k_all;
     std::string text;
     std::int64_t received_at_ns = 0;
+    /// \brief The line's ChatLine::spotted_agent: set exactly on a spot callout.
+    std::optional<std::uint64_t> spotted_agent;
 };
 
 /// \brief One match announcement delivered to this client, published to the render thread's
