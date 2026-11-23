@@ -547,6 +547,25 @@ class BendCarvesTest(unittest.TestCase):
                    for c in self.carves]
             self.assertTrue(any(hit), phi)
 
+    def bend_with_r_in(self, r_in):
+        radius = r_in + self.chord / 2 + r.CARVE_GROW_M
+        return r.RideBend(centre=(12.0, -30.0), bend_radius=radius, yaw_deg=90.0, floor=40.0)
+
+    def least_r_in(self):
+        return r.CARVE_GROW_M / math.radians(90.0 / r.BEND_SECTORS)
+
+    def test_r_in_just_above_the_overlap_bound_gives_the_sectors(self):
+        carves = r.bend_carves(self.bend_with_r_in(self.least_r_in() * 1.01), self.delta,
+                               self.chord, FRAME, 99000.0)
+        self.assertEqual(len(carves), r.BEND_SECTORS)
+        for c in carves:
+            self.assertTrue(convex_ccw(c["points_mm"]), c["points_mm"])
+
+    def test_r_in_just_below_the_overlap_bound_raises(self):
+        with self.assertRaises(ValueError):
+            r.bend_carves(self.bend_with_r_in(self.least_r_in() * 0.99), self.delta, self.chord,
+                          FRAME, 99000.0)
+
 
 if __name__ == "__main__":
     unittest.main()
