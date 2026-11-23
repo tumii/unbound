@@ -1202,9 +1202,6 @@ cc_test(
     ],
 )
 
-# Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
-# large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
-# claws on the rail, an even draw.
 # A spot callout through publishChatLine, read back by shell::spotPingsFrom and timed by the
 # minimap's spot-ping functions.
 cc_test(
@@ -1225,6 +1222,9 @@ cc_test(
     ],
 )
 
+# Per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
+# large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
+# claws on the rail, an even draw.
 cc_test(
     name = "arm_ready_smoke_test",
     size = "medium",

@@ -27,8 +27,7 @@ constexpr std::uint64_t k_spotter = 7;
 constexpr std::uint64_t k_target = 42;
 constexpr std::uint8_t k_team = 1;
 constexpr std::int64_t k_published_at = 5'000'000'000;
-constexpr std::int64_t k_half_second_ns = 500'000'000;
-constexpr std::int64_t k_two_seconds_ns = 2'000'000'000;
+constexpr std::int64_t k_half_second_ns = render::k_spot_ping_duration_ns / 4;
 
 // spot_pings.hpp's documented channel conversion: lround(clamp(c, 0, 1) * 255), alpha 255.
 Color converted(RenderColor const& c) {
@@ -51,7 +50,8 @@ class SpotPingSmokeTest : public ::testing::Test {
     }
 
     std::vector<HudSpotPing> pingsAt(std::int64_t now_ns) const {
-        return shell::spotPingsFrom(*m_builder.current().chat, {}, k_team, m_scene, m_palette, now_ns);
+        return shell::spotPingsFrom(*m_builder.current().chat, {}, k_team, m_scene, m_palette,
+                                    now_ns);
     }
 
     std::deque<ChatLineTag> m_ring;
@@ -80,9 +80,10 @@ TEST_F(SpotPingSmokeTest, HalfASecondAfterTheCalloutThePingRunsAndPulses) {
 }
 
 TEST_F(SpotPingSmokeTest, TwoSecondsAfterTheCalloutThePingIsReturnedButNoLongerRuns) {
-    std::vector<HudSpotPing> const pings = pingsAt(k_published_at + k_two_seconds_ns);
+    std::vector<HudSpotPing> const pings =
+        pingsAt(k_published_at + render::k_spot_ping_duration_ns);
     ASSERT_EQ(pings.size(), 1u);
-    EXPECT_EQ(pings[0].age_ns, k_two_seconds_ns);
+    EXPECT_EQ(pings[0].age_ns, render::k_spot_ping_duration_ns);
     EXPECT_FALSE(render::spotPingActive(pings[0].age_ns));
 }
 
