@@ -497,6 +497,58 @@ class BendCarvesTest(unittest.TestCase):
                 sector = min(int(phi / (90.0 / r.BEND_SECTORS)), r.BEND_SECTORS - 1)
                 self.assertIn(sector, hits)
 
+    def r_in_out(self):
+        w = self.chord / 2
+        return (self.bend.bend_radius - w - r.CARVE_GROW_M,
+                self.bend.bend_radius + w + r.CARVE_GROW_M)
+
+    def point_mm(self, rad, phi):
+        u = unit(self.bend.yaw_deg + phi)
+        return ((self.bend.centre[0] + rad * u[0] - FRAME[0]) * 1000.0,
+                (self.bend.centre[1] + rad * u[1] - FRAME[1]) * 1000.0)
+
+    def test_neighbouring_sectors_overlap_across_each_internal_edge(self):
+        r_in, r_out = self.r_in_out()
+        step = 90.0 / r.BEND_SECTORS
+        half = math.degrees(r.CARVE_GROW_M / r_in) / 2
+        for k in range(1, r.BEND_SECTORS):
+            for phi in (k * step - half, k * step, k * step + half):
+                for rad in (r_in + 0.1, (r_in + r_out) / 2, r_out - 0.1):
+                    p = self.point_mm(rad, phi)
+                    for c in (self.carves[k - 1], self.carves[k]):
+                        self.assertTrue(inside(c["points_mm"], p, -1e-3), (k, phi, rad))
+
+    def test_neighbouring_sectors_share_no_edge(self):
+        for a, b in zip(self.carves, self.carves[1:]):
+            edges_a = {tuple(map(tuple, (a["points_mm"][i], a["points_mm"][(i + 1) % 4])))
+                       for i in range(4)}
+            for i in range(4):
+                e = (tuple(b["points_mm"][i]), tuple(b["points_mm"][(i + 1) % 4]))
+                self.assertNotIn(e, edges_a)
+                self.assertNotIn(e[::-1], edges_a)
+
+    def test_outer_edges_lie_on_the_end_planes(self):
+        r_in, r_out = self.r_in_out()
+        first, last = self.carves[0]["points_mm"], self.carves[-1]["points_mm"]
+        for p in (self.point_mm(r_in, 0.0), ):
+            self.assertIn(list(map(lambda v: round(v, 3), p)), [[round(v, 3) for v in q]
+                                                                 for q in first])
+        for p in (self.point_mm(r_in, 90.0), ):
+            self.assertIn([round(v, 3) for v in p], [[round(v, 3) for v in q] for q in last])
+        # nothing of the bend's carves reaches behind an end plane at the rim radius
+        self.assertFalse(any(inside(c["points_mm"], self.point_mm((r_in + r_out) / 2, -0.5))
+                             for c in self.carves))
+        self.assertFalse(any(inside(c["points_mm"], self.point_mm((r_in + r_out) / 2, 90.5))
+                             for c in self.carves))
+
+    def test_straight_outer_edge_stays_outside_the_grown_outer_circle(self):
+        _, r_out = self.r_in_out()
+        for i in range(41):
+            phi = 90.0 * i / 40
+            hit = [inside(c["points_mm"], self.point_mm(r_out - 1e-3, phi), 1e-3)
+                   for c in self.carves]
+            self.assertTrue(any(hit), phi)
+
 
 if __name__ == "__main__":
     unittest.main()
