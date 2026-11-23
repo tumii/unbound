@@ -51,6 +51,17 @@ TROUGH_CARVE_SEGMENT_M = 8.0
 TROUGH_CARVE_MARGIN_M = CARVE_MARGIN_M
 TROUGH_CARVE_GROW_M = CARVE_GROW_M
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
+FLAG_FLOOR_BELOW_MM = 1500.0
+NEAR_FLAG_R_M = 40.0
+NEAR_FLAG_BELOW_M = 5.0
+NEAR_FLAG_ABOVE_M = 20.0
+NEAR_OPENING_M = 0
+NEAR_MERGE_CELL_M = 1
+BASE_SQUARE_HALF_M = 60.0
+SYMMETRY_RADIUS_M = 60.0
+SYMMETRY_TOLERANCE_M = 0.5
+SYMMETRY_MIN_FRACTION = 0.8
+MIRROR_AXIS_MAX_DEG = 0.5
 HEIGHT_UNITS_PER_METER = 32.0
 MAX_HEIGHT_UNIT = 65535
 CARVE_SKY_MARGIN_MM = 1000.0
@@ -624,6 +635,152 @@ def _read_bundle(ta_data, level):
         raise ValueError("{} holds {} bytes, expected {}".format(terrain["heights"], len(raw),
                                                                  4 * count))
     return bundle, struct.unpack("<{}f".format(count), raw)
+
+
+def near_flag(cell, stands_m):
+    """\\brief Whether 1 m cell (ix, iy, iz) belongs to a flag's open region: its centre
+    (ix + 0.5, iy + 0.5, iz + 0.5) lies within NEAR_FLAG_R_M horizontally of some stand (x, y, z)
+    of stands_m and z - NEAR_FLAG_BELOW_M <= centre z <= z + NEAR_FLAG_ABOVE_M (all bounds
+    inclusive). False for an empty stands_m.
+    \\pre cell: three ints; stands_m: iterable of (x, y, z) floats, metres, ours frame."""
+    px, py, pz = cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5
+    return any(math.hypot(px - x, py - y) <= NEAR_FLAG_R_M
+               and z - NEAR_FLAG_BELOW_M <= pz <= z + NEAR_FLAG_ABOVE_M
+               for x, y, z in stands_m)
+
+
+def building_boxes(cells, bounds, stands_m):
+    """\\brief The building boxes ((x0, y0, z0), (x1, y1, z1)), metres: today's shell of the cells
+    outside every flag's open region followed by an open shell of the cells inside it.
+    \\pre as mesh_solid.tiled_shell_boxes for cells and bounds; stands_m as near_flag.
+    \\detail far = tiled_shell_boxes({c in cells: not near_flag(c)}, bounds) with its defaults
+    (6 m opening, 2 m merge); near = tiled_shell_boxes({c in cells: near_flag(c)}, bounds,
+    opening_m=NEAR_OPENING_M, cell_m=NEAR_MERGE_CELL_M); returns far + near in that order. So
+    every cell lies in some box; a room near a flag stays empty unless it is fully enclosed
+    (6-connected air never reaching the grid's outside); a room away from the flags with all
+    openings under 6 m is filled. Near and far boxes may overlap by up to one 2 m cell at the
+    region's edge. With no near cells the result equals tiled_shell_boxes(cells, bounds). Pure."""
+    stands = list(stands_m)
+    near = {c for c in cells if near_flag(c, stands)}
+    far = {c for c in cells if c not in near}
+    result = list(tiled_shell_boxes(far, bounds))
+    if near:
+        result.extend(tiled_shell_boxes(near, bounds, opening_m=NEAR_OPENING_M,
+                                        cell_m=NEAR_MERGE_CELL_M))
+    return result
+
+
+def _image_xy(x, y, mode, centre):
+    """\\brief The image of point (x, y) under mode ("point", "mirror_x", "mirror_y") about
+    centre (ox, oy)."""
+    ox, oy = centre
+    if mode == "point":
+        return 2.0 * ox - x, 2.0 * oy - y
+    if mode == "mirror_x":
+        return 2.0 * ox - x, y
+    return x, 2.0 * oy - y
+
+
+def symmetry_mode(instances, stands_m):
+    """\\brief (mode, fractions): the reflection under which the building instances near the two
+    flags pair up, or None, and the pairing fraction of every candidate.
+    \\pre instances: iterable of (mesh_index, mesh_name, lo, hi) with lo, hi the instance's AABB
+    corners (x, y, z), metres, ours frame; stands_m: exactly two (x, y, z), team 1 first, at
+    distinct (x, y).
+    \\detail O = the stands' (x, y) midpoint, f = unit vector from stand 1 to stand 2 in x/y.
+    Candidates in order: "point" always; "mirror_x" when |f.y| < sin(MIRROR_AXIS_MAX_DEG);
+    "mirror_y" when |f.x| < sin(MIRROR_AXIS_MAX_DEG). An instance whose name ends in "_bsp"
+    (any case) is ignored. c = the AABB centre; the near set holds instances whose c lies within
+    SYMMETRY_RADIUS_M horizontally of either stand. For a candidate, an instance of the near set
+    is paired when some instance (near or not) with the same mesh_index has its c within
+    SYMMETRY_TOLERANCE_M horizontally of image_xy(c) and |dz| <= SYMMETRY_TOLERANCE_M; the
+    fraction is paired / near count, 0.0 for an empty near set. mode is the candidate with the
+    largest fraction (ties to the earlier candidate) when that fraction >= SYMMETRY_MIN_FRACTION,
+    else None. fractions maps each candidate name to its fraction."""
+    (x1, y1, _z1), (x2, y2, _z2) = stands_m
+    centre = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+    length = math.hypot(x2 - x1, y2 - y1)
+    fx, fy = (x2 - x1) / length, (y2 - y1) / length
+    limit = math.sin(math.radians(MIRROR_AXIS_MAX_DEG))
+    candidates = ["point"]
+    if abs(fy) < limit:
+        candidates.append("mirror_x")
+    if abs(fx) < limit:
+        candidates.append("mirror_y")
+    centres = [(index, tuple((lo[k] + hi[k]) / 2.0 for k in range(3)))
+               for index, name, lo, hi in instances if not name.lower().endswith("_bsp")]
+    near = [(index, c) for index, c in centres
+            if any(math.hypot(c[0] - sx, c[1] - sy) <= SYMMETRY_RADIUS_M
+                   for sx, sy, _sz in stands_m)]
+    fractions = {}
+    for mode in candidates:
+        paired = 0
+        for index, c in near:
+            ix, iy = _image_xy(c[0], c[1], mode, centre)
+            if any(other == index and math.hypot(d[0] - ix, d[1] - iy) <= SYMMETRY_TOLERANCE_M
+                   and abs(d[2] - c[2]) <= SYMMETRY_TOLERANCE_M for other, d in centres):
+                paired += 1
+        fractions[mode] = paired / len(near) if near else 0.0
+    best = max(candidates, key=lambda m: (fractions[m], -candidates.index(m)))
+    return (best if fractions[best] >= SYMMETRY_MIN_FRACTION else None), fractions
+
+
+def image_box(lo, hi, mode, centre):
+    """\\brief The image of axis-aligned box (lo, hi) under mode about centre = (ox, oy): "point"
+    maps (x, y) to (2ox - x, 2oy - y), "mirror_x" maps x to 2ox - x, "mirror_y" maps y to
+    2oy - y; z is unchanged. Returns (lo', hi') with lo' < hi' per axis (corners re-sorted).
+    \\pre mode one of the three names; lo < hi per axis. A violation is undefined."""
+    ax, ay = _image_xy(lo[0], lo[1], mode, centre)
+    bx, by = _image_xy(hi[0], hi[1], mode, centre)
+    return ((min(ax, bx), min(ay, by), lo[2]), (max(ax, bx), max(ay, by), hi[2]))
+
+
+def copy_base(boxes, stands_m, mode):
+    """\\brief boxes with team 2's base square replaced by the image of team 1's.
+    \\pre boxes: list of ((x0, y0, z0), (x1, y1, z1)), metres, ours frame, lo < hi; stands_m and
+    mode as symmetry_mode returns them (mode not None).
+    \\throws ValueError when the two base squares overlap with positive area.
+    \\detail S1 = the square of half side BASE_SQUARE_HALF_M about stand 1's (x, y); S2 =
+    image_box(S1) about the stands' midpoint. Output: first, for each input box in order, the
+    parts of it outside S2 in x/y (z unchanged): the slab with x < S2.x0, the slab with x >
+    S2.x1, then over the overlapping x range the slab with y < S2.y0 and the slab with y > S2.y1,
+    each only when non-empty; a box not meeting S2 with positive area is returned unchanged.
+    Then, for each input box in order that meets S1 with positive area, image_box of its
+    intersection with S1 (z unchanged). So after the call no box meets S2's interior except the
+    images, and S2's content is exactly S1's mirrored. Pure."""
+    (x1, y1, _z1), (x2, y2, _z2) = stands_m
+    centre = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+    h = BASE_SQUARE_HALF_M
+    s1 = ((x1 - h, y1 - h, 0.0), (x1 + h, y1 + h, 1.0))
+    s2 = image_box(s1[0], s1[1], mode, centre)
+
+    def meets(lo, hi, square):
+        return (lo[0] < square[1][0] and hi[0] > square[0][0]
+                and lo[1] < square[1][1] and hi[1] > square[0][1])
+
+    if meets(s1[0], s1[1], s2):
+        raise ValueError("base squares about the flags overlap")
+    (sx0, sy0, _a), (sx1, sy1, _b) = s2
+    result = []
+    for lo, hi in boxes:
+        if not meets(lo, hi, s2):
+            result.append((lo, hi))
+            continue
+        if lo[0] < sx0:
+            result.append((lo, (sx0, hi[1], hi[2])))
+        if hi[0] > sx1:
+            result.append(((sx1, lo[1], lo[2]), hi))
+        mx0, mx1 = max(lo[0], sx0), min(hi[0], sx1)
+        if lo[1] < sy0:
+            result.append(((mx0, lo[1], lo[2]), (mx1, sy0, hi[2])))
+        if hi[1] > sy1:
+            result.append(((mx0, sy1, lo[2]), (mx1, hi[1], hi[2])))
+    for lo, hi in boxes:
+        if meets(lo, hi, s1):
+            clo = (max(lo[0], s1[0][0]), max(lo[1], s1[0][1]), lo[2])
+            chi = (min(hi[0], s1[1][0]), min(hi[1], s1[1][1]), hi[2])
+            result.append(image_box(clo, chi, mode, centre))
+    return result
 
 
 def _convert(args):
