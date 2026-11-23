@@ -46,7 +46,7 @@ struct OverviewAgent {
     /// True for exactly the agent whose id equals the source's `viewer_agent_id` (at most one).
     bool is_viewer = false;
     /// True when the source's knowledge holds only sparse information on this agent (1 to 3
-    /// quarters): drawn as the disc and team ring without the suit glyph.
+    /// quarters): drawn as a hollow team-coloured ring (no suit shape).
     bool sparse = false;
     friend bool operator==(OverviewAgent const&, OverviewAgent const&) = default;
 };

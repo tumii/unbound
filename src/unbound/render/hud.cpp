@@ -1403,6 +1403,9 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
     }
 }
 
+/// \brief Which part of a minimap agent drawMinimapAgent draws.
+enum class MinimapAgentLayer : std::uint8_t { k_fov_wedge, k_symbol };
+
 /// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`, its symbol's
 ///   forward the agent's `render::minimapHeadingDirection` (the yaw override only for the viewer)
 ///   through `render::overviewDirectionToScreen`.
@@ -1415,11 +1418,13 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
 ///   no centre tick. Otherwise the viewer gets the single heading tick of
 ///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
 ///   a non-viewer gets no tick. Both the rays and the tick turn with `view`'s rotation
-///   (render::overviewDirectionToScreen).
+///   (render::overviewDirectionToScreen). `layer` picks the part drawn: `k_fov_wedge` only the
+///   viewer's FOV wedge and rays (nothing otherwise), `k_symbol` only the symbol and its tick, so
+///   the caller can draw every other agent's symbol between the two.
 void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
                       render::OverviewView const& view, OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,
-                      std::optional<double> viewer_fov_deg) {
+                      std::optional<double> viewer_fov_deg, MinimapAgentLayer layer) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
     float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
@@ -1435,16 +1440,19 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
             float const inner = radius + 1.5f * scale + render::k_overview_viewer_ring_px * scale;
             float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
             double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
-            drawMinimapFovWedge(
-                draw_list, ImVec2(center.x, center.y),
-                render::minimapFovRays(screen_heading.x, -screen_heading.y, fov, inner, outer),
-                1.5f * scale);
+            if (layer == MinimapAgentLayer::k_fov_wedge) {
+                drawMinimapFovWedge(
+                    draw_list, ImVec2(center.x, center.y),
+                    render::minimapFovRays(screen_heading.x, -screen_heading.y, fov, inner, outer),
+                    1.5f * scale);
+            }
         } else if (has_heading) {
             float const len = render::k_overview_heading_tick_factor * radius;
             heading_dx = screen_heading.x * len;
             heading_dy = screen_heading.y * len;
         }
     }
+    if (layer != MinimapAgentLayer::k_symbol) return;
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
                             paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
                             heading_dy, screen_heading.x, screen_heading.y, agent.sparse);
@@ -1593,13 +1601,20 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                                paletteTeam(palette, flag.team_id).effect, /*filled=*/true);
     }
 
+    if (viewer != nullptr) {
+        drawMinimapAgent(draw_list, palette, view, *viewer, scale,
+                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
+                         MinimapAgentLayer::k_fov_wedge);
+    }
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
-        drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt);
+        drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt,
+                         MinimapAgentLayer::k_symbol);
     }
     if (viewer != nullptr) {
         drawMinimapAgent(draw_list, palette, view, *viewer, scale,
-                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg);
+                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
+                         MinimapAgentLayer::k_symbol);
     }
 
     draw_list->PopClipRect();
