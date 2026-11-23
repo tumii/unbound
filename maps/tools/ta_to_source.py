@@ -2,7 +2,7 @@
 """Converts one extracted Tribes: Ascend level bundle (<level>.ta.json and <level>.heights.f32,
 written by ta_dump.ts) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
 JSON manifest (terrain hole carves, flag stands with pedestals, spawn zones, play bounds, building
-boxes, ship cylinders and half-pipe troughs).
+boxes, ship cylinders and the aqueduct ride's troughs and bends).
 
 Usage:
     python3 maps/tools/ta_to_source.py --ta-data maps/classic_import/ta/extract \\
@@ -25,6 +25,8 @@ import sys
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
                                flag_objectives_and_pedestals, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
+from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
+                     arc_structure, bend_carves, bend_structure, ride_network, section_pairs)
 from t2_to_source import _style, hole_carve, terrain_height_m
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, spawn_boxes,
                            write_png16)
@@ -34,10 +36,11 @@ HULL_GAP_M = 2.0
 HULL_MIN_LENGTH_M = 50.0
 # ISSUE 26-11-22-05 the core bore shows in corvette end caps
 CYLINDER_CORE_M = 1.0
-TROUGH_RADIUS_M = 11.0
 TROUGH_THICKNESS_M = 1.0
 TROUGH_MAX_THICKNESS_M = 16.0
 TROUGH_SUPPORT_SAMPLE_M = 2.0
+BEND_THICKNESS_GAP_M = 0.01
+BEND_SPLIT_M = 4.0
 ROCK_REST_GAP_M = 1.0
 ROCK_FOOTPRINT_TOLERANCE_M = 0.5
 LOW_PATCH_MM = 1500.0
@@ -45,8 +48,8 @@ CONTACT_MM = 1.0
 SPLIT_EPS_M = 1e-6
 ALIGN_EPS = 1e-3
 TROUGH_CARVE_SEGMENT_M = 8.0
-TROUGH_CARVE_MARGIN_M = 0.5
-TROUGH_CARVE_GROW_M = 0.25
+TROUGH_CARVE_MARGIN_M = CARVE_MARGIN_M
+TROUGH_CARVE_GROW_M = CARVE_GROW_M
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 HEIGHT_UNITS_PER_METER = 32.0
 MAX_HEIGHT_UNIT = 65535
@@ -59,6 +62,9 @@ HALF_PIPE_RE = re.compile(r"^(?!.*aquaduct).*_HP(\d|_|$)", re.IGNORECASE)
 HULL_RE = re.compile(r"Corvette_(\d|0\dA|01Top|Jet|Ring|Combined|Gate0\d|IneteriorFloor|Plate01)"
                      r"|ShipPart", re.IGNORECASE)
 WALL_RE = re.compile(r"creativitywall", re.IGNORECASE)
+WATER_RE = re.compile(r"water", re.IGNORECASE)
+RAMP_RE = re.compile(r"_WW_Ramp$", re.IGNORECASE)
+RIDE_FAMILY_RE = re.compile(r"_WW", re.IGNORECASE)
 
 
 def importer_to_ours(p):
@@ -67,12 +73,14 @@ def importer_to_ours(p):
 
 
 def instance_class(name, hidden, force_field, centre_xy, extent_m, bounds):
-    """\\brief "skip" | "half_pipe" | "hull" | "building" by the first matching rule: hidden or
-    force_field -> skip; centre outside bounds -> skip; extent_m < SMALL_M -> skip; name matches
-    FOLIAGE_RE or ROCK_RE -> skip; HALF_PIPE_RE -> half_pipe; HULL_RE -> hull; else building.
-    HALF_PIPE_RE matches `_HP` followed by a digit, `_` or the end, except in names containing
-    `aquaduct` (Arx Novena's aqueduct bodies are buildings). A skipped rock can still be
-    voxelized by the converter's load-bearing rule (main).
+    """\\brief "skip" | "half_pipe" | "hull" | "ride_ramp" | "ride_section" | "building" by the
+    first matching rule: hidden or force_field -> skip; centre outside bounds -> skip; extent_m <
+    SMALL_M -> skip; name matches FOLIAGE_RE or ROCK_RE -> skip; WATER_RE (`water` anywhere) ->
+    skip; HALF_PIPE_RE -> half_pipe; HULL_RE -> hull; RAMP_RE (ends in `_WW_Ramp`) -> ride_ramp;
+    RIDE_FAMILY_RE (`_WW` anywhere) -> ride_section; else building. HALF_PIPE_RE matches `_HP`
+    followed by a digit, `_` or the end, except in names containing `aquaduct` (Arx Novena's
+    aqueduct bodies are buildings), so `SM_ArxNovena_WW_HP_01` is a half pipe. A skipped rock can
+    still be voxelized by the converter's load-bearing rule (main).
     \\detail extent_m: the largest AABB extent; centre_xy in our frame; bounds = (bx0, bx1, by0,
     by1) as tiled_shell_boxes takes them. A centre on a bound counts as inside. Every pattern is
     case-insensitive."""
@@ -83,12 +91,16 @@ def instance_class(name, hidden, force_field, centre_xy, extent_m, bounds):
         return "skip"
     if extent_m < SMALL_M:
         return "skip"
-    if FOLIAGE_RE.search(name) or ROCK_RE.search(name):
+    if FOLIAGE_RE.search(name) or ROCK_RE.search(name) or WATER_RE.search(name):
         return "skip"
     if HALF_PIPE_RE.search(name):
         return "half_pipe"
     if HULL_RE.search(name):
         return "hull"
+    if RAMP_RE.search(name):
+        return "ride_ramp"
+    if RIDE_FAMILY_RE.search(name):
+        return "ride_section"
     return "building"
 
 
@@ -104,6 +116,19 @@ def _world_triangles(mesh, m):
     idx = mesh["indices"]
     return [(points[idx[i]], points[idx[i + 1]], points[idx[i + 2]])
             for i in range(0, len(idx) - 2, 3)]
+
+
+def _ride_section(m, triangles):
+    """\\brief The ta_ride.RideSection of an instance placed by the 3x4 row-major matrix m.
+    \\detail The axis is the instance's local x axis in our frame: importer column 0 (m[0], m[4],
+    m[8]) mapped to (m[0], -m[8], m[4]), reversed for a mirrored instance (determinant of the 3x3
+    part < 0); yaw_rad is its angle in x/y. The origin is the translation in our frame,
+    (m[3], -m[11], m[7])."""
+    det = (m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8])
+           + m[2] * (m[4] * m[9] - m[5] * m[8]))
+    sign = -1.0 if det < 0.0 else 1.0
+    return RideSection(math.atan2(-sign * m[8], sign * m[0]), (m[3], -m[11], m[7]), det < 0.0,
+                       triangles)
 
 
 def _aabb(triangles):
@@ -229,12 +254,50 @@ def _trough_thickness(fit, cells):
     return max(TROUGH_THICKNESS_M, statistics.median(depths))
 
 
+def network_thickness(network, network_fits, cells):
+    """\\brief The one shell thickness (m) of every arc and bend of a ride network.
+    \\detail The median of _trough_thickness over network_fits (ta_ride.arc_fit of each network
+    arc, in order), clamped to at most min over the bends of (bend_radius - TROUGH_RADIUS_M -
+    BEND_THICKNESS_GAP_M), so a concave bend keeps bend_radius >= radius + thickness, and to at
+    least TROUGH_THICKNESS_M. TROUGH_THICKNESS_M when the network has no arc. cells: the set of
+    occupied 1 m voxels (ix, iy, iz), ints, in our frame (surface_cells of the building
+    triangles), as _trough_thickness reads them.
+    \\throws ValueError when a bend's radius is below TROUGH_RADIUS_M + TROUGH_THICKNESS_M +
+    BEND_THICKNESS_GAP_M, so even the least thickness would break bend_radius >= radius +
+    thickness."""
+    if not network_fits:
+        return TROUGH_THICKNESS_M
+    thickness = statistics.median(_trough_thickness(fit, cells) for fit in network_fits)
+    for bend in network.bends:
+        thickness = min(thickness, bend.bend_radius - TROUGH_RADIUS_M - BEND_THICKNESS_GAP_M)
+    thickness = max(TROUGH_THICKNESS_M, thickness)
+    for bend in network.bends:
+        if bend.bend_radius < TROUGH_RADIUS_M + thickness + BEND_THICKNESS_GAP_M:
+            raise ValueError("bend radius {:.3f} m is too tight for the {:.0f} m trough".format(
+                bend.bend_radius, TROUGH_RADIUS_M))
+    return thickness
+
+
 def _box_from_range(box, x0, x1, y0, y1, z0, z1):
     """\\brief A copy of box (manifest mm) spanning [x0, x1] x [y0, y1] x [z0, z1]."""
     out = dict(box)
     out["center_mm"] = [_mm((x0 + x1) / 2.0), _mm((y0 + y1) / 2.0), _mm((z0 + z1) / 2.0)]
     out["half_mm"] = [_mm((x1 - x0) / 2.0), _mm((y1 - y0) / 2.0), _mm((z1 - z0) / 2.0)]
     return out
+
+
+def _split_ranges(lo, hi, splits):
+    """\\brief The consecutive ranges (mm) of [lo, hi] cut at the split values, in increasing
+    order; a split value is used only when it lies at least CONTACT_MM above the last edge kept
+    and at least CONTACT_MM below hi, so no range is thinner than CONTACT_MM (lo and hi
+    themselves always bound the ranges; a range thinner than that stays only when hi - lo
+    is)."""
+    edges = [lo]
+    for value in sorted(splits):
+        if edges[-1] + CONTACT_MM <= value <= hi - CONTACT_MM:
+            edges.append(value)
+    edges.append(hi)
+    return list(zip(edges[:-1], edges[1:]))
 
 
 # ISSUE 26-11-22-05 slivers on sloped troughs, oblique cylinders cut whole footprints
@@ -244,16 +307,19 @@ def _arc_band(boxes, fit, frame, closed):
     cylinder) or a fit_trough dict (not closed, radius R = TROUGH_RADIUS_M, the band is the
     trough's open segment: inside the ride circle and below the rim chord). frame = (cx, cy,
     z_off) maps our frame to manifest mm. The axis runs along u = (cos yaw, sin yaw) with half
-    length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u, b = (p - center)·v.
+    length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u,
+    b = (p - center)·v.
     A u within ALIGN_EPS (a component, about 0.06 degrees) of the x or y axis is snapped to it.
     When u is parallel to x or y, a box's footprint is first split at the lines a = ±L/2 and
-    b = ±w (w = r for a cylinder, chord / 2 for a trough); otherwise the box is one piece. A piece
+    b = ±w (w = r for a cylinder, chord / 2 for a trough; _split_ranges, so a line within
+    CONTACT_MM of an edge or of another line is not used); otherwise the box is one piece. A piece
     whose footprint reaches |a| < L/2 and |b| < w gets the band [lo, hi] with bmin the least |b|
     of the piece (0 when it straddles the axis): lo = axis_low - sqrt(radius^2 - bmin^2) and
     hi = axis_high + sqrt(r^2 - bmin^2) for a cylinder or the rim height axis_high - sqrt(R^2 -
     (chord/2)^2) for a trough, with axis_low and axis_high the axis heights at the two ends of the
     piece's a range; a piece that meets the axis range or the width only within SPLIT_EPS_M (as
-    the pieces beside a split line do) is untouched. The piece keeps its parts below lo and above hi (a box that passes through a
+    the pieces beside a split line do) is untouched. The piece keeps its parts below lo and
+    above hi (a box that passes through a
     cylinder comes back as two boxes, one wholly inside it as none); every other piece and every
     untouched box is returned unchanged, an untouched box as the same object."""
     cx, cy, z_off = frame
@@ -305,19 +371,105 @@ def _arc_band(boxes, fit, frame, closed):
             hi = axis_high - math.sqrt(radius * radius - width * width)
         return (lo + z_off) * 1000.0, (hi + z_off) * 1000.0
 
-    def cuts(lo, hi, splits):
-        values = sorted(c for c in splits if lo < c < hi)
-        edges = [lo] + values + [hi]
-        return list(zip(edges[:-1], edges[1:]))
-
     kept = []
     for box in boxes:
         (bx, by, bz), (hx, hy, hz) = box["center_mm"], box["half_mm"]
         bottom, top = bz - hz, bz + hz
         pieces = []
         changed = False
-        for x0, x1 in cuts(bx - hx, bx + hx, xs_split):
-            for y0, y1 in cuts(by - hy, by + hy, ys_split):
+        for x0, x1 in _split_ranges(bx - hx, bx + hx, xs_split):
+            for y0, y1 in _split_ranges(by - hy, by + hy, ys_split):
+                limits = band(x0, x1, y0, y1)
+                if limits is None or top <= limits[0] or bottom >= limits[1]:
+                    pieces.append((x0, x1, y0, y1, bottom, top))
+                    continue
+                changed = True
+                if limits[0] > bottom:
+                    pieces.append((x0, x1, y0, y1, bottom, limits[0]))
+                if limits[1] < top:
+                    pieces.append((x0, x1, y0, y1, limits[1], top))
+        if not changed:
+            kept.append(box)
+            continue
+        kept.extend(_box_from_range(box, *piece) for piece in pieces)
+    return kept
+
+
+def bend_band(boxes, bend_fit, frame):
+    """\\brief The boxes (manifest mm), in order, with the open trough space of a level
+    quarter-turn bend cut out of them.
+    \\detail bend_fit: dict "center" (x, y, axis z) our frame, "bend_radius" r, "yaw_deg" (phi = 0
+    direction; the quarter runs counter-clockwise to yaw + 90) and "chord"; w = chord / 2.
+    frame = (cx, cy, z_off) maps our frame to manifest mm. The quadrant square runs from
+    C - g (u(yaw) + u(yaw + 90)) to C + (r + w + g) (u(yaw) + u(yaw + 90)), C the centre and
+    g = TROUGH_CARVE_GROW_M (0.25 m): the margin behind the bend's end planes overlaps the joined
+    arcs' bands, so no sliver between an arc's end and the bend stays uncut. A box whose
+    footprint overlaps the square is split at the square's edges and on lines every BEND_SPLIT_M
+    (4 m) from the square's low corner (its least x and y), through _split_ranges. Each piece
+    inside the square (within CONTACT_MM, the split rule's tolerance, so a box edge less than
+    CONTACT_MM outside the square still counts as inside) whose footprint distance range
+    [dmin, dmax] from C overlaps [r - w, r + w] by more than SPLIT_EPS_M loses its
+    part between lo = axis - sqrt(R^2 - bmin^2) and the rim height axis - sqrt(R^2 - w^2)
+    (R = TROUGH_RADIUS_M), with bmin = the least |d - r| over the footprint (0 when it straddles
+    radius r); a piece below or above that range is kept whole. A box no piece of which is cut is
+    returned unchanged as the same object; otherwise all its pieces are returned, the cut ones as
+    their parts below lo and above the rim. A yaw within ALIGN_EPS (a sine of about 0.06 degrees)
+    of a multiple of 90 is snapped to it, as _arc_band snaps an axis.
+    \\throws ValueError when yaw_deg is farther than that from a multiple of 90 degrees."""
+    cx, cy, z_off = frame
+    yaw = bend_fit["yaw_deg"]
+    if abs(math.sin(math.radians(2.0 * yaw))) > 2.0 * ALIGN_EPS:
+        raise ValueError("bend yaw {} is not a multiple of 90 degrees".format(yaw))
+    q = int(round(yaw / 90.0)) % 4
+    fx, fy, axis = bend_fit["center"]
+    r = bend_fit["bend_radius"]
+    w = bend_fit["chord"] / 2.0
+    side = r + w + TROUGH_CARVE_GROW_M
+    sx, sy = [(1, 1), (-1, 1), (-1, -1), (1, -1)][q]
+    g = TROUGH_CARVE_GROW_M
+    x_lo, x_hi = sorted(((fx - sx * g - cx) * 1000.0, (fx + sx * side - cx) * 1000.0))
+    y_lo, y_hi = sorted(((fy - sy * g - cy) * 1000.0, (fy + sy * side - cy) * 1000.0))
+    step_mm = BEND_SPLIT_M * 1000.0
+    rim = (axis - math.sqrt(TROUGH_RADIUS_M ** 2 - w * w) + z_off) * 1000.0
+
+    def splits(lo, hi):
+        values = [lo, hi]
+        k = 1
+        while lo + k * step_mm < hi:
+            values.append(lo + k * step_mm)
+            k += 1
+        return values
+
+    xs_split, ys_split = splits(x_lo, x_hi), splits(y_lo, y_hi)
+
+    def band(x0, x1, y0, y1):
+        if x0 < x_lo - CONTACT_MM or x1 > x_hi + CONTACT_MM:
+            return None
+        if y0 < y_lo - CONTACT_MM or y1 > y_hi + CONTACT_MM:
+            return None
+        px = [x / 1000.0 + cx - fx for x in (x0, x1)]
+        py = [y / 1000.0 + cy - fy for y in (y0, y1)]
+        nx = 0.0 if px[0] <= 0.0 <= px[1] else min(px, key=abs)
+        ny = 0.0 if py[0] <= 0.0 <= py[1] else min(py, key=abs)
+        dmin = math.hypot(nx, ny)
+        dmax = math.hypot(max(abs(v) for v in px), max(abs(v) for v in py))
+        if min(dmax, r + w) - max(dmin, r - w) <= SPLIT_EPS_M:
+            return None
+        bmin = 0.0 if dmin <= r <= dmax else min(abs(dmin - r), abs(dmax - r))
+        lo = (axis - math.sqrt(TROUGH_RADIUS_M ** 2 - bmin * bmin) + z_off) * 1000.0
+        return lo, rim
+
+    kept = []
+    for box in boxes:
+        (bx, by, bz), (hx, hy, hz) = box["center_mm"], box["half_mm"]
+        if bx + hx <= x_lo or bx - hx >= x_hi or by + hy <= y_lo or by - hy >= y_hi:
+            kept.append(box)
+            continue
+        bottom, top = bz - hz, bz + hz
+        pieces = []
+        changed = False
+        for x0, x1 in _split_ranges(bx - hx, bx + hx, xs_split):
+            for y0, y1 in _split_ranges(by - hy, by + hy, ys_split):
                 limits = band(x0, x1, y0, y1)
                 if limits is None or top <= limits[0] or bottom >= limits[1]:
                     pieces.append((x0, x1, y0, y1, bottom, top))
@@ -341,7 +493,8 @@ def _trough_carves(fit, frame, z_max_mm):
     axis into n = ceil(length / TROUGH_CARVE_SEGMENT_M) equal segments. Each segment gives one
     region {"shape": "polygon", "points_mm": the rectangle a in [a0 - g, a1 + g], b in
     [-chord/2 - g, chord/2 + g] (g = TROUGH_CARVE_GROW_M, so the rims and the trough ends lie
-    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y within ALIGN_EPS as
+    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y
+    within ALIGN_EPS as
     _arc_band does), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": the lower
     of the ride floor heights (axis - TROUGH_RADIUS_M, following the slope) at a0 and a1, minus
     TROUGH_CARVE_MARGIN_M, "z_max_mm": z_max_mm}, in increasing a. The ride surface lies at or
@@ -511,7 +664,7 @@ def _convert(args):
         if not triangles:
             continue
         lo, hi = _aabb(triangles)
-        placed.append((mesh, triangles, lo, hi))
+        placed.append((inst, mesh, triangles, lo, hi))
         if WALL_RE.search(mesh["name"]):
             walls.append(((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0))
     if len(walls) != 4:
@@ -527,9 +680,11 @@ def _convert(args):
     building_instances = 0
     hulls = []
     pipes = []
+    ramps = []
+    sections = []
     rocks = []
     supported = []
-    for mesh, triangles, lo, hi in placed:
+    for inst, mesh, triangles, lo, hi in placed:
         centre_xy = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
         extent = max(hi[k] - lo[k] for k in range(3))
         kind = instance_class(mesh["name"], mesh["hidden"], mesh["force_field"], centre_xy,
@@ -547,6 +702,10 @@ def _convert(args):
             hulls.append((triangles, lo, hi))
         elif kind == "half_pipe":
             pipes.append(triangles)
+        elif kind == "ride_ramp":
+            ramps.append(triangles)
+        elif kind == "ride_section":
+            sections.append(_ride_section(inst["m"], triangles))
 
     arcs = []
     cylinders = 0
@@ -571,11 +730,27 @@ def _convert(args):
             "thickness_mm": _mm((fit["radius"] - CYLINDER_CORE_M) * 1000.0),
             "ground_relative": False,
         })
-    trough_fits = []
+    pipe_fits = []
     for triangles in pipes:
         fit = fit_trough(triangles, TROUGH_RADIUS_M)
+        pipe_fits.append((triangles, fit))
+        cut_z = fit["cut_z"]
+        below = [t for t in triangles if all(p[2] < cut_z(p[0], p[1]) for p in t)]
+        if below:
+            building_triangles.extend(below)
+            building_instances += 1
+    pairs, _dropped = section_pairs(sections)
+    network = ride_network(pairs, pipe_fits)
+    for _yaw, _origin, triangles in pairs:
+        below = [t for t in triangles if all(p[2] < network.cut_z(p[0], p[1]) for p in t)]
+        if below:
+            building_triangles.extend(below)
+            building_instances += 1
+    ramp_fits = []
+    for triangles in ramps:
+        fit = fit_trough(triangles, TROUGH_RADIUS_M)
         sweep = _mm(fit["sweep_deg"])
-        arcs.append({
+        ramp_fits.append(({
             "kind": "arc",
             "center_mm": manifest_xyz(fit["center"]),
             "yaw_deg": _mm(math.degrees(fit["yaw_rad"]) - 90.0),
@@ -587,13 +762,7 @@ def _convert(args):
             "thickness_mm": TROUGH_THICKNESS_M * 1000.0,
             "slope": round(fit["slope"], 6),
             "ground_relative": False,
-        })
-        trough_fits.append((arcs[-1], fit))
-        cut_z = fit["cut_z"]
-        below = [t for t in triangles if all(p[2] < cut_z(p[0], p[1]) for p in t)]
-        if below:
-            building_triangles.extend(below)
-            building_instances += 1
+        }, fit))
 
     hole_squares = []
     for k in terrain["holes"]:
@@ -606,8 +775,14 @@ def _convert(args):
         building_instances += 1
 
     cells = surface_cells(building_triangles)
-    for arc, fit in trough_fits:
+    for arc, fit in ramp_fits:
         arc["thickness_mm"] = _mm(_trough_thickness(fit, cells) * 1000.0)
+    frame = (cx, cy, z_off)
+    delta, chord = network.delta, network.chord
+    network_fits = [arc_fit(arc, delta, chord) for arc in network.arcs]
+    thickness = network_thickness(network, network_fits, cells)
+    troughs = [arc_structure(arc, delta, chord, thickness, frame) for arc in network.arcs]
+    bends = [bend_structure(bend, delta, chord, thickness, frame) for bend in network.bends]
 
     boxes = []
     for lo, hi in tiled_shell_boxes(cells, bounds):
@@ -620,8 +795,12 @@ def _convert(args):
 
     for fit in cylinder_fits:
         boxes = _arc_band(boxes, fit, (cx, cy, z_off), True)
-    for _arc, fit in trough_fits:
-        boxes = _arc_band(boxes, fit, (cx, cy, z_off), False)
+    for fit in network_fits:
+        boxes = _arc_band(boxes, fit, frame, False)
+    for bend in network.bends:
+        boxes = bend_band(boxes, {"center": (bend.centre[0], bend.centre[1], bend.floor + delta),
+                                  "bend_radius": bend.bend_radius, "yaw_deg": bend.yaw_deg,
+                                  "chord": chord}, frame)
 
     z_max_mm = top_unit * 1000.0 / HEIGHT_UNITS_PER_METER + CARVE_SKY_MARGIN_MM
     square_mm = cell * 1000.0
@@ -632,8 +811,10 @@ def _convert(args):
         region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
         if region is not None:
             regions.append(region)
-    for _arc, fit in trough_fits:
-        regions.extend(_trough_carves(fit, (cx, cy, z_off), z_max_mm))
+    for fit in network_fits:
+        regions.extend(_trough_carves(fit, frame, z_max_mm))
+    for bend in network.bends:
+        regions.extend(bend_carves(bend, delta, chord, frame, z_max_mm))
 
     def carved_terrain_mm(x_mm, y_mm):
         height = terrain_mm(x_mm, y_mm)
@@ -681,7 +862,7 @@ def _convert(args):
         "cell_size_mm": int(round(cell * 1000.0)),
         "mirror": "none",
         "layers": [layer],
-        "structures": pedestals + cleared + arcs,
+        "structures": pedestals + cleared + arcs + troughs + bends + [a for a, _f in ramp_fits],
         "spawn_zones": spawn_zones,
         "objectives": objectives,
         "skybox": skybox,
@@ -699,42 +880,57 @@ def _convert(args):
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
     return ("ta_to_source: grid {}x{}, bounds {:.0f} x {:.0f} m, buildings {} instances, boxes {}, "
-            "cylinders {}, carves {}".format(res_x, res_z, bx1 - bx0, by1 - by0,
-                                             building_instances, len(cleared), cylinders,
-                                             len(regions)))
+            "cylinders {}, troughs {}, bends {}, carves {}".format(
+                res_x, res_z, bx1 - bx0, by1 - by0, building_instances, len(cleared), cylinders,
+                len(troughs) + len(ramp_fits), len(bends), len(regions)))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --level from --ta-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
-    buildings B instances, boxes N, cylinders K, carves H` (B counts building instances, hull
-    instances of short clusters and half pipes with kept viaduct triangles; N the building boxes
-    after drop_buried and clear_flags; K the ship cylinders; H the carve regions: hole carves plus the trough carves).
+    buildings B instances, boxes N, cylinders K, troughs T, bends E, carves H` (B counts building
+    instances, hull instances of short clusters, and half pipes and section pairs with kept
+    viaduct triangles; N the building boxes after drop_buried and clear_flags; K the ship
+    cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
+    carve regions: hole carves plus the network arc and bend carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
     instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
     assembly), written with indent 2 and a trailing newline. A rock or cliff instance (ROCK_RE)
     that passes the hidden, bounds and size tests is voxelized as a building when a building
     rests on it or a hole carve opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
     yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
-    false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Trough arcs:
-    yaw_deg = fit yaw - 90, radius_mm 11000, sweep_deg from fit_trough, sweep_start_deg =
-    -sweep_deg / 2, concave true, slope, ground_relative false, thickness_mm from
-    _trough_thickness (1000 when nothing lies under the trough). The space of every cylinder and
-    of every trough's open segment is cut out of the building boxes, a box passing through it
-    split in two (_arc_band). A box is kept iff its top lies above the carved terrain (terrain
+    false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Water meshes are
+    skipped. The half pipes and the mirrored pairs of waterway half sections (_ride_section,
+    ta_ride.section_pairs; other waterway sections are dropped) form the ride network
+    (ta_ride.ride_network): one arc per network arc (ta_ride.arc_structure) and one bend per
+    corner (ta_ride.bend_structure), all with network_thickness. A half pipe's triangles wholly
+    below its fit's cut_z and a pair's triangles wholly below the network's cut_z stay building
+    triangles. Each ramp becomes one arc fitted by fit_trough: yaw_deg = fit yaw - 90, radius_mm
+    11000, sweep_deg from fit_trough, sweep_start_deg = -sweep_deg / 2, concave true, slope,
+    ground_relative false, thickness_mm from _trough_thickness (1000 when nothing lies under it);
+    its other triangles are dropped, and it cuts and carves nothing. Structures: pedestals, boxes,
+    cylinder arcs, network arcs (line order, then increasing position), bends, ramp arcs. The
+    space of every cylinder and of every network arc's open segment is cut out of the building
+    boxes, a box passing through it split in two (_arc_band), and so is every bend's
+    (bend_band). A box is kept iff its top lies above the carved terrain (terrain
     lowered to each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
     the carved terrain's highest point under them is dropped (drop_low_patches, sampled every
     half cell); then clear_flags clips the boxes over each flag. After the hole carves, each
-    trough adds the void z_span regions of _trough_carves, so the terrain inside its open segment
-    stays below its ride surface; the carved terrain counts them as well. --style-from is read completely before anything is written
+    network arc adds the void z_span regions of _trough_carves and each bend those of
+    ta_ride.bend_carves, so the terrain inside the ride stays below its ride surface; the carved
+    terrain counts them as well. --style-from is read completely before anything is written
     (it may be the manifest being replaced) and copies layers[0]'s fill_color, grid_color,
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present.
     \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
     flag stand per team, a flag more than 0.5 m under the terrain, a height unit above 65535, a
-    half pipe wider than the trough diameter, spawn_boxes' ValueError (a clipped spawn box thinner
-    than 1 m, or a quarter of the flag distance not beyond 50 m), or an unreadable --style-from."""
+    half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
+    whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, a bend whose radius is below
+    TROUGH_RADIUS_M + TROUGH_THICKNESS_M + BEND_THICKNESS_GAP_M (network_thickness), a bend too
+    tight for its carve sectors (ta_ride.bend_carves), spawn_boxes' ValueError (a
+    clipped spawn box thinner than 1 m, or a quarter of the flag distance not beyond 50 m), or an
+    unreadable --style-from."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ta-data", dest="ta_data", required=True,
