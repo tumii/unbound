@@ -547,9 +547,9 @@ def stand_disc_samples(x_mm, y_mm):
     return points
 
 
-def flag_floor(structures, terrain_mm, flag_mm):
+def flag_floor(structures, terrain_mm, flag_mm, below_mm=FLAG_FLOOR_BELOW_MM):
     """\\brief (floor z, floor structure) for a flag at flag_mm = (x, y, z) (local mm): the highest
-    surface within [z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM] (bounds inclusive) that
+    surface within [z - below_mm, z + FLAG_FLOOR_ABOVE_MM] (bounds inclusive) that
     carries the whole flag stand disc, and the structure dict holding the flag's (x, y) at that
     height (None for the terrain); None when there is no such surface.
     \\detail Structure candidates: the top heights of the floor candidates (untilted boxes, tapered
@@ -561,9 +561,11 @@ def flag_floor(structures, terrain_mm, flag_mm):
     floor; clear_flag_headroom then drops it from the column. The terrain height terrain_mm(x, y)
     always carries the disc. Wedges and tilted structures are never floors. Of the heights that
     carry the disc the highest wins; the structure returned is the earliest candidate holding
-    (x, y) at that height, and a structure height wins a tie with the terrain."""
+    (x, y) at that height, and a structure height wins a tie with the terrain. below_mm defaults
+    to FLAG_FLOOR_BELOW_MM (1000 mm) for T1 and T2; ta_to_source passes 1500.
+    \\pre below_mm >= 0."""
     x, y, z = flag_mm
-    low, high = z - FLAG_FLOOR_BELOW_MM, z + FLAG_FLOOR_ABOVE_MM
+    low, high = z - below_mm, z + FLAG_FLOOR_ABOVE_MM
     holders = []
     for structure in structures:
         top = _floor_top(structure, x, y)
