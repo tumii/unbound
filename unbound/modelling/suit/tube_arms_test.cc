@@ -16,7 +16,9 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -81,6 +83,172 @@ TEST(TubeArmTest, TheLeftTubeIsTheRightTubesMirrorImage) {
             EXPECT_GT(r.radius, 0 * mm);
             EXPECT_GT(r.base.right, 0 * mm) << "the right tube roots right of the spine";
             EXPECT_NEAR(lengthOf(r.base_tangent), 1000.0, 1.0);
+        }
+    }
+}
+
+// Every weapon type (`k_none` excluded): the stow rule holds for every weapon type.
+template <typename F>
+void forEveryWeapon(F const& f) {
+    for (int i = static_cast<int>(weapon::WeaponType::k_none) + 1;
+         i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
+        SCOPED_TRACE(i);
+        f(static_cast<weapon::WeaponType>(i));
+    }
+}
+
+void expectEqualButHeight(TubeArmGeometry const& got, TubeArmGeometry const& row) {
+    EXPECT_EQ(got.base.right, row.base.right);
+    EXPECT_EQ(got.base.forward, row.base.forward);
+    EXPECT_EQ(got.rest_end.right, row.rest_end.right);
+    EXPECT_EQ(got.rest_end.forward, row.rest_end.forward);
+    EXPECT_EQ(got.base_tangent, row.base_tangent);
+    EXPECT_EQ(got.radius, row.radius);
+    EXPECT_EQ(got.base_flatten, row.base_flatten);
+}
+
+TEST(TubeArmForTest, WithNoStowedGunIsTubeArmAndNulloptExactlyWhereTubeArmIs) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_none),
+                          tubeArm(suit, slot, side));
+                forEveryWeapon([&](weapon::WeaponType gun) {
+                    EXPECT_EQ(tubeArmFor(suit, slot, side, gun).has_value(),
+                              !isLightMedium(suit, slot));
+                });
+            }
+        }
+    }
+}
+
+TEST(TubeArmForTest, TheSlimmestGunGivesTubeArmOnEveryRow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_grenade_launcher_s),
+                          tubeArm(suit, slot, side));
+            }
+        }
+    }
+}
+
+// Medium slot: root and rest end at the gun's stowed centre; small slot: at the larger of that
+// centre and the row's height (the row is a floor). Every other field is the row's.
+TEST(TubeArmForTest, RootsAtTheStowedCentreAndOnSmallSlotsNeverBelowTheRow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                TubeArmGeometry const row = *tubeArm(suit, slot, side);
+                forEveryWeapon([&](weapon::WeaponType gun) {
+                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
+                    MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
+                    expectEqualButHeight(g, row);
+                    EXPECT_EQ(g.rest_end.up, g.base.up);
+                    if (slot == StowSlot::k_medium) {
+                        EXPECT_EQ(g.base.up, centre);
+                    } else {
+                        EXPECT_GE(g.base.up, centre);
+                        EXPECT_GE(g.base.up, row.base.up);
+                        EXPECT_TRUE(g.base.up == centre || g.base.up == row.base.up);
+                    }
+                });
+            }
+        }
+    }
+}
+
+// Both small-slot classes exist: a gun stowed above the row roots at its centre, and the heavy
+// small row lifts `grenade_launcher_s` (its centre below the row) to the row.
+TEST(TubeArmForTest, OnSmallSlotsAGunAboveTheRowRootsAtItsCentreOneBelowAtTheRow) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(label(suit, StowSlot::k_small));
+        MilliMeterI32 const row = tubeArm(suit, StowSlot::k_small, TubeSide::k_right)->base.up;
+        bool some_above = false;
+        forEveryWeapon([&](weapon::WeaponType gun) {
+            MilliMeterI32 const centre = tubeStowKey(suit, StowSlot::k_small, gun)->anchor.up;
+            if (centre <= row) return;
+            some_above = true;
+            EXPECT_EQ(tubeArmFor(suit, StowSlot::k_small, TubeSide::k_right, gun)->base.up, centre);
+        });
+        EXPECT_TRUE(some_above);
+    }
+    constexpr weapon::WeaponType k_slim = weapon::WeaponType::k_grenade_launcher_s;
+    MilliMeterI32 const row =
+        tubeArm(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right)->base.up;
+    MilliMeterI32 const centre =
+        tubeStowKey(suit::SuitType::k_heavy, StowSlot::k_small, k_slim)->anchor.up;
+    EXPECT_LT(centre, row);
+    EXPECT_EQ(
+        tubeArmFor(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right, k_slim)->base.up,
+        row);
+}
+
+TEST(TubeArmForTest, TheLeftTubeMirrorsTheRightForEveryGun) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            forEveryWeapon([&](weapon::WeaponType gun) {
+                TubeArmGeometry const r = *tubeArmFor(suit, slot, TubeSide::k_right, gun);
+                TubeArmGeometry const l = *tubeArmFor(suit, slot, TubeSide::k_left, gun);
+                EXPECT_EQ(l.base, mirroredAcrossRight(r.base));
+                EXPECT_EQ(l.rest_end, mirroredAcrossRight(r.rest_end));
+                EXPECT_EQ(l.base_tangent, mirroredDirection(r.base_tangent));
+            });
+        }
+    }
+}
+
+// The drawn torso's half width at `up` per `TubeArmGeometry`'s rule: the outermost `right` (any
+// `forward`) inside a yoke, chest, abdomen or pelvis part, plus `inflation / 2`. Sampled on a
+// 0.25 mm `right` and 1 mm `forward` grid, so at or below the exact value by at most a step.
+double drawnTorsoHalfWidthMm(suit::SuitType suit, double up) {
+    double best = 0.0;
+    for (BodyPart const& part : suitCoreBody(suit)) {
+        if (part.kind != BodyPartKind::k_yoke && part.kind != BodyPartKind::k_chest &&
+            part.kind != BodyPartKind::k_abdomen && part.kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        for (double f = -600.0; f <= 600.0; f += 1.0) {
+            for (double r = 600.0; r > best; r -= 0.25) {
+                if (bodyPartOutsideMm(part, r, f, up) <= 0.0) {
+                    best = r;
+                    break;
+                }
+            }
+        }
+    }
+    return best + (suitGeometry(suit).body_proportions.inflation / 2).numerical_value_in(mm);
+}
+
+// The free tube's rest end: the root moved straight out to its side (same forward and up), to the
+// drawn torso's half width less the radius: the chest silhouette on the medium slots, the largest
+// multiple of 5 within the drawn waist parts on the small slots.
+TEST(TubeArmTest, TheRestEndIsTheRootMovedOutToTheDrawnTorsosEdgeLessTheRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            EXPECT_EQ(g.rest_end.forward, g.base.forward);
+            EXPECT_EQ(g.rest_end.up, g.base.up);
+            EXPECT_GT(g.rest_end.right, g.base.right) << "out along the root tangent";
+            if (slot == StowSlot::k_medium) {
+                EXPECT_EQ(g.rest_end.right,
+                          bodySilhouette(suitGeometry(suit).body_proportions).chest - g.radius);
+                continue;
+            }
+            double const w = drawnTorsoHalfWidthMm(suit, g.base.up.numerical_value_in(mm));
+            double const tip = (g.rest_end.right + g.radius).numerical_value_in(mm);
+            EXPECT_EQ(g.rest_end.right.numerical_value_in(mm) % 5, 0);
+            EXPECT_LE(tip, w + 0.25) << "inside the drawn outline";
+            EXPECT_GT(tip + 5.0, w) << "the largest multiple of 5";
         }
     }
 }
@@ -307,16 +475,6 @@ TEST(TubeAttachTest, RearAttachIsTheRearFaceCentreAndFrontAttachIsOnTheTopFace) 
     }
 }
 
-// Every weapon type (`k_none` excluded): the stow rule holds for every weapon type.
-template <typename F>
-void forEveryWeapon(F const& f) {
-    for (int i = static_cast<int>(weapon::WeaponType::k_none) + 1;
-         i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
-        SCOPED_TRACE(i);
-        f(static_cast<weapon::WeaponType>(i));
-    }
-}
-
 TEST(TubeStowKeyTest, IsNulloptExactlyForTheLightsMediumSlotAtEveryFloor) {
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
@@ -409,6 +567,35 @@ TEST(TubeAttachTest, MuzzleAttachIsTheMuzzleFaceCentreTheRearAttachsMirror) {
         EXPECT_EQ(tubeMuzzleAttach(type),
                   (FrameOffsetMm{.right = 0 * mm, .forward = h.forward, .up = 0 * mm}));
         EXPECT_EQ(tubeMuzzleAttach(type).forward, -tubeRearAttach(type).forward);
+    });
+}
+
+// The grip: on the end face at the vertical centre, the ball's rim flush with the top face, for a
+// radius below the gun's half depth and one at or above it (the rule still holds).
+TEST(TubeGraspOffsetTest, SitsOnTheEndFaceItsRimFlushWithTheTopForAnyRadius) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+        for (MilliMeterI32 const r : {1 * mm, h.up, h.up + 50 * mm}) {
+            FrameOffsetMm const right = tubeGraspOffset(type, TubeSide::k_right, r);
+            FrameOffsetMm const left = tubeGraspOffset(type, TubeSide::k_left, r);
+            EXPECT_EQ(right,
+                      (FrameOffsetMm{.right = 0 * mm, .forward = -h.forward, .up = h.up - r}));
+            EXPECT_EQ(left, (FrameOffsetMm{
+                                .right = right.right, .forward = -right.forward, .up = right.up}))
+                << "left is right with forward negated";
+        }
+    });
+}
+
+TEST(TubeGraspOffsetTest, UpFallsOneForOneWithTheRadius) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        for (TubeSide const side : k_sides) {
+            FrameOffsetMm const a = tubeGraspOffset(type, side, 10 * mm);
+            FrameOffsetMm const b = tubeGraspOffset(type, side, 27 * mm);
+            EXPECT_EQ(a.up - b.up, 17 * mm);
+            EXPECT_EQ(a.forward, b.forward);
+            EXPECT_EQ(a.right, b.right);
+        }
     });
 }
 

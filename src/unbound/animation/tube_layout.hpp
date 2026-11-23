@@ -105,16 +105,40 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   (`tubeCurves`, each curve sampled at 33 evenly spaced parameters, those within
 ///   `k_tube_root_skip` radii of the root skipped), of the signed distance (mm) from the sample to
 ///   the obstacle minus the tube's radius: negative means the tube enters it. `body_mm`: the core
-///   body (`suitCoreBody`) without the human arm parts; `main_mm`: the main thruster orbs;
+///   body (`suitCoreBody`) without the human arm parts and without `k_backpack` (an undrawn
+///   landmark on the ridge suits, inside MERC's drawn panel); `main_mm`: the main thruster orbs;
 ///   `gun_mm`: every other stowed gun's box (`idleWeaponPose`; the guns of the other tube slot and
 ///   of the large carrier that `measureTubeClearance` adds), the tube's own gun excluded. `+inf`
 ///   when there is no such obstacle. `end_step_mm`: the largest move of any tube's end between
-///   consecutive 1 ms samples.
+///   consecutive 1 ms samples. `own_stow_mm`: the stowed state (current slot melee, no switch):
+///   the least clearance of the measured gun's two tubes to that gun's folded stow box.
+///   `own_gun_mm[i]`: the same over the path's 1 ms samples against the gun's current folded box
+///   (`tubeSwitchPoses` while on its path, its stow box while stowed, none while drawn), attached
+///   or free. Both sample `tubeCurvePoint` at 33 even parameters and skip samples within
+///   `k_tube_root_skip` radii of the root and within 2 radii of the end (the grip); `+inf` when
+///   nothing is measured. `shape_step_mm[i]`: the largest symmetric Hausdorff distance (from a
+///   vertex of either polyline to the other polyline) between a tube's 33-point polylines at
+///   consecutive samples, over every tube of the suit. `stow_body_mm`: the stowed state's two
+///   tubes of the measured gun's slot against the core body (as `body_mm`: same parts, 33
+///   samples, root skip). `rest_body_mm` and `rest_main_mm`: the drawn state (the measured gun's
+///   slot current, no switch), that slot's two free rest stubs against the core body and the main
+///   thruster orbs (as `body_mm` and `main_mm`).
+/// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
+///   `own_stow_mm >= 0` (measured least: 3.8 on heavy small `grenade_launcher_s`, 4.1 to 4.8 on
+///   every other suit, slot and gun); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured
+///   excess `shape_step_mm[i] - end_step_mm[i]` at most 6.4); `stow_body_mm >= 0`,
+///   `rest_body_mm >= 0` and `rest_main_mm >= 0` (measured least: 12.9, 11.2 and 56.4).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
     std::array<double, 2> gun_mm;
     std::array<double, 2> end_step_mm;
+    double own_stow_mm;
+    std::array<double, 2> own_gun_mm;
+    std::array<double, 2> shape_step_mm;
+    double stow_body_mm;
+    double rest_body_mm;
+    double rest_main_mm;
 };
 
 /// \brief The most 1 ms samples of a fresh tube switch a switching gun may be inside the turning

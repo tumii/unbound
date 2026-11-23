@@ -1301,14 +1301,21 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 
 std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve, bool flatten) {
     std::vector<TubeDrawSegment> segments;
-    segments.reserve(k_tube_draw_segments);
+    std::size_t const count = k_tube_draw_segments + k_tube_bend_draw_segments;
+    segments.reserve(count);
     double const radius = curve.radius_mm;
+    CubicSpan const leg{.control_mm = curve.shape.leg_mm};
+    CubicSpan const bend{.control_mm = curve.shape.bend_mm};
     unbound::Vec3<double> normal{0.0, 0.0, 1.0};
     unbound::Vec3<double> across{1.0, 0.0, 0.0};
-    unbound::Vec3<double> previous = unbound::tubeCurvePoint(curve, 0.0);
-    for (std::size_t i = 0; i < k_tube_draw_segments; ++i) {
-        unbound::Vec3<double> const next = unbound::tubeCurvePoint(
-            curve, static_cast<double>(i + 1) / static_cast<double>(k_tube_draw_segments));
+    unbound::Vec3<double> previous = cubicSpanPoint(leg, 0.0);
+    for (std::size_t i = 0; i < count; ++i) {
+        unbound::Vec3<double> const next =
+            i < k_tube_draw_segments
+                ? cubicSpanPoint(
+                      leg, static_cast<double>(i + 1) / static_cast<double>(k_tube_draw_segments))
+                : cubicSpanPoint(bend, static_cast<double>(i + 1 - k_tube_draw_segments) /
+                                           static_cast<double>(k_tube_bend_draw_segments));
         unbound::Vec3<double> const delta = next - previous;
         double const length = unbound::magnitude(delta);
         if (length > 1e-9) {
@@ -1393,11 +1400,13 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                     continue;
                 }
                 case AuxArmStyle::k_telescoping: {
-                    CubicSpan const span{.control_mm = {curve.control_mm[0], curve.control_mm[1],
-                                                        curve.control_mm[2], curve.control_mm[3]}};
+                    std::array<CubicSpan, 2> const spans{
+                        CubicSpan{.control_mm = curve.shape.leg_mm},
+                        CubicSpan{.control_mm = curve.shape.bend_mm}};
+                    std::size_t const span_count = curve.shape.bend_rad > 0.0 ? 2 : 1;
                     std::vector<TubeSample> const path =
-                        sampleTube(std::span<CubicSpan const>(&span, 1), k_tube_draw_segments,
-                                   curve.radius_mm, curve.radius_mm);
+                        sampleTube(std::span<CubicSpan const>(spans.data(), span_count),
+                                   k_tube_draw_segments, curve.radius_mm, curve.radius_mm);
                     addTelescope(entity_renderer, path, k_telescope_aux_sleeves, body_color,
                                  armor_color);
                     continue;
