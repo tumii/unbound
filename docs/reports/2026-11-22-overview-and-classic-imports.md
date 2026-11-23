@@ -1,10 +1,11 @@
 # Run log: overview lighting and classic map imports
 
-Next: D3, O5
+Next: D4, O6
 
 ## Decisions
 
 - D1: PLAN-far-view-clear's fog weight promised "strictly between 0 and 1 inside the open interval", which float cannot keep 1 mm from either end. Kept the implementation, weakened the promise to "from 1 m inside either end" and re-pinned the test at ±1 m (plan test contract changed accordingly).
+- D3: PLAN-classic-ta-shape-fit stopped at step 4 (twin images dropped by burial; Arx and Drydock over the solids budget). Marked the plan blocked and sent the findings to planner-11-18-maps, who set it ready with an addendum (pairs buried together, budget 1.2x + 1000, floor window back to 1.5 m); a fresh coder_high continued on the same branch.
 - D2: PLAN-classic-ta-arx-ride's 8 ramp arcs start 2.9-3.2 m above the trough floor (fitted to the original TA ramp meshes). Accepted as faithful and sent to playtest (P-MAP-81 step 5) instead of a redesign outside the plan.
 
 ## Open points
@@ -13,6 +14,7 @@ Next: D3, O5
 - O2: `docs/ORCHESTRATION.md` line 117 has dropped words ("builds `//tools/scene_viewer` in the, ... hands over one of PNGs ... switches the HUD or a on").
 
 - O3: Issue 26-11-22-20 (Decide): with the fog gone, high free and top views show the full terrain grid and height lines, which map select hides; keep them or fade them with height?
+- O5: Issue 26-11-23-07 (Decide): Drydock's central hull stays a stepped voxel shell after the shape fit; fit it in a later plan or keep it voxel?
 - O4: Arx ramps (D2): whether a suit's head catches a ramp's lower edge, and the bare inner-corner shell at the two centre bends, are P-MAP-81 steps 5 and 6.
 
 ## Plans
@@ -52,6 +54,13 @@ MERGED d566dab, 806 unit + 2 smoke tests green.
 Checklist: STATUS unchanged (summary holds); status/animation.md touched (flag reach sentence); issues touched (26-11-23-01 yoke graze, -02 side-on steps, -03 pull-in flight beside the claw, filed with code links; 26-11-14-06 step reference updated); PLAYTEST touched (P-ARM-61 replaces P-ARM-11, 20, 50, 51); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
 Runs: coder 63 calls / 20.7 min + 3 / 1.4 min; tester 35 / 6.4 min + 2 / 0.7 min; reviewer 12 / 2.2 min; art critic 21 / 2.1 min + 19 / 1.0 min; 9 files changed plus 2 issues deleted.
 
+### PLAN-classic-ta-shape-fit (lane B, Pair: high)
+
+TA buildings are fitted boxes, yawed and tapered boxes, wedges and frustums (`mesh_fit.py` feeding `interior_fit` in world tiles); `_bsp` meshes, band-cut groups and rocks stay voxel; twin pieces are dropped as buried only together; all five TA sources regenerated within the revised budget (Arx 5815, DX 815, Drydock 24310, Katabatic 1935, Raindance 1293 solids). Blocked once at step 4 and resumed after the planner's addendum (D3); one comment-only round closed the reviewer-confirmed `meets_band` contract gap (no reviewer rerun, tester re-ran); reviewer_high and critic mergeable, critic after a second batch (my first eye cameras sat inside walls and used one offset for mirrored twins).
+MERGED 11acbc9, 807 unit + 2 smoke tests green.
+Checklist: STATUS unchanged (TA summary holds); status/maps.md touched (TA converter bullet: fit path, voxel routes, twin burial); issues touched (26-11-23-04 to -07 filed with links, 26-11-22-04 title count, 26-11-22-09 module name); PLAYTEST touched (P-MAP-83); KEYS unchanged; MAP touched (`mesh_fit.py`); plan deleted; worktree and branch removed; journals deleted with the worktree.
+Runs: coder_high 100 calls / 57 min (stopped at step 4) + resume 48 / 29 min + 4 / 1.2 min; tester 29 / 6.9 min + 3 / 1.1 min; reviewer_high 51 / 7.0 min; art critic 43 / 3.7 min + 17 / 1.5 min; 13 files changed including five regenerated manifests.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
@@ -60,3 +69,5 @@ Runs: coder 63 calls / 20.7 min + 3 / 1.4 min; tester 35 / 6.4 min + 2 / 0.7 min
 - The arx-ride plan named no scene shots although it changes visible map geometry. My first low corner cameras sat above the trough rim, so a second batch was needed. Plans for visible map work should name in-trough or first-person cameras with coordinates.
 - Scene-viewer world coordinates are the manifest's rotated by `rotate_quarter_turns` (2: (x, y) -> (-x, -y); 3: (x, y) -> (y, -x)); coders report manifest coordinates, so the first flag-bases probe shot missed. A note in `docs/status/maps.md`'s scene viewer bullet would save the next run a probe.
 - About 20 stale agent worktrees from earlier sessions are still registered (most locked by old agent pids). They are not this run's to remove; the developer may want to prune them.
+- Shot scripts for mirrored twin bases need the mirrored camera offset per team, and eye cameras inside TA flag buildings need the opening positions of the flag-bases script; both cost a critic round here.
+- A ready plan whose final numbers were still being entered reached the coder (shape-fit step 4); planners should set `ready` only after every table row is filled.
