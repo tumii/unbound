@@ -654,6 +654,59 @@ TEST(TubeAttachPointTest, IsTheAttachOffsetInTheBoxsFrame) {
     }
 }
 
+// --- tubeBendRadiusMm, tubeGraspPoint ---
+
+TEST(TubeBendRadiusTest, IsTheRadiusPlusHalfTheStowGap) {
+    double const half_gap = 0.5 * k_stow_gap.numerical_value_in(mm);
+    for (MilliMeterI32 const r : {14 * mm, 31 * mm}) {
+        EXPECT_DOUBLE_EQ(tubeBendRadiusMm(r) - r.numerical_value_in(mm), half_gap);
+    }
+    EXPECT_DOUBLE_EQ(tubeBendRadiusMm(31 * mm) - tubeBendRadiusMm(14 * mm), 17.0);
+}
+
+Vec3<Length> rotatedZ(Vec3<Length> const& v, double c, double s) {
+    return Vec3<Length>{(v.x * c) - (v.y * s), (v.x * s) + (v.y * c), v.z};
+}
+
+Vec3<double> rotatedZ(Vec3<double> const& v, double c, double s) {
+    return Vec3<double>{(v.x * c) - (v.y * s), (v.x * s) + (v.y * c), v.z};
+}
+
+TEST(TubeGraspPointTest, IsTheGraspOffsetInTheBoxsFrameAndMovesWithTheBox) {
+    WeaponBoxPose box{};
+    box.center = Vec3<Length>{100.0 * mm, -50.0 * mm, 900.0 * mm};
+    box.forward = Vec3<double>{0.0, 0.0, -1.0};
+    box.up = Vec3<double>{0.0, 1.0, 0.0};
+    box.right = cross(box.forward, box.up);
+    Vec3<Length> const shift{30.0 * mm, -70.0 * mm, 12.0 * mm};
+    double const c = std::cos(0.7);
+    double const sn = std::sin(0.7);
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_impaler_m}) {
+        box.half_extents = weaponFrameVec(weaponFoldedHalfExtents(type));
+        for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+            for (MilliMeterI32 const r : {14 * mm, 18 * mm}) {
+                FrameOffsetMm const o = tubeGraspOffset(type, side, r);
+                Vec3<Length> const at = tubeGraspPoint(box, type, side, r);
+                expectNear(box.center + box.right * MilliMeterF64{o.right} +
+                               box.up * MilliMeterF64{o.up} +
+                               box.forward * MilliMeterF64{o.forward},
+                           at, 1e-6 * mm);
+                WeaponBoxPose moved = box;
+                moved.center = box.center + shift;
+                expectNear(at + shift, tubeGraspPoint(moved, type, side, r), 1e-6 * mm);
+                WeaponBoxPose turned = box;
+                turned.center = rotatedZ(box.center, c, sn);
+                turned.forward = rotatedZ(box.forward, c, sn);
+                turned.up = rotatedZ(box.up, c, sn);
+                turned.right = rotatedZ(box.right, c, sn);
+                expectNear(rotatedZ(at, c, sn), tubeGraspPoint(turned, type, side, r), 1e-6 * mm);
+            }
+        }
+    }
+}
+
 // --- tubeCurves ---
 
 std::vector<TubeCurve> curvesAt(Switching const& s, double pitch, TickPoint now) {
@@ -696,12 +749,12 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 EXPECT_TRUE(c.attached);
-                expectNear(tubeAttachPoint(stow, gun, c.side), toLength(c.control_mm[3]),
-                           k_on_point);
-                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
+                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius),
+                           toLength(c.shape.bend_mm[3]), k_on_point);
                 expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
                                         MilliMeterF64{g.base.up}},
-                           toLength(c.control_mm[0]), 1.0 * mm);
+                           toLength(c.shape.leg_mm[0]), 1.0 * mm);
             }
         }
     }
@@ -720,7 +773,7 @@ TEST(TubeCurvesTest, AttachedTubesArriveIntoTheRearAndMuzzleFaces) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 ASSERT_TRUE(c.attached);
-                Vec3<double> const leg = c.control_mm[3] - c.control_mm[2];
+                Vec3<double> const leg = c.shape.bend_mm[3] - c.shape.bend_mm[2];
                 ASSERT_GT(magnitude(leg), 0.0);
                 Vec3<double> const want =
                     c.side == TubeSide::k_right ? stow.forward : -stow.forward;
@@ -738,23 +791,98 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
         for (auto const& [slot, layout] : layouts(suit)) {
             PlayerState drawn = layout.state;
             drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
             for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
                 if (c.slot != slot) continue;
                 EXPECT_FALSE(c.attached);
-                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
                 expectNear(
                     Vec3<Length>{MilliMeterF64{g.rest_end.right}, MilliMeterF64{g.rest_end.forward},
                                  MilliMeterF64{g.rest_end.up}},
-                    toLength(c.control_mm[3]), 1.0 * mm);
+                    toLength(c.shape.bend_mm[3]), 1.0 * mm);
             }
         }
     }
 }
 
-// Through every switch (criteria 2, 3 and 10): every tube end moves at most 20 mm per 1 ms at
-// pitch 0 except the right one on the outgoing tube leg, which follows the gun's free rear end
-// (logged only), every end continuous across the keys, `attached` exactly
-// while the tube holds the gun, an attached end on its attach point, every control point finite.
+// Criterion 6: stowed, both tubes attached and bent into a U: a full one on the medium slots, at
+// least 0.99 pi on the small ones.
+TEST(TubeCurvesTest, AStowedGunsTubesBendIntoAU) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (TubeCurve const& c : tubeCurves(layout.state, aimAt(layout.state, 0.0), k_now)) {
+                if (c.slot != slot) continue;
+                SCOPED_TRACE(label(suit, slot, gun, 0.0) + " side " +
+                             std::to_string(static_cast<int>(c.side)));
+                ASSERT_TRUE(c.attached);
+                if (slot == StowSlot::k_medium) {
+                    EXPECT_NEAR(c.shape.bend_rad, std::numbers::pi, 1e-6);
+                } else {
+                    EXPECT_GE(c.shape.bend_rad, 0.99 * std::numbers::pi);
+                    EXPECT_LE(c.shape.bend_rad, std::numbers::pi);
+                }
+            }
+        }
+    }
+}
+
+// Criterion 7: drawn, the slot's tubes are straight stubs: no bend, the whole tube on the root's
+// tangent line.
+TEST(TubeCurvesTest, DrawnTubesAreStraightStubsOnTheirRootTangent) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            PlayerState drawn = layout.state;
+            drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
+                if (c.slot != slot) continue;
+                SCOPED_TRACE(label(suit, slot, gun, 0.0) + " side " +
+                             std::to_string(static_cast<int>(c.side)));
+                EXPECT_FALSE(c.attached);
+                EXPECT_NEAR(c.shape.bend_rad, 0.0, 1e-9);
+                Vec3<double> const root = c.shape.leg_mm[0];
+                Vec3<double> const out = c.shape.leg_mm[1] - root;
+                ASSERT_GT(magnitude(out), 1e-9);
+                Vec3<double> const u = normalized(out);
+                for (double const t : {0.25, 0.5, 0.75, 1.0}) {
+                    Vec3<double> const rel = tubeCurvePoint(c, t) - root;
+                    EXPECT_NEAR(magnitude(rel - (u * dot(rel, u))), 0.0, 1e-6) << t;
+                    EXPECT_GE(dot(rel, u), 0.0) << t;
+                }
+            }
+        }
+    }
+}
+
+// Criterion 3: every root's ball lies within its stowed gun's vertical extent, so it hides behind
+// the gun seen from behind.
+TEST(TubeCurvesTest, EveryRootBallLiesWithinItsStowedGunsHeight) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
+                MilliMeterI32 const half = weaponFoldedHalfExtents(gun).right;
+                for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
+                    EXPECT_GE(g.base.up - g.radius, centre - half);
+                    EXPECT_LE(g.base.up + g.radius, centre + half);
+                }
+            }
+        }
+    }
+}
+
+// Through every switch: every tube end not attached at both of two
+// consecutive 1 ms samples moves at most 20 mm between them at pitch 0, except the right one on
+// the outgoing tube leg, which follows the gun's free rear end (logged only); an end attached at
+// both rides its grip point and is not speed-bounded; every end continuous across the keys,
+// `attached` exactly while the tube holds the gun, an attached end on its attach point, every
+// control point finite.
 TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) {
     for (suit::SuitType const suit : k_suits) {
         double const d_ms = switchNs(suit) / 1e6;
@@ -767,6 +895,7 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                     SCOPED_TRACE(label(suit, slot, gun, pitch) + (incoming ? " in" : " out"));
                     WeaponAim const aim = aimAt(s.state, pitch);
                     std::array<std::optional<Vec3<double>>, 2> last;
+                    std::array<bool, 2> last_attached{false, false};
                     std::string const name =
                         label(suit, slot, gun, pitch) + (incoming ? " in" : " out");
                     std::array<JumpLog, 2> logs{JumpLog{"right tube end " + name},
@@ -782,8 +911,8 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                         std::vector<TubeCurve> const b = curvesAt(s, pitch, t + 1000 * ns);
                         ASSERT_EQ(a.size(), b.size());
                         for (std::size_t i = 0; i < a.size(); ++i) {
-                            EXPECT_LE(magnitude(toLength(a[i].control_mm[3]) -
-                                                toLength(b[i].control_mm[3])),
+                            EXPECT_LE(magnitude(toLength(a[i].shape.bend_mm[3]) -
+                                                toLength(b[i].shape.bend_mm[3])),
                                       0.5 * mm)
                                 << "tube " << i << " jumps at " << key;
                         }
@@ -794,31 +923,36 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                             tubeSwitchPoses(s.state, aim, now, {}, s.presentation);
                         std::optional<SwitchGunPose> const g = incoming ? p.incoming : p.outgoing;
                         for (TubeCurve const& c : curvesAt(s, pitch, now)) {
-                            for (Vec3<double> const& q : c.control_mm) {
-                                ASSERT_TRUE(std::isfinite(q.x) && std::isfinite(q.y) &&
-                                            std::isfinite(q.z));
+                            for (auto const& span : {c.shape.leg_mm, c.shape.bend_mm}) {
+                                for (Vec3<double> const& q : span) {
+                                    ASSERT_TRUE(std::isfinite(q.x) && std::isfinite(q.y) &&
+                                                std::isfinite(q.z));
+                                }
                             }
                             if (c.slot != slot) continue;
                             std::size_t const side = static_cast<std::size_t>(c.side);
                             if (last[side]) {
                                 Length const step =
-                                    magnitude(toLength(c.control_mm[3]) - toLength(*last[side]));
+                                    magnitude(toLength(c.shape.bend_mm[3]) - toLength(*last[side]));
                                 logs[side].add(step);
                                 bool const chasing_rear =
                                     !incoming && c.side == TubeSide::k_right &&
                                     tubeOutgoingProgress(s.state, now) >= k_hand_back_end - 1e-3;
-                                if (pitch == 0.0 && !chasing_rear) {
+                                bool const held_both = c.attached && last_attached[side];
+                                if (pitch == 0.0 && !held_both && !chasing_rear) {
                                     EXPECT_LE(step, k_max_jump) << ms << " side " << side;
                                 }
                             }
-                            last[side] = c.control_mm[3];
+                            last[side] = c.shape.bend_mm[3];
+                            last_attached[side] = c.attached;
                             if (!g.has_value()) continue;
                             Holder const mine = c.side == TubeSide::k_right ? Holder::k_right_tube
                                                                             : Holder::k_left_tube;
                             EXPECT_EQ(c.attached, g->holder == mine) << ms << " side " << side;
                             if (c.attached) {
-                                expectNear(tubeAttachPoint(g->box, gun, c.side),
-                                           toLength(c.control_mm[3]), k_on_point);
+                                expectNear(tubeGraspPoint(g->box, gun, c.side,
+                                                          tubeArm(suit, slot, c.side)->radius),
+                                           toLength(c.shape.bend_mm[3]), k_on_point);
                             }
                         }
                     }
@@ -846,7 +980,7 @@ TEST(TubeCurvesTest, TheReleasedRightTubePullsBackThenRestsBeforeTheSwitchEnds) 
             auto const right_end = [&](TickPoint now) {
                 for (TubeCurve const& c : curvesAt(s, 0.0, now)) {
                     if (c.slot == slot && c.side == TubeSide::k_right) {
-                        return toLength(c.control_mm[3]);
+                        return toLength(c.shape.bend_mm[3]);
                     }
                 }
                 ADD_FAILURE() << "no right tube";
@@ -926,12 +1060,25 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
                 EXPECT_GE(lift.return_mm, 0.0);
                 TubeClearance const c = measureTubeClearance(*layout);
+                std::printf("[measured] %s tube clearance own stow %.1f\n",
+                            label(suit, slot, gun, 0.0).c_str(), c.own_stow_mm);
+                EXPECT_GE(c.own_stow_mm, 0.0);
+                std::printf(
+                    "[measured] %s tube clearance stow body %.1f rest body %.1f rest main "
+                    "%.1f\n",
+                    label(suit, slot, gun, 0.0).c_str(), c.stow_body_mm, c.rest_body_mm,
+                    c.rest_main_mm);
+                EXPECT_GE(c.stow_body_mm, 0.0) << "stowed tubes against the body";
+                EXPECT_GE(c.rest_body_mm, 0.0) << "drawn slot's stubs against the body";
+                EXPECT_GE(c.rest_main_mm, 0.0) << "drawn slot's stubs against the main orbs";
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(
                         "[measured] %s %s tube clearance body %.1f main %.1f gun %.1f "
-                        "end step %.1f\n",
+                        "own gun %.1f end step %.1f shape step %.1f\n",
                         label(suit, slot, gun, 0.0).c_str(), i == 0 ? "in" : "out", c.body_mm[i],
-                        c.main_mm[i], c.gun_mm[i], c.end_step_mm[i]);
+                        c.main_mm[i], c.gun_mm[i], c.own_gun_mm[i], c.end_step_mm[i],
+                        c.shape_step_mm[i]);
+                    EXPECT_LE(c.shape_step_mm[i], c.end_step_mm[i] + 20.0);
                 }
                 std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
                             tubeMaxStretch(*layout));

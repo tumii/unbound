@@ -531,10 +531,14 @@ TEST(TubeCurvesTest, TubeEndsAreContinuousAcrossAnInterruption) {
             ASSERT_EQ(a.size(), b.size());
             for (std::size_t i = 0; i < a.size(); ++i) {
                 EXPECT_EQ(a[i].attached, b[i].attached) << i;
-                for (std::size_t k = 0; k < 4; ++k) {
-                    EXPECT_NEAR(a[i].control_mm[k].x, b[i].control_mm[k].x, 0.01) << i << k;
-                    EXPECT_NEAR(a[i].control_mm[k].y, b[i].control_mm[k].y, 0.01) << i << k;
-                    EXPECT_NEAR(a[i].control_mm[k].z, b[i].control_mm[k].z, 0.01) << i << k;
+                for (std::size_t k = 0; k < 8; ++k) {
+                    Vec3<double> const& u =
+                        k < 4 ? a[i].shape.leg_mm[k] : a[i].shape.bend_mm[k - 4];
+                    Vec3<double> const& v =
+                        k < 4 ? b[i].shape.leg_mm[k] : b[i].shape.bend_mm[k - 4];
+                    EXPECT_NEAR(u.x, v.x, 0.01) << i << k;
+                    EXPECT_NEAR(u.y, v.y, 0.01) << i << k;
+                    EXPECT_NEAR(u.z, v.z, 0.01) << i << k;
                 }
             }
         }
@@ -1277,10 +1281,12 @@ TEST(TubeSwitchPosesTest, TheStowingGunIsContinuousAcrossTheStampThatMakesTwoSto
 
 void expectSameCurve(TubeCurve const& want, TubeCurve const& got) {
     EXPECT_EQ(want.attached, got.attached);
-    for (std::size_t i = 0; i < want.control_mm.size(); ++i) {
-        EXPECT_NEAR(want.control_mm[i].x, got.control_mm[i].x, 1e-6);
-        EXPECT_NEAR(want.control_mm[i].y, got.control_mm[i].y, 1e-6);
-        EXPECT_NEAR(want.control_mm[i].z, got.control_mm[i].z, 1e-6);
+    for (std::size_t i = 0; i < 8; ++i) {
+        Vec3<double> const& w = i < 4 ? want.shape.leg_mm[i] : want.shape.bend_mm[i - 4];
+        Vec3<double> const& g = i < 4 ? got.shape.leg_mm[i] : got.shape.bend_mm[i - 4];
+        EXPECT_NEAR(w.x, g.x, 1e-6);
+        EXPECT_NEAR(w.y, g.y, 1e-6);
+        EXPECT_NEAR(w.z, g.z, 1e-6);
     }
 }
 

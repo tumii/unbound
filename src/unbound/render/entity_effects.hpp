@@ -930,8 +930,12 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
                       unbound::BodyMotion const& motion);
 
-/// \brief How many straight pieces a drawn tube is cut into along its curve.
+/// \brief How many straight pieces a drawn tube's leg is cut into.
 inline constexpr std::size_t k_tube_draw_segments = 16;
+
+/// \brief How many straight pieces a drawn tube's bend is cut into: 8 (engineering: 22.5 degrees
+///   per piece on a full U).
+inline constexpr std::size_t k_tube_bend_draw_segments = 8;
 
 /// \brief Over how many pieces from the root the mesh model's flattened base section rounds out.
 inline constexpr std::size_t k_tube_flatten_segments = 4;
@@ -948,8 +952,13 @@ struct TubeDrawSegment {
     double half_depth_mm;
 };
 
-/// \brief The `k_tube_draw_segments` pieces of `curve` (animation/tube_switch.hpp `TubeCurve`):
-///   piece `i` from `tubeCurvePoint(curve, i / n)` to `tubeCurvePoint(curve, (i + 1) / n)`.
+/// \brief The `k_tube_draw_segments + k_tube_bend_draw_segments` pieces of `curve`
+///   (animation/tube_switch.hpp `TubeCurve`): with `n = k_tube_draw_segments` and `m =
+///   k_tube_bend_draw_segments`, piece `i < n` runs along the leg cubic `curve.shape.leg_mm` from
+///   parameter `i / n` to `(i + 1) / n`, piece `n + j` along the bend cubic `curve.shape.bend_mm`
+///   from `j / m` to `(j + 1) / m`. So the chain runs from `tubeCurvePoint(curve, 0)` to
+///   `tubeCurvePoint(curve, 1)` and every piece end lies on the curve. With no bend (`bend_rad`
+///   0) the bend pieces have zero length and are kept.
 /// \detail `flatten` true (the mesh model): with `f = curve.base_flatten` and `s = min(1, i /
 ///   k_tube_flatten_segments)`, the section's width : depth is `w = f + (1 - f) s` (the base
 ///   flattened `f : 1`, round from piece `k_tube_flatten_segments` on) at the same area as the
@@ -989,10 +998,11 @@ inline constexpr double k_tube_root_cap_half_length_mm = 1.0;
 ///   than 1e-6 mm), so its outer face lies on the first ring; and `addSphere(S.back().end,
 ///   S.back().half_depth_mm, armor_color)`. Three draws per tube. `k_mesh`
 ///   with `k_telescoping` instead draws per curve `T` `addTelescopingTube(telescopeTube(
-///   sampleTube({CubicSpan{T.control_mm}}, k_tube_draw_segments, T.radius_mm, T.radius_mm),
-///   k_telescope_aux_sleeves), armor_color, eyeOrbColor(body_color),
-///   k_glow_peak_telescope_ring)`. `k_capsule` and `k_body` ignore `aux_style`. From state alone,
-///   so a joined client draws the same. The 2D renderer draws no tubes.
+///   sampleTube(spans, k_tube_draw_segments, T.radius_mm, T.radius_mm), k_telescope_aux_sleeves),
+///   armor_color, eyeOrbColor(body_color), k_glow_peak_telescope_ring)` with `spans`
+///   `{CubicSpan{T.shape.leg_mm}, CubicSpan{T.shape.bend_mm}}` when `T.shape.bend_rad > 0` and
+///   `{CubicSpan{T.shape.leg_mm}}` otherwise. `k_capsule` and `k_body` ignore `aux_style`. From
+///   state alone, so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 /// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
 void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,

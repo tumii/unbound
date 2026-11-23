@@ -118,6 +118,76 @@ WeaponBoxPose foldedOn(WeaponBoxPose const& box, weapon::WeaponType gun) {
     return folded;
 }
 
+/// \brief The distance (mm) from `p` to the segment from `a` to `b`.
+double segmentDistanceMm(V const& p, V const& a, V const& b) {
+    V const ab = b - a;
+    double const len_sq = dot(ab, ab);
+    double const s = len_sq > 1e-12 ? std::clamp(dot(p - a, ab) / len_sq, 0.0, 1.0) : 0.0;
+    return magnitude(p - (a + ab * s));
+}
+
+/// \brief How many even parameters a tube is sampled at in `measureTubeClearance`.
+inline constexpr std::size_t k_tube_clearance_samples = 33;
+
+/// \brief A tube's centre line at `k_tube_clearance_samples` even parameters.
+using TubePolyline = std::array<V, k_tube_clearance_samples>;
+
+/// \brief `curve` sampled by `tubeCurvePoint` at `k_tube_clearance_samples` even parameters.
+TubePolyline tubePolyline(TubeCurve const& curve) {
+    TubePolyline points{};
+    for (std::size_t q = 0; q < k_tube_clearance_samples; ++q) {
+        points[q] = tubeCurvePoint(
+            curve, static_cast<double>(q) / static_cast<double>(k_tube_clearance_samples - 1));
+    }
+    return points;
+}
+
+/// \brief The symmetric Hausdorff distance (mm) between the polylines `x` and `y`: the largest
+///   distance from a vertex of either to the other polyline.
+double polylineHausdorffMm(TubePolyline const& x, TubePolyline const& y) {
+    auto const to_line = [](V const& p, TubePolyline const& line) {
+        double best = std::numeric_limits<double>::infinity();
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            best = std::min(best, segmentDistanceMm(p, line[i], line[i + 1]));
+        }
+        return best;
+    };
+    double h = 0.0;
+    for (V const& p : x) h = std::max(h, to_line(p, y));
+    for (V const& p : y) h = std::max(h, to_line(p, x));
+    return h;
+}
+
+/// \brief The least clearance (mm) of `curve` (sampled as `points`) to `box`: `boxSphereMm` of
+///   each sample with the tube's radius, samples within `k_tube_root_skip` radii of the root and
+///   within 2 radii of the end skipped; `+inf` when every sample is skipped.
+double ownGunClearanceMm(TubeCurve const& curve, TubePolyline const& points,
+                         WeaponBoxPose const& box) {
+    double const r = curve.radius_mm;
+    double best = std::numeric_limits<double>::infinity();
+    for (V const& p : points) {
+        if (magnitude(p - curve.shape.leg_mm[0]) < k_tube_root_skip * r) continue;
+        if (magnitude(p - points.back()) < 2.0 * r) continue;
+        best = std::min(best, boxSphereMm(box, p, r));
+    }
+    return best;
+}
+
+/// \brief The current box of the gun in `slot`: its pose of `tubeSwitchPoses` while on a path,
+///   its stow box (`tubeStowPose`) while stowed, nullopt while drawn.
+std::optional<WeaponBoxPose> ownGunBox(PlayerState const& state, WeaponAim const& aim,
+                                       TickPoint now, AgentPresentation const& presentation,
+                                       InventorySlot slot) {
+    TubeSwitchPoses const poses = tubeSwitchPoses(state, aim, now, {}, presentation);
+    for (std::optional<SwitchGunPose> const* g :
+         {&poses.incoming, &poses.outgoing, &poses.outgoing_other, &poses.returning[0],
+          &poses.returning[1]}) {
+        if (g->has_value() && (*g)->slot == slot) return (*g)->box;
+    }
+    if (static_cast<std::uint8_t>(slot) == state.live.slots.current) return std::nullopt;
+    return tubeStowPose(state, aim, slot);
+}
+
 /// \brief One sampled gun box with its path flag and time.
 struct Sample {
     WeaponBoxPose box;
@@ -338,7 +408,13 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
     TubeClearance result{.body_mm = {inf, inf},
                          .main_mm = {inf, inf},
                          .gun_mm = {inf, inf},
-                         .end_step_mm = {0.0, 0.0}};
+                         .end_step_mm = {0.0, 0.0},
+                         .own_stow_mm = inf,
+                         .own_gun_mm = {inf, inf},
+                         .shape_step_mm = {0.0, 0.0},
+                         .stow_body_mm = inf,
+                         .rest_body_mm = inf,
+                         .rest_main_mm = inf};
     PlayerState base = layout.state;
     suit::SuitType const suit = base.spawn.suit_type;
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
@@ -365,8 +441,57 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
     NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
     std::size_t const steps = static_cast<std::size_t>(toNanos(duration) / 1'000'000);
     TickPoint const start = tickFromNanos(1'000'000'000);
+    weapon::WeaponType const gun =
+        base.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+    auto const counts = [&](BodyPart const& part) {
+        return !isHumanArmKind(part.kind) && part.kind != BodyPartKind::k_backpack;
+    };
+    auto const body_and_main = [&](TubeCurve const& curve, double& body_least, double& main_least) {
+        for (std::size_t q = 0; q <= 32; ++q) {
+            V const p = tubeCurvePoint(curve, static_cast<double>(q) / 32.0);
+            double const r = curve.radius_mm;
+            if (magnitude(p - curve.shape.leg_mm[0]) < k_tube_root_skip * r) continue;
+            for (BodyPart const& part : body) {
+                if (!counts(part)) continue;
+                body_least = std::min(body_least, bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
+            }
+            for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
+                ThrusterGeometry const& orb = geometry.thrusters[i];
+                if (!isMainRole(orb.role)) continue;
+                V const c{static_cast<double>(orb.center.right.numerical_value_in(mm)),
+                          static_cast<double>(orb.center.forward.numerical_value_in(mm)),
+                          static_cast<double>(orb.center.up.numerical_value_in(mm))};
+                main_least = std::min(
+                    main_least,
+                    magnitude(p - c) - static_cast<double>(orb.radius.numerical_value_in(mm)) - r);
+            }
+        }
+    };
+    {
+        PlayerState drawn = base;
+        drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+        drawn.live.slots.switched_at.reset();
+        for (TubeCurve const& curve : tubeCurves(drawn, aim, start)) {
+            if (curve.slot != own) continue;
+            body_and_main(curve, result.rest_body_mm, result.rest_main_mm);
+        }
+    }
+    {
+        PlayerState stowed = base;
+        stowed.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        stowed.live.slots.switched_at.reset();
+        WeaponBoxPose const box = foldedOn(tubeStowPose(stowed, aim, layout.slot), gun);
+        for (TubeCurve const& curve : tubeCurves(stowed, aim, start)) {
+            if (curve.slot != own) continue;
+            result.own_stow_mm =
+                std::min(result.own_stow_mm, ownGunClearanceMm(curve, tubePolyline(curve), box));
+            double ignored_main = inf;
+            body_and_main(curve, result.stow_body_mm, ignored_main);
+        }
+    }
     for (std::size_t path = 0; path < 2; ++path) {
         std::vector<V> last_ends;
+        std::vector<TubePolyline> last_lines;
         PlayerState state = base;
         AgentPresentation presentation{};
         state.live.slots.switched_at = start;
@@ -395,19 +520,35 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
                 guns.push_back(idleWeaponPose(state, aim, now, slot, {}, presentation));
             }
             std::vector<TubeCurve> const curves = tubeCurves(state, aim, now, {}, presentation);
+            std::optional<WeaponBoxPose> const own_box =
+                ownGunBox(state, aim, now, presentation, layout.slot);
+            std::vector<TubePolyline> lines;
+            for (TubeCurve const& curve : curves) lines.push_back(tubePolyline(curve));
+            for (std::size_t c = 0; c < curves.size(); ++c) {
+                if (c < last_lines.size()) {
+                    result.shape_step_mm[path] = std::max(
+                        result.shape_step_mm[path], polylineHausdorffMm(lines[c], last_lines[c]));
+                }
+                if (curves[c].slot == own && own_box.has_value()) {
+                    result.own_gun_mm[path] =
+                        std::min(result.own_gun_mm[path],
+                                 ownGunClearanceMm(curves[c], lines[c], foldedOn(*own_box, gun)));
+                }
+            }
+            last_lines = lines;
             for (std::size_t c = 0; c < curves.size() && c < last_ends.size(); ++c) {
                 result.end_step_mm[path] = std::max(
-                    result.end_step_mm[path], magnitude(curves[c].control_mm[3] - last_ends[c]));
+                    result.end_step_mm[path], magnitude(curves[c].shape.bend_mm[3] - last_ends[c]));
             }
             last_ends.clear();
-            for (TubeCurve const& curve : curves) last_ends.push_back(curve.control_mm[3]);
+            for (TubeCurve const& curve : curves) last_ends.push_back(curve.shape.bend_mm[3]);
             for (TubeCurve const& curve : curves) {
                 for (std::size_t q = 0; q <= 32; ++q) {
                     V const p = tubeCurvePoint(curve, static_cast<double>(q) / 32.0);
                     double const r = curve.radius_mm;
-                    if (magnitude(p - curve.control_mm[0]) < k_tube_root_skip * r) continue;
+                    if (magnitude(p - curve.shape.leg_mm[0]) < k_tube_root_skip * r) continue;
                     for (BodyPart const& part : body) {
-                        if (isHumanArmKind(part.kind)) continue;
+                        if (!counts(part)) continue;
                         result.body_mm[path] = std::min(result.body_mm[path],
                                                         bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
                     }

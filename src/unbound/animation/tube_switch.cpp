@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_shape.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -263,11 +265,43 @@ V blendedDirection(V const& a, V const& b, double s) {
     return magnitude(mixed) < 1e-9 ? b : normalized(mixed);
 }
 
-/// \brief One tube end: the point (mm), its tangent, and whether it holds the gun.
+/// \brief `v` rotated by `angle` (rad, right-handed) about the unit axis `u` (Rodrigues).
+V rotatedAbout(V const& v, V const& u, double angle) {
+    return (v * std::cos(angle)) + (cross(u, v) * std::sin(angle)) +
+           (u * (dot(u, v) * (1.0 - std::cos(angle))));
+}
+
+/// \brief The direction `s` (clamped to [0, 1]) of the way from `a` to `b`, turning about `axis`.
+/// \detail The parts of `a` and `b` across `axis` turn into each other by their signed angle
+///   about it (exactly opposite parts by `+pi`, right-handed), their lengths blend linearly, and
+///   the parts along `axis` blend linearly; the sum is normalised (`b` when it vanishes). Falls
+///   back to `blendedDirection` when `axis` is zero or either direction lies along it.
+V turnedDirection(V const& a, V const& b, double s, V const& axis) {
+    if (magnitude(axis) < 1e-9) return blendedDirection(a, b, s);
+    V const u = normalized(axis);
+    V const a_perp = a - (u * dot(a, u));
+    V const b_perp = b - (u * dot(b, u));
+    double const la = magnitude(a_perp);
+    double const lb = magnitude(b_perp);
+    if (la < 1e-9 || lb < 1e-9) return blendedDirection(a, b, s);
+    V const ah = a_perp * (1.0 / la);
+    V const bh = b_perp * (1.0 / lb);
+    double phi = std::atan2(dot(u, cross(ah, bh)), dot(ah, bh));
+    if (std::abs(phi) > std::numbers::pi - 1e-6) phi = std::numbers::pi;
+    double const t = std::clamp(s, 0.0, 1.0);
+    V const in_plane = rotatedAbout(ah, u, phi * t) * (la + ((lb - la) * t));
+    V const along = u * (dot(a, u) + ((dot(b, u) - dot(a, u)) * t));
+    V const mixed = in_plane + along;
+    return magnitude(mixed) < 1e-9 ? b : normalized(mixed);
+}
+
+/// \brief One tube end: the point (mm), its tangent, whether it holds the gun, and the axis a
+///   moving end's tangent turns about (the held gun's up; zero when free).
 struct TubeEnd {
     V point;
     V tangent;
     bool attached;
+    V axis{0.0, 0.0, 0.0};
 };
 
 /// \brief The stow slots of the guns a switch moves on the tube paths, before the progress test.
@@ -541,6 +575,13 @@ Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, 
            box.forward * MilliMeterF64{o.forward};
 }
 
+Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type, TubeSide side,
+                            MilliMeterI32 radius) {
+    FrameOffsetMm const o = tubeGraspOffset(type, side, radius);
+    return box.center + box.right * MilliMeterF64{o.right} + box.up * MilliMeterF64{o.up} +
+           box.forward * MilliMeterF64{o.forward};
+}
+
 double tubeLiftWeight(PlayerState const& state, TickPoint now,
                       AgentPresentation const& presentation) {
     TubeGunPaths const paths = tubeGunPaths(state, now, presentation);
@@ -568,7 +609,6 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
         return mmOf(restPointOn(suit, torso, Bone::k_chest, o));
     };
     auto const direction = [&](DirectionMilli d) { return boneDirection(chest, unitOf(d)); };
-    V const rest_tangent = boneDirection(chest, V{0.0, 1.0, 0.0});
     V const back = boneDirection(chest, V{0.0, -1.0, 0.0});
     TubeSwitchPoses const poses = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
@@ -589,24 +629,28 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
             }
         }
         for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
-            TubeArmGeometry const tube = *tubeArm(suit, stow_slot, side);
+            weapon::WeaponType const weapon =
+                gun_slot.has_value()
+                    ? state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)]
+                    : weapon::WeaponType::k_none;
+            TubeArmGeometry const tube = *tubeArmFor(suit, stow_slot, side, weapon);
             V const root = point(tube.base);
             V const root_tangent = direction(tube.base_tangent);
             TubeEnd const rest{
-                .point = point(tube.rest_end), .tangent = rest_tangent, .attached = false};
+                .point = point(tube.rest_end), .tangent = root_tangent, .attached = false};
             TubeEnd end = rest;
             if (gun_slot.has_value()) {
-                weapon::WeaponType const weapon =
-                    state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)];
                 auto const on = [&](WeaponBoxPose const& box) {
                     return TubeEnd{
-                        .point = mmOf(tubeAttachPoint(box, weapon, side)),
+                        .point = mmOf(tubeGraspPoint(box, weapon, side, tube.radius)),
                         .tangent = side == TubeSide::k_right ? box.forward : box.forward * -1.0,
-                        .attached = true};
+                        .attached = true,
+                        .axis = box.up};
                 };
                 auto const moving = [&](TubeEnd const& from, TubeEnd const& to, double a) {
+                    V const axis = from.attached ? from.axis : to.axis;
                     return TubeEnd{.point = lerp(from.point, to.point, a),
-                                   .tangent = blendedDirection(from.tangent, to.tangent, a),
+                                   .tangent = turnedDirection(from.tangent, to.tangent, a, axis),
                                    .attached = false};
                 };
                 TubeSwitchKeys const keys = *tubeSwitchKeys(suit, stow_slot, weapon);
@@ -661,10 +705,9 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                     end = on(tubeStowPose(state, aim, *gun_slot, motion));
                 }
             }
-            double const handle = magnitude(end.point - root) / 3.0;
             curves.push_back(
-                TubeCurve{.control_mm = {root, root + (root_tangent * handle),
-                                         end.point - (end.tangent * handle), end.point},
+                TubeCurve{.shape = tubeShapeBetween(root, root_tangent, end.point, end.tangent,
+                                                    tubeBendRadiusMm(tube.radius)),
                           .radius_mm = static_cast<double>(tube.radius.numerical_value_in(mm)),
                           .base_flatten = static_cast<double>(tube.base_flatten),
                           .slot = stow_slot,
@@ -676,10 +719,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
 }
 
 Vec3<double> tubeCurvePoint(TubeCurve const& curve, double t) {
-    double const u = 1.0 - t;
-    std::array<V, 4> const& c = curve.control_mm;
-    return (c[0] * (u * u * u)) + (c[1] * (3.0 * u * u * t)) + (c[2] * (3.0 * u * t * t)) +
-           (c[3] * (t * t * t));
+    return tubeShapePoint(curve.shape, t);
 }
 
 }  // namespace unbound

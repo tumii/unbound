@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/tube_shape.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/slot.hpp"
@@ -295,13 +296,27 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
                                               TickPoint now, BodyMotion const& motion = {},
                                               AgentPresentation const& presentation = {});
 
-/// \brief The point of `box` (a box of `type`) a tube on `side` holds: `k_right` the rear attach
-///   (`tubeRearAttach`), `k_left` the muzzle face centre (`tubeMuzzleAttach`), offsets in the box's
-///   frame about its centre (`center + right * o.right + up * o.up + forward * o.forward`) measured
-///   with the folded envelope's extents, so on a held (unfolded) impaler box the point moves with
-///   the box's centre. Pure.
+/// \brief The face-centre attach of `box` (a box of `type`): `k_right` the rear face centre
+///   (`tubeRearAttach`, the point the switch keys drive), `k_left` the muzzle face centre
+///   (`tubeMuzzleAttach`, the left hand's reference); offsets in the box's frame about its centre
+///   (`center + right * o.right + up * o.up + forward * o.forward`) measured with the folded
+///   envelope's extents, so on a held (unfolded) impaler box the point moves with the box's
+///   centre. The tubes grip `tubeGraspPoint`, not this point. Pure.
 [[nodiscard]] Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                            TubeSide side);
+
+/// \brief The bend radius of a tube of `radius`: `radius + k_stow_gap / 2` (mm), so a full U's two
+///   legs lie `k_stow_gap` apart. Pure.
+[[nodiscard]] constexpr double tubeBendRadiusMm(MilliMeterI32 radius) {
+    return static_cast<double>(radius.numerical_value_in(mm)) +
+           (0.5 * static_cast<double>(k_stow_gap.numerical_value_in(mm)));
+}
+
+/// \brief The point of `box` (a box of `type`) a tube of `radius` on `side` grips:
+///   `tubeGraspOffset(type, side, radius)` in the box's frame about its centre (`center + right *
+///   o.right + up * o.up + forward * o.forward`), folded extents as `tubeAttachPoint`. Pure.
+[[nodiscard]] Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type,
+                                          TubeSide side, MilliMeterI32 radius);
 
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
 /// \detail The largest, over the guns `g` of `tubeGunPaths(state, now, presentation)` (incoming,
@@ -314,10 +329,10 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 [[nodiscard]] double tubeLiftWeight(PlayerState const& state, TickPoint now,
                                     AgentPresentation const& presentation = {});
 
-/// \brief One drawn tube: its cubic Bezier control points in world mm, its radius and base
-///   flattening, its slot and side, and whether its end holds a gun.
+/// \brief One drawn tube: its two-span shape (world mm), its radius and root flattening, its slot
+///   and side, and whether its end holds a gun.
 struct TubeCurve {
-    std::array<Vec3<double>, 4> control_mm;
+    TubeShape shape;
     double radius_mm;
     double base_flatten;
     StowSlot slot;
@@ -332,12 +347,14 @@ struct TubeCurve {
 /// \pre as `tubeSwitchPoses`.
 /// \detail With `T = torsoSkeletonPose(state, aim.frame, motion)`, its chest `C`, `P(o) =
 ///   restPointOn(suit, T, k_chest, o)` and `D(d) = boneDirection(C, unit(d))`, a tube's root is
-///   `P(base)`, its root tangent `D(base_tangent)`, its rest end `P(rest_end)` with the rest
-///   tangent `D(0, 1, 0)` (arriving forward: the U around the pack side). The gun of a slot is the
-///   first numbered slot whose `tubeSlotOf` is that stow slot (none: both tubes free at rest).
-///   Its tubes' ends, with `B` the gun's current box (`tubeSwitchPoses` while on its path, its
-///   stow box `tubeStowPose` when stowed) and `R(B)`/`F(B)` its rear/muzzle attach points
-///   (`tubeAttachPoint`):
+///   `P(G.base)`, its root tangent `D(G.base_tangent)`, its rest end `P(G.rest_end)` with the rest
+///   tangent `D(G.base_tangent)` (the gripper pointing outward), where `G = tubeArmFor(suit, slot,
+///   side, w)` and `w` the slot's tube gun (`k_none` without one). The gun of a slot is the first
+///   numbered slot whose `tubeSlotOf` is that stow slot (none: both tubes free at rest). Its
+///   tubes' ends, with `B` the gun's current box (`tubeSwitchPoses` while on its path, its stow
+///   box `tubeStowPose` when stowed) and `R(B)`/`F(B)` the right/left tube's grip on it
+///   (`tubeGraspPoint(B, w, side, G.radius)`: the rear/muzzle face at the vertical centre, the
+///   tube's rim flush with the top face):
 ///   - stowed (neither on a path nor the current slot nor `carriedHandSlot(state, presentation)`):
 ///     both attached, right on `R`, left on `F`;
 ///   - drawn (the current slot, on no path, or the kept slot `carriedHandSlot`): both free, at
@@ -360,25 +377,34 @@ struct TubeCurve {
 ///   or stow path (a reversed gun plays the same end paths backward), but not across a switch
 ///   that interrupts a put-away from the hand carry (the gun is at its stow from the interrupting
 ///   stamp, a jump, as `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
-///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): every tube end
-///   moves at most 20 mm between consecutive samples (an attached end rides the gun's driven point:
-///   the rear face on the incoming tube leg, the muzzle face on the outgoing one), except the right
-///   tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised:
-///   that end, which follows the gun's free rear face while the gun swings about its muzzle (up to
-///   about 320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg
-///   (up to about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The curve
-///   is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the end
-///   tangent: an attached right tube arrives along `B.forward` (into the rear face), an attached
-///   left tube along `-B.forward` (into the muzzle face), a free end along the rest tangent; a
-///   moving end's tangent is the normalised linear blend of its two ends' tangents. `radius_mm` and
-///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
-///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
-///   --tubes`'s report). Pure.
+///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): a tube end that is
+///   not attached at both of two consecutive samples moves at most 20 mm between them, except the
+///   right tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). An end attached at
+///   both samples is not speed-bounded: it lies on its grip (`tubeGraspPoint`), so it moves as the
+///   gun's grip edge does, which sits `h.up - r` off the face centre the keys swing about.
+///   Measured only, not promised: the excepted right tube end, which follows the gun's free rear
+///   face while the gun swings about its muzzle (up to about 320 mm per ms on the heavy), and the
+///   gun's free rear end on the outgoing left-hand leg (up to about 24 mm per ms at pitch -60);
+///   and every tube end at pitches other than 0. The
+///   shape is `tubeShapeBetween(root, root tangent, end, t1, tubeBendRadiusMm(G.radius))` with `t1`
+///   the end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
+///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
+///   tangent; a moving end's point is the linear blend of its two ends' points and its tangent
+///   turns from one end's tangent to the other's about the attached end's `B.up`: the parts across
+///   that axis rotate into each other by their signed angle (exactly opposite ones by `+pi`,
+///   right-handed) while the parts along it blend linearly, so the tube never flips through a
+///   zero tangent.
+///   Consequences, asserted: stowed (both attached) the medium slots' `bend_rad == pi` (1e-6) and
+///   the small slots' `bend_rad` in [0.99 pi, pi]; at rest `bend_rad == 0` and the leg lies on the
+///   root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every control
+///   point is finite. The tube's length is the curve's; no length bound is enforced (the tube may
+///   stretch, see `tools/arm_layout --tubes`'s report). Pure.
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});
 
-/// \brief The point of the cubic Bezier `curve` at parameter `t` in [0, 1] (world mm). Pure.
+/// \brief `tubeShapePoint(curve.shape, t)`: the tube's centre line at `t` in [0, 1] (world mm),
+///   `t = 0` the root, `t = 1` the end. Pure.
 [[nodiscard]] Vec3<double> tubeCurvePoint(TubeCurve const& curve, double t);
 
 }  // namespace unbound
