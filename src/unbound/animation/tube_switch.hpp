@@ -399,6 +399,8 @@ struct TubeCurve {
 ///   root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every control
 ///   point is finite. The tube's length is the curve's; no length bound is enforced (the tube may
 ///   stretch, see `tools/arm_layout --tubes`'s report). Pure.
+/// \todo ISSUE 26-11-23-08 Tubes pass through the ridge thruster trunks during a switch
+/// \todo ISSUE 26-11-23-09 Moving tube ends: no bound on how fast the tangent turns off pitch 0
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});
