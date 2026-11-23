@@ -816,9 +816,12 @@ TEST(TubeCurvesCarryTest, TheKeptTubeGunsTubesAreFreeAtTheirRestEnds) {
                         for (std::size_t i = 0; i < curves.size(); ++i) {
                             if (curves[i].slot != *stow) continue;
                             EXPECT_FALSE(curves[i].attached) << nameOf(suit) << " t " << t;
-                            EXPECT_NEAR(curves[i].control_mm[3].x, rest[i].control_mm[3].x, 1e-6);
-                            EXPECT_NEAR(curves[i].control_mm[3].y, rest[i].control_mm[3].y, 1e-6);
-                            EXPECT_NEAR(curves[i].control_mm[3].z, rest[i].control_mm[3].z, 1e-6);
+                            EXPECT_NEAR(curves[i].shape.bend_mm[3].x, rest[i].shape.bend_mm[3].x,
+                                        1e-6);
+                            EXPECT_NEAR(curves[i].shape.bend_mm[3].y, rest[i].shape.bend_mm[3].y,
+                                        1e-6);
+                            EXPECT_NEAR(curves[i].shape.bend_mm[3].z, rest[i].shape.bend_mm[3].z,
+                                        1e-6);
                             ++checked;
                         }
                     }

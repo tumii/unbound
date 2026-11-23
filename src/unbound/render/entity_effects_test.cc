@@ -1773,13 +1773,20 @@ TEST(TubeDrawSegmentsTest, EverySuitHasTubesCutIntoAContinuousChainAlongTheCurve
         for (TubeCurve const& curve : tubes) {
             for (bool const flatten : {false, true}) {
                 std::vector<TubeDrawSegment> const pieces = tubeDrawSegments(curve, flatten);
-                ASSERT_EQ(pieces.size(), k_tube_draw_segments);
+                ASSERT_EQ(pieces.size(), k_tube_draw_segments + k_tube_bend_draw_segments);
                 double const n = static_cast<double>(k_tube_draw_segments);
+                double const m = static_cast<double>(k_tube_bend_draw_segments);
+                double const share = curve.shape.leg_share;
+                auto const at = [&](std::size_t k) {
+                    double const i = static_cast<double>(k);
+                    return k <= k_tube_draw_segments ? share * i / n
+                                                     : share + ((1.0 - share) * (i - n) / m);
+                };
+                expectPointNear(tubeCurvePoint(curve, 0.0), pieces.front().start, 1e-9);
+                expectPointNear(tubeCurvePoint(curve, 1.0), pieces.back().end, 1e-9);
                 for (std::size_t i = 0; i < pieces.size(); ++i) {
-                    expectPointNear(tubeCurvePoint(curve, static_cast<double>(i) / n),
-                                    pieces[i].start, 1e-9);
-                    expectPointNear(tubeCurvePoint(curve, static_cast<double>(i + 1) / n),
-                                    pieces[i].end, 1e-9);
+                    expectPointNear(tubeCurvePoint(curve, at(i)), pieces[i].start, 1e-9);
+                    expectPointNear(tubeCurvePoint(curve, at(i + 1)), pieces[i].end, 1e-9);
                     if (i > 0) expectPointNear(pieces[i - 1].end, pieces[i].start, 1e-9);
                 }
             }
@@ -1845,8 +1852,12 @@ Vec3<double> ringVec(render3d::Vec3 const& v) { return {v.x, v.y, v.z}; }
 // A curved tube with a flattened base, built by hand.
 TubeCurve curvedFlatTube() {
     TubeCurve curve{};
-    curve.control_mm = {Vec3<double>{0.0, 0.0, 0.0}, Vec3<double>{60.0, 10.0, 40.0},
-                        Vec3<double>{140.0, -30.0, 90.0}, Vec3<double>{200.0, 50.0, 20.0}};
+    Vec3<double> const end{200.0, 50.0, 20.0};
+    curve.shape.leg_mm = {Vec3<double>{0.0, 0.0, 0.0}, Vec3<double>{60.0, 10.0, 40.0},
+                          Vec3<double>{140.0, -30.0, 90.0}, end};
+    curve.shape.bend_mm = {end, end, end, end};
+    curve.shape.leg_share = 1.0;
+    curve.shape.bend_rad = 0.0;
     curve.radius_mm = 12.0;
     curve.base_flatten = 0.5;
     return curve;
@@ -1883,7 +1894,7 @@ TEST(TubeArmSkinRingsTest, AFullTubeGivesOneRingPerPieceStartAndOneAtTheEnd) {
     std::vector<TubeDrawSegment> const pieces = tubeDrawSegments(curvedFlatTube(), true);
     std::size_t const n = pieces.size();
     std::vector<render3d::TubeRing> const rings = tubeArmSkinRings(pieces);
-    ASSERT_EQ(rings.size(), k_tube_draw_segments + 1);
+    ASSERT_EQ(rings.size(), k_tube_draw_segments + k_tube_bend_draw_segments + 1);
     for (std::size_t j = 0; j <= n; ++j) {
         SCOPED_TRACE(j);
         TubeDrawSegment const& s = pieces[std::min(j, n - 1)];
@@ -1916,7 +1927,7 @@ TEST(TubeArmSkinRingsTest, RingsFaceAgainstTheNextRingAndHaveOrthogonalAxes) {
 TEST(TubeArmSkinRingsTest, AFlattenedBaseRoundsOutByTheFlattenPiece) {
     std::vector<render3d::TubeRing> const rings =
         tubeArmSkinRings(tubeDrawSegments(curvedFlatTube(), true));
-    ASSERT_EQ(rings.size(), k_tube_draw_segments + 1);
+    ASSERT_EQ(rings.size(), k_tube_draw_segments + k_tube_bend_draw_segments + 1);
     double const w0 = magnitude(ringVec(rings[0].across_mm));
     double const d0 = magnitude(ringVec(rings[0].normal_mm));
     EXPECT_GT(std::abs(w0 - d0), 1e-6 * d0);
@@ -1933,12 +1944,14 @@ TEST(TubeArmSkinRingsSmokeTest, MediumSuitTubesAtRestGiveFullRingsInsideTheirCon
     for (TubeCurve const& curve : tubes) {
         std::vector<render3d::TubeRing> const rings =
             tubeArmSkinRings(tubeDrawSegments(curve, true));
-        EXPECT_EQ(rings.size(), k_tube_draw_segments + 1);
-        Vec3<double> lo = curve.control_mm[0];
-        Vec3<double> hi = curve.control_mm[0];
-        for (Vec3<double> const& c : curve.control_mm) {
-            lo = {std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z)};
-            hi = {std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z)};
+        EXPECT_EQ(rings.size(), k_tube_draw_segments + k_tube_bend_draw_segments + 1);
+        Vec3<double> lo = curve.shape.leg_mm[0];
+        Vec3<double> hi = curve.shape.leg_mm[0];
+        for (auto const& span : {curve.shape.leg_mm, curve.shape.bend_mm}) {
+            for (Vec3<double> const& c : span) {
+                lo = {std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z)};
+                hi = {std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z)};
+            }
         }
         for (render3d::TubeRing const& ring : rings) {
             Vec3<double> const p = ringVec(ring.center_mm);

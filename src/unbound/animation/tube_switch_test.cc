@@ -696,12 +696,12 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 EXPECT_TRUE(c.attached);
-                expectNear(tubeAttachPoint(stow, gun, c.side), toLength(c.control_mm[3]),
-                           k_on_point);
-                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
+                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius),
+                           toLength(c.shape.bend_mm[3]), k_on_point);
                 expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
                                         MilliMeterF64{g.base.up}},
-                           toLength(c.control_mm[0]), 1.0 * mm);
+                           toLength(c.shape.leg_mm[0]), 1.0 * mm);
             }
         }
     }
@@ -720,7 +720,7 @@ TEST(TubeCurvesTest, AttachedTubesArriveIntoTheRearAndMuzzleFaces) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 ASSERT_TRUE(c.attached);
-                Vec3<double> const leg = c.control_mm[3] - c.control_mm[2];
+                Vec3<double> const leg = c.shape.bend_mm[3] - c.shape.bend_mm[2];
                 ASSERT_GT(magnitude(leg), 0.0);
                 Vec3<double> const want =
                     c.side == TubeSide::k_right ? stow.forward : -stow.forward;
@@ -738,14 +738,16 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
         for (auto const& [slot, layout] : layouts(suit)) {
             PlayerState drawn = layout.state;
             drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
             for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
                 if (c.slot != slot) continue;
                 EXPECT_FALSE(c.attached);
-                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
                 expectNear(
                     Vec3<Length>{MilliMeterF64{g.rest_end.right}, MilliMeterF64{g.rest_end.forward},
                                  MilliMeterF64{g.rest_end.up}},
-                    toLength(c.control_mm[3]), 1.0 * mm);
+                    toLength(c.shape.bend_mm[3]), 1.0 * mm);
             }
         }
     }
@@ -782,8 +784,8 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                         std::vector<TubeCurve> const b = curvesAt(s, pitch, t + 1000 * ns);
                         ASSERT_EQ(a.size(), b.size());
                         for (std::size_t i = 0; i < a.size(); ++i) {
-                            EXPECT_LE(magnitude(toLength(a[i].control_mm[3]) -
-                                                toLength(b[i].control_mm[3])),
+                            EXPECT_LE(magnitude(toLength(a[i].shape.bend_mm[3]) -
+                                                toLength(b[i].shape.bend_mm[3])),
                                       0.5 * mm)
                                 << "tube " << i << " jumps at " << key;
                         }
@@ -794,15 +796,17 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                             tubeSwitchPoses(s.state, aim, now, {}, s.presentation);
                         std::optional<SwitchGunPose> const g = incoming ? p.incoming : p.outgoing;
                         for (TubeCurve const& c : curvesAt(s, pitch, now)) {
-                            for (Vec3<double> const& q : c.control_mm) {
-                                ASSERT_TRUE(std::isfinite(q.x) && std::isfinite(q.y) &&
-                                            std::isfinite(q.z));
+                            for (auto const& span : {c.shape.leg_mm, c.shape.bend_mm}) {
+                                for (Vec3<double> const& q : span) {
+                                    ASSERT_TRUE(std::isfinite(q.x) && std::isfinite(q.y) &&
+                                                std::isfinite(q.z));
+                                }
                             }
                             if (c.slot != slot) continue;
                             std::size_t const side = static_cast<std::size_t>(c.side);
                             if (last[side]) {
                                 Length const step =
-                                    magnitude(toLength(c.control_mm[3]) - toLength(*last[side]));
+                                    magnitude(toLength(c.shape.bend_mm[3]) - toLength(*last[side]));
                                 logs[side].add(step);
                                 bool const chasing_rear =
                                     !incoming && c.side == TubeSide::k_right &&
@@ -811,14 +815,15 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                                     EXPECT_LE(step, k_max_jump) << ms << " side " << side;
                                 }
                             }
-                            last[side] = c.control_mm[3];
+                            last[side] = c.shape.bend_mm[3];
                             if (!g.has_value()) continue;
                             Holder const mine = c.side == TubeSide::k_right ? Holder::k_right_tube
                                                                             : Holder::k_left_tube;
                             EXPECT_EQ(c.attached, g->holder == mine) << ms << " side " << side;
                             if (c.attached) {
-                                expectNear(tubeAttachPoint(g->box, gun, c.side),
-                                           toLength(c.control_mm[3]), k_on_point);
+                                expectNear(tubeGraspPoint(g->box, gun, c.side,
+                                                          tubeArm(suit, slot, c.side)->radius),
+                                           toLength(c.shape.bend_mm[3]), k_on_point);
                             }
                         }
                     }
@@ -846,7 +851,7 @@ TEST(TubeCurvesTest, TheReleasedRightTubePullsBackThenRestsBeforeTheSwitchEnds) 
             auto const right_end = [&](TickPoint now) {
                 for (TubeCurve const& c : curvesAt(s, 0.0, now)) {
                     if (c.slot == slot && c.side == TubeSide::k_right) {
-                        return toLength(c.control_mm[3]);
+                        return toLength(c.shape.bend_mm[3]);
                     }
                 }
                 ADD_FAILURE() << "no right tube";
@@ -926,12 +931,17 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 EXPECT_LE(lift.inside_ms, k_switch_lift_inside_max_ms);
                 EXPECT_GE(lift.return_mm, 0.0);
                 TubeClearance const c = measureTubeClearance(*layout);
+                std::printf("[measured] %s tube clearance own stow %.1f\n",
+                            label(suit, slot, gun, 0.0).c_str(), c.own_stow_mm);
+                EXPECT_GE(c.own_stow_mm, 0.0);
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(
                         "[measured] %s %s tube clearance body %.1f main %.1f gun %.1f "
-                        "end step %.1f\n",
+                        "own gun %.1f end step %.1f shape step %.1f\n",
                         label(suit, slot, gun, 0.0).c_str(), i == 0 ? "in" : "out", c.body_mm[i],
-                        c.main_mm[i], c.gun_mm[i], c.end_step_mm[i]);
+                        c.main_mm[i], c.gun_mm[i], c.own_gun_mm[i], c.end_step_mm[i],
+                        c.shape_step_mm[i]);
+                    EXPECT_LE(c.shape_step_mm[i], c.end_step_mm[i] + 20.0);
                 }
                 std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
                             tubeMaxStretch(*layout));

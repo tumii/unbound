@@ -11,6 +11,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/hand_carry.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_shape.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -541,6 +542,13 @@ Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, 
            box.forward * MilliMeterF64{o.forward};
 }
 
+Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type, TubeSide side,
+                            MilliMeterI32 radius) {
+    FrameOffsetMm const o = tubeGraspOffset(type, side, radius);
+    return box.center + box.right * MilliMeterF64{o.right} + box.up * MilliMeterF64{o.up} +
+           box.forward * MilliMeterF64{o.forward};
+}
+
 double tubeLiftWeight(PlayerState const& state, TickPoint now,
                       AgentPresentation const& presentation) {
     TubeGunPaths const paths = tubeGunPaths(state, now, presentation);
@@ -568,7 +576,6 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
         return mmOf(restPointOn(suit, torso, Bone::k_chest, o));
     };
     auto const direction = [&](DirectionMilli d) { return boneDirection(chest, unitOf(d)); };
-    V const rest_tangent = boneDirection(chest, V{0.0, 1.0, 0.0});
     V const back = boneDirection(chest, V{0.0, -1.0, 0.0});
     TubeSwitchPoses const poses = tubeSwitchPoses(state, aim, now, motion, presentation);
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
@@ -589,18 +596,20 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
             }
         }
         for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
-            TubeArmGeometry const tube = *tubeArm(suit, stow_slot, side);
+            weapon::WeaponType const weapon =
+                gun_slot.has_value()
+                    ? state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)]
+                    : weapon::WeaponType::k_none;
+            TubeArmGeometry const tube = *tubeArmFor(suit, stow_slot, side, weapon);
             V const root = point(tube.base);
             V const root_tangent = direction(tube.base_tangent);
             TubeEnd const rest{
-                .point = point(tube.rest_end), .tangent = rest_tangent, .attached = false};
+                .point = point(tube.rest_end), .tangent = root_tangent, .attached = false};
             TubeEnd end = rest;
             if (gun_slot.has_value()) {
-                weapon::WeaponType const weapon =
-                    state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)];
                 auto const on = [&](WeaponBoxPose const& box) {
                     return TubeEnd{
-                        .point = mmOf(tubeAttachPoint(box, weapon, side)),
+                        .point = mmOf(tubeGraspPoint(box, weapon, side, tube.radius)),
                         .tangent = side == TubeSide::k_right ? box.forward : box.forward * -1.0,
                         .attached = true};
                 };
@@ -661,10 +670,9 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                     end = on(tubeStowPose(state, aim, *gun_slot, motion));
                 }
             }
-            double const handle = magnitude(end.point - root) / 3.0;
             curves.push_back(
-                TubeCurve{.control_mm = {root, root + (root_tangent * handle),
-                                         end.point - (end.tangent * handle), end.point},
+                TubeCurve{.shape = tubeShapeBetween(root, root_tangent, end.point, end.tangent,
+                                                    tubeBendRadiusMm(tube.radius)),
                           .radius_mm = static_cast<double>(tube.radius.numerical_value_in(mm)),
                           .base_flatten = static_cast<double>(tube.base_flatten),
                           .slot = stow_slot,
@@ -676,10 +684,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
 }
 
 Vec3<double> tubeCurvePoint(TubeCurve const& curve, double t) {
-    double const u = 1.0 - t;
-    std::array<V, 4> const& c = curve.control_mm;
-    return (c[0] * (u * u * u)) + (c[1] * (3.0 * u * u * t)) + (c[2] * (3.0 * u * t * t)) +
-           (c[3] * (t * t * t));
+    return tubeShapePoint(curve.shape, t);
 }
 
 }  // namespace unbound

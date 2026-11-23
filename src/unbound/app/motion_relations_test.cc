@@ -914,9 +914,11 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
                     for (Vec3<Length> const& joint : large->joint) EXPECT_TRUE(finite(joint));
                 }
                 for (TubeCurve const& tube : tubeCurves(*author, aim, world.tick, m)) {
-                    for (Vec3<double> const& point : tube.control_mm) {
-                        EXPECT_TRUE(std::isfinite(point.x) && std::isfinite(point.y) &&
-                                    std::isfinite(point.z));
+                    for (auto const& span : {tube.shape.leg_mm, tube.shape.bend_mm}) {
+                        for (Vec3<double> const& point : span) {
+                            EXPECT_TRUE(std::isfinite(point.x) && std::isfinite(point.y) &&
+                                        std::isfinite(point.z));
+                        }
                     }
                 }
                 ArmPose const arm = armPose(*author, aim, world.tick, world.flags, m);
