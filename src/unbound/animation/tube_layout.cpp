@@ -411,7 +411,10 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
                          .end_step_mm = {0.0, 0.0},
                          .own_stow_mm = inf,
                          .own_gun_mm = {inf, inf},
-                         .shape_step_mm = {0.0, 0.0}};
+                         .shape_step_mm = {0.0, 0.0},
+                         .stow_body_mm = inf,
+                         .rest_body_mm = inf,
+                         .rest_main_mm = inf};
     PlayerState base = layout.state;
     suit::SuitType const suit = base.spawn.suit_type;
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
@@ -443,6 +446,36 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
     auto const counts = [&](BodyPart const& part) {
         return !isHumanArmKind(part.kind) && part.kind != BodyPartKind::k_backpack;
     };
+    auto const body_and_main = [&](TubeCurve const& curve, double& body_least, double& main_least) {
+        for (std::size_t q = 0; q <= 32; ++q) {
+            V const p = tubeCurvePoint(curve, static_cast<double>(q) / 32.0);
+            double const r = curve.radius_mm;
+            if (magnitude(p - curve.shape.leg_mm[0]) < k_tube_root_skip * r) continue;
+            for (BodyPart const& part : body) {
+                if (!counts(part)) continue;
+                body_least = std::min(body_least, bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
+            }
+            for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
+                ThrusterGeometry const& orb = geometry.thrusters[i];
+                if (!isMainRole(orb.role)) continue;
+                V const c{static_cast<double>(orb.center.right.numerical_value_in(mm)),
+                          static_cast<double>(orb.center.forward.numerical_value_in(mm)),
+                          static_cast<double>(orb.center.up.numerical_value_in(mm))};
+                main_least = std::min(
+                    main_least,
+                    magnitude(p - c) - static_cast<double>(orb.radius.numerical_value_in(mm)) - r);
+            }
+        }
+    };
+    {
+        PlayerState drawn = base;
+        drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+        drawn.live.slots.switched_at.reset();
+        for (TubeCurve const& curve : tubeCurves(drawn, aim, start)) {
+            if (curve.slot != own) continue;
+            body_and_main(curve, result.rest_body_mm, result.rest_main_mm);
+        }
+    }
     {
         PlayerState stowed = base;
         stowed.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
@@ -452,6 +485,8 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
             if (curve.slot != own) continue;
             result.own_stow_mm =
                 std::min(result.own_stow_mm, ownGunClearanceMm(curve, tubePolyline(curve), box));
+            double ignored_main = inf;
+            body_and_main(curve, result.stow_body_mm, ignored_main);
         }
     }
     for (std::size_t path = 0; path < 2; ++path) {

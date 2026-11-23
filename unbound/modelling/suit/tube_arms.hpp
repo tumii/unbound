@@ -44,9 +44,13 @@ inline constexpr std::size_t k_stow_slot_count = 2;
 ///   the root moved along `base_tangent` to `|right|` = the drawn torso's half width at the row's
 ///   height less `radius`, same `forward` and `up` (a straight folded stub, gripper outward, its
 ///   tip inside the torso's outline seen from behind): `bodySilhouette(p).chest - radius` on the
-///   medium slots (chest height); on the small slots (waist height) the largest multiple of 5 at
-///   or below the half width of the drawn yoke, chest, abdomen and pelvis parts at `base.up`
-///   (their `suitCoreBody` parts' outermost `right` plus `inflation / 2`) less `radius`.
+///   medium slots (chest height, `bodySilhouette` in body_proportions.hpp); on the small slots
+///   (waist height) the largest multiple of 5 at or below the drawn torso's half width at
+///   `base.up` less `radius`. That half width is the outermost `right`, over every `forward`, at
+///   which `bodyPartOutsideMm` (body_solid.hpp) of some `k_yoke`, `k_chest`, `k_abdomen` or
+///   `k_pelvis` part of `suitCoreBody(suit)` is `<= 0`, plus `inflation / 2`
+///   (`suitGeometry(suit).body_proportions.inflation`, the drawn torso's growth). So on the small
+///   rows `rest_end.right + radius` is at most that half width.
 struct TubeArmGeometry {
     FrameOffsetMm base;
     DirectionMilli base_tangent;
