@@ -31,10 +31,18 @@ MERGED fdf59fc, 806 unit + 2 smoke tests green.
 Checklist: STATUS unchanged (TA summary still holds); status/maps.md touched (TA converter bullet); issues unchanged (26-11-22-05 stays open; ramps and inner-corner lip went to PLAYTEST, not issues); PLAYTEST touched (P-MAP-81 with steps 5-6); KEYS unchanged; MAP touched (`ta_ride.py`); plan deleted; worktree and branch removed; no journals.
 Runs: coder 62 calls / 72 min, round 1 + round 2 to 94 calls / 120 min total; tester 34 / 10.7 min, +12 / 2.4 min, +6 / 0.7 min; reviewer 22 / 4.3 min, +13 / 2.0 min; art critic 19 / 3.4 min, +13 / 3.1 min, +9 / 0.6 min; 9 files changed plus two regenerated manifests.
 
+### PLAN-classic-ta-flag-bases (lane B)
+
+Every TA flag stands on its own floor without a pedestal, building interiors within 40 m of a flag stay open (Arx side tunnels, Raindance tower), and Arx, Dangerous Crossing and Raindance get twin bases (team 2's base is team 1's image); all five TA sources regenerated, issue 26-11-22-01 closed. Reviewer and critic mergeable on the first pass; one test-only round fixed guideline findings (inline comments, out-parameters) in the new C++ map test. Commit c1d9874 carries a wrong subject (named in the merge message, not amended).
+MERGED 079dfe7, 806 unit + 2 smoke tests green.
+Checklist: STATUS unchanged (TA summary holds); status/maps.md touched (TA converter bullet: flag floors, open near-flag shell, twin bases, issue range); issues touched (26-11-22-01 closed by the coder, no dangling link); PLAYTEST touched (P-MAP-82); KEYS unchanged; MAP touched (classic_placement line); plan deleted; worktree and branch removed; no journals.
+Runs: coder 39 calls / 16.5 min; tester 48 / 9.1 min + 6 / 2.0 min; reviewer 36 / 8.0 min; art critic 32 / 2.1 min + 6 / 0.4 min; 9 files changed plus five regenerated manifests.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
 - A `cd` into `docs/issues` left an empty `docs/issues/.claude/.cc-writes` (harness debris) that failed `check_docs_refs`; stay at the repo root. The untracked `.claude/` and `.mcp.json` under `maps/` and `src/` are the same kind of debris and are left for the developer.
 - The arx-ride coder twice ended with background work still running, so its round-1 and round-2 reports never arrived. Reading the branch and its `.handover` file recovered the round-1 report; round 2 was judged from the diff. The coder also committed its `.handover` report into the branch once (removed in round 2). The coder agent file should forbid committing `.handover/` and should finish background jobs before handing back.
 - The arx-ride plan named no scene shots although it changes visible map geometry. My first low corner cameras sat above the trough rim, so a second batch was needed. Plans for visible map work should name in-trough or first-person cameras with coordinates.
+- Scene-viewer world coordinates are the manifest's rotated by `rotate_quarter_turns` (2: (x, y) -> (-x, -y); 3: (x, y) -> (y, -x)); coders report manifest coordinates, so the first flag-bases probe shot missed. A note in `docs/status/maps.md`'s scene viewer bullet would save the next run a probe.
 - About 20 stale agent worktrees from earlier sessions are still registered (most locked by old agent pids). They are not this run's to remove; the developer may want to prune them.
