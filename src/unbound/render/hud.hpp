@@ -89,7 +89,14 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
 ///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
 ///   outside the field are not drawn. The viewer's FOV wedge draws first among the agents, then
-///   every other agent's symbol over it, then the viewer's own symbol and ring. Every drawer draws
+///   the spot-ping rings, then every other agent's symbol over them, then the viewer's own symbol
+///   and ring. For each `hud_state.spot_pings` entry with render::spotPingActive whose `target` is
+///   an agent of the overview (the youngest such ping per target; on a `round` frame not when the
+///   target lies outside the field): a ring centred on the target, radius
+///   render::spotPingRadiusPx(age, the frame's pixels_per_mm, the target's
+///   overviewAgentRadiusPx), `1.5 * scale` px, in the ping's `color`, drawn under every symbol so
+///   it never hides one; and while render::spotPingPulseOn(age) the target's symbol takes the
+///   ping's `color` in place of its team colour. Every drawer draws
 ///   into ImGui's background draw list (no ImGui::Begin window), so elements never fight over
 ///   window IDs no matter how many of the same type appear, and every ImGui window (menus, panels,
 ///   chat, prompts) covers the HUD; the backend draws its world-anchored marks into the same list
