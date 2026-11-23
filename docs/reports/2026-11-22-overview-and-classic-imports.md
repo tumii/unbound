@@ -38,6 +38,13 @@ MERGED 079dfe7, 806 unit + 2 smoke tests green.
 Checklist: STATUS unchanged (TA summary holds); status/maps.md touched (TA converter bullet: flag floors, open near-flag shell, twin bases, issue range); issues touched (26-11-22-01 closed by the coder, no dangling link); PLAYTEST touched (P-MAP-82); KEYS unchanged; MAP touched (classic_placement line); plan deleted; worktree and branch removed; no journals.
 Runs: coder 39 calls / 16.5 min; tester 48 / 9.1 min + 6 / 2.0 min; reviewer 36 / 8.0 min; art critic 32 / 2.1 min + 6 / 0.4 min; 9 files changed plus five regenerated manifests.
 
+### PLAN-bounds-grid-distance (planner request, Pair: low)
+
+New live graphics key `bounds_grid_distance_m` (0–200 m, default 50) sets how far from the player the in-game boundary grid shows (full within half, fading to nothing at the value; 0 never in game, the map-select ring stays); it replaces the fixed 10/20 m. Tester, reviewer and critic clean on the first pass, no fix round. Nits: the plan's "strictly between 0 and 1 at full + 1 mm" cannot hold in float (the tester relaxed it); the plan's playtest said "yellow" grid, P-CFG-44 now says the map's boundary colour; only the default was photographed (no viewer flag), 0, 200 and 2D are in P-CFG-44.
+MERGED 77dffa1, 806+ unit + 2 smoke tests green.
+Checklist: STATUS unchanged (summary holds); status/presentation.md touched (new out-of-bounds grid bullet); issues unchanged (none found, 26-09-07-04 untouched by design); PLAYTEST touched (P-CFG-44); KEYS unchanged (a config key, no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+Runs: coder_low 22 calls / 6.4 min; tester 36 / 5.5 min; reviewer_low 5 / 0.6 min; art critic 9 / 0.6 min; 21 files changed.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
