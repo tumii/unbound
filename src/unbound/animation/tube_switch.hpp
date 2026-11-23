@@ -377,17 +377,23 @@ struct TubeCurve {
 ///   or stow path (a reversed gun plays the same end paths backward), but not across a switch
 ///   that interrupts a put-away from the hand carry (the gun is at its stow from the interrupting
 ///   stamp, a jump, as `tubeSwitchPoses`). Tube-end speed. Promised on the shipped rows
-///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): every tube end
-///   moves at most 20 mm between consecutive samples (an attached end rides the gun's driven point:
-///   the rear face on the incoming tube leg, the muzzle face on the outgoing one), except the right
-///   tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised:
-///   that end, which follows the gun's free rear face while the gun swings about its muzzle (up to
-///   about 320 mm per ms on the heavy), and the gun's free rear end on the outgoing left-hand leg
-///   (up to about 24 mm per ms at pitch -60); and every tube end at pitches other than 0. The
+///   at pitch 0 (asserted, every gun of every slot, 1 ms samples of both paths): a tube end that is
+///   not attached at both of two consecutive samples moves at most 20 mm between them, except the
+///   right tube's end on the outgoing tube leg (`p_out >= k_hand_back_end`). An end attached at
+///   both samples is not speed-bounded: it lies on its grip (`tubeGraspPoint`), so it moves as the
+///   gun's grip edge does, which sits `h.up - r` off the face centre the keys swing about.
+///   Measured only, not promised: the excepted right tube end, which follows the gun's free rear
+///   face while the gun swings about its muzzle (up to about 320 mm per ms on the heavy), and the
+///   gun's free rear end on the outgoing left-hand leg (up to about 24 mm per ms at pitch -60);
+///   and every tube end at pitches other than 0. The
 ///   shape is `tubeShapeBetween(root, root tangent, end, t1, tubeBendRadiusMm(G.radius))` with `t1`
 ///   the end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
-///   tangent; a moving end's tangent is the normalised linear blend of its two ends' tangents.
+///   tangent; a moving end's point is the linear blend of its two ends' points and its tangent
+///   turns from one end's tangent to the other's about the attached end's `B.up`: the parts across
+///   that axis rotate into each other by their signed angle (exactly opposite ones by `+pi`,
+///   right-handed) while the parts along it blend linearly, so the tube never flips through a
+///   zero tangent.
 ///   Consequences, asserted: stowed (both attached) the medium slots' `bend_rad == pi` (1e-6) and
 ///   the small slots' `bend_rad` in [0.99 pi, pi]; at rest `bend_rad == 0` and the leg lies on the
 ///   root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every control
