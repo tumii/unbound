@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ta_ride
 import ta_to_source as m
 
 BOUNDS = (-100.0, 100.0, -100.0, 100.0)
@@ -73,6 +74,24 @@ class InstanceClassTest(unittest.TestCase):
     def test_cliff_building_is_not_a_cliff(self):
         self.assertEqual(self.cls("SM_DryDock_CliffBldg_02"), "building")
         self.assertEqual(self.cls("SM_DryDock_LargeCliff_C"), "skip")
+
+    def test_water_is_skipped_even_in_the_ride_family(self):
+        self.assertEqual(self.cls("SM_Lake_Water_01"), "skip")
+        self.assertEqual(self.cls("SM_ArxNovena_WW_Water_01"), "skip")
+
+    def test_name_ending_in_ww_ramp_is_a_ride_ramp(self):
+        self.assertEqual(self.cls("SM_ArxNovena_WW_Ramp"), "ride_ramp")
+        self.assertEqual(self.cls("sm_arxnovena_ww_ramp"), "ride_ramp")
+
+    def test_ww_anywhere_else_is_a_ride_section(self):
+        self.assertEqual(self.cls("SM_ArxNovena_WW_Straight_01"), "ride_section")
+        self.assertEqual(self.cls("SM_ArxNovena_WW_Ramp_02"), "ride_section")
+
+    def test_half_pipe_rule_comes_before_the_ride_family(self):
+        self.assertEqual(self.cls("SM_ArxNovena_WW_HP_01"), "half_pipe")
+
+    def test_small_ride_piece_is_skipped(self):
+        self.assertEqual(self.cls("SM_ArxNovena_WW_Ramp", extent=1.0), "skip")
 
     def test_patterns_ignore_case(self):
         self.assertEqual(self.cls("sm_ww_hp_01"), "half_pipe")
@@ -323,7 +342,7 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         lines = self.stdout.strip().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertRegex(lines[0], r"^ta_to_source: grid \d+x\d+, bounds .* m, buildings \d+ "
-                                   r"instances, boxes \d+, cylinders \d+, carves \d+$")
+                                   r"instances, boxes \d+, cylinders \d+, troughs \d+, bends \d+, carves \d+$")
 
     def test_manifest_has_the_assembly_keys(self):
         for key in ("structures", "spawn_zones", "objectives", "layers", "skybox",
@@ -632,6 +651,406 @@ class TaToSourceErrorTest(TaToSourceMainTest):
         b = bundle()
         b["entities"][1]["y"] = -1.0
         self.assert_error(b)
+
+
+class SplitRangesTest(unittest.TestCase):
+
+    def ranges(self, lo, hi, splits):
+        return [tuple(r) for r in m._split_ranges(lo, hi, splits)]
+
+    def test_no_splits_give_the_whole_range(self):
+        self.assertEqual(self.ranges(0.0, 100.0, []), [(0.0, 100.0)])
+
+    def test_splits_cut_into_consecutive_ranges(self):
+        self.assertEqual(self.ranges(0.0, 100.0, [20.0, 60.0]),
+                         [(0.0, 20.0), (20.0, 60.0), (60.0, 100.0)])
+
+    def test_split_within_contact_of_the_low_edge_is_not_used(self):
+        self.assertEqual(self.ranges(0.0, 100.0, [m.CONTACT_MM / 2, 50.0]),
+                         [(0.0, 50.0), (50.0, 100.0)])
+
+    def test_split_within_contact_of_the_high_edge_is_not_used(self):
+        self.assertEqual(self.ranges(0.0, 100.0, [50.0, 100.0 - m.CONTACT_MM / 2]),
+                         [(0.0, 50.0), (50.0, 100.0)])
+
+    def test_split_within_contact_of_another_split_is_not_used(self):
+        got = self.ranges(0.0, 100.0, [50.0, 50.0 + m.CONTACT_MM / 2])
+        self.assertEqual(len(got), 2)
+        self.assertEqual(got[0][0], 0.0)
+        self.assertEqual(got[-1][1], 100.0)
+        for a, b in got:
+            self.assertGreaterEqual(b - a, m.CONTACT_MM)
+
+    def test_split_at_contact_from_the_edge_is_used(self):
+        self.assertEqual(self.ranges(0.0, 100.0, [m.CONTACT_MM]),
+                         [(0.0, m.CONTACT_MM), (m.CONTACT_MM, 100.0)])
+
+    def test_splits_outside_the_range_are_not_used(self):
+        self.assertEqual(self.ranges(0.0, 100.0, [-50.0, 150.0]), [(0.0, 100.0)])
+
+    def test_range_thinner_than_contact_stays_whole(self):
+        self.assertEqual(self.ranges(0.0, m.CONTACT_MM / 2, [m.CONTACT_MM / 4]),
+                         [(0.0, m.CONTACT_MM / 2)])
+
+
+# A level bend: centre (0, 0), axis 20 m up, bend radius 20, quarter from yaw 0 (+x) to +y, chord
+# 20 (w = 10). Its trough spans ride floor 9 m to rim about 15.42 m.
+BEND_FIT = {"center": (0.0, 0.0, 20.0), "bend_radius": 20.0, "yaw_deg": 0.0, "chord": 20.0}
+NO_FRAME = (0.0, 0.0, 0.0)
+INSIDE_TROUGH_Z_M = 12.0
+
+
+def mbox_range(x0, x1, y0, y1, z0, z1):
+    return {"kind": "box", "center_mm": [(x0 + x1) * 500.0, (y0 + y1) * 500.0, (z0 + z1) * 500.0],
+            "half_mm": [(x1 - x0) * 500.0, (y1 - y0) * 500.0, (z1 - z0) * 500.0],
+            "ground_relative": False}
+
+
+def any_contains(boxes, x_m, y_m, z_m):
+    p = (x_m * 1000.0, y_m * 1000.0, z_m * 1000.0)
+    return any(all(abs(p[i] - b["center_mm"][i]) < b["half_mm"][i] for i in range(3))
+               for b in boxes)
+
+
+class BendBandTest(unittest.TestCase):
+
+    def test_box_across_the_trough_loses_its_open_space_only(self):
+        box = mbox_range(-1.0, 14.0, 12.0, 16.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, 10.0, 14.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, 10.0, 14.0, 2.0))
+        self.assertTrue(any_contains(out, 10.0, 14.0, 25.0))
+
+    def test_box_outside_the_quadrant_square_is_the_same_object(self):
+        box = mbox_range(-5.0, -2.0, 15.0, 25.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertEqual(len(out), 1)
+        self.assertIs(out[0], box)
+
+    def test_box_wholly_under_the_ride_floor_is_the_same_object(self):
+        box = mbox_range(5.0, 15.0, 5.0, 15.0, 0.0, 5.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertEqual(len(out), 1)
+        self.assertIs(out[0], box)
+
+    def test_square_reaches_the_carve_grow_behind_the_end_planes(self):
+        g = m.TROUGH_CARVE_GROW_M
+        # just behind the phi = 90 end plane (x = 0) at the bend radius: inside the square
+        box = mbox_range(-0.8 * g, -0.2 * g, 16.0, 24.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, -0.5 * g, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, -0.5 * g, 20.0, 2.0))
+        # farther behind: outside the square, untouched
+        far = mbox_range(-3.0 * g, -1.5 * g, 16.0, 24.0, 0.0, 30.0)
+        self.assertIs(m.bend_band([far], BEND_FIT, NO_FRAME)[0], far)
+
+    def test_frame_shifts_the_cut(self):
+        frame = (100.0, -50.0, 7.0)
+        box = mbox_range(-1.0 - 100.0, 14.0 - 100.0, 12.0 + 50.0, 16.0 + 50.0, 7.0, 37.0)
+        out = m.bend_band([box], BEND_FIT, frame)
+        self.assertFalse(any_contains(out, 10.0 - 100.0, 14.0 + 50.0, INSIDE_TROUGH_Z_M + 7.0))
+        self.assertTrue(any_contains(out, 10.0 - 100.0, 14.0 + 50.0, 2.0 + 7.0))
+
+    def test_yaw_within_align_eps_of_a_right_angle_cuts_as_the_right_angle(self):
+        box = mbox_range(-14.0, 1.0, 12.0, 16.0, 0.0, 30.0)
+        exact = dict(BEND_FIT, yaw_deg=90.0)
+        near = dict(BEND_FIT, yaw_deg=90.0 + math.degrees(m.ALIGN_EPS) / 2)
+        self.assertEqual(m.bend_band([box], near, NO_FRAME), m.bend_band([box], exact, NO_FRAME))
+        self.assertFalse(any_contains(m.bend_band([box], near, NO_FRAME), -10.0, 14.0,
+                                      INSIDE_TROUGH_Z_M))
+
+    def test_yaw_off_a_right_angle_raises(self):
+        box = mbox_range(-14.0, 1.0, 12.0, 16.0, 0.0, 30.0)
+        with self.assertRaises(ValueError):
+            m.bend_band([box], dict(BEND_FIT, yaw_deg=90.0 + 4 * math.degrees(m.ALIGN_EPS)),
+                        NO_FRAME)
+
+    def test_no_piece_is_thinner_than_contact(self):
+        box = mbox_range(-1.0, 30.0, 0.0004, 30.0, 0.0, 30.0)
+        for b in m.bend_band([box], BEND_FIT, NO_FRAME):
+            for h in b["half_mm"]:
+                self.assertGreaterEqual(2 * h, m.CONTACT_MM - 1e-9)
+
+    def test_box_edge_under_contact_outside_the_square_still_counts_inside(self):
+        g = m.TROUGH_CARVE_GROW_M
+        slack_m = m.CONTACT_MM / 2 / 1000.0
+        box = mbox_range(-g - slack_m, -0.2 * g, 16.0, 24.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, -0.5 * g, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertFalse(any_contains(out, -g - slack_m / 2, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, -0.5 * g, 20.0, 2.0))
+
+    def test_box_edge_beyond_contact_outside_the_square_keeps_its_outer_piece(self):
+        g = m.TROUGH_CARVE_GROW_M
+        slack_m = 3 * m.CONTACT_MM / 1000.0
+        box = mbox_range(-g - slack_m, -0.2 * g, 16.0, 24.0, 0.0, 30.0)
+        out = m.bend_band([box], BEND_FIT, NO_FRAME)
+        self.assertFalse(any_contains(out, -0.5 * g, 20.0, INSIDE_TROUGH_Z_M))
+        self.assertTrue(any_contains(out, -g - slack_m / 2, 20.0, INSIDE_TROUGH_Z_M))
+
+
+class NetworkThicknessTest(unittest.TestCase):
+
+    def test_network_without_arcs_has_the_minimum_thickness(self):
+        net = ta_ride.ride_network([], [])
+        self.assertEqual(m.network_thickness(net, [], set()), m.TROUGH_THICKNESS_M)
+
+    def test_arcs_with_nothing_under_them_have_the_minimum_thickness(self):
+        net = ta_ride.RideNetwork(arcs=[ta_ride.RideArc((0.0, 0.0, 10.0), (40.0, 0.0, 10.0))],
+                                  bends=[], delta=11.0, chord=20.0, lines=[], cut_z=None)
+        fits = [ta_ride.arc_fit(a, net.delta, net.chord) for a in net.arcs]
+        self.assertEqual(m.network_thickness(net, fits, set()), m.TROUGH_THICKNESS_M)
+
+    def deep_network(self, bends):
+        net = ta_ride.RideNetwork(arcs=[ta_ride.RideArc((0.0, 0.0, 10.0), (40.0, 0.0, 10.0))],
+                                  bends=bends, delta=11.0, chord=20.0, lines=[], cut_z=None)
+        fits = [ta_ride.arc_fit(a, net.delta, net.chord) for a in net.arcs]
+        # a deck about 6 m under the ride floor (10 m) along the whole arc
+        cells = {(ix, iy, 3) for ix in range(-3, 44) for iy in range(-3, 4)}
+        return net, fits, cells
+
+    def bend(self, radius):
+        return ta_ride.RideBend(centre=(100.0, 100.0), bend_radius=radius, yaw_deg=0.0,
+                                floor=10.0)
+
+    def test_deck_under_the_arcs_thickens_the_shell(self):
+        net, fits, cells = self.deep_network([])
+        self.assertGreater(m.network_thickness(net, fits, cells), m.TROUGH_THICKNESS_M)
+
+    def test_tight_bend_clamps_the_thickness_to_keep_radius_plus_thickness(self):
+        net, fits, cells = self.deep_network([])
+        free = m.network_thickness(net, fits, cells)
+        radius = m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M \
+            + (free - m.TROUGH_THICKNESS_M) / 2
+        net, fits, cells = self.deep_network([self.bend(radius), self.bend(radius + 5.0)])
+        got = m.network_thickness(net, fits, cells)
+        self.assertLess(got, free)
+        self.assertAlmostEqual(got, radius - m.TROUGH_RADIUS_M - m.BEND_THICKNESS_GAP_M,
+                               delta=1e-9)
+
+    def test_wide_bend_leaves_the_thickness_unclamped(self):
+        net, fits, cells = self.deep_network([])
+        free = m.network_thickness(net, fits, cells)
+        net, fits, cells = self.deep_network([self.bend(m.TROUGH_RADIUS_M + free + 5.0)])
+        self.assertEqual(m.network_thickness(net, fits, cells), free)
+
+    def test_bend_at_the_least_radius_takes_the_minimum_thickness(self):
+        net, fits, cells = self.deep_network(
+            [self.bend(m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M)])
+        self.assertAlmostEqual(m.network_thickness(net, fits, cells), m.TROUGH_THICKNESS_M,
+                               delta=1e-9)
+
+    def test_bend_tighter_than_the_least_radius_raises(self):
+        net, fits, cells = self.deep_network(
+            [self.bend(m.TROUGH_RADIUS_M + m.TROUGH_THICKNESS_M + m.BEND_THICKNESS_GAP_M - 0.1)])
+        with self.assertRaises(ValueError):
+            m.network_thickness(net, fits, cells)
+
+
+# --- the ride bundle: the synthetic bundle plus waterway pieces --------------------------------
+# A line of mirrored half section pairs along our +y at x = -10 meets the half pipe (axis y = 30,
+# x up to -30) at a 20 m corner; one unpaired section, a water plane and a ramp stand apart.
+
+SECTION_X = -10.0
+SECTION_Y = (50.0, 110.0)
+LONE_SECTION_XY = (-40.0, -100.0)
+WATER_XY = (-80.0, -120.0)
+RAMP_XY = (60.0, -100.0)
+
+
+def trough_ring_mesh(name, xs, phis, axis, slope=0.0):
+    """Rings of the 11 m ride circle at local x in xs over the angles phis (0 straight down,
+    positive towards local +z), local y up; the axis at height axis + slope * x."""
+    positions, indices = [], []
+    for x in xs:
+        for phi in phis:
+            positions += [x, axis + slope * x - TROUGH_RADIUS * math.cos(phi),
+                          TROUGH_RADIUS * math.sin(phi)]
+    n = len(phis)
+    for r in range(len(xs) - 1):
+        for k in range(n - 1):
+            a, b = r * n + k, (r + 1) * n + k
+            indices += [a, a + 1, b + 1, a, b + 1, b]
+    return {"name": name, "hidden": False, "force_field": False, "positions": positions,
+            "indices": indices}
+
+
+def half_section_mesh(name):
+    """Local x 0..10 along the axis: the z >= 0 half of half_pipe_mesh's trough profile."""
+    theta = math.asin(TROUGH_CHORD / (2 * TROUGH_RADIUS))
+    axis = 20.0 + math.sqrt(TROUGH_RADIUS ** 2 - (TROUGH_CHORD / 2) ** 2)
+    return trough_ring_mesh(name, [0.0, 5.0, 10.0], [theta * k / 8 for k in range(9)], axis)
+
+
+def ramp_mesh(name, chord=12.0):
+    """A 16 m trough of chord 12 along local x rising 0.1, its rim at 8 m mid-length."""
+    theta = math.asin(chord / (2 * TROUGH_RADIUS))
+    axis = 8.0 + math.sqrt(TROUGH_RADIUS ** 2 - (chord / 2) ** 2)
+    return trough_ring_mesh(name, [-8.0, 0.0, 8.0],
+                            [-theta + 2 * theta * k / 12 for k in range(13)], axis, slope=0.1)
+
+
+def along_plus_y(xy, mirrored):
+    """Instance matrix: local x along our +y (importer -z), local z along our +x, or -x when
+    mirrored (determinant < 0)."""
+    s = -1 if mirrored else 1
+    return [0, 0, s, xy[0], 0, 1, 0, 0.0, -1, 0, 0, -xy[1]]
+
+
+def ride_bundle():
+    b = bundle()
+    meshes = b["meshes"]
+    sec = len(meshes)
+    meshes.append(half_section_mesh("SM_ArxNovena_WW_Straight_01"))
+    water = len(meshes)
+    meshes.append(box_mesh("SM_Lake_Water_01", (-5.0, 0.0, -5.0), (5.0, 5.0, 5.0)))
+    ramp = len(meshes)
+    meshes.append(ramp_mesh("SM_ArxNovena_WW_Ramp"))
+    y = SECTION_Y[0]
+    while y < SECTION_Y[1] - 1e-9:
+        for mirrored in (False, True):
+            b["instances"].append({"mesh": sec, "m": along_plus_y((SECTION_X, y), mirrored)})
+        y += 10.0
+    b["instances"].append({"mesh": sec, "m": along_plus_y(LONE_SECTION_XY, False)})
+    b["instances"].append({"mesh": water, "m": translate(WATER_XY[0], 0.0, -WATER_XY[1])})
+    b["instances"].append({"mesh": ramp, "m": translate(RAMP_XY[0], 0.0, -RAMP_XY[1])})
+    return b
+
+
+def unit_deg(deg):
+    return (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+
+
+def clearance_around(axis, across):
+    """Points 10 m from an axis point (mm) at 0 and +-45 degrees from straight down."""
+    out = []
+    for ang in (-45.0, 0.0, 45.0):
+        s, c = math.sin(math.radians(ang)), math.cos(math.radians(ang))
+        out.append((axis[0] + 10000.0 * s * across[0], axis[1] + 10000.0 * s * across[1],
+                    axis[2] - 10000.0 * c))
+    return out
+
+
+class TaToSourceRideTest(unittest.TestCase):
+    """One conversion of the ride bundle, shared by the checks."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_cls = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp_cls.name)
+        data = root / "data"
+        data.mkdir()
+        (data / "TrCTF-Test.ta.json").write_text(json.dumps(ride_bundle()))
+        h = heights()
+        (data / "TrCTF-Test.heights.f32").write_bytes(struct.pack(f"<{len(h)}f", *h))
+        out = root / "ta_test_source"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            cls.code = m.main(["--ta-data", str(data), "--level", "TrCTF-Test", "--name", "ta_test",
+                               "--out", str(out), "--skybox", "skybox/ta_test_sky.png"])
+        cls.stdout, cls.stderr = stdout.getvalue(), stderr.getvalue()
+        path = out / "ta_test.json"
+        cls.manifest = json.loads(path.read_text()) if path.exists() else None
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp_cls.cleanup()
+
+    def setUp(self):
+        self.assertEqual(self.code, 0, self.stderr)
+        self.assertIsNotNone(self.manifest)
+
+    def kind(self, k):
+        return [s for s in self.manifest["structures"] if s["kind"] == k]
+
+    def network_arcs(self):
+        sweep = self.kind("bend")[0]["sweep_deg"]
+        return [a for a in self.kind("arc") if a["concave"] and a["sweep_deg"] == sweep]
+
+    def test_summary_counts_the_troughs_and_one_bend(self):
+        line = self.stdout.strip().splitlines()[0]
+        self.assertIn(", bends 1, ", line)
+        troughs = int(line.split("troughs ")[1].split(",")[0])
+        self.assertEqual(troughs, len([a for a in self.kind("arc") if a["concave"]]))
+
+    def test_corner_gives_one_concave_quarter_bend(self):
+        bends = self.kind("bend")
+        self.assertEqual(len(bends), 1)
+        self.assertEqual(bends[0]["bend_deg"], 90.0)
+        self.assertIs(bends[0]["concave"], True)
+
+    def test_ride_gives_two_network_arcs_and_the_ramp_its_own(self):
+        net = self.network_arcs()
+        self.assertEqual(len(net), 2)
+        ramps = [a for a in self.kind("arc") if a["concave"] and a not in net]
+        self.assertEqual(len(ramps), 1)
+        self.assertAlmostEqual(abs(ramps[0]["slope"]), 0.1, places=3)
+        self.assertIs(ramps[0]["concave"], True)
+        self.assertEqual(ramps[0]["radius_mm"], 11000.0)
+
+    def test_bend_meets_both_network_arcs(self):
+        bend = self.kind("bend")[0]
+        c, rb = bend["center_mm"], bend["bend_radius_mm"]
+        bend_ends = [(c[0] + rb * unit_deg(bend["yaw_deg"] + d)[0],
+                      c[1] + rb * unit_deg(bend["yaw_deg"] + d)[1], c[2]) for d in (0.0, 90.0)]
+        arc_ends = []
+        for a in self.network_arcs():
+            u, half = unit_deg(a["yaw_deg"] + 90.0), a["length_mm"] / 2
+            ac = a["center_mm"]
+            arc_ends += [(ac[0] + k * half * u[0], ac[1] + k * half * u[1],
+                          ac[2] + k * a["slope"] * half) for k in (-1.0, 1.0)]
+        for e in bend_ends:
+            self.assertEqual(len([p for p in arc_ends if math.dist(p, e) <= 1.0]), 1, e)
+
+    def clearance_points(self):
+        pts = []
+        for a in self.network_arcs():
+            u = unit_deg(a["yaw_deg"] + 90.0)
+            across, c = (-u[1], u[0]), a["center_mm"]
+            n = int(a["length_mm"] // 2000.0)
+            for k in range(n + 1):
+                t = -a["length_mm"] / 2 + k * 2000.0
+                pts += clearance_around((c[0] + t * u[0], c[1] + t * u[1], c[2] + a["slope"] * t),
+                                        across)
+        for b in self.kind("bend"):
+            c, rb = b["center_mm"], b["bend_radius_mm"]
+            n = int((math.pi / 2 * rb) // 2000.0)
+            for k in range(n + 1):
+                radial = unit_deg(b["yaw_deg"] + 90.0 * k / n)
+                pts += clearance_around((c[0] + rb * radial[0], c[1] + rb * radial[1], c[2]),
+                                        radial)
+        return pts
+
+    def test_no_box_inside_the_trough_clearance(self):
+        boxes = self.kind("box")
+        hits = [p for p in self.clearance_points()
+                if any(all(abs(p[i] - b["center_mm"][i]) < b["half_mm"][i] for i in range(3))
+                       for b in boxes)]
+        self.assertEqual(hits, [])
+
+    def boxes_over(self, xy_m):
+        """Boxes whose footprint covers the our-frame point xy_m, placed through the bend
+        centre, whose our-frame position is the synthetic corner's."""
+        bend = self.kind("bend")[0]
+        corner = (SECTION_X - 20.0, TROUGH_XY[1] + 20.0)
+        px = bend["center_mm"][0] + (xy_m[0] - corner[0]) * 1000.0
+        py = bend["center_mm"][1] + (xy_m[1] - corner[1]) * 1000.0
+        return [b for b in self.kind("box")
+                if abs(px - b["center_mm"][0]) < b["half_mm"][0]
+                and abs(py - b["center_mm"][1]) < b["half_mm"][1]]
+
+    def test_frame_reference_finds_the_building(self):
+        self.assertTrue(self.boxes_over(BUILDING_XY))
+
+    def test_water_plane_gives_no_structure(self):
+        self.assertEqual(self.boxes_over(WATER_XY), [])
+
+    def test_unpaired_section_is_dropped(self):
+        self.assertEqual(self.boxes_over((LONE_SECTION_XY[0] + 5.0, LONE_SECTION_XY[1] + 5.0)),
+                         [])
+
+    def test_ramp_is_not_voxelized(self):
+        self.assertEqual(self.boxes_over(RAMP_XY), [])
 
 
 if __name__ == "__main__":

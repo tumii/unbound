@@ -280,6 +280,20 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
+# The five converted Tribes: Ascend manifests, for maps/tools' checks over the
+# converter's committed output.
+filegroup(
+    name = "classic_ta_manifests",
+    srcs = [
+        "ta_arx_novena_source/ta_arx_novena.json",
+        "ta_dangerous_crossing_source/ta_dangerous_crossing.json",
+        "ta_drydock_source/ta_drydock.json",
+        "ta_katabatic_source/ta_katabatic.json",
+        "ta_raindance_source/ta_raindance.json",
+    ],
+    visibility = ["//maps/tools:__pkg__"],
+)
+
 # The refined multi-layer maps' sources, baked in-test with and without refine.
 filegroup(
     name = "cave_source_files",

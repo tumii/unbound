@@ -187,6 +187,41 @@ py_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# The Tribes: Ascend aqueduct ride network: section pairs, floor runs, corner
+# bends and their manifest structures, on synthetic troughs.
+py_test(
+    name = "ta_ride_test",
+    srcs = [
+        "interior_solid.py",
+        "mesh_solid.py",
+        "ta_ride.py",
+        "ta_ride_test.py",
+    ],
+    legacy_create_init = False,
+    main = "ta_ride_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Checks over the committed Tribes: Ascend manifests: Arx Novena's ride is one
+# chain of troughs and bends, clear of boxes and point symmetric.
+py_test(
+    name = "classic_ta_maps_test",
+    srcs = [
+        "classic_ta_maps_test.py",
+        "interior_solid.py",
+        "mesh_solid.py",
+        "ta_ride.py",
+    ],
+    data = ["//maps:classic_ta_manifests"],
+    legacy_create_init = False,
+    main = "classic_ta_maps_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Tribes: Ascend level bundle -> map source converter, run end to end on a
 # synthetic bundle.
 py_test(
@@ -197,6 +232,7 @@ py_test(
         "interior_solid.py",
         "mesh_solid.py",
         "t2_to_source.py",
+        "ta_ride.py",
         "ta_to_source.py",
         "ta_to_source_test.py",
         "ter_to_source.py",
