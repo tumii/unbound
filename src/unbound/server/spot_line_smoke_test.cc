@@ -1,17 +1,24 @@
 // Smoke test, through GameServer as the app drives it: in a live CTF match on a map without
 // callouts agent A holds its wrist laser on enemy B; once stepWorld writes B into A's laser_mark
 // exactly one spot line exists, from A to its team, naming B's area, and holding the laser for
-// the next 5 s posts nothing more. Positions are setup only.
+// the next 5 s posts nothing more. The line names B as its spotted_agent and keeps it through
+// encodeChatLine -> decodeChatLine -> publishChatLine, the path a joining client takes. Positions
+// are setup only.
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/session/session_feed.hpp"
+#include "src/unbound/session/session_view.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/callout_area.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -106,6 +113,15 @@ TEST(SpotLineSmokeTest, AHeldLaserOnAnEnemyPostsOneTeamLineNamingItsArea) {
     EXPECT_EQ(lines[0].scope, ChatScope::k_team);
     ASSERT_FALSE(where.empty());
     EXPECT_TRUE(lines[0].text.ends_with(" " + where)) << lines[0].text << " / " << where;
+    EXPECT_EQ(lines[0].spotted_agent, std::optional<std::uint64_t>{b});
+
+    std::deque<ChatLineTag> ring;
+    SessionViewBuilder view;
+    publishChatLine(decodeChatLine(encodeChatLine(lines[0])), 1, &ring, &view);
+    ASSERT_NE(view.current().chat, nullptr);
+    ASSERT_EQ(view.current().chat->size(), 1u);
+    EXPECT_EQ(view.current().chat->front().spotted_agent, std::optional<std::uint64_t>{b});
+    EXPECT_EQ(view.current().chat->front().from_agent, a);
 
     for (int t = 0; t < k_five_s_ticks; ++t) {
         server.setInput(a, laserOn(*bodyOf(server, a), *bodyOf(server, b)));

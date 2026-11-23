@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -148,6 +149,20 @@ TEST(GameServerSpotTest, SpotsMatchTheLinesOneForOne) {
     ASSERT_EQ(rig.spots.size(), rig.lines.size());
     ASSERT_EQ(rig.spots.size(), 1u);
     EXPECT_EQ(rig.spots[0], (Spot{rig.a, rig.b}));
+}
+
+TEST(GameServerSpotTest, EveryLineNamesItsSpotsTarget) {
+    for (ModeKind const kind : {ModeKind::k_ctf, ModeKind::k_tdm}) {
+        Rig rig(kind);
+        ASSERT_TRUE(rig.laserUntilMarked()) << static_cast<int>(kind);
+        ASSERT_EQ(rig.spots.size(), rig.lines.size());
+        ASSERT_FALSE(rig.lines.empty());
+        for (std::size_t i = 0; i < rig.lines.size(); ++i) {
+            EXPECT_EQ(rig.lines[i].spotted_agent,
+                      std::optional<std::uint64_t>{rig.spots[i].target});
+            EXPECT_EQ(rig.lines[i].spotted_agent, std::optional<std::uint64_t>{rig.b});
+        }
+    }
 }
 
 TEST(GameServerSpotTest, TheCtfLineCarriesTheTargetsPickedRole) {
