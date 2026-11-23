@@ -27,28 +27,6 @@ std::array<Vec3<Length>, 4> armReachJoints(Vec3<Length> const& root, Vec3<Length
     return {root, root + (solved.joint - root) * 0.5, solved.joint, solved.effector};
 }
 
-std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root, Vec3<Length> const& grip,
-                                            std::array<Length, 3> const& lengths,
-                                            BoneFrame const& chest) {
-    double const floor_rad = detail::armRadians(k_flag_reach_hand_floor_deg);
-    Vec3<Length> const joint1 = root + chest.up * lengths[0];
-    Vec3<Length> const elbow = joint1 + chest.up * lengths[1];
-    if (magnitude(grip - elbow).numerical_value_in(mm) <= 1e-9) {
-        return {root, joint1, elbow, elbow - chest.forward * lengths[2]};
-    }
-    Vec3<double> const toward = normalized(grip - elbow);
-    double const rise = dot(toward, chest.up);
-    Vec3<double> const level = toward - chest.up * rise;
-    double const level_length = magnitude(level);
-    Vec3<double> hand = toward;
-    if (level_length > 1e-9) {
-        Vec3<double> const h = level * (1.0 / level_length);
-        double const floor = floor_rad * std::max(0.0, dot(h, chest.forward));
-        if (rise < std::sin(floor)) hand = h * std::cos(floor) + chest.up * std::sin(floor);
-    }
-    return {root, joint1, elbow, elbow + hand * lengths[2]};
-}
-
 namespace {
 
 /// \brief `value` as untyped mm.
@@ -85,13 +63,6 @@ Vec3<double> flagReachLevel(Vec3<double> const& t, Vec3<double> const& up) {
     double const rise = dot(t, up);
     if (rise >= 0.0) return t;
     return normalized(t - (up * rise));
-}
-
-/// \brief The segment 1 and 2 direction of a side tilt `sigma` toward `side` `chest.right`
-///   followed by a forward swing `omega`.
-Vec3<double> flagLeanAxis(BoneFrame const& chest, double side, double sigma, double omega) {
-    Vec3<double> const tilted = chest.up * std::cos(sigma) + chest.right * (side * std::sin(sigma));
-    return tilted * std::cos(omega) + chest.forward * std::sin(omega);
 }
 
 }  // namespace
@@ -268,55 +239,6 @@ std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root, Vec3<Length
     Vec3<double> const a3 = normalized((chest.forward * -(1.0 - share)) + (a3_full * share) +
                                        (chest.up * (2.0 * share * (1.0 - share))));
     return {root, joint1, joint2, joint2 + (a3 * lengths[2])};
-}
-
-FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip, BoneFrame const& chest,
-                  LeanEllipsoid const& head, double root_side) {
-    double const cap = detail::armRadians(k_flag_reach_lean_cap_deg);
-    LeanEllipsoid const fitted = flagLeanFitted(head, root, chest.up);
-    Vec3<Length> const toward = grip - root;
-    double const f = dot(toward, chest.forward).numerical_value_in(mm);
-    double const r = dot(toward, chest.right).numerical_value_in(mm);
-    double const level = std::hypot(f, r);
-    double side = 1.0;
-    double cos_psi = 0.0;
-    double sin_psi = 0.0;
-    if (level > 1e-9) {
-        cos_psi = f / level;
-        if (root_side == 0.0) {
-            side = r >= 0.0 ? 1.0 : -1.0;
-            sin_psi = std::abs(r) / level;
-        } else {
-            side = root_side;
-            sin_psi = std::max(0.0, side * r) / level;
-        }
-    }
-    double const sigma_want = std::atan2(std::sin(cap) * sin_psi, std::cos(cap));
-    double const omega_want = std::asin(std::clamp(std::sin(cap) * cos_psi, -1.0, 1.0));
-    Vec3<double> const outward = chest.right * side;
-    double const sigma =
-        flagLeanLimit(sigma_want, flagLeanBlockedArc(fitted, root, chest.up, outward));
-    Vec3<double> const tilted = chest.up * std::cos(sigma) + outward * std::sin(sigma);
-    double const omega =
-        omega_want < 0.0 ? omega_want
-        : root_side == 0.0
-            ? 0.0
-            : flagLeanLimit(omega_want, flagLeanBlockedArc(fitted, root, tilted, chest.forward));
-    return FlagLean{.side = side, .sigma = sigma, .omega = omega};
-}
-
-std::array<Vec3<Length>, 4> flagLeanJoints(Vec3<Length> const& root, Vec3<Length> const& grip,
-                                           std::array<Length, 3> const& lengths,
-                                           BoneFrame const& chest, FlagLean const& lean,
-                                           double share) {
-    std::array<Vec3<Length>, 4> const reach = flagReachJoints(root, grip, lengths, chest);
-    Vec3<double> const reach_hand = normalized(reach[3] - reach[2]);
-    Vec3<double> const axis =
-        flagLeanAxis(chest, lean.side, share * lean.sigma, share * lean.omega);
-    Vec3<Length> const joint1 = root + axis * lengths[0];
-    Vec3<Length> const elbow = joint1 + axis * lengths[1];
-    Vec3<double> const hand = slerpUnit(chest.forward * -1.0, reach_hand, share, chest.right);
-    return {root, joint1, elbow, elbow + hand * lengths[2]};
 }
 
 double flagPullInShare(TickPoint now, TickPoint grabbed_at) {

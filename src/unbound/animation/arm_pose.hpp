@@ -164,7 +164,6 @@ namespace detail {
                                              TickPoint now, BodyMotion const& motion = {},
                                              AgentPresentation const& presentation = {});
 
-// ISSUE 26-11-08-04 armPose's reach-weight paragraph contradicts its idle bullet
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
 ///   and the pull-in read it; may be empty).
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; for `k_weapon` the arm slot occupied;
