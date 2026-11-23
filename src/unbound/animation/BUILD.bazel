@@ -2205,6 +2205,17 @@ cc_test(
 )
 
 cc_test(
+    name = "tube_shape_test",
+    srcs = ["tube_shape_test.cc"],
+    deps = [
+        ":tube_shape",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "tube_switch_test",
     size = "large",
     srcs = ["tube_switch_test.cc"],
