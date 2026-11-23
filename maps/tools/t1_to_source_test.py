@@ -383,7 +383,7 @@ class MainSmokeTest(unittest.TestCase):
         for o in doc["objectives"]:
             x, y = o["position_mm"][0], o["position_mm"][1]
             for s in doc["structures"]:
-                self.assertFalse(s["kind"] == "box" and s.get("half_mm") == list(cp.PEDESTAL_HALF_MM)
+                self.assertFalse(s["kind"] == "box" and s.get("half_mm") == [4000.0, 4000.0, 500.0]
                                  and abs(s["center_mm"][0] - x) <= 1.0
                                  and abs(s["center_mm"][1] - y) <= 1.0, s)
         self.assertEqual(len(doc["structures"]), len(INTERIORS))
