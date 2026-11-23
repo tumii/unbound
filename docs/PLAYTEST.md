@@ -1759,6 +1759,19 @@ Build first: `bazel build //...`.
   4. `ta_raindance`: no grey puddle slabs where the original has water puddles.
   5. The 8 ramps inside the trough (two pairs near each corner straight at y = ±409.6 m, a pair at the centre, one at each end): each ramp's low end sits about 3 m above the trough floor, as fitted to the original mesh. Correct: you ski under or onto it without a stall. Wrong: your head catches its lower edge. Unphotographed in play.
   6. Ski high on the inner wall of the two centre corners (y = ±20.5 m): the deck strip beside the inner rim is cut away and the shell's outer face stands bare above open ground. Note whether it reads as missing geometry.
+- P-MAP-82 TA flag bases. Setup: `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, `./play --host`, 3D, 1280x720, medium suit.
+  1. `ta_arx_novena`, at team 1's flag: the flag stands on the roof floor with no raised slab under it.
+     - Walk and ski through the side tunnels to the east and to the west of the stand. Correct: both pass through and come out in the open.
+     - Wrong: a tunnel ends in a wall within its length, or the stand floats.
+     - Over-corrected: the roof around the stand has holes or missing walls that the original does not have.
+     - Repeat at team 2's flag; it must look the same, turned 180°.
+  2. `ta_raindance`, team 1's flag tower:
+     - Correct: the tower interior next to the flag is open and walkable as in the original, with the flag on the tower floor.
+     - Wrong: the interior is solid or the flag floats.
+     - Compare with team 2's tower: the same, turned 180°.
+  3. `ta_dangerous_crossing`: both flags on the warehouse floor; the two bases are mirror images east and west.
+  4. `ta_katabatic` and `ta_drydock`: each flag on its floor, no pedestal, and the base around it walkable. Drydock's bases are not copied (the original is not symmetric).
+  5. `arx_novena_ta`: same as step 1 on the default.
 - P-MAP-70 Scarabrae south strip (`./play --host`, `/force map t2_scarabrae`, 3D, any suit): fly along the map's south edge, which is the original's west strip beyond the terrain block. Correct: rolling hills that continue the terrain, the way the original engine repeated it. Wrong: straight parallel ridges running to the edge, or a cliff or step where the repeat begins.
 - P-MAP-71 Tilted structures in 3D (3D, medium suit; setup below). Walk round each exhibit.
   - Correct: every face is flat and closed, and the grid lies on each face, square and aligned with its edges. The tumbler and its copy are mirror images across the map's centre line (north-south), not two copies with the same handedness.
