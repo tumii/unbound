@@ -1128,8 +1128,10 @@ void GameServer::collectSpotLines(WorldState const& next) {
                                static_cast<double>(position.y.numerical_value_in(mm))),
         };
         m_spots.push_back(spot);
-        m_spot_lines.push_back(ChatLine{
-            .from_agent = spot.spotter, .scope = ChatScope::k_team, .text = spotLineText(facts)});
+        m_spot_lines.push_back(ChatLine{.from_agent = spot.spotter,
+                                        .scope = ChatScope::k_team,
+                                        .text = spotLineText(facts),
+                                        .spotted_agent = spot.target});
     }
 }
 
