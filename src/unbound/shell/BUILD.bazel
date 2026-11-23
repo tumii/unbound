@@ -224,6 +224,20 @@ cc_library(
 )
 
 cc_test(
+    name = "spot_pings_test",
+    srcs = ["spot_pings_test.cc"],
+    deps = [
+        ":spot_pings",
+        "//src/unbound/render:api",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "hud_state_test",
     srcs = ["hud_state_test.cc"],
     data = ["//maps:drop_fpsmap"],
