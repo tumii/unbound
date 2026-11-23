@@ -15,6 +15,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -207,6 +208,16 @@ struct DeathPromptView {
 
 /// \brief The Player Debug tabs.
 enum class DebugPanelTab : std::uint8_t { k_player, k_timing, k_controls };
+
+/// \brief One spot callout the minimap animates: `spotter` spotted `target` `age_ns` ago
+///   (negative never occurs: shell::spotPingsFrom drops lines from the future); `color` is the
+///   spotter's laser colour (sceneAgentColors(...).player), opaque.
+struct HudSpotPing {
+    std::uint64_t spotter = 0;
+    std::uint64_t target = 0;
+    std::int64_t age_ns = 0;
+    Color color{255, 255, 255, 255};
+};
 
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
@@ -417,6 +428,10 @@ struct HudState {
     /// \brief The K/M death prompt to draw this frame (drawHudLayout draws it last but one, before
     ///   the follow announcement, whatever the layout, when set and `visible`), or empty.
     std::optional<DeathPromptView> death_prompt;
+    /// \brief This frame's spot callouts in chat order, oldest first (shell::spotPingsFrom); may
+    ///   hold pings past render::k_spot_ping_duration_ns -- the minimap draws only active ones.
+    ///   Left empty by buildHudState; the app fills it once the frame's scene exists.
+    std::vector<HudSpotPing> spot_pings;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
