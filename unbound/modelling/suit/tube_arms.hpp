@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -36,7 +37,8 @@ inline constexpr std::size_t k_stow_slot_count = 2;
 
 /// \brief A tube's root on the back and its section, body frame.
 /// \detail `base` is the root on the spine ridge's flank at the row's height (the stowed
-///   vertical centre of the slot's slimmest tube gun), `base_tangent` the direction it leaves in
+///   vertical centre of the slot's slimmest tube gun; on the heavy small row above it, see
+///   `k_tube_rows`), `base_tangent` the direction it leaves in
 ///   (straight out to its side), `radius` its round section's radius, `base_flatten` the root
 ///   section's width : depth ratio (1 on every row: round), and `rest_end` the free tube's end:
 ///   the root moved along `base_tangent` to `|right| = bodySilhouette(p).chest - radius`, same
@@ -113,17 +115,19 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   just above shoulder height, pointing left with the grip down. Every right tube:
 ///   `base_tangent (1000, 0, 0)`, `base_flatten 1`, `rest_end` as `TubeArmGeometry` says;
 ///   `base.up` the stowed centre of `grenade_launcher_s` in that slot
-///   (`tubeStowKey(...)->anchor.up`); small slots: `base.right` the smallest multiple of 5 at or
-///   past `spineRidgeHalfWidthMm` at `base.up`, `base.forward` the drawn back on the mirror plane
-///   at `base.up` (`-(torsoHalfForwardAt + inflation / 2)`) less `radius + k_stow_gap`; medium
-///   slots: `base.forward = backpack_rear + radius` (the depth of the stowed U's leg) and
-///   `base.right` the smallest multiple of 5 at or past the spine ridge's surface at that depth
-///   and height. The tubes' measured figures: `measureTubeClearance` (animation/tube_layout.hpp).
-///   `stow_right` is 0 on every row; on the heavy
-///   that leaves every hanging large gun 15 mm into the medium chaingun's medium stow (accepted,
-///   asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows into the
-///   right shoulder thruster's downward jet). Small and medium stows of one suit may overlap each
-///   other (accepted; no tool measures their depth). Measured on these rows by `tools/arm_layout
+///   (`tubeStowKey(...)->anchor.up`; the slimmest tube gun) on the light and medium small rows
+///   and on both medium rows, and 1280 mm on the heavy small row, above that centre; small slots:
+///   `base.right` the smallest multiple of 5 at or past `spineRidgeHalfWidthMm` at `base.up`,
+///   `base.forward` the drawn back on the mirror plane at `base.up` (`-(torsoHalfForwardAt +
+///   inflation / 2)`) less `radius + k_stow_gap`; medium slots: `base.forward = backpack_rear +
+///   radius` (the depth of the stowed U's leg) and `base.right` the smallest multiple of 5 at or
+///   past the spine ridge's surface at that depth and height. The tubes' measured figures:
+///   `measureTubeClearance` (animation/tube_layout.hpp). `stow_right` is 0 on every row; on the
+///   heavy that leaves every hanging large gun 15 mm into the medium chaingun's medium stow
+///   (accepted, asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows
+///   into the right shoulder thruster's downward jet). Small and medium stows of one suit may
+///   overlap each other (accepted; no tool measures their depth). Measured on these rows by
+///   `tools/arm_layout
 ///   --tubes --report` (animation/tube_layout.hpp, 15 mm surface sampling, both paths every 2 ms at
 ///   pitch 0), every gun of `tubeSlotGuns`; measured, not promised (developer decision): the folded
 ///   gun box grown by 5 mm against the core body, main orbs and waist orbs, least per suit and
@@ -190,11 +194,11 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 60 * mm, .forward = -175 * mm, .up = 1266 * mm},
+                        {.base = {.right = 60 * mm, .forward = -176 * mm, .up = 1280 * mm},
                          .base_tangent = {1000, 0, 0},
                          .radius = 18 * mm,
                          .base_flatten = 1,
-                         .rest_end = {.right = 272 * mm, .forward = -175 * mm, .up = 1266 * mm}}},
+                         .rest_end = {.right = 272 * mm, .forward = -176 * mm, .up = 1280 * mm}}},
                 TubeSlotRow{
                     .swing = {.anchor = {.right = 280 * mm, .forward = -323 * mm, .up = 1675 * mm},
                               .forward = {0, -1000, 0},
@@ -334,17 +338,23 @@ inline namespace modelling {
 }
 
 /// \brief The tube of `suit`'s `slot` on `side` while the slot's tube gun is `stowed`: `tubeArm`
-///   with `base.up` and `rest_end.up` both set to `tubeStowKey(suit, slot, stowed)->anchor.up`
-///   (the gun's stowed vertical centre, so the root hides behind it); `tubeArm` unchanged for
-///   `stowed == k_none`; nullopt exactly when `tubeArm` is. Every other field equals `tubeArm`'s.
-///   So `tubeArmFor(s, k, side, k_grenade_launcher_s) == tubeArm(s, k, side)` on every row.
+///   with `base.up` and `rest_end.up` both set to the same height: on `k_medium`,
+///   `tubeStowKey(suit, slot, stowed)->anchor.up` (the gun's stowed vertical centre, so the root
+///   hides behind it); on `k_small`, the larger of that centre and the row's `base.up` (the row
+///   is a floor). `tubeArm` unchanged for `stowed == k_none`; nullopt exactly when `tubeArm` is.
+///   Every other field equals `tubeArm`'s. So `tubeArmFor(s, k, side, k_grenade_launcher_s) ==
+///   tubeArm(s, k, side)` on every row.
+/// \detail A medium stow hangs from the top, so its row height is the highest gun centre and a
+///   floor there would lift roots above their guns; the small rows sit at or below every centre
+///   except the heavy small row, which lifts only `grenade_launcher_s`.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<TubeArmGeometry> tubeArmFor(suit::SuitType suit,
                                                                   StowSlot slot, TubeSide side,
                                                                   weapon::WeaponType stowed) {
     std::optional<TubeArmGeometry> tube = tubeArm(suit, slot, side);
     if (!tube.has_value() || stowed == weapon::WeaponType::k_none) return tube;
-    MilliMeterI32 const up = tubeStowKey(suit, slot, stowed)->anchor.up;
+    MilliMeterI32 const centre = tubeStowKey(suit, slot, stowed)->anchor.up;
+    MilliMeterI32 const up = slot == StowSlot::k_small ? std::max(centre, tube->base.up) : centre;
     tube->base.up = up;
     tube->rest_end.up = up;
     return tube;
