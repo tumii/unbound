@@ -228,8 +228,10 @@ py_test(
     name = "ta_to_source_test",
     srcs = [
         "classic_placement.py",
+        "interior_fit.py",
         "interior_slopes.py",
         "interior_solid.py",
+        "mesh_fit.py",
         "mesh_solid.py",
         "t2_to_source.py",
         "ta_ride.py",
