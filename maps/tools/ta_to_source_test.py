@@ -1355,7 +1355,8 @@ CYLINDER = {"center": (0.0, 0.0, 20.0), "yaw_rad": 0.0, "length": 50.0, "radius"
 
 
 class MeetsBandTest(unittest.TestCase):
-    """A cylinder fit of radius 5 m and yaw 0 through (0, 0, 20)."""
+    """A cylinder fit (our frame, metres) of radius 5 m and length 50 m, axis along x at yaw 0,
+    through (0, 0, 20)."""
 
     def meets(self, lo, hi, cylinders=(CYLINDER,)):
         return m.meets_band(lo, hi, NO_FRAME, list(cylinders), [], [], 0.0, TROUGH_CHORD)
@@ -1380,6 +1381,22 @@ class MeetsBandTest(unittest.TestCase):
         top = CYLINDER["center"][2] + CYLINDER["radius"]
         gap = m.GROUP_BAND_MARGIN_M + 1.0
         self.assertFalse(self.meets((-2.0, -2.0, top + gap), (2.0, 2.0, top + gap + 3.0)))
+
+    def test_frame_does_not_change_the_answer(self):
+        frame = (100.0, -50.0, 7.0)
+        for gap, want in ((m.GROUP_BAND_MARGIN_M - 0.1, True), (m.GROUP_BAND_MARGIN_M + 0.1, False)):
+            y0 = CYLINDER["radius"] + gap
+            with self.subTest(gap=gap):
+                self.assertEqual(m.meets_band((-2.0, y0, 18.0), (2.0, y0 + 3.0, 22.0), frame,
+                                              [CYLINDER], [], [], 0.0, TROUGH_CHORD), want)
+
+    def test_yaw_turns_the_axis(self):
+        along_y = dict(CYLINDER, yaw_rad=math.pi / 2)
+        y0 = CYLINDER["radius"] + m.GROUP_BAND_MARGIN_M + 0.1
+        # Beside the x-axis cylinder in y: on the y-axis cylinder's axis instead.
+        self.assertTrue(self.meets((-2.0, y0, 18.0), (2.0, y0 + 3.0, 22.0), (along_y,)))
+        # Beside the y-axis cylinder in x.
+        self.assertFalse(self.meets((y0, -2.0, 18.0), (y0 + 3.0, 2.0, 22.0), (along_y,)))
 
 
 def fit_box(x, y, z=2.0):
