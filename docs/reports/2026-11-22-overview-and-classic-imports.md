@@ -77,6 +77,13 @@ MERGED 42a1f4b, 807 unit + 2 smoke tests green.
 Checklist: STATUS unchanged (summary holds); status/presentation.md touched (minimap bullet); issues touched (26-09-13-04 items b and h removed, link stays); PLAYTEST touched (P-HUD-48, P-HUD-49); KEYS unchanged (HUD config tokens, no binding); MAP unchanged; plan deleted; worktree and branch removed; no journals.
 Runs: coder 39 calls / 12.6 min + 7 / 3.7 min; tester 30 / 5.9 min + 3 / 0.4 min; reviewer 22 / 3.8 min; art critic 37 / 3.0 min + 19 / 1.6 min; 12 files changed.
 
+### PLAN-minimap-spot-ping (planner request)
+
+A spot callout rings its target on the minimap for 2 s (ring in the spotter's player colour shrinking from 100 m onto the symbol) and pulses the symbol at 2 Hz; `shell::spotPingsFrom` builds the pings from the chat ring. The rings draw under every symbol (my brief, against the plan's "over", so a ring never hides a symbol). One round: a misplaced BUILD comment (must-fix) plus wording and literal nits; tester re-ran clean. No art critic: the scene viewer has no chat ring (plan out of scope), so the whole visible check is P-HUD-50.
+MERGED 8513d68, 809 unit + 2 smoke tests green.
+Checklist: STATUS unchanged (summary holds); status/presentation.md touched (minimap bullet: spot ping); issues unchanged; PLAYTEST touched (P-HUD-50); KEYS unchanged; MAP touched (shell `spot_pings.hpp`); plan deleted; worktree and branch removed; no journals.
+Runs: coder 45 calls / 6.7 min + 8 / 0.8 min; tester 30 / 3.9 min + 3 / 0.6 min; reviewer 14 / 1.3 min; 13 files changed.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
