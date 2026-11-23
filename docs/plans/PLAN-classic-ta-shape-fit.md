@@ -1,6 +1,6 @@
 # PLAN-classic-ta-shape-fit: TA buildings as fitted primitives instead of 2 m voxel boxes
 
-Status: blocked (step 4: twin images dropped by drop_buried; Arx and Drydock over the solids budget; waiting on the planner)
+Status: ready (resume after the step-4 block: see "Addendum: resume on the branch")
 Pair: high (a new mesh-to-solid adapter and a world-tiled fit feeding the shared fitter, wired into the converter beside the ride bands; the five committed maps change)
 Backlog source: docs/backlog/classic-maps-refit.md (TA part). Also the developer's planning-session requests:
 - 2026-11-22: "refine the TA maps with focus on all the base structures, symmetry, flagstands and simplification ... the fitting and clustering as well as wedge detection should fix most of it";
@@ -8,6 +8,25 @@ Backlog source: docs/backlog/classic-maps-refit.md (TA part). Also the developer
 Findings carried over from the T1/T2 session: "box fit before voxelization", "round shapes round", "reused structures modelled once".
 Concept sources: none (map import tooling; no concept CSV row covers it).
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
+
+## Addendum: resume on the branch
+
+Steps 1–3 and 5 are on branch `worktree-agent-a3ec8dc403e6f0c0c` (fd9563b, ed2354d, 63c8a40, ab727f9). They were built from an earlier draft of this plan, committed while the final numbers were still being entered. Three points differ from this plan's final text:
+
+1. **Twin images dropped by burial.** `ClassicTaTwinBaseTest` fails on the regenerated Arx (1 box) and Raindance (2 boxes). `copy_base_pieces` makes the image, then flow step 6's `drop_buried(fitted, ...)` drops the image, whose footprint lies wholly under team 2's terrain, and keeps the original, which is not buried. Fix: a twin pair is dropped only when both pieces are buried. That keeps the bases twins, and a buried image is invisible, so nothing changes on screen.
+   - `copy_base_pieces` returns `(pieces, twins)` (API sketch below);
+   - new `drop_buried_twins(structures, twins, height_mm)` in `ta_to_source.py` (API sketch below) replaces `drop_buried` on the fitted list in flow step 6. `place_fitted` and `_rounded` keep one structure per piece in order (classic_placement.py 351, "same order"), so the twin indices hold for `fitted`. Without a mode, `twins` is `[]`.
+   - The voxel path keeps today's `drop_buried`; it passes the twin test at main and on the branch.
+   - README rule 10: after the `drop_buried` sentence, add "A fitted piece copied into team 2's base square and its original in team 1's go together: both stay unless both are buried (`drop_buried_twins`)."
+2. **Solids budget.** The earlier draft's "today + 1000" is replaced by floor(1.2 × today's box count) + 1000: Arx 6523, DX 1757, Drydock 27318, Katabatic 3530, Raindance 2254. The branch's run gives Arx 5812 and Drydock 24310 (`.handover/out/after_*.txt`), within it. The rule is under "Measured", Final design.
+3. **Flag-floor window back to 1.5 m.** The branch has `FLAG_FLOOR_BELOW_MM = 2000.0`. Every floor of the final design lies within today's window (least margin 0.42 m, ta-fit-14), so set the constant back to 1500.0. Also restore "1.5 m" wherever the branch wrote "2.0 m": the `_convert`/`main` docstrings (ta_to_source.py around line 1221) and README rule 9, which reads "the highest surface from 1.5 m below to 0.5 m above the stand that carries the 1.5 m stand disc (`classic_placement.flag_floor` with `below_mm` 1500; TA stands sit about 1.2 m above their floor)", keeping the branch's "among all solids, fitted and voxel".
+   - The branch also changed two lines that go back to main's text: the `classic_placement.flag_floor` docstring ("ta_to_source passes 1500") and the `ta_to_source_test.py` assertion "has no floor within 1.5 m below to 0.5 m above it". The `solids N (fitted F)` summary regex the branch wrote stays.
+   - A wider window would only turn a missing floor (exit 2) into a flag up to 2 m above its floor.
+
+Resume order (each step builds and passes on its own):
+- R1. Point 3 in `ta_to_source.py`, `classic_placement.py` (docstring only), `ta_to_source_test.py` (the one assertion) and README rule 9. Commit.
+- R2. `ta_to_source.py` and README rule 10: point 1 (`copy_base_pieces` return, `drop_buried_twins`, the call site at the `fitted = drop_buried(...)` line, docstrings). Commit.
+- R3. Step 4 below: regenerate all five maps with the branch's code (`bash .handover/regen.sh`, as the journal `.handover/classic-ta-shape-fit.md` describes). Run `bazel test //src/unbound/world:classic_maps_test //maps/tools:all`; ClassicTaTwinBaseTest must pass on all five. Commit the manifests together; the message lists each summary line before and after.
 
 ## Goal
 
@@ -150,7 +169,7 @@ The tester adds `mesh_fit_test.py` and its BUILD block (see Test contract).
    - `open_cell = lambda c: near_flag(c, stands_m)`.
    Then `copy_base_pieces` when `mode` is set, then `place_fitted((0, 0, z_off), (0, 0, 0), pieces, (cx, cy, 0))`, with every float in the result rounded by `_mm`. The `mode` is the same one `symmetry_mode` returned for the voxel copy.
 5. Hole carves: `hole_carve` gets the banded voxel boxes plus the placed fitted structures with `kind == "box"` and no `top_inset_mm` (no fitted structure is tilted).
-6. `voxel = drop_low_patches(drop_buried(voxel boxes, carved), carved, cell * 500)` and `fitted = drop_buried(fitted, carved)`. Low patches are judged on voxel boxes only.
+6. `voxel = drop_low_patches(drop_buried(voxel boxes, carved), carved, cell * 500)` and `fitted = drop_buried_twins(fitted, twins, carved)`, with `twins` from `copy_base_pieces` (`[]` without a mode). Low patches are judged on voxel boxes only.
 7. `structures = voxel + fitted`; then `flag_floor(structures, ..., below_mm=FLAG_FLOOR_BELOW_MM)` with today's constant (1500) and message, `clear_flag_headroom`, `flag_objectives` and spawn zones, as today. The manifest's `structures` are `cleared + arcs + troughs + bends + ramp arcs`.
 8. Summary line: `ta_to_source: grid CxR, bounds X x Y m, buildings B instances, solids N (fitted F), cylinders K, troughs T, bends E, carves H`.
    - N = `len(cleared)`;
@@ -280,14 +299,26 @@ def meets_band(lo, hi, frame, cylinder_fits, network_fits, bends, delta, chord):
     exactly the one input box. With no fits and no bends: False. Pure."""
 
 def copy_base_pieces(pieces, stands_m, mode):
-    """\\brief pieces with team 2's base square replaced by the image of team 1's, by piece
-    centre.
+    """\\brief (out, twins): pieces with team 2's base square replaced by the image of team
+    1's, by piece centre, and the index pairs of each original and its image in out.
     \\pre stands_m, mode as symmetry_mode returns them (mode not None).
     \\throws ValueError when the two base squares overlap with positive area (copy_base's rule).
     \\detail S1 = [x1 - BASE_SQUARE_HALF_M, x1 + BASE_SQUARE_HALF_M) x [y1 - ..., y1 + ...)
-    about stand 1; S2 = its image (image_box). Output: the pieces whose centre (x, y) is not in
-    S2, in order, then mesh_fit.image_piece(p, mode, midpoint) for each piece whose centre is in
-    S1, in order. A piece straddling a square's edge goes by its centre alone. Pure."""
+    about stand 1; S2 = its image (image_box). out: the pieces whose centre (x, y) is not in
+    S2, in order (m of them), then mesh_fit.image_piece(p, mode, midpoint) for each of those
+    whose centre is in S1, in order. twins: for the k-th S1 piece, at index i in out, the pair
+    (i, m + k), in increasing i. A piece straddling a square's edge goes by its centre alone.
+    Pure."""
+
+def drop_buried_twins(structures, twins, height_mm):
+    """\\brief The structures classic_placement.drop_buried keeps, plus each structure whose
+    twin it keeps, in order.
+    \\pre twins: pairs (i, j) of distinct indices into structures, each index in at most one
+    pair; structures and height_mm as drop_buried takes them.
+    \\detail Structure s is kept iff drop_buried keeps s, or s is in a pair whose other member
+    drop_buried keeps. So a pair goes only when both are buried; a structure in no pair follows
+    drop_buried. With twins empty, the result equals drop_buried(structures, height_mm). Pure;
+    the kept structures are the input objects."""
 ```
 
 `BSP_RE` and `GROUP_BAND_MARGIN_M = 2.0` are new module constants of `ta_to_source.py`.
@@ -400,8 +431,14 @@ py_test(
   - with stands (−100, 0, 0) and (100, 0, 0) and mode point, a piece centred at (−90, 5) gets its image at (90, −5) appended;
   - a piece centred at (95, 0) (inside S2) is dropped;
   - a piece centred at (0, 0) stays;
+  - twins: with the three pieces above as input (in that order), twins is [(0, 2)], and out[2] is the image of out[0];
+  - with no piece in S1, twins is [];
   - with stands 50 m apart, a ValueError is raised.
-- `_convert` on the synthetic bundle (`ta_to_source_test.py`, extended):
+- `drop_buried_twins` (flat terrain at height 0):
+  - a box wholly below 0 and a box above 0, paired: both kept, in input order;
+  - two buried boxes, paired: both dropped;
+  - a buried box in no pair: dropped; an unburied box in no pair: kept;
+  - with twins empty, the result is the same objects as `drop_buried` returns.- `_convert` on the synthetic bundle (`ta_to_source_test.py`, extended):
   - a building instance that is a closed axis-aligned box mesh away from the flags becomes exactly one `box` structure with half extents within 0.25 m of the mesh's;
   - the same mesh named `X_Ter_bsp` gives boxes whose faces lie on the 1 m lattice of the voxel path, with no `yaw_deg` and no `top_inset_mm`;
   - a building group whose AABB a synthetic band cuts stays voxel (the ride bundle cases already in the test);
@@ -432,7 +469,7 @@ P-MAP-83 TA buildings as fitted shapes. Run `bazel build //maps:all && cp -f baz
    - in `BUILD.bazel`, add `interior_fit.py`, `interior_slopes.py` (already listed) and `mesh_fit.py` to `ta_to_source_test` srcs.
    The tests pinning the `boxes N` text fail until the tester updates them; say so in the commit message.
 4. Regenerate the five sources with `A=/ai/unbound/generated/probe/ta-extract-5/data` and the loop of README "Conversion commands" (lines 177–185), `--style-from` each map's own manifest.
-   - Measured single-process totals (ta-fit-12, ta-fit-14): DX 6 min, Raindance 7 min, Katabatic 15 min, Arx 26 min, Drydock 43 min; of these, the tile fit is 1096 s on Arx and 2083 s on Drydock, the rest is serial. With the pool on this 16-core machine, expect about 10 min for Arx and 15 min for Drydock. A run over 60 min means the pool is not in use.
+   - Measured with the pool on the branch: 2.7 to 11.9 min per map (16 workers; one large tile dominates). A run over 60 min means something is wrong.
    - Run each map as a background Bash task. The sandbox ends detached processes when a call returns, so use `run_in_background`, and run outside the sandbox if that is what keeps it alive.
    - Commit all five manifests together.
 5. `README.md`: TA intro, rule 8 (fit and voxel routes), rule 9 unchanged except that the floor may be a fitted piece, rule 10 (hole carves on voxel and upright fitted boxes; low patches on voxel boxes only), rule 11 (the twin copy for fitted pieces by centre), and a new rule 12 (`_bsp` and band-cut groups on the voxel path, with `GROUP_BAND_MARGIN_M`). Also update the CLI summary line.
