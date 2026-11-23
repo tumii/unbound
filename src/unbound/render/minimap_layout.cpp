@@ -17,48 +17,66 @@ PlayBoundsMm minimapField(std::optional<PlayBoundsMm> const& play_field, double 
                         map_depth_mm / 2.0};
 }
 
-bool minimapRound(HudElement const& e, PlayBoundsMm const& field) {
-    return e.range_m <= 0.0f && field.shape == PlayBoundsShape::k_circle;
+namespace {
+
+/// \brief The view-centre coordinate on one axis: the AABB's midpoint when a window of half-size
+///   `half` does not fit inside `[lo, hi]`, else `viewer` clamped so the window stays inside.
+double clampedAxisCenter(double lo, double hi, double half, double viewer) {
+    if (lo + half >= hi - half) return (lo + hi) / 2.0;
+    return std::clamp(viewer, lo + half, hi - half);
 }
 
-OverviewView fitOverviewView(HudRect const& rect, PlayBoundsMm const& field, double range_m,
-                             double center_x_mm, double center_y_mm) {
-    OverviewView view;
-    view.left = rect.x;
-    view.top = rect.y;
-    view.width = rect.w;
-    view.height = rect.h;
-    if (range_m > 0.0) {
-        view.pixels_per_mm = static_cast<double>(rect.w) / (range_m * 1000.0);
-        view.center_x_mm = center_x_mm;
-        view.center_y_mm = center_y_mm;
-    } else {
-        PlayBoundsMm const box = boundsAabb(field);
-        view.pixels_per_mm = std::min(static_cast<double>(rect.w) / (box.max_x_mm - box.min_x_mm),
-                                      static_cast<double>(rect.h) / (box.max_y_mm - box.min_y_mm));
-        view.center_x_mm = (box.min_x_mm + box.max_x_mm) / 2.0;
-        view.center_y_mm = (box.min_y_mm + box.max_y_mm) / 2.0;
-    }
-    return view;
-}
+}  // namespace
 
-HudRect minimapDrawRect(HudElement const& e, float viewport_w, float viewport_h,
-                        PlayBoundsMm const& field) {
+MinimapFrame minimapFrame(HudElement const& e, float viewport_w, float viewport_h,
+                          PlayBoundsMm const& field, std::optional<MinimapViewer> const& viewer) {
     HudRect const r = resolveHudRect(e, viewport_w, viewport_h, 0.0f, 0.0f);
-    if (e.range_m > 0.0f) return r;
     PlayBoundsMm const box = boundsAabb(field);
     double const field_w = box.max_x_mm - box.min_x_mm;
     double const field_d = box.max_y_mm - box.min_y_mm;
-    bool const width_bound =
-        static_cast<double>(r.w) / field_w <= static_cast<double>(r.h) / field_d;
-    float const w =
-        width_bound ? r.w : static_cast<float>(field_w * static_cast<double>(r.h) / field_d);
-    float const h =
-        width_bound ? static_cast<float>(field_d * static_cast<double>(r.w) / field_w) : r.h;
-    HudElement placed = e;
-    placed.width = 0.0f;
-    placed.height = 0.0f;
-    return resolveHudRect(placed, viewport_w, viewport_h, w, h);
+    double const n = static_cast<double>(e.range_m) * 1000.0;
+    MinimapFrame frame;
+    if (e.heading_up && viewer.has_value() && viewer->heading_yaw.has_value()) {
+        frame.rect = r;
+        frame.view.rotation_rad = std::numbers::pi / 2.0 - *viewer->heading_yaw;
+        frame.view.center_x_mm = viewer->x_mm;
+        frame.view.center_y_mm = viewer->y_mm;
+        frame.view.pixels_per_mm = static_cast<double>(std::min(r.w, r.h)) /
+                                   (2.0 * std::min(n, std::max(field_w, field_d) / 2.0));
+    } else {
+        bool const width_bound =
+            static_cast<double>(r.w) / field_w <= static_cast<double>(r.h) / field_d;
+        float const w =
+            width_bound ? r.w : static_cast<float>(field_w * static_cast<double>(r.h) / field_d);
+        float const h =
+            width_bound ? static_cast<float>(field_d * static_cast<double>(r.w) / field_w) : r.h;
+        HudElement placed = e;
+        placed.width = 0.0f;
+        placed.height = 0.0f;
+        frame.rect = resolveHudRect(placed, viewport_w, viewport_h, w, h);
+        double const fit = std::min(static_cast<double>(frame.rect.w) / field_w,
+                                    static_cast<double>(frame.rect.h) / field_d);
+        frame.view.pixels_per_mm = fit;
+        frame.view.center_x_mm = (box.min_x_mm + box.max_x_mm) / 2.0;
+        frame.view.center_y_mm = (box.min_y_mm + box.max_y_mm) / 2.0;
+        if (viewer.has_value()) {
+            double const ppm = std::max(
+                fit, static_cast<double>(std::min(frame.rect.w, frame.rect.h)) / (2.0 * n));
+            frame.view.pixels_per_mm = ppm;
+            frame.view.center_x_mm =
+                clampedAxisCenter(box.min_x_mm, box.max_x_mm,
+                                  static_cast<double>(frame.rect.w) / (2.0 * ppm), viewer->x_mm);
+            frame.view.center_y_mm =
+                clampedAxisCenter(box.min_y_mm, box.max_y_mm,
+                                  static_cast<double>(frame.rect.h) / (2.0 * ppm), viewer->y_mm);
+        }
+        frame.round = field.shape == PlayBoundsShape::k_circle && frame.view.pixels_per_mm == fit;
+    }
+    frame.view.left = frame.rect.x;
+    frame.view.top = frame.rect.y;
+    frame.view.width = frame.rect.w;
+    frame.view.height = frame.rect.h;
+    return frame;
 }
 
 std::vector<OverviewScreenPoint> minimapFieldOutline(OverviewView const& view,
@@ -168,13 +186,32 @@ bool minimapCellInsideField(PlayBoundsMm const& field, double x0_mm, double y0_m
         corners, [&](auto const& c) { return boundsContain(field, c.first, c.second); });
 }
 
+namespace {
+
+/// \brief World offset (x, y) turned by `rotation_rad` (counter-clockwise), before the y flip.
+std::pair<double, double> rotateOffset(double rotation_rad, double x, double y) {
+    if (rotation_rad == 0.0) return {x, y};
+    double const c = std::cos(rotation_rad);
+    double const sn = std::sin(rotation_rad);
+    return {x * c - y * sn, x * sn + y * c};
+}
+
+}  // namespace
+
 OverviewScreenPoint overviewToScreen(OverviewView const& view, double x_mm, double y_mm) {
     float const cx = view.left + view.width / 2.0f;
     float const cy = view.top + view.height / 2.0f;
+    auto const [rx, ry] =
+        rotateOffset(view.rotation_rad, x_mm - view.center_x_mm, y_mm - view.center_y_mm);
     return OverviewScreenPoint{
-        cx + static_cast<float>((x_mm - view.center_x_mm) * view.pixels_per_mm),
-        cy - static_cast<float>((y_mm - view.center_y_mm) * view.pixels_per_mm),
+        cx + static_cast<float>(rx * view.pixels_per_mm),
+        cy - static_cast<float>(ry * view.pixels_per_mm),
     };
+}
+
+OverviewScreenPoint overviewDirectionToScreen(OverviewView const& view, double x, double y) {
+    auto const [rx, ry] = rotateOffset(view.rotation_rad, x, y);
+    return OverviewScreenPoint{static_cast<float>(rx), static_cast<float>(-ry)};
 }
 
 float overviewSymbolScale(OverviewView const& view) {
