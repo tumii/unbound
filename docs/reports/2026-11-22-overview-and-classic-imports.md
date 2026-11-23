@@ -1,10 +1,11 @@
 # Run log: overview lighting and classic map imports
 
-Next: D2, O4
+Next: D3, O5
 
 ## Decisions
 
 - D1: PLAN-far-view-clear's fog weight promised "strictly between 0 and 1 inside the open interval", which float cannot keep 1 mm from either end. Kept the implementation, weakened the promise to "from 1 m inside either end" and re-pinned the test at ±1 m (plan test contract changed accordingly).
+- D2: PLAN-classic-ta-arx-ride's 8 ramp arcs start 2.9-3.2 m above the trough floor (fitted to the original TA ramp meshes). Accepted as faithful and sent to playtest (P-MAP-81 step 5) instead of a redesign outside the plan.
 
 ## Open points
 
@@ -12,6 +13,7 @@ Next: D2, O4
 - O2: `docs/ORCHESTRATION.md` line 117 has dropped words ("builds `//tools/scene_viewer` in the, ... hands over one of PNGs ... switches the HUD or a on").
 
 - O3: Issue 26-11-22-20 (Decide): with the fog gone, high free and top views show the full terrain grid and height lines, which map select hides; keep them or fade them with height?
+- O4: Arx ramps (D2): whether a suit's head catches a ramp's lower edge, and the bare inner-corner shell at the two centre bends, are P-MAP-81 steps 5 and 6.
 
 ## Plans
 
@@ -22,7 +24,17 @@ MERGED 3bede3b, 804 unit + 2 smoke tests green.
 Checklist: STATUS unchanged (summary still holds); status/presentation.md touched (scene light bullet); issues touched (17-20 filed, 26-11-01-01 evidence added; no link dangles); PLAYTEST touched (P-REN-122, P-REN-121 notes); KEYS unchanged (no bindings); MAP touched (`distance_fog`); plan deleted; worktree and branch removed; no journals.
 Runs: coder 47 calls / 5.8 min + fix 6 calls / 1.3 min; tester 21 / 2.7 min + 4 / 0.6 min; reviewer 24 / 2.7 min; art critic 32 / 2.9 min; 15 files changed.
 
+### PLAN-classic-ta-arx-ride (lane B)
+
+Arx Novena's aqueduct is one ride network: 13 concave arcs and 4 level 20.48 m corner bends in one chain from end to end, building boxes cut out of the trough, terrain carved under it; water meshes skipped (Raindance loses its puddle slabs). Two fix rounds: the critic caught terrain walls on the shared edges of the bend carve sectors (fixed by overlapping sectors), the reviewer a mm/m tolerance mix and an undocumented exit; final reviewer and critic verdicts mergeable.
+MERGED fdf59fc, 806 unit + 2 smoke tests green.
+Checklist: STATUS unchanged (TA summary still holds); status/maps.md touched (TA converter bullet); issues unchanged (26-11-22-05 stays open; ramps and inner-corner lip went to PLAYTEST, not issues); PLAYTEST touched (P-MAP-81 with steps 5-6); KEYS unchanged; MAP touched (`ta_ride.py`); plan deleted; worktree and branch removed; no journals.
+Runs: coder 62 calls / 72 min, round 1 + round 2 to 94 calls / 120 min total; tester 34 / 10.7 min, +12 / 2.4 min, +6 / 0.7 min; reviewer 22 / 4.3 min, +13 / 2.0 min; art critic 19 / 3.4 min, +13 / 3.1 min, +9 / 0.6 min; 9 files changed plus two regenerated manifests.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
 - A `cd` into `docs/issues` left an empty `docs/issues/.claude/.cc-writes` (harness debris) that failed `check_docs_refs`; stay at the repo root. The untracked `.claude/` and `.mcp.json` under `maps/` and `src/` are the same kind of debris and are left for the developer.
+- The arx-ride coder twice ended with background work still running, so its round-1 and round-2 reports never arrived. Reading the branch and its `.handover` file recovered the round-1 report; round 2 was judged from the diff. The coder also committed its `.handover` report into the branch once (removed in round 2). The coder agent file should forbid committing `.handover/` and should finish background jobs before handing back.
+- The arx-ride plan named no scene shots although it changes visible map geometry. My first low corner cameras sat above the trough rim, so a second batch was needed. Plans for visible map work should name in-trough or first-person cameras with coordinates.
+- About 20 stale agent worktrees from earlier sessions are still registered (most locked by old agent pids). They are not this run's to remove; the developer may want to prune them.
