@@ -989,6 +989,11 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Correct: heavy a rounded square, medium a disc, light a triangle pointing where it runs, each filled in team colour with a thin dark rim and no inner mark; an enemy known only partly is a hollow ring; symbols drawn whole over your FOV wedge. At both ranges symbols stay about half a lowercase letter across (a suit's true size stays below that minimum at 30 m). The spawn screen's map-select symbols (after picking a team) show the same shapes (unphotographed).
   - Wrong: symbols larger than before at the whole-map view, a white glyph inside, a sparse enemy drawn filled, a wedge ray cutting a symbol, a moving light's triangle pointing backwards.
   - Over-corrected: symbols so large at `range=30` that neighbours 10 m apart merge.
+- P-HUD-50 Spot ping on the minimap (`./play --host`, 3D, `/force map rolling_hills_1600x1600`, `/force mode tdm`, you on team 1, `/force bot spawn 2 2 m`; a second client `./play --connect 127.0.0.1` joins team 1; default HUD, then ` range=300` on `hud_element_14`; 1280x720 and 1920x1080). Unphotographed: the scene viewer cannot show pings.
+  - On the host, hold the marker laser (`bind_marker_laser`, default Mouse Middle) on an enemy until the "Spotted ..." team line appears.
+  - Correct: on both clients a ring in the host's laser colour appears around that enemy and shrinks over about 2 s until it disappears under the enemy's symbol; the symbol flashes 4 times in that colour, then returns to its team colour. Lasering the same enemy again within 5 s gives no new ping. The enemy client and a teamless match show nothing.
+  - Wrong: the ring in the team colour instead of the laser colour, a ring drawn over a symbol, a pulse clearly slower or faster than 2 per second, a ping on the enemy team's minimap.
+  - Over-corrected: a ring that keeps showing after the symbol stops flashing.
 
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
