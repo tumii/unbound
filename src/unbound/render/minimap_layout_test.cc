@@ -494,7 +494,7 @@ TEST(MinimapFovAlphaTest, BothFadeOutwardAndTheRayStaysAtLeastThreeTimesTheFill)
     }
 }
 
-// -- minimapDrawRect -----------------------------------------------------------
+// -- minimapFrame rect ---------------------------------------------------------
 
 constexpr float k_mm_vw = 1280.0f;
 constexpr float k_mm_vh = 720.0f;
@@ -553,35 +553,35 @@ void expectEqualsR(HudElement const& e, double map_w, double map_d, float tol,
     EXPECT_NEAR(d.h, r.h, tol);
 }
 
-TEST(MinimapDrawRectTest, AWideMapIsWidthBoundAtEveryPivot) {
+TEST(MinimapFrameRectTest, AWideMapIsWidthBoundAtEveryPivot) {
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
         expectFitted(minimapAt(p, 180, 180), 400'000.0, 100'000.0, Bound::k_width);
     }
 }
 
-TEST(MinimapDrawRectTest, ATallMapIsHeightBoundAtEveryPivot) {
+TEST(MinimapFrameRectTest, ATallMapIsHeightBoundAtEveryPivot) {
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
         expectFitted(minimapAt(p, 180, 180), 100'000.0, 250'000.0, Bound::k_height);
     }
 }
 
-TEST(MinimapDrawRectTest, ASquareMapInASquareElementIsTheElementRect) {
+TEST(MinimapFrameRectTest, ASquareMapInASquareElementIsTheElementRect) {
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
         expectEqualsR(minimapAt(p, 180, 180), 200'000.0, 200'000.0, 0.0f);
     }
 }
 
-TEST(MinimapDrawRectTest, ASquareMapInAWideElementIsHeightBoundAndSquare) {
+TEST(MinimapFrameRectTest, ASquareMapInAWideElementIsHeightBoundAndSquare) {
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
         expectFitted(minimapAt(p, 240, 160), 200'000.0, 200'000.0, Bound::k_height);
     }
 }
 
-TEST(MinimapDrawRectTest, AHeadingUpViewIsTheElementRectForAnyAspect) {
+TEST(MinimapFrameRectTest, AHeadingUpViewIsTheElementRectForAnyAspect) {
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
         for (auto const [mw, md] :
@@ -595,7 +595,7 @@ TEST(MinimapDrawRectTest, AHeadingUpViewIsTheElementRectForAnyAspect) {
 }
 
 // The element is 3:2; a map aspect one float step either side of it gives (nearly) the element.
-TEST(MinimapDrawRectTest, AnAspectOneFloatStepFromTheElementsGivesTheElementRect) {
+TEST(MinimapFrameRectTest, AnAspectOneFloatStepFromTheElementsGivesTheElementRect) {
     float const aspect = 240.0f / 160.0f;
     for (HudAnchor const p : k_pivots) {
         SCOPED_TRACE(static_cast<int>(p));
@@ -606,8 +606,7 @@ TEST(MinimapDrawRectTest, AnAspectOneFloatStepFromTheElementsGivesTheElementRect
     }
 }
 
-// -- play field: minimapField / minimapFrame.round
-// --------------------------------------------------
+// -- play field: minimapField / minimapFrame.round ---------------------------------
 
 PlayBoundsMm rectField(double x0, double x1, double y0, double y1) {
     return PlayBoundsMm{x0, x1, y0, y1};
@@ -669,14 +668,14 @@ bool frameRound(HudElement const& e, PlayBoundsMm const& field,
     return minimapFrame(e, 1280, 720, field, viewer).round;
 }
 
-TEST(MinimapRoundTest, CircleFieldAtTheDefaultRangeIsRound) {
+TEST(MinimapFrameRoundTest, CircleFieldAtTheDefaultRangeIsRound) {
     PlayBoundsMm const c = circleBounds(0.0, 0.0, 1'000'000.0);
     HudElement const e = minimapElement(200, 200, k_minimap_default_range_m, HudAnchor::k_top_left);
     EXPECT_TRUE(frameRound(e, c, std::nullopt));
     EXPECT_TRUE(frameRound(e, c, MinimapViewer{0.0, 0.0, std::nullopt}));
 }
 
-TEST(MinimapRoundTest, ZoomedInHeadingUpOrARectangleFieldIsNotRound) {
+TEST(MinimapFrameRoundTest, ZoomedInHeadingUpOrARectangleFieldIsNotRound) {
     PlayBoundsMm const c = circleBounds(0.0, 0.0, 1'000'000.0);
     PlayBoundsMm const r = rectField(-10.0, 10.0, -10.0, 10.0);
     EXPECT_FALSE(frameRound(minimapElement(200, 200, 50.0f, HudAnchor::k_top_left), c,
@@ -693,7 +692,7 @@ TEST(MinimapRoundTest, ZoomedInHeadingUpOrARectangleFieldIsNotRound) {
 // -- minimapFrame over a field ---------------------------------------------------------------
 
 TEST(MinimapFrameFieldTest, OffCentreRectangleFieldIsCentredAndTouchesTheLimitingEdges) {
-    PlayBoundsMm const f = rectField(-1000.0, 3000.0, 500.0, 1500.0);  // W 4000, D 1000
+    PlayBoundsMm const f = rectField(-1000.0, 3000.0, 500.0, 1500.0);
     HudElement const e = minimapElement(300, 200, k_minimap_default_range_m, HudAnchor::k_top_left);
     MinimapFrame const frame = minimapFrame(e, 1280, 720, f, MinimapViewer{77.0, 888.0, 0.5});
     HudRect const& rect = frame.rect;
@@ -731,7 +730,7 @@ TEST(MinimapFrameFieldTest, ASmallRangeCentresOnTheViewerAndReachesRangeToTheNea
 
 // -- minimapFrame's rect -------------------------------------------------------------------
 
-TEST(MinimapDrawRectFieldTest, HeadingUpIsTheElementRectForAnyField) {
+TEST(MinimapFrameFieldRectTest, HeadingUpIsTheElementRectForAnyField) {
     HudElement e = minimapElement(300, 200, 80.0f, HudAnchor::k_center);
     e.heading_up = true;
     HudRect const r = resolveHudRect(e, 1280, 720, 0, 0);
@@ -745,7 +744,7 @@ TEST(MinimapDrawRectFieldTest, HeadingUpIsTheElementRectForAnyField) {
     }
 }
 
-TEST(MinimapDrawRectFieldTest, CircleFieldGivesASquareKeepingThePivotPoint) {
+TEST(MinimapFrameFieldRectTest, CircleFieldGivesASquareKeepingThePivotPoint) {
     PlayBoundsMm const c = circleBounds(100, 200, 1000);
     HudElement const tl =
         minimapElement(300, 200, k_minimap_default_range_m, HudAnchor::k_top_left);
@@ -765,7 +764,7 @@ TEST(MinimapDrawRectFieldTest, CircleFieldGivesASquareKeepingThePivotPoint) {
     EXPECT_NEAR(dc.y + dc.h / 2, rc.y + rc.h / 2, 1e-3);
 }
 
-TEST(MinimapDrawRectFieldTest, RectangleFieldTakesItsAspectAndTheLimitingSide) {
+TEST(MinimapFrameFieldRectTest, RectangleFieldTakesItsAspectAndTheLimitingSide) {
     HudElement const e = minimapElement(300, 200, k_minimap_default_range_m, HudAnchor::k_top_left);
     HudRect const r = resolveHudRect(e, 1280, 720, 0, 0);
     HudRect const d =
@@ -991,16 +990,17 @@ double reachToNearerEdgeMm(MinimapFrame const& f) {
     return std::min(f.rect.w, f.rect.h) / 2.0 / f.view.pixels_per_mm;
 }
 
-constexpr double k_s_m = 100.0;  // half-size of the square test field, metres
+constexpr double k_square_field_half_size_m = 100.0;
 
 PlayBoundsMm squareField() {
-    return rectField(-k_s_m * 1000.0, k_s_m * 1000.0, -k_s_m * 1000.0, k_s_m * 1000.0);
+    return rectField(-k_square_field_half_size_m * 1000.0, k_square_field_half_size_m * 1000.0,
+                     -k_square_field_half_size_m * 1000.0, k_square_field_half_size_m * 1000.0);
 }
 
 TEST(MinimapFrameCapTest, RangeAtOrAboveTheHalfSizeGivesTheWholeFieldFrame) {
     PlayBoundsMm const f = squareField();
     MinimapViewer const viewer{90'000.0, -60'000.0, 0.3};
-    for (double const n_m : {k_s_m, k_s_m + 1.0}) {
+    for (double const n_m : {k_square_field_half_size_m, k_square_field_half_size_m + 1.0}) {
         SCOPED_TRACE(n_m);
         HudElement const e =
             minimapElement(200, 200, static_cast<float>(n_m), HudAnchor::k_top_left);
@@ -1013,14 +1013,14 @@ TEST(MinimapFrameCapTest, RangeAtOrAboveTheHalfSizeGivesTheWholeFieldFrame) {
 TEST(MinimapFrameCapTest, RangeBelowTheHalfSizeZoomsInAndClampsTheCentre) {
     PlayBoundsMm const f = squareField();
     MinimapViewer const viewer{90'000.0, -95'000.0, std::nullopt};
-    HudElement const whole =
-        minimapElement(200, 200, static_cast<float>(k_s_m), HudAnchor::k_top_left);
-    HudElement const zoomed =
-        minimapElement(200, 200, static_cast<float>(k_s_m - 1.0), HudAnchor::k_top_left);
+    HudElement const whole = minimapElement(
+        200, 200, static_cast<float>(k_square_field_half_size_m), HudAnchor::k_top_left);
+    HudElement const zoomed = minimapElement(
+        200, 200, static_cast<float>(k_square_field_half_size_m - 1.0), HudAnchor::k_top_left);
     MinimapFrame const w = minimapFrame(whole, 1280, 720, f, viewer);
     MinimapFrame const z = minimapFrame(zoomed, 1280, 720, f, viewer);
     EXPECT_GT(z.view.pixels_per_mm, w.view.pixels_per_mm);
-    EXPECT_NEAR(reachToNearerEdgeMm(z), (k_s_m - 1.0) * 1000.0, 1e-3);
+    EXPECT_NEAR(reachToNearerEdgeMm(z), (k_square_field_half_size_m - 1.0) * 1000.0, 1e-3);
     double const hx = z.rect.w / (2.0 * z.view.pixels_per_mm);
     double const hy = z.rect.h / (2.0 * z.view.pixels_per_mm);
     EXPECT_NEAR(z.view.center_x_mm, f.max_x_mm - hx, 1e-3);
@@ -1028,12 +1028,14 @@ TEST(MinimapFrameCapTest, RangeBelowTheHalfSizeZoomsInAndClampsTheCentre) {
 }
 
 TEST(MinimapFrameCapTest, CircleFieldIsRoundAtTheHalfSizeAndNotJustBelow) {
-    PlayBoundsMm const c = circleBounds(0.0, 0.0, k_s_m * 1000.0);
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, k_square_field_half_size_m * 1000.0);
     MinimapViewer const viewer{0.0, 0.0, std::nullopt};
-    EXPECT_TRUE(frameRound(
-        minimapElement(200, 200, static_cast<float>(k_s_m), HudAnchor::k_top_left), c, viewer));
+    EXPECT_TRUE(frameRound(minimapElement(200, 200, static_cast<float>(k_square_field_half_size_m),
+                                          HudAnchor::k_top_left),
+                           c, viewer));
     EXPECT_FALSE(
-        frameRound(minimapElement(200, 200, static_cast<float>(k_s_m - 1.0), HudAnchor::k_top_left),
+        frameRound(minimapElement(200, 200, static_cast<float>(k_square_field_half_size_m - 1.0),
+                                  HudAnchor::k_top_left),
                    c, viewer));
 }
 
@@ -1101,7 +1103,6 @@ TEST(MinimapFrameHeadingUpTest, WithoutViewerOrWithoutYawFallsBackToNorthUp) {
 }
 
 TEST(MinimapFrameHeadingUpTest, RangeAboveHalfTheLargerSideIsCappedThere) {
-    // max(W, D) / 2 = 200 m.
     PlayBoundsMm const f = rectField(-200'000.0, 200'000.0, 0.0, 100'000.0);
     MinimapViewer const viewer{0.0, 50'000.0, 1.0};
     HudElement at_cap = minimapElement(300, 200, 200.0f, HudAnchor::k_top_left);
@@ -1248,10 +1249,10 @@ TEST(OverviewSymbolOutlineTest, TriangleTipIsForwardTimesRadiusAndFitsItsBox) {
     for (OverviewScreenPoint const p : o) {
         tip_found =
             tip_found || samePoint(p, {static_cast<float>(fx * r), static_cast<float>(fy * r)});
-        double const along = p.x * fx + p.y * fy;    // on f
-        double const across = p.x * -fy + p.y * fx;  // on p = (-f.y, f.x)
-        EXPECT_LE(std::abs(along), r + 1e-4);
-        EXPECT_LE(std::abs(across), r + 1e-4);
+        double const along_forward = p.x * fx + p.y * fy;
+        double const along_perpendicular = p.x * -fy + p.y * fx;
+        EXPECT_LE(std::abs(along_forward), r + 1e-4);
+        EXPECT_LE(std::abs(along_perpendicular), r + 1e-4);
     }
     EXPECT_TRUE(tip_found);
 }

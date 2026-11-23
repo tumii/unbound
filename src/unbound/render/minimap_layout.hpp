@@ -166,10 +166,9 @@ struct MinimapFrame {
 ///   k_overview_symbol_scale_min, k_overview_symbol_scale_max)`, so a 180 px element draws at 1.
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);
 
-/// \brief Screen half-extent of an agent's overview symbol: the capsule's real radius at the view's
-/// scale
-///   (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a readable
-///   lowercase letter (`k_overview_em_per_font * font_size_px / 2`).
+/// \brief Screen half-extent of an agent's overview symbol: the capsule's real radius at the
+///   view's scale (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a
+///   readable lowercase letter (`k_overview_em_per_font * font_size_px / 2`).
 /// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
 ///   `range` views the true-scale term is tiny and the readable floor wins; as `range` shrinks (or
 ///   the element grows) the true-scale term overtakes it and the disc reads at the capsule's actual
