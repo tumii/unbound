@@ -18,6 +18,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -906,6 +907,394 @@ TEST(MinimapCellInsideFieldTest, CircleFieldUsesTheInscribedPolygonsInradius) {
     EXPECT_FALSE(minimapCellInsideField(c, 0, 0, in * (1 + 1e-9), 0));
     EXPECT_FALSE(minimapCellInsideField(c, 0.5 * r, 0, 1.5 * r, 10));     // straddles the circle
     EXPECT_FALSE(minimapCellInsideField(c, 2 * r, 2 * r, 3 * r, 3 * r));  // entirely outside
+}
+
+// -- overviewToScreen / overviewDirectionToScreen under rotation -------------------------------
+
+OverviewView rotatedView(double rotation_rad) {
+    OverviewView v = viewOf({30, 40, 300, 200}, 0.02, 1500.0, -700.0);
+    v.rotation_rad = rotation_rad;
+    return v;
+}
+
+TEST(OverviewToScreenRotationTest, ZeroRotationReproducesTheUnrotatedMapping) {
+    OverviewView const v = rotatedView(0.0);
+    for (auto const [x, y] :
+         {std::pair{1500.0, -700.0}, std::pair{4000.0, 300.0}, std::pair{-2500.0, -9000.0}}) {
+        OverviewScreenPoint const p = overviewToScreen(v, x, y);
+        EXPECT_NEAR(p.x, 30.0 + 150.0 + (x - 1500.0) * 0.02, 1e-3);
+        EXPECT_NEAR(p.y, 40.0 + 100.0 - (y + 700.0) * 0.02, 1e-3);
+    }
+}
+
+TEST(OverviewToScreenRotationTest, AWorldStepMapsToTheScaledDirectionUnderAnyRotation) {
+    for (double const rot : {0.0, 0.4, std::numbers::pi / 2.0, -2.1}) {
+        SCOPED_TRACE(rot);
+        OverviewView const v = rotatedView(rot);
+        double const px = 2000.0;
+        double const py = -1000.0;
+        double const t = 3000.0;
+        double const dx = 0.6;
+        double const dy = -0.8;
+        OverviewScreenPoint const a = overviewToScreen(v, px, py);
+        OverviewScreenPoint const b = overviewToScreen(v, px + t * dx, py + t * dy);
+        OverviewScreenPoint const d = overviewDirectionToScreen(v, dx, dy);
+        EXPECT_NEAR(b.x - a.x, t * v.pixels_per_mm * d.x, 1e-3);
+        EXPECT_NEAR(b.y - a.y, t * v.pixels_per_mm * d.y, 1e-3);
+    }
+}
+
+TEST(OverviewDirectionToScreenTest, PreservesLengthAndMapsZeroToZero) {
+    for (double const rot : {0.0, 0.4, std::numbers::pi, -2.1}) {
+        SCOPED_TRACE(rot);
+        OverviewView const v = rotatedView(rot);
+        OverviewScreenPoint const d = overviewDirectionToScreen(v, 3.0, -4.0);
+        EXPECT_NEAR(std::hypot(d.x, d.y), 5.0, 1e-5);
+        OverviewScreenPoint const z = overviewDirectionToScreen(v, 0.0, 0.0);
+        EXPECT_FLOAT_EQ(z.x, 0.0f);
+        EXPECT_FLOAT_EQ(z.y, 0.0f);
+    }
+}
+
+// -- minimapFrame: classes, cap, clamp, rotation ---------------------------------------------
+
+bool sameFrame(MinimapFrame const& a, MinimapFrame const& b) {
+    return a.rect.x == b.rect.x && a.rect.y == b.rect.y && a.rect.w == b.rect.w &&
+           a.rect.h == b.rect.h && a.view.left == b.view.left && a.view.top == b.view.top &&
+           a.view.width == b.view.width && a.view.height == b.view.height &&
+           a.view.pixels_per_mm == b.view.pixels_per_mm &&
+           a.view.center_x_mm == b.view.center_x_mm && a.view.center_y_mm == b.view.center_y_mm &&
+           a.view.rotation_rad == b.view.rotation_rad && a.round == b.round;
+}
+
+// Asserts `frame` shows the whole AABB of `field`: centred, north-up, inside the rect and
+// touching two opposite sides of it.
+void expectWholeField(MinimapFrame const& frame, PlayBoundsMm const& field) {
+    PlayBoundsMm const a = boundsAabb(field);
+    EXPECT_NEAR(frame.view.center_x_mm, (a.min_x_mm + a.max_x_mm) / 2.0, 1e-6);
+    EXPECT_NEAR(frame.view.center_y_mm, (a.min_y_mm + a.max_y_mm) / 2.0, 1e-6);
+    EXPECT_DOUBLE_EQ(frame.view.rotation_rad, 0.0);
+    OverviewScreenPoint const tl = overviewToScreen(frame.view, a.min_x_mm, a.max_y_mm);
+    OverviewScreenPoint const br = overviewToScreen(frame.view, a.max_x_mm, a.min_y_mm);
+    HudRect const& r = frame.rect;
+    EXPECT_GE(tl.x, r.x - 1e-3f);
+    EXPECT_GE(tl.y, r.y - 1e-3f);
+    EXPECT_LE(br.x, r.x + r.w + 1e-3f);
+    EXPECT_LE(br.y, r.y + r.h + 1e-3f);
+    bool const touches_x = std::abs(tl.x - r.x) < 1e-3f && std::abs(br.x - (r.x + r.w)) < 1e-3f;
+    bool const touches_y = std::abs(tl.y - r.y) < 1e-3f && std::abs(br.y - (r.y + r.h)) < 1e-3f;
+    EXPECT_TRUE(touches_x || touches_y);
+}
+
+// World mm from the view centre to the nearer edge of the frame's rect.
+double reachToNearerEdgeMm(MinimapFrame const& f) {
+    return std::min(f.rect.w, f.rect.h) / 2.0 / f.view.pixels_per_mm;
+}
+
+constexpr double k_s_m = 100.0;  // half-size of the square test field, metres
+
+PlayBoundsMm squareField() {
+    return rectField(-k_s_m * 1000.0, k_s_m * 1000.0, -k_s_m * 1000.0, k_s_m * 1000.0);
+}
+
+TEST(MinimapFrameCapTest, RangeAtOrAboveTheHalfSizeGivesTheWholeFieldFrame) {
+    PlayBoundsMm const f = squareField();
+    MinimapViewer const viewer{90'000.0, -60'000.0, 0.3};
+    for (double const n_m : {k_s_m, k_s_m + 1.0}) {
+        SCOPED_TRACE(n_m);
+        HudElement const e =
+            minimapElement(200, 200, static_cast<float>(n_m), HudAnchor::k_top_left);
+        MinimapFrame const with_viewer = minimapFrame(e, 1280, 720, f, viewer);
+        expectWholeField(with_viewer, f);
+        EXPECT_TRUE(sameFrame(with_viewer, minimapFrame(e, 1280, 720, f, std::nullopt)));
+    }
+}
+
+TEST(MinimapFrameCapTest, RangeBelowTheHalfSizeZoomsInAndClampsTheCentre) {
+    PlayBoundsMm const f = squareField();
+    MinimapViewer const viewer{90'000.0, -95'000.0, std::nullopt};
+    HudElement const whole =
+        minimapElement(200, 200, static_cast<float>(k_s_m), HudAnchor::k_top_left);
+    HudElement const zoomed =
+        minimapElement(200, 200, static_cast<float>(k_s_m - 1.0), HudAnchor::k_top_left);
+    MinimapFrame const w = minimapFrame(whole, 1280, 720, f, viewer);
+    MinimapFrame const z = minimapFrame(zoomed, 1280, 720, f, viewer);
+    EXPECT_GT(z.view.pixels_per_mm, w.view.pixels_per_mm);
+    EXPECT_NEAR(reachToNearerEdgeMm(z), (k_s_m - 1.0) * 1000.0, 1e-3);
+    double const hx = z.rect.w / (2.0 * z.view.pixels_per_mm);
+    double const hy = z.rect.h / (2.0 * z.view.pixels_per_mm);
+    EXPECT_NEAR(z.view.center_x_mm, f.max_x_mm - hx, 1e-3);
+    EXPECT_NEAR(z.view.center_y_mm, f.min_y_mm + hy, 1e-3);
+}
+
+TEST(MinimapFrameCapTest, CircleFieldIsRoundAtTheHalfSizeAndNotJustBelow) {
+    PlayBoundsMm const c = circleBounds(0.0, 0.0, k_s_m * 1000.0);
+    MinimapViewer const viewer{0.0, 0.0, std::nullopt};
+    EXPECT_TRUE(frameRound(
+        minimapElement(200, 200, static_cast<float>(k_s_m), HudAnchor::k_top_left), c, viewer));
+    EXPECT_FALSE(
+        frameRound(minimapElement(200, 200, static_cast<float>(k_s_m - 1.0), HudAnchor::k_top_left),
+                   c, viewer));
+}
+
+TEST(MinimapFrameCapTest, NorthUpWithoutViewerIgnoresRangeAndShowsTheWholeField) {
+    for (PlayBoundsMm const& f : {squareField(), rectField(-200'000.0, 200'000.0, 0.0, 100'000.0),
+                                  circleBounds(5000.0, 0.0, 80'000.0)}) {
+        for (auto const [w, h] : {std::pair{200.0f, 200.0f}, std::pair{300.0f, 200.0f}}) {
+            expectWholeField(minimapFrame(minimapElement(w, h, 5.0f, HudAnchor::k_center), 1280,
+                                          720, f, std::nullopt),
+                             f);
+        }
+    }
+}
+
+TEST(MinimapFrameClampTest, ViewerAtTheCornerCentresHalfAWindowInsideOnEachAxis) {
+    for (PlayBoundsMm const& f :
+         {squareField(), rectField(-200'000.0, 200'000.0, 0.0, 100'000.0)}) {
+        for (auto const [w, h] : {std::pair{200.0f, 200.0f}, std::pair{300.0f, 200.0f}}) {
+            HudElement const e = minimapElement(w, h, 10.0f, HudAnchor::k_top_left);
+            MinimapFrame const z =
+                minimapFrame(e, 1280, 720, f, MinimapViewer{f.min_x_mm, f.min_y_mm, 1.0});
+            double const hx = z.rect.w / (2.0 * z.view.pixels_per_mm);
+            double const hy = z.rect.h / (2.0 * z.view.pixels_per_mm);
+            EXPECT_NEAR(z.view.center_x_mm, f.min_x_mm + hx, 1e-3);
+            EXPECT_NEAR(z.view.center_y_mm, f.min_y_mm + hy, 1e-3);
+        }
+    }
+}
+
+TEST(MinimapFrameClampTest, ViewerAtTheCentreIsTheCentre) {
+    PlayBoundsMm const f = rectField(-200'000.0, 200'000.0, 0.0, 100'000.0);
+    MinimapFrame const z = minimapFrame(minimapElement(300, 200, 10.0f, HudAnchor::k_top_left),
+                                        1280, 720, f, MinimapViewer{1234.0, 50'000.0, 1.0});
+    EXPECT_DOUBLE_EQ(z.view.center_x_mm, 1234.0);
+    EXPECT_DOUBLE_EQ(z.view.center_y_mm, 50'000.0);
+    EXPECT_NEAR(reachToNearerEdgeMm(z), 10'000.0, 1e-3);
+}
+
+TEST(MinimapFrameHeadingUpTest, ActiveCentresOnTheViewerAtRangeAndIsNotRound) {
+    for (PlayBoundsMm const& f : {squareField(), circleBounds(0.0, 0.0, 100'000.0)}) {
+        for (auto const [w, h] : {std::pair{200.0f, 200.0f}, std::pair{300.0f, 200.0f}}) {
+            HudElement e = minimapElement(w, h, 20.0f, HudAnchor::k_top_left);
+            e.heading_up = true;
+            MinimapFrame const fr =
+                minimapFrame(e, 1280, 720, f, MinimapViewer{-5000.0, 70'000.0, 0.8});
+            EXPECT_DOUBLE_EQ(fr.view.center_x_mm, -5000.0);
+            EXPECT_DOUBLE_EQ(fr.view.center_y_mm, 70'000.0);
+            EXPECT_NEAR(reachToNearerEdgeMm(fr), 20'000.0, 1e-3);
+            EXPECT_FALSE(fr.round);
+        }
+    }
+}
+
+TEST(MinimapFrameHeadingUpTest, WithoutViewerOrWithoutYawFallsBackToNorthUp) {
+    PlayBoundsMm const f = rectField(-200'000.0, 200'000.0, 0.0, 100'000.0);
+    HudElement const north = minimapElement(300, 200, 20.0f, HudAnchor::k_center);
+    HudElement up = north;
+    up.heading_up = true;
+    EXPECT_TRUE(sameFrame(minimapFrame(up, 1280, 720, f, std::nullopt),
+                          minimapFrame(north, 1280, 720, f, std::nullopt)));
+    MinimapViewer const no_yaw{-150'000.0, 90'000.0, std::nullopt};
+    MinimapFrame const fallback = minimapFrame(up, 1280, 720, f, no_yaw);
+    EXPECT_DOUBLE_EQ(fallback.view.rotation_rad, 0.0);
+    EXPECT_TRUE(sameFrame(fallback, minimapFrame(north, 1280, 720, f, no_yaw)));
+}
+
+TEST(MinimapFrameHeadingUpTest, RangeAboveHalfTheLargerSideIsCappedThere) {
+    // max(W, D) / 2 = 200 m.
+    PlayBoundsMm const f = rectField(-200'000.0, 200'000.0, 0.0, 100'000.0);
+    MinimapViewer const viewer{0.0, 50'000.0, 1.0};
+    HudElement at_cap = minimapElement(300, 200, 200.0f, HudAnchor::k_top_left);
+    at_cap.heading_up = true;
+    HudElement beyond = at_cap;
+    beyond.range_m = 500.0f;
+    EXPECT_DOUBLE_EQ(minimapFrame(beyond, 1280, 720, f, viewer).view.pixels_per_mm,
+                     minimapFrame(at_cap, 1280, 720, f, viewer).view.pixels_per_mm);
+}
+
+TEST(MinimapFrameHeadingUpTest, TheFacingPointsUpAndItsRightPointsRight) {
+    PlayBoundsMm const f = squareField();
+    for (double const yaw : {0.0, std::numbers::pi / 2.0, std::numbers::pi, 2.3}) {
+        SCOPED_TRACE(yaw);
+        HudElement e = minimapElement(200, 200, 30.0f, HudAnchor::k_top_left);
+        e.heading_up = true;
+        MinimapViewer const v{1000.0, -2000.0, yaw};
+        MinimapFrame const fr = minimapFrame(e, 1280, 720, f, v);
+        OverviewScreenPoint const c = overviewToScreen(fr.view, v.x_mm, v.y_mm);
+        double const d = 10'000.0;
+        OverviewScreenPoint const ahead =
+            overviewToScreen(fr.view, v.x_mm + d * std::cos(yaw), v.y_mm + d * std::sin(yaw));
+        OverviewScreenPoint const right =
+            overviewToScreen(fr.view, v.x_mm + d * std::sin(yaw), v.y_mm - d * std::cos(yaw));
+        EXPECT_NEAR(ahead.x, c.x, 1e-3);
+        EXPECT_LT(ahead.y, c.y);
+        EXPECT_GT(right.x, c.x);
+        EXPECT_NEAR(right.y, c.y, 1e-3);
+    }
+}
+
+// -- minimapFieldOutline under a rotated view ------------------------------------------------
+
+TEST(MinimapFieldOutlineTest, ARotatedViewKeepsCountWindingAndTheDocumentedWorldPoints) {
+    OverviewView const v = rotatedView(0.7);
+    PlayBoundsMm const r = rectField(-1000.0, 3000.0, 500.0, 1500.0);
+    std::vector<OverviewScreenPoint> const ro = minimapFieldOutline(v, r);
+    ASSERT_EQ(ro.size(), 4u);
+    std::array<std::pair<double, double>, 4> const corners{
+        std::pair{r.min_x_mm, r.max_y_mm}, std::pair{r.max_x_mm, r.max_y_mm},
+        std::pair{r.max_x_mm, r.min_y_mm}, std::pair{r.min_x_mm, r.min_y_mm}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        OverviewScreenPoint const want = overviewToScreen(v, corners[i].first, corners[i].second);
+        EXPECT_NEAR(ro[i].x, want.x, 1e-3) << i;
+        EXPECT_NEAR(ro[i].y, want.y, 1e-3) << i;
+    }
+    EXPECT_GT(shoelace(ro), 0.0);
+
+    PlayBoundsMm const c = circleBounds(2000.0, -500.0, 3000.0);
+    std::vector<OverviewScreenPoint> const co = minimapFieldOutline(v, c);
+    ASSERT_EQ(co.size(), static_cast<std::size_t>(k_minimap_circle_segments));
+    for (std::size_t i = 0; i < co.size(); ++i) {
+        double const a = -2.0 * std::numbers::pi * static_cast<double>(i) /
+                         static_cast<double>(k_minimap_circle_segments);
+        OverviewScreenPoint const want =
+            overviewToScreen(v, 2000.0 + 3000.0 * std::cos(a), -500.0 + 3000.0 * std::sin(a));
+        EXPECT_NEAR(co[i].x, want.x, 1e-3) << i;
+        EXPECT_NEAR(co[i].y, want.y, 1e-3) << i;
+    }
+    EXPECT_GT(shoelace(co), 0.0);
+}
+
+// -- overviewSymbolShape / overviewSymbolOutline ---------------------------------------------
+
+TEST(OverviewSymbolShapeTest, EachSuitHasItsShapeAndSparseIsARing) {
+    EXPECT_EQ(overviewSymbolShape(suit::SuitType::k_light, false), OverviewSymbolShape::k_triangle);
+    EXPECT_EQ(overviewSymbolShape(suit::SuitType::k_medium, false), OverviewSymbolShape::k_disc);
+    EXPECT_EQ(overviewSymbolShape(suit::SuitType::k_heavy, false),
+              OverviewSymbolShape::k_rounded_square);
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(overviewSymbolShape(s, true), OverviewSymbolShape::k_ring);
+    }
+}
+
+constexpr std::array<OverviewSymbolShape, 4> k_shapes{
+    OverviewSymbolShape::k_triangle, OverviewSymbolShape::k_disc,
+    OverviewSymbolShape::k_rounded_square, OverviewSymbolShape::k_ring};
+
+TEST(OverviewSymbolOutlineTest, EveryShapeIsConvexClockwiseWithoutRepeatedPoints) {
+    for (OverviewSymbolShape const s : k_shapes) {
+        SCOPED_TRACE(static_cast<int>(s));
+        std::vector<OverviewScreenPoint> const o = overviewSymbolOutline(s, 10.0f, {0.3f, -0.9f});
+        ASSERT_GE(o.size(), 3u);
+        EXPECT_GT(shoelace(o), 0.0);
+        for (std::size_t i = 0; i < o.size(); ++i) {
+            OverviewScreenPoint const a = o[i];
+            OverviewScreenPoint const b = o[(i + 1) % o.size()];
+            OverviewScreenPoint const c = o[(i + 2) % o.size()];
+            double const cross = static_cast<double>(b.x - a.x) * (c.y - b.y) -
+                                 static_cast<double>(b.y - a.y) * (c.x - b.x);
+            EXPECT_GE(cross, -1e-4) << i;
+            for (std::size_t j = i + 1; j < o.size(); ++j) {
+                EXPECT_FALSE(samePoint(o[i], o[j])) << i << " " << j;
+            }
+        }
+    }
+}
+
+TEST(OverviewSymbolOutlineTest, DiscAndRingPointsLieAtTheRadius) {
+    for (OverviewSymbolShape const s : {OverviewSymbolShape::k_disc, OverviewSymbolShape::k_ring}) {
+        for (OverviewScreenPoint const p : overviewSymbolOutline(s, 7.5f, {1.0f, 0.0f})) {
+            EXPECT_NEAR(std::hypot(p.x, p.y), 7.5, 1e-4);
+        }
+    }
+}
+
+TEST(OverviewSymbolOutlineTest, RoundedSquareReachesItsBoxOnBothAxesWhateverTheForward) {
+    float const r = 9.0f;
+    std::vector<OverviewScreenPoint> const o =
+        overviewSymbolOutline(OverviewSymbolShape::k_rounded_square, r, {0.0f, -1.0f});
+    float lo_x = 0.0f;
+    float hi_x = 0.0f;
+    float lo_y = 0.0f;
+    float hi_y = 0.0f;
+    for (OverviewScreenPoint const p : o) {
+        EXPECT_LE(std::abs(p.x), r + 1e-4f);
+        EXPECT_LE(std::abs(p.y), r + 1e-4f);
+        lo_x = std::min(lo_x, p.x);
+        hi_x = std::max(hi_x, p.x);
+        lo_y = std::min(lo_y, p.y);
+        hi_y = std::max(hi_y, p.y);
+    }
+    EXPECT_NEAR(lo_x, -r, 1e-4);
+    EXPECT_NEAR(hi_x, r, 1e-4);
+    EXPECT_NEAR(lo_y, -r, 1e-4);
+    EXPECT_NEAR(hi_y, r, 1e-4);
+    std::vector<OverviewScreenPoint> const turned =
+        overviewSymbolOutline(OverviewSymbolShape::k_rounded_square, r, {0.6f, 0.8f});
+    ASSERT_EQ(turned.size(), o.size());
+    for (std::size_t i = 0; i < o.size(); ++i) {
+        EXPECT_TRUE(samePoint(o[i], turned[i])) << i;
+    }
+}
+
+TEST(OverviewSymbolOutlineTest, TriangleTipIsForwardTimesRadiusAndFitsItsBox) {
+    float const r = 6.0f;
+    double const fx = 0.6;
+    double const fy = 0.8;
+    std::vector<OverviewScreenPoint> const o = overviewSymbolOutline(
+        OverviewSymbolShape::k_triangle, r, {static_cast<float>(fx), static_cast<float>(fy)});
+    ASSERT_EQ(o.size(), 3u);
+    bool tip_found = false;
+    for (OverviewScreenPoint const p : o) {
+        tip_found =
+            tip_found || samePoint(p, {static_cast<float>(fx * r), static_cast<float>(fy * r)});
+        double const along = p.x * fx + p.y * fy;    // on f
+        double const across = p.x * -fy + p.y * fx;  // on p = (-f.y, f.x)
+        EXPECT_LE(std::abs(along), r + 1e-4);
+        EXPECT_LE(std::abs(across), r + 1e-4);
+    }
+    EXPECT_TRUE(tip_found);
+}
+
+TEST(OverviewSymbolOutlineTest, TriangleWithZeroForwardPointsUp) {
+    std::vector<OverviewScreenPoint> const o =
+        overviewSymbolOutline(OverviewSymbolShape::k_triangle, 5.0f, {0.0f, 0.0f});
+    std::vector<OverviewScreenPoint> const up =
+        overviewSymbolOutline(OverviewSymbolShape::k_triangle, 5.0f, {0.0f, -1.0f});
+    ASSERT_EQ(o.size(), up.size());
+    for (std::size_t i = 0; i < o.size(); ++i) {
+        EXPECT_TRUE(samePoint(o[i], up[i])) << i;
+    }
+    bool tip_up = false;
+    for (OverviewScreenPoint const p : o) {
+        tip_up = tip_up || samePoint(p, {0.0f, -5.0f});
+    }
+    EXPECT_TRUE(tip_up);
+}
+
+TEST(OverviewSymbolOutlineTest, TriangleForwardLengthDoesNotMatter) {
+    std::vector<OverviewScreenPoint> const unit =
+        overviewSymbolOutline(OverviewSymbolShape::k_triangle, 5.0f, {0.6f, -0.8f});
+    std::vector<OverviewScreenPoint> const five =
+        overviewSymbolOutline(OverviewSymbolShape::k_triangle, 5.0f, {3.0f, -4.0f});
+    ASSERT_EQ(unit.size(), five.size());
+    for (std::size_t i = 0; i < unit.size(); ++i) {
+        EXPECT_TRUE(samePoint(unit[i], five[i])) << i;
+    }
+}
+
+TEST(OverviewSymbolOutlineTest, RadiusScalesEveryShapeLinearly) {
+    for (OverviewSymbolShape const s : k_shapes) {
+        SCOPED_TRACE(static_cast<int>(s));
+        std::vector<OverviewScreenPoint> const one = overviewSymbolOutline(s, 4.0f, {0.6f, 0.8f});
+        std::vector<OverviewScreenPoint> const three =
+            overviewSymbolOutline(s, 12.0f, {0.6f, 0.8f});
+        ASSERT_EQ(one.size(), three.size());
+        for (std::size_t i = 0; i < one.size(); ++i) {
+            EXPECT_NEAR(three[i].x, 3.0f * one[i].x, 1e-4) << i;
+            EXPECT_NEAR(three[i].y, 3.0f * one[i].y, 1e-4) << i;
+        }
+    }
 }
 
 }  // namespace
