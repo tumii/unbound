@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mesh_solid
 import ta_ride
 import ta_to_source as m
 
@@ -156,7 +157,9 @@ def flag(team, x, y, z):
 
 
 # Our-frame plan positions of the pieces.
-BUILDING_XY = (0.0, -125.0)   # team-1 flag on its roof (importer z = +125)
+BUILDING_XY = (0.0, -125.0)   # team-1 flag over its roof (importer z = +125)
+TEAM1_FLAG_Y = 13.2           # importer y: 1.2 m over the 12 m bunker roof, the TA stand height
+Z_OFF_M = 4.0                 # -floor(-3.2): the lowest terrain sample lifted to 0
 TERRAIN_FLAG_XY = (0.0, 125.0)
 HULL_XY = (80.0, 60.0)
 TROUGH_XY = (-80.0, 30.0)
@@ -231,7 +234,7 @@ def bundle():
         "terrain": {"res_x": RES, "res_z": RES, "cell_x": CELL, "cell_z": CELL,
                     "origin_x": ORIGIN, "origin_z": ORIGIN, "heights": "TrCTF-Test.heights.f32",
                     "holes": [hole_vertex(OPEN_HOLE_XY), hole_vertex(ROCK_HOLE_XY)]},
-        "entities": [flag(0, BUILDING_XY[0], 12.0, -BUILDING_XY[1]),
+        "entities": [flag(0, BUILDING_XY[0], TEAM1_FLAG_Y, -BUILDING_XY[1]),
                      flag(1, TERRAIN_FLAG_XY[0], 0.0, -TERRAIN_FLAG_XY[1]),
                      {"kind": "spawn", "team": 0, "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}],
         "meshes": meshes,
@@ -360,14 +363,40 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         flags = {o["team"]: o["position_mm"] for o in self.manifest["objectives"]
                  if o["kind"] == "flag_stand"}
         self.assertEqual(set(flags), {1, 2})
-        # z_off = -floor(-3.2) = 4 m.
-        self.assertAlmostEqual(flags[1][2], (12.0 + 4.0) * 1000.0, delta=1.0)
-        self.assertAlmostEqual(flags[2][2], (0.0 + 4.0) * 1000.0, delta=1.0)
+        # Team 2's flag stands on flat terrain at the terrain height (bundle y 0 lifted by z_off).
+        self.assertAlmostEqual(flags[2][2], (0.0 + Z_OFF_M) * 1000.0, delta=1.0)
         # Bundle team 0 at importer z = +125 lands at our y = -125.
         self.assertAlmostEqual(flags[1][0], BUILDING_XY[0] * 1000.0, delta=1.0)
         self.assertAlmostEqual(flags[1][1], BUILDING_XY[1] * 1000.0, delta=1.0)
         self.assertLess(flags[1][1], 0.0)
         self.assertAlmostEqual(flags[2][1], TERRAIN_FLAG_XY[1] * 1000.0, delta=1.0)
+
+    def flags(self):
+        return {o["team"]: o["position_mm"] for o in self.manifest["objectives"]
+                if o["kind"] == "flag_stand"}
+
+    def test_team_one_flag_stands_on_a_box_top_within_the_floor_window(self):
+        stand_mm = (TEAM1_FLAG_Y + Z_OFF_M) * 1000.0
+        x, y, z = self.flags()[1]
+        self.assertGreaterEqual(z, stand_mm - m.FLAG_FLOOR_BELOW_MM - 1.0)
+        self.assertLessEqual(z, stand_mm + 500.0 + 1.0)
+        tops = [b for b in self.boxes() if self.box_contains(b, x, y, z - 1.0)
+                and abs(b["center_mm"][2] + b["half_mm"][2] - z) <= 1.0]
+        self.assertTrue(tops, "no box whose top carries team 1's flag")
+
+    def test_no_pedestal_box_under_either_flag(self):
+        for team, (x, y, _z) in self.flags().items():
+            for b in self.boxes():
+                with self.subTest(team=team):
+                    self.assertFalse(
+                        b["half_mm"] == [4000.0, 4000.0, 500.0]
+                        and math.hypot(b["center_mm"][0] - x, b["center_mm"][1] - y) <= 1.0)
+
+    def test_asymmetric_bases_get_no_copy(self):
+        # The bunker under team 1's flag has no image under team 2's: a copy would put one there.
+        x, y, _z = self.flags()[2]
+        self.assertFalse(any(self.box_contains(b, x, y, (Z_OFF_M + 6.0) * 1000.0)
+                             for b in self.boxes()))
 
     def test_play_bounds_are_the_wall_centres(self):
         bounds = self.manifest["play_bounds"]
@@ -646,6 +675,13 @@ class TaToSourceErrorTest(TaToSourceMainTest):
         b = bundle()
         b["entities"][1]["z"] = -(BUILDING_XY[1] + 150.0)
         self.assert_error(b)
+
+    def test_flag_with_no_floor_in_its_window(self):
+        b = bundle()
+        b["entities"][0]["y"] = TEAM1_FLAG_Y + 8.0   # far over the roof, high over the terrain
+        code, _, err = self.run_main(b)
+        self.assertEqual(code, 2)
+        self.assertIn("has no floor within 1.5 m below to 0.5 m above it", err)
 
     def test_flag_a_metre_under_the_terrain(self):
         b = bundle()
@@ -1051,6 +1087,247 @@ class TaToSourceRideTest(unittest.TestCase):
 
     def test_ramp_is_not_voxelized(self):
         self.assertEqual(self.boxes_over(RAMP_XY), [])
+
+
+# --- open shell near the flags and twin bases ---
+
+
+class NearFlagTest(unittest.TestCase):
+
+    CELL = (0, 0, 0)   # centre (0.5, 0.5, 0.5)
+
+    def test_horizontal_radius_is_inclusive_from_inside(self):
+        r = m.NEAR_FLAG_R_M
+        self.assertTrue(m.near_flag(self.CELL, [(0.5, 0.5 + r - 0.01, 0.5)]))
+        self.assertFalse(m.near_flag(self.CELL, [(0.5, 0.5 + r + 0.01, 0.5)]))
+
+    def test_lower_z_bound_is_inclusive(self):
+        # The centre at stand z - NEAR_FLAG_BELOW_M is inside, 0.01 m lower is out.
+        self.assertTrue(m.near_flag(self.CELL, [(0.5, 0.5, 0.5 + m.NEAR_FLAG_BELOW_M)]))
+        self.assertFalse(m.near_flag(self.CELL, [(0.5, 0.5, 0.5 + m.NEAR_FLAG_BELOW_M + 0.01)]))
+
+    def test_upper_z_bound_is_inclusive(self):
+        self.assertTrue(m.near_flag(self.CELL, [(0.5, 0.5, 0.5 - m.NEAR_FLAG_ABOVE_M)]))
+        self.assertFalse(m.near_flag(self.CELL, [(0.5, 0.5, 0.5 - m.NEAR_FLAG_ABOVE_M - 0.01)]))
+
+    def test_any_stand_counts(self):
+        far = (500.0, 500.0, 0.5)
+        self.assertTrue(m.near_flag(self.CELL, [far, (0.5, 0.5, 0.5)]))
+
+    def test_no_stands_give_false(self):
+        self.assertFalse(m.near_flag(self.CELL, []))
+
+
+def room_cells(doorway):
+    """A room with 1 m walls, 4 x 4 x 3 m inside (cells 1..4 x 1..4 x 1..3), floor and roof
+    included; with doorway, a 2 m wide, 2 m high opening in the x = 0 wall."""
+    cells = set()
+    for ix in range(6):
+        for iy in range(6):
+            for iz in range(5):
+                if 1 <= ix <= 4 and 1 <= iy <= 4 and 1 <= iz <= 3:
+                    continue
+                if doorway and ix == 0 and iy in (2, 3) and iz in (1, 2):
+                    continue
+                cells.add((ix, iy, iz))
+    return cells
+
+
+ROOM_BOUNDS = (-20, 26, -20, 26)
+ROOM_MIDDLE = (3.0, 3.0, 2.5)
+STAND_IN_ROOM = [(3.0, 3.0, 1.0)]
+STAND_FAR = [(3.0, 3.0 + 5.0 * m.NEAR_FLAG_R_M, 1.0)]
+
+
+def in_some_box(boxes, p):
+    return any(all(lo[k] <= p[k] <= hi[k] for k in range(3)) for lo, hi in boxes)
+
+
+class BuildingBoxesTest(unittest.TestCase):
+
+    def test_no_near_cell_equals_the_plain_shell(self):
+        cells = room_cells(doorway=True)
+        self.assertEqual(m.building_boxes(cells, ROOM_BOUNDS, STAND_FAR),
+                         list(mesh_solid.tiled_shell_boxes(cells, ROOM_BOUNDS)))
+
+    def test_room_with_a_doorway_near_a_flag_stays_open(self):
+        boxes = m.building_boxes(room_cells(doorway=True), ROOM_BOUNDS, STAND_IN_ROOM)
+        self.assertFalse(in_some_box(boxes, ROOM_MIDDLE))
+
+    def test_room_with_a_small_doorway_away_from_the_flags_is_filled(self):
+        boxes = m.building_boxes(room_cells(doorway=True), ROOM_BOUNDS, STAND_FAR)
+        self.assertTrue(in_some_box(boxes, ROOM_MIDDLE))
+
+    def test_closed_room_near_a_flag_is_filled(self):
+        boxes = m.building_boxes(room_cells(doorway=False), ROOM_BOUNDS, STAND_IN_ROOM)
+        self.assertTrue(in_some_box(boxes, ROOM_MIDDLE))
+
+    def test_every_cell_lies_in_some_box(self):
+        for doorway in (True, False):
+            for stands in (STAND_IN_ROOM, STAND_FAR):
+                cells = room_cells(doorway)
+                boxes = m.building_boxes(cells, ROOM_BOUNDS, stands)
+                for c in cells:
+                    with self.subTest(doorway=doorway, near=stands is STAND_IN_ROOM, cell=c):
+                        self.assertTrue(in_some_box(boxes, (c[0] + 0.5, c[1] + 0.5, c[2] + 0.5)))
+
+
+def inst(index, centre, name="SM_Base_Block", half=(2.0, 2.0, 2.0)):
+    lo = tuple(centre[k] - half[k] for k in range(3))
+    hi = tuple(centre[k] + half[k] for k in range(3))
+    return (index, name, lo, hi)
+
+
+STANDS_Y = [(0.0, -200.0, 0.0), (0.0, 200.0, 0.0)]
+
+
+class SymmetryModeTest(unittest.TestCase):
+
+    def test_point_symmetric_instances_give_point(self):
+        instances = [inst(0, (10.0, -190.0, 5.0)), inst(0, (-10.0, 190.0, 5.0)),
+                     inst(1, (-20.0, -170.0, 3.0)), inst(1, (20.0, 170.0, 3.0))]
+        mode, fractions = m.symmetry_mode(instances, STANDS_Y)
+        self.assertEqual(mode, "point")
+        self.assertEqual(fractions["point"], 1.0)
+
+    def test_candidates_follow_the_flag_axis(self):
+        _mode, fractions = m.symmetry_mode([inst(0, (10.0, -190.0, 5.0))], STANDS_Y)
+        self.assertEqual(set(fractions), {"point", "mirror_y"})
+
+    def test_x_mirrored_instances_give_mirror_x(self):
+        stands = [(-300.0, 0.0, 0.0), (300.0, 0.0, 0.0)]
+        instances = [inst(0, (-290.0, 10.0, 5.0)), inst(0, (290.0, 10.0, 5.0)),
+                     inst(1, (-280.0, -20.0, 3.0)), inst(1, (280.0, -20.0, 3.0))]
+        mode, fractions = m.symmetry_mode(instances, stands)
+        self.assertEqual(mode, "mirror_x")
+        self.assertLess(fractions["point"], m.SYMMETRY_MIN_FRACTION)
+
+    def test_fraction_under_the_minimum_gives_none_with_fractions(self):
+        # Three point pairs and two loners: 6 of 8 paired.
+        instances = [inst(0, (10.0, -190.0, 5.0)), inst(0, (-10.0, 190.0, 5.0)),
+                     inst(0, (20.0, -180.0, 5.0)), inst(0, (-20.0, 180.0, 5.0)),
+                     inst(0, (-15.0, -185.0, 5.0)), inst(0, (15.0, 185.0, 5.0)),
+                     inst(1, (5.0, -165.0, 5.0)), inst(2, (-25.0, 165.0, 5.0))]
+        mode, fractions = m.symmetry_mode(instances, STANDS_Y)
+        self.assertLess(0.75, m.SYMMETRY_MIN_FRACTION)
+        self.assertIsNone(mode)
+        self.assertEqual(fractions["point"], 0.75)
+
+    def test_other_mesh_at_the_image_does_not_pair(self):
+        instances = [inst(0, (10.0, -190.0, 5.0)), inst(1, (-10.0, 190.0, 5.0))]
+        mode, fractions = m.symmetry_mode(instances, STANDS_Y)
+        self.assertIsNone(mode)
+        self.assertEqual(fractions["point"], 0.0)
+
+    def test_bsp_instances_are_ignored(self):
+        instances = [inst(0, (10.0, -190.0, 5.0)), inst(0, (-10.0, 190.0, 5.0)),
+                     inst(3, (30.0, -170.0, 5.0), name="SM_Base_BSP"),
+                     inst(4, (-35.0, 175.0, 5.0), name="sm_base_bsp")]
+        mode, fractions = m.symmetry_mode(instances, STANDS_Y)
+        self.assertEqual(mode, "point")
+        self.assertEqual(fractions["point"], 1.0)
+
+    def test_nothing_near_either_stand_gives_none_and_zero_fractions(self):
+        instances = [inst(0, (150.0, 0.0, 5.0)), inst(0, (-150.0, 0.0, 5.0))]
+        mode, fractions = m.symmetry_mode(instances, STANDS_Y)
+        self.assertIsNone(mode)
+        self.assertTrue(fractions)
+        self.assertEqual(set(fractions.values()), {0.0})
+
+    def test_tolerance_boundary(self):
+        def fraction(offset):
+            instances = [inst(0, (10.0, -190.0, 5.0)), inst(0, (-10.0 + offset, 190.0, 5.0))]
+            return m.symmetry_mode(instances, STANDS_Y)[1]["point"]
+        self.assertEqual(fraction(0.49), 1.0)
+        self.assertEqual(fraction(0.51), 0.0)
+
+
+class ImageBoxTest(unittest.TestCase):
+
+    LO, HI = (1.0, 2.0, 3.0), (4.0, 6.0, 9.0)
+    CENTRE = (10.0, 20.0)
+
+    def test_each_mode(self):
+        want = {"point": ((16.0, 34.0, 3.0), (19.0, 38.0, 9.0)),
+                "mirror_x": ((16.0, 2.0, 3.0), (19.0, 6.0, 9.0)),
+                "mirror_y": ((1.0, 34.0, 3.0), (4.0, 38.0, 9.0))}
+        for mode, (lo, hi) in want.items():
+            with self.subTest(mode=mode):
+                got_lo, got_hi = m.image_box(self.LO, self.HI, mode, self.CENTRE)
+                for k in range(3):
+                    self.assertAlmostEqual(got_lo[k], lo[k])
+                    self.assertAlmostEqual(got_hi[k], hi[k])
+                    self.assertLess(got_lo[k], got_hi[k])
+
+    def test_twice_is_the_identity(self):
+        for mode in ("point", "mirror_x", "mirror_y"):
+            with self.subTest(mode=mode):
+                lo, hi = m.image_box(*m.image_box(self.LO, self.HI, mode, self.CENTRE), mode,
+                                     self.CENTRE)
+                for k in range(3):
+                    self.assertAlmostEqual(lo[k], self.LO[k])
+                    self.assertAlmostEqual(hi[k], self.HI[k])
+
+
+def meets(box, square):
+    (lo, hi), (slo, shi) = box, square
+    return lo[0] < shi[0] and hi[0] > slo[0] and lo[1] < shi[1] and hi[1] > slo[1]
+
+
+class CopyBaseTest(unittest.TestCase):
+
+    # Stands at (0, -200) and (0, 200): S1 = x [-H, H], y [-200 - H, -200 + H]; S2 its point image.
+    H = m.BASE_SQUARE_HALF_M
+    S2 = ((-H, 200.0 - H), (H, 200.0 + H))
+
+    def copy(self, boxes):
+        return m.copy_base(boxes, STANDS_Y, "point")
+
+    def test_box_inside_team_twos_square_disappears(self):
+        box = ((-1.0, 200.0, 0.0), (1.0, 202.0, 5.0))
+        self.assertEqual(self.copy([box]), [])
+
+    def test_box_inside_team_ones_square_stays_and_gains_its_image(self):
+        box = ((1.0, -205.0, 0.0), (3.0, -201.0, 5.0))
+        out = self.copy([box])
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0], box)
+        want = m.image_box(box[0], box[1], "point", (0.0, 0.0))
+        for k in range(3):
+            self.assertAlmostEqual(out[1][0][k], want[0][k])
+            self.assertAlmostEqual(out[1][1][k], want[1][k])
+
+    def test_box_straddling_an_edge_is_cut_at_it(self):
+        edge = self.S2[1][0]
+        box = ((edge - 5.0, 200.0, 1.0), (edge + 5.0, 204.0, 7.0))
+        out = self.copy([box])
+        self.assertEqual(len(out), 1)
+        (lo, hi), = out
+        self.assertAlmostEqual(lo[0], edge)
+        self.assertEqual((lo[1], lo[2], hi[0], hi[1], hi[2]),
+                         (box[0][1], box[0][2], box[1][0], box[1][1], box[1][2]))
+
+    def test_box_covering_the_square_leaves_four_slabs(self):
+        (sx0, sy0), (sx1, sy1) = self.S2
+        box = ((sx0 - 10.0, sy0 - 10.0, 0.0), (sx1 + 10.0, sy1 + 10.0, 5.0))
+        out = self.copy([box])
+        self.assertEqual(len(out), 4)
+        area = sum((hi[0] - lo[0]) * (hi[1] - lo[1]) for lo, hi in out)
+        self.assertAlmostEqual(area, (sx1 - sx0 + 20.0) * (sy1 - sy0 + 20.0)
+                               - (sx1 - sx0) * (sy1 - sy0))
+        for lo, hi in out:
+            self.assertFalse(meets((lo, hi), self.S2))
+            self.assertEqual((lo[2], hi[2]), (0.0, 5.0))
+
+    def test_boxes_away_from_both_squares_are_unchanged_and_in_order(self):
+        a = ((300.0, 0.0, 0.0), (302.0, 2.0, 1.0))
+        b = ((-300.0, 0.0, 0.0), (-298.0, 2.0, 1.0))
+        inside_s2 = ((-1.0, 200.0, 0.0), (1.0, 202.0, 5.0))
+        self.assertEqual(self.copy([a, inside_s2, b]), [a, b])
+
+    def test_overlapping_squares_raise(self):
+        with self.assertRaises(ValueError):
+            m.copy_base([], [(0.0, -self.H / 2, 0.0), (0.0, self.H / 2, 0.0)], "point")
 
 
 if __name__ == "__main__":
