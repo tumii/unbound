@@ -105,16 +105,31 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   (`tubeCurves`, each curve sampled at 33 evenly spaced parameters, those within
 ///   `k_tube_root_skip` radii of the root skipped), of the signed distance (mm) from the sample to
 ///   the obstacle minus the tube's radius: negative means the tube enters it. `body_mm`: the core
-///   body (`suitCoreBody`) without the human arm parts; `main_mm`: the main thruster orbs;
+///   body (`suitCoreBody`) without the human arm parts and without `k_backpack` (an undrawn
+///   landmark on the ridge suits, inside MERC's drawn panel); `main_mm`: the main thruster orbs;
 ///   `gun_mm`: every other stowed gun's box (`idleWeaponPose`; the guns of the other tube slot and
 ///   of the large carrier that `measureTubeClearance` adds), the tube's own gun excluded. `+inf`
 ///   when there is no such obstacle. `end_step_mm`: the largest move of any tube's end between
-///   consecutive 1 ms samples.
+///   consecutive 1 ms samples. `own_stow_mm`: the stowed state (current slot melee, no switch):
+///   the least clearance of the measured gun's two tubes to that gun's folded stow box.
+///   `own_gun_mm[i]`: the same over the path's 1 ms samples against the gun's current folded box
+///   (`tubeSwitchPoses` while on its path, its stow box while stowed, none while drawn), attached
+///   or free. Both sample `tubeCurvePoint` at 33 even parameters and skip samples within
+///   `k_tube_root_skip` radii of the root and within 2 radii of the end (the grip); `+inf` when
+///   nothing is measured. `shape_step_mm[i]`: the largest symmetric Hausdorff distance (from a
+///   vertex of either polyline to the other polyline) between a tube's 33-point polylines at
+///   consecutive samples, over every tube of the suit.
+/// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
+///   `own_stow_mm >= 0` (measured least: light small 4.7, medium 4.1 on both slots, heavy
+///   small 4.3, heavy medium 4.6); `shape_step_mm[i] <= end_step_mm[i] + 20`.
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
     std::array<double, 2> gun_mm;
     std::array<double, 2> end_step_mm;
+    double own_stow_mm;
+    std::array<double, 2> own_gun_mm;
+    std::array<double, 2> shape_step_mm;
 };
 
 /// \brief The most 1 ms samples of a fresh tube switch a switching gun may be inside the turning
