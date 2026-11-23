@@ -34,31 +34,9 @@ inline constexpr float k_overview_fov_ray_length_factor = 2.5f;
 inline constexpr float k_overview_shot_radius_px = 1.5f;
 inline constexpr float k_overview_blast_min_radius_px = 3.0f;
 inline constexpr float k_overview_agent_fill_luma = 0.16f;
-inline constexpr float k_overview_glyph_extent = 0.60f;
-inline constexpr float k_overview_glyph_line_px = 1.5f;
-inline constexpr float k_overview_heavy_bar_px = 2.5f;
-inline constexpr float k_overview_heavy_bar_offset = 0.28f;
 inline constexpr float k_overview_flag_height_px = 12.0f;
 inline constexpr float k_overview_flag_rim_px = 1.0f;
 inline constexpr float k_overview_structure_outline_px = 1.0f;
-// At the shipped 180 px minimap reference size the suit glyph reads as a smudge (heavy's bars
-// merge) -- these floors give the medium/heavy glyphs a screen-space minimum, growing the disc to
-// fit rather than shrinking the glyph below legibility.
-inline constexpr float k_overview_glyph_min_px = 8.5f;
-inline constexpr float k_overview_glyph_min_bar_thickness_px = 2.0f;
-inline constexpr float k_overview_glyph_min_bar_gap_px = 2.0f;
-inline constexpr float k_overview_glyph_min_ring_px = 1.0f;
-// A dot drawn below ~2 px radius renders as a faint, broken patch rather than a solid mark (ImGui's
-// circle fill has too few pixels to anti-alias cleanly), and at the shipped floor
-// (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a 13 px HUD font) the naive
-// `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px -- this is the light suit's own
-// screen-space minimum (a dot IS legible at small sizes in the abstract, but not below this: it
-// reads as a hollow ring instead of a mark). The disc grows (see overviewSuitGlyph's light branch)
-// only enough to hold a dot of exactly this radius, so a radius_px already large enough for a solid
-// dot on its own (~6.67 px, see the light branch's own derivation) is left untouched -- the
-// true-scale zoomed-in glyph this floor does not need to touch stays exactly as it already reads.
-inline constexpr float k_overview_light_dot_min_px = 2.0f;
-
 /// \brief The world -> element-pixel mapping of one minimap draw: the element rect, the scale and
 ///   the world point shown at the rect's centre.
 struct OverviewView {
@@ -188,7 +166,8 @@ struct MinimapFrame {
 ///   k_overview_symbol_scale_min, k_overview_symbol_scale_max)`, so a 180 px element draws at 1.
 [[nodiscard]] float overviewSymbolScale(OverviewView const& view);
 
-/// \brief Screen radius of an agent's minimap disc: the capsule's real radius at the view's scale
+/// \brief Screen half-extent of an agent's overview symbol: the capsule's real radius at the view's
+/// scale
 ///   (`suit::describe(suit).radius * view.pixels_per_mm`), but never below half a readable
 ///   lowercase letter (`k_overview_em_per_font * font_size_px / 2`).
 /// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
@@ -276,60 +255,40 @@ struct FovAlpha {
 ///   at `f = 1`; `ray >= 3 * fill` for every `f`. Pure.
 [[nodiscard]] FovAlpha minimapFovAlpha(double radius_fraction);
 
-/// \brief One glyph segment in screen offsets from the disc centre (screen y down).
-struct OverviewGlyphSegment {
-    OverviewScreenPoint from;
-    OverviewScreenPoint to;
-    float thickness_px;
-};
+/// \brief The four overview symbol shapes.
+enum class OverviewSymbolShape : std::uint8_t { k_triangle, k_disc, k_rounded_square, k_ring };
 
-/// \brief The suit glyph drawn inside an agent's disc: a filled dot (light) or 1-2 bars
-///   (medium/heavy).
-struct OverviewSuitGlyph {
-    bool has_dot = false;
-    float dot_radius_px = 0.0f;  ///< Set iff `has_dot`; radius of the filled dot, disc-centred.
-    int segment_count = 0;       ///< 0, 1 (medium) or 2 (heavy)
-    std::array<OverviewGlyphSegment, 2> segments{};
-    /// The radius the disc (fill circle + team/viewer rings) must draw at to contain this glyph
-    /// without clipping it -- >= the `radius_px` `overviewSuitGlyph` was called with, grown only
-    /// when that radius was too small to keep the glyph at its documented screen-space minimum.
-    float disc_radius_px = 0.0f;
-    /// True iff `disc_radius_px` was grown past the input `radius_px` -- the caller shrinks its
-    /// team/viewer ring thickness to `k_overview_glyph_min_ring_px` when this is set (see
-    /// `overviewGlyphRingPx`), so a still-scaled-up ring does not eat back into the room just made
-    /// for the glyph.
-    bool disc_grown = false;
-};
+/// \brief `k_ring` when `sparse` (suit not known well enough to show), else light ->
+///   `k_triangle`, medium -> `k_disc`, heavy -> `k_rounded_square`. Pure.
+/// \pre `suit` is one of the three suit::SuitType values (not `k_count`).
+[[nodiscard]] OverviewSymbolShape overviewSymbolShape(suit::SuitType suit, bool sparse);
 
-/// \brief The glyph for `suit` inside a disc of `radius_px`, line thicknesses scaled by `scale`,
-///   each suit grown to its own documented screen-space minimum when `radius_px` is too small to
-///   hold it solid/legible.
-/// \detail Light: `dot_r = max(radius_px, k_overview_light_dot_min_px / (k_overview_glyph_extent /
-///   2))` (the disc radius a dot of exactly `k_overview_light_dot_min_px` needs at this glyph's
-///   fixed dot-to-disc ratio); `has_dot`, `dot_radius_px = k_overview_glyph_extent * dot_r / 2`
-///   (so `dot_radius_px == k_overview_light_dot_min_px` whenever `radius_px` was too small, and
-///   the untouched `k_overview_glyph_extent * radius_px / 2` otherwise), no segments,
-///   `disc_radius_px = dot_r`. Medium/heavy: `r = max(radius_px, k_overview_glyph_min_px)`; `e =
-///   k_overview_glyph_extent * r`. Medium: one segment (0, -e)..(0, +e), thickness
-///   `max(k_overview_glyph_line_px * scale, k_overview_glyph_min_bar_thickness_px)`,
-///   `disc_radius_px = r`. Heavy: `thickness = max(k_overview_heavy_bar_px * scale,
-///   k_overview_glyph_min_bar_thickness_px)`; `o = max(k_overview_heavy_bar_offset * r, (thickness
-///   + k_overview_glyph_min_bar_gap_px) / 2)` -- the offset itself grows, at any radius/scale,
-///   until the two bars' own edge-to-edge gap `2o - thickness` is at least
-///   `k_overview_glyph_min_bar_gap_px`; two segments (-e, -o)..(+e, -o) and (-e, +o)..(+e, +o) at
-///   that thickness, `disc_radius_px = max(r, o + thickness / 2)` (so a gap-driven offset that
-///   pushes the bars past `r` grows the disc to match, never clipping them). All offsets are
-///   relative to the disc centre. `disc_grown = disc_radius_px > radius_px` for every branch (so
-///   `overviewGlyphRingPx` thins the ring for light exactly when its dot needed the floor, the
-///   same as it already does for medium/heavy). Pure.
-/// \pre radius_px > 0 && scale > 0; `suit` is one of the three suit::SuitType values.
-[[nodiscard]] OverviewSuitGlyph overviewSuitGlyph(suit::SuitType suit, float radius_px,
-                                                  float scale);
+/// \brief Points of a disc or ring outline -- engineering choice (sagitta 0.43 px at 50 px).
+inline constexpr int k_overview_symbol_circle_segments = 24;
+/// \brief Rounded square corner radius as a fraction of the half-side -- engineering choice.
+inline constexpr float k_overview_square_corner_fraction = 0.35f;
+/// \brief Arc segments per rounded corner (5 points each) -- engineering choice.
+inline constexpr int k_overview_square_corner_segments = 4;
+/// \brief Dark rim around a filled symbol, px before the symbol scale -- engineering choice.
+inline constexpr float k_overview_symbol_rim_px = 1.0f;
 
-/// \brief The team/viewer ring thickness to draw alongside `glyph`: `ring_px * scale`, clamped
-///   down to `k_overview_glyph_min_ring_px` once `glyph.disc_grown` is set.
-/// \pre ring_px > 0 && scale > 0.
-[[nodiscard]] float overviewGlyphRingPx(OverviewSuitGlyph const& glyph, float ring_px, float scale);
+/// \brief The outline of `shape` with half-extent `radius_px`, as screen offsets from the symbol
+///   centre (screen y down), convex, clockwise on screen (positive shoelace sum), no point
+///   repeated.
+/// \detail `k_disc`/`k_ring`: `k_overview_symbol_circle_segments` points, point i at
+///   `radius_px * (cos a, sin a)`, `a = 2 pi i / k_overview_symbol_circle_segments`.
+///   `k_rounded_square`: axis-aligned, `forward` ignored; half-side `radius_px`, corner radius `c
+///   = k_overview_square_corner_fraction * radius_px`; `4 * (k_overview_square_corner_segments +
+///   1)` points, each corner an arc of radius c about `(±(radius_px - c), ±(radius_px - c))`;
+///   every point has `|x| <= radius_px` and `|y| <= radius_px`, and both bounds are reached on
+///   both axes. `k_triangle`: with `f` = `forward` normalised ((0, -1), screen up, when `forward`
+///   has length 0) and `p = (-f.y, f.x)`: the three points `f * radius_px` (tip),
+///   `-f * radius_px + p * radius_px` and `-f * radius_px - p * radius_px`, in clockwise order.
+///   Pure.
+/// \pre radius_px > 0.
+[[nodiscard]] std::vector<OverviewScreenPoint> overviewSymbolOutline(OverviewSymbolShape shape,
+                                                                     float radius_px,
+                                                                     OverviewScreenPoint forward);
 
 /// \brief A pennant on a pole, in screen pixels.
 struct OverviewFlagSymbol {
