@@ -1211,8 +1211,8 @@ TEST(ArmPoseFlagPullInTest, TheEndMeetsTheCarry) {
     }
 }
 
-// The approach's documented weight classes: w = 1/4 (3750 mm) is halfway from the idle to the
-// carry, w = 1/2 (3000 mm) the carry exactly, w = 3/4 (2250 mm) the flag lean at share 1/2; a
+// The approach's documented weight classes: w = 1/4 (5250 mm) is halfway from the idle to the
+// carry, w = 1/2 (4000 mm) the carry exactly, w = 3/4 (2750 mm) the flag lean at share 1/2; a
 // light or medium arm reaching for a flag straight ahead does not lean, so from w = 1/2 on its
 // segments 1 and 2 are the carry's.
 TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
@@ -1237,13 +1237,13 @@ TEST(ArmPoseFlagReachTest, TheApproachWeightClassesPassThroughTheCarry) {
             std::array<Vec3<Length>, 4> const idle = keyframe(state, aim, ArmKeyframe::k_idle);
             SCOPED_TRACE(static_cast<int>(suit));
             expectJointsNear(blendArmJoints(idle, carry, lengths, 3, 0.5, chest),
-                             pose_at(flag_at(3750.0)), 1e-6 * mm);
-            expectJointsNear(carry, pose_at(flag_at(3000.0)), 1e-9 * mm);
-            FlagState const near = flag_at(2250.0);
+                             pose_at(flag_at(5250.0)), 1e-6 * mm);
+            expectJointsNear(carry, pose_at(flag_at(4000.0)), 1e-9 * mm);
+            FlagState const near = flag_at(2750.0);
             expectJointsNear(reachPose(state, aim, near.live.position, 0.5), pose_at(near),
                              1e-6 * mm);
             if (suitGeometry(suit).arm.root.right.numerical_value_in(mm) != 0) continue;
-            for (double const d : {3000.0, 2250.0, 1800.0, 1500.0}) {
+            for (double const d : {4000.0, 2750.0, 2000.0, 1500.0}) {
                 expectJointsNear(carry, pose_at(flag_at(d)), 1e-6 * mm, 3);
             }
         }
