@@ -912,8 +912,9 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheFloorAndAboveTheTop) 
 
 // --- the tube roots against the ridge's flank ---
 
-TEST_P(SpineRidgeTest, EveryTubeRootStandsOnTheBackAgainstTheRidgesFlankOnBothSides) {
+TEST_P(SpineRidgeTest, EveryTubeRootSitsBesideTheRidgeBehindTheDrawnBackOrAtTheStowedLeg) {
     suit::SuitType const suit = GetParam();
+    BodyProportions const& p = proportions(suit);
     int roots = 0;
     for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
         auto const right = tubeArm(suit, slot, TubeSide::k_right);
@@ -923,15 +924,22 @@ TEST_P(SpineRidgeTest, EveryTubeRootStandsOnTheBackAgainstTheRidgesFlankOnBothSi
         ++roots;
         EXPECT_EQ(left->base, mirroredAcrossRight(right->base));
         EXPECT_EQ(left->base_tangent, mirroredDirection(right->base_tangent));
-        for (TubeArmGeometry const& tube : {*right, *left}) {
-            double const up = whole(tube.base.up);
-            double const across = std::fabs(whole(tube.base.right));
+        double const up = whole(right->base.up);
+        double const across = whole(right->base.right);
+        double const forward = whole(right->base.forward);
+        double const radius = whole(right->radius);
+        EXPECT_EQ(std::fmod(across, 5.0), 0.0);
+        if (slot == StowSlot::k_small) {
             double const flank = spineRidgeHalfWidthMm(suit, up);
             EXPECT_LE(flank, across);
             EXPECT_LT(across, flank + 5.0);
-            double const forward = whole(tube.base.forward);
-            EXPECT_GT(forward, coreBack(suit, up));
-            EXPECT_LE(forward, coreBack(suit, up) + 10.0);
+            double const drawn_back =
+                -whole(torsoHalfForwardAt(p, right->base.up) + (p.inflation / 2));
+            EXPECT_EQ(forward, drawn_back - radius - whole(k_stow_gap));
+        } else {
+            EXPECT_EQ(forward, rearPlane(suit) + radius);
+            EXPECT_GT(spineRidgeOutsideMm(suit, across, forward, up), 0.0);
+            EXPECT_LE(spineRidgeOutsideMm(suit, across - 5.0, forward, up), 0.0);
         }
     }
     EXPECT_GT(roots, 0);
