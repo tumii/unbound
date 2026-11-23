@@ -2140,8 +2140,10 @@ class Renderer3d final : public Renderer {
                     m_spawn_zones->render(cmd, pass);
                 }
                 m_entity->render(cmd, pass, scene_light);
-                m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
-                                      bounds_focus_z, map_select, cam_x, cam_y, cam_z);
+                m_bounds_grid->render(
+                    cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y, bounds_focus_z, map_select,
+                    cam_x, cam_y, cam_z,
+                    static_cast<float>(render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m)));
             },
             want_screenshot ? &screenshot_buf : nullptr,
             [&](SDL_GPUCommandBuffer* cmd) {
