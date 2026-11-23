@@ -40,15 +40,15 @@ enum class ConfigWidgetKind {
 /// \brief Whether an edit to this field takes effect in the running game with no restart.
 /// \detail True for every field of the input, player, hud, sound, recording and loadouts domains;
 ///   in game for every field except view_mode (the view the game starts in); in graphics for
-///   window_mode, suit_model, body_motion, death_debris, glow_percent, local_lights, self_view,
-///   vsync, max_render_fps and screenshot_dir; in server for respawn_delay_s and
-///   spawn_reservation_distance_m (local play and hosting; a joined client uses the host's value).
-///   False for every other field: view_mode, window_width, window_height, ui_scale_percent,
-///   render_mode, mesh_quality and the rest of server. main.cpp republishes the volumes to the
-///   sound thread on change; window_mode is re-applied to the live SDL_Window* and written back
-///   to the active graphics config the moment it changes (app/window_mode_apply.hpp); the other
-///   live keys are read off `config` where they are used. Pure; drawConfigMenu tags exactly the
-///   false ones "(restart)".
+///   window_mode, suit_model, body_motion, death_debris, glow_percent, local_lights,
+///   bounds_grid_distance_m, self_view, vsync, max_render_fps and screenshot_dir; in server for
+///   respawn_delay_s and spawn_reservation_distance_m (local play and hosting; a joined client uses
+///   the host's value). False for every other field: view_mode, window_width, window_height,
+///   ui_scale_percent, render_mode, mesh_quality and the rest of server. main.cpp republishes the
+///   volumes to the sound thread on change; window_mode is re-applied to the live SDL_Window* and
+///   written back to the active graphics config the moment it changes (app/window_mode_apply.hpp);
+///   the other live keys are read off `config` where they are used. Pure; drawConfigMenu tags
+///   exactly the false ones "(restart)".
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
 /// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true

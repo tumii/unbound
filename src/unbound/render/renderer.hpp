@@ -105,14 +105,15 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 /// \brief Draws a vertical yellow (map.bounds_style) line with grid ticks at every crossing of
 ///   `slice` with `effectivePlayBounds(map)` (boundsLineCrossings: a rectangle's slab entry/exit
 ///   or a circle's two chord ends), faded by distance from the ego (or the camera's own
-///   centre when it has no body) the same way the 3D faces fade.
+///   centre when it has no body) by `boundsGridFade(distance, draw_distance_mm)`, the same way the
+///   3D faces fade; `draw_distance_mm <= 0` draws nothing.
 /// \detail Up to two crossings (entry/exit); each independently faded and skipped once its alpha
 ///   drops to/below 0.01. A tick is drawn at every multiple of `map.bounds_style.grid_spacing_mm`
 ///   in world z within the window's visible z range, `k_bounds_2d_tick_mm` half-length. Call after
 ///   `drawGround`, before structures.
 void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                       Slice const& slice, int window_width, int window_height, bool ego_has_body,
-                      double ego_x_mm, double ego_y_mm);
+                      double ego_x_mm, double ego_y_mm, double draw_distance_mm);
 
 /// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a

@@ -104,6 +104,11 @@ struct GameConfig {
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: terrain and
     // structures draw exactly as they do without local lights.
     int local_lights = 32;
+    // How far from the player the out-of-bounds grid shows, in metres, 0 to 200; graphics
+    // section; applies live. Out-of-range or non-integer values keep the default and warn. The
+    // grid is fully drawn within half this distance and fades out toward it; 0 never draws it
+    // in game (the map-select border still shows).
+    int bounds_grid_distance_m = 50;
     // How much of the board (feet) roll of a ski lock the ego's own first-person view rolls by,
     // in percent, 0 to 100 (default 33); graphics
     // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 is

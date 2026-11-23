@@ -822,6 +822,64 @@ TEST(GameConfigTest, GlowPercentRoundTripsThroughSerializeGameConfig) {
     }
 }
 
+// bounds_grid_distance_m is an integer in [0, 200] in the graphics section; out-of-range or
+// non-integer values keep the default and warn.
+TEST(GameConfigTest, BoundsGridDistanceParsesItsBounds) {
+    for (int const value : {0, 200}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(
+            parseGameConfig("bounds_grid_distance_m = " + std::to_string(value) + "\n", &warnings)
+                .bounds_grid_distance_m,
+            value);
+        EXPECT_TRUE(warnings.empty()) << value;
+    }
+}
+
+TEST(GameConfigTest, BoundsGridDistanceOutOfRangeOrNonIntegerWarnsAndKeepsTheDefault) {
+    for (std::string const bad : {"-1", "201", "abc", "12.5"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("bounds_grid_distance_m = " + bad + "\n", &warnings)
+                      .bounds_grid_distance_m,
+                  GameConfig{}.bounds_grid_distance_m)
+            << bad;
+        EXPECT_FALSE(warnings.empty()) << bad;
+    }
+}
+
+TEST(GameConfigTest, BoundsGridDistanceRoundTripsThroughSerializeGameConfig) {
+    for (int const value : {0, 50, 200}) {
+        GameConfig custom;
+        custom.bounds_grid_distance_m = value;
+        std::vector<std::string> warnings;
+        GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+        EXPECT_EQ(round.bounds_grid_distance_m, value);
+    }
+}
+
+TEST(GameConfigTest, BoundsGridDistanceZeroIsAcceptedInTheGraphicsDomain) {
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "bounds_grid_distance_m = 0\n");
+    EXPECT_TRUE(graphics.ok());
+    EXPECT_TRUE(graphics.warnings.empty());
+    EXPECT_EQ(graphics.config.bounds_grid_distance_m, 0);
+}
+
+TEST(GameConfigTest, BoundsGridDistanceIsAPlainVisibleGraphicsIntField) {
+    FieldDescriptor const* found = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "bounds_grid_distance_m") found = &field;
+    }
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->section, ConfigSection::k_graphics);
+    EXPECT_FALSE(found->advanced);
+    EXPECT_FALSE(found->hidden);
+    auto const* spec = std::get_if<IntField>(&found->spec);
+    ASSERT_NE(spec, nullptr);
+    EXPECT_EQ(spec->min, 0);
+    EXPECT_EQ(spec->max, 200);
+}
+
 // local_lights is an integer in [0, 128] in the graphics section; out-of-range or non-integer
 // values keep the default and warn.
 TEST(GameConfigTest, LocalLightsParsesItsBoundsAndAValueBetween) {
@@ -1201,6 +1259,18 @@ TEST(GameConfigTest, ConfigSchemaJsonLocalLightsHasItsBoundsAndNoAdvancedMark) {
     EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
     EXPECT_NE(object.find("\"min\":0"), std::string::npos) << object;
     EXPECT_NE(object.find("\"max\":128"), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonBoundsGridDistanceIsAPlainIntFromZeroTo200) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "bounds_grid_distance_m");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
+    EXPECT_NE(object.find("\"kind\":\"int\""), std::string::npos) << object;
+    EXPECT_NE(object.find("\"min\":0"), std::string::npos) << object;
+    EXPECT_NE(object.find("\"max\":200"), std::string::npos) << object;
+    EXPECT_NE(object.find("\"default\":" + std::to_string(GameConfig{}.bounds_grid_distance_m)),
+              std::string::npos)
+        << object;
 }
 
 TEST(GameConfigTest, ConfigSchemaJsonCarriesOneAdvancedMarkPerAdvancedField) {

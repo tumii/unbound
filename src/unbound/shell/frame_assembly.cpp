@@ -428,6 +428,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     overlays.death_debris = config.death_debris;
     overlays.glow_percent = config.glow_percent;
     overlays.local_lights = config.local_lights;
+    overlays.bounds_grid_distance_m = config.bounds_grid_distance_m;
     overlays.first_person_tilt_percent = config.first_person_tilt_percent;
     overlays.have_live_pick = funnel.have_live_pick;
     overlays.live_pick_point = funnel.pending_spawn_point;
@@ -524,6 +525,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.death_debris = overlays.death_debris;
     scene.glow_percent = overlays.glow_percent;
     scene.local_lights = overlays.local_lights;
+    scene.bounds_grid_distance_m = overlays.bounds_grid_distance_m;
     scene.first_person_tilt_percent = overlays.first_person_tilt_percent;
     scene.have_live_pick = overlays.have_live_pick;
     scene.live_pick_point = overlays.live_pick_point;

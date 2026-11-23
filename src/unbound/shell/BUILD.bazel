@@ -1007,6 +1007,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/render:api",
+        "//src/unbound/render:bounds_grid_tuning",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:self_view",
         "//src/unbound/render:spectator_hud_geometry",
