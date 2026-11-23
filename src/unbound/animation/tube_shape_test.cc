@@ -83,8 +83,7 @@ TEST(TubeShapeBetweenTest, AnExactUBendsByPiWithTheKneeTwoRadiiAcross) {
         V const t1{-1, 0, 0};
         V const n{0, 0, 1};
         V const end{10, -5, 7};
-        // The root `l` back along the arrival line from the end, two radii across: a full U. (The
-        // header's class reads `-l end_tangent`; see the tester's report.)
+        // The root `l` back along the arrival line from the end, two radii across: a full U.
         V const root = end + (t1 * l) + (n * (2 * k_rho));
         TubeShape const s = tubeShapeBetween(root, -t1, end, t1, k_rho);
         EXPECT_NEAR(s.bend_rad, k_pi, 1e-9);
