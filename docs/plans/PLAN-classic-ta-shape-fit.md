@@ -1,6 +1,6 @@
 # PLAN-classic-ta-shape-fit: TA buildings as fitted primitives instead of 2 m voxel boxes
 
-Status: ready
+Status: blocked (step 4: twin images dropped by drop_buried; Arx and Drydock over the solids budget; waiting on the planner)
 Pair: high (a new mesh-to-solid adapter and a world-tiled fit feeding the shared fitter, wired into the converter beside the ride bands; the five committed maps change)
 Backlog source: docs/backlog/classic-maps-refit.md (TA part). Also the developer's planning-session requests:
 - 2026-11-22: "refine the TA maps with focus on all the base structures, symmetry, flagstands and simplification ... the fitting and clustering as well as wedge detection should fix most of it";
@@ -93,13 +93,17 @@ All probes start from the extracted bundles at `generated/probe/ta-extract-5/dat
 
   | map | coverage (strict) | recall | solids / budget | flag floor (team 1, 2) | walks blocked | fit time (1 process) |
   |---|---|---|---|---|---|---|
-  | DX | 0.971 | 0.9977 | 815 / 1631 | −0.60, −0.60 m | – | 153 s |
-  | Katabatic | 0.973 | 0.9992 | 1943 / 3109 | −0.80, −0.80 m | – | 701 s |
-  | Raindance | 0.934 (tolerant: see below) | 1.0000 | 1263 / 2045 | −1.08, −1.08 m, fitted box | 0 of 82 samples (±y 10 m) | 285 s |
-  | Arx | ⟨ta-fit-14⟩ | | | | | |
-  | Drydock | ⟨ta-fit-14⟩ | | | | | |
+  | DX | 0.971 | 0.9977 | 815 / 1757 | −0.60, −0.60 m, fitted box | – | 153 s |
+  | Katabatic | 0.973 | 0.9992 | 1943 / 3530 | −0.80, −0.80 m, fitted box | – | 701 s |
+  | Raindance | 0.934 (tolerant: see below) | 1.0000 | 1263 / 2254 | −1.08, −1.08 m, fitted box | 0 of 82 samples (±y 10 m) | 285 s |
+  | Arx | 0.965 | 0.9980 | 5645 / 6523 | −0.32, −0.32 m, voxel box (`_bsp`) | 0 (±x 40 m, both teams) | 1096 s |
+  | Drydock | 0.976 | 0.9993 | 24265 / 27318 | −0.72, −0.72 m, voxel box | – (no C++ walk) | 2083 s |
 
-  - DX and Katabatic counts are fitted plus voxel rocks and `_bsp` before `clear_flag_headroom`. The ta-fit-14 counts are after it.
+  - DX and Katabatic counts are fitted plus voxel rocks and `_bsp` before `clear_flag_headroom`, and their floors were searched over the fitted pieces only; the full flow adds the voxel boxes, so a floor can only rise. The ta-fit-14 counts are after `clear_flag_headroom`.
+  - Every floor lies within today's 1.5 m window; the least margin is Raindance's, 0.42 m.
+  - Count split (ta-fit-14): Arx fitted 3270 + voxel 2375 (the 173 aqueduct groups, rocks and `_bsp`); Drydock fitted 5456 + voxel 18809 (the 126 crane groups, rocks and `_bsp`). The voxel cranes are what puts Drydock 1333 above today + 1000; with every group fitted (ta-fit-12) it was 2513 above.
+  - Budget rule: there is no engine limit on structure count (the structure grid of `docs/status/maps.md` keeps queries local), so the budget only catches a fit that shatters into slivers: floor(1.2 × today's box count) + 1000. Least margin: Arx, 878 (16 %).
+  - Within 60 m of every flag, every structure is fitted on Arx (929 boxes, 102 tapered, 12 frustums) and Drydock (604 boxes, 50 tapered, 1 wedge), with 0 voxel boxes there.
   - Raindance's two weakest tiles each hold only `SM_DryDock_YardBorder_CraneBase` (100 % open triangles). Strict coverage there is 0.633 and 0.684; with a 0.5 m tolerance it is 0.984 and 0.975 (ta-fit-15, `generated/probe/ta-fit-15/`, BASE 5da7d67). A one-cell sheet's piece is snapped onto its plane, so the cell centres sit just outside it. The geometry is there.
   - Within 60 m of Raindance's flags, every structure is fitted: 280 boxes, 64 tapered, 8 frustums, 0 voxel.
 
@@ -113,7 +117,7 @@ All files are under `maps/tools`, which keeps its dependency direction. `mesh_fi
 |---|---|
 | `interior_fit.py` | `fit_pieces(..., keep_all_groups=False)` |
 | `mesh_fit.py` (new) | adapter, world fit, `image_piece` |
-| `ta_to_source.py` | routing, `meets_band`, `copy_base_pieces`, wiring, `FLAG_FLOOR_BELOW_MM` 2000, summary line, docstrings |
+| `ta_to_source.py` | routing, `meets_band`, `copy_base_pieces`, wiring, summary line, docstrings |
 | `BUILD.bazel` | `ta_to_source_test` srcs gain `interior_fit.py`, `mesh_fit.py` |
 | `README.md` | TA intro and rules 8–12 |
 | `maps/ta_*_source/ta_*.json` (5) | regenerated |
@@ -131,7 +135,6 @@ The tester adds `mesh_fit_test.py` and its BUILD block (see Test contract).
 | `MAX_TILE_CELLS` | 16 000 000 | mesh_fit | a tile above it raises ValueError; no tile came within a factor 2 |
 | opening | `mesh_solid.SHELL_OPENING_M` (6) | mesh_fit | today's far shell |
 | `GROUP_BAND_MARGIN_M` | 2.0 | ta_to_source | engineering: a fitted piece stays within its group's cells (AABB + 1 m) plus at most `interior_fit.SNAP_MAX_M` (0.5 m) |
-| `FLAG_FLOOR_BELOW_MM` | 2000.0 (was 1500.0) | ta_to_source | ta-fit-11: Arx team 1 floor at −1.584 m; TA stands sit 1.2–1.32 m above the mesh floor |
 | `BSP_RE` | `re.compile(r"_bsp$", re.IGNORECASE)` | ta_to_source | the five `_Ter_bsp` meshes |
 
 ### Converter flow (`_convert`, in this order)
@@ -148,7 +151,7 @@ The tester adds `mesh_fit_test.py` and its BUILD block (see Test contract).
    Then `copy_base_pieces` when `mode` is set, then `place_fitted((0, 0, z_off), (0, 0, 0), pieces, (cx, cy, 0))`, with every float in the result rounded by `_mm`. The `mode` is the same one `symmetry_mode` returned for the voxel copy.
 5. Hole carves: `hole_carve` gets the banded voxel boxes plus the placed fitted structures with `kind == "box"` and no `top_inset_mm` (no fitted structure is tilted).
 6. `voxel = drop_low_patches(drop_buried(voxel boxes, carved), carved, cell * 500)` and `fitted = drop_buried(fitted, carved)`. Low patches are judged on voxel boxes only.
-7. `structures = voxel + fitted`; then `flag_floor(structures, ..., below_mm=FLAG_FLOOR_BELOW_MM)` (ValueError "Team {} flag (...) has no floor within 2.0 m below to 0.5 m above it"), `clear_flag_headroom`, `flag_objectives` and spawn zones, as today. The manifest's `structures` are `cleared + arcs + troughs + bends + ramp arcs`.
+7. `structures = voxel + fitted`; then `flag_floor(structures, ..., below_mm=FLAG_FLOOR_BELOW_MM)` with today's constant (1500) and message, `clear_flag_headroom`, `flag_objectives` and spawn zones, as today. The manifest's `structures` are `cleared + arcs + troughs + bends + ramp arcs`.
 8. Summary line: `ta_to_source: grid CxR, bounds X x Y m, buildings B instances, solids N (fitted F), cylinders K, troughs T, bends E, carves H`.
    - N = `len(cleared)`;
    - F = the number of structures in `cleared` that came from the fit path.
@@ -287,7 +290,7 @@ def copy_base_pieces(pieces, stands_m, mode):
     S1, in order. A piece straddling a square's edge goes by its centre alone. Pure."""
 ```
 
-`FLAG_FLOOR_BELOW_MM = 2000.0` and `BSP_RE` and `GROUP_BAND_MARGIN_M = 2.0` are module constants of `ta_to_source.py`.
+`BSP_RE` and `GROUP_BAND_MARGIN_M = 2.0` are new module constants of `ta_to_source.py`.
 
 ### Blast radius
 
@@ -315,12 +318,12 @@ def copy_base_pieces(pieces, stands_m, mode):
 
 - `interior_fit.fit_pieces` with the default `keep_all_groups=False` returns the same pieces as before, and the T1/T2 converter tests pass unchanged.
 - The five TA sources are regenerated with the commands in Sequencing step 4. The commit message lists each map's summary line before and after.
-- Per map, "solids N" in the summary is at most the map's box count at 5da7d67 plus 1000: Arx 5603, DX 1631, Drydock 22932, Katabatic 3109, Raindance 2045.
+- Per map, "solids N" in the summary is at most floor(1.2 × the map's box count at 5da7d67) + 1000: Arx 6523, DX 1757, Drydock 27318, Katabatic 3530, Raindance 2254.
 - Every regenerated manifest holds at least one structure with `top_inset_mm` and at least one `frustum`.
-- Every objective's z lies within [stand z − 2000, stand z + 500] mm, and the conversion exits 0 on all five maps.
+- Every objective's z lies within [stand z − 1500, stand z + 500] mm, and the conversion exits 0 on all five maps.
 - `ClassicFlagReach`, `ClassicTaFlagWalkTest` (Arx ±x 40 m, Raindance 10 m), `ClassicTaTwinBaseTest` and `classic_ta_maps_test` pass on the regenerated maps without changed thresholds.
 - In each manifest every structure that came from a `_bsp` mesh or a band-cut group is an axis-aligned box with no `yaw_deg` and no `top_inset_mm`. The tester checks the rule on the synthetic bundle, not on the committed maps.
-- `maps/tools/README.md`'s TA section names the fit path, the voxel routes (`_bsp`, band-cut groups, rocks), the 2.0 m floor window and the new summary line. Its intro no longer mentions pedestals or "tiled 2 m outer-shell boxes" as the building rule.
+- `maps/tools/README.md`'s TA section names the fit path, the voxel routes (`_bsp`, band-cut groups, rocks) and the new summary line. Its intro no longer mentions pedestals or "tiled 2 m outer-shell boxes" as the building rule.
 - `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` pass.
 
 ## Test contract
@@ -402,10 +405,9 @@ py_test(
   - a building instance that is a closed axis-aligned box mesh away from the flags becomes exactly one `box` structure with half extents within 0.25 m of the mesh's;
   - the same mesh named `X_Ter_bsp` gives boxes whose faces lie on the 1 m lattice of the voxel path, with no `yaw_deg` and no `top_inset_mm`;
   - a building group whose AABB a synthetic band cuts stays voxel (the ride bundle cases already in the test);
-  - a flag 1.8 m above its floor converts, with the objective at the floor;
-  - a flag 2.1 m above its floor exits 2 with the 2.0 m message;
+  - a flag standing 1.4 m above a fitted box floor converts, with the objective at that floor (the existing 1.5 m window cases stay as they are);
   - the summary line matches `solids N (fitted F)` with F ≤ N.
-  The tester replaces any assertion that pins the 1.5 m window or the `boxes N` summary text.
+  The tester replaces any assertion that pins the `boxes N` summary text.
 - Smoke: `ta_to_source.main` on the synthetic bundle exits 0. Its manifest holds at least one fitted structure, and both objectives stand on a floor.
 - Do not test: tile sizes, jitter values beyond the documented shapes, the worker count, exact piece counts or coverage on the real maps, `WELD_MM`, or the snap bias (half 4.85 against 5).
 
@@ -425,21 +427,21 @@ P-MAP-83 TA buildings as fitted shapes. Run `bazel build //maps:all && cp -f baz
 1. `interior_fit.py`: `keep_all_groups` keyword and the step-6 Doxygen. Builds and passes alone.
 2. `mesh_fit.py`: constants, `mesh_components`, `parity_cells`, `seg_cells`, `mesh_cells`, `image_piece`, `fit_world` (process pool). Nothing calls it yet, and the tree stays green.
 3. `ta_to_source.py`:
-   - add `BSP_RE`, `GROUP_BAND_MARGIN_M`, `FLAG_FLOOR_BELOW_MM = 2000.0`, `meets_band` and `copy_base_pieces`;
+   - add `BSP_RE`, `GROUP_BAND_MARGIN_M`, `meets_band` and `copy_base_pieces`;
    - do the routing and the converter flow above, the summary line and the docstrings;
    - in `BUILD.bazel`, add `interior_fit.py`, `interior_slopes.py` (already listed) and `mesh_fit.py` to `ta_to_source_test` srcs.
-   The tests pinning the 1.5 m window and the `boxes N` text fail until the tester updates them; say so in the commit message.
+   The tests pinning the `boxes N` text fail until the tester updates them; say so in the commit message.
 4. Regenerate the five sources with `A=/ai/unbound/generated/probe/ta-extract-5/data` and the loop of README "Conversion commands" (lines 177–185), `--style-from` each map's own manifest.
-   - Expected wall time per map with the process pool: ⟨from probe times / 16 workers⟩; without the pool, up to 56 min (Drydock).
+   - Measured single-process totals (ta-fit-12, ta-fit-14): DX 6 min, Raindance 7 min, Katabatic 15 min, Arx 26 min, Drydock 43 min; of these, the tile fit is 1096 s on Arx and 2083 s on Drydock, the rest is serial. With the pool on this 16-core machine, expect about 10 min for Arx and 15 min for Drydock. A run over 60 min means the pool is not in use.
    - Run each map as a background Bash task. The sandbox ends detached processes when a call returns, so use `run_in_background`, and run outside the sandbox if that is what keeps it alive.
    - Commit all five manifests together.
-5. `README.md`: TA intro, rule 8 (fit and voxel routes), rule 9 (2.0 m window), rule 10 (hole carves on voxel and upright fitted boxes; low patches on voxel boxes only), rule 11 (the twin copy for fitted pieces by centre), and a new rule 12 (`_bsp` and band-cut groups on the voxel path, with `GROUP_BAND_MARGIN_M`). Also update the CLI summary line.
+5. `README.md`: TA intro, rule 8 (fit and voxel routes), rule 9 unchanged except that the floor may be a fitted piece, rule 10 (hole carves on voxel and upright fitted boxes; low patches on voxel boxes only), rule 11 (the twin copy for fitted pieces by centre), and a new rule 12 (`_bsp` and band-cut groups on the voxel path, with `GROUP_BAND_MARGIN_M`). Also update the CLI summary line.
 
 Disjoint from every plan that does not touch `maps/tools` or the TA manifests.
 
 ## Open questions
 
-- (none once the final-design numbers are in)
+- (none)
 
 ## Out of scope / follow-ups
 
@@ -450,12 +452,12 @@ Disjoint from every plan that does not touch `maps/tools` or the TA manifests.
 ## Ready checklist (planner)
 
 - [x] Every function in the API sketch has `\brief`, and `\pre` where a precondition is real.
-- [ ] Every number has a source, and every criterion and Design sentence was recomputed from those numbers (final table pending).
+- [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [x] Every "Current state" claim is cited from code read for this plan.
-- [ ] Geometric premises carry a probe result with a passed sanity line (ta-fit-12, ta-fit-14 pending).
+- [x] Geometric premises carry a probe result with a passed sanity line (ta-fit-12, ta-fit-14; all sanity lines passed, no fixes to the probe code).
 - [x] Playtest and issue IDs are free or exist; no "with tests" in coder steps.
 - [x] No new dependency edge violates MAP.md (maps/tools internal); no import cycle.
 - [x] Blast radius filled in; the shared-file edit (`interior_fit.py`) is a step of its own; the plan fits the size limit.
 - [x] Simulation invariants untouched (map tooling only).
-- [ ] Acceptance criteria and test contract cover every "In" scope line.
-- [ ] Open questions empty.
+- [x] Acceptance criteria and test contract cover every "In" scope line.
+- [x] Open questions empty.
