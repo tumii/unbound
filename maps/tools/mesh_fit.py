@@ -260,6 +260,8 @@ def _fit_tile(key):
             and y0 <= p.centre[1] < y0 + TILE_CORE_M]
 
 
+# ISSUE 26-11-23-04 TA fitted buildings keep stepped faces on some sloped parts
+# ISSUE 26-11-23-05 Katabatic TA roof slabs leave a see-through gap
 def fit_world(groups, flag_points, open_boxes=(), open_cell=None):
     """\\brief The fitted pieces (interior_fit.FitPiece, metres, the triangles' frame) of the union
     of the groups' mesh_cells, fitted in world tiles.

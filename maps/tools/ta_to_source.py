@@ -186,7 +186,7 @@ def _column_bottoms(cells):
     return bottoms
 
 
-# ISSUE 26-11-22-04 ta_drydock carries 21,421 boxes, mostly voxelized rocks
+# ISSUE 26-11-22-04 ta_drydock carries 24,310 solids, mostly voxelized rocks
 # ISSUE 26-11-22-03 ta_katabatic ice-tunnel mouths filled by the hole rule
 def _load_bearing_rocks(rocks, supported, hole_squares, cell):
     """\\brief Indices (ascending) of the rocks (triangles, lo, hi) that bear a load.
@@ -887,6 +887,7 @@ def _rounded(structure):
     return result
 
 
+# ISSUE 26-11-23-07 Decide: Drydock's central hull stays a stepped voxel shell
 def _convert(args):
     """\\brief Runs every conversion rule for parsed CLI `args`; returns the summary line.
     \\throws ValueError (and KeyError, OSError, TypeError, IndexError on a malformed bundle) on any

@@ -1758,6 +1758,11 @@ Build first: `bazel build //...`.
   3. `ta_dangerous_crossing`: both flags on the warehouse floor; the two bases are mirror images east and west.
   4. `ta_katabatic` and `ta_drydock`: each flag on its floor, no pedestal, and the base around it walkable. Drydock's bases are not copied (the original is not symmetric).
   5. `arx_novena_ta`: same as step 1 on the default.
+- P-MAP-83 TA buildings as fitted shapes. Setup: `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, `./play --host`, 1280x720, light suit then heavy; play `arx_novena_ta`, `raindance_ta`, `dangerous_crossing_ta`, `katabatic_ta` and `ta_drydock`.
+  - Correct: the bases read as their shapes (Raindance's towers round, walls as single slabs, yawed buildings with straight walls, sloped roofs as slopes); each flag on its floor with the Arx side tunnels and the Raindance tower interior open; team 2's base the mirror of team 1's on Arx, Raindance and DX; the Arx ride flows over the aqueduct as before.
+  - Wrong: a gap between stacked pieces you can see through or fall into (check Katabatic team 1's roof slabs, ISSUE 26-11-23-05); a piece sticking into a tunnel or doorway; a flag floating or sunk; a missing wall section.
+  - Over-corrected: buildings smoothed into blobs, doorways or windows filled.
+  - Known and filed, not a failure: some sloped parts still stepped (26-11-23-04), fine stripes on sunlit tilted faces (26-11-23-06), the Arx flag hall and Drydock hull still voxel (`_bsp`; 26-11-23-07).
 - P-MAP-70 Scarabrae south strip (`./play --host`, `/force map t2_scarabrae`, 3D, any suit): fly along the map's south edge, which is the original's west strip beyond the terrain block. Correct: rolling hills that continue the terrain, the way the original engine repeated it. Wrong: straight parallel ridges running to the edge, or a cliff or step where the repeat begins.
 - P-MAP-71 Tilted structures in 3D (3D, medium suit; setup below). Walk round each exhibit.
   - Correct: every face is flat and closed, and the grid lies on each face, square and aligned with its edges. The tumbler and its copy are mirror images across the map's centre line (north-south), not two copies with the same handedness.

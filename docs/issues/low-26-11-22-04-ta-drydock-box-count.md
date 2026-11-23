@@ -1,4 +1,4 @@
-# ta_drydock carries 21,421 boxes, mostly voxelized rocks
+# ta_drydock carries 24,310 solids, mostly voxelized rocks
 
 Area: maps (classic import, TA), render cost
 Where: `maps/tools/ta_to_source.py` (`_load_bearing_rocks`, hole rule (b))
