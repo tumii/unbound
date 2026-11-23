@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1420,11 +1421,13 @@ enum class MinimapAgentLayer : std::uint8_t { k_fov_wedge, k_symbol };
 ///   a non-viewer gets no tick. Both the rays and the tick turn with `view`'s rotation
 ///   (render::overviewDirectionToScreen). `layer` picks the part drawn: `k_fov_wedge` only the
 ///   viewer's FOV wedge and rays (nothing otherwise), `k_symbol` only the symbol and its tick, so
-///   the caller can draw every other agent's symbol between the two.
+///   the caller can draw every other agent's symbol between the two. A set `symbol_color` replaces
+///   the team's effect colour as the symbol's fill (or sparse ring) colour.
 void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
                       render::OverviewView const& view, OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,
-                      std::optional<double> viewer_fov_deg, MinimapAgentLayer layer) {
+                      std::optional<double> viewer_fov_deg, MinimapAgentLayer layer,
+                      std::optional<Color> symbol_color) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
     float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
@@ -1454,8 +1457,9 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
     }
     if (layer != MinimapAgentLayer::k_symbol) return;
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
-                            paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
-                            heading_dy, screen_heading.x, screen_heading.y, agent.sparse);
+                            symbol_color.value_or(paletteTeam(palette, agent.team_id).effect),
+                            agent.is_viewer, heading_dx, heading_dy, screen_heading.x,
+                            screen_heading.y, agent.sparse);
 }
 
 /// \brief A structure footprint already clipped to a round minimap (`points`, a convex polygon
@@ -1601,20 +1605,48 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                                paletteTeam(palette, flag.team_id).effect, /*filled=*/true);
     }
 
+    std::unordered_map<std::uint64_t, HudSpotPing const*> active_pings;
+    for (HudSpotPing const& ping : hud_state.spot_pings) {
+        if (!render::spotPingActive(ping.age_ns)) continue;
+        auto [it, inserted] = active_pings.try_emplace(ping.target, &ping);
+        if (!inserted && ping.age_ns < it->second->age_ns) it->second = &ping;
+    }
+    auto const pulse_color = [&](OverviewAgent const& agent) -> std::optional<Color> {
+        auto const it = active_pings.find(agent.agent_id);
+        if (it == active_pings.end() || !render::spotPingPulseOn(it->second->age_ns)) {
+            return std::nullopt;
+        }
+        return it->second->color;
+    };
+
     if (viewer != nullptr) {
         drawMinimapAgent(draw_list, palette, view, *viewer, scale,
                          hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
-                         MinimapAgentLayer::k_fov_wedge);
+                         MinimapAgentLayer::k_fov_wedge, std::nullopt);
+    }
+    for (OverviewAgent const& agent : frame.agents) {
+        auto const it = active_pings.find(agent.agent_id);
+        if (it == active_pings.end()) continue;
+        if (round && !boundsContain(field, agent.x_mm, agent.y_mm)) continue;
+        HudSpotPing const& ping = *it->second;
+        render::OverviewScreenPoint const p =
+            render::overviewToScreen(view, agent.x_mm, agent.y_mm);
+        float const radius = render::spotPingRadiusPx(
+            ping.age_ns, view.pixels_per_mm,
+            render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize()));
+        draw_list->AddCircle(ImVec2(p.x, p.y), radius,
+                             IM_COL32(ping.color.r, ping.color.g, ping.color.b, ping.color.a), 0,
+                             1.5f * scale);
     }
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
         drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt,
-                         MinimapAgentLayer::k_symbol);
+                         MinimapAgentLayer::k_symbol, pulse_color(agent));
     }
     if (viewer != nullptr) {
         drawMinimapAgent(draw_list, palette, view, *viewer, scale,
                          hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
-                         MinimapAgentLayer::k_symbol);
+                         MinimapAgentLayer::k_symbol, pulse_color(*viewer));
     }
 
     draw_list->PopClipRect();

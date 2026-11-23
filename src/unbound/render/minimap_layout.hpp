@@ -302,4 +302,28 @@ struct OverviewFlagSymbol {
 /// \pre height_px > 0.
 [[nodiscard]] OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px);
 
+/// \brief How long a spot ping runs (2 s).
+inline constexpr std::int64_t k_spot_ping_duration_ns = 2'000'000'000;
+/// \brief The ping ring's world radius at age 0 (100 m).
+inline constexpr double k_spot_ping_radius_mm = 100'000.0;
+/// \brief One on/off cycle of the spotted symbol's pulse (2 Hz).
+inline constexpr std::int64_t k_spot_ping_pulse_period_ns = 500'000'000;
+
+/// \brief Whether a ping of `age_ns` is running: `0 <= age_ns < k_spot_ping_duration_ns`. Pure.
+[[nodiscard]] bool spotPingActive(std::int64_t age_ns);
+
+/// \brief The ping ring's screen radius: `max(symbol_radius_px, k_spot_ping_radius_mm * (1 - f) *
+///   pixels_per_mm)` with `f = clamp(age_ns / k_spot_ping_duration_ns, 0, 1)` -- 100 m at the
+///   view's scale at age 0 (a negative age counts as 0), shrinking linearly, never inside the
+///   target's symbol, exactly `symbol_radius_px` from the duration on. Non-increasing in
+///   `age_ns`. Pure.
+/// \pre pixels_per_mm >= 0; symbol_radius_px >= 0.
+[[nodiscard]] float spotPingRadiusPx(std::int64_t age_ns, double pixels_per_mm,
+                                     float symbol_radius_px);
+
+/// \brief Whether the spotted symbol shows the ping colour now: `spotPingActive(age_ns)` and
+///   `age_ns % k_spot_ping_pulse_period_ns < k_spot_ping_pulse_period_ns / 2` -- on first, 4
+///   on-phases over the duration. Pure.
+[[nodiscard]] bool spotPingPulseOn(std::int64_t age_ns);
+
 }  // namespace unbound::render
