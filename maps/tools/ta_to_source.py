@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Converts one extracted Tribes: Ascend level bundle (<level>.ta.json and <level>.heights.f32,
 written by ta_dump.ts) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
-JSON manifest (terrain hole carves, flag stands with pedestals, spawn zones, play bounds, building
-boxes, ship cylinders and the aqueduct ride's troughs and bends).
+JSON manifest (terrain hole carves, flag stands on their floor, spawn zones, play bounds, building
+boxes (open around the flags, team 2's base copied from team 1's on a symmetric map), ship cylinders and the aqueduct ride's troughs and bends).
 
 Usage:
     python3 maps/tools/ta_to_source.py --ta-data maps/classic_import/ta/extract \\
@@ -22,8 +22,8 @@ import statistics
 import struct
 import sys
 
-from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
-                               flag_objectives_and_pedestals, quarter_turns)
+from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried,
+                               flag_floor, flag_objectives, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
 from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
                      arc_structure, bend_carves, bend_structure, ride_network, section_pairs)
@@ -841,6 +841,7 @@ def _convert(args):
     sections = []
     rocks = []
     supported = []
+    instances = []
     for inst, mesh, triangles, lo, hi in placed:
         centre_xy = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)
         extent = max(hi[k] - lo[k] for k in range(3))
@@ -854,6 +855,7 @@ def _convert(args):
         if kind == "building":
             building_triangles.extend(triangles)
             building_instances += 1
+            instances.append((inst["mesh"], mesh["name"], lo, hi))
             supported.append((lo, hi, _column_bottoms(surface_cells(triangles))))
         elif kind == "hull":
             hulls.append((triangles, lo, hi))
@@ -941,8 +943,28 @@ def _convert(args):
     troughs = [arc_structure(arc, delta, chord, thickness, frame) for arc in network.arcs]
     bends = [bend_structure(bend, delta, chord, thickness, frame) for bend in network.bends]
 
+    stands = [e for e in bundle["entities"] if e["kind"] == "flag_stand"]
+    teams = collections.Counter(e["team"] for e in stands)
+    if sorted(teams.items()) != [(0, 1), (1, 1)]:
+        raise ValueError("flag stands per team {}, expected exactly one for team 0 and one for "
+                         "team 1".format(dict(sorted(teams.items()))))
+    flags_mm = []
+    stands_m = []
+    for stand in sorted(stands, key=lambda e: e["team"]):
+        x, y, z = manifest_xyz(importer_to_ours((stand["x"], stand["y"], stand["z"])))
+        ground_mm = terrain_mm(x, y)
+        if (z - ground_mm) / 1000.0 < FLAG_MIN_ABOVE_TERRAIN_M:
+            raise ValueError("Team {} flag lies {:.2f} m under the terrain".format(
+                stand["team"], (ground_mm - z) / 1000.0))
+        flags_mm.append((stand["team"] + 1, x, y, z))
+        stands_m.append(importer_to_ours((stand["x"], stand["y"], stand["z"])))
+
+    shell = building_boxes(cells, bounds, stands_m)
+    mode, _fractions = symmetry_mode(instances, stands_m)
+    if mode is not None:
+        shell = copy_base(shell, stands_m, mode)
     boxes = []
-    for lo, hi in tiled_shell_boxes(cells, bounds):
+    for lo, hi in shell:
         boxes.append({
             "kind": "box",
             "center_mm": manifest_xyz(tuple((lo[k] + hi[k]) / 2.0 for k in range(3))),
@@ -980,26 +1002,19 @@ def _convert(args):
                 height = min(height, region["z_min_mm"])
         return height
 
-    stands = [e for e in bundle["entities"] if e["kind"] == "flag_stand"]
-    teams = collections.Counter(e["team"] for e in stands)
-    if sorted(teams.items()) != [(0, 1), (1, 1)]:
-        raise ValueError("flag stands per team {}, expected exactly one for team 0 and one for "
-                         "team 1".format(dict(sorted(teams.items()))))
-    flags_mm = []
-    for stand in sorted(stands, key=lambda e: e["team"]):
-        x, y, z = manifest_xyz(importer_to_ours((stand["x"], stand["y"], stand["z"])))
-        ground_mm = terrain_mm(x, y)
-        if (z - ground_mm) / 1000.0 < FLAG_MIN_ABOVE_TERRAIN_M:
-            raise ValueError("Team {} flag lies {:.2f} m under the terrain".format(
-                stand["team"], (ground_mm - z) / 1000.0))
-        flags_mm.append((stand["team"] + 1, x, y, z))
-
     unburied = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
                                 cell * 500.0)
-    cleared = clear_flags(unburied, flags_mm, MIN_CLEARED_HEIGHT_MM)
-    # ISSUE 26-11-22-01 TA flag pedestals stand 0.32 m above the roof under them
-    objectives, pedestals = flag_objectives_and_pedestals(flags_mm)
-    flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in flags_mm]
+    floors_mm = []
+    for team, x, y, z in flags_mm:
+        floor = flag_floor(unburied, carved_terrain_mm, (x, y, z), below_mm=FLAG_FLOOR_BELOW_MM)
+        if floor is None:
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within 1.5 m "
+                             "below to 0.5 m above it".format(team, x / 1000.0, y / 1000.0,
+                                                               z / 1000.0))
+        floors_mm.append((team, x, y, floor[0]))
+    cleared = clear_flag_headroom(unburied, floors_mm, MIN_CLEARED_HEIGHT_MM)
+    objectives = flag_objectives(floors_mm)
+    flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in floors_mm]
     bx0, bx1, by0, by1 = bounds
     zones = spawn_boxes((bx0 - cx, by0 - cy, bx1 - bx0, by1 - by0), flags_m,
                         SPAWN_BOX_MIN_BEHIND_M)
@@ -1019,7 +1034,7 @@ def _convert(args):
         "cell_size_mm": int(round(cell * 1000.0)),
         "mirror": "none",
         "layers": [layer],
-        "structures": pedestals + cleared + arcs + troughs + bends + [a for a, _f in ramp_fits],
+        "structures": cleared + arcs + troughs + bends + [a for a, _f in ramp_fits],
         "spawn_zones": spawn_zones,
         "objectives": objectives,
         "skybox": skybox,
@@ -1047,12 +1062,15 @@ def main(argv=None):
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
     buildings B instances, boxes N, cylinders K, troughs T, bends E, carves H` (B counts building
     instances, hull instances of short clusters, and half pipes and section pairs with kept
-    viaduct triangles; N the building boxes after drop_buried and clear_flags; K the ship
+    viaduct triangles; N the building boxes after drop_buried and clear_flag_headroom; K the ship
     cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
     carve regions: hole carves plus the network arc and bend carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
     instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
-    assembly), written with indent 2 and a trailing newline. A rock or cliff instance (ROCK_RE)
+    assembly), written with indent 2 and a trailing newline. Building boxes come from
+    building_boxes: cells near a flag (near_flag) get an open shell, the others today's 6 m shell.
+    When symmetry_mode finds a reflection pairing the building instances near the flags, copy_base
+    replaces team 2's base square by the image of team 1's before any band or carve. A rock or cliff instance (ROCK_RE)
     that passes the hidden, bounds and size tests is voxelized as a building when a building
     rests on it or a hole carve opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
     yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
@@ -1065,7 +1083,7 @@ def main(argv=None):
     triangles. Each ramp becomes one arc fitted by fit_trough: yaw_deg = fit yaw - 90, radius_mm
     11000, sweep_deg from fit_trough, sweep_start_deg = -sweep_deg / 2, concave true, slope,
     ground_relative false, thickness_mm from _trough_thickness (1000 when nothing lies under it);
-    its other triangles are dropped, and it cuts and carves nothing. Structures: pedestals, boxes,
+    its other triangles are dropped, and it cuts and carves nothing. Structures: boxes,
     cylinder arcs, network arcs (line order, then increasing position), bends, ramp arcs. The
     space of every cylinder and of every network arc's open segment is cut out of the building
     boxes, a box passing through it split in two (_arc_band), and so is every bend's
@@ -1073,7 +1091,10 @@ def main(argv=None):
     lowered to each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
     the carved terrain's highest point under them is dropped (drop_low_patches, sampled every
-    half cell); then clear_flags clips the boxes over each flag. After the hole carves, each
+    half cell); then each flag stands on its floor: flag_floor with a window from
+    FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m above the bundle's stand, no pedestal, and
+    clear_flag_headroom opens the headroom column over each floor; the objectives and spawn zones
+    use the floor. After the hole carves, each
     network arc adds the void z_span regions of _trough_carves and each bend those of
     ta_ride.bend_carves, so the terrain inside the ride stays below its ride surface; the carved
     terrain counts them as well. --style-from is read completely before anything is written
@@ -1081,7 +1102,8 @@ def main(argv=None):
     height_line_color, fade_color, fade_heights_mm and skybox.stars/sun when present.
     \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
-    flag stand per team, a flag more than 0.5 m under the terrain, a height unit above 65535, a
+    flag stand per team, a flag more than 0.5 m under the terrain, a flag with no floor within
+    1.5 m below to 0.5 m above its stand, base squares that overlap (copy_base), a height unit above 65535, a
     half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
     whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, a bend whose radius is below
     TROUGH_RADIUS_M + TROUGH_THICKNESS_M + BEND_THICKNESS_GAP_M (network_thickness), a bend too

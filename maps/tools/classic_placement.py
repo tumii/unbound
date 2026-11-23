@@ -9,8 +9,6 @@ import copy
 import math
 
 FLAG_HEADROOM_MM = 3000.0
-FLAG_STAND_DROP_MM = 1000.0
-PEDESTAL_HALF_MM = (4000.0, 4000.0, 500.0)
 FOOTPRINT_TOLERANCE_MM = 1.0
 MIN_CLEARED_HEIGHT_MM = 500.0
 BURIAL_STEP_MM = 1000.0
@@ -287,7 +285,7 @@ def _hull_half(structure):
 def drop_buried(boxes, height_mm, step_mm=BURIAL_STEP_MM):
     """\\brief The structures whose top lies above the terrain somewhere on their footprint, in
     order.
-    \\pre boxes as clear_flags takes them; height_mm(x_mm, y_mm) gives the terrain height at the
+    \\pre boxes as clear_flag_headroom takes them; height_mm(x_mm, y_mm) gives the terrain height at the
     boxes' local mm; step_mm > 0.
     \\detail An untilted box or wedge (no non-zero pitch_deg or roll_deg) uses its box hull: the
     yawed footprint is sampled on the box-local lattice u in {-hx + n*step_mm for n >= 0 while
@@ -340,63 +338,6 @@ def _footprint_holds(box, x_mm, y_mm):
     return abs(u) <= hx + FOOTPRINT_TOLERANCE_MM and abs(v) <= hy + FOOTPRINT_TOLERANCE_MM
 
 
-def clear_flags(boxes, flags_mm, min_height_mm=0.0):
-    """\\brief Clips or drops every untilted box, and drops every wedge and tilted structure, whose
-    footprint holds a flag's (x, y); structures elsewhere are returned unchanged and in order.
-    Pure (inputs are not modified).
-    \\pre flags_mm: (team, x, y, z) in the boxes' local mm; boxes absolute (ground_relative false),
-    each a dict with "center_mm" [x, y, z] and "half_mm" [hx, hy, hz] and an optional "yaw_deg"
-    (absent = 0), as interior_box returns; other keys are copied unchanged.
-    \\throws KeyError when a box lacks "center_mm" or "half_mm" (with at least one flag given).
-    \\detail For each flag F in turn and each box whose yawed footprint contains F's (x, y) within
-    1 mm: when the box's bottom < F.z its top becomes min(top, F.z - FLAG_STAND_DROP_MM), and the
-    box is dropped when its top is then <= its bottom; otherwise, when its bottom <
-    F.z + FLAG_HEADROOM_MM, its bottom becomes F.z + FLAG_HEADROOM_MM, and the box is dropped when
-    its bottom is then >= its top. Boxes keep their x/y centre, footprint and yaw. Additionally, a
-    box whose top or bottom this function moved is dropped when its remaining height
-    (top - bottom) is < min_height_mm; boxes it did not move are never dropped by that rule.
-    min_height_mm = 0 drops boxes only by the two rules above. The clip rules apply to untilted
-    boxes only: a wedge, or a structure with a non-zero pitch_deg or roll_deg, whose footprint
-    holds a flag's (x, y) within FOOTPRINT_TOLERANCE_MM is dropped, never clipped, whatever its
-    height. The footprint is the yawed rectangle for an untilted wedge, and the axis-aligned
-    rectangle around the (x, y) of structure_world_corners for a tilted structure."""
-    result = [copy.deepcopy(box) for box in boxes]
-    moved = set()
-    for _team, fx, fy, fz in flags_mm:
-        kept = []
-        for box in result:
-            if is_tilted(box):
-                x0, y0, x1, y1 = _corner_rectangle(box)
-                tolerance = FOOTPRINT_TOLERANCE_MM
-                if not (x0 - tolerance <= fx <= x1 + tolerance
-                        and y0 - tolerance <= fy <= y1 + tolerance):
-                    kept.append(box)
-                continue
-            if not _footprint_holds(box, fx, fy):
-                kept.append(box)
-                continue
-            if box.get("kind") == "wedge":
-                continue
-            cz, hz = box["center_mm"][2], box["half_mm"][2]
-            bottom, top = cz - hz, cz + hz
-            if bottom < fz:
-                top = min(top, fz - FLAG_STAND_DROP_MM)
-                if top <= bottom:
-                    continue
-            elif bottom < fz + FLAG_HEADROOM_MM:
-                bottom = fz + FLAG_HEADROOM_MM
-                if bottom >= top:
-                    continue
-            if (bottom, top) != (cz - hz, cz + hz):
-                moved.add(id(box))
-                box["center_mm"][2] = (bottom + top) / 2.0
-                box["half_mm"][2] = (top - bottom) / 2.0
-            kept.append(box)
-        result = kept
-    return [box for box in result
-            if id(box) not in moved or box["half_mm"][2] * 2.0 >= min_height_mm]
-
-
 def quarter_turns(flags):
     """\\brief k = argmax over (dy, dx, -dy, -dx) of flag2 - flag1, ties to the lower k.
     \\pre flags holds (team, x, y, ...) tuples with exactly one for team 1 and one for team 2."""
@@ -405,31 +346,6 @@ def quarter_turns(flags):
     dy = by_team[2][2] - by_team[1][2]
     candidates = (dy, dx, -dy, -dx)
     return max(range(4), key=lambda k: (candidates[k], -k))
-
-
-def flag_objectives_and_pedestals(flags_mm):
-    """\\brief One absolute flag_stand objective per team at (x, y, z) and one absolute pedestal
-    box per flag, centre (x, y, z - 500), half (4000, 4000, 500), sorted by team.
-    \\pre flags_mm: (team, x, y, z) in local mm.
-    \\return (objectives, pedestals): each objective {"kind": "flag_stand", "team", "position_mm":
-    [x, y, z], "ground_relative": False}; each pedestal {"kind": "box", "center_mm", "half_mm",
-    "ground_relative": False}."""
-    objectives = []
-    pedestals = []
-    for team, x, y, z in sorted(flags_mm, key=lambda flag: flag[0]):
-        objectives.append({
-            "kind": "flag_stand",
-            "team": team,
-            "position_mm": [x, y, z],
-            "ground_relative": False,
-        })
-        pedestals.append({
-            "kind": "box",
-            "center_mm": [x, y, z - PEDESTAL_HALF_MM[2]],
-            "half_mm": list(PEDESTAL_HALF_MM),
-            "ground_relative": False,
-        })
-    return objectives, pedestals
 
 
 def place_fitted(position_m, angles_rad, pieces, origin_m, scale=(1.0, 1.0, 1.0)):
@@ -667,8 +583,7 @@ def _disc_hits(structure, fx_mm, fy_mm):
 
 # ISSUE 26-11-22-11 the frustum disc rule is missing from the public docstring
 def clear_flag_headroom(structures, floors_mm, min_height_mm=0.0):
-    """\\brief clear_flags without the floor clip: opens the FLAG_HEADROOM_MM column over each
-    flag's whole stand disc; structures elsewhere are returned unchanged and in order. Pure
+    """\\brief Opens the FLAG_HEADROOM_MM column over each flag's whole stand disc; structures elsewhere are returned unchanged and in order. Pure
     (inputs are not modified).
     \\pre floors_mm: (team, x, y, floor_z) in the structures' local mm; structures absolute
     manifest dicts as place_fitted, place_interior_boxes, place_interior_wedges and
