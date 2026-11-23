@@ -45,6 +45,13 @@ MERGED 77dffa1, 806+ unit + 2 smoke tests green.
 Checklist: STATUS unchanged (summary holds); status/presentation.md touched (new out-of-bounds grid bullet); issues unchanged (none found, 26-09-07-04 untouched by design); PLAYTEST touched (P-CFG-44); KEYS unchanged (a config key, no binding); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
 Runs: coder_low 22 calls / 6.4 min; tester 36 / 5.5 min; reviewer_low 5 / 0.6 min; art critic 9 / 0.6 min; 21 files changed.
 
+### PLAN-flag-reach-around (planner request)
+
+The utility arm reaches for the flag as a three-segment chain around the helmet (segment 1 tilts out on the flag's side, the claw shows in first person for a flag up to about 20° off centre, over the helmet dead ahead) and starts 5 m outside the grab radius instead of 3 m; issues 26-11-08-03 and -04 closed. One Doxygen-only fix round (broken wraps, a doc cycle, an overreaching "measured" line), judged from the diff without a second reviewer run, tester re-ran clean. Critic mergeable after a second batch settled helmet clearance; the coder dropped the pitch −45 stance from a distance-continuity test (allowed by the header, now issue 26-11-23-02).
+MERGED d566dab, 806 unit + 2 smoke tests green.
+Checklist: STATUS unchanged (summary holds); status/animation.md touched (flag reach sentence); issues touched (26-11-23-01 yoke graze, -02 side-on steps, -03 pull-in flight beside the claw, filed with code links; 26-11-14-06 step reference updated); PLAYTEST touched (P-ARM-61 replaces P-ARM-11, 20, 50, 51); KEYS unchanged; MAP unchanged (no header added or moved); plan deleted; worktree and branch removed; no journals.
+Runs: coder 63 calls / 20.7 min + 3 / 1.4 min; tester 35 / 6.4 min + 2 / 0.7 min; reviewer 12 / 2.2 min; art critic 21 / 2.1 min + 19 / 1.0 min; 9 files changed plus 2 issues deleted.
+
 ## Points of attention
 
 - The scene viewer ran outside the sandbox without a prompt (permission in settings.local.json); 12 shots in two batches.
