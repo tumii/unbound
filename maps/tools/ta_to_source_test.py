@@ -346,7 +346,8 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         lines = self.stdout.strip().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertRegex(lines[0], r"^ta_to_source: grid \d+x\d+, bounds .* m, buildings \d+ "
-                                   r"instances, boxes \d+, cylinders \d+, troughs \d+, bends \d+, carves \d+$")
+                                   r"instances, solids \d+ \(fitted \d+\), cylinders \d+, "
+                                   r"troughs \d+, bends \d+, carves \d+$")
 
     def test_manifest_has_the_assembly_keys(self):
         for key in ("structures", "spawn_zones", "objectives", "layers", "skybox",
@@ -682,7 +683,7 @@ class TaToSourceErrorTest(TaToSourceMainTest):
         b["entities"][0]["y"] = TEAM1_FLAG_Y + 8.0   # far over the roof, high over the terrain
         code, _, err = self.run_main(b)
         self.assertEqual(code, 2)
-        self.assertIn("has no floor within 1.5 m below to 0.5 m above it", err)
+        self.assertIn("has no floor within 2.0 m below to 0.5 m above it", err)
 
     def test_flag_a_metre_under_the_terrain(self):
         b = bundle()

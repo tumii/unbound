@@ -2,7 +2,9 @@
 """Converts one extracted Tribes: Ascend level bundle (<level>.ta.json and <level>.heights.f32,
 written by ta_dump.ts) into this engine's map source: a 16-bit grayscale PNG heightmap layer and a
 JSON manifest (terrain hole carves, flag stands on their floor, spawn zones, play bounds, building
-boxes (open around the flags, team 2's base copied from team 1's on a symmetric map), ship cylinders and the aqueduct ride's troughs and bends).
+solids (buildings as fitted boxes, tapered boxes, wedges and frustums; terrain sculpt meshes,
+band-cut groups and load-bearing rocks as voxel boxes; open around the flags, team 2's base copied
+from team 1's on a symmetric map), ship cylinders and the aqueduct ride's troughs and bends).
 
 Usage:
     python3 maps/tools/ta_to_source.py --ta-data maps/classic_import/ta/extract \\
@@ -22,8 +24,9 @@ import statistics
 import struct
 import sys
 
+import mesh_fit
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried,
-                               flag_floor, flag_objectives, quarter_turns)
+                               flag_floor, flag_objectives, place_fitted, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
 from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
                      arc_structure, bend_carves, bend_structure, ride_network, section_pairs)
@@ -51,7 +54,8 @@ TROUGH_CARVE_SEGMENT_M = 8.0
 TROUGH_CARVE_MARGIN_M = CARVE_MARGIN_M
 TROUGH_CARVE_GROW_M = CARVE_GROW_M
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
-FLAG_FLOOR_BELOW_MM = 1500.0
+FLAG_FLOOR_BELOW_MM = 2000.0
+GROUP_BAND_MARGIN_M = 2.0
 NEAR_FLAG_R_M = 40.0
 NEAR_FLAG_BELOW_M = 5.0
 NEAR_FLAG_ABOVE_M = 20.0
@@ -76,6 +80,7 @@ WALL_RE = re.compile(r"creativitywall", re.IGNORECASE)
 WATER_RE = re.compile(r"water", re.IGNORECASE)
 RAMP_RE = re.compile(r"_WW_Ramp$", re.IGNORECASE)
 RIDE_FAMILY_RE = re.compile(r"_WW", re.IGNORECASE)
+BSP_RE = re.compile(r"_bsp$", re.IGNORECASE)
 
 
 def importer_to_ours(p):
@@ -497,6 +502,41 @@ def bend_band(boxes, bend_fit, frame):
     return kept
 
 
+def _bend_fit(bend, delta, chord):
+    """\\brief The bend_band dict of ride network bend `bend`: centre (x, y, floor + delta),
+    bend_radius, yaw_deg and chord."""
+    return {"center": (bend.centre[0], bend.centre[1], bend.floor + delta),
+            "bend_radius": bend.bend_radius, "yaw_deg": bend.yaw_deg, "chord": chord}
+
+
+def meets_band(lo, hi, frame, cylinder_fits, network_fits, bends, delta, chord):
+    """\\brief Whether a ride or cylinder band reaches into the AABB (lo, hi) (metres, our frame)
+    grown by GROUP_BAND_MARGIN_M on every side.
+    \\pre bends: ta_ride network bends (centre, floor, bend_radius, yaw_deg); delta and chord the
+    network's.
+    \\detail The grown AABB as one axis-aligned manifest box dict (frame = (cx, cy, z_off) as
+    _arc_band takes it) goes through _arc_band(·, fit, frame, True) for each cylinder fit,
+    _arc_band(·, fit, frame, False) for each network fit and bend_band for each bend (the dict
+    _convert builds from bend, delta and chord), in that order. True iff the result is not
+    exactly the one input box. With no fits and no bends: False. Pure."""
+    cx, cy, z_off = frame
+    g = GROUP_BAND_MARGIN_M
+    box = {"kind": "box",
+           "center_mm": [((lo[0] + hi[0]) / 2.0 - cx) * 1000.0,
+                         ((lo[1] + hi[1]) / 2.0 - cy) * 1000.0,
+                         ((lo[2] + hi[2]) / 2.0 + z_off) * 1000.0],
+           "half_mm": [((hi[k] - lo[k]) / 2.0 + g) * 1000.0 for k in range(3)],
+           "ground_relative": False}
+    boxes = [box]
+    for fit in cylinder_fits:
+        boxes = _arc_band(boxes, fit, frame, True)
+    for fit in network_fits:
+        boxes = _arc_band(boxes, fit, frame, False)
+    for bend in bends:
+        boxes = bend_band(boxes, _bend_fit(bend, delta, chord), frame)
+    return not (len(boxes) == 1 and boxes[0] == box)
+
+
 def _trough_carves(fit, frame, z_max_mm):
     """\\brief Void z_span regions (manifest mm) over a trough's open segment that keep the
     terrain inside the trough below its ride surface.
@@ -783,6 +823,46 @@ def copy_base(boxes, stands_m, mode):
     return result
 
 
+def copy_base_pieces(pieces, stands_m, mode):
+    """\\brief pieces with team 2's base square replaced by the image of team 1's, by piece
+    centre.
+    \\pre pieces: interior_fit.FitPiece, metres, ours frame; stands_m, mode as symmetry_mode
+    returns them (mode not None).
+    \\throws ValueError when the two base squares overlap with positive area (copy_base's rule).
+    \\detail S1 = [x1 - BASE_SQUARE_HALF_M, x1 + BASE_SQUARE_HALF_M) x [y1 - ..., y1 + ...)
+    about stand 1; S2 = its image (image_box) about the stands' (x, y) midpoint. Output: the
+    pieces whose centre (x, y) is not in S2 (half-open like S1), in order, then
+    mesh_fit.image_piece(p, mode, midpoint) for each piece whose centre is in S1, in order. A
+    piece straddling a square's edge goes by its centre alone. Pure."""
+    (x1, y1, _z1), (x2, y2, _z2) = stands_m
+    centre = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+    h = BASE_SQUARE_HALF_M
+    s1 = ((x1 - h, y1 - h, 0.0), (x1 + h, y1 + h, 1.0))
+    s2 = image_box(s1[0], s1[1], mode, centre)
+    if (s1[0][0] < s2[1][0] and s1[1][0] > s2[0][0]
+            and s1[0][1] < s2[1][1] and s1[1][1] > s2[0][1]):
+        raise ValueError("base squares about the flags overlap")
+
+    def inside(p, square):
+        return square[0][0] <= p[0] < square[1][0] and square[0][1] <= p[1] < square[1][1]
+
+    return ([p for p in pieces if not inside(p.centre, s2)]
+            + [mesh_fit.image_piece(p, mode, centre) for p in pieces if inside(p.centre, s1)])
+
+
+def _rounded(structure):
+    """\\brief structure with every float value, and every float in a list value, rounded by
+    _mm."""
+    result = {}
+    for key, value in structure.items():
+        if isinstance(value, float):
+            value = _mm(value)
+        elif isinstance(value, list):
+            value = [_mm(v) if isinstance(v, float) else v for v in value]
+        result[key] = value
+    return result
+
+
 def _convert(args):
     """\\brief Runs every conversion rule for parsed CLI `args`; returns the summary line.
     \\throws ValueError (and KeyError, OSError, TypeError, IndexError on a malformed bundle) on any
@@ -834,6 +914,8 @@ def _convert(args):
                                          y_mm / 1000.0 + cy)
 
     building_triangles = []
+    fit_groups = []
+    voxel_triangles = []
     building_instances = 0
     hulls = []
     pipes = []
@@ -854,6 +936,10 @@ def _convert(args):
             rocks.append((triangles, lo, hi))
         if kind == "building":
             building_triangles.extend(triangles)
+            if BSP_RE.search(mesh["name"]):
+                voxel_triangles.extend(triangles)
+            else:
+                fit_groups.append(triangles)
             building_instances += 1
             instances.append((inst["mesh"], mesh["name"], lo, hi))
             supported.append((lo, hi, _column_bottoms(surface_cells(triangles))))
@@ -874,6 +960,7 @@ def _convert(args):
         fit = fit_cylinder(triangles)
         if fit["length"] < HULL_MIN_LENGTH_M:
             building_triangles.extend(triangles)
+            fit_groups.append(triangles)
             building_instances += len(group)
             continue
         cylinders += 1
@@ -897,6 +984,7 @@ def _convert(args):
         below = [t for t in triangles if all(p[2] < cut_z(p[0], p[1]) for p in t)]
         if below:
             building_triangles.extend(below)
+            fit_groups.append(below)
             building_instances += 1
     pairs, _dropped = section_pairs(sections)
     network = ride_network(pairs, pipe_fits)
@@ -904,6 +992,7 @@ def _convert(args):
         below = [t for t in triangles if all(p[2] < network.cut_z(p[0], p[1]) for p in t)]
         if below:
             building_triangles.extend(below)
+            fit_groups.append(below)
             building_instances += 1
     ramp_fits = []
     for triangles in ramps:
@@ -931,6 +1020,7 @@ def _convert(args):
         hole_squares.append((hx, hy, ground))
     for index in _load_bearing_rocks(rocks, supported, hole_squares, cell):
         building_triangles.extend(rocks[index][0])
+        voxel_triangles.extend(rocks[index][0])
         building_instances += 1
 
     cells = surface_cells(building_triangles)
@@ -939,6 +1029,14 @@ def _convert(args):
     frame = (cx, cy, z_off)
     delta, chord = network.delta, network.chord
     network_fits = [arc_fit(arc, delta, chord) for arc in network.arcs]
+    unbanded = []
+    for group in fit_groups:
+        if meets_band(*_aabb(group), frame, cylinder_fits, network_fits, network.bends, delta,
+                      chord):
+            voxel_triangles.extend(group)
+        else:
+            unbanded.append(group)
+    fit_groups = unbanded
     thickness = network_thickness(network, network_fits, cells)
     troughs = [arc_structure(arc, delta, chord, thickness, frame) for arc in network.arcs]
     bends = [bend_structure(bend, delta, chord, thickness, frame) for bend in network.bends]
@@ -959,7 +1057,7 @@ def _convert(args):
         flags_mm.append((stand["team"] + 1, x, y, z))
         stands_m.append(importer_to_ours((stand["x"], stand["y"], stand["z"])))
 
-    shell = building_boxes(cells, bounds, stands_m)
+    shell = building_boxes(surface_cells(voxel_triangles), bounds, stands_m)
     mode, _fractions = symmetry_mode(instances, stands_m)
     if mode is not None:
         shell = copy_base(shell, stands_m, mode)
@@ -977,9 +1075,19 @@ def _convert(args):
     for fit in network_fits:
         boxes = _arc_band(boxes, fit, frame, False)
     for bend in network.bends:
-        boxes = bend_band(boxes, {"center": (bend.centre[0], bend.centre[1], bend.floor + delta),
-                                  "bend_radius": bend.bend_radius, "yaw_deg": bend.yaw_deg,
-                                  "chord": chord}, frame)
+        boxes = bend_band(boxes, _bend_fit(bend, delta, chord), frame)
+
+    open_boxes = [((x - NEAR_FLAG_R_M, y - NEAR_FLAG_R_M, z - NEAR_FLAG_BELOW_M),
+                   (x + NEAR_FLAG_R_M, y + NEAR_FLAG_R_M, z + NEAR_FLAG_ABOVE_M))
+                  for x, y, z in stands_m]
+    pieces = mesh_fit.fit_world(fit_groups, stands_m, open_boxes,
+                                lambda c: near_flag(c, stands_m))
+    if mode is not None:
+        pieces = copy_base_pieces(pieces, stands_m, mode)
+    fitted = [_rounded(structure) for structure in
+              place_fitted((0.0, 0.0, float(z_off)), (0.0, 0.0, 0.0), pieces, (cx, cy, 0.0))]
+    upright = [structure for structure in fitted
+               if structure["kind"] == "box" and "top_inset_mm" not in structure]
 
     z_max_mm = top_unit * 1000.0 / HEIGHT_UNITS_PER_METER + CARVE_SKY_MARGIN_MM
     square_mm = cell * 1000.0
@@ -987,7 +1095,8 @@ def _convert(args):
     for hx, hy, _ground in hole_squares:
         x_mm = (hx - cx) * 1000.0
         y_mm = (hy - cy) * 1000.0
-        region = hole_carve((x_mm, y_mm), square_mm, boxes, terrain_mm(x_mm, y_mm), z_max_mm)
+        region = hole_carve((x_mm, y_mm), square_mm, boxes + upright, terrain_mm(x_mm, y_mm),
+                            z_max_mm)
         if region is not None:
             regions.append(region)
     for fit in network_fits:
@@ -1002,17 +1111,22 @@ def _convert(args):
                 height = min(height, region["z_min_mm"])
         return height
 
-    unburied = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
-                                cell * 500.0)
+    voxel = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
+                             cell * 500.0)
+    fitted = drop_buried(fitted, carved_terrain_mm)
+    structures = voxel + fitted
     floors_mm = []
     for team, x, y, z in flags_mm:
-        floor = flag_floor(unburied, carved_terrain_mm, (x, y, z), below_mm=FLAG_FLOOR_BELOW_MM)
+        floor = flag_floor(structures, carved_terrain_mm, (x, y, z),
+                           below_mm=FLAG_FLOOR_BELOW_MM)
         if floor is None:
-            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within 1.5 m "
+            raise ValueError("Team {} flag ({:.2f}, {:.2f}, {:.2f}) has no floor within {:.1f} m "
                              "below to 0.5 m above it".format(team, x / 1000.0, y / 1000.0,
-                                                               z / 1000.0))
+                                                               z / 1000.0,
+                                                               FLAG_FLOOR_BELOW_MM / 1000.0))
         floors_mm.append((team, x, y, floor[0]))
-    cleared = clear_flag_headroom(unburied, floors_mm, MIN_CLEARED_HEIGHT_MM)
+    cleared_fitted = clear_flag_headroom(fitted, floors_mm, MIN_CLEARED_HEIGHT_MM)
+    cleared = clear_flag_headroom(voxel, floors_mm, MIN_CLEARED_HEIGHT_MM) + cleared_fitted
     objectives = flag_objectives(floors_mm)
     flags_m = [(team, x / 1000.0, y / 1000.0, z / 1000.0) for team, x, y, z in floors_mm]
     bx0, bx1, by0, by1 = bounds
@@ -1051,28 +1165,39 @@ def _convert(args):
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
     write_png16(os.path.join(args.out, "{}_layer0.png".format(args.name)), grid)
-    return ("ta_to_source: grid {}x{}, bounds {:.0f} x {:.0f} m, buildings {} instances, boxes {}, "
-            "cylinders {}, troughs {}, bends {}, carves {}".format(
-                res_x, res_z, bx1 - bx0, by1 - by0, building_instances, len(cleared), cylinders,
-                len(troughs) + len(ramp_fits), len(bends), len(regions)))
+    return ("ta_to_source: grid {}x{}, bounds {:.0f} x {:.0f} m, buildings {} instances, solids {} "
+            "(fitted {}), cylinders {}, troughs {}, bends {}, carves {}".format(
+                res_x, res_z, bx1 - bx0, by1 - by0, building_instances, len(cleared),
+                len(cleared_fitted), cylinders, len(troughs) + len(ramp_fits), len(bends),
+                len(regions)))
 
 
 def main(argv=None):
     """\\brief The CLI: converts --level from --ta-data into --out/<name>.json and
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
-    buildings B instances, boxes N, cylinders K, troughs T, bends E, carves H` (B counts building
-    instances, hull instances of short clusters, and half pipes and section pairs with kept
-    viaduct triangles; N the building boxes after drop_buried and clear_flag_headroom; K the ship
+    buildings B instances, solids N (fitted F), cylinders K, troughs T, bends E, carves H` (B
+    counts building instances, hull instances of short clusters, half pipes and section pairs with
+    kept viaduct triangles, and load-bearing rocks; N the building solids after drop_buried,
+    drop_low_patches and clear_flag_headroom, F those of them from the fit path; K the ship
     cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
     carve regions: hole carves plus the network arc and bend carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
     instance classes, load-bearing rocks, ships, half pipes, buildings, flags, hole carves,
-    assembly), written with indent 2 and a trailing newline. Building boxes come from
-    building_boxes: cells near a flag (near_flag) get an open shell, the others today's 6 m shell.
-    When symmetry_mode finds a reflection pairing the building instances near the flags, copy_base
-    replaces team 2's base square by the image of team 1's before any band or carve. A rock or cliff instance (ROCK_RE)
-    that passes the hidden, bounds and size tests is voxelized as a building when a building
-    rests on it or a hole carve opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
+    assembly), written with indent 2 and a trailing newline. Building solids take one of two
+    paths. The fit path takes one triangle group per building instance whose mesh name does not
+    match BSP_RE, per short hull cluster, and per half pipe's and section pair's kept viaduct
+    triangles, unless meets_band finds a cylinder, network arc or bend band within
+    GROUP_BAND_MARGIN_M of the group's AABB; those groups are fitted together by
+    mesh_fit.fit_world (open regions: near_flag's box about each stand) into boxes, tapered boxes,
+    wedges and frustums, placed with classic_placement.place_fitted and every float rounded to
+    MM_DECIMALS. The voxel path takes the BSP_RE instances (terrain sculpt meshes), the band-cut
+    groups and the load-bearing rocks, through building_boxes: cells near a flag (near_flag) get
+    an open shell, the others the 6 m shell. When symmetry_mode finds a reflection pairing the
+    building instances near the flags, copy_base replaces team 2's base square by the image of
+    team 1's in the voxel boxes before any band or carve, and copy_base_pieces does the same for
+    the fitted pieces by piece centre. A rock or cliff instance (ROCK_RE) that passes the hidden,
+    bounds and size tests is voxelized as a building when a building rests on it or a hole carve
+    opens under or into it (_load_bearing_rocks). Ship cylinder arcs:
     yaw_deg = fit yaw - 90, length_mm and radius_mm from fit_cylinder, sweep_deg 360, concave
     false, thickness_mm = radius - CYLINDER_CORE_M (1 m), ground_relative false. Water meshes are
     skipped. The half pipes and the mirrored pairs of waterway half sections (_ride_section,
@@ -1083,18 +1208,19 @@ def main(argv=None):
     triangles. Each ramp becomes one arc fitted by fit_trough: yaw_deg = fit yaw - 90, radius_mm
     11000, sweep_deg from fit_trough, sweep_start_deg = -sweep_deg / 2, concave true, slope,
     ground_relative false, thickness_mm from _trough_thickness (1000 when nothing lies under it);
-    its other triangles are dropped, and it cuts and carves nothing. Structures: boxes,
-    cylinder arcs, network arcs (line order, then increasing position), bends, ramp arcs. The
-    space of every cylinder and of every network arc's open segment is cut out of the building
-    boxes, a box passing through it split in two (_arc_band), and so is every bend's
-    (bend_band). A box is kept iff its top lies above the carved terrain (terrain
-    lowered to each carve's z_min_mm inside its square) somewhere under its footprint
-    (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
-    the carved terrain's highest point under them is dropped (drop_low_patches, sampled every
-    half cell); then each flag stands on its floor: flag_floor with a window from
-    FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m above the bundle's stand, no pedestal, and
-    clear_flag_headroom opens the headroom column over each floor; the objectives and spawn zones
-    use the floor. After the hole carves, each
+    its other triangles are dropped, and it cuts and carves nothing. Structures: voxel boxes,
+    fitted solids, cylinder arcs, network arcs (line order, then increasing position), bends, ramp
+    arcs. The space of every cylinder and of every network arc's open segment is cut out of the
+    voxel boxes, a box passing through it split in two (_arc_band), and so is every bend's
+    (bend_band). Hole carves (hole_carve) read the banded voxel boxes and the fitted boxes without
+    top insets. A solid is kept iff its top lies above the carved terrain (terrain lowered to
+    each carve's z_min_mm inside its square) somewhere under its footprint
+    (classic_placement.drop_buried); then every connected group of voxel boxes all less than
+    1.5 m above the carved terrain's highest point under them is dropped (drop_low_patches,
+    sampled every half cell; fitted solids are not judged); then each flag stands on its floor
+    among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (2.0 m) below to 0.5 m
+    above the bundle's stand, no pedestal, and clear_flag_headroom opens the headroom column over
+    each floor; the objectives and spawn zones use the floor. After the hole carves, each
     network arc adds the void z_span regions of _trough_carves and each bend those of
     ta_ride.bend_carves, so the terrain inside the ride stays below its ride surface; the carved
     terrain counts them as well. --style-from is read completely before anything is written
@@ -1103,7 +1229,8 @@ def main(argv=None):
     \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
     flag stand per team, a flag more than 0.5 m under the terrain, a flag with no floor within
-    1.5 m below to 0.5 m above its stand, base squares that overlap (copy_base), a height unit above 65535, a
+    2.0 m below to 0.5 m above its stand, base squares that overlap (copy_base), a fit tile grid
+    above mesh_fit.MAX_TILE_CELLS, a height unit above 65535, a
     half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
     whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, a bend whose radius is below
     TROUGH_RADIUS_M + TROUGH_THICKNESS_M + BEND_THICKNESS_GAP_M (network_thickness), a bend too
