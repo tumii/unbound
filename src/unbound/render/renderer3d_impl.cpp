@@ -1468,18 +1468,19 @@ class Renderer3d final : public Renderer {
                 render::overviewAgentRadiusPx(agent.suit, scale_view, ImGui::GetFontSize());
             float heading_dx = 0.0f;
             float heading_dy = 0.0f;
+            Vec3 const heading_world{static_cast<double>(agent.heading_milli_x) / 1000.0,
+                                     static_cast<double>(agent.heading_milli_y) / 1000.0, 0.0};
+            double const screen_dx = render3d::dot(basis.right, heading_world);
+            double const screen_dy = -render3d::dot(basis.up, heading_world);
             if (agent.is_viewer && (agent.heading_milli_x != 0 || agent.heading_milli_y != 0)) {
-                Vec3 const heading_world{static_cast<double>(agent.heading_milli_x) / 1000.0,
-                                         static_cast<double>(agent.heading_milli_y) / 1000.0, 0.0};
-                double const screen_dx = render3d::dot(basis.right, heading_world);
-                double const screen_dy = -render3d::dot(basis.up, heading_world);
                 float const len = render::k_overview_heading_tick_factor * radius_px;
                 heading_dx = static_cast<float>(screen_dx) * len;
                 heading_dy = static_cast<float>(screen_dy) * len;
             }
             drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit,
                                     paletteTeam(palette, agent.team_id).effect, agent.is_viewer,
-                                    heading_dx, heading_dy, !agent.sparse);
+                                    heading_dx, heading_dy, static_cast<float>(screen_dx),
+                                    static_cast<float>(screen_dy), agent.sparse);
         };
         OverviewAgent const* viewer = nullptr;
         for (OverviewAgent const& agent : frame.agents) {
