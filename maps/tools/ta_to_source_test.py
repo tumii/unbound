@@ -683,7 +683,7 @@ class TaToSourceErrorTest(TaToSourceMainTest):
         b["entities"][0]["y"] = TEAM1_FLAG_Y + 8.0   # far over the roof, high over the terrain
         code, _, err = self.run_main(b)
         self.assertEqual(code, 2)
-        self.assertIn("has no floor within 2.0 m below to 0.5 m above it", err)
+        self.assertIn("has no floor within 1.5 m below to 0.5 m above it", err)
 
     def test_flag_a_metre_under_the_terrain(self):
         b = bundle()

@@ -54,7 +54,7 @@ TROUGH_CARVE_SEGMENT_M = 8.0
 TROUGH_CARVE_MARGIN_M = CARVE_MARGIN_M
 TROUGH_CARVE_GROW_M = CARVE_GROW_M
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
-FLAG_FLOOR_BELOW_MM = 2000.0
+FLAG_FLOOR_BELOW_MM = 1500.0
 GROUP_BAND_MARGIN_M = 2.0
 NEAR_FLAG_R_M = 40.0
 NEAR_FLAG_BELOW_M = 5.0
@@ -1218,7 +1218,7 @@ def main(argv=None):
     (classic_placement.drop_buried); then every connected group of voxel boxes all less than
     1.5 m above the carved terrain's highest point under them is dropped (drop_low_patches,
     sampled every half cell; fitted solids are not judged); then each flag stands on its floor
-    among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (2.0 m) below to 0.5 m
+    among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m
     above the bundle's stand, no pedestal, and clear_flag_headroom opens the headroom column over
     each floor; the objectives and spawn zones use the floor. After the hole carves, each
     network arc adds the void z_span regions of _trough_carves and each bend those of
@@ -1229,7 +1229,7 @@ def main(argv=None):
     \\return 0 on success; 2 with `ta_to_source: <message>` on stderr on a bad command line, a
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
     flag stand per team, a flag more than 0.5 m under the terrain, a flag with no floor within
-    2.0 m below to 0.5 m above its stand, base squares that overlap (copy_base), a fit tile grid
+    1.5 m below to 0.5 m above its stand, base squares that overlap (copy_base), a fit tile grid
     above mesh_fit.MAX_TILE_CELLS, a height unit above 65535, a
     half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
     whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, a bend whose radius is below
