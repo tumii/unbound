@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -41,6 +42,9 @@ struct ChatLine {
     std::uint64_t from_agent = 0;
     ChatScope scope = ChatScope::k_all;
     std::string text;
+    /// \brief Set only on a spot callout (GameServer::spotLines): the enemy `from_agent` spotted.
+    ///   Unset on every player-typed, command-reply and other server line.
+    std::optional<std::uint64_t> spotted_agent;
 };
 
 /// \brief Makes player-authored text safe to store, forward and render.

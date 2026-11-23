@@ -1120,6 +1120,89 @@ TEST(MessagesTest, ChatDecodeRejectsOverLongAndMalformedPayloads) {
     EXPECT_THROW(decodeChat(encodeHello()), std::runtime_error);
 }
 
+// encodeChatLine/decodeChatLine with ChatLine::spotted_agent: the round trip per field across the
+// spot classes, each scope and both text bounds, and the has_spot byte's rejections.
+std::vector<ChatLine> chatLineClasses() {
+    std::vector<ChatLine> out;
+    for (std::optional<std::uint64_t> const spot :
+         {std::optional<std::uint64_t>{}, std::optional<std::uint64_t>{0},
+          std::optional<std::uint64_t>{std::numeric_limits<std::uint64_t>::max()}}) {
+        for (ChatScope const scope : {ChatScope::k_all, ChatScope::k_team}) {
+            for (std::string const& text :
+                 {std::string{}, std::string(k_max_chat_text_bytes, 'x')}) {
+                ChatLine line{42, scope, text};
+                line.spotted_agent = spot;
+                out.push_back(line);
+            }
+        }
+    }
+    return out;
+}
+
+TEST(MessagesTest, ChatLineRoundTripsEveryFieldWithAndWithoutASpot) {
+    for (ChatLine const& line : chatLineClasses()) {
+        std::vector<std::byte> const dg = encodeChatLine(line);
+        EXPECT_EQ(messageType(dg), MessageType::k_chat_line);
+        ChatLine const round = decodeChatLine(dg);
+        EXPECT_EQ(round.from_agent, line.from_agent);
+        EXPECT_EQ(round.scope, line.scope);
+        EXPECT_EQ(round.text, line.text);
+        EXPECT_EQ(round.spotted_agent, line.spotted_agent);
+    }
+}
+
+TEST(MessagesTest, ChatLineSpotFlagIsOneTrailingByteAndASetSpotAddsEightMore) {
+    std::size_t header = 0;
+    for (std::string const& text :
+         {std::string{}, std::string("Spotted"), std::string(k_max_chat_text_bytes, 'x')}) {
+        ChatLine const unset{9, ChatScope::k_team, text};
+        ChatLine set = unset;
+        set.spotted_agent = 3;
+        std::vector<std::byte> const unset_dg = encodeChatLine(unset);
+        std::vector<std::byte> const set_dg = encodeChatLine(set);
+        // The same fixed part around the text for every length.
+        if (text.empty()) header = unset_dg.size();
+        EXPECT_EQ(unset_dg.size(), header + text.size()) << text.size();
+        EXPECT_EQ(set_dg.size(), unset_dg.size() + 8) << text.size();
+        EXPECT_EQ(unset_dg.back(), std::byte{0}) << "has_spot 0 closes an unset line";
+        EXPECT_EQ(set_dg[set_dg.size() - 9], std::byte{1}) << "has_spot 1 precedes the u64";
+        EXPECT_TRUE(std::equal(unset_dg.begin(), unset_dg.end() - 1, set_dg.begin()))
+            << "the spot follows the unchanged text";
+    }
+}
+
+TEST(MessagesTest, ChatLineDecodeRejectsAHasSpotByteAboveOne) {
+    for (std::byte const flag : {std::byte{2}, std::byte{255}}) {
+        std::vector<std::byte> dg = encodeChatLine(ChatLine{1, ChatScope::k_team, "hi"});
+        dg.back() = flag;  // an unset line ends with its has_spot byte
+        EXPECT_THROW(decodeChatLine(dg), std::runtime_error) << static_cast<int>(flag);
+    }
+}
+
+TEST(MessagesTest, ChatLineDecodeRejectsAPayloadCutRightAfterTheText) {
+    std::vector<std::byte> dg = encodeChatLine(ChatLine{1, ChatScope::k_all, "hi"});
+    dg.pop_back();
+    EXPECT_THROW(decodeChatLine(dg), std::runtime_error);
+}
+
+TEST(MessagesTest, ChatLineDecodeRejectsASpotFlagWithoutItsEightBytes) {
+    ChatLine line{1, ChatScope::k_team, "hi"};
+    line.spotted_agent = 0x0102030405060708ULL;
+    std::vector<std::byte> const full = encodeChatLine(line);
+    for (std::ptrdiff_t const trailing : {0, 7}) {
+        std::vector<std::byte> const cut(full.begin(), full.end() - (8 - trailing));
+        EXPECT_THROW(decodeChatLine(cut), std::runtime_error) << trailing;
+    }
+}
+
+TEST(MessagesTest, ChatLineDecodeRejectsAWrongTypeTag) {
+    ChatLine line{1, ChatScope::k_team, "hi"};
+    line.spotted_agent = 5;
+    std::vector<std::byte> dg = encodeChatLine(line);
+    dg[0] = static_cast<std::byte>(MessageType::k_chat);
+    EXPECT_THROW(decodeChatLine(dg), std::runtime_error);
+}
+
 TEST(MessagesTest, HitConfirmCarriesTheTargetAgent) {
     HitConfirmData const sent{0x00FF00FF00FF00FFULL, false};
     std::vector<std::byte> const dg = encodeHitConfirm(sent);
