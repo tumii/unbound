@@ -120,8 +120,9 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   vertex of either polyline to the other polyline) between a tube's 33-point polylines at
 ///   consecutive samples, over every tube of the suit.
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
-///   `own_stow_mm >= 0` (measured least: light small 4.7, medium 4.1 on both slots, heavy
-///   small 4.3, heavy medium 4.6); `shape_step_mm[i] <= end_step_mm[i] + 20`.
+///   `own_stow_mm >= 0` (measured least: 3.8 on heavy small `grenade_launcher_s`, 4.1 to 4.8 on
+///   every other suit, slot and gun); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured
+///   excess `shape_step_mm[i] - end_step_mm[i]` at most 6.4).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
