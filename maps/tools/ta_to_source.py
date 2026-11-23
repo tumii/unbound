@@ -824,16 +824,18 @@ def copy_base(boxes, stands_m, mode):
 
 
 def copy_base_pieces(pieces, stands_m, mode):
-    """\\brief pieces with team 2's base square replaced by the image of team 1's, by piece
-    centre.
+    """\\brief (out, twins): pieces with team 2's base square replaced by the image of team
+    1's, by piece centre, and the index pairs of each original and its image in out.
     \\pre pieces: interior_fit.FitPiece, metres, ours frame; stands_m, mode as symmetry_mode
     returns them (mode not None).
     \\throws ValueError when the two base squares overlap with positive area (copy_base's rule).
     \\detail S1 = [x1 - BASE_SQUARE_HALF_M, x1 + BASE_SQUARE_HALF_M) x [y1 - ..., y1 + ...)
-    about stand 1; S2 = its image (image_box) about the stands' (x, y) midpoint. Output: the
-    pieces whose centre (x, y) is not in S2 (half-open like S1), in order, then
-    mesh_fit.image_piece(p, mode, midpoint) for each piece whose centre is in S1, in order. A
-    piece straddling a square's edge goes by its centre alone. Pure."""
+    about stand 1; S2 = its image (image_box) about the stands' (x, y) midpoint. out: the
+    pieces whose centre (x, y) is not in S2 (half-open like S1), in order (m of them), then
+    mesh_fit.image_piece(p, mode, midpoint) for each of those whose centre is in S1, in order.
+    twins: for the k-th S1 piece, at index i in out, the pair (i, m + k), in increasing i; []
+    when no piece is centred in S1. A piece straddling a square's edge goes by its centre
+    alone. Pure."""
     (x1, y1, _z1), (x2, y2, _z2) = stands_m
     centre = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
     h = BASE_SQUARE_HALF_M
@@ -846,8 +848,27 @@ def copy_base_pieces(pieces, stands_m, mode):
     def inside(p, square):
         return square[0][0] <= p[0] < square[1][0] and square[0][1] <= p[1] < square[1][1]
 
-    return ([p for p in pieces if not inside(p.centre, s2)]
-            + [mesh_fit.image_piece(p, mode, centre) for p in pieces if inside(p.centre, s1)])
+    kept = [p for p in pieces if not inside(p.centre, s2)]
+    originals = [i for i, p in enumerate(kept) if inside(p.centre, s1)]
+    images = [mesh_fit.image_piece(kept[i], mode, centre) for i in originals]
+    twins = [(i, len(kept) + k) for k, i in enumerate(originals)]
+    return kept + images, twins
+
+
+def drop_buried_twins(structures, twins, height_mm):
+    """\\brief The structures classic_placement.drop_buried keeps, plus each structure whose
+    twin it keeps, in order.
+    \\pre twins: pairs (i, j) of distinct indices into structures, each index in at most one
+    pair; structures and height_mm as drop_buried takes them.
+    \\detail Structure s is kept iff drop_buried keeps s, or s is in a pair whose other member
+    drop_buried keeps. So a pair goes only when both are buried; a structure in no pair follows
+    drop_buried. With twins empty, the result equals drop_buried(structures, height_mm). Pure;
+    the kept structures are the input objects."""
+    unburied = {id(s) for s in drop_buried(structures, height_mm)}
+    keep = [id(s) in unburied for s in structures]
+    for i, j in twins:
+        keep[i] = keep[j] = keep[i] or keep[j]
+    return [s for s, k in zip(structures, keep) if k]
 
 
 def _rounded(structure):
@@ -1082,8 +1103,9 @@ def _convert(args):
                   for x, y, z in stands_m]
     pieces = mesh_fit.fit_world(fit_groups, stands_m, open_boxes,
                                 lambda c: near_flag(c, stands_m))
+    twins = []
     if mode is not None:
-        pieces = copy_base_pieces(pieces, stands_m, mode)
+        pieces, twins = copy_base_pieces(pieces, stands_m, mode)
     fitted = [_rounded(structure) for structure in
               place_fitted((0.0, 0.0, float(z_off)), (0.0, 0.0, 0.0), pieces, (cx, cy, 0.0))]
     upright = [structure for structure in fitted
@@ -1113,7 +1135,7 @@ def _convert(args):
 
     voxel = drop_low_patches(drop_buried(boxes, carved_terrain_mm), carved_terrain_mm,
                              cell * 500.0)
-    fitted = drop_buried(fitted, carved_terrain_mm)
+    fitted = drop_buried_twins(fitted, twins, carved_terrain_mm)
     structures = voxel + fitted
     floors_mm = []
     for team, x, y, z in flags_mm:
@@ -1177,8 +1199,8 @@ def main(argv=None):
     --out/<name>_layer0.png and prints one summary line `ta_to_source: grid CxR, bounds X x Y m,
     buildings B instances, solids N (fitted F), cylinders K, troughs T, bends E, carves H` (B
     counts building instances, hull instances of short clusters, half pipes and section pairs with
-    kept viaduct triangles, and load-bearing rocks; N the building solids after drop_buried,
-    drop_low_patches and clear_flag_headroom, F those of them from the fit path; K the ship
+    kept viaduct triangles, and load-bearing rocks; N the building solids after drop_buried
+    (drop_buried_twins for fitted solids), drop_low_patches and clear_flag_headroom, F those of them from the fit path; K the ship
     cylinders; T the trough arcs: ride network arcs plus ramp arcs; E the ride network bends; H the
     carve regions: hole carves plus the network arc and bend carves).
     \\detail Manifest content as maps/tools/README.md states (frame, terrain grid, play bounds,
@@ -1215,8 +1237,10 @@ def main(argv=None):
     (bend_band). Hole carves (hole_carve) read the banded voxel boxes and the fitted boxes without
     top insets. A solid is kept iff its top lies above the carved terrain (terrain lowered to
     each carve's z_min_mm inside its square) somewhere under its footprint
-    (classic_placement.drop_buried); then every connected group of voxel boxes all less than
-    1.5 m above the carved terrain's highest point under them is dropped (drop_low_patches,
+    (classic_placement.drop_buried), except that a fitted piece copied into team 2's base square
+    and its original go together, both kept unless both are buried (drop_buried_twins); then
+    every connected group of voxel boxes all less than 1.5 m above the carved terrain's highest
+    point under them is dropped (drop_low_patches,
     sampled every half cell; fitted solids are not judged); then each flag stands on its floor
     among all solids: flag_floor with a window from FLAG_FLOOR_BELOW_MM (1.5 m) below to 0.5 m
     above the bundle's stand, no pedestal, and clear_flag_headroom opens the headroom column over
