@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -81,6 +82,124 @@ TEST(TubeArmTest, TheLeftTubeIsTheRightTubesMirrorImage) {
             EXPECT_GT(r.radius, 0 * mm);
             EXPECT_GT(r.base.right, 0 * mm) << "the right tube roots right of the spine";
             EXPECT_NEAR(lengthOf(r.base_tangent), 1000.0, 1.0);
+        }
+    }
+}
+
+// Every weapon type but `k_none`: `tubeStowKey` holds for every weapon type.
+std::vector<weapon::WeaponType> allGuns() {
+    std::vector<weapon::WeaponType> guns;
+    for (int w = 1; w < static_cast<int>(weapon::WeaponType::k_count); ++w) {
+        guns.push_back(static_cast<weapon::WeaponType>(w));
+    }
+    return guns;
+}
+
+void expectEqualButHeight(TubeArmGeometry const& got, TubeArmGeometry const& row) {
+    EXPECT_EQ(got.base.right, row.base.right);
+    EXPECT_EQ(got.base.forward, row.base.forward);
+    EXPECT_EQ(got.rest_end.right, row.rest_end.right);
+    EXPECT_EQ(got.rest_end.forward, row.rest_end.forward);
+    EXPECT_EQ(got.base_tangent, row.base_tangent);
+    EXPECT_EQ(got.radius, row.radius);
+    EXPECT_EQ(got.base_flatten, row.base_flatten);
+}
+
+TEST(TubeArmForTest, WithNoStowedGunIsTubeArmAndNulloptExactlyWhereTubeArmIs) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_none),
+                          tubeArm(suit, slot, side));
+                for (weapon::WeaponType const gun : allGuns()) {
+                    EXPECT_EQ(tubeArmFor(suit, slot, side, gun).has_value(),
+                              !isLightMedium(suit, slot));
+                }
+            }
+        }
+    }
+}
+
+TEST(TubeArmForTest, TheSlimmestGunGivesTubeArmOnEveryRow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_grenade_launcher_s),
+                          tubeArm(suit, slot, side));
+            }
+        }
+    }
+}
+
+// Medium slot: root and rest end at the gun's stowed centre; small slot: at the larger of that
+// centre and the row's height (the row is a floor). Every other field is the row's.
+TEST(TubeArmForTest, RootsAtTheStowedCentreAndOnSmallSlotsNeverBelowTheRow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                TubeArmGeometry const row = *tubeArm(suit, slot, side);
+                for (weapon::WeaponType const gun : allGuns()) {
+                    SCOPED_TRACE(static_cast<int>(gun));
+                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
+                    MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
+                    expectEqualButHeight(g, row);
+                    EXPECT_EQ(g.rest_end.up, g.base.up);
+                    if (slot == StowSlot::k_medium) {
+                        EXPECT_EQ(g.base.up, centre);
+                    } else {
+                        EXPECT_GE(g.base.up, centre);
+                        EXPECT_GE(g.base.up, row.base.up);
+                        EXPECT_TRUE(g.base.up == centre || g.base.up == row.base.up);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Both small-slot classes exist: a gun stowed above the row roots at its centre, and the heavy
+// small row lifts `grenade_launcher_s` (its centre below the row) to the row.
+TEST(TubeArmForTest, OnSmallSlotsAGunAboveTheRowRootsAtItsCentreOneBelowAtTheRow) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(label(suit, StowSlot::k_small));
+        MilliMeterI32 const row = tubeArm(suit, StowSlot::k_small, TubeSide::k_right)->base.up;
+        bool some_above = false;
+        for (weapon::WeaponType const gun : allGuns()) {
+            MilliMeterI32 const centre = tubeStowKey(suit, StowSlot::k_small, gun)->anchor.up;
+            if (centre <= row) continue;
+            some_above = true;
+            EXPECT_EQ(tubeArmFor(suit, StowSlot::k_small, TubeSide::k_right, gun)->base.up, centre);
+        }
+        EXPECT_TRUE(some_above);
+    }
+    constexpr weapon::WeaponType k_slim = weapon::WeaponType::k_grenade_launcher_s;
+    MilliMeterI32 const row =
+        tubeArm(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right)->base.up;
+    MilliMeterI32 const centre =
+        tubeStowKey(suit::SuitType::k_heavy, StowSlot::k_small, k_slim)->anchor.up;
+    EXPECT_LT(centre, row);
+    EXPECT_EQ(
+        tubeArmFor(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right, k_slim)->base.up,
+        row);
+}
+
+TEST(TubeArmForTest, TheLeftTubeMirrorsTheRightForEveryGun) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            for (weapon::WeaponType const gun : allGuns()) {
+                TubeArmGeometry const r = *tubeArmFor(suit, slot, TubeSide::k_right, gun);
+                TubeArmGeometry const l = *tubeArmFor(suit, slot, TubeSide::k_left, gun);
+                EXPECT_EQ(l.base, mirroredAcrossRight(r.base));
+                EXPECT_EQ(l.rest_end, mirroredAcrossRight(r.rest_end));
+                EXPECT_EQ(l.base_tangent, mirroredDirection(r.base_tangent));
+            }
         }
     }
 }
