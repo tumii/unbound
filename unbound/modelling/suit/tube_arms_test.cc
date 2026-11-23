@@ -16,7 +16,9 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -199,6 +201,54 @@ TEST(TubeArmForTest, TheLeftTubeMirrorsTheRightForEveryGun) {
                 EXPECT_EQ(l.rest_end, mirroredAcrossRight(r.rest_end));
                 EXPECT_EQ(l.base_tangent, mirroredDirection(r.base_tangent));
             });
+        }
+    }
+}
+
+// The drawn torso's half width at `up` per `TubeArmGeometry`'s rule: the outermost `right` (any
+// `forward`) inside a yoke, chest, abdomen or pelvis part, plus `inflation / 2`. Sampled on a
+// 0.25 mm `right` and 1 mm `forward` grid, so at or below the exact value by at most a step.
+double drawnTorsoHalfWidthMm(suit::SuitType suit, double up) {
+    double best = 0.0;
+    for (BodyPart const& part : suitCoreBody(suit)) {
+        if (part.kind != BodyPartKind::k_yoke && part.kind != BodyPartKind::k_chest &&
+            part.kind != BodyPartKind::k_abdomen && part.kind != BodyPartKind::k_pelvis) {
+            continue;
+        }
+        for (double f = -600.0; f <= 600.0; f += 1.0) {
+            for (double r = 600.0; r > best; r -= 0.25) {
+                if (bodyPartOutsideMm(part, r, f, up) <= 0.0) {
+                    best = r;
+                    break;
+                }
+            }
+        }
+    }
+    return best + (suitGeometry(suit).body_proportions.inflation / 2).numerical_value_in(mm);
+}
+
+// The free tube's rest end: the root moved straight out to its side (same forward and up), to the
+// drawn torso's half width less the radius: the chest silhouette on the medium slots, the largest
+// multiple of 5 within the drawn waist parts on the small slots.
+TEST(TubeArmTest, TheRestEndIsTheRootMovedOutToTheDrawnTorsosEdgeLessTheRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            EXPECT_EQ(g.rest_end.forward, g.base.forward);
+            EXPECT_EQ(g.rest_end.up, g.base.up);
+            EXPECT_GT(g.rest_end.right, g.base.right) << "out along the root tangent";
+            if (slot == StowSlot::k_medium) {
+                EXPECT_EQ(g.rest_end.right,
+                          bodySilhouette(suitGeometry(suit).body_proportions).chest - g.radius);
+                continue;
+            }
+            double const w = drawnTorsoHalfWidthMm(suit, g.base.up.numerical_value_in(mm));
+            double const tip = (g.rest_end.right + g.radius).numerical_value_in(mm);
+            EXPECT_EQ(g.rest_end.right.numerical_value_in(mm) % 5, 0);
+            EXPECT_LE(tip, w + 0.25) << "inside the drawn outline";
+            EXPECT_GT(tip + 5.0, w) << "the largest multiple of 5";
         }
     }
 }
