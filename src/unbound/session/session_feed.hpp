@@ -40,7 +40,8 @@ inline constexpr std::size_t k_max_match_event_backlog = 32;
 ///   -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/ServeSettings::map_name carry.
 [[nodiscard]] std::string mapPathForStem(std::string const& stem);
 
-/// \brief Appends `line` stamped `now_ns` to `ring` (dropping the oldest beyond
+/// \brief Appends `ChatLineTag{line.from_agent, line.scope, line.text, now_ns,
+///   line.spotted_agent}` to `ring` (dropping the oldest beyond
 ///   k_max_chat_backlog) and republishes the whole ring through `session_view->setChat`.
 /// \pre `ring` and `session_view` are non-null.
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
