@@ -16,15 +16,13 @@
 
 // The utility arm reaching for a point, and the flag it reaches for: the reach lead and pull-in
 // constants, which flag the arm reaches for or carries, and the pull-in path of a grabbed flag.
-// armPose (arm_pose.hpp) poses both flag reaches through flagLeanJoints. Presentation only;
+// armPose (arm_pose.hpp) poses both flag reaches through flagReachChain. Presentation only;
 // pure.
 namespace unbound {
 
-// ISSUE 26-11-08-03 Two Doxygen briefs in arm_reach.hpp break mid-sentence
-/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
-/// (presentation only,
-///   the grab radius is unchanged).
-inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 3000.0 * mm;
+/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag.
+///   Presentation only; the grab radius is unchanged.
+inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 5000.0 * mm;
 
 /// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
 ///   body (`flagPullInGrip`). Engineering.
@@ -40,22 +38,20 @@ inline constexpr MilliMeterF64 k_flag_swing_side_blend_mm = 200.0 * mm;
 ///   can start.
 inline constexpr NanosecondI64 k_flag_pull_in_ns = 300'000'000 * ns;
 
-/// \brief The lowest the utility arm's hand segment points while it reaches for a flag straight
-///   ahead of the chest, in degrees above the chest's horizontal (`detail::flagReachJoints`; the
-///   floor fades to 0 for a flag to the side). Engineering, sized by a throwaway probe of the
-///   head clearance: the smallest tried floor that keeps the reach out of the drawn head and jaw
-///   wherever the flag-carry pose is.
-inline constexpr double k_flag_reach_hand_floor_deg = 15.0;
-
-/// \brief How far the utility arm's segments 1 and 2 lean from the chest's up toward a flag's
-///   bearing at full reach, in degrees, before the head limits the lean (`detail::flagLean`).
-///   Engineering, picked by a throwaway probe: the largest tried cap (45, 60) that keeps every
-///   approach and pull-in pose of every suit within `armPose`'s flag clearance clause.
-inline constexpr double k_flag_reach_lean_cap_deg = 45.0;
-
-/// \brief The gap the flag lean keeps between the utility arm's surface and the drawn helmet
+/// \brief The gap the flag reach keeps between the utility arm's surface and the drawn helmet
 ///   (`detail::flagLeanHead`). Developer decision.
 inline constexpr MilliMeterF64 k_flag_reach_head_margin_mm = 10.0 * mm;
+
+/// \brief The largest tilt of the utility arm's segment 1 from the chest's up toward its route
+///   azimuth in the flag reach, degrees (`detail::flagReachChain`). Engineering, picked by a
+///   throwaway probe: the largest of 30/45/60/75/90 that keeps the thigh, pelvis and orb clearance
+///   of `armPose`'s flag clause.
+inline constexpr double k_flag_reach_tilt_cap_deg = 45.0;
+
+/// \brief Within this angle of the helmet's azimuth seen from the arm root, the flag reach's tilt
+///   of segment 1 fades linearly to 0, so the arm passes over the helmet as the flag crosses it
+///   (`detail::flagReachChain`). Developer decision.
+inline constexpr double k_flag_reach_fade_deg = 10.0;
 
 // unbound::detail rather than a nested pose detail: the helpers keep their `unbound::detail`
 // names, which headers outside the animation package already use.
@@ -70,31 +66,6 @@ namespace detail {
                                                          Vec3<Length> const& target,
                                                          std::array<Length, 3> const& lengths,
                                                          Vec3<double> const& hint);
-
-/// \brief The utility arm from `root` reaching over the head for the flag grip `grip`: segments
-///   1 and 2 straight up the chest, `joint[1] = root + chest.up * l1`, `joint[2] = joint[1] +
-///   chest.up * l2` (the `k_flag_carry` keyframe's), and the hand segment from the elbow
-///   `joint[2]` toward `grip`, raised over the helmet while the grip is ahead and low.
-///   `flagLeanJoints` takes its hand direction from it. Pure.
-/// \pre `chest` orthonormal; `lengths` positive.
-/// \detail With `E = joint[2]`, `(l1, l2, l3) = lengths`, `t = unit(grip - E)`, `ρ = dot(t,
-///   chest.up)` and `ℓ = t - chest.up * ρ`, the hand direction `u` is:
-///   - `|grip - E| <= 1e-9 mm`: `-chest.forward` (the carry's);
-///   - `|ℓ| <= 1e-9` (the grip straight above or below the elbow): `t`;
-///   - otherwise, with `h = unit(ℓ)` and the floor `φ = k_flag_reach_hand_floor_deg` (as radians)
-///     `* max(0, dot(h, chest.forward))`: `t` when `ρ >= sin φ`, else `h cos φ + chest.up sin φ`;
-///   and `joint[3] = E + u * l3`. So in the last case the hand's level direction is always the
-///   grip's. A grip at or above the floor is pointed at exactly. Behind or on the chest's side
-///   plane (`dot(h, chest.forward) <= 0`) the floor is 0, so a grip below the elbow's horizontal
-///   gets a level hand toward it. A grip ahead and below the floor gets a hand at elevation `φ`. At
-///   `grip = FK(k_flag_carry)[3]` (the hand of `armForward(root, chest,
-///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) the result is that pose within
-///   1e-6 mm. `u` is continuous in `grip` except across the elbow's vertical line.
-/// \todo ISSUE 26-11-14-06 Heavy's flag reach on its left: no lean, claw on the large arm's load
-[[nodiscard]] std::array<Vec3<Length>, 4> flagReachJoints(Vec3<Length> const& root,
-                                                          Vec3<Length> const& grip,
-                                                          std::array<Length, 3> const& lengths,
-                                                          BoneFrame const& chest);
 
 /// \brief An ellipsoid in world space: `centre`, orthonormal `axes`, semi-axes in mm along them.
 struct LeanEllipsoid {
@@ -140,61 +111,110 @@ struct LeanArc {
 /// \pre `want >= 0`.
 [[nodiscard]] double flagLeanLimit(double want, std::optional<LeanArc> const& arc);
 
-/// \brief The full flag lean of segments 1 and 2: the side `side` (+1 toward `chest.right`, -1
-///   away), the side tilt `sigma` and the forward swing `omega` (radians, `sigma >= 0`).
-struct FlagLean {
-    double side;
-    double sigma;
-    double omega;
+/// \brief `head` shrunk about its centre so the line through `from` along `along` lies just
+///   outside it. Pure.
+/// \pre `along` unit; `head`'s axes orthonormal, semi-axes positive.
+/// \detail Lengths in mm, `p0_i = dot(from − centre, axes_i) / s_i`,
+///   `q_i = dot(along, axes_i) / s_i` and `g = |p0|² − (p0·q)² / |q|²`. For `g < 1` every semi-axis
+///   is multiplied by `sqrt(max(g, 0)) (1 − 1e-9)`; otherwise `head` is returned unchanged. Centre
+///   and axes are always unchanged. So afterwards the line is outside or tangent: the smallest of
+///   `|p0 + τ q|²` over τ, in the result's unit-sphere coordinates, is at least `1 − 1e-6`, and
+///   for `g >= 1` it is `g`.
+[[nodiscard]] LeanEllipsoid flagLeanFitted(LeanEllipsoid head, Vec3<Length> const& from,
+                                           Vec3<double> const& along);
+
+/// \brief Azimuths (radians, from `chest.forward` toward `chest.right`) of `head` seen from
+///   `root` in the chest's horizontal plane: `centre` its centre's, `lo <= centre <= hi` the two
+///   vertical planes through `root` that touch it.
+struct LeanBand {
+    double centre;
+    double lo;
+    double hi;
 };
 
-/// \brief The full lean of the utility arm rooted at `root` toward the flag grip `grip`, limited
-///   by `head` (`flagLeanHead`). `root_side` is the sign of the arm root's `right` offset (0 for a
-///   root on the body's midline). Pure.
-/// \pre `chest` orthonormal; `root_side` in {-1, 0, +1}; `head` as `flagLeanHead` returns it.
-/// \detail `U, F, Rt` = `chest.up, forward, right`; `α = k_flag_reach_lean_cap_deg` (radians);
-///   `v = grip - root`, `f = dot(v, F)`, `r = dot(v, Rt)` (mm), `ℓ = hypot(f, r)`.
-///   - Fit: with `p0`, `q` as in `flagLeanBlockedArc` for `from = root`, `v = U`, `g = |p0|² -
-///     (p0·q)² / |q|²`; when `g < 1` every semi-axis of `head` is scaled by `sqrt(max(g, 0)) (1 -
-///     1e-9)`, so the upright line from `root` is outside the fitted `H`.
-///   - Want: `ℓ <= 1e-9`: `σ* = ω* = 0`, `side = +1`. Otherwise `cψ = f / ℓ`; `root_side == 0`:
-///     `side = r >= 0 ? +1 : -1`, `sψ = |r| / ℓ`; `root_side == ±1`: `side = root_side`, `sψ =
-///     max(0, side · r) / ℓ` (a grip across the head gives no side tilt). `σ* = atan2(sin α sψ,
-///     cos α)`, `ω* = asin(sin α cψ)`.
-///   - `sigma = flagLeanLimit(σ*, flagLeanBlockedArc(H, root, U, side Rt))`; with `V = U cos sigma
-///     + side Rt sin sigma`: `omega = ω*` when `ω* < 0`; `0` when `root_side == 0` (a root on the
-///     yoke does not swing forward); otherwise `flagLeanLimit(ω*, flagLeanBlockedArc(H, root, V,
-///     F))`.
-///   So `sigma <= α`, `|omega| <= α`; `omega > 0` only for `root_side != 0`; the lean is
-///   continuous in `grip` (bearing) across the chest's mid-plane, where `σ* = 0`.
-///   A grip straight ahead (`r == 0`, `f > 0`) with `root_side != 0` gives `sigma == 0` and
-///   `omega > 0` for every `head`: then `V = U`, the fit puts the upright ray from `root` outside
-///   `H`, so the blocked arc does not contain 0 and the forward swing stops at `min(ω*, lo) > 0`.
-///   Mirror: with `root_side == 0` and `head` symmetric about the chest's mid-plane through `root`
-///   (as `flagLeanHead` returns it for an unmoved, unrolled body), a grip and its mirror across
-///   that plane give the same `sigma` and `omega` and the opposite `side` (exactly so off the
-///   plane; on it, `side` is +1 for both).
-[[nodiscard]] FlagLean flagLean(Vec3<Length> const& root, Vec3<Length> const& grip,
-                                BoneFrame const& chest, LeanEllipsoid const& head,
-                                double root_side);
+/// \brief The azimuth band `head` covers seen from `root`, as `LeanBand` documents. Pure.
+/// \pre `chest` orthonormal; `head`'s axes orthonormal, semi-axes positive; `head.centre − root`
+///   has a horizontal part longer than 1e-9 mm.
+/// \detail With `d = head.centre − root`, `c = (d·F, d·Rt)` (mm), `S = Σ_i s_i² (a_i·F, a_i·Rt)
+///   (a_i·F, a_i·Rt)ᵀ` (the shadow ellipse of `head` along `chest.up`; `a_i, s_i` its axes and
+///   semi-axes), `L` the lower Cholesky factor of `S` (`l11 = sqrt(S11)`, `l21 = S12 / l11`,
+///   `l22 = sqrt(max(S22 − l21², 1e-12))`), `c' = L⁻¹ c`:
+///   - `centre = atan2(c_r, c_f)`;
+///   - `|c'| <= 1` (root's shadow point on or inside the shadow): `lo = centre − π/2`,
+///     `hi = centre + π/2`;
+///   - else, with `δ = asin(1 / |c'|)` and `β = atan2(c'_2, c'_1)`, the edges are the azimuths
+///     `atan2(l21 cos x + l22 sin x, l11 cos x)` for `x = β − δ` and `x = β + δ`, each taken within
+///     π of `centre`; `lo` is the smaller, `hi` the larger.
+///   Equivalently, the vertical plane through `root` with horizontal normal `n = −sin φ F +
+///   cos φ Rt` meets `head` iff `(n·d)² <= nᵀ S n`. For |c'| > 1 that holds for φ in `[lo, hi]`
+///   (and their opposites), and for no other φ, up to rounding at the edges.
+///   For an unmoved, unrolled body with the root on the chest's mid-plane, the band is symmetric
+///   about `centre == 0`.
+[[nodiscard]] LeanBand flagLeanBand(LeanEllipsoid const& head, Vec3<Length> const& root,
+                                    BoneFrame const& chest);
 
-/// \brief The utility arm at share `share` of the flag lean `lean` toward `grip`: segments 1 and 2
-///   along `d = (U cos(share σ) + side Rt sin(share σ)) cos(share ω) + F sin(share ω)` from
-///   `root` (`joint[1] = root + d l1`, `joint[2] = joint[1] + d l2`), the hand `joint[3] =
-///   joint[2] + slerpUnit(-F, u, share, Rt) l3` with `u = unit(j[3] - j[2])` of
-///   `flagReachJoints(root, grip, lengths, chest)` (the hand direction from the upright elbow).
-///   `armPose` poses both flag reaches through it. Pure.
-/// \pre `chest` orthonormal; `lengths` positive; `share` in [0, 1].
-/// \detail `share == 0` is `FK(k_flag_carry)` (`armForward(root, chest,
-///   armKeyframeDirections(k_flag_carry, suit, 1), lengths, 3)`) within 1e-9 mm; `share == 1`
-///   with `lean.sigma == lean.omega == 0` is `flagReachJoints(root, grip, lengths, chest)` within
-///   1e-9 mm. Segment lengths are exact (relative 1e-9) at every share; the joints are continuous
-///   in `share`.
-[[nodiscard]] std::array<Vec3<Length>, 4> flagLeanJoints(Vec3<Length> const& root,
+/// \brief The direction reached turning from `v` toward `t` along their great circle by `share`
+///   of the angle between them, stopped at the first direction whose ray from `from` meets
+///   `head`. Pure.
+/// \pre `v`, `t` unit; `share` in [0, 1]; `head`'s axes orthonormal, semi-axes positive.
+/// \detail `θ = acos(clamp(v·t, −1, 1))`. If `θ <= 1e-12` or `|t − v cos θ| <= 1e-12` (equal or
+///   opposite directions), the result is `v`. Else `w = unit(t − v cos θ)`, `h = share θ / 2`,
+///   `rot(v, w, x) = v cos x + w sin x`, and:
+///   - `x1 = flagLeanLimit(h, flagLeanBlockedArc(head, from, v, w))`; if `x1 < h` the result is
+///     `rot(v, w, x1)`;
+///   - else `v2 = rot(v, w, h)`, `w2 = w cos h − v sin h`, `x2 = flagLeanLimit(h,
+///     flagLeanBlockedArc(head, from, v2, w2))`, and the result is `rot(v2, w2, x2)`.
+///   So the result is unit, lies on the arc from `v` toward `t` within angle `share θ` of `v`, is
+///   `v` for share 0, is `rot(v, w, share θ)` when no ray of that arc meets `head` (`t` itself for
+///   share 1), and is `v` when `from` is inside `head`. If the ray along `v` misses `head`, the
+///   ray along the result misses it too or touches it (a stop direction is an arc end).
+[[nodiscard]] Vec3<double> flagReachSweep(LeanEllipsoid const& head, Vec3<Length> const& from,
+                                          Vec3<double> const& v, Vec3<double> const& t,
+                                          double share);
+
+/// \brief The utility arm at share `share` of its reach for the flag grip `grip` around the
+///   helmet: joints root, j1, j2, hand. `armPose` poses the approach and the pull-in with it.
+///   Pure.
+/// \pre `chest` orthonormal; `lengths` positive; `share` in [0, 1]; `head` as `flagLeanHead`
+///   returns it for the torso `chest` belongs to; `grip − root` has a horizontal part longer than
+///   1e-9 mm or none at all.
+/// \detail `U, F, Rt` = `chest.up, forward, right`; `(l1, l2, l3) = lengths`;
+///   `H = flagLeanFitted(head, root, U)`. `ψ` is the grip's azimuth from `root` (0 without a
+///   horizontal part), and `e = max(0, its elevation above the chest's horizontal)`. Then:
+///   - `band = flagLeanBand(H, root, chest)` and `rel = remainder(ψ − band.centre, 2π)`. For `rel`
+///     strictly inside `(band.lo − centre, band.hi − centre)`: `φ = rel >= 0 ? band.hi : band.lo`
+///     and `fade = min(1, |rel| / k_flag_reach_fade_deg)`. Otherwise `φ = ψ` and `fade = 1`.
+///   - `τ = share fade min(k_flag_reach_tilt_cap_deg, 90° − e)` (as radians). `a1 = rot(U, b(φ),
+///     τ)` with `b(φ) = F cos φ + Rt sin φ`, and `j1 = root + a1 l1`.
+///   - `level(t)` is `t` when `t·U >= 0`, else `unit(t − U (t·U))`. `a2 =
+///     flagReachSweep(H, j1, a1, level(unit(grip − j1)), share)` and `j2 = j1 + a2 l2`.
+///   - `a3* = flagReachSweep(H, j2, a2, level(unit(grip − j2)), 1)`, `a3 = unit(−F (1 − share) +
+///     a3* share + U 2 share (1 − share))` and `hand = j2 + a3 l3`.
+///   Promised:
+///   - `joint[0] == root`; every segment is its length (relative 1e-9).
+///   - Share 0 is `FK(k_flag_carry)` (`armForward(root, chest, armKeyframeDirections(k_flag_carry,
+///     suit, 1), lengths, 3)`) within 1e-9 mm.
+///   - Every segment direction has `dot(·, U) >= −1e-9` (never below the chest's horizontal).
+///   - At share 1 no point of any segment axis lies inside `H` (unit-sphere radius below
+///     `1 − 1e-6`).
+///   - For a grip outside the band, segment 1 lies in the vertical plane of the grip's azimuth
+///     and tilts toward it: `dot(j1 − root, b(ψ)) > 0` for share > 0 and `e < 90°`.
+///   - For a grip inside the band with `|rel| >= k_flag_reach_fade_deg`, segment 1 tilts by
+///     `share min(cap, 90° − e)` toward the band edge on the grip's side.
+///   - With `head` symmetric about the mid-plane through a midline root, mirrored grips give
+///     mirrored joints.
+///   - The joints are continuous in `share`. They are continuous in `grip` except where a sweep
+///     first touches `H` side-on.
+///   Measured, not promised: at level aim such steps occur only on the heavy at full reach, 85
+///   and 105 mm at bearings of about 5.5 and 110 degrees left of the heading at 1501 mm, and no
+///   0.1-degree step exceeds 5.6 mm on light and medium. At aim pitch −45 degrees the medium
+///   has a steep stretch at bearing 0 near 2559 mm (largest 1 mm step 3.39 mm).
+/// \todo ISSUE 26-11-14-06 Heavy's flag reach on its left: no lean, claw on the large arm's load
+[[nodiscard]] std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root,
                                                          Vec3<Length> const& grip,
                                                          std::array<Length, 3> const& lengths,
                                                          BoneFrame const& chest,
-                                                         FlagLean const& lean, double share);
+                                                         LeanEllipsoid const& head, double share);
 
 /// \brief The pull-in share of a flag grabbed at `grabbed_at`: `clamp((now - grabbed_at) /
 ///   k_flag_pull_in_ns, 0, 1)`, so 0 at and before the grab and 1 from `k_flag_pull_in_ns` after
@@ -217,7 +237,7 @@ struct FlagReach {
     double weight;
 };
 
-/// \brief The flag `state`'s arm reaches for, as documented on `armPose`: over `flags` with
+/// \brief The flag `state`'s arm reaches for and its reach weight: over `flags` with
 ///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
 ///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` below
 ///   `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the smallest `d` (lower index on ties), with
@@ -239,9 +259,8 @@ struct FlagReach {
 ///   it is not pulling it in. Engaged iff `flag.live.phase == k_carried`, `flag.live.holder ==
 ///   state.spawn.agent_id`, `state.live.arm.item == k_flag`, `armMotion(state).phase == k_idle`,
 ///   `flag_presentation.grabbed_at` is set and `now - grabbed_at < k_flag_pull_in_ns` (a `now`
-///   before
-///   `grabbed_at` counts as the start, so a frame drawn just before the grab tick shows the flag
-///   where it stood). With `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
+///   before `grabbed_at` counts as the start, so a frame drawn just before the grab tick shows the
+///   flag where it stood). With `s = clamp((now - grabbed_at) / k_flag_pull_in_ns, 0, 1)`, `G0 =
 ///   flagGripPoint(flagPoseAt(grabbed_from))` (the grip of the flag standing or lying where it was
 ///   grabbed) and `G1` the hand of the `k_flag_carry` keyframe on the body moved by `motion`
 ///   (`armForward` from the arm root `restPointOn(suit, T, k_chest, arm.root)` on the chest of `T =
