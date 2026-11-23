@@ -62,9 +62,10 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.from_y == b.from_y && a.to_x == b.to_x && a.to_y == b.to_y &&
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
-           a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
-           a.name == b.name && a.group == b.group && a.file == b.file &&
-           a.team_border == b.team_border && a.team_bg == b.team_bg && a.team == b.team;
+           a.heading_up == b.heading_up && a.terrain == b.terrain && a.shots == b.shots &&
+           a.text == b.text && a.stat == b.stat && a.name == b.name && a.group == b.group &&
+           a.file == b.file && a.team_border == b.team_border && a.team_bg == b.team_bg &&
+           a.team == b.team;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -162,12 +163,13 @@ TEST(ParseHudElementTest, BarWithoutStatErrorsNamingStat) {
     EXPECT_EQ(err.message, "missing required key: stat");
 }
 
-// -- minimap's own tokens (range=/terrain=/shots=) ---------------------------------
+// -- minimap's own tokens (range=/terrain=/shots=/heading_up=) ------------------------
 
-TEST(ParseHudElementTest, MinimapDefaultsToWholeMapAndTerrainAndShotsOn) {
+TEST(ParseHudElementTest, MinimapDefaultsToDefaultRangeNorthUpAndTerrainAndShotsOn) {
     HudElement const e = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
     EXPECT_EQ(e.type, HudElementType::k_minimap);
-    EXPECT_FLOAT_EQ(e.range_m, 0.0f);
+    EXPECT_FLOAT_EQ(e.range_m, k_minimap_default_range_m);
+    EXPECT_FALSE(e.heading_up);
     EXPECT_TRUE(e.terrain);
     EXPECT_TRUE(e.shots);
 }
@@ -188,13 +190,47 @@ TEST(ParseHudElementTest, MinimapRangeTerrainAndShotsTokensParse) {
 TEST(ParseHudElementTest, MinimapNegativeRangeErrors) {
     HudParseError const err =
         parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 range=-1");
-    EXPECT_EQ(err.message, "range must be a number >= 0");
+    EXPECT_EQ(err.message, "range must be a number > 0");
 }
 
 TEST(ParseHudElementTest, MinimapNonNumericRangeErrors) {
     HudParseError const err =
         parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 range=abc");
-    EXPECT_EQ(err.message, "range must be a number >= 0");
+    EXPECT_EQ(err.message, "range must be a number > 0");
+}
+
+TEST(ParseHudElementTest, MinimapRangeJustAboveZeroIsAccepted) {
+    HudElement const e =
+        parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180 range=0.001");
+    EXPECT_FLOAT_EQ(e.range_m, 0.001f);
+}
+
+TEST(ParseHudElementTest, MinimapZeroRangeErrors) {
+    HudParseError const err =
+        parseErr("type=minimap anchor=top-right offset=-16,16 size=180,180 range=0");
+    EXPECT_EQ(err.message, "range must be a number > 0");
+}
+
+TEST(ParseHudElementTest, MinimapHeadingUpZeroAndOneParse) {
+    EXPECT_FALSE(parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180 heading_up=0")
+                     .heading_up);
+    EXPECT_TRUE(parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180 heading_up=1")
+                    .heading_up);
+}
+
+TEST(ParseHudElementTest, MinimapHeadingUpNotZeroOrOneErrors) {
+    for (char const* v : {"2", "yes"}) {
+        HudParseError const err = parseErr(
+            std::string("type=minimap anchor=top-right offset=-16,16 size=180,180 heading_up=") +
+            v);
+        EXPECT_EQ(err.message, "heading_up must be 0 or 1") << v;
+    }
+}
+
+TEST(ParseHudElementTest, HeadingUpOnAPanelIsAnUnknownKey) {
+    HudParseError const err =
+        parseErr("type=panel anchor=top-left offset=0,0 size=100,50 heading_up=1");
+    EXPECT_EQ(err.message, "unknown key: heading_up");
 }
 
 // The exact wording of the terrain=/shots= boolean-parse error isn't spelled out in
@@ -482,14 +518,17 @@ TEST(SerializeHudElementTest, OmitsPivotWhenEqualToAnchorIncludesWhenDifferent) 
     EXPECT_NE(serializeHudElement(diff_pivot).find("pivot="), std::string::npos);
 }
 
-// range=/terrain=/shots= at their defaults (0, true, true) are omitted entirely; a non-default
-// minimap line keeps the tokens and round-trips identically.
+// range=/terrain=/shots=/heading_up= at their defaults (k_minimap_default_range_m, true, true,
+// false) are omitted entirely; a non-default minimap line keeps the tokens and round-trips
+// identically.
 TEST(SerializeHudElementTest, MinimapOmitsDefaultRangeTerrainShotsIncludesWhenSet) {
     HudElement const defaults = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
     std::string const default_serialized = serializeHudElement(defaults);
     EXPECT_EQ(default_serialized.find("range="), std::string::npos) << default_serialized;
     EXPECT_EQ(default_serialized.find("terrain="), std::string::npos) << default_serialized;
     EXPECT_EQ(default_serialized.find("shots="), std::string::npos) << default_serialized;
+    EXPECT_EQ(default_serialized.find("heading_up="), std::string::npos) << default_serialized;
+    EXPECT_TRUE(sameElement(defaults, parseOk(default_serialized)));
 
     HudElement const custom = parseOk(
         "type=minimap anchor=top-right offset=-16,16 size=180,180 range=250 terrain=0 shots=0");
@@ -499,6 +538,18 @@ TEST(SerializeHudElementTest, MinimapOmitsDefaultRangeTerrainShotsIncludesWhenSe
     EXPECT_NE(custom_serialized.find("shots=0"), std::string::npos) << custom_serialized;
     HudElement const round = parseOk(custom_serialized);
     EXPECT_TRUE(sameElement(custom, round));
+}
+
+TEST(SerializeHudElementTest, MinimapRangeAndHeadingUpRoundTrip) {
+    HudElement const e =
+        parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180 range=150 heading_up=1");
+    std::string const s = serializeHudElement(e);
+    EXPECT_NE(s.find("range=150"), std::string::npos) << s;
+    EXPECT_NE(s.find("heading_up=1"), std::string::npos) << s;
+    HudElement const back = parseOk(s);
+    EXPECT_TRUE(sameElement(e, back));
+    EXPECT_FLOAT_EQ(back.range_m, 150.0f);
+    EXPECT_TRUE(back.heading_up);
 }
 
 TEST(SerializeHudElementTest, OmitsTeamBorderWhenFalseIncludesWhenTrue) {

@@ -83,22 +83,25 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `hud_state.weapon_keys` for each row's `keys=1` key label (`HudWeaponKeyLabels`,
 ///   render/view_state.hpp). `minimap` draws
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
-///   is set) per render/minimap_layout.hpp's fit, gated on `hud_state.world_hud &&
-///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. In
-///   whole-map mode the element frames `hud_state.play_field` (minimapField); a circle field draws
-///   round (minimapRound): disc background, terrain and border, and shots, blasts and structures
-///   outside the field are not drawn. Every drawer draws into ImGui's background draw list (no
-///   ImGui::Begin window), so elements never fight over window IDs no matter how many of the same
-///   type appear, and every ImGui window (menus, panels, chat, prompts) covers the HUD; the backend
-///   draws its world-anchored marks into the same list first, so the HUD covers them. Beyond
-///   `enabled`, `fps`/`ping` require `hud_state.world_hud` (hidden under a modal and on the
-///   map/spawn screen, whose windows they would otherwise show through); `minimap` requires
-///   `hud_state.world_hud && !hud_state.slice_view` (hidden while the frame is a clamped-slice
-///   view); `bar` additionally requires `hud_state.bar_stat_visible[stat]`;
-///   `panel`/`bar`/`weapons`/`debug_vectors` additionally require `hud_state.gameplay_hud`;
-///   `text`/`line`/`circle`/`keymap` additionally require `hud_state.aim_hud` (a strict subset of
-///   `gameplay_hud`); `crosshair` requires `hud_state.crosshair_hud` (`aim_hud`, or a first-person
-///   follow of another player) -- the caller (each backend's drawFrame) fills
+///   is set) through render/minimap_layout.hpp's `minimapFrame` over `hud_state.play_field`
+///   (minimapField), with the viewer row's position and `hud_state.viewer_heading_yaw_override`
+///   as the `MinimapViewer` (none when no row has `is_viewer`), gated on `hud_state.world_hud &&
+///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. When
+///   the frame is `round`: disc background, terrain and border, and shots, blasts and structures
+///   outside the field are not drawn. The viewer's FOV wedge draws first among the agents, then
+///   every other agent's symbol over it, then the viewer's own symbol and ring. Every drawer draws
+///   into ImGui's background draw list (no ImGui::Begin window), so elements never fight over
+///   window IDs no matter how many of the same type appear, and every ImGui window (menus, panels,
+///   chat, prompts) covers the HUD; the backend draws its world-anchored marks into the same list
+///   first, so the HUD covers them. Beyond `enabled`, `fps`/`ping` require `hud_state.world_hud`
+///   (hidden under a modal and on the map/spawn screen, whose windows they would otherwise show
+///   through); `minimap` requires `hud_state.world_hud && !hud_state.slice_view` (hidden while the
+///   frame is a clamped-slice view); `bar` additionally requires
+///   `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors` additionally
+///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap` additionally require
+///   `hud_state.aim_hud` (a strict subset of `gameplay_hud`); `crosshair` requires
+///   `hud_state.crosshair_hud` (`aim_hud`, or a first-person follow of another player) -- the
+///   caller (each backend's drawFrame) fills
 ///   gameplay_hud/aim_hud/crosshair_hud/world_hud/slice_view from its FrameScene, reproducing the
 ///   per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
 ///   non-empty `group` additionally draws only when at least one other enabled, gated element of
@@ -132,7 +135,7 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   entry of its team in that team's effect colour (team 0: "PLAYERS" in white), then the rows of
 ///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))` laid
 ///   out by `render::playerListRows`; when rows are cut off, "+<hidden count>" draws right-aligned
-///   in the title band (suit glyph in the row team's effect colour, clipped name,
+///   in the title band (suit symbol shape in the row team's effect colour, clipped name,
 ///   health/shield/energy bars in the `bar` element's natural colours, the row's `weapon_badge` and
 ///   `render::spectatorSpeedText` in `hud_state.speed_unit` through `drawMonospaced`, a skull when
 ///   dead or the carried flag's pennant centred in the status cell; a dead row leaves the speed
@@ -184,34 +187,24 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 [[nodiscard]] bool hudElementSceneGateOk(HudState const& hud_state,
                                          render::HudElement const& element);
 
-/// \brief Draws one agent's overview symbol: a dark disc (`render::k_overview_agent_fill_luma`),
-///   the white suit glyph (`render::overviewSuitGlyph` -- a filled dot for light, one vertical
-///   bar for medium, two horizontal bars for heavy), a ring in `team_effect` (the agent's team's
-///   resolved effect colour, opaque), and -- only for the
-///   viewer -- an outer white ring plus a heading tick.
-/// \detail Shared by the HUD minimap (`drawMinimapElement`, flat-projected via render/
-///   minimap_layout.hpp) and the 3D map-select screen (perspective-projected through the map
-///   camera) so both read identically. `center`/`radius_px` are already resolved screen pixels
-///   (the caller's own projection, `render::overviewAgentRadiusPx` for the radius); `scale` is the
-///   same symbol scale the caller sized `radius_px` from (`render::overviewSymbolScale`), used
-///   for the glyph's line thicknesses (`overviewSuitGlyph`'s own `scale` argument) as well as the
-///   ring/tick line thicknesses and the viewer ring's radius offset.
-///   `heading_dx`/`heading_dy` are the ALREADY-SCALED screen-space heading tick vector (drawn only
-///   when `is_viewer`; pass (0, 0) for a non-viewer or an agent below the overview's
-///   heading-report speed floor -- see overview/overview.hpp's OverviewAgent). The HUD minimap's
-///   own caller (`drawMinimapAgent`) passes (0, 0) here and draws the two FOV edge rays itself
-///   (`render::minimapFovRays`) while both `HudState::viewer_heading_yaw_override` and
-///   `HudState::viewer_fov_deg` are set (the 3D ego's own perspective view); with only the yaw
-///   override set (the 2D backend, the 3D side view, the fly camera) it passes the tick from the
-///   ego's own facing, and with neither the OverviewAgent's velocity-derived heading (a followed
-///   remote, which has no view yaw on the wire) -- the map-select screen has no override and always
-///   uses the velocity-derived heading. With `glyph` false the suit glyph (dot and segments) is
-///   left out: the disc, the team ring and the viewer ring and tick draw as with it (every caller
-///   passes `!agent.sparse`).
+/// \brief Draws one agent's overview symbol at `center`, half-extent `radius_px`
+///   (render::overviewAgentRadiusPx): render::overviewSymbolOutline(overviewSymbolShape(suit,
+///   sparse), radius_px, (forward_x, forward_y)) offset by `center`. Filled shapes: filled in
+///   `team_effect` (opaque), rimmed in grey render::k_overview_agent_fill_luma at
+///   `render::k_overview_symbol_rim_px * scale`. `k_ring` (sparse): a closed line in `team_effect`
+///   at `render::k_overview_team_ring_px * scale`, no fill. Only for the viewer: a white circle of
+///   radius `radius_px + 1.5 * scale`, `render::k_overview_viewer_ring_px * scale` thick, and the
+///   heading tick (`heading_dx`, `heading_dy`, already scaled screen offsets; (0, 0) draws none).
+/// \detail Shared by the HUD minimap and the 3D map-select screen; (`forward_x`, `forward_y`) is
+///   the agent's heading as a screen direction (screen y down), any length, (0, 0) for screen up.
+///   The HUD minimap's own caller (`drawMinimapAgent`) passes a (0, 0) tick and draws the two FOV
+///   edge rays itself while both `HudState::viewer_heading_yaw_override` and
+///   `HudState::viewer_fov_deg` are set.
 /// \todo ISSUE 26-09-13-04 Fix minimap glyph, symbol and shot rendering
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, Color team_effect, bool is_viewer,
-                             float heading_dx, float heading_dy, bool glyph);
+                             float heading_dx, float heading_dy, float forward_x, float forward_y,
+                             bool sparse);
 
 /// \brief Draws a skull glyph centred at `center`, `size_px` across, in `color`: a round cranium
 ///   with two black eye holes and a jaw bar below (the spectator HUD's dead status).

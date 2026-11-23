@@ -817,13 +817,31 @@ TEST(MinimapPlayFieldSmokeTest, DropsCircleFieldDrawsTheDefaultMinimapRoundAndFi
 
     PlayBoundsMm const field =
         render::minimapField(state.play_field, map.width_m * 1000.0, map.depth_m * 1000.0);
-    EXPECT_TRUE(render::minimapRound(*it, field));
-    render::HudRect const d = render::minimapDrawRect(*it, 1280.0f, 720.0f, field);
+    render::MinimapViewer const viewer{field.center_x_mm, field.center_y_mm, 1.0};
+    render::MinimapFrame const frame = render::minimapFrame(*it, 1280.0f, 720.0f, field, viewer);
+    EXPECT_TRUE(frame.round);
+    render::HudRect const& d = frame.rect;
     EXPECT_NEAR(d.w, d.h, 1e-3);
-    render::OverviewView const v = render::fitOverviewView(d, field, it->range_m, 0.0, 0.0);
-    render::OverviewScreenPoint const east =
-        render::overviewToScreen(v, field.center_x_mm + field.radius_mm, field.center_y_mm);
+    render::OverviewScreenPoint const east = render::overviewToScreen(
+        frame.view, field.center_x_mm + field.radius_mm, field.center_y_mm);
     EXPECT_NEAR(east.x, d.x + d.w, 1e-3);
+
+    render::HudElement zoomed = *it;
+    zoomed.range_m = 50.0f;
+    zoomed.heading_up = true;
+    render::MinimapViewer const facing_east{field.center_x_mm, field.center_y_mm, 0.0};
+    render::MinimapFrame const turned =
+        render::minimapFrame(zoomed, 1280.0f, 720.0f, field, facing_east);
+    EXPECT_FALSE(turned.round);
+    render::HudRect const configured = render::resolveHudRect(zoomed, 1280.0f, 720.0f, 0, 0);
+    EXPECT_FLOAT_EQ(turned.rect.x, configured.x);
+    EXPECT_FLOAT_EQ(turned.rect.y, configured.y);
+    EXPECT_FLOAT_EQ(turned.rect.w, configured.w);
+    EXPECT_FLOAT_EQ(turned.rect.h, configured.h);
+    render::OverviewScreenPoint const ahead = render::overviewToScreen(
+        turned.view, field.center_x_mm + field.radius_mm, field.center_y_mm);
+    EXPECT_NEAR(ahead.x, turned.rect.x + turned.rect.w / 2.0f, 1e-2);
+    EXPECT_LT(ahead.y, turned.rect.y + turned.rect.h / 2.0f);
 }
 
 }  // namespace

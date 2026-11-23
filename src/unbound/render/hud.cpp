@@ -1262,12 +1262,16 @@ std::pair<std::uint32_t, std::uint32_t> visibleCellRange(double center_mm, doubl
 }
 
 /// \brief Draws `terrain`'s cells visible through `view` as opaque rects.
-/// \detail When `round` is set, a cell not wholly inside `field`'s outline
-///   (render::minimapCellInsideField) is clipped to `outline` (render::clipConvexPolygon) and drawn
-///   as a convex polygon, and skipped when nothing of it is left; otherwise every cell is a rect.
-///   The clipped polygons are filled with ImDrawListFlags_AntiAliasedFill cleared: ImGui's fill
-///   fringe ramps alpha across every polygon edge, which would leave half-transparent seams where
-///   a clipped cell meets its neighbours; the caller's round border covers the hard outer edge.
+/// \detail With `view.rotation_rad != 0` each cell is its four world corners through
+///   render::overviewToScreen, filled as a convex quad with ImDrawListFlags_AntiAliasedFill
+///   cleared (the same seam reason as below), and the visible cell range uses the rect's
+///   half-diagonal on both axes. Otherwise, when `round` is set, a cell not wholly inside `field`'s
+///   outline (render::minimapCellInsideField) is clipped to `outline` (render::clipConvexPolygon)
+///   and drawn as a convex polygon, and skipped when nothing of it is left; otherwise every cell is
+///   a rect. The clipped polygons are filled with ImDrawListFlags_AntiAliasedFill cleared: ImGui's
+///   fill fringe ramps alpha across every polygon edge, which would leave half-transparent seams
+///   where a clipped cell meets its neighbours; the caller's round border covers the hard outer
+///   edge.
 void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
                         OverviewTerrain const& terrain, PlayBoundsMm const& field, bool round,
                         std::span<render::OverviewScreenPoint const> outline) {
@@ -1275,12 +1279,17 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     double const cell_h = static_cast<double>(terrain.map_depth_mm) / terrain.rows;
     double const half_w = static_cast<double>(terrain.map_width_mm) / 2.0;
     double const half_h = static_cast<double>(terrain.map_depth_mm) / 2.0;
-    double const half_view_w_mm = view.pixels_per_mm > 0.0
-                                      ? (static_cast<double>(view.width) / 2.0) / view.pixels_per_mm
-                                      : half_w;
+    bool const rotated = view.rotation_rad != 0.0;
+    double const half_diagonal_px =
+        std::hypot(static_cast<double>(view.width), static_cast<double>(view.height)) / 2.0;
+    double const half_view_w_px =
+        rotated ? half_diagonal_px : static_cast<double>(view.width) / 2.0;
+    double const half_view_h_px =
+        rotated ? half_diagonal_px : static_cast<double>(view.height) / 2.0;
+    double const half_view_w_mm =
+        view.pixels_per_mm > 0.0 ? half_view_w_px / view.pixels_per_mm : half_w;
     double const half_view_h_mm =
-        view.pixels_per_mm > 0.0 ? (static_cast<double>(view.height) / 2.0) / view.pixels_per_mm
-                                 : half_h;
+        view.pixels_per_mm > 0.0 ? half_view_h_px / view.pixels_per_mm : half_h;
     auto const [col_begin, col_end] =
         visibleCellRange(view.center_x_mm, half_view_w_mm, half_w, cell_w, terrain.cols);
     auto const [row_begin, row_end] =
@@ -1289,10 +1298,27 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
         double const y0 = -half_h + static_cast<double>(row) * cell_h;
         for (std::uint32_t col = col_begin; col < col_end; ++col) {
             double const x0 = -half_w + static_cast<double>(col) * cell_w;
+            ImU32 const color = terrainCellColorU32(terrain.at(col, row));
+            if (rotated) {
+                std::array<render::OverviewScreenPoint, 4> const quad{
+                    render::overviewToScreen(view, x0, y0 + cell_h),
+                    render::overviewToScreen(view, x0 + cell_w, y0 + cell_h),
+                    render::overviewToScreen(view, x0 + cell_w, y0),
+                    render::overviewToScreen(view, x0, y0)};
+                std::array<ImVec2, 4> points{};
+                for (std::size_t i = 0; i < quad.size(); ++i) {
+                    points[i] = ImVec2(quad[i].x, quad[i].y);
+                }
+                ImDrawListFlags const saved_flags = draw_list->Flags;
+                draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+                draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()),
+                                               color);
+                draw_list->Flags = saved_flags;
+                continue;
+            }
             render::OverviewScreenPoint const p0 = render::overviewToScreen(view, x0, y0);
             render::OverviewScreenPoint const p1 =
                 render::overviewToScreen(view, x0 + cell_w, y0 + cell_h);
-            ImU32 const color = terrainCellColorU32(terrain.at(col, row));
             if (!round || render::minimapCellInsideField(field, x0, y0, x0 + cell_w, y0 + cell_h)) {
                 draw_list->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), color);
                 continue;
@@ -1377,7 +1403,12 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
     }
 }
 
-/// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
+/// \brief Which part of a minimap agent drawMinimapAgent draws.
+enum class MinimapAgentLayer : std::uint8_t { k_fov_wedge, k_symbol };
+
+/// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`, its symbol's
+///   forward the agent's `render::minimapHeadingDirection` (the yaw override only for the viewer)
+///   through `render::overviewDirectionToScreen`.
 /// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
 ///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
 ///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint dark wedge
@@ -1386,40 +1417,45 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
 ///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol, drawn after, gets
 ///   no centre tick. Otherwise the viewer gets the single heading tick of
 ///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
-///   a non-viewer gets no tick.
+///   a non-viewer gets no tick. Both the rays and the tick turn with `view`'s rotation
+///   (render::overviewDirectionToScreen). `layer` picks the part drawn: `k_fov_wedge` only the
+///   viewer's FOV wedge and rays (nothing otherwise), `k_symbol` only the symbol and its tick, so
+///   the caller can draw every other agent's symbol between the two.
 void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
                       render::OverviewView const& view, OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,
-                      std::optional<double> viewer_fov_deg) {
+                      std::optional<double> viewer_fov_deg, MinimapAgentLayer layer) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
     float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
     float heading_dx = 0.0f;
     float heading_dy = 0.0f;
+    auto const [heading_x, heading_y] =
+        render::minimapHeadingDirection(agent, agent.is_viewer ? viewer_heading_yaw : std::nullopt);
+    render::OverviewScreenPoint const screen_heading =
+        render::overviewDirectionToScreen(view, heading_x, heading_y);
     if (agent.is_viewer) {
-        auto const [heading_x, heading_y] =
-            render::minimapHeadingDirection(agent, viewer_heading_yaw);
         bool const has_heading = heading_x != 0.0 || heading_y != 0.0;
         if (has_heading && viewer_heading_yaw.has_value() && viewer_fov_deg.has_value()) {
-            render::OverviewSuitGlyph const glyph =
-                render::overviewSuitGlyph(agent.suit, radius, scale);
-            float const inner =
-                glyph.disc_radius_px + 1.5f * scale +
-                render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale);
+            float const inner = radius + 1.5f * scale + render::k_overview_viewer_ring_px * scale;
             float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
             double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
-            drawMinimapFovWedge(draw_list, ImVec2(center.x, center.y),
-                                render::minimapFovRays(heading_x, heading_y, fov, inner, outer),
-                                1.5f * scale);
+            if (layer == MinimapAgentLayer::k_fov_wedge) {
+                drawMinimapFovWedge(
+                    draw_list, ImVec2(center.x, center.y),
+                    render::minimapFovRays(screen_heading.x, -screen_heading.y, fov, inner, outer),
+                    1.5f * scale);
+            }
         } else if (has_heading) {
             float const len = render::k_overview_heading_tick_factor * radius;
-            heading_dx = static_cast<float>(heading_x * len);
-            heading_dy = static_cast<float>(-heading_y * len);
+            heading_dx = screen_heading.x * len;
+            heading_dy = screen_heading.y * len;
         }
     }
+    if (layer != MinimapAgentLayer::k_symbol) return;
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
                             paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
-                            heading_dy, !agent.sparse);
+                            heading_dy, screen_heading.x, screen_heading.y, agent.sparse);
 }
 
 /// \brief A structure footprint already clipped to a round minimap (`points`, a convex polygon
@@ -1442,12 +1478,6 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
     OverviewFrame const& frame = *hud_state.overview;
     PlayBoundsMm const field =
         render::minimapField(hud_state.play_field, frame.map_width_mm, frame.map_depth_mm);
-    render::HudRect const rect = render::minimapDrawRect(e, viewport_w, viewport_h, field);
-    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
-    ImVec2 const box_min(rect.x, rect.y);
-    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
-    draw_list->PushClipRect(box_min, box_max, true);
-
     OverviewAgent const* viewer = nullptr;
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) {
@@ -1455,13 +1485,25 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
             break;
         }
     }
-    double const center_x_mm = viewer != nullptr ? static_cast<double>(viewer->x_mm) : 0.0;
-    double const center_y_mm = viewer != nullptr ? static_cast<double>(viewer->y_mm) : 0.0;
-    render::OverviewView const view =
-        render::fitOverviewView(rect, field, e.range_m, center_x_mm, center_y_mm);
-    float const scale = render::overviewSymbolScale(
-        render::fitOverviewView(configured_rect, field, e.range_m, center_x_mm, center_y_mm));
-    bool const round = render::minimapRound(e, field);
+    std::optional<render::MinimapViewer> minimap_viewer;
+    if (viewer != nullptr) {
+        minimap_viewer = render::MinimapViewer{static_cast<double>(viewer->x_mm),
+                                               static_cast<double>(viewer->y_mm),
+                                               hud_state.viewer_heading_yaw_override};
+    }
+    render::MinimapFrame const minimap_frame =
+        render::minimapFrame(e, viewport_w, viewport_h, field, minimap_viewer);
+    render::HudRect const& rect = minimap_frame.rect;
+    render::OverviewView const& view = minimap_frame.view;
+    bool const round = minimap_frame.round;
+    render::OverviewView configured_view;
+    configured_view.width = configured_rect.w;
+    configured_view.height = configured_rect.h;
+    float const scale = render::overviewSymbolScale(configured_view);
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    draw_list->PushClipRect(box_min, box_max, true);
     std::vector<render::OverviewScreenPoint> const outline =
         render::minimapFieldOutline(view, field);
     std::vector<ImVec2> outline_points;
@@ -1559,13 +1601,20 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                                paletteTeam(palette, flag.team_id).effect, /*filled=*/true);
     }
 
+    if (viewer != nullptr) {
+        drawMinimapAgent(draw_list, palette, view, *viewer, scale,
+                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
+                         MinimapAgentLayer::k_fov_wedge);
+    }
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
-        drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt);
+        drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt,
+                         MinimapAgentLayer::k_symbol);
     }
     if (viewer != nullptr) {
         drawMinimapAgent(draw_list, palette, view, *viewer, scale,
-                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg);
+                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg,
+                         MinimapAgentLayer::k_symbol);
     }
 
     draw_list->PopClipRect();
@@ -2055,20 +2104,21 @@ void drawSpectatorBackdrop(ImDrawList* draw_list, render::HudRect const& rect,
     }
 }
 
-/// \brief Draws the suit glyph of `render::overviewSuitGlyph` (dot, one bar, two bars) centred in
-///   `rect`, in `color`, without the overview's disc and ring.
+/// \brief Draws the suit's overview symbol shape (render::overviewSymbolOutline of
+///   `overviewSymbolShape(suit, false)`, half-extent `max(1, rect.h * 0.3)`, pointing up) centred
+///   in `rect`, filled in `color`, with no rim.
 void drawRowSuitGlyph(ImDrawList* draw_list, render::HudRect const& rect, suit::SuitType suit,
                       ImU32 color) {
     ImVec2 const center(rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f);
-    render::OverviewSuitGlyph const glyph =
-        render::overviewSuitGlyph(suit, std::max(1.0f, rect.h * 0.3f), 1.0f);
-    if (glyph.has_dot) draw_list->AddCircleFilled(center, glyph.dot_radius_px, color);
-    for (int i = 0; i < glyph.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = glyph.segments[i];
-        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
-                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), color,
-                           segment.thickness_px);
+    std::vector<render::OverviewScreenPoint> const outline = render::overviewSymbolOutline(
+        render::overviewSymbolShape(suit, false), std::max(1.0f, rect.h * 0.3f),
+        render::OverviewScreenPoint{0.0f, -1.0f});
+    std::vector<ImVec2> points;
+    points.reserve(outline.size());
+    for (render::OverviewScreenPoint const& p : outline) {
+        points.emplace_back(center.x + p.x, center.y + p.y);
     }
+    draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), color);
 }
 
 /// \brief Draws one thin vital bar: dark track, `fraction` filled from the left in `color`, both
@@ -2356,28 +2406,30 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, Color team_effect, bool is_viewer,
-                             float heading_dx, float heading_dy, bool glyph) {
-    render::OverviewSuitGlyph const shape = render::overviewSuitGlyph(suit, radius_px, scale);
-    float const disc_radius_px = shape.disc_radius_px;
-    int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
-    draw_list->AddCircleFilled(center, disc_radius_px, IM_COL32(grey, grey, grey, 255));
-    ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
-    if (glyph && shape.has_dot) {
-        draw_list->AddCircleFilled(center, shape.dot_radius_px, glyph_color);
+                             float heading_dx, float heading_dy, float forward_x, float forward_y,
+                             bool sparse) {
+    render::OverviewSymbolShape const shape = render::overviewSymbolShape(suit, sparse);
+    std::vector<render::OverviewScreenPoint> const outline = render::overviewSymbolOutline(
+        shape, radius_px, render::OverviewScreenPoint{forward_x, forward_y});
+    std::vector<ImVec2> points;
+    points.reserve(outline.size());
+    for (render::OverviewScreenPoint const& p : outline) {
+        points.emplace_back(center.x + p.x, center.y + p.y);
     }
-    for (int i = 0; glyph && i < shape.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = shape.segments[i];
-        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
-                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), glyph_color,
-                           segment.thickness_px);
+    int const count = static_cast<int>(points.size());
+    ImU32 const team_color = colorU32FromPalette(team_effect, 1.0f);
+    if (shape == render::OverviewSymbolShape::k_ring) {
+        draw_list->AddPolyline(points.data(), count, team_color, ImDrawFlags_Closed,
+                               render::k_overview_team_ring_px * scale);
+    } else {
+        int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
+        draw_list->AddConvexPolyFilled(points.data(), count, team_color);
+        draw_list->AddPolyline(points.data(), count, IM_COL32(grey, grey, grey, 255),
+                               ImDrawFlags_Closed, render::k_overview_symbol_rim_px * scale);
     }
-    draw_list->AddCircle(
-        center, disc_radius_px, colorU32FromPalette(team_effect, 1.0f), 0,
-        render::overviewGlyphRingPx(shape, render::k_overview_team_ring_px, scale));
     if (is_viewer) {
-        draw_list->AddCircle(
-            center, disc_radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
-            render::overviewGlyphRingPx(shape, render::k_overview_viewer_ring_px, scale));
+        draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
+                             render::k_overview_viewer_ring_px * scale);
         if (heading_dx != 0.0f || heading_dy != 0.0f) {
             draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);
