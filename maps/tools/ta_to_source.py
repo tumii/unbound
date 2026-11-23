@@ -926,7 +926,9 @@ def main(argv=None):
     missing or malformed bundle, cell_x != cell_z, not exactly 4 creativity walls, not exactly one
     flag stand per team, a flag more than 0.5 m under the terrain, a height unit above 65535, a
     half pipe or ramp wider than the trough diameter, section pairs without a half pipe, a bend
-    whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, spawn_boxes' ValueError (a
+    whose yaw is not within ALIGN_EPS of a multiple of 90 degrees, a bend whose radius is below
+    TROUGH_RADIUS_M + TROUGH_THICKNESS_M + BEND_THICKNESS_GAP_M (network_thickness), a bend too
+    tight for its carve sectors (ta_ride.bend_carves), spawn_boxes' ValueError (a
     clipped spawn box thinner than 1 m, or a quarter of the flag distance not beyond 50 m), or an
     unreadable --style-from."""
     parser = argparse.ArgumentParser(description=__doc__,
