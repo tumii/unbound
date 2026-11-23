@@ -1403,7 +1403,9 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
     }
 }
 
-/// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
+/// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`, its symbol's
+///   forward the agent's `render::minimapHeadingDirection` (the yaw override only for the viewer)
+///   through `render::overviewDirectionToScreen`.
 /// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
 ///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
 ///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint dark wedge
@@ -1423,18 +1425,14 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
     float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
     float heading_dx = 0.0f;
     float heading_dy = 0.0f;
+    auto const [heading_x, heading_y] =
+        render::minimapHeadingDirection(agent, agent.is_viewer ? viewer_heading_yaw : std::nullopt);
+    render::OverviewScreenPoint const screen_heading =
+        render::overviewDirectionToScreen(view, heading_x, heading_y);
     if (agent.is_viewer) {
-        auto const [heading_x, heading_y] =
-            render::minimapHeadingDirection(agent, viewer_heading_yaw);
         bool const has_heading = heading_x != 0.0 || heading_y != 0.0;
-        render::OverviewScreenPoint const screen_heading =
-            render::overviewDirectionToScreen(view, heading_x, heading_y);
         if (has_heading && viewer_heading_yaw.has_value() && viewer_fov_deg.has_value()) {
-            render::OverviewSuitGlyph const glyph =
-                render::overviewSuitGlyph(agent.suit, radius, scale);
-            float const inner =
-                glyph.disc_radius_px + 1.5f * scale +
-                render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale);
+            float const inner = radius + 1.5f * scale + render::k_overview_viewer_ring_px * scale;
             float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
             double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
             drawMinimapFovWedge(
@@ -1449,7 +1447,7 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
     }
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
                             paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
-                            heading_dy, !agent.sparse);
+                            heading_dy, screen_heading.x, screen_heading.y, agent.sparse);
 }
 
 /// \brief A structure footprint already clipped to a round minimap (`points`, a convex polygon
@@ -2091,20 +2089,21 @@ void drawSpectatorBackdrop(ImDrawList* draw_list, render::HudRect const& rect,
     }
 }
 
-/// \brief Draws the suit glyph of `render::overviewSuitGlyph` (dot, one bar, two bars) centred in
-///   `rect`, in `color`, without the overview's disc and ring.
+/// \brief Draws the suit's overview symbol shape (render::overviewSymbolOutline of
+///   `overviewSymbolShape(suit, false)`, half-extent `max(1, rect.h * 0.3)`, pointing up) centred
+///   in `rect`, filled in `color`, with no rim.
 void drawRowSuitGlyph(ImDrawList* draw_list, render::HudRect const& rect, suit::SuitType suit,
                       ImU32 color) {
     ImVec2 const center(rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f);
-    render::OverviewSuitGlyph const glyph =
-        render::overviewSuitGlyph(suit, std::max(1.0f, rect.h * 0.3f), 1.0f);
-    if (glyph.has_dot) draw_list->AddCircleFilled(center, glyph.dot_radius_px, color);
-    for (int i = 0; i < glyph.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = glyph.segments[i];
-        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
-                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), color,
-                           segment.thickness_px);
+    std::vector<render::OverviewScreenPoint> const outline = render::overviewSymbolOutline(
+        render::overviewSymbolShape(suit, false), std::max(1.0f, rect.h * 0.3f),
+        render::OverviewScreenPoint{0.0f, -1.0f});
+    std::vector<ImVec2> points;
+    points.reserve(outline.size());
+    for (render::OverviewScreenPoint const& p : outline) {
+        points.emplace_back(center.x + p.x, center.y + p.y);
     }
+    draw_list->AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), color);
 }
 
 /// \brief Draws one thin vital bar: dark track, `fraction` filled from the left in `color`, both
@@ -2392,28 +2391,30 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, Color team_effect, bool is_viewer,
-                             float heading_dx, float heading_dy, bool glyph) {
-    render::OverviewSuitGlyph const shape = render::overviewSuitGlyph(suit, radius_px, scale);
-    float const disc_radius_px = shape.disc_radius_px;
-    int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
-    draw_list->AddCircleFilled(center, disc_radius_px, IM_COL32(grey, grey, grey, 255));
-    ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
-    if (glyph && shape.has_dot) {
-        draw_list->AddCircleFilled(center, shape.dot_radius_px, glyph_color);
+                             float heading_dx, float heading_dy, float forward_x, float forward_y,
+                             bool sparse) {
+    render::OverviewSymbolShape const shape = render::overviewSymbolShape(suit, sparse);
+    std::vector<render::OverviewScreenPoint> const outline = render::overviewSymbolOutline(
+        shape, radius_px, render::OverviewScreenPoint{forward_x, forward_y});
+    std::vector<ImVec2> points;
+    points.reserve(outline.size());
+    for (render::OverviewScreenPoint const& p : outline) {
+        points.emplace_back(center.x + p.x, center.y + p.y);
     }
-    for (int i = 0; glyph && i < shape.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = shape.segments[i];
-        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
-                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), glyph_color,
-                           segment.thickness_px);
+    int const count = static_cast<int>(points.size());
+    ImU32 const team_color = colorU32FromPalette(team_effect, 1.0f);
+    if (shape == render::OverviewSymbolShape::k_ring) {
+        draw_list->AddPolyline(points.data(), count, team_color, ImDrawFlags_Closed,
+                               render::k_overview_team_ring_px * scale);
+    } else {
+        int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
+        draw_list->AddConvexPolyFilled(points.data(), count, team_color);
+        draw_list->AddPolyline(points.data(), count, IM_COL32(grey, grey, grey, 255),
+                               ImDrawFlags_Closed, render::k_overview_symbol_rim_px * scale);
     }
-    draw_list->AddCircle(
-        center, disc_radius_px, colorU32FromPalette(team_effect, 1.0f), 0,
-        render::overviewGlyphRingPx(shape, render::k_overview_team_ring_px, scale));
     if (is_viewer) {
-        draw_list->AddCircle(
-            center, disc_radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
-            render::overviewGlyphRingPx(shape, render::k_overview_viewer_ring_px, scale));
+        draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
+                             render::k_overview_viewer_ring_px * scale);
         if (heading_dx != 0.0f || heading_dy != 0.0f) {
             draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);

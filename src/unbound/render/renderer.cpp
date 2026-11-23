@@ -176,49 +176,35 @@ void drawScreenFilledTriangle(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b
     SDL_RenderGeometry(renderer, nullptr, vertices, 3, indices, 3);
 }
 
-// A thick screen-space segment as a filled rectangle -- render::overviewSuitGlyph's medium/heavy
-// bars, which need a real thickness SDL_RenderLines (always 1 px) cannot give.
-void drawScreenThickSegment(SDL_Renderer* renderer, SDL_FPoint from, SDL_FPoint to,
-                            float thickness_px, SDL_FColor const& color) {
-    float const dx = to.x - from.x;
-    float const dy = to.y - from.y;
-    float const len = std::sqrt(dx * dx + dy * dy);
-    if (len < 1e-6f) return;
-    float const half = thickness_px * 0.5f;
-    float const px = -dy / len * half;
-    float const py = dx / len * half;
-    SDL_FPoint const body[4] = {
-        SDL_FPoint{from.x + px, from.y + py},
-        SDL_FPoint{to.x + px, to.y + py},
-        SDL_FPoint{to.x - px, to.y - py},
-        SDL_FPoint{from.x - px, from.y - py},
-    };
-    SDL_Vertex const body_vertices[4] = {
-        {body[0], color, SDL_FPoint{0.0f, 0.0f}},
-        {body[1], color, SDL_FPoint{0.0f, 0.0f}},
-        {body[2], color, SDL_FPoint{0.0f, 0.0f}},
-        {body[3], color, SDL_FPoint{0.0f, 0.0f}},
-    };
-    int const body_indices[6] = {0, 1, 2, 0, 2, 3};
-    SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
-}
-
-// Draws the white suit glyph (already-computed, render::overviewSuitGlyph) inside an agent's
-// overview disc.
-void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center,
-                              render::OverviewSuitGlyph const& glyph) {
-    SDL_FColor const white{1.0f, 1.0f, 1.0f, 1.0f};
-    auto const to_screen = [&](render::OverviewScreenPoint const& p) {
-        return SDL_FPoint{center.x + p.x, center.y + p.y};
-    };
-    if (glyph.has_dot) {
-        drawScreenFilledCircle(renderer, center, glyph.dot_radius_px, white);
+// An overview symbol outline (render::overviewSymbolOutline, offsets from `center`) as one closed
+// 1 px SDL_RenderLines loop in `color`; `filled` first fills it as a triangle fan in `fill`.
+void drawSymbolOutlineSdl(SDL_Renderer* renderer, SDL_FPoint center,
+                          std::vector<render::OverviewScreenPoint> const& outline, bool filled,
+                          SDL_FColor const& fill, SDL_FColor const& color) {
+    std::vector<SDL_FPoint> loop;
+    loop.reserve(outline.size() + 1);
+    for (render::OverviewScreenPoint const& p : outline) {
+        loop.push_back(SDL_FPoint{center.x + p.x, center.y + p.y});
     }
-    for (int i = 0; i < glyph.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = glyph.segments[i];
-        drawScreenThickSegment(renderer, to_screen(segment.from), to_screen(segment.to),
-                               segment.thickness_px, white);
+    if (filled) {
+        std::vector<SDL_Vertex> vertices;
+        vertices.reserve(loop.size() + 1);
+        vertices.push_back(SDL_Vertex{center, fill, SDL_FPoint{0.0f, 0.0f}});
+        for (SDL_FPoint const& p : loop)
+            vertices.push_back(SDL_Vertex{p, fill, SDL_FPoint{0.0f, 0.0f}});
+        std::vector<int> indices;
+        indices.reserve(loop.size() * 3);
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            indices.push_back(0);
+            indices.push_back(static_cast<int>(i + 1));
+            indices.push_back(static_cast<int>((i + 1) % loop.size() + 1));
+        }
+        SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                           indices.data(), static_cast<int>(indices.size()));
     }
+    loop.push_back(loop.front());
+    SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+    SDL_RenderLines(renderer, loop.data(), static_cast<int>(loop.size()));
 }
 
 // One structure footprint filled + rimmed, screen-space (render::overviewToScreen already applied
@@ -320,17 +306,20 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         SDL_FPoint const center{c.x, c.y};
         float const radius_px =
             render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
-        render::OverviewSuitGlyph const glyph =
-            render::overviewSuitGlyph(agent.suit, radius_px, scale);
-        float const disc_radius_px = glyph.disc_radius_px;
+        render::OverviewSymbolShape const shape =
+            render::overviewSymbolShape(agent.suit, agent.sparse);
+        render::OverviewScreenPoint const forward{
+            static_cast<float>(agent.heading_milli_x) / 1000.0f,
+            -static_cast<float>(agent.heading_milli_y) / 1000.0f};
+        std::vector<render::OverviewScreenPoint> const outline =
+            render::overviewSymbolOutline(shape, radius_px, forward);
+        SDL_FColor const team_color = opaqueSdlColor(paletteTeam(palette, agent.team_id).effect);
         float const luma = render::k_overview_agent_fill_luma;
-        drawScreenFilledCircle(renderer, center, disc_radius_px,
-                               SDL_FColor{luma, luma, luma, 1.0f});
-        if (!agent.sparse) drawOverviewSuitGlyphSdl(renderer, center, glyph);
-        drawScreenCircleOutline(renderer, center, disc_radius_px,
-                                opaqueSdlColor(paletteTeam(palette, agent.team_id).effect));
+        bool const ring = shape == render::OverviewSymbolShape::k_ring;
+        drawSymbolOutlineSdl(renderer, center, outline, !ring, team_color,
+                             ring ? team_color : SDL_FColor{luma, luma, luma, 1.0f});
         if (agent.is_viewer) {
-            drawScreenCircleOutline(renderer, center, disc_radius_px + 1.5f * scale,
+            drawScreenCircleOutline(renderer, center, radius_px + 1.5f * scale,
                                     SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
             if (agent.heading_milli_x != 0 || agent.heading_milli_y != 0) {
                 float const dx = static_cast<float>(agent.heading_milli_x) / 1000.0f;

@@ -260,62 +260,79 @@ FovAlpha minimapFovAlpha(double radius_fraction) {
     return FovAlpha{1.0f - (1.0f - k_fov_ray_far_alpha) * f, k_fov_fill_near_alpha * (1.0f - f)};
 }
 
-OverviewSuitGlyph overviewSuitGlyph(suit::SuitType suit, float radius_px, float scale) {
-    OverviewSuitGlyph glyph;
+OverviewSymbolShape overviewSymbolShape(suit::SuitType suit, bool sparse) {
+    if (sparse) return OverviewSymbolShape::k_ring;
     switch (suit) {
-        case suit::SuitType::k_light: {
-            float const min_dot_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
-            float const dot_r = std::max(radius_px, min_dot_r);
-            glyph.has_dot = true;
-            glyph.dot_radius_px = k_overview_glyph_extent * dot_r * 0.5f;
-            glyph.segment_count = 0;
-            glyph.disc_radius_px = dot_r;
-            break;
-        }
-        case suit::SuitType::k_medium: {
-            float const r = std::max(radius_px, k_overview_glyph_min_px);
-            float const e = k_overview_glyph_extent * r;
-            float const thickness =
-                std::max(k_overview_glyph_line_px * scale, k_overview_glyph_min_bar_thickness_px);
-            glyph.segment_count = 1;
-            glyph.segments[0] = OverviewGlyphSegment{
-                OverviewScreenPoint{0.0f, -e},
-                OverviewScreenPoint{0.0f, e},
-                thickness,
-            };
-            glyph.disc_radius_px = r;
-            break;
-        }
-        case suit::SuitType::k_heavy: {
-            float const r = std::max(radius_px, k_overview_glyph_min_px);
-            float const e = k_overview_glyph_extent * r;
-            float const thickness =
-                std::max(k_overview_heavy_bar_px * scale, k_overview_glyph_min_bar_thickness_px);
-            float const o = std::max(k_overview_heavy_bar_offset * r,
-                                     (thickness + k_overview_glyph_min_bar_gap_px) * 0.5f);
-            glyph.segment_count = 2;
-            glyph.segments[0] = OverviewGlyphSegment{
-                OverviewScreenPoint{-e, -o},
-                OverviewScreenPoint{e, -o},
-                thickness,
-            };
-            glyph.segments[1] = OverviewGlyphSegment{
-                OverviewScreenPoint{-e, o},
-                OverviewScreenPoint{e, o},
-                thickness,
-            };
-            glyph.disc_radius_px = std::max(r, o + thickness * 0.5f);
-            break;
-        }
+        case suit::SuitType::k_light:
+            return OverviewSymbolShape::k_triangle;
+        case suit::SuitType::k_heavy:
+            return OverviewSymbolShape::k_rounded_square;
+        case suit::SuitType::k_medium:
         case suit::SuitType::k_count:
             break;
     }
-    glyph.disc_grown = glyph.disc_radius_px > radius_px;
-    return glyph;
+    return OverviewSymbolShape::k_disc;
 }
 
-float overviewGlyphRingPx(OverviewSuitGlyph const& glyph, float ring_px, float scale) {
-    return glyph.disc_grown ? k_overview_glyph_min_ring_px : ring_px * scale;
+std::vector<OverviewScreenPoint> overviewSymbolOutline(OverviewSymbolShape shape, float radius_px,
+                                                       OverviewScreenPoint forward) {
+    std::vector<OverviewScreenPoint> outline;
+    double const r = static_cast<double>(radius_px);
+    switch (shape) {
+        case OverviewSymbolShape::k_disc:
+        case OverviewSymbolShape::k_ring: {
+            outline.reserve(k_overview_symbol_circle_segments);
+            for (int i = 0; i < k_overview_symbol_circle_segments; ++i) {
+                double const a = 2.0 * std::numbers::pi * static_cast<double>(i) /
+                                 static_cast<double>(k_overview_symbol_circle_segments);
+                outline.push_back(OverviewScreenPoint{static_cast<float>(r * std::cos(a)),
+                                                      static_cast<float>(r * std::sin(a))});
+            }
+            break;
+        }
+        case OverviewSymbolShape::k_rounded_square: {
+            double const c = static_cast<double>(k_overview_square_corner_fraction) * r;
+            double const inner = r - c;
+            std::array<std::pair<double, double>, 4> const corners{
+                {{inner, inner}, {-inner, inner}, {-inner, -inner}, {inner, -inner}}};
+            outline.reserve(4 * (k_overview_square_corner_segments + 1));
+            for (std::size_t k = 0; k < corners.size(); ++k) {
+                double const start = std::numbers::pi / 2.0 * static_cast<double>(k);
+                for (int i = 0; i <= k_overview_square_corner_segments; ++i) {
+                    double const a =
+                        start + std::numbers::pi / 2.0 * static_cast<double>(i) /
+                                    static_cast<double>(k_overview_square_corner_segments);
+                    outline.push_back(OverviewScreenPoint{
+                        static_cast<float>(corners[k].first + c * std::cos(a)),
+                        static_cast<float>(corners[k].second + c * std::sin(a))});
+                }
+            }
+            break;
+        }
+        case OverviewSymbolShape::k_triangle: {
+            double fx = static_cast<double>(forward.x);
+            double fy = static_cast<double>(forward.y);
+            double const length = std::hypot(fx, fy);
+            if (length > 0.0) {
+                fx /= length;
+                fy /= length;
+            } else {
+                fx = 0.0;
+                fy = -1.0;
+            }
+            double const px = -fy;
+            double const py = fx;
+            outline = {
+                OverviewScreenPoint{static_cast<float>(fx * r), static_cast<float>(fy * r)},
+                OverviewScreenPoint{static_cast<float>((-fx + px) * r),
+                                    static_cast<float>((-fy + py) * r)},
+                OverviewScreenPoint{static_cast<float>((-fx - px) * r),
+                                    static_cast<float>((-fy - py) * r)},
+            };
+            break;
+        }
+    }
+    return outline;
 }
 
 OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px) {
