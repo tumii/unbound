@@ -309,6 +309,33 @@ class FitPiecesTest(unittest.TestCase):
 
 
 
+class KeepAllGroupsTest(unittest.TestCase):
+
+    A = ((0.0, 0.0, 0.0), (4.0, 4.0, 4.0))
+    B = ((8.0, 0.0, 0.0), (12.0, 4.0, 4.0))   # 4 m from A
+
+    def two_boxes(self):
+        nodes = union_nodes([box_planes(*self.A), box_planes(*self.B)])
+        # Opening 0: the gap between the boxes stays empty, so they are two groups.
+        return interior_solid.interior_shell(bsp(self.A[0], self.B[1], nodes), 0)
+
+    def test_detached_group_is_dropped_by_default(self):
+        _pieces, dropped = f.fit_pieces(self.two_boxes())
+        self.assertGreaterEqual(dropped, 1)
+
+    def test_keep_all_groups_keeps_both_boxes(self):
+        pieces, dropped = f.fit_pieces(self.two_boxes(), keep_all_groups=True)
+        self.assertEqual(dropped, 0)
+        for lo, hi in (self.A, self.B):
+            centre = tuple((a + b) / 2.0 for a, b in zip(lo, hi))
+            with self.subTest(box=(lo, hi)):
+                self.assertTrue(any(piece_holds(p, centre) for p in pieces), pieces)
+
+    def test_single_box_gives_the_same_pieces_either_way(self):
+        sh = shell(box_bsp(*self.A))
+        self.assertEqual(f.fit_pieces(sh), f.fit_pieces(sh, keep_all_groups=True))
+
+
 class FitPiecesShapePromisesTest(unittest.TestCase):
     """The shape promises of fit_pieces' docstring, one case per promised shape."""
 

@@ -1369,7 +1369,7 @@ def _pool_pieces(sh, pool, keep_open):
     return result
 
 
-def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
+def fit_pieces(sh, allow_round=True, keep_open=frozenset(), keep_all_groups=False):
     """\\brief (pieces, dropped): the fitted pieces of shell `sh` (an InteriorShell) and the number
     of detached pieces dropped.
     \\pre keep_open: 1 m cell indices into sh.shell of empty cells (shell 0), as
@@ -1418,9 +1418,11 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
        widened about their mid-lines to at least TAPER_MIN_TOP_M, a frustum's bottom radius to at
        least TAPER_MIN_TOP_M. A moved shape that would hold the centre of a keep_open cell is
        replaced by its unmoved shape.
-    6. Only the largest-volume group of pieces whose axis-aligned bounds touch
-       (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. Output: extracted
-       frustums, accepted pieces in acceptance order, then pool boxes (2 m, then 1 m).
+    6. Unless keep_all_groups, only the largest-volume group of pieces whose axis-aligned
+       bounds touch (WEDGE_CONTACT_EPS_M) is kept; the others are counted in `dropped`. With
+       keep_all_groups every piece is kept and dropped is 0. Output order is the same either
+       way: extracted frustums, accepted pieces in acceptance order, then pool boxes (2 m, then
+       1 m).
     Round gate (step 2): >= ROUND_MIN_CELLS (50) cells, 1 m z layers of >= ROUND_LAYER_MIN_CELLS
     (8) cells numbering at least max(1, layers // 2), and in each such layer the farthest cell
     centre from the region's centroid (x, y) within ROUND_RADIUS_FACTOR (1.25) r +
@@ -1445,15 +1447,15 @@ def fit_pieces(sh, allow_round=True, keep_open=frozenset()):
     frustum when allow_round is False.
     """
     if allow_round:
-        rounded, surface = _fit(sh, allow_round, keep_open, True)
+        rounded, surface = _fit(sh, allow_round, keep_open, True, keep_all_groups)
         if surface >= ROUND_MIN_SURFACE_M2:
             return rounded
-    return _fit(sh, allow_round, keep_open, False)[0]
+    return _fit(sh, allow_round, keep_open, False, keep_all_groups)[0]
 
 
-def _fit(sh, allow_round, keep_open, extract):
+def _fit(sh, allow_round, keep_open, extract, keep_all_groups=False):
     """\\brief ((pieces, dropped), open round surface m2 of step 1): fit_pieces' steps 1 (only
-    when `extract`; the surface is 0 otherwise) to 6."""
+    when `extract`; the surface is 0 otherwise) to 6 (step 6 skipped with keep_all_groups)."""
     grid = sh.shell
     ids = [c for c in range(len(grid.cells)) if grid.cells[c]]
     yaws = _yaw_candidates(sh.bsp)
@@ -1525,6 +1527,8 @@ def _fit(sh, allow_round, keep_open, extract):
             for comp in _components(grid, half):
                 stack.append((comp, depth + 1))
     pieces = accepted + (_pool_pieces(sh, pool, keep_open) if pool else [])
+    if keep_all_groups:
+        return (pieces, 0), surface
     return _main_pieces(pieces), surface
 
 
