@@ -248,7 +248,8 @@ class FitWorldTest(unittest.TestCase):
 
     def test_box_straddling_a_tile_core_edge_gives_one_piece(self):
         anchor = box_tris((0.0, 60.0, 0.0), (4.0, 64.0, 4.0))   # X0 = 0
-        lo, hi = (123.3, 0.3, 0.3), (133.3, 6.3, 4.3)            # across x = X0 + 128
+        edge = mf.TILE_CORE_M
+        lo, hi = (edge - 4.7, 0.3, 0.3), (edge + 5.3, 6.3, 4.3)  # across x = X0 + TILE_CORE_M
         pieces = mf.fit_world([anchor, box_tris(lo, hi)], [])
         inside = [p for p in pieces
                   if all(lo[a] <= p.centre[a] <= hi[a] for a in range(3))]
