@@ -1238,6 +1238,8 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line) {
     putU64le(payload, line.from_agent);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(line.scope)));
     putShortString(payload, line.text, k_max_chat_text_bytes);
+    payload.push_back(static_cast<std::byte>(line.spotted_agent.has_value() ? 1 : 0));
+    if (line.spotted_agent.has_value()) putU64le(payload, *line.spotted_agent);
     return withType(MessageType::k_chat_line, std::move(payload));
 }
 
@@ -1248,6 +1250,9 @@ ChatLine decodeChatLine(std::vector<std::byte> const& datagram) {
     line.from_agent = getU64le(datagram, &pos);
     line.scope = getChatScope(datagram, &pos);
     line.text = getShortString(datagram, &pos, k_max_chat_text_bytes);
+    std::uint8_t const has_spot = getU8(datagram, &pos);
+    if (has_spot > 1) throw std::runtime_error("net message: bad chat spot flag");
+    if (has_spot == 1) line.spotted_agent = getU64le(datagram, &pos);
     return line;
 }
 
