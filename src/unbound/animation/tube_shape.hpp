@@ -37,7 +37,7 @@ struct TubeShape {
 ///   Classes:
 ///   - straight: `end = root + l root_tangent` (`l > 0`), `end_tangent == root_tangent`:
 ///     `bend_rad 0`, `leg_share 1`, every bend point on `end`, the leg on the segment;
-///   - U: `end_tangent == -root_tangent`, `root - end = -l end_tangent + 2 rho n` (`n` unit,
+///   - U: `end_tangent == -root_tangent`, `root - end = l end_tangent + 2 rho n` (`n` unit,
 ///     orthogonal to `end_tangent`, `l > 2 rho`): `bend_rad == pi` (within 1e-9), knee
 ///     `end + 2 rho n`, the leg on the straight line from `root` to the knee;
 ///   - root further to the side (`b > 2 rho`, `a < 0`): `0 < bend_rad < pi`;

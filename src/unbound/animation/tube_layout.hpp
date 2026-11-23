@@ -118,11 +118,16 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   `k_tube_root_skip` radii of the root and within 2 radii of the end (the grip); `+inf` when
 ///   nothing is measured. `shape_step_mm[i]`: the largest symmetric Hausdorff distance (from a
 ///   vertex of either polyline to the other polyline) between a tube's 33-point polylines at
-///   consecutive samples, over every tube of the suit.
+///   consecutive samples, over every tube of the suit. `stow_body_mm`: the stowed state's two
+///   tubes of the measured gun's slot against the core body (as `body_mm`: same parts, 33
+///   samples, root skip). `rest_body_mm` and `rest_main_mm`: the drawn state (the measured gun's
+///   slot current, no switch), that slot's two free rest stubs against the core body and the main
+///   thruster orbs (as `body_mm` and `main_mm`).
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
 ///   `own_stow_mm >= 0` (measured least: 3.8 on heavy small `grenade_launcher_s`, 4.1 to 4.8 on
 ///   every other suit, slot and gun); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured
-///   excess `shape_step_mm[i] - end_step_mm[i]` at most 6.4).
+///   excess `shape_step_mm[i] - end_step_mm[i]` at most 6.4); `stow_body_mm >= 0`,
+///   `rest_body_mm >= 0` and `rest_main_mm >= 0` (measured least: 12.9, 11.2 and 56.4).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
@@ -131,6 +136,9 @@ struct TubeClearance {
     double own_stow_mm;
     std::array<double, 2> own_gun_mm;
     std::array<double, 2> shape_step_mm;
+    double stow_body_mm;
+    double rest_body_mm;
+    double rest_main_mm;
 };
 
 /// \brief The most 1 ms samples of a fresh tube switch a switching gun may be inside the turning
