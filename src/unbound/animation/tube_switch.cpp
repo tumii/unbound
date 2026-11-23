@@ -276,6 +276,7 @@ V rotatedAbout(V const& v, V const& u, double angle) {
 ///   about it (exactly opposite parts by `+pi`, right-handed), their lengths blend linearly, and
 ///   the parts along `axis` blend linearly; the sum is normalised (`b` when it vanishes). Falls
 ///   back to `blendedDirection` when `axis` is zero or either direction lies along it.
+/// \todo ISSUE 26-11-23-09 Moving tube ends: no bound on how fast the tangent turns off pitch 0
 V turnedDirection(V const& a, V const& b, double s, V const& axis) {
     if (magnitude(axis) < 1e-9) return blendedDirection(a, b, s);
     V const u = normalized(axis);
