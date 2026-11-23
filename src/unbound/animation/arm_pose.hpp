@@ -282,6 +282,8 @@ namespace detail {
 ///   - (4) yoke and chest: at least `min(10 mm, carry's)` on the heavy. On light and medium this is
 ///     measured, not promised: segment 1, tilting out along the yoke from the root, comes up to
 ///     32.70 and 33.62 mm below that.
+///   The carry itself is inside the light's helmet from a level aim up and the medium's from
+///   about 20 degrees up (measured, not promised).
 ///   First person: at aim yaw 0, pitch 0, the zero motion or `bodyMotionTarget`, with `flags`
 ///   holding only a handleable flag standing on the feet's level at 1501 mm horizontal distance,
 ///   10 or 20 degrees either side of the heading, let `e = eyePoint(state)`, `fw = aim.frame`, `rt
@@ -289,10 +291,8 @@ namespace detail {
 ///   suit the hand is inside the 90 x 16:9 degree first-person frame, `z = dot(p - e, fw) > 30
 ///   mm`, `|dot(p - e, rt)| <= z` and `|dot(p - e, up)| <= 0.5625 z`. Measured, not promised:
 ///   dead ahead (bearing 0) the light's and medium's hand is above the frame (the arm passes over
-///   the helmet there). The carry itself is inside
-///   the light's helmet from a level aim up and the medium's from about 20 degrees up (measured,
-///   not promised). Motion. `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   the helmet there). Motion. `motion`: the body's motion; body-attached points and directions
+///   follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. In the idle phase with nothing reached for (no flag carried or reached for, a `k_idle`
