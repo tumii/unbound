@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -425,9 +426,11 @@ constexpr double k_walk_step_mm = 250.0;
 
 struct FlagWalk {
     char const* stem;
-    double team1_dx;  // unit walk direction from team 1's flag
+    /// Unit walk direction from team 1's flag, x and y.
+    double team1_dx;
     double team1_dy;
-    double team2_dx;  // unit walk direction from team 2's flag
+    /// Unit walk direction from team 2's flag, x and y.
+    double team2_dx;
     double team2_dy;
     double length_mm;
 };
@@ -487,25 +490,26 @@ struct TwinMap {
     TwinMode mode;
 };
 
+/// Mirrors ta_to_source.BASE_SQUARE_HALF_M (60 m).
 constexpr double k_base_square_half_mm = 60000.0;
 constexpr double k_base_square_shrink_mm = 2000.0;
 constexpr double k_twin_tolerance_mm = 1.0;
 
-// World half-extents in x/y of an untilted box yawed by a multiple of a quarter turn; false for any
-// other structure.
-bool worldHalfXY(StructurePrimitive const& s, double& hx, double& hy) {
-    if (s.kind != StructureKind::k_box || s.pitch_rad != 0.0 || s.roll_rad != 0.0) return false;
-    if (std::abs(std::cos(s.yaw_rad)) > 1.0 - 1e-9) {
-        hx = s.half_x_mm;
-        hy = s.half_y_mm;
-        return true;
+/// \brief A box's half-extents along world x and y, mm.
+struct HalfXY {
+    double x_mm;
+    double y_mm;
+};
+
+/// \brief The world x/y half-extents of an untilted box yawed by a multiple of a quarter turn;
+/// nullopt for any other structure.
+std::optional<HalfXY> worldHalfXY(StructurePrimitive const& s) {
+    if (s.kind != StructureKind::k_box || s.pitch_rad != 0.0 || s.roll_rad != 0.0) {
+        return std::nullopt;
     }
-    if (std::abs(std::sin(s.yaw_rad)) > 1.0 - 1e-9) {
-        hx = s.half_y_mm;
-        hy = s.half_x_mm;
-        return true;
-    }
-    return false;
+    if (std::abs(std::cos(s.yaw_rad)) > 1.0 - 1e-9) return HalfXY{s.half_x_mm, s.half_y_mm};
+    if (std::abs(std::sin(s.yaw_rad)) > 1.0 - 1e-9) return HalfXY{s.half_y_mm, s.half_x_mm};
+    return std::nullopt;
 }
 
 class ClassicTaTwinBaseTest : public ::testing::TestWithParam<TwinMap> {};
@@ -528,9 +532,10 @@ TEST_P(ClassicTaTwinBaseTest, EveryBoxInsideTeamOnesSquareHasItsImageInTeamTwosS
     int checked = 0;
     int missing = 0;
     for (StructurePrimitive const& s : map.structures) {
-        double hx = 0.0;
-        double hy = 0.0;
-        if (!worldHalfXY(s, hx, hy)) continue;
+        std::optional<HalfXY> const half = worldHalfXY(s);
+        if (!half) continue;
+        double const hx = half->x_mm;
+        double const hy = half->y_mm;
         bool const inside = s.center_x_mm - hx >= team1->x_mm - inner &&
                             s.center_x_mm + hx <= team1->x_mm + inner &&
                             s.center_y_mm - hy >= team1->y_mm - inner &&
@@ -540,14 +545,12 @@ TEST_P(ClassicTaTwinBaseTest, EveryBoxInsideTeamOnesSquareHasItsImageInTeamTwosS
         double const ix = twin.mode == TwinMode::k_point ? 2.0 * ox - s.center_x_mm : s.center_x_mm;
         double const iy = 2.0 * oy - s.center_y_mm;
         bool const found = std::ranges::any_of(map.structures, [&](StructurePrimitive const& t) {
-            double thx = 0.0;
-            double thy = 0.0;
-            return worldHalfXY(t, thx, thy) &&
-                   std::abs(t.center_x_mm - ix) <= k_twin_tolerance_mm &&
+            std::optional<HalfXY> const t_half = worldHalfXY(t);
+            return t_half && std::abs(t.center_x_mm - ix) <= k_twin_tolerance_mm &&
                    std::abs(t.center_y_mm - iy) <= k_twin_tolerance_mm &&
                    std::abs(t.center_z_mm - s.center_z_mm) <= k_twin_tolerance_mm &&
-                   std::abs(thx - hx) <= k_twin_tolerance_mm &&
-                   std::abs(thy - hy) <= k_twin_tolerance_mm &&
+                   std::abs(t_half->x_mm - hx) <= k_twin_tolerance_mm &&
+                   std::abs(t_half->y_mm - hy) <= k_twin_tolerance_mm &&
                    std::abs(t.half_z_mm - s.half_z_mm) <= k_twin_tolerance_mm;
         });
         if (!found && missing++ < 5) {
