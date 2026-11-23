@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import classic_placement as cp
 import mesh_solid
 import ta_ride
 import ta_to_source as m
@@ -379,7 +380,7 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
         stand_mm = (TEAM1_FLAG_Y + Z_OFF_M) * 1000.0
         x, y, z = self.flags()[1]
         self.assertGreaterEqual(z, stand_mm - m.FLAG_FLOOR_BELOW_MM - 1.0)
-        self.assertLessEqual(z, stand_mm + 500.0 + 1.0)
+        self.assertLessEqual(z, stand_mm + cp.FLAG_FLOOR_ABOVE_MM + 1.0)
         tops = [b for b in self.boxes() if self.box_contains(b, x, y, z - 1.0)
                 and abs(b["center_mm"][2] + b["half_mm"][2] - z) <= 1.0]
         self.assertTrue(tops, "no box whose top carries team 1's flag")
