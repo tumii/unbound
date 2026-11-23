@@ -260,6 +260,7 @@ cc_test(
     name = "tube_arms_test",
     srcs = ["suit/tube_arms_test.cc"],
     deps = [
+        ":body_solid",
         ":frame_offset",
         ":suit",
         ":tube_arms",

@@ -1063,6 +1063,14 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 std::printf("[measured] %s tube clearance own stow %.1f\n",
                             label(suit, slot, gun, 0.0).c_str(), c.own_stow_mm);
                 EXPECT_GE(c.own_stow_mm, 0.0);
+                std::printf(
+                    "[measured] %s tube clearance stow body %.1f rest body %.1f rest main "
+                    "%.1f\n",
+                    label(suit, slot, gun, 0.0).c_str(), c.stow_body_mm, c.rest_body_mm,
+                    c.rest_main_mm);
+                EXPECT_GE(c.stow_body_mm, 0.0) << "stowed tubes against the body";
+                EXPECT_GE(c.rest_body_mm, 0.0) << "drawn slot's stubs against the body";
+                EXPECT_GE(c.rest_main_mm, 0.0) << "drawn slot's stubs against the main orbs";
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(
                         "[measured] %s %s tube clearance body %.1f main %.1f gun %.1f "
