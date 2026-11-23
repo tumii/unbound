@@ -526,6 +526,9 @@ std::vector<std::byte> encodeTeamAssigned(TeamAssignedData const& data);
 /// \detail The text is capped like a player name -- over-long or truncated
 ///   payloads are rejected on DECODE, not merely trimmed at the UI.
 std::vector<std::byte> encodeChat(ChatMessage const& message);
+/// \brief Encodes a k_chat_line datagram: `u64le from_agent | u8 scope | short string text
+///   (<= k_max_chat_text_bytes) | u8 has_spot (0 or 1) | u64le spotted_agent (only when
+///   has_spot is 1)`. `has_spot` is 1 exactly when `line.spotted_agent` is set.
 std::vector<std::byte> encodeChatLine(ChatLine const& line);
 /// \brief One match announcement (game/match_event.hpp), server -> clients
 ///   through net/reliable_stream: a round transition, a promotion or an
@@ -683,6 +686,12 @@ TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 TeamAssignedData decodeTeamAssigned(std::vector<std::byte> const& datagram);
 /// \todo ISSUE 26-11-03-13 Some net decoders have no Doxygen
 ChatMessage decodeChat(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_chat_line datagram; the inverse of encodeChatLine.
+/// \detail Throws std::runtime_error on a wrong type tag, a scope byte that names no ChatScope
+///   ("net message: bad chat scope"), text over k_max_chat_text_bytes, a has_spot byte above 1
+///   ("net message: bad chat spot flag"), and a payload that ends before the has_spot byte or
+///   before the 8 bytes a has_spot of 1 announces. decodeChatLine(encodeChatLine(l)) equals `l`
+///   field by field for every `l` with text within the cap.
 ChatLine decodeChatLine(std::vector<std::byte> const& datagram);
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram);
 JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);

@@ -210,6 +210,56 @@ TEST(ApplyViewMessageTest, AChatLineIsPublishedWithTheStamp) {
     EXPECT_EQ(f.state.chat_ring[0].received_at_ns, k_stamp);
 }
 
+TEST(PublishChatLineTest, CopiesASetAndAnUnsetSpottedAgent) {
+    std::deque<ChatLineTag> ring;
+    SessionViewBuilder view;
+    ChatLine spot{4, ChatScope::k_team, "Spotted"};
+    spot.spotted_agent = 17;
+    publishChatLine(spot, k_stamp, &ring, &view);
+    publishChatLine(ChatLine{5, ChatScope::k_all, "typed"}, k_stamp + 1, &ring, &view);
+    auto const& chat = *view.current().chat;
+    ASSERT_EQ(chat.size(), 2u);
+    EXPECT_EQ(chat[0].spotted_agent, std::optional<std::uint64_t>{17});
+    EXPECT_EQ(chat[0].from_agent, 4u);
+    EXPECT_EQ(chat[0].scope, ChatScope::k_team);
+    EXPECT_EQ(chat[0].text, "Spotted");
+    EXPECT_EQ(chat[0].received_at_ns, k_stamp);
+    EXPECT_EQ(chat[1].spotted_agent, std::nullopt);
+    ASSERT_EQ(ring.size(), 2u);
+    EXPECT_EQ(ring[0].spotted_agent, std::optional<std::uint64_t>{17});
+    EXPECT_EQ(ring[1].spotted_agent, std::nullopt);
+}
+
+TEST(PublishChatLineTest, TheRingKeepsTheNewestBacklogLinesWithTheirSpots) {
+    std::deque<ChatLineTag> ring;
+    SessionViewBuilder view;
+    std::size_t const total = k_max_chat_backlog + 3;
+    for (std::size_t i = 0; i < total; ++i) {
+        ChatLine line{i, ChatScope::k_team, "l"};
+        if (i % 2 == 0) line.spotted_agent = 1000 + i;
+        publishChatLine(line, static_cast<std::int64_t>(i), &ring, &view);
+    }
+    auto const& chat = *view.current().chat;
+    ASSERT_EQ(chat.size(), k_max_chat_backlog);
+    ASSERT_EQ(ring.size(), k_max_chat_backlog);
+    for (std::size_t k = 0; k < chat.size(); ++k) {
+        std::uint64_t const i = total - k_max_chat_backlog + k;
+        EXPECT_EQ(chat[k].from_agent, i);
+        EXPECT_EQ(chat[k].spotted_agent,
+                  i % 2 == 0 ? std::optional<std::uint64_t>{1000 + i} : std::nullopt);
+    }
+}
+
+TEST(ApplyViewMessageTest, ADecodedSpotLineKeepsItsTarget) {
+    Fixture f;
+    ChatLine spot{4, ChatScope::k_team, "Spotted"};
+    spot.spotted_agent = 9;
+    f.apply(encodeChatLine(spot));
+    auto const& chat = *f.view.current().chat;
+    ASSERT_EQ(chat.size(), 1u);
+    EXPECT_EQ(chat[0].spotted_agent, std::optional<std::uint64_t>{9});
+}
+
 TEST(ApplyViewMessageTest, AMatchEventGoesToTheRingWithTheStamp) {
     Fixture f;
     MatchEventData event;

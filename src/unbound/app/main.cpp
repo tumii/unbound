@@ -117,6 +117,7 @@
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/shell/spawn_hold.hpp"
+#include "src/unbound/shell/spot_pings.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
@@ -1844,6 +1845,9 @@ int main(int argc, char** argv) {
         }
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
+        hud_state.spot_pings =
+            unbound::shell::spotPingsFrom(*view->chat, *view->stats, hud_state.local_team, scene,
+                                          shell.palette, frame.epoch_now_ns);
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 

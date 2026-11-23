@@ -601,6 +601,10 @@ cc_test(
     srcs = ["spot_line_smoke_test.cc"],
     deps = [
         ":game_server",
+        "//src/unbound/net:messages",
+        "//src/unbound/render:api",
+        "//src/unbound/session:session_feed",
+        "//src/unbound/session:session_view",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:callout_area",
         "//src/unbound/world:chat",
