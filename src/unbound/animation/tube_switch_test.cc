@@ -753,7 +753,7 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
     }
 }
 
-// Through every switch (criteria 2, 3 and 10): every tube end not attached at both of two
+// Through every switch: every tube end not attached at both of two
 // consecutive 1 ms samples moves at most 20 mm between them at pitch 0, except the right one on
 // the outgoing tube leg, which follows the gun's free rear end (logged only); an end attached at
 // both rides its grip point and is not speed-bounded; every end continuous across the keys,
