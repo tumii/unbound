@@ -276,6 +276,19 @@ def _box_from_range(box, x0, x1, y0, y1, z0, z1):
     return out
 
 
+def _split_ranges(lo, hi, splits):
+    """\\brief The consecutive ranges (mm) of [lo, hi] cut at the split values, in increasing
+    order; a split value is used only when it lies at least CONTACT_MM above the last edge kept
+    and below hi, so no range is thinner than CONTACT_MM (lo and hi themselves always bound the
+    ranges; a range thinner than that stays only when hi - lo is)."""
+    edges = [lo]
+    for value in sorted(splits):
+        if edges[-1] + CONTACT_MM <= value <= hi - CONTACT_MM:
+            edges.append(value)
+    edges.append(hi)
+    return list(zip(edges[:-1], edges[1:]))
+
+
 # ISSUE 26-11-22-05 slivers on sloped troughs, oblique cylinders cut whole footprints
 def _arc_band(boxes, fit, frame, closed):
     """\\brief The boxes (manifest mm), in order, with the space of an arc cut out of them.
@@ -286,7 +299,8 @@ def _arc_band(boxes, fit, frame, closed):
     length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u, b = (p - center)·v.
     A u within ALIGN_EPS (a component, about 0.06 degrees) of the x or y axis is snapped to it.
     When u is parallel to x or y, a box's footprint is first split at the lines a = ±L/2 and
-    b = ±w (w = r for a cylinder, chord / 2 for a trough); otherwise the box is one piece. A piece
+    b = ±w (w = r for a cylinder, chord / 2 for a trough; _split_ranges, so a line within
+    CONTACT_MM of an edge or of another line is not used); otherwise the box is one piece. A piece
     whose footprint reaches |a| < L/2 and |b| < w gets the band [lo, hi] with bmin the least |b|
     of the piece (0 when it straddles the axis): lo = axis_low - sqrt(radius^2 - bmin^2) and
     hi = axis_high + sqrt(r^2 - bmin^2) for a cylinder or the rim height axis_high - sqrt(R^2 -
@@ -344,19 +358,14 @@ def _arc_band(boxes, fit, frame, closed):
             hi = axis_high - math.sqrt(radius * radius - width * width)
         return (lo + z_off) * 1000.0, (hi + z_off) * 1000.0
 
-    def cuts(lo, hi, splits):
-        values = sorted(c for c in splits if lo < c < hi)
-        edges = [lo] + values + [hi]
-        return list(zip(edges[:-1], edges[1:]))
-
     kept = []
     for box in boxes:
         (bx, by, bz), (hx, hy, hz) = box["center_mm"], box["half_mm"]
         bottom, top = bz - hz, bz + hz
         pieces = []
         changed = False
-        for x0, x1 in cuts(bx - hx, bx + hx, xs_split):
-            for y0, y1 in cuts(by - hy, by + hy, ys_split):
+        for x0, x1 in _split_ranges(bx - hx, bx + hx, xs_split):
+            for y0, y1 in _split_ranges(by - hy, by + hy, ys_split):
                 limits = band(x0, x1, y0, y1)
                 if limits is None or top <= limits[0] or bottom >= limits[1]:
                     pieces.append((x0, x1, y0, y1, bottom, top))
@@ -383,7 +392,7 @@ def bend_band(boxes, bend_fit, frame):
     g = TROUGH_CARVE_GROW_M (0.25 m): the margin behind the bend's end planes overlaps the joined
     arcs' bands, so no sliver between an arc's end and the bend stays uncut. A box whose
     footprint overlaps the square is split at the square's edges and on lines every BEND_SPLIT_M
-    (4 m) from its low corner (least x and y). Each piece inside the square whose footprint
+    (4 m) from its low corner (least x and y), through _split_ranges. Each piece inside the square whose footprint
     distance range [dmin, dmax] from C overlaps [r - w, r + w] by more than SPLIT_EPS_M loses its
     part between lo = axis - sqrt(R^2 - bmin^2) and the rim height axis - sqrt(R^2 - w^2)
     (R = TROUGH_RADIUS_M), with bmin = the least |d - r| over the footprint (0 when it straddles
@@ -418,11 +427,6 @@ def bend_band(boxes, bend_fit, frame):
 
     xs_split, ys_split = splits(x_lo, x_hi), splits(y_lo, y_hi)
 
-    def cuts(lo, hi, values):
-        inner = sorted(c for c in values if lo < c < hi)
-        edges = [lo] + inner + [hi]
-        return list(zip(edges[:-1], edges[1:]))
-
     def band(x0, x1, y0, y1):
         if x0 < x_lo - SPLIT_EPS_M or x1 > x_hi + SPLIT_EPS_M:
             return None
@@ -449,8 +453,8 @@ def bend_band(boxes, bend_fit, frame):
         bottom, top = bz - hz, bz + hz
         pieces = []
         changed = False
-        for x0, x1 in cuts(bx - hx, bx + hx, xs_split):
-            for y0, y1 in cuts(by - hy, by + hy, ys_split):
+        for x0, x1 in _split_ranges(bx - hx, bx + hx, xs_split):
+            for y0, y1 in _split_ranges(by - hy, by + hy, ys_split):
                 limits = band(x0, x1, y0, y1)
                 if limits is None or top <= limits[0] or bottom >= limits[1]:
                     pieces.append((x0, x1, y0, y1, bottom, top))
