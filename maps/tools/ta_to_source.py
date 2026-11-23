@@ -25,8 +25,8 @@ import sys
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flags, drop_buried,
                                flag_objectives_and_pedestals, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
-from ta_ride import (TROUGH_RADIUS_M, RideSection, arc_fit, arc_structure, bend_carves,
-                     bend_structure, ride_network, section_pairs)
+from ta_ride import (CARVE_GROW_M, CARVE_MARGIN_M, TROUGH_RADIUS_M, RideSection, arc_fit,
+                     arc_structure, bend_carves, bend_structure, ride_network, section_pairs)
 from t2_to_source import _style, hole_carve, terrain_height_m
 from ter_to_source import (SKYBOX_FACE_SIZE, SPAWN_BOX_MIN_BEHIND_M, Z_STEP_MM, spawn_boxes,
                            write_png16)
@@ -48,8 +48,8 @@ CONTACT_MM = 1.0
 SPLIT_EPS_M = 1e-6
 ALIGN_EPS = 1e-3
 TROUGH_CARVE_SEGMENT_M = 8.0
-TROUGH_CARVE_MARGIN_M = 0.5
-TROUGH_CARVE_GROW_M = 0.25
+TROUGH_CARVE_MARGIN_M = CARVE_MARGIN_M
+TROUGH_CARVE_GROW_M = CARVE_GROW_M
 FLAG_MIN_ABOVE_TERRAIN_M = -0.5
 HEIGHT_UNITS_PER_METER = 32.0
 MAX_HEIGHT_UNIT = 65535
@@ -259,13 +259,23 @@ def network_thickness(network, network_fits, cells):
     \\detail The median of _trough_thickness over network_fits (ta_ride.arc_fit of each network
     arc, in order), clamped to at most min over the bends of (bend_radius - TROUGH_RADIUS_M -
     BEND_THICKNESS_GAP_M), so a concave bend keeps bend_radius >= radius + thickness, and to at
-    least TROUGH_THICKNESS_M. TROUGH_THICKNESS_M when the network has no arc."""
+    least TROUGH_THICKNESS_M. TROUGH_THICKNESS_M when the network has no arc. cells: the set of
+    occupied 1 m voxels (ix, iy, iz), ints, in our frame (surface_cells of the building
+    triangles), as _trough_thickness reads them.
+    \\throws ValueError when a bend's radius is below TROUGH_RADIUS_M + TROUGH_THICKNESS_M +
+    BEND_THICKNESS_GAP_M, so even the least thickness would break bend_radius >= radius +
+    thickness."""
     if not network_fits:
         return TROUGH_THICKNESS_M
     thickness = statistics.median(_trough_thickness(fit, cells) for fit in network_fits)
     for bend in network.bends:
         thickness = min(thickness, bend.bend_radius - TROUGH_RADIUS_M - BEND_THICKNESS_GAP_M)
-    return max(TROUGH_THICKNESS_M, thickness)
+    thickness = max(TROUGH_THICKNESS_M, thickness)
+    for bend in network.bends:
+        if bend.bend_radius < TROUGH_RADIUS_M + thickness + BEND_THICKNESS_GAP_M:
+            raise ValueError("bend radius {:.3f} m is too tight for the {:.0f} m trough".format(
+                bend.bend_radius, TROUGH_RADIUS_M))
+    return thickness
 
 
 def _box_from_range(box, x0, x1, y0, y1, z0, z1):
@@ -279,8 +289,9 @@ def _box_from_range(box, x0, x1, y0, y1, z0, z1):
 def _split_ranges(lo, hi, splits):
     """\\brief The consecutive ranges (mm) of [lo, hi] cut at the split values, in increasing
     order; a split value is used only when it lies at least CONTACT_MM above the last edge kept
-    and below hi, so no range is thinner than CONTACT_MM (lo and hi themselves always bound the
-    ranges; a range thinner than that stays only when hi - lo is)."""
+    and at least CONTACT_MM below hi, so no range is thinner than CONTACT_MM (lo and hi
+    themselves always bound the ranges; a range thinner than that stays only when hi - lo
+    is)."""
     edges = [lo]
     for value in sorted(splits):
         if edges[-1] + CONTACT_MM <= value <= hi - CONTACT_MM:
@@ -296,7 +307,8 @@ def _arc_band(boxes, fit, frame, closed):
     cylinder) or a fit_trough dict (not closed, radius R = TROUGH_RADIUS_M, the band is the
     trough's open segment: inside the ride circle and below the rim chord). frame = (cx, cy,
     z_off) maps our frame to manifest mm. The axis runs along u = (cos yaw, sin yaw) with half
-    length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u, b = (p - center)·v.
+    length L/2, rising by the fit's slope (0 for a cylinder); a = (p - center)·u,
+    b = (p - center)·v.
     A u within ALIGN_EPS (a component, about 0.06 degrees) of the x or y axis is snapped to it.
     When u is parallel to x or y, a box's footprint is first split at the lines a = ±L/2 and
     b = ±w (w = r for a cylinder, chord / 2 for a trough; _split_ranges, so a line within
@@ -306,7 +318,8 @@ def _arc_band(boxes, fit, frame, closed):
     hi = axis_high + sqrt(r^2 - bmin^2) for a cylinder or the rim height axis_high - sqrt(R^2 -
     (chord/2)^2) for a trough, with axis_low and axis_high the axis heights at the two ends of the
     piece's a range; a piece that meets the axis range or the width only within SPLIT_EPS_M (as
-    the pieces beside a split line do) is untouched. The piece keeps its parts below lo and above hi (a box that passes through a
+    the pieces beside a split line do) is untouched. The piece keeps its parts below lo and
+    above hi (a box that passes through a
     cylinder comes back as two boxes, one wholly inside it as none); every other piece and every
     untouched box is returned unchanged, an untouched box as the same object."""
     cx, cy, z_off = frame
@@ -392,8 +405,10 @@ def bend_band(boxes, bend_fit, frame):
     g = TROUGH_CARVE_GROW_M (0.25 m): the margin behind the bend's end planes overlaps the joined
     arcs' bands, so no sliver between an arc's end and the bend stays uncut. A box whose
     footprint overlaps the square is split at the square's edges and on lines every BEND_SPLIT_M
-    (4 m) from its low corner (least x and y), through _split_ranges. Each piece inside the square whose footprint
-    distance range [dmin, dmax] from C overlaps [r - w, r + w] by more than SPLIT_EPS_M loses its
+    (4 m) from the square's low corner (its least x and y), through _split_ranges. Each piece
+    inside the square (within CONTACT_MM, the split rule's tolerance, so a box edge less than
+    CONTACT_MM outside the square still counts as inside) whose footprint distance range
+    [dmin, dmax] from C overlaps [r - w, r + w] by more than SPLIT_EPS_M loses its
     part between lo = axis - sqrt(R^2 - bmin^2) and the rim height axis - sqrt(R^2 - w^2)
     (R = TROUGH_RADIUS_M), with bmin = the least |d - r| over the footprint (0 when it straddles
     radius r); a piece below or above that range is kept whole. A box no piece of which is cut is
@@ -428,9 +443,9 @@ def bend_band(boxes, bend_fit, frame):
     xs_split, ys_split = splits(x_lo, x_hi), splits(y_lo, y_hi)
 
     def band(x0, x1, y0, y1):
-        if x0 < x_lo - SPLIT_EPS_M or x1 > x_hi + SPLIT_EPS_M:
+        if x0 < x_lo - CONTACT_MM or x1 > x_hi + CONTACT_MM:
             return None
-        if y0 < y_lo - SPLIT_EPS_M or y1 > y_hi + SPLIT_EPS_M:
+        if y0 < y_lo - CONTACT_MM or y1 > y_hi + CONTACT_MM:
             return None
         px = [x / 1000.0 + cx - fx for x in (x0, x1)]
         py = [y / 1000.0 + cy - fy for y in (y0, y1)]
@@ -478,7 +493,8 @@ def _trough_carves(fit, frame, z_max_mm):
     axis into n = ceil(length / TROUGH_CARVE_SEGMENT_M) equal segments. Each segment gives one
     region {"shape": "polygon", "points_mm": the rectangle a in [a0 - g, a1 + g], b in
     [-chord/2 - g, chord/2 + g] (g = TROUGH_CARVE_GROW_M, so the rims and the trough ends lie
-    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y within ALIGN_EPS as
+    inside, not on the edge) counter-clockwise (u, v as in fit_cylinder, snapped to x or y
+    within ALIGN_EPS as
     _arc_band does), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": the lower
     of the ride floor heights (axis - TROUGH_RADIUS_M, following the slope) at a0 and a1, minus
     TROUGH_CARVE_MARGIN_M, "z_max_mm": z_max_mm}, in increasing a. The ride surface lies at or
@@ -895,7 +911,8 @@ def main(argv=None):
     its other triangles are dropped, and it cuts and carves nothing. Structures: pedestals, boxes,
     cylinder arcs, network arcs (line order, then increasing position), bends, ramp arcs. The
     space of every cylinder and of every network arc's open segment is cut out of the building
-    boxes, a box passing through it split in two (_arc_band), and so is every bend's (bend_band). A box is kept iff its top lies above the carved terrain (terrain
+    boxes, a box passing through it split in two (_arc_band), and so is every bend's
+    (bend_band). A box is kept iff its top lies above the carved terrain (terrain
     lowered to each carve's z_min_mm inside its square) somewhere under its footprint
     (classic_placement.drop_buried); then every connected group of boxes all less than 1.5 m above
     the carved terrain's highest point under them is dropped (drop_low_patches, sampled every

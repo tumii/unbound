@@ -436,32 +436,41 @@ def bend_structure(bend, delta, chord, thickness_m, frame):
 
 def bend_carves(bend, delta, chord, frame, z_max_mm):
     """\\brief The BEND_SECTORS void z_span polygons over a bend's open trough, in increasing phi.
-    \\detail Sector k spans phi_k = k * 90 / BEND_SECTORS to phi_k+1 degrees from yaw. With
-    w = chord / 2, r_in = bend_radius - w - 0.25 and r_out = (bend_radius + w + 0.25) /
-    cos(45 / BEND_SECTORS deg) (so its straight outer edge stays outside the circle of radius
-    bend_radius + w + 0.25), its points are C + r_in u(phi_k), C + r_out u(phi_k),
-    C + r_out u(phi_k+1), C + r_in u(phi_k+1): convex and counter-clockwise. Each region is
-    {"shape": "polygon", "points_mm" (frame as arc_structure, rounded to 1e-3), "sign": "void",
-    "extent": "z_span", "base_layer": 0, "z_min_mm": floor + delta - TROUGH_RADIUS_M - 0.5 m,
-    "z_max_mm": z_max_mm}. Pure."""
+    \\detail With w = chord / 2 and r_in = bend_radius - w - CARVE_GROW_M, sector k spans the
+    angles from phi_k = k * 90 / BEND_SECTORS degrees from yaw to phi_k+1, each internal edge
+    (every edge but phi = 0 and phi = 90) pushed outward by the angle CARVE_GROW_M / r_in
+    radians, so neighbouring sectors overlap by 2 CARVE_GROW_M along the inner rim (as the arcs'
+    carve rectangles overlap) and share no edge; the two outer edges lie on the bend's end
+    planes, which the joined arcs' carves overlap by CARVE_GROW_M. Over its angles [t0, t1] the
+    sector's points are C + r_in u(t0), C + r_out u(t0), C + r_out u(t1), C + r_in u(t1), with
+    r_out = (bend_radius + w + CARVE_GROW_M) / cos((t1 - t0) / 2) (so its straight outer edge
+    stays outside the circle of radius bend_radius + w + CARVE_GROW_M): convex and
+    counter-clockwise. Each region is {"shape": "polygon", "points_mm" (frame as arc_structure,
+    rounded to 1e-3), "sign": "void", "extent": "z_span", "base_layer": 0, "z_min_mm": floor +
+    delta - TROUGH_RADIUS_M - CARVE_MARGIN_M, "z_max_mm": z_max_mm}. Pure."""
     cx, cy, z_off = frame
     w = chord / 2.0
-    half_step = math.radians(45.0 / BEND_SECTORS)
     r_in = bend.bend_radius - w - CARVE_GROW_M
-    r_out = (bend.bend_radius + w + CARVE_GROW_M) / math.cos(half_step)
+    overlap = math.degrees(CARVE_GROW_M / r_in)
     z_min = _mm((bend.floor + delta - TROUGH_RADIUS_M - CARVE_MARGIN_M + z_off) * 1000.0)
 
-    def point(radius, k):
-        ang = math.radians(bend.yaw_deg + 90.0 * k / BEND_SECTORS)
+    def point(radius, phi):
+        ang = math.radians(bend.yaw_deg + phi)
         return [_mm((bend.centre[0] + radius * math.cos(ang) - cx) * 1000.0),
                 _mm((bend.centre[1] + radius * math.sin(ang) - cy) * 1000.0)]
 
-    return [{
-        "shape": "polygon",
-        "points_mm": [point(r_in, k), point(r_out, k), point(r_out, k + 1), point(r_in, k + 1)],
-        "sign": "void",
-        "extent": "z_span",
-        "base_layer": 0,
-        "z_min_mm": z_min,
-        "z_max_mm": z_max_mm,
-    } for k in range(BEND_SECTORS)]
+    regions = []
+    for k in range(BEND_SECTORS):
+        t0 = 90.0 * k / BEND_SECTORS - (overlap if k > 0 else 0.0)
+        t1 = 90.0 * (k + 1) / BEND_SECTORS + (overlap if k + 1 < BEND_SECTORS else 0.0)
+        r_out = (bend.bend_radius + w + CARVE_GROW_M) / math.cos(math.radians((t1 - t0) / 2.0))
+        regions.append({
+            "shape": "polygon",
+            "points_mm": [point(r_in, t0), point(r_out, t0), point(r_out, t1), point(r_in, t1)],
+            "sign": "void",
+            "extent": "z_span",
+            "base_layer": 0,
+            "z_min_mm": z_min,
+            "z_max_mm": z_max_mm,
+        })
+    return regions

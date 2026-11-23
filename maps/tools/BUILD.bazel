@@ -210,6 +210,8 @@ py_test(
     name = "classic_ta_maps_test",
     srcs = [
         "classic_ta_maps_test.py",
+        "interior_solid.py",
+        "mesh_solid.py",
         "ta_ride.py",
     ],
     data = ["//maps:classic_ta_manifests"],
