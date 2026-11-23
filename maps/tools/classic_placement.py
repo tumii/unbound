@@ -478,7 +478,7 @@ def flag_floor(structures, terrain_mm, flag_mm, below_mm=FLAG_FLOOR_BELOW_MM):
     always carries the disc. Wedges and tilted structures are never floors. Of the heights that
     carry the disc the highest wins; the structure returned is the earliest candidate holding
     (x, y) at that height, and a structure height wins a tie with the terrain. below_mm defaults
-    to FLAG_FLOOR_BELOW_MM (1000 mm) for T1 and T2; ta_to_source passes 2000.
+    to FLAG_FLOOR_BELOW_MM (1000 mm) for T1 and T2; ta_to_source passes 1500.
     \\pre below_mm >= 0."""
     x, y, z = flag_mm
     low, high = z - below_mm, z + FLAG_FLOOR_ABOVE_MM
