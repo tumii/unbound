@@ -20,9 +20,8 @@
 // pure.
 namespace unbound {
 
-/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag;
-/// presentation
-///   only, the grab radius is unchanged.
+/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag.
+///   Presentation only; the grab radius is unchanged.
 inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 5000.0 * mm;
 
 /// \brief How far the pulled-in flag's pole clears the suit capsule while it swings around the
@@ -115,11 +114,10 @@ struct LeanArc {
 /// \brief `head` shrunk about its centre so the line through `from` along `along` lies just
 ///   outside it. Pure.
 /// \pre `along` unit; `head`'s axes orthonormal, semi-axes positive.
-/// \detail With `p0_i = dot(from − centre, axes_i) / s_i` and `q_i = dot(along, axes_i) / s_i`
-/// (mm),
-///   `g = |p0|² − (p0·q)² / |q|²`. For `g < 1` every semi-axis is multiplied by
-///   `sqrt(max(g, 0)) (1 − 1e-9)`; otherwise `head` is returned unchanged. Centre and axes are
-///   always unchanged. So afterwards the line is outside or tangent: the smallest of
+/// \detail Lengths in mm, `p0_i = dot(from − centre, axes_i) / s_i`,
+///   `q_i = dot(along, axes_i) / s_i` and `g = |p0|² − (p0·q)² / |q|²`. For `g < 1` every semi-axis
+///   is multiplied by `sqrt(max(g, 0)) (1 − 1e-9)`; otherwise `head` is returned unchanged. Centre
+///   and axes are always unchanged. So afterwards the line is outside or tangent: the smallest of
 ///   `|p0 + τ q|²` over τ, in the result's unit-sphere coordinates, is at least `1 − 1e-6`, and
 ///   for `g >= 1` it is `g`.
 [[nodiscard]] LeanEllipsoid flagLeanFitted(LeanEllipsoid head, Vec3<Length> const& from,
@@ -207,9 +205,10 @@ struct LeanBand {
 ///     mirrored joints.
 ///   - The joints are continuous in `share`. They are continuous in `grip` except where a sweep
 ///     first touches `H` side-on.
-///   Measured, not promised: such steps occur only on the heavy at full reach, 85 and 105 mm at
-///   bearings of about 5.5 and 110 degrees left of the heading at 1501 mm. No 0.1-degree step
-///   exceeds 5.6 mm on light and medium.
+///   Measured, not promised: at level aim such steps occur only on the heavy at full reach, 85
+///   and 105 mm at bearings of about 5.5 and 110 degrees left of the heading at 1501 mm, and no
+///   0.1-degree step exceeds 5.6 mm on light and medium. At aim pitch −45 degrees the medium
+///   has a steep stretch at bearing 0 near 2559 mm (largest 1 mm step 3.39 mm).
 /// \todo ISSUE 26-11-14-06 Heavy's flag reach on its left: no lean, claw on the large arm's load
 [[nodiscard]] std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root,
                                                          Vec3<Length> const& grip,
@@ -238,7 +237,7 @@ struct FlagReach {
     double weight;
 };
 
-/// \brief The flag `state`'s arm reaches for, as documented on `armPose`: over `flags` with
+/// \brief The flag `state`'s arm reaches for and its reach weight: over `flags` with
 ///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
 ///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` below
 ///   `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the smallest `d` (lower index on ties), with
