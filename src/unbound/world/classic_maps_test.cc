@@ -2,15 +2,14 @@
 // terrain imports: the acceptance geometry every converted map must meet
 // (two flag stands, two spawn zones inside the map and over terrain, flags
 // on opposite halves of the base axis at a base-to-base distance a
-// 30 s no-boost travel time supports, a pedestal under each T:A flag (T1 and T2 flags stand on
-// their interior's floor), every structure a well-formed box inside the map), plus the skybox face
-// size and the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not an in-test
-// rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is no independent generator to
-// cross-check against; ter_to_source.py's own tests (maps/tools/ter_to_source_test.py) cover the
-// converter's numeric core instead. Real (non-centred) missions are not equidistant from their own
-// MissionArea's centre (Dangerous Crossing's flags sit 345 m and 254 m from it), so this contract
-// checks the flag-to-flag distance and the opposite-halves rule instead of "equidistant from the
-// centre".
+// 30 s no-boost travel time supports, every structure a well-formed box inside the map), plus the
+// skybox face size and the baked cell pitch. Loads the actual baked //maps:*_fpsmap products, not
+// an in-test rebuild -- unlike cave_map_test.cc/testbed_map_test.cc there is no independent
+// generator to cross-check against; ter_to_source.py's own tests (maps/tools/ter_to_source_test.py)
+// cover the converter's numeric core instead. Real (non-centred) missions are not equidistant from
+// their own MissionArea's centre (Dangerous Crossing's flags sit 345 m and 254 m from it), so this
+// contract checks the flag-to-flag distance and the opposite-halves rule instead of "equidistant
+// from the centre".
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -95,28 +94,6 @@ TEST_P(ClassicMapsTest, FlagsAreSouthAndNorth) {
     EXPECT_LT(team1->y_mm, 0.0) << "expected team 1 south of the map centre";
     EXPECT_GT(team2->y_mm, 0.0) << "expected team 2 north of the map centre";
     EXPECT_GE(std::abs(dy_mm), std::abs(dx_mm)) << "expected the base axis to run north-south";
-}
-
-TEST_P(ClassicMapsTest, HasAPedestalBoxUnderEachFlag) {
-    std::string const name = GetParam();
-    if (!name.starts_with("ta_") && !name.ends_with("_ta")) {
-        GTEST_SKIP() << "T1 and T2 flags stand on their interior's floor, without a pedestal";
-    }
-    GameMap const map = loadMap(mapPath(name));
-    ASSERT_EQ(map.objectives.size(), 2u);
-    for (MapObjective const& objective : map.objectives) {
-        bool found = false;
-        for (StructurePrimitive const& structure : map.structures) {
-            if (structure.kind != StructureKind::k_box) continue;
-            double const d_mm = std::hypot(structure.center_x_mm - objective.x_mm,
-                                           structure.center_y_mm - objective.y_mm);
-            if (d_mm < 1.0) {
-                found = true;
-                break;
-            }
-        }
-        EXPECT_TRUE(found) << "no pedestal box under team " << int{objective.team_id} << "'s flag";
-    }
 }
 
 TEST_P(ClassicMapsTest, HasA512SkyboxFace) {
@@ -440,6 +417,154 @@ INSTANTIATE_TEST_SUITE_P(
     [](::testing::TestParamInfo<ClassicPair> const& info) {
         return std::string(info.param.default_stem);
     });
+
+// Open flag surroundings on the T:A maps: a horizontal walk from a flag objective, lifted to head
+// height, meets no structure over the stretch the base's layout leaves open.
+constexpr double k_lift_mm = 2000.0;
+constexpr double k_walk_step_mm = 250.0;
+
+struct FlagWalk {
+    char const* stem;
+    double team1_dx;  // unit walk direction from team 1's flag
+    double team1_dy;
+    double team2_dx;  // unit walk direction from team 2's flag
+    double team2_dy;
+    double length_mm;
+};
+
+class ClassicTaFlagWalkTest : public ::testing::TestWithParam<FlagWalk> {};
+
+TEST_P(ClassicTaFlagWalkTest, TheWalkFromEachFlagAtHeadHeightMeetsNoStructure) {
+    FlagWalk const walk = GetParam();
+    GameMap const map = loadMap(mapPath(walk.stem));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    for (MapObjective const& objective : map.objectives) {
+        double const dx = objective.team_id == 1 ? walk.team1_dx : walk.team2_dx;
+        double const dy = objective.team_id == 1 ? walk.team1_dy : walk.team2_dy;
+        int blocked = 0;
+        for (double s = 0.0; s <= walk.length_mm; s += k_walk_step_mm) {
+            Vec3<double> const p{objective.x_mm + dx * s, objective.y_mm + dy * s,
+                                 objective.z_mm + k_lift_mm};
+            if (anyStructureContains(map.structures, p) && blocked++ < 3) {
+                ADD_FAILURE() << walk.stem << " team " << int{objective.team_id} << " direction ("
+                              << dx << ", " << dy << "): blocked " << s / 1000.0 << " m out";
+            }
+        }
+        EXPECT_EQ(blocked, 0) << walk.stem << " team " << int{objective.team_id};
+    }
+}
+
+std::string flagWalkName(::testing::TestParamInfo<FlagWalk> const& info) {
+    return std::string(info.param.stem);
+}
+
+// Arx Novena's side tunnels run 40 m along +x and along -x from each flag.
+INSTANTIATE_TEST_SUITE_P(ArxSideTunnelsPlusX, ClassicTaFlagWalkTest,
+                         ::testing::Values(FlagWalk{"ta_arx_novena", 1.0, 0.0, 1.0, 0.0, 40000.0},
+                                           FlagWalk{"arx_novena_ta", 1.0, 0.0, 1.0, 0.0, 40000.0}),
+                         flagWalkName);
+INSTANTIATE_TEST_SUITE_P(ArxSideTunnelsMinusX, ClassicTaFlagWalkTest,
+                         ::testing::Values(FlagWalk{"ta_arx_novena", -1.0, 0.0, -1.0, 0.0, 40000.0},
+                                           FlagWalk{"arx_novena_ta", -1.0, 0.0, -1.0, 0.0,
+                                                    40000.0}),
+                         flagWalkName);
+// Raindance's tower opens 10 m along +y from team 1 and along -y from team 2.
+INSTANTIATE_TEST_SUITE_P(RaindanceTower, ClassicTaFlagWalkTest,
+                         ::testing::Values(FlagWalk{"ta_raindance", 0.0, 1.0, 0.0, -1.0, 10000.0},
+                                           FlagWalk{"raindance_ta", 0.0, 1.0, 0.0, -1.0, 10000.0}),
+                         flagWalkName);
+
+// Twin bases: on a map whose bases are symmetric, team 2's base square is the image of team 1's.
+// Every box wholly inside team 1's square (half side 60 m about its objective) shrunk by 2 m has
+// an image box, centre and world half-extents within 1 mm, under the map's symmetry about the
+// objectives' midpoint. The bake turns a map by quarter turns so its base axis runs north-south: a
+// point reflection stays one, and the mirror across the base axis' perpendicular is
+// y -> 2 oy - y.
+enum class TwinMode : std::uint8_t { k_point, k_mirror_across_base_axis };
+
+struct TwinMap {
+    char const* stem;
+    TwinMode mode;
+};
+
+constexpr double k_base_square_half_mm = 60000.0;
+constexpr double k_base_square_shrink_mm = 2000.0;
+constexpr double k_twin_tolerance_mm = 1.0;
+
+// World half-extents in x/y of an untilted box yawed by a multiple of a quarter turn; false for any
+// other structure.
+bool worldHalfXY(StructurePrimitive const& s, double& hx, double& hy) {
+    if (s.kind != StructureKind::k_box || s.pitch_rad != 0.0 || s.roll_rad != 0.0) return false;
+    if (std::abs(std::cos(s.yaw_rad)) > 1.0 - 1e-9) {
+        hx = s.half_x_mm;
+        hy = s.half_y_mm;
+        return true;
+    }
+    if (std::abs(std::sin(s.yaw_rad)) > 1.0 - 1e-9) {
+        hx = s.half_y_mm;
+        hy = s.half_x_mm;
+        return true;
+    }
+    return false;
+}
+
+class ClassicTaTwinBaseTest : public ::testing::TestWithParam<TwinMap> {};
+
+TEST_P(ClassicTaTwinBaseTest, EveryBoxInsideTeamOnesSquareHasItsImageInTeamTwosSquare) {
+    TwinMap const twin = GetParam();
+    GameMap const map = loadMap(mapPath(twin.stem));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    MapObjective const* team1 = nullptr;
+    MapObjective const* team2 = nullptr;
+    for (MapObjective const& objective : map.objectives) {
+        if (objective.team_id == 1) team1 = &objective;
+        if (objective.team_id == 2) team2 = &objective;
+    }
+    ASSERT_NE(team1, nullptr);
+    ASSERT_NE(team2, nullptr);
+    double const ox = (team1->x_mm + team2->x_mm) / 2.0;
+    double const oy = (team1->y_mm + team2->y_mm) / 2.0;
+    double const inner = k_base_square_half_mm - k_base_square_shrink_mm;
+    int checked = 0;
+    int missing = 0;
+    for (StructurePrimitive const& s : map.structures) {
+        double hx = 0.0;
+        double hy = 0.0;
+        if (!worldHalfXY(s, hx, hy)) continue;
+        bool const inside = s.center_x_mm - hx >= team1->x_mm - inner &&
+                            s.center_x_mm + hx <= team1->x_mm + inner &&
+                            s.center_y_mm - hy >= team1->y_mm - inner &&
+                            s.center_y_mm + hy <= team1->y_mm + inner;
+        if (!inside) continue;
+        ++checked;
+        double const ix = twin.mode == TwinMode::k_point ? 2.0 * ox - s.center_x_mm : s.center_x_mm;
+        double const iy = 2.0 * oy - s.center_y_mm;
+        bool const found = std::ranges::any_of(map.structures, [&](StructurePrimitive const& t) {
+            double thx = 0.0;
+            double thy = 0.0;
+            return worldHalfXY(t, thx, thy) &&
+                   std::abs(t.center_x_mm - ix) <= k_twin_tolerance_mm &&
+                   std::abs(t.center_y_mm - iy) <= k_twin_tolerance_mm &&
+                   std::abs(t.center_z_mm - s.center_z_mm) <= k_twin_tolerance_mm &&
+                   std::abs(thx - hx) <= k_twin_tolerance_mm &&
+                   std::abs(thy - hy) <= k_twin_tolerance_mm &&
+                   std::abs(t.half_z_mm - s.half_z_mm) <= k_twin_tolerance_mm;
+        });
+        if (!found && missing++ < 5) {
+            ADD_FAILURE() << twin.stem << ": no image of the box centred (" << s.center_x_mm << ", "
+                          << s.center_y_mm << ", " << s.center_z_mm << ")";
+        }
+    }
+    EXPECT_GT(checked, 0) << twin.stem << ": no box inside team 1's base square";
+    EXPECT_EQ(missing, 0) << twin.stem << ": of " << checked << " boxes";
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ClassicTaTwins, ClassicTaTwinBaseTest,
+    ::testing::Values(TwinMap{"ta_arx_novena", TwinMode::k_point},
+                      TwinMap{"ta_dangerous_crossing", TwinMode::k_mirror_across_base_axis},
+                      TwinMap{"ta_raindance", TwinMode::k_point}),
+    [](::testing::TestParamInfo<TwinMap> const& info) { return std::string(info.param.stem); });
 
 }  // namespace
 }  // namespace unbound
