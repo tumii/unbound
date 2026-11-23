@@ -209,6 +209,8 @@ struct LeanBand {
 ///   and 105 mm at bearings of about 5.5 and 110 degrees left of the heading at 1501 mm, and no
 ///   0.1-degree step exceeds 5.6 mm on light and medium. At aim pitch −45 degrees the medium
 ///   has a steep stretch at bearing 0 near 2559 mm (largest 1 mm step 3.39 mm).
+/// \todo ISSUE 26-11-23-01 Flag reach: segment 1 grazes the yoke on light and medium
+/// \todo ISSUE 26-11-23-02 Flag reach: steps where a sweep first touches the helmet side-on
 /// \todo ISSUE 26-11-14-06 Heavy's flag reach on its left: no lean, claw on the large arm's load
 [[nodiscard]] std::array<Vec3<Length>, 4> flagReachChain(Vec3<Length> const& root,
                                                          Vec3<Length> const& grip,
@@ -305,6 +307,7 @@ struct FlagReach {
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
 /// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
+/// \todo ISSUE 26-11-23-03 Flag pull-in: the flag flies beside the claw, not in it
 [[nodiscard]] std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                          WeaponAim const& aim, TickPoint now,
                                                          FlagState const& flag,
