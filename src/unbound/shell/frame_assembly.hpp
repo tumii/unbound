@@ -148,6 +148,9 @@ struct SceneOverlays {
     /// assembleFrame sets it to the config's `local_lights`; buildAssembledScene copies it into
     /// FrameScene::local_lights.
     int local_lights = 0;
+    /// assembleFrame sets it to the config's `bounds_grid_distance_m`; buildAssembledScene copies
+    /// it into FrameScene::bounds_grid_distance_m.
+    int bounds_grid_distance_m = 0;
     int first_person_tilt_percent = 0;
     bool have_live_pick = false;
     Vec3d live_pick_point{};
