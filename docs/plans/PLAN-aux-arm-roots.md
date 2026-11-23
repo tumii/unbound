@@ -1,6 +1,6 @@
 # PLAN-aux-arm-roots: auxiliary tube arms rooted on the ridge, gripping the stowed gun's upper edges in a tight U
 
-Status: blocked (thruster_root_test heavy ridge roots; tube-end speed 37.5 > 20 mm/ms; opposite-tangent flip in blendedDirection; waiting on the planner)
+Status: ready (continuation: a fresh coder continues on branch `worktree-agent-aa3c1757c2895cd95` after 25f7330 and e444ef3; do "Addendum: continuation steps" only)
 Pair: normal (fully specified geometry rule taken from a measured probe; three modules, about a dozen existing tests to retarget)
 Backlog source: none (the developer's planning-session request of 2026-11-23, quoted under Goal).
 Concept sources: none (no guidance CSV row covers the auxiliary arms; no deviation or under-playtest file touches them). Art source: `docs/background/suit.md` table row "Auxiliary arms | Pairs (left and right) along the sides of the spine ridge, folded at rest, larger toward the top. The upper pairs carry weapons on the back, ...".
@@ -13,10 +13,92 @@ On motion: "The U is only the natural form of the tube in this position, shall m
 
 Today every stowed gun's tubes run through the gun: by 2 to 40 mm on every suit and slot (probe `aux-arm-roots-3`, run A). This plan changes three things: where the tubes are rooted, where they grip, and the shape rule of the tube curve. After it, the stowed U clears its gun by at least 4 mm on all 42 suit/slot/gun cases. The arms then read as the suit art describes them: pairs on the ridge, folded at rest.
 
+## Addendum (after the first implementation)
+
+The first implementation (commits 25f7330 and e444ef3 on `worktree-agent-aa3c1757c2895cd95`) did every step of the plan. 805 of 807 tests passed; three promises failed:
+1. `thruster_root_test` on the heavy suit only: ridge trunks follow the lowered heavy small row (1280 → 1266).
+2. Criterion 9: attached tube ends moved up to 37.5 mm per ms.
+3. Criterion 8 on the medium and heavy incoming paths: `blendedDirection` lerps exactly opposite tangents (free rest `+x` against attached `box.forward = -x`), so the tube flips 180° mid-move.
+
+The developer decided the three fixes below. All rest on probe `generated/probe/aux-arm-roots-7/` (BASE e444ef3; cumulative `probe.patch` over rounds 5–7). Every sanity line passed, the prober made no fixes, and 76 of 76 tests passed in `//unbound/modelling/...`, `//src/unbound/animation/...`, `pack_ridge_test`, `entity_effects_test`, `thruster_root_test`, `app:hand_carry_test` and `app:motion_relations_test`.
+
+### A1. Heavy small row back to 1280; small-slot rows are a floor
+
+- The heavy row's small `right_tube` becomes `base (60, −176, 1280)`, `rest_end (272, −176, 1280)`.
+  - `forward −176` is the drawn-back rule of "Rows" evaluated at 1280; `right 60` is unchanged by its rule.
+  - The light and medium rows are unchanged.
+- `tubeArmFor` on the **small** slot sets `base.up = rest_end.up = max(tubeStowKey(...)->anchor.up, row base.up)`; on the **medium** slot, `anchor.up` as before.
+  - On the light and medium small rows the row's up is the lowest gun centre, so nothing changes there.
+  - A medium stow hangs from the top, so its row up is the *highest* centre. That is why the floor must not apply there; round 6 measured −5 to −18 mm own-stow clips when it did.
+- `render/thruster_root.cpp` stays untouched. The ridge trunks follow the row, so on the heavy suit they return to exactly today's position, and `thruster_root_test` passes unchanged (39/39).
+- Measured (round 7):
+  - Only heavy small gun 26 (`grenade_launcher_s`) is lifted, from centre 1266 to root 1280. Its root-hidden margin is 18.0 mm (every other gun has root == centre, margin ≥ 32), its stow `bend_rad` 0.9948π and its own-stow clearance 3.8 mm.
+  - Other heavy small guns: bend 0.9955π, own stow 4.3.
+  - Stowed tube to ridge trunk, least: light +10.06, medium +10.26, heavy +2.05.
+- Rejected (round 5): decoupling the trunks at today's heights, keeping the new rows. The trunks clip the lowered stowed tubes (light −0.8, medium −0.2, heavy −11.1) and a ridge-lane test fails.
+
+### A2. Opposite tangents turn about the gun's up axis
+
+- A moving end (the `moving` lambda in `tubeCurves`) keeps its lerped point. Its tangent is `turnedDirection(from.tangent, to.tangent, a, axis)`, where `axis` is `box.up` of whichever end is attached (each `moving` call has one attached end; `TubeEnd` gains `V axis`, set to `box.up` by `on`, zero at rest).
+- `turnedDirection` (internal to `tube_switch.cpp`, next to `blendedDirection`) is this function, verbatim from the probe without its env switches:
+
+```cpp
+V turnedDirection(V const& a, V const& b, double s, V const& axis) {
+    if (magnitude(axis) < 1e-9) return blendedDirection(a, b, s);
+    V const u = normalized(axis);
+    V const a_perp = a - (u * dot(a, u));
+    V const b_perp = b - (u * dot(b, u));
+    double const la = magnitude(a_perp);
+    double const lb = magnitude(b_perp);
+    if (la < 1e-9 || lb < 1e-9) return blendedDirection(a, b, s);
+    V const ah = a_perp * (1.0 / la);
+    V const bh = b_perp * (1.0 / lb);
+    double phi = std::atan2(dot(u, cross(ah, bh)), dot(ah, bh));
+    if (std::abs(phi) > std::numbers::pi - 1e-6) phi = std::numbers::pi;
+    double const t = std::clamp(s, 0.0, 1.0);
+    V const in_plane = rotatedAbout(ah, u, phi * t) * (la + ((lb - la) * t));
+    V const along = u * (dot(a, u) + ((dot(b, u) - dot(a, u)) * t));
+    V const mixed = in_plane + along;
+    return magnitude(mixed) < 1e-9 ? b : normalized(mixed);
+}
+```
+
+  with `rotatedAbout(v, u, angle) = v cos(angle) + (u × v) sin(angle) + u (u·v)(1 − cos(angle))` (Rodrigues).
+- Exactly opposite in-plane tangents turn by `+π` about `axis` (right-handed).
+  - Both signs pass every rule. The +1 sign keeps more room to the main thrusters on the only 8 lines that differ (for example heavy 37.0 against 14.2 mm).
+- Measured (round 7, all 42 `TubeLayoutTest` lines): `shape_step − end_step` worst 6.4 mm (in), 1.8 (out), none above 20. Under the old lerp there were 12 failures, worst 25.9.
+
+### A3. The end-speed promise covers free and blending ends
+
+- At pitch 0, between consecutive 1 ms samples, a tube end that is **not attached at both samples** moves at most 20 mm. As today, the right tube's end on the outgoing tube leg while it chases the gun's rear is excluded.
+- An end attached at both samples is not speed-bounded. It is asserted to lie on `tubeGraspPoint` (the test already does this), so it moves exactly as the gun's grip edge does. The grip sits `h.up − r` off the face centre the keys swing about.
+- Measured (round 7): free or blending at most 15.41; attached at most 37.46.
+
+### Issue for the orchestrator (not this plan's promise)
+
+On the switch paths the tubes pass through ridge thruster trunks: least clearance light −36.5, medium −34.1, heavy −41.7 mm (probe 7 `[probe5] path least`, rest trunks). Both trunk placements measured this. Main was not measured. File it as an issue under area animation with these numbers. P-ARM-63 lists it as known.
+
+### Addendum: continuation steps (on the branch, after e444ef3)
+
+1. `unbound/modelling/suit/tube_arms.hpp` (178 rdeps, one commit):
+   - the heavy small row;
+   - `tubeArmFor`'s small-slot floor and its Doxygen (sketch below);
+   - the `k_tube_rows` Doxygen sentence on the row heights (light/medium small and both medium rows: the slimmest gun's stowed centre; heavy small: 1280, above that centre).
+   - Retarget `tube_arms_test`'s criterion-2 assertions.
+   - Run `pack_ridge_test` and `thruster_root_test`: both must pass with no edit.
+2. `src/unbound/animation/tube_switch.cpp`:
+   - `TubeEnd::axis`, `turnedDirection`/`rotatedAbout`, and the `moving` lambda;
+   - in `tube_switch.hpp` (176 rdeps, same commit), the `tubeCurves` Doxygen sentences on moving ends and on end speed (sketch below).
+   - Retarget `TubeSwitchMatrixTest.TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints` to A3. Keep a `last_attached` per side; bound only steps that are not attached at both samples; keep the existing grip-point assertion. The probe's test diff in `generated/probe/aux-arm-roots-7/probe.patch` shows the shape; drop its `[probe5]` printf.
+3. `src/unbound/animation/tube_layout.hpp`: replace the measured figures in `measureTubeClearance`'s Doxygen with round 7's (own stow min 3.8 at heavy small `grenade_launcher_s`, other lines 4.1–4.8; shape-step excess at most 6.4).
+4. Gates: `bazel build //...`, `tools/run_tests.sh`, the three scripts.
+
+Do not keep any `UNBOUND_PROBE_*` environment switch, and do not touch `render/thruster_root.cpp`.
+
 ## Scope
 
 - In:
-  - New tube roots: on the spine ridge's flank (small slots: against the drawn back), leaving straight sideways (`base_tangent (±1000, 0, 0)`), round (`base_flatten 1`), at the stowed gun's vertical centre (per gun; the row's height when the slot holds no gun).
+  - New tube roots: on the spine ridge's flank (small slots: against the drawn back), leaving straight sideways (`base_tangent (±1000, 0, 0)`), round (`base_flatten 1`), at the stowed gun's vertical centre (per gun; the row's height when the slot holds no gun; on the small slots never below the row's height, Addendum A1).
   - New grip: each tube's end on its gun's end face, flush with the top face (the upper edge at the vertical centre), arriving into the end face.
   - New tube shape: a straight-rooted leg plus a bend of radius `r + k_stow_gap / 2`, whose angle follows from where the root lies around the gun's axis. A full U (180°) in the stow; it opens as the gun swings out.
   - New rest pose: a free tube is a straight stub from its root along its root tangent, its end at `|right| = bodySilhouette(p).chest - r`.
@@ -71,6 +153,8 @@ All on BASE c95d995 / 3f6223d. Every sanity line passed, and the prober reported
 | heavy small | −22.0 → 4.3 | −22.0 → −20.9 | −24.6 → −35.8 | −19.6 → 10.8 | −16.3 → −47.8 | 30.1 / 60.0 | 2.49 → 3.33 |
 | heavy medium | −34.7 → 4.6 | −34.7 → −13.5 | −34.7 → −19.1 | −27.0 → −29.1 | 54.3 → 56.0 | 20.1 / 354.1 | 3.02 → 3.39 |
 
+The table is the pre-addendum B2 measure. Where it differs (heavy small row, tangent rule, own stow 3.8), the Addendum's round-7 figures hold.
+
 Further B2 results:
 - Stowed tube vs body: ≥ 12.9 on every gun.
 - Shape step (Hausdorff distance between the 33-point polylines of consecutive 1 ms samples): never more than 1.5 mm above that sample pair's end step.
@@ -103,7 +187,7 @@ Every row gets `base_tangent {1000, 0, 0}`, `base_flatten 1`, and `rest_end = (b
 | light small | (40, −114, 1065) | (171, −114, 1065) | small: `right` = smallest multiple of 5 ≥ `spineRidgeHalfWidthMm(suit, up)`; `forward` = `-(torsoHalfForwardAt(p, up) + inflation / 2) - r - k_stow_gap` (5 mm off the drawn back on the mirror plane) |
 | medium small | (50, −140, 1186) | (219, −140, 1186) | as light small |
 | medium medium | (50, −153, 1505) | (219, −153, 1505) | medium: `forward = backpack_rear + r` (the U's leg depth); `right` = smallest multiple of 5 ≥ the first `x >= 0` where `spineRidgeOutsideMm(suit, x, forward, up) > 0` (the ridge surface at that depth) |
-| heavy small | (60, −175, 1266) | (272, −175, 1266) | as light small |
+| heavy small | (60, −176, 1280) | (272, −176, 1280) | as light small, but `up` = 1280 (today's), above the slimmest gun's centre 1266 (Addendum A1) |
 | heavy medium | (45, −195, 1665) | (272, −195, 1665) | as medium medium |
 
 The rows' radii stay 14 / 16 / 16 / 18 / 18.
@@ -146,7 +230,7 @@ Bernstein form, as `tubeCurvePoint` today.
 For each tube, `G = tubeArmFor(suit, slot, side, w)`, where `w` is the slot's tube gun (`k_none` when the slot has none). The root is `P(G.base)` and the root tangent `D(G.base_tangent)`.
 - An attached end: `A = tubeGraspPoint(B, w, side, G.radius)`, tangent `B.forward` (right) / `-B.forward` (left).
 - A free end at rest: `A = P(G.rest_end)`, tangent `D(G.base_tangent)` (the gripper points outward).
-- Moving ends: the same lerps and `blendedDirection` as today between these.
+- Moving ends: the same point lerps as today between these. The tangent is `turnedDirection` about the attached end's `box.up` (Addendum A2), not `blendedDirection`.
 - The released right tube's retreat curve: as today.
 
 The shape is `tubeShapeBetween(root, root tangent, A, tangent, tubeBendRadiusMm(G.radius))`.
@@ -201,10 +285,12 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{ /* rows of the table */
                                                      MilliMeterI32 radius);
 
 /// \brief The tube of `suit`'s `slot` on `side` while the slot's tube gun is `stowed`: `tubeArm`
-///   with `base.up` and `rest_end.up` both set to `tubeStowKey(suit, slot, stowed)->anchor.up`
-///   (the gun's stowed vertical centre, so the root hides behind it); `tubeArm` unchanged for
-///   `stowed == k_none`; nullopt exactly when `tubeArm` is. Every other field equals `tubeArm`'s.
-///   So `tubeArmFor(s, k, side, k_grenade_launcher_s) == tubeArm(s, k, side)` on every row.
+///   with `base.up` and `rest_end.up` both set to `u`, where `c = tubeStowKey(suit, slot,
+///   stowed)->anchor.up` (the gun's stowed vertical centre) and `u = max(c, tubeArm(...).base.up)`
+///   on `k_small`, `u = c` on `k_medium` -- the small row's height is a floor, so the root hides
+///   behind the gun and never drops below the row; `tubeArm` unchanged for `stowed == k_none`;
+///   nullopt exactly when `tubeArm` is. Every other field equals `tubeArm`'s. So
+///   `tubeArmFor(s, k, side, k_grenade_launcher_s) == tubeArm(s, k, side)` on every row.
 /// \pre `suit` valid.
 [[nodiscard]] constexpr std::optional<TubeArmGeometry> tubeArmFor(suit::SuitType suit,
                                                                  StowSlot slot, TubeSide side,
@@ -286,13 +372,18 @@ struct TubeCurve {
 ///   the slot's tube gun, `k_none` without one): root `P(G.base)`, root tangent
 ///   `D(G.base_tangent)`; an attached end `tubeGraspPoint(B, w, side, G.radius)` arriving along
 ///   `B.forward` (right) or `-B.forward` (left); a free end at rest `P(G.rest_end)` along
-///   `D(G.base_tangent)`; holder phases, moving ends (lerped point, `blendedDirection` tangent)
-///   and the released right tube's retreat as today; `shape = tubeShapeBetween(root, root tangent,
+///   `D(G.base_tangent)`; holder phases, moving ends' lerped points and the released right
+///   tube's retreat as today; a moving end's tangent turns from the one end's tangent to the
+///   other's about the attached end's `box.up`: the angle between their components orthogonal
+///   to that axis is covered linearly in the share (exactly opposite components turn by +pi,
+///   right-handed about the axis), the orthogonal length and the axial component are lerped, and
+///   the result is normalised (a linear blend when either orthogonal component vanishes); `shape = tubeShapeBetween(root, root tangent,
 ///   end, end tangent, tubeBendRadiusMm(G.radius))`. Consequences, asserted: stowed (both
 ///   attached) the medium slots' `bend_rad == pi` (1e-6) and the small slots' `bend_rad` in
-///   [0.99 pi, pi]; at rest `bend_rad == 0` and the leg lies on the root's tangent line; tube-end
-///   speed as today (at most 20 mm per 1 ms sample at pitch 0 except the right tube's end on the
-///   outgoing tube leg). Pure.
+///   [0.99 pi, pi]; at rest `bend_rad == 0` and the leg lies on the root's tangent line; at pitch
+///   0, an end not attached at both of two consecutive 1 ms samples moves at most 20 mm between
+///   them (except the right tube's end on the outgoing tube leg while it chases the gun's rear);
+///   an attached end lies on `tubeGraspPoint` and moves with the gun, unbounded. Pure.
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(/* unchanged */);
 
 /// \brief `tubeShapePoint(curve.shape, t)`. Pure.
@@ -349,7 +440,7 @@ Size:
 ### Derived data
 
 - `k_tube_rows`: replaced (this plan). Gun keys and stow keys: unchanged. Kernel hash, snapshot version, replay version, `.fpsmap`, hold tables, arm-layout yields: unchanged (presentation only; no sim reader).
-- Thruster trunk roots on the ridge (`render/thruster_root.cpp:167`) follow the small row's `base.up - radius - k_root_tube_drop_mm`. They move down 15 / 14 / 14 mm (1080→1065, 1200→1186, 1280→1266), intended: they stay just below the small tube. `thruster_root_test` relations bind: run them; no value there is re-pinned.
+- Thruster trunk roots on the ridge (`render/thruster_root.cpp:167`) follow the small row's `base.up - radius - k_root_tube_drop_mm`. They move down 15 / 14 / 0 mm (1080→1065, 1200→1186, heavy stays 1280 per Addendum A1), intended: they stay just below the small tube. `thruster_root_test` relations bind: run them; no value there is re-pinned.
 - Measured figures in the `k_tube_rows` Doxygen (tube stretch "at most 3.14", tubes' clearance): move to `measureTubeClearance`. Stretch is now up to 4.78 (light small).
 - Issues (orchestrator):
   - 26-10-19-03 (a) and (b) are done (the U, the straight stubs by the developer's decision) and (f) gets re-checked against the round root;
@@ -360,19 +451,22 @@ Size:
 ## Acceptance criteria
 
 1. `k_tube_rows` holds exactly the table's five rows: `base`, `rest_end`, `base_tangent {1000, 0, 0}`, `base_flatten 1`, radii unchanged (tube_arms.hpp).
-2. `tubeArmFor(s, k, side, w).base.up == tubeStowKey(s, k, w)->anchor.up` for every suit, slot and every gun of `tubeSlotGuns(s, k)`, and equals `tubeArm` for `k_grenade_launcher_s` and `k_none` (test).
-3. Every root stays hidden behind its gun: for every suit/slot/gun, the root's ball `[up - r, up + r]` lies inside the gun's stowed vertical extent (margin ≥ 32 mm on the shipped rows; test).
+2. `tubeArmFor(s, k, side, w).base.up` equals `max(tubeStowKey(s, k, w)->anchor.up, tubeArm(s, k, side)->base.up)` on `k_small` and `tubeStowKey(s, k, w)->anchor.up` on `k_medium`, for every suit and every gun of `tubeSlotGuns(s, k)`. It equals `tubeArm` for `k_grenade_launcher_s` and `k_none` (test). Root differs from centre only on heavy small `k_grenade_launcher_s` (1266 → 1280).
+3. Every root stays hidden behind its gun: for every suit/slot/gun, the root's ball `[up - r, up + r]` lies inside the gun's stowed vertical extent (margin ≥ 0 asserted; measured ≥ 32 mm everywhere except heavy small `k_grenade_launcher_s`, 18.0 mm, Addendum A1; test).
 4. Small-slot roots: `base.right` is the smallest multiple of 5 at or past `spineRidgeHalfWidthMm(suit, base.up)`, and `base.forward` equals the drawn back on the mirror plane at `base.up` less `r + k_stow_gap`. Medium-slot roots: `base.forward == backpack_rear + r`, and `base.right` is the smallest multiple of 5 at or past the ridge surface at that depth (pack_ridge_test, replacing `EveryTubeRootStandsOnTheBackAgainstTheRidgesFlankOnBothSides`).
 5. `tubeShapeBetween` meets its Doxygen classes (tube_shape test).
 6. Stowed (`tubeCurves`, current slot melee): every tube is attached, its end on `tubeGraspPoint`, arriving into the end face. `bend_rad == π` (1e-6) on the medium slots and ∈ [0.99π, π] on the small slots, for every gun of every suit (tube_switch_test).
 7. Drawn: the slot's tubes are free with `bend_rad == 0`, end on `tubeArmFor(...).rest_end`, leg collinear with the root's tangent (tube_switch_test).
 8. `measureTubeClearance` on every suit/slot/gun gives:
-   - `own_stow_mm >= 0` (measured min 4.1);
-   - `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess ≤ 1.5);
+   - `own_stow_mm >= 0` (measured min 3.8, heavy small `grenade_launcher_s`; other lines 4.1–4.8);
+   - `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess ≤ 6.4 with Addendum A2's tangent rule);
    - the drawn slot's stub against body and main orbs ≥ 0;
    - the stowed tubes against body ≥ 0 (measured ≥ 12.9).
    All asserted and logged; the other fields logged (tube_switch_test `TubeLayoutTest`).
-9. Tube-end speed promise unchanged and still asserted (`TubeEndsAreContinuous...`).
+9. Tube-end speed (Addendum A3), asserted in `TubeEndsAreContinuous...`:
+   - at pitch 0 an end not attached at both of two consecutive 1 ms samples moves ≤ 20 mm (measured max 15.41), the outgoing right tube's rear chase excluded as before;
+   - an end attached at both samples lies on `tubeGraspPoint` (measured speed up to 37.46, not bounded).
+10a. Ridge thruster roots: `render/thruster_root.cpp` unchanged and `thruster_root_test` passes unedited (heavy trunks at today's height, light and medium 15 / 14 mm lower).
 10. Drawing: `tubeDrawSegments` returns 24 pieces whose chain runs from `tubeCurvePoint(c, 0)` to `tubeCurvePoint(c, 1)` and whose piece ends lie on the curve (entity_effects_test). The telescoping draw samples both spans.
 11. `tubeAttachPoint` values unchanged (existing `TubeAttachPointTest` passes untouched); `frontAttachTarget` unchanged.
 12. `bazel build //...`, `tools/run_tests.sh`, `unused_deps.py --check`, `dependency-graph.sh --check`, `check_docs_refs.py --check` green.
@@ -384,7 +478,14 @@ Size:
   - relation: left is right with `forward` negated; `up` falls 1:1 with `radius`.
   - Do not pin weapon extents.
 - `tubeArmFor`:
-  - classes: `k_none`; the slimmest gun (equals `tubeArm`); a taller gun (base and rest end raised or lowered to its centre, every other field equal); the light's medium slot (nullopt); left mirrors right.
+  - classes:
+    - `k_none`;
+    - the slimmest gun (equals `tubeArm`);
+    - a taller gun on a medium slot (base and rest end at its centre, every other field equal);
+    - a gun on a small slot whose centre is above the row (at its centre) and one whose centre is below it (at the row's up: heavy small `k_grenade_launcher_s`);
+    - the light's medium slot (nullopt);
+    - left mirrors right.
+  - Relation, not literals: on `k_small`, `base.up >= tubeArm(...)->base.up` and `base.up >= anchor.up` with equality to one of them.
 - `tubeShapeBetween`:
   - classes per its `\detail`: straight; exact U; root further out to the side; root on the end's line, inward and outward; root within `ρ` of the end's line (bend shrunk: `bend_rad` below the unshrunk value).
   - Invariants: endpoints, root tangent, arrival tangent, `|knee - end| = 2ρ sin(θ/2)`, `leg_share` in (0, 1].
@@ -407,13 +508,13 @@ The orchestrator assigns P-ARM-62 and P-ARM-63 (next free in PLAYTEST.md).
   - Correct: each stowed gun is held at both ends by a tube that leaves the ridge's side behind the gun, runs straight out, hooks round the gun's end and grips its upper edge in a tight U. From behind only the two hooks show. With the gun drawn, its two tubes lie as short straight stubs out along the back at the gun's height, grippers outward, inside the torso's outline.
   - Wrong: a tube through a stowed gun; a root visible above or below a gun; a stub sticking past the torso or through a thruster; a flat (2:1) root.
   - Over-corrected: hooks so large they read as handles, or stubs so short they vanish.
-  - Known: on the medium suit's and heavy's medium slot the leg lies pressed about 4 / 10 mm into the drawn back (accepted); the ridge thruster trunks start about 15 mm lower than before.
+  - Known: on the medium suit's and heavy's medium slot the leg lies pressed about 4 / 10 mm into the drawn back (accepted); on the light and medium suits the ridge thruster trunks start about 15 mm lower than before (heavy unchanged).
 - P-ARM-63 Tubes through a switch.
   - Settings: run `tools/scene_viewer/scenes/tubes_a_switch.sh` (shots at 250–950 ms, 10 ms multiples), then `./play` with each suit's fullest hand-held loadout, switching 1, 2, 1 in a replay at 25 %.
   - Correct: drawing, the right U opens as the gun swings back about its right end, and the long leg stretches to the hand-over by the right hip. Stowing, the left tube's U closes as the gun swings back onto the pack. No frame where a whole tube jumps.
   - Wrong: a tube passing through its own gun while holding it; a tube flipping sides in one frame.
   - Over-corrected: the U staying closed and the gun dragging a rigid hook.
-  - Known: the released right tube crosses the rising gun just after the hand-over (26-10-19-04 (c)); on the small slots the right tube passes the main thrusters while reaching for the gun at the end of a stow; the outgoing right tube's end chases the gun (26-10-19-01).
+  - Known: tubes pass through the ridge thruster trunks during a switch by up to about 40 mm (Addendum, issue for the orchestrator); the released right tube crosses the rising gun just after the hand-over (26-10-19-04 (c)); on the small slots the right tube passes the main thrusters while reaching for the gun at the end of a stow; the outgoing right tube's end chases the gun (26-10-19-01).
 
 ## Sequencing
 
