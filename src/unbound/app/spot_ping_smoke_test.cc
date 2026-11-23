@@ -27,7 +27,8 @@ constexpr std::uint64_t k_spotter = 7;
 constexpr std::uint64_t k_target = 42;
 constexpr std::uint8_t k_team = 1;
 constexpr std::int64_t k_published_at = 5'000'000'000;
-constexpr std::int64_t k_half_second_ns = render::k_spot_ping_duration_ns / 4;
+// A quarter of the duration: the start of an on-phase (4 on-phases per duration).
+constexpr std::int64_t k_early_age_ns = render::k_spot_ping_duration_ns / 4;
 
 // spot_pings.hpp's documented channel conversion: lround(clamp(c, 0, 1) * 255), alpha 255.
 Color converted(RenderColor const& c) {
@@ -60,13 +61,13 @@ class SpotPingSmokeTest : public ::testing::Test {
     ColorPalette m_palette = buildColorPalette(ColorSettings{}, ColorViewer{});
 };
 
-TEST_F(SpotPingSmokeTest, HalfASecondAfterTheCalloutThePingRunsAndPulses) {
-    std::vector<HudSpotPing> const pings = pingsAt(k_published_at + k_half_second_ns);
+TEST_F(SpotPingSmokeTest, EarlyInTheDurationThePingRunsAndPulses) {
+    std::vector<HudSpotPing> const pings = pingsAt(k_published_at + k_early_age_ns);
     ASSERT_EQ(pings.size(), 1u);
     HudSpotPing const& ping = pings[0];
     EXPECT_EQ(ping.spotter, k_spotter);
     EXPECT_EQ(ping.target, k_target);
-    EXPECT_EQ(ping.age_ns, k_half_second_ns);
+    EXPECT_EQ(ping.age_ns, k_early_age_ns);
     EXPECT_EQ(ping.color, converted(m_scene.agents[0].colors.player));
     EXPECT_TRUE(render::spotPingActive(ping.age_ns));
     EXPECT_TRUE(render::spotPingPulseOn(ping.age_ns));
@@ -79,7 +80,7 @@ TEST_F(SpotPingSmokeTest, HalfASecondAfterTheCalloutThePingRunsAndPulses) {
     EXPECT_LT(radius, start);
 }
 
-TEST_F(SpotPingSmokeTest, TwoSecondsAfterTheCalloutThePingIsReturnedButNoLongerRuns) {
+TEST_F(SpotPingSmokeTest, OneDurationAfterTheCalloutThePingIsReturnedButNoLongerRuns) {
     std::vector<HudSpotPing> const pings =
         pingsAt(k_published_at + render::k_spot_ping_duration_ns);
     ASSERT_EQ(pings.size(), 1u);
