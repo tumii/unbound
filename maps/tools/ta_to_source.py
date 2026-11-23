@@ -512,10 +512,13 @@ def _bend_fit(bend, delta, chord):
 def meets_band(lo, hi, frame, cylinder_fits, network_fits, bends, delta, chord):
     """\\brief Whether a ride or cylinder band reaches into the AABB (lo, hi) (metres, our frame)
     grown by GROUP_BAND_MARGIN_M on every side.
-    \\pre bends: ta_ride network bends (centre, floor, bend_radius, yaw_deg); delta and chord the
-    network's.
-    \\detail The grown AABB as one axis-aligned manifest box dict (frame = (cx, cy, z_off) as
-    _arc_band takes it) goes through _arc_band(·, fit, frame, True) for each cylinder fit,
+    \\pre frame = (cx, cy, z_off) maps our frame to manifest mm: (x, y, z) m goes to
+    ((x - cx) * 1000, (y - cy) * 1000, (z + z_off) * 1000) mm. cylinder_fits:
+    mesh_solid.fit_cylinder dicts, center (x, y, z) in our frame in metres, yaw_rad the axis
+    direction (axis along x at 0), length and radius in metres. network_fits: ta_ride.arc_fit
+    dicts. bends: ta_ride network bends (centre, floor, bend_radius, yaw_deg); delta and chord
+    the network's.
+    \\detail The grown AABB as one axis-aligned manifest box dict (in frame's mm) goes through _arc_band(·, fit, frame, True) for each cylinder fit,
     _arc_band(·, fit, frame, False) for each network fit and bend_band for each bend (the dict
     _convert builds from bend, delta and chord), in that order. True iff the result is not
     exactly the one input box. With no fits and no bends: False. Pure."""

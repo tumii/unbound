@@ -243,7 +243,7 @@ It prints `ta_to_source: grid CxR, bounds X x Y m, buildings B instances, solids
 (N the building solids written, F those from the fit path) and exits 0; on a bad command line, a missing or malformed bundle, or any check
 below failing it exits 2 with `ta_to_source: <message>` on stderr.
 `--style-from` copies layer 0's colours and fade keys and the skybox stars and
-sun, as for `t2_to_source.py`. One map takes 1.5 to 6 minutes.
+sun, as for `t2_to_source.py`. One map takes 2.5 to 13 minutes (16 workers).
 
 ### Rules
 
