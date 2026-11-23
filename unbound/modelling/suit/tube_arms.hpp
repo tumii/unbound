@@ -41,8 +41,12 @@ inline constexpr std::size_t k_stow_slot_count = 2;
 ///   `k_tube_rows`), `base_tangent` the direction it leaves in
 ///   (straight out to its side), `radius` its round section's radius, `base_flatten` the root
 ///   section's width : depth ratio (1 on every row: round), and `rest_end` the free tube's end:
-///   the root moved along `base_tangent` to `|right| = bodySilhouette(p).chest - radius`, same
-///   `forward` and `up` (a straight folded stub, gripper outward).
+///   the root moved along `base_tangent` to `|right|` = the drawn torso's half width at the row's
+///   height less `radius`, same `forward` and `up` (a straight folded stub, gripper outward, its
+///   tip inside the torso's outline seen from behind): `bodySilhouette(p).chest - radius` on the
+///   medium slots (chest height); on the small slots (waist height) the largest multiple of 5 at
+///   or below the half width of the drawn yoke, chest, abdomen and pelvis parts at `base.up`
+///   (their `suitCoreBody` parts' outermost `right` plus `inflation / 2`) less `radius`.
 struct TubeArmGeometry {
     FrameOffsetMm base;
     DirectionMilli base_tangent;
@@ -127,18 +131,18 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   (accepted, asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows
 ///   into the right shoulder thruster's downward jet). Small and medium stows of one suit may
 ///   overlap each other (accepted; no tool measures their depth). Measured on these rows by
-///   `tools/arm_layout
-///   --tubes --report` (animation/tube_layout.hpp, 15 mm surface sampling, both paths every 2 ms at
-///   pitch 0), every gun of `tubeSlotGuns`; measured, not promised (developer decision): the folded
-///   gun box grown by 5 mm against the core body, main orbs and waist orbs, least per suit and
-///   slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms);
-///   medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in),
-///   waist -1.2 (20 ms in); heavy medium body -1.3 (2 ms in), main 76.1, waist -22.3 (28 ms in).
-///   Promised and asserted: every hand target at the keys within `k_hold_reach_fraction` of its
-///   arm's reach, and the driven point (rear face; muzzle face on the outgoing left-hand and tube
-///   legs) at most 18.6 mm per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the
-///   utility arm, which turns into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most
-///   `k_switch_lift_inside_max_ms` samples of a switch, and the arm's turn back clears the gun
+///   `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15 mm surface sampling, both
+///   paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured, not promised (developer
+///   decision): the folded gun box grown by 5 mm against the core body, main orbs and waist orbs,
+///   least per suit and slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0,
+///   main 0.0 (0 ms); medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main
+///   -42.7 (2 ms in), waist -1.2 (20 ms in); heavy medium body -1.3 (2 ms in), main 76.1, waist
+///   -22.3 (28 ms in). Promised and asserted: every hand target at the keys within
+///   `k_hold_reach_fraction` of its arm's reach, and the driven point (rear face; muzzle face on
+///   the outgoing left-hand and tube legs) at most 18.6 mm per ms (pitches -60, 0, 60). Asserted: a
+///   switching gun is inside the utility arm, which turns into `k_switch_lift` at
+///   `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms` samples of a switch, and
+///   the arm's turn back clears the gun
 ///   (`measureLiftArmClearance`); measured: light 0 ms, medium 3 ms, heavy 11 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
@@ -152,7 +156,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_tangent = {1000, 0, 0},
                          .radius = 14 * mm,
                          .base_flatten = 1,
-                         .rest_end = {.right = 171 * mm, .forward = -114 * mm, .up = 1065 * mm}}},
+                         .rest_end = {.right = 100 * mm, .forward = -114 * mm, .up = 1065 * mm}}},
                 std::nullopt}},
      .hand_over = {.anchor = {.right = 380 * mm, .forward = 170 * mm, .up = 1170 * mm},
                    .forward = {0, 0, -1000},
@@ -170,7 +174,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_tangent = {1000, 0, 0},
                          .radius = 16 * mm,
                          .base_flatten = 1,
-                         .rest_end = {.right = 219 * mm, .forward = -140 * mm, .up = 1186 * mm}}},
+                         .rest_end = {.right = 130 * mm, .forward = -140 * mm, .up = 1186 * mm}}},
                 TubeSlotRow{
                     .swing = {.anchor = {.right = 330 * mm, .forward = -269 * mm, .up = 1435 * mm},
                               .forward = {0, -1000, 0},
@@ -198,7 +202,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_tangent = {1000, 0, 0},
                          .radius = 18 * mm,
                          .base_flatten = 1,
-                         .rest_end = {.right = 272 * mm, .forward = -176 * mm, .up = 1280 * mm}}},
+                         .rest_end = {.right = 170 * mm, .forward = -176 * mm, .up = 1280 * mm}}},
                 TubeSlotRow{
                     .swing = {.anchor = {.right = 280 * mm, .forward = -323 * mm, .up = 1675 * mm},
                               .forward = {0, -1000, 0},
@@ -345,8 +349,10 @@ inline namespace modelling {
 ///   Every other field equals `tubeArm`'s. So `tubeArmFor(s, k, side, k_grenade_launcher_s) ==
 ///   tubeArm(s, k, side)` on every row.
 /// \detail A medium stow hangs from the top, so its row height is the highest gun centre and a
-///   floor there would lift roots above their guns; the small rows sit at or below every centre
-///   except the heavy small row, which lifts only `grenade_launcher_s`.
+///   floor there would lift roots above their guns. Over the guns of `tubeSlotGuns`, the small
+///   rows sit at or below every centre except the heavy small row, which lifts only
+///   `grenade_launcher_s`; a weapon type that folds slimmer than the slot's tube guns (a melee
+///   weapon) is lifted to the row on every suit.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<TubeArmGeometry> tubeArmFor(suit::SuitType suit,
                                                                   StowSlot slot, TubeSide side,

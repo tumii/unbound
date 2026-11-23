@@ -680,8 +680,6 @@ cc_library(
     ],
 )
 
-# The switch path of a tube-stowed gun (stow, swing, hand-over, hands, aim and back) and the
-# drawn CORE-style tubes. Must not include human_arm_pose.hpp or weapon_motion.hpp (both read it).
 # The aux-arm tube's centre-line rule: a leg and a circular-arc bend as two cubic spans.
 cc_library(
     name = "tube_shape",
@@ -691,6 +689,8 @@ cc_library(
     deps = ["//unbound/common:vec3"],
 )
 
+# The switch path of a tube-stowed gun (stow, swing, hand-over, hands, aim and back) and the
+# drawn CORE-style tubes. Must not include human_arm_pose.hpp or weapon_motion.hpp (both read it).
 cc_library(
     name = "tube_switch",
     srcs = ["tube_switch.cpp"],
