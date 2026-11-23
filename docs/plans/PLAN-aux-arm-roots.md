@@ -1,6 +1,6 @@
 # PLAN-aux-arm-roots: auxiliary tube arms rooted on the ridge, gripping the stowed gun's upper edges in a tight U
 
-Status: ready
+Status: blocked (thruster_root_test heavy ridge roots; tube-end speed 37.5 > 20 mm/ms; opposite-tangent flip in blendedDirection; waiting on the planner)
 Pair: normal (fully specified geometry rule taken from a measured probe; three modules, about a dozen existing tests to retarget)
 Backlog source: none (the developer's planning-session request of 2026-11-23, quoted under Goal).
 Concept sources: none (no guidance CSV row covers the auxiliary arms; no deviation or under-playtest file touches them). Art source: `docs/background/suit.md` table row "Auxiliary arms | Pairs (left and right) along the sides of the spine ridge, folded at rest, larger toward the top. The upper pairs carry weapons on the back, ...".
