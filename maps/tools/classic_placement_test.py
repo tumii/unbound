@@ -69,77 +69,6 @@ class InteriorBoxTest(unittest.TestCase):
         self.assertVec(box["center_mm"], (1000.0, 0.0, 1000.0 + 3000.0))
 
 
-class ClearFlagsTest(unittest.TestCase):
-    FLAG = (1, 0.0, 0.0, 10000.0)
-
-    def _one(self, box):
-        return cp.clear_flags([box], [self.FLAG])
-
-    def test_box_holding_flag_from_below_gets_top_under_the_flag(self):
-        out = self._one(_box(0.0, 0.0, 5000.0, 20000.0))
-        self.assertEqual(len(out), 1)
-        bottom, top = _bottom_top(out[0])
-        self.assertAlmostEqual(bottom, 5000.0)
-        self.assertAlmostEqual(top, self.FLAG[3] - cp.FLAG_STAND_DROP_MM)
-
-    def test_box_below_flag_clipped_only_when_its_top_is_above_the_stand_drop(self):
-        high = self._one(_box(0.0, 0.0, 5000.0, 9500.0))
-        self.assertAlmostEqual(_bottom_top(high[0])[1], self.FLAG[3] - cp.FLAG_STAND_DROP_MM)
-        low = _box(0.0, 0.0, 5000.0, 8000.0)
-        self.assertEqual(self._one(low), [low])
-
-    def test_bottom_just_under_headroom_is_raised_to_headroom(self):
-        limit = self.FLAG[3] + cp.FLAG_HEADROOM_MM
-        out = self._one(_box(0.0, 0.0, limit - 1.0, 30000.0))
-        bottom, top = _bottom_top(out[0])
-        self.assertAlmostEqual(bottom, limit)
-        self.assertAlmostEqual(top, 30000.0)
-
-    def test_bottom_just_above_headroom_is_unchanged(self):
-        box = _box(0.0, 0.0, self.FLAG[3] + cp.FLAG_HEADROOM_MM + 1.0, 30000.0)
-        self.assertEqual(self._one(box), [box])
-
-    def test_box_clipped_to_zero_height_is_dropped(self):
-        self.assertEqual(self._one(_box(0.0, 0.0, 9000.0, 15000.0)), [])
-        self.assertEqual(self._one(_box(0.0, 0.0, 10000.0, 12000.0)), [])
-
-    def test_box_beside_the_flag_is_unchanged_and_order_kept(self):
-        a = _box(50000.0, 0.0, 0.0, 20000.0)
-        b = _box(0.0, 50000.0, 0.0, 20000.0)
-        self.assertEqual(cp.clear_flags([a, b], [self.FLAG]), [a, b])
-
-    def test_footprint_follows_yaw(self):
-        # Long along local y; turned 90 degrees it is long along world x.
-        flag = (1, 5000.0, 0.0, 10000.0)
-        yawed = _box(0.0, 0.0, 5000.0, 20000.0, half_xy=(1000.0, 10000.0), yaw_deg=90.0)
-        out = cp.clear_flags([yawed], [flag])
-        self.assertAlmostEqual(_bottom_top(out[0])[1], 9000.0)
-        unyawed = _box(0.0, 0.0, 5000.0, 20000.0, half_xy=(1000.0, 10000.0))
-        self.assertEqual(cp.clear_flags([unyawed], [flag]), [unyawed])
-
-    def test_box_without_centre_or_half_raises_key_error(self):
-        for missing in ("center_mm", "half_mm"):
-            box = _box(50000.0, 0.0, 0.0, 20000.0)
-            del box[missing]
-            with self.subTest(missing=missing), self.assertRaises(KeyError):
-                cp.clear_flags([box], [self.FLAG])
-
-    def test_other_keys_are_copied(self):
-        box = dict(_box(0.0, 0.0, 5000.0, 20000.0), fill_color=[1, 0, 0, 1])
-        self.assertEqual(cp.clear_flags([box], [self.FLAG])[0]["fill_color"], [1, 0, 0, 1])
-
-    def test_inputs_are_not_modified_and_footprint_is_kept(self):
-        box = _box(100.0, -200.0, 5000.0, 20000.0, half_xy=(3000.0, 4000.0), yaw_deg=30.0)
-        before = copy.deepcopy(box)
-        flags = [self.FLAG]
-        out = cp.clear_flags([box], flags)
-        self.assertEqual(box, before)
-        self.assertEqual(flags, [self.FLAG])
-        self.assertEqual(list(out[0]["center_mm"][:2]), before["center_mm"][:2])
-        self.assertEqual(list(out[0]["half_mm"][:2]), before["half_mm"][:2])
-        self.assertEqual(out[0]["yaw_deg"], 30.0)
-
-
 class QuarterTurnsTest(unittest.TestCase):
 
     def test_axis_directions(self):
@@ -150,64 +79,6 @@ class QuarterTurnsTest(unittest.TestCase):
 
     def test_ties_go_to_the_lower_k(self):
         self.assertEqual(cp.quarter_turns([(1, 0.0, 0.0, 0.0), (2, 10.0, 10.0, 0.0)]), 0)
-
-
-class FlagObjectivesAndPedestalsTest(unittest.TestCase):
-
-    def test_one_stand_and_one_pedestal_per_team_sorted(self):
-        objectives, pedestals = cp.flag_objectives_and_pedestals(
-            [(2, 100.0, 200.0, 3000.0), (1, -100.0, -200.0, 4000.0)])
-        self.assertEqual([o["team"] for o in objectives], [1, 2])
-        for o in objectives:
-            self.assertEqual(o["kind"], "flag_stand")
-            self.assertIs(o["ground_relative"], False)
-            self.assertEqual(set(o), {"kind", "team", "position_mm", "ground_relative"})
-        self.assertEqual(list(objectives[0]["position_mm"]), [-100.0, -200.0, 4000.0])
-        self.assertEqual(list(objectives[1]["position_mm"]), [100.0, 200.0, 3000.0])
-        self.assertEqual(len(pedestals), 2)
-        self.assertEqual(list(pedestals[0]["center_mm"]), [-100.0, -200.0, 3500.0])
-        self.assertEqual(list(pedestals[1]["center_mm"]), [100.0, 200.0, 2500.0])
-        for p in pedestals:
-            self.assertEqual(p["kind"], "box")
-            self.assertIs(p["ground_relative"], False)
-            self.assertEqual(set(p), {"kind", "center_mm", "half_mm", "ground_relative"})
-            self.assertEqual(list(p["half_mm"]), list(cp.PEDESTAL_HALF_MM))
-
-
-class ClearFlagsMinHeightTest(unittest.TestCase):
-    FLAG = (1, 0.0, 0.0, 10000.0)
-
-    def _lowered_to(self, height_mm, min_height_mm=None):
-        # Bottom 0 under the flag: the top is lowered to FLAG.z - FLAG_STAND_DROP_MM.
-        flag = (1, 0.0, 0.0, height_mm + cp.FLAG_STAND_DROP_MM)
-        box = _box(0.0, 0.0, 0.0, 20000.0)
-        if min_height_mm is None:
-            return cp.clear_flags([box], [flag])
-        return cp.clear_flags([box], [flag], min_height_mm)
-
-    def test_lowered_box_shorter_than_the_minimum_is_dropped(self):
-        self.assertEqual(self._lowered_to(400.0, 500.0), [])
-
-    def test_lowered_box_taller_than_the_minimum_is_kept(self):
-        out = self._lowered_to(600.0, 500.0)
-        self.assertEqual(len(out), 1)
-        bottom, top = _bottom_top(out[0])
-        self.assertAlmostEqual(top - bottom, 600.0)
-
-    def test_raised_box_shorter_than_the_minimum_is_dropped(self):
-        limit = self.FLAG[3] + cp.FLAG_HEADROOM_MM
-        box = _box(0.0, 0.0, limit - 1000.0, limit + 400.0)
-        self.assertEqual(cp.clear_flags([box], [self.FLAG], 500.0), [])
-
-    def test_untouched_short_box_is_kept(self):
-        short = _box(50000.0, 0.0, 0.0, 100.0)
-        self.assertEqual(cp.clear_flags([short], [self.FLAG], 500.0), [short])
-
-    def test_default_keeps_the_rules_without_a_minimum(self):
-        out = self._lowered_to(400.0)
-        self.assertEqual(len(out), 1)
-        bottom, top = _bottom_top(out[0])
-        self.assertAlmostEqual(top - bottom, 400.0)
 
 
 class PlaceInteriorBoxesTest(unittest.TestCase):
@@ -585,34 +456,7 @@ def _tilted_box(x, y, z, half=(2000.0, 2000.0, 500.0), roll=20.0):
             "ground_relative": False, "roll_deg": roll}
 
 
-class WedgeAndTiltFlagRulesTest(unittest.TestCase):
-
-    FLAG = (1, 0.0, 0.0, 10000.0)
-
-    def test_wedge_over_a_flag_is_dropped_not_clipped(self):
-        wedge = {"kind": "wedge", "center_mm": [500.0, 0.0, 5000.0],
-                 "half_mm": [2000.0, 2000.0, 1000.0], "ground_relative": False}
-        self.assertEqual(cp.clear_flags([wedge], [self.FLAG]), [])
-
-    def test_wedge_beside_a_flag_is_kept(self):
-        wedge = {"kind": "wedge", "center_mm": [9000.0, 0.0, 5000.0],
-                 "half_mm": [2000.0, 2000.0, 1000.0], "ground_relative": False}
-        self.assertEqual(cp.clear_flags([wedge], [self.FLAG]), [wedge])
-
-    def test_tilted_box_whose_corner_rectangle_holds_the_flag_is_dropped(self):
-        # High above the flag: an untilted box there would be left alone.
-        box = _tilted_box(1500.0, 0.0, 40000.0)
-        self.assertEqual(cp.clear_flags([box], [self.FLAG]), [])
-
-    def test_tilted_box_away_from_the_flag_is_kept(self):
-        box = _tilted_box(20000.0, 0.0, 40000.0)
-        self.assertEqual(cp.clear_flags([box], [self.FLAG]), [box])
-
-    def test_untilted_box_is_still_clipped(self):
-        out, = cp.clear_flags([_box(0.0, 0.0, 5000.0, 20000.0)], [self.FLAG])
-        bottom, top = _bottom_top(out)
-        self.assertAlmostEqual(bottom, 5000.0)
-        self.assertAlmostEqual(top, 10000.0 - cp.FLAG_STAND_DROP_MM)
+class TiltedBoxBurialTest(unittest.TestCase):
 
     def test_tilted_box_whose_highest_corner_clears_the_terrain_is_kept(self):
         box = _tilted_box(0.0, 0.0, 0.0, roll=30.0)
@@ -840,6 +684,16 @@ class FlagFloorTest(unittest.TestCase):
                          z - cp.FLAG_FLOOR_BELOW_MM)
         self.assertEqual(self.floor([_box(0.0, 0.0, 0.0, z + cp.FLAG_FLOOR_ABOVE_MM)]),
                          z + cp.FLAG_FLOOR_ABOVE_MM)
+
+    def test_below_mm_widens_the_window_to_its_inclusive_bound(self):
+        z = self.FLAG[2]
+        at_1500 = [_box(0.0, 0.0, 0.0, z - 1500.0)]
+        found = cp.flag_floor(at_1500, NOWHERE, self.FLAG, below_mm=1500.0)
+        self.assertIsNotNone(found)
+        self.assertEqual(found[0], z - 1500.0)
+        self.assertIsNone(cp.flag_floor(at_1500, NOWHERE, self.FLAG))
+        at_1501 = [_box(0.0, 0.0, 0.0, z - 1501.0)]
+        self.assertIsNone(cp.flag_floor(at_1501, NOWHERE, self.FLAG, below_mm=1500.0))
 
     def test_one_millimetre_outside_the_window_is_excluded(self):
         z = self.FLAG[2]
