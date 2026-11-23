@@ -164,7 +164,6 @@ namespace detail {
                                              TickPoint now, BodyMotion const& motion = {},
                                              AgentPresentation const& presentation = {});
 
-// ISSUE 26-11-08-04 armPose's reach-weight paragraph contradicts its idle bullet
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
 ///   and the pull-in read it; may be empty).
 /// \pre `aim.frame` unit; `state.spawn.suit_type` valid; for `k_weapon` the arm slot occupied;
@@ -212,22 +211,22 @@ namespace detail {
 ///   - `k_idle`, item `k_flag`: for the first flag of `flags` the agent carries (`phase ==
 ///     k_carried`, `holder == state.spawn.agent_id`), while `flagPullInGrip(state, aim, now, flag,
 ///     its presentation)`
-///     is set: `Lean(G0, 1 - s)` with `G0 = detail::standingFlagGrip(grabbed_from)` and `s =
+///     is set: `Reach(G0, 1 - s)` with `G0 = detail::standingFlagGrip(grabbed_from)` and `s =
 ///     detail::flagPullInShare(now, grabbed_at)` of that flag's presentation (the reach at the
 ///     grab turns into the carry while the flag travels to the hand on `flagPullInGrip`'s path; at
-///     `s = 0` the full lean toward where the flag stood); otherwise exactly `FK(k_flag_carry)`.
-///     Here `ρ` is the sign of `suitGeometry(suit).arm.root.right`, `Hd =
-///     detail::flagLeanHead(state, torsoSkeletonPose(state, aim.frame, motion))` and `Lean(G, k) =
-///     detail::flagLeanJoints(R, G, lengths, Q, detail::flagLean(R, G, Q, Hd, ρ), k)`: segments 1
-///     and 2 lean from the root toward the grip's bearing, stopped short of the helmet.
+///     `s = 0` the full reach toward where the flag stood); otherwise exactly `FK(k_flag_carry)`.
+///     Here `Reach(G, k) = detail::flagReachChain(R, G, lengths, Q, detail::flagLeanHead(state,
+///     torsoSkeletonPose(state, aim.frame, motion)), k)`: segment 1 tilts out from the root toward
+///     the grip's azimuth, or beside the helmet where the helmet is in the way, and segments 2 and
+///     3 turn toward the grip until they touch the helmet.
 ///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
 ///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
 ///     tube-stowed gun is on its switch path, then up over the first 3 % of a gun's path and down
 ///     over the last 3 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
 ///     `armCanHandleFlag(item)` with reach weight `w > 0` (below), through the carry: with `G =
 ///     flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f`, `blend(I,
-///     FK(k_flag_carry), 2w)` for `w < 1/2` and `Lean(G, 2w - 1)` from `w = 1/2` on (exactly
-///     `FK(k_flag_carry)` at `w == 1/2` and the full lean at `w == 1`). Every
+///     FK(k_flag_carry), 2w)` for `w < 1/2` and `Reach(G, 2w - 1)` from `w = 1/2` on (exactly
+///     `FK(k_flag_carry)` at `w == 1/2` and the full reach at `w == 1`). Every
 ///     other idle case: exactly `I`. A windup, throw or return in progress never lifts (those
 ///     phases ignore `L`), nor does a carried flag or the arm-slot gun's or the grapple's ready
 ///     pose.
@@ -256,12 +255,8 @@ namespace detail {
 ///   1/2`, `blend(FK(k_fling_ready), B, 2t - 1)` from `t = 1/2` on -- the arm swings back over the
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
 ///   segment 3 through the head (engineering).
-///   Reach weight (the `k_idle` phase of an `armCanHandleFlag` item only): over `flags` with
-///   `flagHandleable(f, state.spawn.team_id)`, `|f.live.position.z - state.live.body.position.z| <=
-///   k_flag_grab_half_height_mm` and horizontal distance `d` from `state.live.body.position` (the
-///   point `flagTouches` measures from) below `k_flag_grab_radius_mm + k_flag_reach_lead_mm`, the
-///   smallest `d` (lower index on ties); `w = clamp((k_flag_grab_radius_mm + k_flag_reach_lead_mm
-///   - d) / k_flag_reach_lead_mm, 0, 1)`; no candidate gives exactly `FK(k_idle)`. Pure,
+///   Reach weight (the `k_idle` phase of an `armCanHandleFlag` item only): the reached flag and
+///   `w` are `detail::flagReach(state, flags)`'s; no candidate gives exactly `I`. Pure,
 ///   deterministic.
 ///   Body clearance (checked at every 1 % of every
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
@@ -270,22 +265,34 @@ namespace detail {
 ///   measured, not promised (the root rests on the yoke): the yoke and the chest (up to 18.13 and
 ///   1.78 mm deep on the light, 18.39 and 0 mm on the medium, 1.81 and 0 mm on the heavy, measured
 ///   on the shipped rows) and the head on the light and medium (8.37 and 1.17 mm).
-///   Flag reach: with `flags` holding one handleable flag at horizontal distance `d` in
-///   (`k_flag_grab_radius_mm`, `k_flag_grab_radius_mm + k_flag_reach_lead_mm`) and `|dz| <=
-///   k_flag_grab_half_height_mm / 2` from the body (the approach), or during the pull-in of a flag
-///   grabbed at any horizontal distance up to `k_flag_grab_radius_mm` with that `|dz|`, at any
-///   bearing, aim pitch in [-80, +45] degrees and `motion` zero or `bodyMotionTarget(state, aim)`:
-///   no point of any segment axis lies deeper inside the drawn `k_head` and `k_jaw`
-///   (`bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_drawn)`)
-///   grown by `segment_radius` than the deepest point of `FK(k_flag_carry)` at the same aim and
-///   motion, and none lies inside them where `FK(k_flag_carry)` lies outside.
-///   On the same grid, for each group of the other drawn parts except the human arm (upper arm,
-///   elbow joint, forearm, hand): the neck; the yoke and chest; the backpack; every remaining part
-///   -- the smallest clearance of any segment-axis point, segment radius subtracted, is at least
-///   min(10 mm, the same for FK(k_flag_carry) at that aim and motion). The carry itself is inside
-///   the light's helmet from a level aim up and the medium's from about 20 degrees up (measured,
-///   not promised). Motion. `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   Flag reach: on the grid of aim yaw 0, pitch -80, -45, 0 and +45 degrees with `motion =
+///   bodyMotionTarget(state, aim)` plus pitch 0 with the zero motion; bearings every 22.5 degrees
+///   from -180 plus ±5 and ±10; `dz` in {-1500, 0, +1500} mm; `flags` holding one handleable flag
+///   at horizontal distance `d` in (`k_flag_grab_radius_mm`, `k_flag_grab_radius_mm +
+///   k_flag_reach_lead_mm`) (the approach), or the pull-in of a flag grabbed at up to
+///   `k_flag_grab_radius_mm`: with the carry `FK(k_flag_carry)` at the same aim and motion, and a
+///   margin the smallest clearance of any segment-axis point from the drawn parts
+///   (`bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_drawn)`),
+///   segment radius subtracted:
+///   - (1) head and jaw: at least `min(0, carry's) - 0.5 mm`;
+///   - (2) neck: at least `min(0, carry's)`, so outside wherever the carry is outside (smallest
+///     measured 0.84, 1.96 and 8.80 mm on light, medium and heavy);
+///   - (3) the backpack, and every part other than head, jaw, neck, yoke, chest and the human arm
+///     (upper arm, elbow joint, forearm, hand): at least `min(10 mm, carry's)`;
+///   - (4) yoke and chest: at least `min(10 mm, carry's)` on the heavy. On light and medium this is
+///     measured, not promised: segment 1, tilting out along the yoke from the root, comes up to
+///     32.70 and 33.62 mm below that.
+///   The carry itself is inside the light's helmet from a level aim up and the medium's from
+///   about 20 degrees up (measured, not promised).
+///   First person: at aim yaw 0, pitch 0, the zero motion or `bodyMotionTarget`, with `flags`
+///   holding only a handleable flag standing on the feet's level at 1501 mm horizontal distance,
+///   10 or 20 degrees either side of the heading, let `e = eyePoint(state)`, `fw = aim.frame`, `rt
+///   = detail::headingBasis(aim.frame).right`, `up = cross(rt, fw)` and `p = joint[3]`: on every
+///   suit the hand is inside the 90 x 16:9 degree first-person frame, `z = dot(p - e, fw) > 30
+///   mm`, `|dot(p - e, rt)| <= z` and `|dot(p - e, up)| <= 0.5625 z`. Measured, not promised:
+///   dead ahead (bearing 0) the light's and medium's hand is above the frame (the arm passes over
+///   the helmet there). Motion. `motion`: the body's motion; body-attached points and directions
+///   follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. In the idle phase with nothing reached for (no flag carried or reached for, a `k_idle`

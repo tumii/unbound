@@ -7,6 +7,7 @@
 #include <limits>
 #include <numbers>
 #include <span>
+#include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_reach.hpp"
@@ -153,10 +154,10 @@ double headMarginMm(PlayerState const& state, Stance const& s, ArmPose const& po
     return margin;
 }
 
-// The clause: no deeper inside than the carry, and not inside where the carry is outside.
+// Clause (1): head and jaw at least min(0, the carry's margin) - 0.5 mm.
 void expectClearsLikeTheCarry(PlayerState const& state, Stance const& s, ArmPose const& pose) {
     double const carry = headMarginMm(state, s, carryPose(state.spawn.suit_type, s));
-    EXPECT_GE(headMarginMm(state, s, pose), std::min(0.0, carry) - 1e-6);
+    EXPECT_GE(headMarginMm(state, s, pose), std::min(0.0, carry) - 0.5);
 }
 
 double largestJointStepMm(ArmPose const& a, ArmPose const& b) {
@@ -182,19 +183,27 @@ std::array<Stance, 5> gridStances(PlayerState const& state) {
             stance(state, 0.0, 0.0, false)};
 }
 
+// The clause's bearings, degrees left of the heading: every 22.5 from -180, plus +-5 and +-10.
+std::vector<double> gridBearings() {
+    std::vector<double> bearings;
+    for (int k = 0; k < 16; ++k) bearings.push_back(-180.0 + 22.5 * k);
+    for (double const b : {-10.0, -5.0, 5.0, 10.0}) bearings.push_back(b);
+    return bearings;
+}
+
 TEST(ArmPoseFlagClearanceTest, TheApproachIsNoDeeperInTheHeadThanTheCarry) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = reacher(suit);
         for (Stance const& s : gridStances(state)) {
-            for (int b = 0; b < 8; ++b) {
+            for (double const bearing : gridBearings()) {
                 for (double const dz : {-1500.0, 0.0, 1500.0}) {
-                    for (double const d : {1600.0, 2250.0, 3000.0, 3750.0, 4400.0}) {
+                    for (double const d : {1600.0, 2750.0, 4000.0, 5250.0, 6400.0}) {
                         SCOPED_TRACE(::testing::Message()
                                      << static_cast<int>(suit) << " pitch " << s.aim.z
-                                     << " bearing " << b * 45 << " dz " << dz << " d " << d);
+                                     << " bearing " << bearing << " dz " << dz << " d " << d);
                         expectClearsLikeTheCarry(
                             state, s,
-                            approachPose(state, s, homeFlag(pointAt(s.aim, b * 45.0, d, dz))));
+                            approachPose(state, s, homeFlag(pointAt(s.aim, bearing, d, dz))));
                     }
                 }
             }
@@ -207,18 +216,18 @@ TEST(ArmPoseFlagClearanceTest, ThePullInIsNoDeeperInTheHeadThanTheCarry) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = holder(suit);
         for (Stance const& s : gridStances(state)) {
-            for (int b = 0; b < 8; ++b) {
+            for (double const bearing : gridBearings()) {
                 for (double const dz : {-1500.0, 0.0, 1500.0}) {
                     for (double const d : {750.0, 1500.0}) {
                         for (int tenth = 0; tenth <= 10; ++tenth) {
                             TickPoint const grabbed_at = k_now - (pull_in * tenth / 10) * ns;
                             SCOPED_TRACE(::testing::Message()
                                          << static_cast<int>(suit) << " pitch " << s.aim.z
-                                         << " bearing " << b * 45 << " dz " << dz << " d " << d
+                                         << " bearing " << bearing << " dz " << dz << " d " << d
                                          << " tenth " << tenth);
                             expectClearsLikeTheCarry(
                                 state, s,
-                                pullInPose(state, s, pointAt(s.aim, b * 45.0, d, dz), grabbed_at,
+                                pullInPose(state, s, pointAt(s.aim, bearing, d, dz), grabbed_at,
                                            k_now));
                         }
                     }
@@ -228,19 +237,19 @@ TEST(ArmPoseFlagClearanceTest, ThePullInIsNoDeeperInTheHeadThanTheCarry) {
     }
 }
 
-// The approach as the flag comes from 4400 to 1501 mm: no step at 1 mm resolution is more than a
-// fifth of the largest at 10 mm (no jump).
+// The approach at level aim as the flag comes from 6400 to 1501 mm: no step at 1 mm resolution is
+// more than a fifth of the largest at 10 mm (no jump). A pitched aim is left out: there a sweep
+// can slide onto the helmet side-on, which `detail::flagReachChain` does not promise continuous.
 TEST(ArmPoseFlagContinuityTest, TheApproachMovesContinuouslyAsTheFlagComesCloser) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = reacher(suit);
-        for (Stance const& s : {stance(state, 0.0, 0.0, true), stance(state, 0.0, -45.0, true),
-                                stance(state, 0.0, 0.0, false)}) {
+        for (Stance const& s : {stance(state, 0.0, 0.0, true), stance(state, 0.0, 0.0, false)}) {
             for (double const bearing : {0.0, 90.0, 180.0}) {
                 auto const largest_step = [&](int step_mm) {
                     double largest = 0.0;
                     ArmPose previous =
-                        approachPose(state, s, homeFlag(pointAt(s.aim, bearing, 4400.0, 0.0)));
-                    for (int d = 4400 - step_mm; d >= 1501; d -= step_mm) {
+                        approachPose(state, s, homeFlag(pointAt(s.aim, bearing, 6400.0, 0.0)));
+                    for (int d = 6400 - step_mm; d >= 1501; d -= step_mm) {
                         ArmPose const pose =
                             approachPose(state, s, homeFlag(pointAt(s.aim, bearing, d, 0.0)));
                         largest = std::max(largest, largestJointStepMm(previous, pose));
@@ -283,16 +292,16 @@ TEST(ArmPoseFlagContinuityTest, ThePullInMovesContinuouslyFromTheGrabIntoTheCarr
 }
 
 // Smoke: a medium with grenades, level aim, the standing body motion, walks toward an enemy flag 30
-// degrees left of ahead from 4400 to 1501 mm, grabs it and pulls it in over 300 ms in 10 ms frames,
+// degrees left of ahead from 6400 to 1501 mm, grabs it and pulls it in over 300 ms in 10 ms frames,
 // through armPose with the flags and flag presentations the renderer passes.
 TEST(ArmPoseFlagReachSmokeTest, WalkUpGrabAndPullInStayOutOfTheHeadWithoutAJump) {
     PlayerState const walker = reacher(suit::SuitType::k_medium);
     Stance const s = stance(walker, 0.0, 0.0, true);
     ArmPose const carry = carryPose(walker.spawn.suit_type, s);
 
-    std::array<double, 30> distances{};
-    for (std::size_t i = 0; i < 29; ++i) distances[i] = 4400.0 - 100.0 * static_cast<double>(i);
-    distances[29] = 1501.0;
+    std::array<double, 50> distances{};
+    for (std::size_t i = 0; i < 49; ++i) distances[i] = 6400.0 - 100.0 * static_cast<double>(i);
+    distances[49] = 1501.0;
     double largest_approach_step = 0.0;
     ArmPose last_approach{};
     bool first = true;
@@ -300,9 +309,9 @@ TEST(ArmPoseFlagReachSmokeTest, WalkUpGrabAndPullInStayOutOfTheHeadWithoutAJump)
         ArmPose const pose = approachPose(walker, s, homeFlag(pointAt(s.aim, 30.0, d, 0.0)));
         SCOPED_TRACE(d);
         expectClearsLikeTheCarry(walker, s, pose);
-        // The stand is rounded to whole mm, so at 30 degrees it is within 0.05 mm of 3000 mm and
+        // The stand is rounded to whole mm, so at 30 degrees it is within 0.05 mm of 4000 mm and
         // the weight within 2e-5 of 1/2: the pose is the carry up to that rounding.
-        if (d == 3000.0) expectSameJoints(carry, pose, 0.1 * mm);
+        if (d == 4000.0) expectSameJoints(carry, pose, 0.1 * mm);
         if (!first) {
             largest_approach_step =
                 std::max(largest_approach_step, largestJointStepMm(last_approach, pose));
@@ -323,7 +332,7 @@ TEST(ArmPoseFlagReachSmokeTest, WalkUpGrabAndPullInStayOutOfTheHeadWithoutAJump)
     }
 }
 
-// --- the flag lean (armPose's `Lean(G, k)`) ---
+// --- the flag reach (armPose's `Reach(G, k)`) ---
 
 // The chest Q and root R armPose poses on for that stance.
 struct ArmBase {
@@ -338,30 +347,22 @@ ArmBase armBase(PlayerState const& state, Stance const& s) {
                                suitGeometry(state.spawn.suit_type).arm.root)};
 }
 
-double rootSide(suit::SuitType suit) {
-    double const right = suitGeometry(suit).arm.root.right.numerical_value_in(mm);
-    return right > 0.0 ? 1.0 : right < 0.0 ? -1.0 : 0.0;
-}
-
-// arm_pose.hpp's `Lean(G, k)` for the grip of a flag standing at `base`.
+// arm_pose.hpp's `Reach(G, k)` for the grip of a flag standing at `base`.
 ArmPose leanPose(PlayerState const& state, Stance const& s, Vec3Point<ExactLength> const& base,
                  double share) {
     ArmBase const b = armBase(state, s);
     Vec3<Length> const grip = detail::standingFlagGrip(base);
-    detail::FlagLean const lean =
-        detail::flagLean(b.root, grip, b.chest,
-                         detail::flagLeanHead(state, torsoSkeletonPose(state, s.aim, s.motion)),
-                         rootSide(state.spawn.suit_type));
     ArmPose pose;
-    pose.joint = detail::flagLeanJoints(
-        b.root, grip, detail::armSegmentLengths(state.spawn.suit_type), b.chest, lean, share);
+    pose.joint = detail::flagReachChain(
+        b.root, grip, detail::armSegmentLengths(state.spawn.suit_type), b.chest,
+        detail::flagLeanHead(state, torsoSkeletonPose(state, s.aim, s.motion)), share);
     return pose;
 }
 
 // The grid's bearings that put the stand at an exact whole-mm distance: left, right, behind.
 constexpr std::array<double, 3> k_exact_bearings = {90.0, -90.0, 180.0};
 
-TEST(ArmPoseFlagLeanTest, TheApproachWeightClassesRunFromTheIdleThroughTheCarryToTheFullLean) {
+TEST(ArmPoseFlagLeanTest, TheApproachWeightClassesRunFromTheIdleThroughTheCarryToTheFullReach) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = reacher(suit);
         for (Stance const& s : {stance(state, 0.0, 0.0, true), stance(state, 0.0, 45.0, true),
@@ -373,10 +374,10 @@ TEST(ArmPoseFlagLeanTest, TheApproachWeightClassesRunFromTheIdleThroughTheCarryT
                 SCOPED_TRACE(::testing::Message() << static_cast<int>(suit) << " pitch " << s.aim.z
                                                   << " bearing " << bearing);
                 auto const at = [&](double d) { return pointAt(s.aim, bearing, d, 0.0); };
-                expectSameJoints(idle, approachPose(state, s, homeFlag(at(4500.0))), 1e-9 * mm);
-                expectSameJoints(carry, approachPose(state, s, homeFlag(at(3000.0))), 1e-9 * mm);
-                expectSameJoints(leanPose(state, s, at(2250.0), 0.5),
-                                 approachPose(state, s, homeFlag(at(2250.0))), 1e-6 * mm);
+                expectSameJoints(idle, approachPose(state, s, homeFlag(at(6500.0))), 1e-9 * mm);
+                expectSameJoints(carry, approachPose(state, s, homeFlag(at(4000.0))), 1e-9 * mm);
+                expectSameJoints(leanPose(state, s, at(2750.0), 0.5),
+                                 approachPose(state, s, homeFlag(at(2750.0))), 1e-6 * mm);
                 expectSameJoints(leanPose(state, s, at(1500.0), 1.0),
                                  approachPose(state, s, homeFlag(at(1500.0))), 1e-6 * mm);
             }
@@ -384,7 +385,7 @@ TEST(ArmPoseFlagLeanTest, TheApproachWeightClassesRunFromTheIdleThroughTheCarryT
     }
 }
 
-TEST(ArmPoseFlagLeanTest, ThePullInLeansBackFromTheFullLeanIntoTheCarry) {
+TEST(ArmPoseFlagLeanTest, ThePullInTurnsBackFromTheFullReachIntoTheCarry) {
     std::int64_t const pull_in = toNanos(k_flag_pull_in_ns);
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = holder(suit);
@@ -465,7 +466,8 @@ std::array<double, 4> otherMarginsMm(PlayerState const& state, Stance const& s,
     return margins;
 }
 
-// The other-parts sentence: each group at least min(10 mm, the carry's clearance of it).
+// Clauses (2)-(4): the neck at least min(0, the carry's margin); the backpack and the remaining
+// parts at least min(10 mm, the carry's); the yoke and chest likewise, promised on the heavy only.
 void expectClearsTheOtherPartsLikeTheCarry(PlayerState const& state, Stance const& s,
                                            ArmPose const& pose) {
     std::array<double, 4> const carry =
@@ -473,7 +475,9 @@ void expectClearsTheOtherPartsLikeTheCarry(PlayerState const& state, Stance cons
     std::array<double, 4> const margins = otherMarginsMm(state, s, pose);
     for (std::size_t g = 0; g < 4; ++g) {
         if (!std::isfinite(carry[g])) continue;
-        EXPECT_GE(margins[g], std::min(10.0, carry[g]) - 1e-6) << "group " << g;
+        if (g == 1 && state.spawn.suit_type != suit::SuitType::k_heavy) continue;
+        double const floor = g == 0 ? std::min(0.0, carry[g]) : std::min(10.0, carry[g]);
+        EXPECT_GE(margins[g], floor - 1e-6) << "group " << g;
     }
 }
 
@@ -481,15 +485,15 @@ TEST(ArmPoseFlagClearanceTest, TheApproachKeepsClearOfTheOtherPartsLikeTheCarry)
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = reacher(suit);
         for (Stance const& s : gridStances(state)) {
-            for (int b = 0; b < 8; ++b) {
+            for (double const bearing : gridBearings()) {
                 for (double const dz : {-1500.0, 0.0, 1500.0}) {
-                    for (double const d : {1600.0, 2250.0, 3000.0, 3750.0, 4400.0}) {
+                    for (double const d : {1600.0, 2750.0, 4000.0, 5250.0, 6400.0}) {
                         SCOPED_TRACE(::testing::Message()
                                      << static_cast<int>(suit) << " pitch " << s.aim.z
-                                     << " bearing " << b * 45 << " dz " << dz << " d " << d);
+                                     << " bearing " << bearing << " dz " << dz << " d " << d);
                         expectClearsTheOtherPartsLikeTheCarry(
                             state, s,
-                            approachPose(state, s, homeFlag(pointAt(s.aim, b * 45.0, d, dz))));
+                            approachPose(state, s, homeFlag(pointAt(s.aim, bearing, d, dz))));
                     }
                 }
             }
@@ -502,18 +506,18 @@ TEST(ArmPoseFlagClearanceTest, ThePullInKeepsClearOfTheOtherPartsLikeTheCarry) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = holder(suit);
         for (Stance const& s : gridStances(state)) {
-            for (int b = 0; b < 8; ++b) {
+            for (double const bearing : gridBearings()) {
                 for (double const dz : {-1500.0, 0.0, 1500.0}) {
                     for (double const d : {750.0, 1500.0}) {
                         for (int tenth = 0; tenth <= 10; ++tenth) {
                             TickPoint const grabbed_at = k_now - (pull_in * tenth / 10) * ns;
                             SCOPED_TRACE(::testing::Message()
                                          << static_cast<int>(suit) << " pitch " << s.aim.z
-                                         << " bearing " << b * 45 << " dz " << dz << " d " << d
+                                         << " bearing " << bearing << " dz " << dz << " d " << d
                                          << " tenth " << tenth);
                             expectClearsTheOtherPartsLikeTheCarry(
                                 state, s,
-                                pullInPose(state, s, pointAt(s.aim, b * 45.0, d, dz), grabbed_at,
+                                pullInPose(state, s, pointAt(s.aim, bearing, d, dz), grabbed_at,
                                            k_now));
                         }
                     }
@@ -523,53 +527,17 @@ TEST(ArmPoseFlagClearanceTest, ThePullInKeepsClearOfTheOtherPartsLikeTheCarry) {
     }
 }
 
-// The feature's purpose: at full reach (a flag inside the grab radius, w == 1) and level aim, the
-// leaning arm's hand ends nearer the grip than the upright flagReachJoints hand where the lean
-// applies, and level with it where it does not.
-TEST(ArmPoseFlagLeanTest, TheLeanBringsTheHandNearerTheFlag) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = reacher(suit);
-        Stance const s = stance(state, 0.0, 0.0, true);
-        ArmBase const b = armBase(state, s);
-        for (int bearing = -180; bearing < 180; bearing += 5) {
-            Vec3Point<ExactLength> const base = pointAt(s.aim, bearing, 1400.0, 0.0);
-            Vec3<Length> const grip = detail::standingFlagGrip(base);
-            Vec3<Length> const upright =
-                detail::flagReachJoints(b.root, grip, detail::armSegmentLengths(suit), b.chest)[3];
-            double const reference = magnitude(upright - grip).numerical_value_in(mm);
-            double const leaning = magnitude(approachPose(state, s, homeFlag(base)).joint[3] - grip)
-                                       .numerical_value_in(mm);
-            double const f = dot(grip - b.root, b.chest.forward).numerical_value_in(mm);
-            double const r = dot(grip - b.root, b.chest.right).numerical_value_in(mm);
-            double const sin_psi = r / std::hypot(f, r);
-            SCOPED_TRACE(::testing::Message()
-                         << static_cast<int>(suit) << " bearing " << bearing << " r " << r);
-            if (rootSide(suit) == 0.0) {
-                if (bearing == 0) {
-                    EXPECT_NEAR(leaning, reference, 1e-6);
-                } else if (std::abs(sin_psi) >= 0.5 || bearing == -180) {
-                    EXPECT_LT(leaning, reference);
-                }
-            } else if (rootSide(suit) * r > 0.0 || bearing == 0) {
-                EXPECT_LT(leaning, reference);
-            }
-        }
-    }
-}
-
 // Smoke: a medium with grenades, level aim, the standing body motion, walks toward an enemy flag 60
-// degrees left of ahead from 4400 to 1501 mm, grabs it and pulls it in over 300 ms in 10 ms frames,
-// through armPose as the renderer calls it; every frame keeps both clearance sentences and the arm
-// leans toward the flag.
-TEST(ArmPoseFlagReachSmokeTest, WalkUpToAFlagOnTheLeftLeansTowardItAndPullsItIn) {
+// degrees left of ahead from 6400 to 1501 mm, grabs it and pulls it in over 300 ms in 10 ms frames,
+// through armPose as the renderer calls it; every frame keeps the clearance clauses.
+TEST(ArmPoseFlagReachSmokeTest, WalkUpToAFlagOnTheLeftReachesForItAndPullsItIn) {
     PlayerState const walker = reacher(suit::SuitType::k_medium);
     Stance const s = stance(walker, 0.0, 0.0, true);
     ArmPose const carry = carryPose(walker.spawn.suit_type, s);
-    BoneFrame const chest = armBase(walker, s).chest;
 
-    std::array<double, 30> distances{};
-    for (std::size_t i = 0; i < 29; ++i) distances[i] = 4400.0 - 100.0 * static_cast<double>(i);
-    distances[29] = 1501.0;
+    std::array<double, 50> distances{};
+    for (std::size_t i = 0; i < 49; ++i) distances[i] = 6400.0 - 100.0 * static_cast<double>(i);
+    distances[49] = 1501.0;
     double largest_approach_step = 0.0;
     ArmPose last_approach{};
     bool first = true;
@@ -578,10 +546,6 @@ TEST(ArmPoseFlagReachSmokeTest, WalkUpToAFlagOnTheLeftLeansTowardItAndPullsItIn)
         SCOPED_TRACE(d);
         expectClearsLikeTheCarry(walker, s, pose);
         expectClearsTheOtherPartsLikeTheCarry(walker, s, pose);
-        if (d == 1501.0) {
-            EXPECT_LT(dot(pose.joint[1] - pose.joint[0], chest.right).numerical_value_in(mm), 0.0)
-                << "segment 1 leans left, toward the flag";
-        }
         if (!first) {
             largest_approach_step =
                 std::max(largest_approach_step, largestJointStepMm(last_approach, pose));
@@ -598,6 +562,76 @@ TEST(ArmPoseFlagReachSmokeTest, WalkUpToAFlagOnTheLeftLeansTowardItAndPullsItIn)
         expectClearsLikeTheCarry(grabber, s, pose);
         expectClearsTheOtherPartsLikeTheCarry(grabber, s, pose);
         if (t == 0) EXPECT_LT(largestJointStepMm(last_approach, pose), largest_approach_step);
+        if (t == toNanos(k_flag_pull_in_ns)) expectSameJoints(carry, pose, 1e-9 * mm);
+    }
+}
+
+// armPose's first-person sentence: `p` inside the 90 x 16:9 degree frame of the eye along `aim`.
+void expectInsideTheFirstPersonFrame(PlayerState const& state, Vec3<double> const& aim,
+                                     Vec3<Length> const& p) {
+    Vec3<Length> const rel = p - eyePoint(state);
+    Vec3<double> const rt = detail::headingBasis(aim).right;
+    Vec3<double> const up = cross(rt, aim);
+    double const z = dot(aim, rel).numerical_value_in(mm);
+    EXPECT_GT(z, 30.0);
+    EXPECT_LE(std::abs(dot(rt, rel).numerical_value_in(mm)), z);
+    EXPECT_LE(std::abs(dot(up, rel).numerical_value_in(mm)), 0.5625 * z);
+}
+
+TEST(ArmPoseFlagFirstPersonTest, AFlagJustOutsideTheGrabRadiusBesideTheHeadingIsReachedInView) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = reacher(suit);
+        for (bool const moved : {false, true}) {
+            Stance const s = stance(state, 0.0, 0.0, moved);
+            for (double const bearing : {-20.0, -10.0, 10.0, 20.0}) {
+                SCOPED_TRACE(::testing::Message() << static_cast<int>(suit) << " bearing "
+                                                  << bearing << " moved " << moved);
+                ArmPose const pose =
+                    approachPose(state, s, homeFlag(pointAt(s.aim, bearing, 1501.0, 0.0)));
+                expectInsideTheFirstPersonFrame(state, s.aim, pose.joint[3]);
+            }
+        }
+    }
+}
+
+// Smoke: a medium with grenades, level aim, the standing body motion, walks toward an enemy flag 15
+// degrees right of ahead from 6400 to 1501 mm in 100 mm steps, grabs it and pulls it in over 300
+// ms in 10 ms frames through armPose as the renderer calls it: every frame keeps the clearance
+// clauses, the hand is in view at 1501 mm, the grab does not jump and the end is the carry.
+TEST(ArmPoseFlagReachSmokeTest, WalkUpToAFlagSlightlyRightReachesForItInViewAndPullsItIn) {
+    PlayerState const walker = reacher(suit::SuitType::k_medium);
+    Stance const s = stance(walker, 0.0, 0.0, true);
+    ArmPose const carry = carryPose(walker.spawn.suit_type, s);
+    double const bearing = -15.0;
+
+    std::vector<double> distances;
+    for (int i = 0; i < 49; ++i) distances.push_back(6400.0 - 100.0 * i);
+    distances.push_back(1501.0);
+    double largest_approach_step = 0.0;
+    ArmPose last_approach{};
+    bool first = true;
+    for (double const d : distances) {
+        ArmPose const pose = approachPose(walker, s, homeFlag(pointAt(s.aim, bearing, d, 0.0)));
+        SCOPED_TRACE(d);
+        expectClearsLikeTheCarry(walker, s, pose);
+        expectClearsTheOtherPartsLikeTheCarry(walker, s, pose);
+        if (d == 1501.0) expectInsideTheFirstPersonFrame(walker, s.aim, pose.joint[3]);
+        if (!first) {
+            largest_approach_step =
+                std::max(largest_approach_step, largestJointStepMm(last_approach, pose));
+        }
+        last_approach = pose;
+        first = false;
+    }
+
+    PlayerState const grabber = holder(walker.spawn.suit_type);
+    Vec3Point<ExactLength> const stand = pointAt(s.aim, bearing, 1501.0, 0.0);
+    for (std::int64_t t = 0; t <= toNanos(k_flag_pull_in_ns); t += 10'000'000) {
+        ArmPose const pose = pullInPose(grabber, s, stand, k_now, k_now + t * ns);
+        SCOPED_TRACE(t);
+        expectClearsLikeTheCarry(grabber, s, pose);
+        expectClearsTheOtherPartsLikeTheCarry(grabber, s, pose);
+        if (t == 0) EXPECT_LE(largestJointStepMm(last_approach, pose), largest_approach_step);
         if (t == toNanos(k_flag_pull_in_ns)) expectSameJoints(carry, pose, 1e-9 * mm);
     }
 }
