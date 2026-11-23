@@ -95,5 +95,17 @@ TEST(MakeBoundsGridFragUniformsTest, CircleCopiesCentreAndRadiusAndClosesTheRing
     }
 }
 
+TEST(MakeBoundsGridFragUniformsTest, PacksTheDrawDistanceAndItsFullDistance) {
+    for (double const d : {0.0, k_d,
+                           unbound::render::boundsGridDrawDistanceMm(
+                               unbound::render::k_bounds_grid_distance_max_m)}) {
+        BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(
+            0.0f, 0.0f, 0.0f, false, BoundsStyle{}, 0.0f, 0.0f, 0.0f, PlayBoundsMm{}, d);
+        EXPECT_FLOAT_EQ(u.params[1], static_cast<float>(d)) << d;
+        EXPECT_FLOAT_EQ(u.params[2], static_cast<float>(unbound::render::boundsGridFadeFullMm(d)))
+            << d;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
