@@ -406,6 +406,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_range = false;
     bool seen_terrain = false;
     bool seen_shots = false;
+    bool seen_heading_up = false;
     bool seen_set = false;
     bool seen_file = false;
     bool seen_team_border = false;
@@ -547,8 +548,8 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             }
             seen_radius = true;
         } else if (key == "range") {
-            if (!parseFloatValue(value, &e.range_m) || e.range_m < 0.0f) {
-                return HudParseError{line_index, "range must be a number >= 0"};
+            if (!parseFloatValue(value, &e.range_m) || !(e.range_m > 0.0f)) {
+                return HudParseError{line_index, "range must be a number > 0"};
             }
             seen_range = true;
         } else if (key == "terrain") {
@@ -569,6 +570,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "shots must be 0 or 1"};
             }
             seen_shots = true;
+        } else if (key == "heading_up") {
+            if (value == "0") {
+                e.heading_up = false;
+            } else if (value == "1") {
+                e.heading_up = true;
+            } else {
+                return HudParseError{line_index, "heading_up must be 0 or 1"};
+            }
+            seen_heading_up = true;
         } else if (key == "set") {
             std::optional<HudKeySet> const keyset = keySetFromString(value);
             if (!keyset.has_value()) {
@@ -631,6 +641,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         if (seen_range) return HudParseError{line_index, "unknown key: range"};
         if (seen_terrain) return HudParseError{line_index, "unknown key: terrain"};
         if (seen_shots) return HudParseError{line_index, "unknown key: shots"};
+        if (seen_heading_up) return HudParseError{line_index, "unknown key: heading_up"};
     }
     if (e.type != HudElementType::k_keymap) {
         if (seen_set) return HudParseError{line_index, "unknown key: set"};
@@ -696,9 +707,10 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
     if (e.keyset != HudKeySet::k_free) out << " set=" << keySetToString(e.keyset);
-    if (e.range_m != 0.0f) out << " range=" << formatFloat(e.range_m);
+    if (e.range_m != k_minimap_default_range_m) out << " range=" << formatFloat(e.range_m);
     if (!e.terrain) out << " terrain=0";
     if (!e.shots) out << " shots=0";
+    if (e.heading_up) out << " heading_up=1";
     if (e.type == HudElementType::k_text || !e.text.empty()) out << " text=\"" << e.text << "\"";
     if (e.type == HudElementType::k_bar) out << " stat=" << barStatToString(e.stat);
     if (e.type == HudElementType::k_line || e.thickness_px != 1.0f) {

@@ -95,6 +95,10 @@ struct HudColor {
     friend bool operator==(HudColor const&, HudColor const&) = default;
 };
 
+/// \brief Default `range=` of a `minimap` element in metres: above every shipped play field's
+///   half-size, so the default frames the whole field (render/minimap_layout.hpp's minimapFrame).
+inline constexpr float k_minimap_default_range_m = 2000.0f;
+
 /// \brief One parsed HUD element line: every token the grammar accepts. Type-specific tokens a
 ///   given `type` does not use are left at their default. `width`/`height` of 0 means "no `size=`
 ///   token was given" -- resolveHudRect falls back to the caller's content size for the seven
@@ -132,14 +136,18 @@ struct HudElement {
     bool keys = true;
     /// \brief `keymap` only: which cap layout to draw (default k_free).
     HudKeySet keyset = HudKeySet::k_free;
-    /// \brief `minimap` only: metres of world shown across the element's WIDTH, centred on the
-    ///   viewer; 0 (default) = the whole map, drawn in the element rect shrunk to the map's aspect
-    ///   (render/minimap_layout.hpp's minimapDrawRect).
-    float range_m = 0.0f;
+    /// \brief `minimap` only: how far the view reaches, in metres -- the world distance from the
+    ///   view centre to the nearer edge of the drawn rect, capped so the view never shows less
+    ///   than it would at the whole-field fit (render/minimap_layout.hpp's minimapFrame). Always
+    ///   > 0; default k_minimap_default_range_m.
+    float range_m = k_minimap_default_range_m;
     /// \brief `minimap` only: draw the height-shaded terrain under the symbols (default true).
     bool terrain = true;
     /// \brief `minimap` only: draw projectiles and explosions (default true).
     bool shots = true;
+    /// \brief `minimap` only: turn the map so the viewer's facing points up (default false:
+    ///   world +y up).
+    bool heading_up = false;
     std::string text;
     /// `bar`'s reading; meaningless for every other type (left at k_health).
     HudBarStat stat = HudBarStat::k_health;
@@ -197,10 +205,11 @@ struct HudParseError {
 ///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
 ///   five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is
 ///   the error "stat must be health, shield, energy, speed or arm". `minimap` additionally
-///   accepts `range=<number >= 0>` (error "range must be a number >= 0" otherwise, default 0),
-///   `terrain=0|1` and `shots=0|1` (the same 0/1 rule as `enabled`, defaulting to true); any of
-///   these three keys given to a line whose (possibly later-overridden) `type` is not `minimap`
-///   is the same "unknown key" error as any other unrecognised key. `keymap` additionally accepts
+///   accepts `range=<number > 0>` (error "range must be a number > 0", default
+///   `k_minimap_default_range_m`), `terrain=0|1`, `shots=0|1` and `heading_up=0|1` (the `enabled`
+///   0/1 rule; `heading_up` errors "heading_up must be 0 or 1"; terrain and shots default true,
+///   heading_up false); any of these four on a line whose (possibly later-overridden) `type` is
+///   not `minimap` is "unknown key: <key>". `keymap` additionally accepts
 ///   `set=free|slice|auto` (HudKeySet, default `free`), the same "unknown key" error on a
 ///   non-`keymap` line, and "set must be free, slice or auto" for any other value.
 ///   `type=status_bars` is an "unknown type" error (use a `panel` plus three `bar`s). A colour
@@ -230,14 +239,14 @@ struct HudParseError {
 ///   type-specific token in the order HudElement declares them, each omitted when it still equals
 ///   its HudElement default (so a
 ///   value parseHudElement would already reconstruct without the token is never spelled out);
-///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
-///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
-///   neither); `set=` is emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips
-///   the same as `set=slice`); `team_border=1` is emitted right after `border=` only when true,
-///   then `team_bg=1` only when true;
-///   `team=<n>` is emitted right after `size=` for `player_list` (always, 0 included) and never
-///   for any other type.
-///   Round-trip identity holds: parseHudElement(serializeHudElement(e))
+///   `stat=` is emitted only for `bar`; `range=` is emitted only when `range_m !=
+///   k_minimap_default_range_m`, `terrain=0`/`shots=0` only when false, `heading_up=1` only when
+///   true (after `shots`), so a `minimap` line with the defaults emits none of them; `set=` is
+///   emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips the same as
+///   `set=slice`); `team_border=1` is emitted right after `border=` only when true, then
+///   `team_bg=1` only when true; `team=<n>` is emitted right after `size=` for `player_list`
+///   (always, 0 included) and never for any other type. Round-trip identity holds:
+///   parseHudElement(serializeHudElement(e))
 ///   == e for any `e` a real parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 

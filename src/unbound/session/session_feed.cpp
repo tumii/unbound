@@ -191,7 +191,8 @@ std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".
 
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
                      SessionViewBuilder* session_view) {
-    ring->push_back(ChatLineTag{line.from_agent, line.scope, line.text, now_ns});
+    ring->push_back(
+        ChatLineTag{line.from_agent, line.scope, line.text, now_ns, line.spotted_agent});
     while (ring->size() > k_max_chat_backlog) ring->pop_front();
     session_view->setChat(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }

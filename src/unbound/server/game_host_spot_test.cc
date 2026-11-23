@@ -146,37 +146,43 @@ bool isSpotFrom(ChatLine const& l, std::uint64_t from) {
     return l.from_agent == from && l.text.starts_with("Spotted ");
 }
 
-TEST(GameHostSpotTest, ASpotLineReachesTheSpottersTeamAndNotTheTarget) {
-    Rig rig;
+// The ego (team 1) lasers joiner `b` (team 2) until marked, with joiner `a` on team 1, then
+// pumps a few more ticks so the line is delivered.
+void spotFromEgo(Rig& rig, Peer& a, Peer& b) {
     ModeRules rules = rulesFor(ModeKind::k_tdm);
     rules.warmup_s = 0;
     rules.time_limit_s = 0;
     rules.score_limit = 0;
     rig.host.setModeRules(rules);
-    ASSERT_TRUE(rig.host.requestLocalTeam(1));
+    EXPECT_TRUE(rig.host.requestLocalTeam(1));
     rig.host.respawnLocal(makeAgent(k_ego_x_mm, 0.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
                           /*reserve_only=*/false);
 
-    Peer a{&rig.link.client()};
-    Peer b{&rig.link.addClient()};
     rig.join(a, {&a, &b}, 1);
     rig.join(b, {&a, &b}, 2);
-    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+    EXPECT_NE(a.agent_id, k_unspawned_agent_id);
+    EXPECT_NE(b.agent_id, k_unspawned_agent_id);
 
     bool marked = false;
     for (int t = 0; t < k_tick_budget && !marked; ++t) {
         PlayerState const* ego = bodyOf(rig.host.state(), k_ego_agent_id);
         PlayerState const* target = bodyOf(rig.host.state(), b.agent_id);
-        ASSERT_NE(ego, nullptr);
-        ASSERT_NE(target, nullptr);
+        if (ego == nullptr || target == nullptr) return;
         rig.host.setLocalInput(laserOn(*ego, *target));
         rig.pump({&a, &b});
         marked = bodyOf(rig.host.state(), k_ego_agent_id)->live.look.laser_mark ==
                  std::optional<std::uint64_t>{b.agent_id};
     }
-    ASSERT_TRUE(marked) << "test setup: stepWorld must write the laser mark";
+    EXPECT_TRUE(marked) << "test setup: stepWorld must write the laser mark";
     for (int t = 0; t < 6; ++t) rig.pump({&a, &b});
+}
+
+TEST(GameHostSpotTest, ASpotLineReachesTheSpottersTeamAndNotTheTarget) {
+    Rig rig;
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    spotFromEgo(rig, a, b);
+    ASSERT_FALSE(::testing::Test::HasFailure());
 
     auto const spotted = [](std::vector<ChatLine> const& chat) {
         return std::count_if(chat.begin(), chat.end(),
@@ -187,6 +193,51 @@ TEST(GameHostSpotTest, ASpotLineReachesTheSpottersTeamAndNotTheTarget) {
     EXPECT_EQ(spotted(rig.ego_chat), 1) << "the spotter's own queue has it";
     for (ChatLine const& l : a.chat) {
         if (isSpotFrom(l, k_ego_agent_id)) EXPECT_EQ(l.scope, ChatScope::k_team);
+    }
+}
+
+TEST(GameHostSpotTest, TheJoinerAndTheEgoLinesNameTheTarget) {
+    Rig rig;
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    spotFromEgo(rig, a, b);
+    ASSERT_FALSE(::testing::Test::HasFailure());
+    int seen = 0;
+    for (ChatLine const& l : a.chat) {
+        if (!isSpotFrom(l, k_ego_agent_id)) continue;
+        ++seen;
+        EXPECT_EQ(l.spotted_agent, std::optional<std::uint64_t>{b.agent_id}) << l.text;
+    }
+    EXPECT_EQ(seen, 1) << "the teammate's decoded line";
+    seen = 0;
+    for (ChatLine const& l : rig.ego_chat) {
+        if (!isSpotFrom(l, k_ego_agent_id)) continue;
+        ++seen;
+        EXPECT_EQ(l.spotted_agent, std::optional<std::uint64_t>{b.agent_id}) << l.text;
+    }
+    EXPECT_EQ(seen, 1) << "the listen-host ego's local line";
+}
+
+TEST(GameHostSpotTest, TypedLinesInTheSameMatchNameNoTarget) {
+    Rig rig;
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    spotFromEgo(rig, a, b);
+    ASSERT_FALSE(::testing::Test::HasFailure());
+    rig.host.postLocalChat(ChatScope::k_team, "ego team line");
+    rig.host.postLocalChat(ChatScope::k_all, "ego all line");
+    a.stream.send(encodeChat(ChatMessage{ChatScope::k_team, "mate team line"}));
+    a.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "mate all line"}));
+    for (int t = 0; t < 6; ++t) rig.pump({&a, &b});
+
+    for (std::vector<ChatLine> const* chat : {&a.chat, &rig.ego_chat}) {
+        int typed = 0;
+        for (ChatLine const& l : *chat) {
+            if (!l.text.ends_with(" line")) continue;
+            ++typed;
+            EXPECT_EQ(l.spotted_agent, std::nullopt) << l.text;
+        }
+        EXPECT_GT(typed, 0) << "test setup: a typed line must reach each team-1 listener";
     }
 }
 
