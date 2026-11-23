@@ -921,7 +921,7 @@ std::vector<std::pair<double, double>> taperedBoxSlicePoints(Slice const& slice,
 
 void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                       Slice const& slice, int window_width, int window_height, bool ego_has_body,
-                      double ego_x_mm, double ego_y_mm) {
+                      double ego_x_mm, double ego_y_mm, double draw_distance_mm) {
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     std::array<std::optional<double>, 2> const crossings = boundsLineCrossings(bounds, slice);
 
@@ -935,7 +935,7 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 
     for (std::optional<double> const& s_c : crossings) {
         if (!s_c.has_value()) continue;
-        float const fade = render::boundsGridFade(std::abs(*s_c - s_focus));
+        float const fade = render::boundsGridFade(std::abs(*s_c - s_focus), draw_distance_mm);
         float const alpha = map.bounds_style.color.a * fade;
         if (alpha <= 0.01f) continue;
 

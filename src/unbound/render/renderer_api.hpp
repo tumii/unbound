@@ -354,6 +354,12 @@ struct FrameScene {
     /// [0, 128] by the renderer; 0 draws none, and terrain and structures then draw exactly as
     /// they do without local lights. The default equals `render::k_local_lights_default`.
     int local_lights = 32;
+    /// How far from the focus the in-game boundary grid shows, in metres (`graphics` config
+    /// `bounds_grid_distance_m`, applied live); the renderers clamp it to [0, 200] through
+    /// render::boundsGridDrawDistanceMm. 0 draws neither the 3D faces nor the 2D side-view line;
+    /// the map-select ring and the 2D bird's-eye outline draw at every value. The default equals
+    /// `render::k_bounds_grid_distance_default_m`.
+    int bounds_grid_distance_m = 50;
     /// How much of the ego's smoothed board roll of a ski lock its own first-person view rolls
     /// by, in percent (`graphics` config `first_person_tilt_percent`, applied live;
     /// render/view_cameras.hpp `firstPersonTiltRad`). Only the ego's own first-person camera

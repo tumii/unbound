@@ -13,6 +13,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -1311,6 +1312,30 @@ TEST_F(FrameAssemblyTest, SmokeGraphicsFileLocalLightsReachTheFrameScene) {
     m_config = parsed.config;
     begin();
     EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).local_lights, 7);
+}
+
+// -- boundary grid draw distance --------------------------------------------------------------
+
+TEST(BoundsGridDistanceDefaultTest, ConfigSceneAndRenderDefaultsAgree) {
+    EXPECT_EQ(GameConfig{}.bounds_grid_distance_m, FrameScene{}.bounds_grid_distance_m);
+    EXPECT_EQ(FrameScene{}.bounds_grid_distance_m,
+              unbound::render::k_bounds_grid_distance_default_m);
+    EXPECT_EQ(unbound::render::k_bounds_grid_distance_default_m, 50);
+}
+
+// Smoke: the configured value reaches the drawn scene through assembleFrame and
+// buildAssembledScene.
+TEST_F(FrameAssemblyTest, SmokeNonDefaultBoundsGridDistanceReachesTheFrameScene) {
+    m_config.bounds_grid_distance_m = GameConfig{}.bounds_grid_distance_m == 7 ? 8 : 7;
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).bounds_grid_distance_m,
+              m_config.bounds_grid_distance_m);
+}
+
+TEST_F(FrameAssemblyTest, SmokeZeroBoundsGridDistanceReachesTheFrameScene) {
+    m_config.bounds_grid_distance_m = 0;
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).bounds_grid_distance_m, 0);
 }
 
 }  // namespace

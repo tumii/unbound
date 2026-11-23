@@ -194,6 +194,17 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
+// bounds_grid_distance_m is listed among the live graphics fields (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, BoundsGridDistanceIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "bounds_grid_distance_m") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "bounds_grid_distance_m missing from the descriptor table";
+}
+
 // local_lights is listed among the live graphics fields (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, LocalLightsIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -307,6 +318,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
         if (field.key == "local_lights") continue;
+        if (field.key == "bounds_grid_distance_m") continue;
         if (field.key == "self_view") continue;
         if (field.key == "vsync") continue;
         if (field.key == "max_render_fps") continue;

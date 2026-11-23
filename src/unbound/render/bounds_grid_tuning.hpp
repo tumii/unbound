@@ -9,11 +9,27 @@
 
 namespace unbound::render {
 
-/// \brief Distance at which the boundary grid starts fading in, in world millimetres.
-inline constexpr double k_bounds_fade_start_mm = 20000.0;
+/// \brief Default of the graphics key `bounds_grid_distance_m` and of
+///   `FrameScene::bounds_grid_distance_m`, in metres.
+inline constexpr int k_bounds_grid_distance_default_m = 50;
 
-/// \brief Distance at which the boundary grid is fully solid/glowing, in world millimetres.
-inline constexpr double k_bounds_fade_full_mm = 10000.0;
+/// \brief Largest value of the graphics key `bounds_grid_distance_m`, in metres.
+inline constexpr int k_bounds_grid_distance_max_m = 200;
+
+/// \brief The boundary grid's draw distance in world millimetres for a `bounds_grid_distance_m`
+///   setting: `clamp(distance_m, 0, k_bounds_grid_distance_max_m) * 1000`.
+/// \detail Total: a negative setting gives 0, one above the maximum gives the maximum's
+///   millimetres. Pure, constexpr.
+[[nodiscard]] constexpr double boundsGridDrawDistanceMm(int distance_m) {
+    return static_cast<double>(std::clamp(distance_m, 0, k_bounds_grid_distance_max_m)) * 1000.0;
+}
+
+/// \brief The distance within which the boundary grid is fully drawn, for draw distance
+///   `draw_distance_mm`: `max(0, draw_distance_mm) / 2`.
+/// \detail Pure, constexpr.
+[[nodiscard]] constexpr double boundsGridFadeFullMm(double draw_distance_mm) {
+    return std::max(0.0, draw_distance_mm) / 2.0;
+}
 
 /// \brief Grid line half-width in screen pixels, matching structure.frag's k_grid_line_width_px.
 inline constexpr float k_bounds_line_width_px = 1.25f;
@@ -81,15 +97,20 @@ inline constexpr double k_bounds_overview_ring_height_mm = 2000.0;
 ///   grid over the player's own body between the camera and the suit).
 inline constexpr double k_bounds_camera_clear_mm = 1500.0;
 
-/// \brief Distance fade of the boundary grid: 1 at or inside `k_bounds_fade_full_mm`, 0 at or
-///   beyond `k_bounds_fade_start_mm`, smoothstep between (the exact curve the shader applies, so
-///   the 2D side view and the 3D faces agree).
-/// \pre `distance_mm >= 0`; a negative distance is treated as 0.
-[[nodiscard]] constexpr float boundsGridFade(double distance_mm) {
+/// \brief Distance fade of the boundary grid for draw distance D = `draw_distance_mm`.
+/// \detail D <= 0: 0 for every distance (the grid is never drawn). D > 0: 1 at or inside
+///   `boundsGridFadeFullMm(D)`, 0 at or beyond D, `1 - smoothstep` between (the exact curve
+///   bounds_grid.frag applies, so the 2D side view and the 3D faces agree; 0.5 at the midpoint
+///   3D/4). A negative `distance_mm` is treated as 0. Non-increasing in `distance_mm`,
+///   non-decreasing in D. Pure, constexpr.
+[[nodiscard]] constexpr float boundsGridFade(double distance_mm, double draw_distance_mm) {
+    if (draw_distance_mm <= 0.0) {
+        return 0.0f;
+    }
     double const clamped_distance_mm = std::max(0.0, distance_mm);
-    double const span_mm = k_bounds_fade_start_mm - k_bounds_fade_full_mm;
-    double const t = std::clamp(
-        (clamped_distance_mm - k_bounds_fade_full_mm) / (span_mm != 0.0 ? span_mm : 1.0), 0.0, 1.0);
+    double const full_mm = boundsGridFadeFullMm(draw_distance_mm);
+    double const t =
+        std::clamp((clamped_distance_mm - full_mm) / (draw_distance_mm - full_mm), 0.0, 1.0);
     double const smooth = t * t * (3.0 - 2.0 * t);
     return static_cast<float>(1.0 - smooth);
 }

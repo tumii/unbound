@@ -49,7 +49,8 @@ BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_
                                                   float focus_z_mm, bool overview,
                                                   BoundsStyle const& style, float camera_x_mm,
                                                   float camera_y_mm, float camera_z_mm,
-                                                  PlayBoundsMm const& bounds) {
+                                                  PlayBoundsMm const& bounds,
+                                                  double draw_distance_mm) {
     BoundsGridFragUniforms u = {};
     u.focus_pos_mm[0] = focus_x_mm;
     u.focus_pos_mm[1] = focus_y_mm;
@@ -60,8 +61,8 @@ BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_
     u.color[2] = style.color.b;
     u.color[3] = style.color.a;
     u.params[0] = static_cast<float>(style.grid_spacing_mm);
-    u.params[1] = static_cast<float>(unbound::render::k_bounds_fade_start_mm);
-    u.params[2] = static_cast<float>(unbound::render::k_bounds_fade_full_mm);
+    u.params[1] = static_cast<float>(draw_distance_mm);
+    u.params[2] = static_cast<float>(unbound::render::boundsGridFadeFullMm(draw_distance_mm));
     u.params[3] = 0.0f;
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -243,7 +244,8 @@ BoundsGridRenderer::~BoundsGridRenderer() {
 void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                 float const mvp[16], float focus_x_mm, float focus_y_mm,
                                 float focus_z_mm, bool overview, float camera_x_mm,
-                                float camera_y_mm, float camera_z_mm) {
+                                float camera_y_mm, float camera_z_mm, float draw_distance_mm) {
+    if (!overview && draw_distance_mm <= 0.0f) return;
     DrawRange const& range = overview ? m_overview : m_tall;
     if (m_pipeline == nullptr || range.num_indices == 0) return;
 
@@ -251,9 +253,9 @@ void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
 
-    BoundsGridFragUniforms const frag_uniforms =
-        makeBoundsGridFragUniforms(focus_x_mm, focus_y_mm, focus_z_mm, overview, m_style,
-                                   camera_x_mm, camera_y_mm, camera_z_mm, m_inset_bounds);
+    BoundsGridFragUniforms const frag_uniforms = makeBoundsGridFragUniforms(
+        focus_x_mm, focus_y_mm, focus_z_mm, overview, m_style, camera_x_mm, camera_y_mm,
+        camera_z_mm, m_inset_bounds, static_cast<double>(draw_distance_mm));
     SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
     SDL_GPUBufferBinding vbind = {};

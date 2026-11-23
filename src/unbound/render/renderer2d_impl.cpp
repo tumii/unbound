@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -252,7 +253,8 @@ class Renderer2d final : public Renderer {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
             drawPlayBounds2D(m_renderer, m_camera, *m_map, s.slice, m_width, m_height,
                              s.ego_has_body, mmD(snapshot.live.body.position.x),
-                             mmD(snapshot.live.body.position.y));
+                             mmD(snapshot.live.body.position.y),
+                             render::boundsGridDrawDistanceMm(s.bounds_grid_distance_m));
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,

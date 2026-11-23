@@ -44,16 +44,18 @@ struct BoundsGridFragUniforms {
 static_assert(sizeof(BoundsGridFragUniforms) == 80);
 
 /// \brief Packs the block: focus = {x, y, z, overview ? 1 : 0}, colour copied r, g, b, a,
-///   params = {style.grid_spacing_mm, k_bounds_fade_start_mm, k_bounds_fade_full_mm, 0},
+///   params = {style.grid_spacing_mm, draw_distance_mm, boundsGridFadeFullMm(draw_distance_mm), 0},
 ///   camera_pos_mm = {camera_x_mm, camera_y_mm, camera_z_mm, 0}, and shape from `bounds` (the
 ///   inset bounds the wall was built from): a rectangle gives {0, 0, 0, style.grid_spacing_mm}; a
 ///   circle gives {cx, cy, r, 2*pi*r / max(1, round(2*pi*r / style.grid_spacing_mm))}, the
 ///   spacing that closes the ring in whole cells.
 /// \detail Pure; the only place the host-side order is decided, so a gtest pins it against the
-///   GLSL declaration without a GPU.
+///   GLSL declaration without a GPU. Packs `draw_distance_mm` as given (render() never draws the
+///   in-game faces when it is <= 0).
 [[nodiscard]] BoundsGridFragUniforms makeBoundsGridFragUniforms(
     float focus_x_mm, float focus_y_mm, float focus_z_mm, bool overview, BoundsStyle const& style,
-    float camera_x_mm, float camera_y_mm, float camera_z_mm, PlayBoundsMm const& bounds);
+    float camera_x_mm, float camera_y_mm, float camera_z_mm, PlayBoundsMm const& bounds,
+    double draw_distance_mm);
 
 class BoundsGridRenderer {
    public:
@@ -84,10 +86,13 @@ class BoundsGridRenderer {
     ///   distance fade is measured from (the ego, else the followed agent, else the camera);
     ///   ignored when `overview` replaces the whole shading with a solid k_bounds_overview_alpha
     ///   fill (map-select camera). `camera_*_mm` is the render camera's own world position, used
-    ///   for the in-game near-camera fade (ignored when `overview`).
+    ///   for the in-game near-camera fade (ignored when `overview`). `draw_distance_mm` is the
+    ///   in-game draw distance (render::boundsGridDrawDistanceMm); when `overview` is false and it
+    ///   is <= 0, nothing is recorded (no uniform push, no draw); with `overview` set it is
+    ///   ignored.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float focus_x_mm, float focus_y_mm, float focus_z_mm, bool overview,
-                float camera_x_mm, float camera_y_mm, float camera_z_mm);
+                float camera_x_mm, float camera_y_mm, float camera_z_mm, float draw_distance_mm);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base vertex offset (chunk
