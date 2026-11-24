@@ -82,6 +82,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
+    host.setAdminPassword(serve_settings.admin_password);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
     host.setMapCatalog(discoverMapCatalog(platform::resolveRuntimePath("maps")));
