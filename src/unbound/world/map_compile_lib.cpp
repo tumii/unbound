@@ -1641,6 +1641,26 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
 
 namespace {
 
+// Whether `s`, if a capsule, has radius_mm > 0 and half_z_mm >= 0 (every other kind passes).
+bool capsuleShapeValid(StructurePrimitive const& s) {
+    return s.kind != StructureKind::k_capsule || (s.radius_mm > 0.0 && s.half_z_mm >= 0.0);
+}
+
+// `s` with its style (spec.structure_style overlaid with the placement's colours) and its
+// ground_relative z (topSurfaceHeight of `map` at its centre) resolved.
+StructurePrimitive resolvePlacement(GameMap const& map, ManifestSpec const& spec,
+                                    StructurePrimitive s, StructurePlacement const& placement) {
+    s.style = spec.structure_style;
+    if (placement.fill_color) s.style.fill_color = *placement.fill_color;
+    if (placement.grid_color) s.style.grid_color = *placement.grid_color;
+    if (placement.outline_color) s.style.outline_color = *placement.outline_color;
+    if (placement.ground_relative) {
+        s.center_z_mm +=
+            topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm).numerical_value_in(mm);
+    }
+    return s;
+}
+
 // A structure whose placement has carve_terrain, resolved (style, ground_relative z) but
 // neither cut nor mirrored, with its authored index.
 struct CarveHost {
@@ -1660,16 +1680,12 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<StructurePrimitive> out;
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
-        StructurePrimitive s = spec.structures[i];
         StructurePlacement const& placement = spec.placements[i];
-        s.style = spec.structure_style;
-        if (placement.fill_color) s.style.fill_color = *placement.fill_color;
-        if (placement.grid_color) s.style.grid_color = *placement.grid_color;
-        if (placement.outline_color) s.style.outline_color = *placement.outline_color;
-        if (placement.ground_relative) {
-            s.center_z_mm += topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm)
-                                 .numerical_value_in(mm);
+        if (!capsuleShapeValid(spec.structures[i])) {
+            fail("bake: structure " + std::to_string(i) +
+                 ": a capsule needs radius_mm > 0 and half_z_mm >= 0");
         }
+        StructurePrimitive s = resolvePlacement(map, spec, spec.structures[i], placement);
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
         }
@@ -1702,6 +1718,47 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         }
     }
     return out;
+}
+
+// Appends each spec.features entry to *structures as one run of unstructured blocks (style and
+// ground_relative z resolved like a structure's), then, for a mirrored feature, one run per active
+// mirror copy in the order X, Y, X then Y; each run is pushed onto *features.
+void placeFeatures(GameMap const& map, ManifestSpec const& spec, MirrorAxes const& axes,
+                   std::vector<StructurePrimitive>* structures, std::vector<MapFeature>* features) {
+    for (std::size_t i = 0; i < spec.features.size(); ++i) {
+        FeatureSource const& feature = spec.features[i];
+        std::string const ctx = "bake: features[" + std::to_string(i) + "]";
+        if (feature.block_placements.size() != feature.blocks.size()) {
+            fail(ctx + ": needs one block placement per block");
+        }
+        std::vector<StructurePrimitive> run;
+        for (std::size_t b = 0; b < feature.blocks.size(); ++b) {
+            if (!capsuleShapeValid(feature.blocks[b])) {
+                fail(ctx + ".blocks[" + std::to_string(b) +
+                     "]: a capsule needs radius_mm > 0 and half_z_mm >= 0");
+            }
+            StructurePrimitive s =
+                resolvePlacement(map, spec, feature.blocks[b], feature.block_placements[b]);
+            s.surface = StructureSurface::k_unstructured;
+            run.push_back(s);
+        }
+        auto const emit = [&](auto const& transform) {
+            features->push_back({.look = feature.look,
+                                 .first_structure = static_cast<std::uint32_t>(structures->size()),
+                                 .structure_count = static_cast<std::uint32_t>(run.size()),
+                                 .seed = feature.seed});
+            for (StructurePrimitive const& s : run) structures->push_back(transform(s));
+        };
+        emit([](StructurePrimitive const& s) { return s; });
+        if (!feature.mirror) continue;
+        if (axes.x) emit([](StructurePrimitive const& s) { return reflectStructureX(s); });
+        if (axes.y) emit([](StructurePrimitive const& s) { return reflectStructureY(s); });
+        if (axes.x && axes.y) {
+            emit([](StructurePrimitive const& s) {
+                return reflectStructureY(reflectStructureX(s));
+            });
+        }
+    }
 }
 
 // Reflects a plan-view footprint across x = 0 (or y = 0 via reflectPlanShapeY).
@@ -3594,6 +3651,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     buildRegionIndex(&map);
     std::vector<CarveHost> carve_hosts;
     map.structures = placeStructures(map, spec, axes, warnings, &carve_hosts);
+    placeFeatures(map, spec, axes, &map.structures, &map.features);
     markJoinedPipeEnds(&map.structures);
     if (!carve_hosts.empty()) {
         appendCarveRegions(&map, spec, axes, carve_hosts);
