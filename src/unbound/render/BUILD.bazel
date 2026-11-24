@@ -3065,6 +3065,22 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
+# Feature meshes: one weathered surface-nets solid per rock or cliff of GameMap::features, a
+# faceted prism per crystal capsule block, and the crystals' static lights. Pure.
+cc_library(
+    name = "feature_mesh",
+    srcs = ["feature_mesh.cpp"],
+    hdrs = ["feature_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":local_light",
+        ":structure_mesh",
+        "//src/unbound/world:map_data",
+        "//unbound/common:types",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # Structure draw pass: uploads the structure mesh once, owns the pipeline
 # (structure vertex + fragment shaders), records one indexed draw per run of
 # equal style (mergeStructureBatches).

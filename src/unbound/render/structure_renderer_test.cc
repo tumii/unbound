@@ -12,8 +12,8 @@ namespace {
 
 // --- makeStructureFragUniforms: the host-side packing pinned against the GLSL layout ----------
 
-TEST(MakeStructureFragUniformsTest, StructSizeIsEightVec4PlusTheShadowBlock) {
-    EXPECT_EQ(sizeof(StructureFragUniforms), 8 * 16 + sizeof(render::ShadowFragUniforms));
+TEST(MakeStructureFragUniformsTest, StructSizeIsNineVec4PlusTheShadowBlock) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 9 * 16 + sizeof(render::ShadowFragUniforms));
 }
 
 TEST(MakeStructureFragUniformsTest, FogWeightLandsInCameraPosW) {
