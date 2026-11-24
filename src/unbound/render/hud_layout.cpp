@@ -707,10 +707,10 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
     if (e.keyset != HudKeySet::k_free) out << " set=" << keySetToString(e.keyset);
-    if (e.range_m != k_minimap_default_range_m) out << " range=" << formatFloat(e.range_m);
-    if (!e.terrain) out << " terrain=0";
-    if (!e.shots) out << " shots=0";
-    if (e.heading_up) out << " heading_up=1";
+    if (e.type == HudElementType::k_minimap) {
+        out << " range=" << formatFloat(e.range_m) << " terrain=" << (e.terrain ? 1 : 0)
+            << " shots=" << (e.shots ? 1 : 0) << " heading_up=" << (e.heading_up ? 1 : 0);
+    }
     if (e.type == HudElementType::k_text || !e.text.empty()) out << " text=\"" << e.text << "\"";
     if (e.type == HudElementType::k_bar) out << " stat=" << barStatToString(e.stat);
     if (e.type == HudElementType::k_line || e.thickness_px != 1.0f) {
