@@ -1250,10 +1250,17 @@ cc_test(
     ],
 )
 
+# In the smoke stage: it bakes every shipped map's structures, and the largest map alone takes
+# minutes, which runs past the default limit.
 cc_test(
     name = "structure_mesh_test",
+    timeout = "long",
     srcs = ["structure_mesh_test.cc"],
     data = ["//maps:all_fpsmaps"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":structure_mesh",
         "//src/unbound/world:map_data",
