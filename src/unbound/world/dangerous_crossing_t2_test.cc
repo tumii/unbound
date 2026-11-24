@@ -1,0 +1,198 @@
+// The hand-edited default `dangerous_crossing_t2`, probed through loadMap and
+// structureContainsPoint: each base roof carries an open tunnel with a drop to the flag; the
+// pagoda roofs float over an open 45-degree bevelled base; the bridge decks run straight, open and
+// continuous between railings, with the round head discs below the deck at both ends.
+// Points are given in each piece's local frame (u, v, z) in the manifest, then turned to world by
+// the map's one quarter turn: manifest (x, y) -> world (-y, x), z unchanged.
+
+#include <cmath>
+#include <numbers>
+
+#include "gtest/gtest.h"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+
+namespace unbound {
+namespace {
+
+struct Frame {
+    double cx;
+    double cy;
+    double yaw_deg;
+};
+
+Vec3<double> toWorld(Frame const& f, double u, double v, double z) {
+    double const yaw = f.yaw_deg * std::numbers::pi / 180.0;
+    double const x = f.cx + std::cos(yaw) * u - std::sin(yaw) * v;
+    double const y = f.cy + std::sin(yaw) * u + std::cos(yaw) * v;
+    return Vec3<double>{-y, x, z};
+}
+
+class DangerousCrossingT2Test : public ::testing::Test {
+   protected:
+    static void SetUpTestSuite() {
+        map = new GameMap(loadMap("maps/dangerous_crossing_t2.fpsmap"));
+    }
+    static void TearDownTestSuite() {
+        delete map;
+        map = nullptr;
+    }
+
+    /// Whether some structure of the map contains the local point of frame `f`.
+    static bool solid(Frame const& f, double u, double v, double z) {
+        Vec3<double> const p = toWorld(f, u, v, z);
+        for (StructurePrimitive const& s : map->structures) {
+            if (structureContainsPoint(s, p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static GameMap const* map;
+};
+
+GameMap const* DangerousCrossingT2Test::map = nullptr;
+
+// Base frame and flag floor z; the roof tunnel spans z_f + 18 m to z_f + 24 m.
+struct Base {
+    char const* name;
+    Frame frame;
+    double z_f;
+};
+
+Base const k_bases[] = {
+    {"team1", {-281909.0, 201460.94919243112, -30.0}, 104206.0},
+    {"team2", {217192.0, -129175.05080756888, -30.0}, 110772.0},
+};
+
+struct Pagoda {
+    char const* name;
+    Frame frame;
+    double z_b;  // base top
+    double z_r;  // roof underside
+    double d;    // bevel depth
+};
+
+Pagoda const k_pagodas[] = {
+    {"pagodaA", {343635.0801968008, -86395.00653851763, -179.909}, 141898.0, 147898.0, 1000.0},
+    {"pagodaB", {-387673.12701892224, 269153.56813566457, -60.0}, 155814.0, 161814.0, 2000.0},
+};
+
+struct Bridge {
+    char const* name;
+    Frame frame;    // origin; the deck runs along local +u (s)
+    double z_d;     // deck top
+    double s0;      // deck start
+    double s1;      // deck end
+    double length;  // s of the far head disc
+};
+
+Bridge const k_bridges[] = {
+    {"bridgeA",
+     {-218157.5563769099, 148782.71928024778, -32.287399},
+     76953.0,
+     -10000.0,
+     176000.0,
+     160979.6},
+    {"bridgeB",
+     {158642.81956731208, -92667.75225841635, 147.139729},
+     78597.0,
+     -8000.0,
+     170000.0,
+     160980.0},
+};
+
+TEST_F(DangerousCrossingT2Test, RoofTunnelIsOpenEndToEnd) {
+    for (Base const& b : k_bases) {
+        SCOPED_TRACE(b.name);
+        for (double v = -8000.0; v <= 8000.0; v += 500.0) {
+            for (double u : {-3500.0, 0.0, 3500.0}) {
+                for (double dz : {18500.0, 23500.0}) {
+                    EXPECT_FALSE(solid(b.frame, u, v, b.z_f + dz))
+                        << "u " << u << " v " << v << " dz " << dz;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(DangerousCrossingT2Test, DropFromRoofTunnelToFlagIsOpen) {
+    for (Base const& b : k_bases) {
+        SCOPED_TRACE(b.name);
+        for (double dz = 500.0; dz <= 23500.0; dz += 500.0) {
+            EXPECT_FALSE(solid(b.frame, 0.0, 0.0, b.z_f + dz)) << "dz " << dz;
+        }
+    }
+}
+
+TEST_F(DangerousCrossingT2Test, RoofTunnelHasFloorRidgeAndRoofPlanesAround) {
+    for (Base const& b : k_bases) {
+        SCOPED_TRACE(b.name);
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_TRUE(solid(b.frame, 0.0, s * 5000.0, b.z_f + 17900.0)) << "floor " << s;
+            EXPECT_TRUE(solid(b.frame, s * 5000.0, 0.0, b.z_f + 21000.0)) << "roof plane " << s;
+        }
+        EXPECT_TRUE(solid(b.frame, 0.0, 0.0, b.z_f + 24500.0)) << "ridge";
+    }
+}
+
+TEST_F(DangerousCrossingT2Test, PagodaRoofFloatsOverAnOpenBevelledBase) {
+    double const top_half = 10950.0;
+    for (Pagoda const& p : k_pagodas) {
+        SCOPED_TRACE(p.name);
+        for (double u : {-8000.0, 0.0, 8000.0}) {
+            for (double v : {-8000.0, 0.0, 8000.0}) {
+                for (double z = p.z_b + 250.0; z <= p.z_r - 250.0; z += 500.0) {
+                    EXPECT_FALSE(solid(p.frame, u, v, z)) << "u " << u << " v " << v << " z " << z;
+                }
+            }
+        }
+        EXPECT_TRUE(solid(p.frame, 0.0, 0.0, p.z_r + 500.0)) << "roof";
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_TRUE(solid(p.frame, s * 10500.0, 0.0, p.z_b - 100.0));
+            EXPECT_TRUE(solid(p.frame, 0.0, s * 10500.0, p.z_b - 100.0));
+            for (double d : {250.0, p.d - 250.0}) {
+                double const r = s * (top_half + d);
+                EXPECT_TRUE(solid(p.frame, r, 0.0, p.z_b - d - 100.0)) << "bevel u " << r;
+                EXPECT_FALSE(solid(p.frame, r, 0.0, p.z_b - d + 100.0)) << "bevel u " << r;
+                EXPECT_TRUE(solid(p.frame, 0.0, r, p.z_b - d - 100.0)) << "bevel v " << r;
+                EXPECT_FALSE(solid(p.frame, 0.0, r, p.z_b - d + 100.0)) << "bevel v " << r;
+            }
+        }
+    }
+}
+
+TEST_F(DangerousCrossingT2Test, BridgeDeckIsOpenContinuousAndRailed) {
+    for (Bridge const& b : k_bridges) {
+        SCOPED_TRACE(b.name);
+        for (double s = b.s0 + 250.0; s <= b.s1 - 250.0; s += 500.0) {
+            for (double v : {-3900.0, 0.0, 3900.0}) {
+                for (double dz : {250.0, 2500.0}) {
+                    EXPECT_FALSE(solid(b.frame, s, v, b.z_d + dz))
+                        << "s " << s << " v " << v << " dz " << dz;
+                }
+            }
+            EXPECT_TRUE(solid(b.frame, s, 0.0, b.z_d - 100.0)) << "deck s " << s;
+            EXPECT_TRUE(solid(b.frame, s, 4250.0, b.z_d + 250.0)) << "rail s " << s;
+            EXPECT_TRUE(solid(b.frame, s, -4250.0, b.z_d + 250.0)) << "rail s " << s;
+        }
+    }
+}
+
+TEST_F(DangerousCrossingT2Test, HeadDiscsSitUnderTheDeckAtBothEnds) {
+    for (Bridge const& b : k_bridges) {
+        SCOPED_TRACE(b.name);
+        for (double s : {0.0, b.length}) {
+            for (double v : {-6000.0, 6000.0}) {
+                EXPECT_TRUE(solid(b.frame, s, v, b.z_d - 600.0)) << "disc s " << s << " v " << v;
+                EXPECT_FALSE(solid(b.frame, s, v, b.z_d + 100.0)) << "top s " << s << " v " << v;
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
