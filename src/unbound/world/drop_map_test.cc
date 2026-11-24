@@ -495,5 +495,24 @@ TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
               << " mm\n";
 }
 
+// The map's one objective is a MERC (team 0) flag stand on the apex of the sphere centred on the
+// map's axis, read from that sphere rather than pinned.
+TEST(DropMapTest, TheOnlyObjectiveIsAMercFlagStandOnTheAxisSpheresApex) {
+    ASSERT_EQ(dropMap().objectives.size(), 1u);
+    MapObjective const& stand = dropMap().objectives.front();
+    EXPECT_EQ(stand.kind, ObjectiveKind::k_flag_stand);
+    EXPECT_EQ(stand.team_id, 0);
+    EXPECT_NEAR(stand.x_mm, 0.0, k_tol_mm);
+    EXPECT_NEAR(stand.y_mm, 0.0, k_tol_mm);
+
+    std::vector<StructurePrimitive> axis_spheres;
+    for (StructurePrimitive const& s : dropMap().structures) {
+        if (s.kind == StructureKind::k_sphere && rhoOf(s) <= k_tol_mm) axis_spheres.push_back(s);
+    }
+    ASSERT_EQ(axis_spheres.size(), 1u);
+    StructurePrimitive const& sphere = axis_spheres.front();
+    EXPECT_NEAR(stand.z_mm, sphere.center_z_mm + sphere.radius_mm, k_tol_mm);
+}
+
 }  // namespace
 }  // namespace unbound

@@ -54,7 +54,9 @@ class GameServer {
    public:
     /// \brief Empty world (just the slice); populate it with addAgent -- the dedicated-server
     ///   "players join over time" flow.
-    /// \detail Seeds `m_world.flags` from `map`'s own `k_flag_stand` objectives (`initialFlags`).
+    /// \detail Seeds `m_world.flags` by `seededFlags(map, modeRules())`; at construction the rules
+    ///   are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns flag scoring
+    ///   on.
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
@@ -62,8 +64,9 @@ class GameServer {
     /// \detail Future addAgent ids continue past the highest id already present; likewise future
     ///   addDeployable ids continue past the highest DeployableSpawn::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
-    ///   seeded from `map`'s own `k_flag_stand` objectives (`initialFlags`), same as the other
-    ///   constructor. Every agent already in `initial.agents` gets the same default `nameOf` as
+    ///   seeded by `seededFlags(map, modeRules())`, same as the other constructor; at construction
+    ///   the rules are `ModeRules{}`, so a team-0 stand seeds no flag until `setModeRules` turns
+    ///   flag scoring on. Every agent already in `initial.agents` gets the same default `nameOf` as
     ///   `addAgent` would give it (`botDisplayName` of its own `suit_type`, overridable by
     ///   `setAgentName`) and `isPresent` true, exactly as if it had just been added -- there is no
     ///   "pre-composed and not yet counted" state. `initial.rubber_patches` is kept as given.
@@ -71,8 +74,8 @@ class GameServer {
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
     ///   and chat: a server-administered map change (see server/chat_commands.hpp).
-    /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded from `map`'s own
-    ///   `k_flag_stand` objectives (`initialFlags`), same as the constructors. Clears the history
+    /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded by
+    ///   `seededFlags(map, modeRules())`, same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
     ///   buffered/queued input, the `lateControlsDropped()`, `lateActionsApplied()`,
     ///   `actionsRejected()`, `stats()`, every uid association (`setAgentUid`'s bookkeeping),
@@ -398,6 +401,13 @@ class GameServer {
     ///   `rules.team_count` is lower than before (an agent on a team above the new count stays
     ///   on it). A call whose `rules.kind` differs from the kind before it erases every role
     ///   record (setAgentRole); a call with the same kind keeps them.
+    ///   When `flagScoringOn(rules)` differs from `flagScoringOn` of the rules before the call, the
+    ///   world's flags are replaced by `seededFlags(map(), rules)` and every agent whose arm item
+    ///   is `k_flag` gets its weapon's arm item back, as at a ResetFlags. When it is the same, the
+    ///   flags are untouched.
+    ///   A ResetFlags edit (the match going live from warmup, a slice-wars reset, see
+    ///   rules/match.hpp) does the same: carried flags are released and every flag is re-seeded at
+    ///   home by `seededFlags(map(), modeRules())` under the rules current at that moment.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
@@ -948,12 +958,15 @@ class GameServer {
     MatchStep actOnMatch(MatchAction const& action);
     /// \brief Applies the rules' world edits in order: RemoveBody -> removeBody, SetBodyTeam -> the
     ///   body's `spawn.team_id`, RefillPouches -> refillPouchesForNewRound, ResetFlags ->
-    ///   `initialFlags(m_map)` and every flag-arm agent released (ResetFlags' contract),
+    ///   resetFlags (the flags go home as `seededFlags(map(), modeRules())`),
     ///   ClearDeployables -> no deployables, AddDeployable ->
     ///   addDeployable, SetMatchSessionRules -> `m_world.rules.friendly_fire`/`flag_return_ns`,
     ///   DrainArmor -> the body's armor lowered by its amount, floored at 0 (no body: nothing); a
     ///   body at 0 dies in the next tick's ordinary death path.
     void applyEdits(std::vector<WorldEdit> const& edits);
+    /// \brief Replaces the world's flags by `seededFlags(m_map, m_match.rules)` (all at home) and
+    ///   gives every agent whose arm item is `k_flag` its weapon's arm item back, ready count 0.
+    void resetFlags();
     /// \brief Records every agent of `m_world` with its own body team (RecordTeam), the way the
     ///   constructor and resetWorld take a pre-composed world's teams.
     void recordWorldTeams();
