@@ -121,9 +121,8 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
 ///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the
 ///      sweep anchor->Y against S alone touches S (at c with normal n), the rope enters S:
-///      - box/wedge/frustum side/sphere/capsule: classify as in 3 with that contact, A = anchor, P
-///      = Y,
-///        and append;
+///      - box/wedge/frustum side/sphere/capsule: classify as in 3 with that contact, A = anchor,
+///        P = Y, and append;
 ///      - frustum top or bottom face (n_S vertical): `k_point` at the rim point toward Y, a rope
 ///        radius outside the rim and beyond the face, appended;
 ///      - arc/bend: snap.
