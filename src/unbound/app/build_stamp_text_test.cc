@@ -52,6 +52,16 @@ TEST(BuildStampLineTest, StemLengthBoundaries) {
     EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefghi.fpsmap", ""), "c_o abcdeghi");
 }
 
+TEST(BuildStampLineTest, OneByteStemIsKept) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/x.fpsmap", "m"), "c_o x_m");
+}
+
+TEST(BuildStampLineTest, LongStemKeepsFirstFiveAndLastThree) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/dangerous_crossing_ta.fpsmap", "ctf"),
+              "c_o dange_ta_ctf");
+    EXPECT_EQ(buildStampLine("c", "o", "maps\\dangerous_crossing_ta", ""), "c_o dange_ta");
+}
+
 TEST(BuildStampLineTest, ExtensionIsRemovedBeforeTheCut) {
     EXPECT_EQ(buildStampLine("c", "o", "abcdefg.fpsmap", ""), "c_o abcdefg");
 }
