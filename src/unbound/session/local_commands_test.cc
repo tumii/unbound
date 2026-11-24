@@ -255,6 +255,36 @@ TEST_F(LocalCommandsTest, SetModeWithAPresetSetsItAndAPlainModeClearsIt) {
     EXPECT_TRUE(m_running_preset.empty());
 }
 
+TEST_F(LocalCommandsTest, SetModeWhileASettingIsStoredAppliesTheStoredValue) {
+    RuleSetting const* warmup = findRuleSetting("warmup_s");
+    ASSERT_NE(warmup, nullptr);
+    ModeRules const plain =
+        rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, k_overtime_min);
+    std::int64_t const stored = ruleSettingValue(plain, *warmup) == warmup->max
+                                    ? warmup->min
+                                    : ruleSettingValue(plain, *warmup) + 1;
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = stored});
+    LocalCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_roam});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(ruleSettingValue(m_mode_rules, *warmup), stored);
+    EXPECT_EQ(m_server.modeRules(), m_mode_rules);
+    EXPECT_EQ(m_rule_overlay.at("warmup_s"), stored) << "the stored value outlives the change";
+}
+
+TEST_F(LocalCommandsTest, APlainSetModeAfterAPresetDropsThePresetsValues) {
+    for (ModePreset const& preset : k_mode_presets) {
+        (void)run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+        ModeRules const with_preset = m_mode_rules;
+        (void)run(SetModeCommand{.kind = preset.kind});
+        ModeRules const plain =
+            rulesForModeChange(preset.kind, "", m_configured_rules, k_overtime_min, m_rule_overlay);
+        ASSERT_NE(plain, with_preset) << preset.name << ": test setup, the preset changes nothing";
+        EXPECT_EQ(m_mode_rules, plain) << preset.name;
+        EXPECT_EQ(m_server.modeRules(), plain) << preset.name;
+        EXPECT_TRUE(m_running_preset.empty());
+    }
+}
+
 TEST_F(LocalCommandsTest, AFailedMapLoadKeepsTheOverlayAndTheRunningPreset) {
     ModePreset const& preset = k_mode_presets.back();
     (void)run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
