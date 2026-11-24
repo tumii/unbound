@@ -499,6 +499,26 @@ cc_library(
     deps = ["//unbound/common:suit"],
 )
 
+# The match-rule settings a running server may change and the rabbit/ftdm mode presets; data
+# in the header, algorithms in the source, over game_mode only.
+cc_library(
+    name = "rule_settings",
+    srcs = ["rule_settings.cpp"],
+    hdrs = ["rule_settings.hpp"],
+    deps = [":game_mode"],
+)
+
+cc_test(
+    name = "rule_settings_test",
+    srcs = ["rule_settings_test.cc"],
+    deps = [
+        ":game_mode",
+        ":rule_settings",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The CTF roles, their strings and which modes have them; data beside game_mode, no algorithm.
 cc_library(
     name = "player_role",
