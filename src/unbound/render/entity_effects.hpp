@@ -458,6 +458,8 @@ struct ThrusterPodPoses {
     unbound::WeaponAim const& aim, unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
     unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
 
+/// \todo ISSUE 26-11-24-19 thin cyan slivers along trunk outlines at grazing angles
+/// \todo ISSUE 26-11-24-20 MERC main stilt has no stow clearance check
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
 ///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n]), pose_ns)` with

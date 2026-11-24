@@ -147,6 +147,7 @@ struct ThrusterRoot {
 ///   The rest pose only; trunks on a posed body are not covered. A cast that misses is a
 ///   programming error on a shipped suit: the first call throws `std::bad_optional_access`.
 ///   Thread safe, deterministic.
+/// \todo ISSUE 26-11-24-18 heavy corner main trunks cross the inner ones; the two rows do not read
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);
 
 }  // namespace unbound::render
