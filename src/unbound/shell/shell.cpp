@@ -732,6 +732,7 @@ class Frame {
         context.levels = m_out.controls.levels;
         context.weapon_keys = m_in.weapon_key_labels;
         context.key_labels = m_in.key_labels;
+        context.chat_input_open = m_s.routing.chat_input_open;
         context.modal_open = m_panels.settings_open || m_panels.loadout_screen_open || m_connecting;
         context.tutorial = m_session.tutorial_active ? &tutorial_view : nullptr;
         context.mouse_x = m_in.mouse_x;

@@ -674,3 +674,46 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The chat field's sent-line history (Up/Down, draft kept while browsing); pure, std only.
+cc_library(
+    name = "chat_history",
+    visibility = ["//visibility:public"],
+    srcs = ["chat_history.cpp"],
+    hdrs = ["chat_history.hpp"],
+)
+
+# Tab completion in the chat field over the command grammar, and the Tab cycle; pure.
+cc_library(
+    name = "chat_completion",
+    visibility = ["//visibility:public"],
+    srcs = ["chat_completion.cpp"],
+    hdrs = ["chat_completion.hpp"],
+    deps = [
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
+        "//src/unbound/world:command_grammar",
+    ],
+)
+
+cc_test(
+    name = "chat_history_test",
+    srcs = ["chat_history_test.cc"],
+    deps = [
+        ":chat_history",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "chat_completion_test",
+    srcs = ["chat_completion_test.cc"],
+    deps = [
+        ":chat_completion",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:command_grammar",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

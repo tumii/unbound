@@ -125,10 +125,12 @@ struct AssemblyContext {
     std::int64_t tick_wall_ns = 0;               ///< wall ns per sim tick at the current time scale
     double sub_tick_frac = 0.0;                  ///< advanceSubTick's fraction this frame
     std::optional<ui::SpectatorFrame> spectator_frame;  ///< stepSpectatorCamera's result
-    CameraPose top_view_pose{};                  ///< the map's top view on this frame's display
-    ActionLevels levels{};                       ///< the controls' action levels this frame
-    HudWeaponKeyLabels weapon_keys;              ///< the weapon keys' labels, copied to the HUD
-    HudKeyLabels key_labels;                     ///< the keymap element's labels, copied to the HUD
+    CameraPose top_view_pose{};      ///< the map's top view on this frame's display
+    ActionLevels levels{};           ///< the controls' action levels this frame
+    HudWeaponKeyLabels weapon_keys;  ///< the weapon keys' labels, copied to the HUD
+    HudKeyLabels key_labels;         ///< the keymap element's labels, copied to the HUD
+    /// The chat field is open: Tab completes there and shows no scoreboard.
+    bool chat_input_open = false;
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
@@ -330,10 +332,10 @@ void endHudDrags(AssemblyState& state);
 ///   per context.tutorial->glows entry in order (centre, radius, and colour with alpha 1, copied;
 ///   empty without a tutorial); show_flag_markers, false exactly while context.tutorial is non-null
 ///   and its show_flags is false (true without a tutorial); the scoreboard rows (ui::scoreRowsFrom
-///   with bot_suit_memory) while Tab is held at the pump or app_mode is k_birds_eye_select_spawn
-///   with panels.scoreboard_over_lower (show_scoreboard stays Tab-only), where, while
-///   context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
-///   table); and
+///   with bot_suit_memory) while Tab is held at the pump and context.chat_input_open is false, or
+///   app_mode is k_birds_eye_select_spawn with panels.scoreboard_over_lower (show_scoreboard is
+///   Tab held with the chat field closed), where, while context.tutorial is non-null and its
+///   show_teams is false, every row's team_id is 0 (one table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

@@ -122,6 +122,8 @@
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/ui/chat_completion.hpp"
+#include "src/unbound/ui/chat_history.hpp"
 #include "src/unbound/ui/funnel_panels.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/match_summary_layout.hpp"
@@ -130,6 +132,8 @@
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/command_grammar.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
@@ -327,6 +331,42 @@ void drawSpawnButton(unbound::app::ScreenRect const& rect, std::string const& te
                         max.y + k_spawn_button_key_gap_px + (ImGui::GetFontSize() * 0.5f),
                         k_spawn_countdown_color);
     }
+}
+
+/// \brief What the chat field's input callback edits: its history, the Tab cycle and the lists
+///   completion offers.
+struct ChatFieldState {
+    unbound::ui::ChatHistory* history = nullptr;
+    std::optional<unbound::ui::CompletionCycle>* cycle = nullptr;
+    unbound::ui::CompletionLists lists;
+};
+
+/// \brief The chat InputText callback: Up/Down walk the sent-line history (and end any Tab
+///   cycle), Tab completes the last word; a changed line replaces the buffer with the cursor at
+///   its end. Always returns 0.
+/// \pre `data->UserData` points to a ChatFieldState whose pointers are non-null.
+int chatFieldCallback(ImGuiInputTextCallbackData* data) {
+    auto& state = *static_cast<ChatFieldState*>(data->UserData);
+    std::string_view const current{data->Buf, static_cast<std::size_t>(data->BufTextLen)};
+    std::string next{current};
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
+        state.cycle->reset();
+        if (data->EventKey == ImGuiKey_UpArrow) {
+            next = unbound::ui::historyOlder(*state.history, current);
+        } else if (data->EventKey == ImGuiKey_DownArrow) {
+            next = unbound::ui::historyNewer(*state.history, current);
+        }
+    } else if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
+        next = unbound::ui::completeChatLine(current, state.lists, *state.cycle);
+    }
+    if (next != current) {
+        data->DeleteChars(0, data->BufTextLen);
+        data->InsertChars(0, next.data(), next.data() + next.size());
+        data->CursorPos = data->BufTextLen;
+        data->SelectionStart = data->BufTextLen;
+        data->SelectionEnd = data->BufTextLen;
+    }
+    return 0;
 }
 
 }  // namespace
@@ -1004,6 +1044,11 @@ int main(int argc, char** argv) {
     // leaves its default outside local play.
     unbound::app::TimeScale time_scale;
     std::array<char, unbound::k_max_chat_text_bytes + 1> chat_draft{};
+    unbound::ui::ChatHistory chat_history;
+    std::optional<unbound::ui::CompletionCycle> chat_completion;
+    std::vector<std::string> const completion_maps =
+        unbound::discoverMapCatalog(unbound::platform::resolveRuntimePath("maps")).listed;
+    std::vector<std::string> const completion_modes = unbound::commandModeNames();
     // Whether this session can show a kill-cam at all: a hosted or joined session with the rewind
     // buffer and the kill-cam setting on (the session threads read both once at start).
     bool const killcam_possible = (net.mode == NetMode::k_host || net.mode == NetMode::k_client) &&
@@ -1392,6 +1437,8 @@ int main(int argc, char** argv) {
                         loadout_screen.selected_row = c.row;
                     } else if constexpr (std::is_same_v<T, sh::ClearChatDraft>) {
                         chat_draft.fill('\0');
+                        unbound::ui::endBrowsing(chat_history);
+                        chat_completion.reset();
                     }
                 },
                 command);
@@ -1628,11 +1675,27 @@ int main(int argc, char** argv) {
                     ImGui::SetNextItemWidth(-1.0f);
                     if (!ImGui::IsAnyItemActive()) ImGui::SetKeyboardFocusHere();
                     // ISSUE 26-09-20-06 Fix Alt+Enter chat, Escape repeat and mouse capture timing
+                    std::vector<std::string> completion_players;
+                    for (unbound::AgentIdentity const& identity : roster) {
+                        if (!identity.name.empty() &&
+                            std::ranges::find(completion_players, identity.name) ==
+                                completion_players.end()) {
+                            completion_players.push_back(identity.name);
+                        }
+                    }
+                    ChatFieldState chat_field_state{
+                        &chat_history, &chat_completion,
+                        unbound::ui::CompletionLists{completion_maps, completion_modes,
+                                                     completion_players}};
                     if (ImGui::InputText("##chat_input", chat_draft.data(), chat_draft.size(),
-                                         ImGuiInputTextFlags_EnterReturnsTrue) &&
+                                         ImGuiInputTextFlags_EnterReturnsTrue |
+                                             ImGuiInputTextFlags_CallbackHistory |
+                                             ImGuiInputTextFlags_CallbackCompletion,
+                                         chatFieldCallback, &chat_field_state) &&
                         chat_wait_ns == 0) {
                         next_panel_actions.chat_send =
                             std::string(chat_draft.data(), std::strlen(chat_draft.data()));
+                        unbound::ui::recordSentLine(chat_history, *next_panel_actions.chat_send);
                         chat_draft.fill('\0');
                     }
                     if (chat_wait_ns > 0) ImGui::PopStyleColor();

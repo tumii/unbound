@@ -713,6 +713,36 @@ TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
     EXPECT_TRUE(buildAssembledScene(held, ColorPalette{}).show_scoreboard);
 }
 
+TEST_F(FrameAssemblyTest, TabHeldInTheOpenChatFieldShowsNoScoreboard) {
+    m_view->local.has_body = true;
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    m_in.held_keys[k_key_tab] = true;
+    m_context.chat_input_open = true;
+    FrameAssembly const open = assemble();
+    EXPECT_FALSE(open.overlays.show_scoreboard);
+    EXPECT_TRUE(open.overlays.scoreboard.empty());
+
+    m_context.chat_input_open = false;
+    FrameAssembly const closed = assemble();
+    EXPECT_TRUE(closed.overlays.show_scoreboard);
+    EXPECT_FALSE(closed.overlays.scoreboard.empty());
+}
+
+TEST_F(FrameAssemblyTest, TheOpenChatFieldLeavesTheSpawnColumnScoreRows) {
+    spawnScreenWithAZone();
+    PlayerScore row;
+    row.agent_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(std::vector<PlayerScore>{row});
+    begin();
+    m_context.chat_input_open = true;
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(a.overlays.scoreboard.empty());
+    EXPECT_FALSE(a.overlays.show_scoreboard);
+}
+
 // ui::TutorialView::show_teams: while false in a tutorial the scoreboard is one table (every row
 // team 0); once true, and outside a tutorial, rows keep their teams.
 TEST_F(FrameAssemblyTest, TutorialScoreboardIsOneTableUntilTeamsShow) {
