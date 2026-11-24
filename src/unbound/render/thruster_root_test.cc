@@ -768,10 +768,7 @@ TEST(ThrusterRootsTest, EachRidgeRootAndKneeLieInTheLaneTheirRankAndSideChoose) 
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
-        TubeArmGeometry const& tube = k_tube_rows[static_cast<std::size_t>(suit)]
-                                          .slots[static_cast<std::size_t>(StowSlot::k_small)]
-                                          ->right_tube;
-        double const u_r = whole(tube.base.up - tube.radius) - k_root_tube_drop_mm;
+        double const u_r = k_ridge_root_up_mm[static_cast<std::size_t>(suit)];
         double const x_0 = render3d::spineRidgeHalfWidthMm(suit, u_r) + k_root_flank_gap_mm;
         for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
             std::vector<std::size_t> const order = ridgeRanks(suit, side);
