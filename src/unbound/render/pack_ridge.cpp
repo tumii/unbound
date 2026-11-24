@@ -98,10 +98,26 @@ double spineHalfWidth(SpineModel const& model, double x) {
     return model.top_half_width * (1.0 - (x / 2.0));
 }
 
-/// \brief `spineRidgeRearMm` at height `up` with its rear plane moved `rear_inset_mm` forward.
+/// \brief `s(τ) = τ² (3 - 2 τ)`, `τ` clamped to `[0, 1]`.
+double smoothStep(double tau) {
+    double const x = std::clamp(tau, 0.0, 1.0);
+    return x * x * (3.0 - (2.0 * x));
+}
+
+/// \brief `spineRidgeRearMm`'s `I(up)`: how far forward of `L.backpack_rear` the rear plane lies at
+///   height `up` with inset `rear_inset_mm`; 0 at inset 0.
+double insetAt(SpineModel const& model, double up, double rear_inset_mm) {
+    if (rear_inset_mm == 0.0) return 0.0;
+    double const holds_from =
+        model.top_up - (k_spine_ridge_inset_share * (model.top_up - model.floor_up));
+    double const fall = k_spine_ridge_fall_share * rear_inset_mm;
+    return rear_inset_mm * smoothStep((up - (holds_from - fall)) / fall);
+}
+
+/// \brief `spineRidgeRearMm` at height `up` with inset `rear_inset_mm`.
 double spineRear(SpineModel const& model, double up, double rear_inset_mm) {
     double const fall = std::clamp((model.floor_up - up) / model.fall_height, 0.0, 1.0);
-    double const plane = model.rear + rear_inset_mm;
+    double const plane = model.rear + insetAt(model, std::max(up, model.floor_up), rear_inset_mm);
     return plane + ((model.back_at_floor - plane) * fall * fall * (3.0 - (2.0 * fall)));
 }
 
@@ -147,9 +163,12 @@ double spineRidgeBottomMm(suit::SuitType suit) {
     return model.floor_up - model.fall_height;
 }
 
-double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
-                           double rear_inset_mm) {
-    SpineModel const& model = cachedSpineModel(suit);
+namespace {
+
+/// \brief The section of `spineRidgeOutsideMm` without the foot: the half-ellipse down the back,
+///   crown or boss, cut at the ridge's bottom, carved by every firable column plus one cell.
+double sectionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u,
+                        double rear_inset_mm) {
     double const t = k_pack_shell_mm;
     double const side = std::fabs(r);
     double const x = spineShare(model, u);
@@ -176,6 +195,35 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
     if (value >= 2.0 * k_pack_cell_mm) return value;
     return smoothMax(value, exhaustCarveMm(model.rays, Vec3<double>{side, f, u}) + k_pack_cell_mm,
                      2.0 * t);
+}
+
+/// \brief The foot of `spineRidgeOutsideMm`: the fall below the stow floor widened to
+///   `k_spine_foot_half_width_mm[suit]`, its top blended at the floor, carved as the section.
+double footOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u) {
+    double const t = k_pack_shell_mm;
+    double const side = std::fabs(r);
+    double const half_width = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    double const slope = spineRear(model, u + 0.5, 0.0) - spineRear(model, u - 0.5, 0.0);
+    double const behind = (spineRear(model, u, 0.0) - f) / std::sqrt(1.0 + (slope * slope));
+    double const front = model.back_at_floor + k_spine_ridge_sink_mm;
+    double foot = smoothMax(side - half_width, behind, 2.0 * t);
+    foot = smoothMax(foot, u - model.floor_up, t);
+    foot = std::max({foot, (model.floor_up - model.fall_height) - u, f - front});
+    if (foot >= 2.0 * k_pack_cell_mm) return foot;
+    return smoothMax(foot, exhaustCarveMm(model.rays, Vec3<double>{side, f, u}) + k_pack_cell_mm,
+                     2.0 * t);
+}
+
+}  // namespace
+
+double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
+                           double rear_inset_mm) {
+    SpineModel const& model = cachedSpineModel(suit);
+    double const t = k_pack_shell_mm;
+    double const value = smoothMin(sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
+                                   footOutsideMm(model, suit, r, f, u), 2.0 * t);
+    return std::max({value, (model.floor_up - model.fall_height) - u,
+                     std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
 }
 
 PackBounds spineRidgeBounds(suit::SuitType suit) {

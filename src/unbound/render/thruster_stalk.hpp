@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <span>
+#include <vector>
 
 #include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/vec3.hpp"
@@ -21,8 +23,7 @@ inline constexpr double k_thruster_stiffness = 0.35;
 ///   forward along its chord, so it comes to the nozzle from the side and not over a hairpin
 ///   (engineering).
 inline constexpr double k_thruster_arrival_lead = 0.5;
-/// \brief Pieces per span of a trunk's sampled path: a trunk with a knee has two spans, any other
-///   one (engineering).
+/// \brief Pieces of a trunk's sampled path (engineering).
 inline constexpr std::size_t k_thruster_stalk_samples = 12;
 /// \brief A MERC stilt's radius at the root (mm) (engineering).
 inline constexpr double k_thruster_stilt_root_radius_mm = 16.0;
@@ -56,13 +57,17 @@ struct ThrusterStalk {
 
 /// \brief The trunk from `root_mm`, leaving along `root_tangent`, to the back of the nozzle bell
 ///   of the pod at `center_mm` with exhaust `axis`.
-/// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`; every input
-///   finite. A root on the bell's back gives a curve of four equal points.
+/// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`;
+///   `arrival_reach_max_mm > 0`; every input finite but `arrival_reach_max_mm`, which may be
+///   `+inf`. A root on the bell's back gives a curve of four equal points.
 /// \detail `nozzle_mm = center_mm + outlet_depth_mm axis`, `bell_mm = nozzle_mm -
 ///   k_thruster_nozzle_length_mm axis`, `L = |bell_mm - root_mm|`, `s = k_thruster_stiffness`, `u =
 ///   (bell_mm - root_mm) / L`, `c = axis · u`, the arrival `a = axis` when `c >= 0` or `L == 0`,
 ///   else `a = unit(axis - (1 + k_thruster_arrival_lead) c u)`; `curve = (root_mm, root_mm + s L
-///   root_tangent, bell_mm - s L a, bell_mm)`, `axis` and `radius_mm` as given. Consequences: the
+///   root_tangent, bell_mm - min(s L, arrival_reach_max_mm) a, bell_mm)`, `axis` and `radius_mm`
+///   as given. So with the default (or any `arrival_reach_max_mm >= s L`) the arrival handle is `s
+///   L` long, as long as the root's; with a smaller one it is exactly `arrival_reach_max_mm` long
+///   along the same `a`, and the root's handle is unchanged. Consequences: the
 ///   curve starts on the root along `root_tangent`; it ends on the bell's back moving along `axis`
 ///   when the exhaust does not point back at the root, so the bell, the straight piece from
 ///   `bell_mm` to `nozzle_mm`, continues it without a turn; otherwise it ends moving forward along
@@ -71,23 +76,10 @@ struct ThrusterStalk {
 ///   outlet sphere exactly as an orb's does, so a flame starts where an orb's flame starts;
 ///   `bell_mm` and `nozzle_mm` move continuously with `axis`. For `root_tangent == axis` along the
 ///   chord the curve is straight. Pure, deterministic.
-[[nodiscard]] ThrusterStalk thrusterStalk(Vec3<double> const& root_mm,
-                                          Vec3<double> const& root_tangent,
-                                          Vec3<double> const& center_mm, Vec3<double> const& axis,
-                                          double outlet_depth_mm, double radius_mm);
-
-/// \brief The first span of a trunk with a knee: from `root_mm`, leaving along `root_tangent`, to
-///   `knee_mm`, arriving along `knee_tangent`.
-/// \pre both tangents unit; every input finite.
-/// \detail With `L = |knee_mm - root_mm|` and `s = k_thruster_stiffness`: `control_mm = (root_mm,
-///   root_mm + s L root_tangent, knee_mm - s L knee_tangent, knee_mm)`. So the span starts on the
-///   root along `root_tangent` and ends on the knee along `knee_tangent`, where
-///   `thrusterStalk(knee_mm, knee_tangent, ...)` continues with the same direction (the joined
-///   path has no kink). `L == 0` gives four equal points. Pure, deterministic.
-[[nodiscard]] CubicSpan thrusterDropSpan(Vec3<double> const& root_mm,
-                                         Vec3<double> const& root_tangent,
-                                         Vec3<double> const& knee_mm,
-                                         Vec3<double> const& knee_tangent);
+[[nodiscard]] ThrusterStalk thrusterStalk(
+    Vec3<double> const& root_mm, Vec3<double> const& root_tangent, Vec3<double> const& center_mm,
+    Vec3<double> const& axis, double outlet_depth_mm, double radius_mm,
+    double arrival_reach_max_mm = std::numeric_limits<double>::infinity());
 
 /// \brief `path` as a DEEP antenna: `telescopeTube(path, k_thruster_antenna_sleeves)` with every
 ///   ring's half width capped so bands never swallow the sleeves on a folded stalk.
@@ -101,20 +93,71 @@ struct ThrusterStalk {
 ///   a strongly bent stalk. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
 
-/// \brief `path` of a trunk with a knee at arc length `knee_arc_mm` as a DEEP antenna: one plain
-///   sleeve from the root to the knee, then `thrusterAntenna` of the path past the knee, so no ring
-///   sits on the knee or above it, where the trunk lies sunk in the back beside its neighbours.
-/// \pre `path` empty or as `sampleTube` makes it; `knee_arc_mm` finite.
-/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives an empty tube; `knee_arc_mm
-///   <= 0` or `knee_arc_mm >= L` gives `thrusterAntenna(path)`. Otherwise, with `K =
-///   tubeSampleAt(path, knee_arc_mm)` and `R` the path `K`, then every sample of `path` with
-///   `arc_mm > knee_arc_mm`, each `arc_mm` less `knee_arc_mm`: the sleeves are `{path.front().
-///   center_mm, K.center_mm, path.front().radius_mm, K.radius_mm}` followed by the sleeves of
-///   `thrusterAntenna(R)`, the rings those of `thrusterAntenna(R)`. So the first sleeve ends on
-///   the knee with the radius the next one starts with, every ring's centre lies past the knee by
-///   `(L - knee_arc_mm) / k_thruster_antenna_sleeves` of arc or more, and the last sleeve ends on
-///   the path's last centre. Pure, deterministic.
-[[nodiscard]] TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path,
-                                                double knee_arc_mm);
+/// \brief The least distance (mm) between the centre line where a DEEP antenna's ring sits and
+///   any other trunk's centre line: two rings of `k_telescope_ring_radius_share` times the stalk
+///   radius side by side, so a ring clears the neighbouring trunk and its ring (engineering).
+inline constexpr double k_thruster_ring_clearance_mm =
+    2.0 * k_telescope_ring_radius_share * k_thruster_stalk_radius_mm;
+
+/// \brief Where on `path` a DEEP antenna's rings may start: the `arc_mm` of the first sample from
+///   which on every sample of `path` lies at least `k_thruster_ring_clearance_mm` from every
+///   sample of every path in `others`.
+/// \pre `path` empty or as `sampleTube` makes it.
+/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives 0; `others` empty, or every
+///   sample clear, gives `path.front().arc_mm` (0 on a `sampleTube` path); when the last sample
+///   is not clear, `L`. Distances are between sample centres only. Pure, deterministic.
+[[nodiscard]] double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                                            std::span<std::vector<TubeSample> const> others);
+
+/// \brief `thrusterRingClearArcMm` with `others` as views: the same result for the same samples.
+/// \pre as the overload above.
+[[nodiscard]] double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                                            std::span<std::span<TubeSample const> const> others);
+
+/// \brief `path` as a DEEP antenna whose rings all lie at or past arc `from_arc_mm`: one plain
+///   sleeve from the root to there, then `thrusterAntenna` of the path past it.
+/// \pre `path` empty or as `sampleTube` makes it; `from_arc_mm` finite.
+/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives an empty tube;
+///   `from_arc_mm <= 0` gives `thrusterAntenna(path)`; `from_arc_mm >= L` gives the sleeves of
+///   `thrusterAntenna(path)` and no ring. Otherwise, with `K = tubeSampleAt(path, from_arc_mm)`
+///   and `R` the path `K`, then every sample of `path` with `arc_mm > from_arc_mm`, each `arc_mm`
+///   less `from_arc_mm`: the sleeves are `{path.front().center_mm, K.center_mm,
+///   path.front().radius_mm, K.radius_mm}` followed by the sleeves of `thrusterAntenna(R)`, the
+///   rings those of `thrusterAntenna(R)`. So the first sleeve ends on `K` with the radius the next
+///   one starts with, every ring's centre lies past `K` by `(L - from_arc_mm) /
+///   k_thruster_antenna_sleeves` of arc or more, and the last sleeve ends on the path's last
+///   centre. Pure, deterministic.
+[[nodiscard]] TelescopeTube thrusterAntennaFrom(std::span<TubeSample const> path,
+                                                double from_arc_mm);
+
+/// \brief How far from its root (mm) a CORE trunk's drawn tube starts: one stalk radius
+///   (engineering).
+inline constexpr double k_thruster_lead_in_mm = k_thruster_stalk_radius_mm;
+
+/// \brief The direction a CORE trunk's drawn tube is led in from: the part of `-root_tangent`
+///   across `up`, so the lead-in neither rises nor falls along `up`.
+/// \pre `root_tangent`, `up` and `forward` unit, `forward` orthogonal to `up`; every input
+///   finite.
+/// \detail `h = -root_tangent + (root_tangent · up) up`; `unit(h)` when `|h| >= 1e-6`, else
+///   `forward`. So the result is unit and orthogonal to `up` (within rounding), and turns less
+///   than 90 degrees from `-root_tangent` whenever `root_tangent` is not along `up`. Pure,
+///   deterministic.
+[[nodiscard]] Vec3<double> thrusterLeadDirection(Vec3<double> const& root_tangent,
+                                                 Vec3<double> const& up,
+                                                 Vec3<double> const& forward);
+
+/// \brief The piece a CORE trunk's drawn tube starts with, from `k_thruster_lead_in_mm` beside
+///   the root along `lead_direction` to the root.
+/// \pre `root_tangent` and `lead_direction` unit; every input finite.
+/// \detail With `l = k_thruster_lead_in_mm` and `s = root_mm + l lead_direction`: `control_mm =
+///   (s, s - (l / 3) lead_direction, root_mm - (l / 3) root_tangent, root_mm)`. So the span
+///   starts on `s` moving along `-lead_direction` and ends on the root moving along
+///   `root_tangent` (its end derivative is `l root_tangent`), the direction `thrusterStalk`'s
+///   curve leaves the root in, so the joined path has no kink. With `lead_direction =
+///   thrusterLeadDirection(root_tangent, up, ·)`, `(s - root_mm) · up == 0` (within rounding).
+///   Pure, deterministic.
+[[nodiscard]] CubicSpan thrusterLeadIn(Vec3<double> const& root_mm,
+                                       Vec3<double> const& root_tangent,
+                                       Vec3<double> const& lead_direction);
 
 }  // namespace unbound::render

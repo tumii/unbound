@@ -279,11 +279,11 @@ constexpr double k_abdomen_chevron_top_share = 0.65;
 /// \brief A torso chevron's point drops below its ends by this share of the ends' distance from
 ///   the centre line.
 constexpr double k_chevron_drop_slope = 0.35;
-/// \brief The spine chevrons of a `k_scale_plates` ridge: their count, their span as a share of the
-///   ridge's half width, the stack's length as a share of the ridge's height.
+/// \brief The spine chevrons of a `k_scale_plates` ridge: their count and their span as a share of
+///   the ridge's half width; the stack's length is `k_spine_ridge_inset_share` of the ridge's
+///   height.
 constexpr int k_spine_chevrons = 3;
 constexpr double k_spine_chevron_span = 0.8;
-constexpr double k_spine_chevron_length_share = 0.75;
 /// \brief A pauldron chevron's point drops below its ends by this share of its height.
 constexpr double k_pauldron_drop_height_share = 0.5;
 /// \brief The pauldron's half extent along its cap frame (toward the neck and away from it), as a
@@ -302,7 +302,8 @@ double thicknessMm(ArmorLayout const& layout) {
 }
 
 /// \brief How far (mm) the `k_scale_plates` spine ridge's rear stands forward of the pack's rear
-///   plane: the reach of a lapped cast layer with `layout.abdomen_chevrons > 0`, so a chevron stack
+///   plane where the chevrons lie (`spineRidgeRearMm`'s inset, which returns to the plane below
+///   them): the reach of a lapped cast layer with `layout.abdomen_chevrons > 0`, so a chevron stack
 ///   on it ends on that plane; else 0.
 double spineRidgeInsetMm(ArmorLayout const& layout) {
     return layout.abdomen_chevrons > 0
@@ -632,7 +633,7 @@ EntityMeshData spineChevrons(suit::SuitType suit, ArmorLayout const& layout,
                        .bottom_half_x = top_half_x / 2.0,
                        .rounding = 0.0};
     double const top = spineRidgeWholeSectionTopMm(suit) - center_up;
-    double const bottom = half_height - (k_spine_chevron_length_share * 2.0 * half_height);
+    double const bottom = half_height - (k_spine_ridge_inset_share * 2.0 * half_height);
     double const overlap = layout.chevron_overlap_percent / 100.0;
     auto const span_of = [](int) { return k_spine_chevron_span; };
     P3 const joint{mmD(chest_joint.right), mmD(chest_joint.up), mmD(chest_joint.forward)};

@@ -47,6 +47,18 @@ inline constexpr double k_spine_ridge_width_share = 0.35;
 ///   (engineering: a steep, smooth end).
 inline constexpr double k_spine_ridge_fall_share = 0.5;
 
+/// \brief The half width (mm) of the spine ridge's foot per suit, indexed by `suit::SuitType`
+///   (light, medium, heavy): the light's carries the inner main pair side by side
+///   (`k_root_inner_x_mm + k_thruster_stalk_radius_mm`), the medium's and heavy's 15 mm more for
+///   the corner roots (engineering, measured). Each lies strictly between
+///   `spineRidgeHalfWidthMm(suit, F)` and `spineRidgeHalfWidthMm(suit, T)`.
+inline constexpr std::array<double, 3> k_spine_foot_half_width_mm{52.0, 67.0, 67.0};
+
+/// \brief The share of `T - F` (from `T` down) the DEEP spine chevrons cover and the rear inset
+///   holds over: the chevron stack's lowest point and the top of the inset's return lie at `u_c =
+///   T - k_spine_ridge_inset_share (T - F)`.
+inline constexpr double k_spine_ridge_inset_share = 0.75;
+
 /// \brief How far (mm) the ridge's flat front lies inside the back.
 inline constexpr double k_spine_ridge_sink_mm = 18.0;
 
@@ -73,18 +85,24 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeWholeSectionTopMm(suit::SuitType suit);
 
-/// \brief The forward (mm) of the spine ridge's section rear on the mirror plane at height `up`:
-///   `P = L.backpack_rear + rear_inset_mm` for `up >= F`; below `F`, `P + (b_F - P) s(τ)`, `s(τ) =
-///   τ² (3 - 2 τ)`, `τ = clamp((F - up) / H, 0, 1)`, with `F = stow_floor_up`, `b_F =
-///   -torsoHalfForwardAt(p, F)` the core back at `F`, `H = k_spine_ridge_fall_share (b_F -
-///   L.backpack_rear)` (independent of the inset), `p` the suit's body proportions, `L =
-///   bodyLandmarks(p)`. So the rear lies on the moved plane from above the top down to `F`, is
-///   `b_F` at and below `F - H`, never decreases as `up` falls, and never lies behind the moved
-///   plane. Above `c` on a suit without a socket on the ridge the crown scales the section's
-///   depth (`spineRidgeOutsideMm`). Inset 0 is the plain ridge. Pure.
+/// \brief The forward (mm) of the spine ridge's section rear on the mirror plane at height `up`.
 /// \pre `suit` valid; `0 <= rear_inset_mm < min(-torsoHalfForwardAt(p, T), b_F) +
 ///   k_spine_ridge_sink_mm - L.backpack_rear`, `T = L.backpack_top`, so the section keeps a
 ///   depth at the top and at `F`.
+/// \detail The plane is `Q(up) = L.backpack_rear + I(up)`, `I(up) = rear_inset_mm s(τ_I)`, `τ_I =
+///   clamp((up - (u_c - D)) / D, 0, 1)`, `s(τ) = τ² (3 - 2 τ)`, `u_c = T -
+///   k_spine_ridge_inset_share (T - F)`, `D = k_spine_ridge_fall_share rear_inset_mm`; `I ≡ 0` at
+///   inset 0. For `up >= F` the rear is `Q(up)`; below `F`, `Q(F) + (b_F - Q(F)) s(τ)`, `τ =
+///   clamp((F - up) / H, 0, 1)`, with `F = stow_floor_up`, `b_F = -torsoHalfForwardAt(p, F)` the
+///   core back at `F`, `H = k_spine_ridge_fall_share (b_F - L.backpack_rear)` (independent of the
+///   inset), `p` the suit's body proportions, `L = bodyLandmarks(p)`. Consequences: the rear is
+///   `L.backpack_rear + rear_inset_mm` at and above `u_c`; the plain plane `L.backpack_rear` at and
+///   below `u_c - D` down to `F`; between, `I` falls strictly monotonically as `up` falls; `b_F` at
+///   and below `F - H` at every inset. With inset 0 the rear lies on the plane from above the top
+///   down to `F`, never decreases as `up` falls and never lies behind the plane. On every shipped
+///   suit and legal inset `u_c - D > F`, so at and below `F` the rear does not depend on the inset.
+///   Above `c` on a suit without a socket on the ridge the crown scales the section's depth
+///   (`spineRidgeOutsideMm`). Pure.
 [[nodiscard]] double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm = 0.0);
 
 /// \brief The height (mm, body frame) the spine ridge of `suit` ends at: `F - H`, `F` and `H`
@@ -95,8 +113,10 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 
 /// \brief Signed value of the spine ridge of `suit` at body-frame point `(r, f, u)` (mm): negative
 ///   inside; a bound, not an exact distance: do not hand it to `surfaceHit`.
-/// \pre `suit` valid.
-/// \detail A half-ellipse section down the back, width `spineRidgeHalfWidthMm`, rear
+/// \pre as `spineRidgeRearMm`.
+/// \detail The section, united by `smin_{2 t}` with the foot, then clipped: `max(·, B - u,
+///   min(L.backpack_rear - f, F + 2 t - u))`, `B = spineRidgeBottomMm(suit)`. The section is a
+///   half-ellipse down the back, width `spineRidgeHalfWidthMm`, rear
 ///   `spineRidgeRearMm`, flat front `k_spine_ridge_sink_mm` inside the back, joined on the light
 ///   and medium to the socket's boss of `packBodyOutsideMm` at the ridge's top, cut at
 ///   `spineRidgeBottomMm`, carved by every firable column plus one `k_pack_cell_mm`. Those two
@@ -106,23 +126,36 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - ((u - c) / h)^2)`, so the solid closes by `T`; `T` is an upper bound, `smax_t` rounds the
 ///   tip a little short of it. Below `c` the section is unscaled. The back line under the section
 ///   is linear in `x` between the core back at `T` and at `F`, so the surface does not stair-step
-///   on the integer profile. Consequences, with `t = k_pack_shell_mm`, `W_t`, `T`, `F`, `p`, `L` as
-///   `spineRidgeHalfWidthMm`:
+///   on the integer profile. The foot, with `W = k_spine_foot_half_width_mm[suit]`, `a = |r|`,
+///   `ρ(u) = spineRidgeRearMm(suit, u, 0)`, `ρ' = ρ(u + 0.5) - ρ(u - 0.5)`, `front = b_F +
+///   k_spine_ridge_sink_mm`: `smax_{2 t}(a - W, (ρ(u) - f) / sqrt(1 + ρ'²))`, then `smax_t(·, u -
+///   F)`, then `max(·, B - u, f - front)`, carved by every firable column plus one cell as the
+///   section. So the foot is the fall below the stow floor widened to `W`, its underside the fall's
+///   rear curve, its lower outer edges rounded, its top at `F` blended into the narrower stem
+///   above; it does not depend on the inset. The last clip keeps every point below `B` outside and
+///   the region behind the rear plane below `F + 2 t`, which the blend would otherwise fill; above
+///   `F + 2 t` its second term is negative wherever the first is. Consequences, with `t =
+///   k_pack_shell_mm`, `W_t`, `T`, `F`, `p`, `L` as `spineRidgeHalfWidthMm`:
 ///   - `value(r) == value(-r)` exactly;
 ///   - every point below `spineRidgeBottomMm(suit)` is outside;
-///   - every point with `|r| >= W_t + t` is outside (the back shows either side);
+///   - every point with `|r| >= W_t + t` is outside (the back shows either side); for `u <= F`
+///     every point with `|r| >= W + t` is outside;
 ///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane);
 ///   - every point with `exhaustCarveMm(suitExhaustRays(suit), p) > -k_pack_cell_mm` is outside;
+///   - the foot's underside is solid: for every `u` in `[B + t, F - t]` and `|r| <= W - 2 t`, the
+///     point `(r, ρ(u) + 1, u)` is inside unless a firable column's rounded rim reaches it
+///     (`exhaustCarveMm > -(k_pack_cell_mm + 2 t)` there: the carve's `smax_{2 t}` blend lifts
+///     points up to `2 t` past the column's own exclusion);
 ///   - on the mirror plane the ridge's actual rear stays within one shell wall of the rule: for `F
-///   -
-///     H / 2 <= u <= T - 3 t` (on a suit without a socket on the ridge up to `min(T - 3 t, c)`) and
+///     + 2 t <= u <= T - 3 t` (on a suit without a socket on the ridge up to `min(T - 3 t, c)`) and
 ///     every legal inset, `spineRidgeRearSeat(suit, 0, u, rear_inset_mm)` exists and its `point[1]`
 ///     lies in `[spineRidgeRearMm(suit, u, rear_inset_mm) - 0.01, spineRidgeRearMm(suit, u,
 ///     rear_inset_mm) + k_pack_shell_mm]`. The lower bound holds by construction (the smooth cuts
 ///     only remove solid); the upper bound is measured: the exhaust columns that rise just behind
 ///     the pack's rear plane (the main orbs' upward clearance rays) carve the ridge to within one
-///     cell of that plane, and their rounded rim moves the rear forward by up to 6.4 mm at inset 0
-///     and 0.02 mm at DEEP's inset;
+///     cell of that plane, and their rounded rim moves the rear forward by less than one wall;
+///     below `F + 2 t` the foot's blend moves the rear by a few mm,
+///     unbounded here;
 ///   - `(0, -torsoHalfForwardAt(p, u) + 1, u)`, one millimetre inside the core back, is inside for
 ///     `F - H / 2 <= u <= T - 3 t`, with the same exception: no gap between the ridge and the back
 ///     (on every suit, crown included);
@@ -131,15 +164,14 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///     inside; a suit without a socket on the ridge (the heavy) has every socket's cup bottom
 ///     outside it.
 ///   With `rear_inset_mm` every consequence but the core-back one holds with
-///   `spineRidgeRearMm(suit, u, rear_inset_mm)` for the rear and `L.backpack_rear + rear_inset_mm`
-///   for the rear plane. The core-back point, with its stated exception, is inside only where
-///   `spineRidgeRearMm(suit, u, rear_inset_mm) <= back` and, on a suit without a socket on the
-///   ridge, up to `min(T - 3 t, c)`, and the `< 1` mm bound does not hold; elsewhere the rear lies
-///   inside the body, so no gap can show. The inset moves the
-///   section's rear and so its depth, the crown scaling that depth; the crown's height and `c` do
-///   not change, nor does the socket's boss, which stays on `L.backpack_rear` above `T - 3 t`.
-///   Pure, deterministic.
-/// \pre as `spineRidgeRearMm`.
+///   `spineRidgeRearMm(suit, u, rear_inset_mm)` for the rear and `L.backpack_rear + I(u)`
+///   (`spineRidgeRearMm`'s `I`) for the rear plane. The core-back point, with its stated exception,
+///   is inside only where `spineRidgeRearMm(suit, u, rear_inset_mm) <= back` and, on a suit without
+///   a socket on the ridge, up to `min(T - 3 t, c)`, and the `< 1` mm bound does not hold;
+///   elsewhere the rear lies inside the body, so no gap can show. The inset moves the section's
+///   rear and so its depth, the crown scaling that depth; the crown's height and `c` do not change,
+///   nor does the socket's boss, which stays on `L.backpack_rear` above `T - 3 t`. Pure,
+///   deterministic.
 [[nodiscard]] double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                                          double rear_inset_mm = 0.0);
 
@@ -159,8 +191,9 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   `k_suit_mesh_vertex_max` vertices; at rest every vertex at least `k_stow_gap - 1 mm` from
 ///   every stow solid of `armLayoutStows(suit)` and each solid's mirror image in `x`, and outside
 ///   every firable column; within `k_suit_mesh_envelope_tolerance_mm` (surface-net rounding) every
-///   vertex has `|right| <= W_t + k_pack_shell_mm` and, below `T - 3 k_pack_shell_mm`, `forward >=
-///   L.backpack_rear + rear_inset_mm`.
+///   vertex has `|right| <= W_t + k_pack_shell_mm`; below `T - 3 k_pack_shell_mm` `forward >=
+///   L.backpack_rear`, and from `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there
+///   `forward >= L.backpack_rear + rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
@@ -175,11 +208,22 @@ struct SpineRidgeSeat {
 /// \brief Where the line `(r, ·, u)` first meets the spine ridge coming from behind, within 0.01
 ///   mm of the zero set; `normal` the unit gradient of `spineRidgeOutsideMm` by central differences
 ///   of half step 1 mm, so it points outward and `normal.forward < 0`. nullopt where the line
-///   misses the ridge: below `T - 3 k_pack_shell_mm`, with `|r|` past `spineRidgeHalfWidthMm(suit,
-///   u)` plus `k_pack_shell_mm`; below `spineRidgeBottomMm(suit)`; above its top, which on a suit
-///   without a socket on the ridge means the crown, closing just below `T`. The line is walked in
-///   steps of `k_spine_seat_step_mm`, so a sliver thinner than one step can be passed. `r` and `-r`
-///   give mirrored seats. Pure, deterministic.
+///   misses the ridge: below `T - 3 k_pack_shell_mm`, with `|r|` past the larger of
+///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
+///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
+///   `spineRidgeBottomMm(suit)`; above its top, which on a suit without a socket on the ridge means
+///   the crown, closing just below `T`. Across the foot's underside the line hits near the fall's
+///   rear: for every `u` in `[B + k_pack_shell_mm, F - k_pack_shell_mm]` and `|r| <=
+///   k_spine_foot_half_width_mm[suit] - 2 k_pack_shell_mm` with `(r, ρ(u), u)` outside every
+///   firable column's rounded rim (`exhaustCarveMm > -(k_pack_cell_mm + 2 k_pack_shell_mm)`
+///   there), `B = spineRidgeBottomMm(suit)`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, the seat
+///   exists at every legal inset with `ρ(u) - point[1] <= k_pack_shell_mm sqrt(1 + ρ'²)` and
+///   `point[1] - ρ(u) <= k_pack_shell_mm`, `ρ' = ρ(u + 0.5) - ρ(u - 0.5)` (measured: the foot's
+///   value is the distance normal to the fall, so its blend moves the zero set along `forward` by
+///   up to that factor more). The line
+///   is walked in steps of `k_spine_seat_step_mm`, so a
+///   sliver thinner than one step can be passed. `r` and `-r` give mirrored seats. Pure,
+///   deterministic.
 /// \pre as `spineRidgeRearMm`.
 [[nodiscard]] std::optional<SpineRidgeSeat> spineRidgeRearSeat(suit::SuitType suit, double r,
                                                                double u, double rear_inset_mm);
