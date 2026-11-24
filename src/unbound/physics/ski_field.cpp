@@ -73,8 +73,11 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
                               std::size_t index) {
         if (distance > range) return;
         if (dot(normal, up) < -k_ski_overhang_slack) return;
-        candidates.push_back(
-            SkiCandidate{SkiSurface{true, kind, normal, std::max(distance, Length{})}, index});
+        StructureSurface const surface = kind == SkiSurfaceKind::k_structure
+                                             ? solids[index].surface
+                                             : StructureSurface::k_structured;
+        candidates.push_back(SkiCandidate{
+            SkiSurface{true, kind, normal, std::max(distance, Length{}), surface}, index});
     };
 
     Length const radius = volume.radiusMm();
@@ -119,6 +122,11 @@ SkiSurface skiSurfaceWithin(GameMap const& map, SolidSet solids, Vec3<Length> co
 bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up) {
     double const up_cos = dot(normal, up);
     return up_cos >= -k_ski_overhang_slack && up_cos < k_ski_lock_max_up_cos;
+}
+
+bool skiSurfaceTakesLock(SkiSurface const& surface, Vec3<double> const& up) {
+    return surface.found && isSkiLockFace(surface.normal, up) &&
+           surface.solid_surface != StructureSurface::k_unstructured;
 }
 
 Acceleration skiLayerAccel(Length distance, Speed normal_speed) {
@@ -229,7 +237,7 @@ std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state, GameMap co
                             state.live.body.position.z};
     SkiSurface const surface =
         skiSurface(map, solids, feet, suitCapsule(state.spawn.suit_type), up);
-    if (!surface.found || !isSkiLockFace(surface.normal, up)) return std::nullopt;
+    if (!skiSurfaceTakesLock(surface, up)) return std::nullopt;
     return surface.normal;
 }
 

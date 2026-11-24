@@ -31,7 +31,7 @@ SkiStart skiTickStart(PlayerState const& prev, PlayerInputState const& input,
     bool const attach_held =
         input.controls.attach_held || (prev.live.body.ski_locked && input.intents.jump_pressed);
     bool const lock_wanted =
-        !constraint.clamped() && attach_held && ski0.found && isSkiLockFace(ski0.normal, up) &&
+        !constraint.clamped() && attach_held && skiSurfaceTakesLock(ski0, up) &&
         (prev.live.body.ski_locked ||
          (skiLockViewOpens(ski0.normal, up, directions.view_forward) &&
           (ski0.kind == SkiSurfaceKind::k_terrain ||
@@ -183,8 +183,8 @@ SkiEnd skiTickEnd(SkiStart const& start, PlayerInputState const& input, bool jum
     Capsule const volume = suitCapsule(suit);
     end.surface = ski_held ? skiSurface(map, solids, feet, volume, start.up) : SkiSurface{};
     end.skiing = start.engaged && end.surface.found;
-    end.locked = start.lock && !jumped && end.surface.found &&
-                 isSkiLockFace(end.surface.normal, start.up) && input.controls.attach_held;
+    end.locked = start.lock && !jumped && skiSurfaceTakesLock(end.surface, start.up) &&
+                 input.controls.attach_held;
     end.bears = end.skiing && end.surface.distance <= k_ski_layer + k_ski_layer_ramp;
     if (ski_held && !end.skiing) {
         SkiSurface const ahead =

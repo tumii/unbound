@@ -49,6 +49,10 @@ struct RopeAxis {
 ///   owner - c)); when that cross product is shorter than 1e-6 mm^2, unit(cross(far - c, +z)), and
 ///   if that also degenerates unit(cross(far - c, +x)) (and +z when far lies on the centre).
 ///   Extent [-inf, +inf], radius = `radius_mm` + `rope_radius_mm`.
+///   Capsule (`k_capsule`), `k_round`, feature 0 (its side): origin = centre - half_z_mm * a,
+///   direction = a = (cos(yaw_rad) sin(pitch_rad), sin(yaw_rad) sin(pitch_rad), cos(pitch_rad))
+///   (the capsule's axis, structureAxes(s).z of world/structure_frame.hpp; roll_rad ignored),
+///   extent [0, 2 half_z_mm], radius = radius_mm + rope_radius_mm.
 ///   Every other (kind, structure, feature) combination: nullopt. Pure.
 [[nodiscard]] std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure,
                                                     RopePivotKind kind, std::uint8_t feature,
