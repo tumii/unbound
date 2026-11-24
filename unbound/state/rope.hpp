@@ -20,6 +20,8 @@ inline constexpr std::size_t k_grapple_phase_count = 4;
 
 /// \brief What a rope pivot wraps: `k_edge` a straight edge of a box or wedge, `k_round` the side
 ///   of a frustum or a sphere, `k_point` a fixed bend point (a pipe, a bend, a frustum rim).
+/// \todo ISSUE 26-11-24-14 k_round comment omits the capsule side; unused pointSegmentDistance in
+/// grapple_step.cpp
 enum class RopePivotKind : std::uint8_t { k_edge, k_round, k_point };
 
 /// \brief Number of `RopePivotKind` values; the decoder rejects a byte at or past it.

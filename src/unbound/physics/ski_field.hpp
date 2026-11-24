@@ -26,6 +26,9 @@ struct SkiSurface {
     Vec3<double> normal{0.0, 0.0, 1.0};
     /// Capsule surface to the surface, >= 0.
     Length distance{};
+    /// For `kind == k_structure`, the `surface` of the solid that bears the field (a map structure
+    /// or a deployable); k_structured for terrain, a region and when nothing is found.
+    StructureSurface solid_surface = StructureSurface::k_structured;
 };
 
 /// \brief The up direction the ski field's hemisphere, steepness and horizontal tests use for
@@ -49,7 +52,9 @@ struct SkiSurface {
 ///   A candidate counts when `distance <= k_ski_range` and `dot(normal, up) >=
 ///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
 ///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
-///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. Pure:
+///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. A
+///   structure candidate carries its solid's `surface` as `solid_surface`; terrain and region
+///   candidates carry k_structured. The choice and tie-breaks do not read it. Pure:
 ///   `solids` is the same set `step()` receives (`SolidSet{map, deployableSolids(...)}`: the map
 ///   structures first, then the deployables). Equals `skiSurfaceWithin` at
 ///   `k_ski_range`.
@@ -78,6 +83,16 @@ struct SkiSurface {
 ///   `-k_ski_overhang_slack <= dot(normal, up) < k_ski_lock_max_up_cos`.
 /// \pre `normal` and `up` are unit vectors. Pure.
 [[nodiscard]] bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up);
+
+/// \brief Whether the ski surface `surface` can take a lock: `surface.found`,
+///   `isSkiLockFace(surface.normal, up)`, and not the face of an unstructured solid
+///   (`surface.solid_surface != StructureSurface::k_unstructured`).
+/// \pre `up` is a unit vector.
+/// \detail The one lock-face rule: step()'s lock opening (`skiTickStart`), lock holding
+///   (`skiTickEnd`) and the attach arrow (`skiLockFaceNear`) all read it. Unstructured terrain
+///   (rocks, cliffs, crystals) never takes a lock; bodies still stand and ski on it. A surface not
+///   found is false whatever its other fields hold. Pure.
+[[nodiscard]] bool skiSurfaceTakesLock(SkiSurface const& surface, Vec3<double> const& up);
 
 /// \brief The minimum height of a ski lock: how far the low (outer) edge of the 45-degree board
 ///   lies below the feet, `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half
@@ -263,8 +278,8 @@ struct SkiLockAssist {
 
 /// \brief The outward normal of the lock face the attach arrow points at for `state`: the
 ///   `skiSurface` at its feet (its suit's capsule, `skiUp(state)`, the same solids `step()` uses)
-///   when that surface `isSkiLockFace`, otherwise empty. Independent of whether ski is held or a
-///   lock is active, so a floor nearer than the wall hides the wall.
+///   when that surface `skiSurfaceTakesLock`, otherwise empty. Independent of whether ski is held
+///   or a lock is active, so a floor nearer than the wall hides the wall.
 /// \pre `state` has a body (`armor > 0`). Pure.
 /// \todo ISSUE 26-10-01-05 skiLockFaceNear flashes a ramp lip edge for one tick
 [[nodiscard]] std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state,
