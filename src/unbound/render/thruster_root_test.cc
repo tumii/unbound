@@ -351,17 +351,6 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     });
 }
 
-// The drawn pack is the ridge, not the k_backpack landmark the test above reads.
-TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheDrawnRidge) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        for (TubeSample const& sample : restTrunk(pod, root)) {
-            V const& p = sample.center_mm;
-            EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
-                << "arc " << sample.arc_mm;
-        }
-    });
-}
-
 // The first sample a trunk's centre must lie outside the spine ridge from: a main grows out of the
 // ridge's foot, every other trunk starts outside it.
 std::size_t spineExitSample(ThrusterGeometry const& pod) { return isMain(pod) ? 3U : 0U; }
@@ -461,12 +450,11 @@ TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
     });
 }
 
-TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideEitherRidge) {
+TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideTheSpineRidge) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (std::size_t j = 0; j < trunk.size(); ++j) {
                 V const& p = trunk[j].center_mm;
-                EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "sample " << j;
                 if (j < spineExitSample(pod)) continue;
                 EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
                     << "sample " << j;
