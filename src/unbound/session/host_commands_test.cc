@@ -33,6 +33,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -135,6 +136,8 @@ class HostCommandsTest : public ::testing::Test {
     GameMap const* m_active_map = &m_flat_map;
     std::string m_map_stem = "flat";
     ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     ModeRules m_mode_rules = m_configured_rules;
     MovementConstraint m_constraint{};
     std::mt19937 m_bot_rng{7};
@@ -148,6 +151,8 @@ class HostCommandsTest : public ::testing::Test {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured_rules,
         .ctf_overtime_min = 7,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -208,6 +213,109 @@ TEST_F(HostCommandsTest, ChangeMapToAnUnknownStemChangesNothingAndTellsTheSender
     EXPECT_EQ(m_mode_rules, rules_before);
     EXPECT_EQ(rosterIds(), ids);
     EXPECT_TRUE(contains(localLines(), "failed to load no_such_map_anywhere"));
+}
+
+// --- SetRuleSettingCommand and stored settings ---------------------------------------------
+
+TEST_F(HostCommandsTest, SetRuleSettingStoresTheValueAndBroadcastsWithoutARebuild) {
+    (void)localLines();
+    ModeRules const before = m_mode_rules;
+    HostCommandOutcome const o = run(SetRuleSettingCommand{.key = "score_limit", .value = 33});
+    expectNoFlags(o);
+    EXPECT_EQ(m_rule_overlay, (RuleOverlay{{"score_limit", 33}}));
+    EXPECT_EQ(m_mode_rules, before);
+    EXPECT_EQ(m_host.match().rules, before);
+    EXPECT_TRUE(contains(localLines(), ruleSettingStoredLine("score_limit", 33)));
+}
+
+TEST_F(HostCommandsTest, SetRuleSettingWithAnUnknownKeyOrOutOfRangeValueDoesNothing) {
+    (void)localLines();
+    RuleSetting const* team_count = findRuleSetting("team_count");
+    ASSERT_NE(team_count, nullptr);
+    expectNoFlags(run(SetRuleSettingCommand{.key = "no_such_setting", .value = 1}));
+    expectNoFlags(run(SetRuleSettingCommand{.key = "team_count", .value = team_count->max + 1}));
+    expectNoFlags(run(SetRuleSettingCommand{.key = "team_count", .value = team_count->min - 1}));
+    EXPECT_TRUE(m_rule_overlay.empty());
+    EXPECT_TRUE(localLines().empty());
+}
+
+TEST_F(HostCommandsTest, ChangeMapWithoutModeAppliesTheStoredSettingOnlyOnceStored) {
+    ModeRules const before = m_mode_rules;
+    (void)run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_EQ(m_mode_rules, before);
+
+    RuleSetting const* score = findRuleSetting("score_limit");
+    ASSERT_NE(score, nullptr);
+    std::int64_t const stored = ruleSettingValue(before, *score) + 5;
+    (void)run(SetRuleSettingCommand{.key = "score_limit", .value = stored});
+    EXPECT_EQ(m_mode_rules, before) << "a stored setting waits for the next map";
+    HostCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_EQ(ruleSettingValue(m_mode_rules, *score), stored);
+    EXPECT_EQ(m_mode_rules, withRuleOverlay(before, m_rule_overlay));
+    EXPECT_EQ(m_host.match().rules, m_mode_rules);
+    EXPECT_TRUE(m_running_preset.empty());
+}
+
+TEST_F(HostCommandsTest, ChangeMapWithAModeAndAPresetStartsThePresetUnderTheOverlay) {
+    ModePreset const& preset = k_mode_presets.front();
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 3});
+    HostCommandOutcome const o = run(ChangeMapCommand{
+        .stem = k_catalogue_stem, .mode = preset.kind, .preset = std::string(preset.name)});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules,
+              rulesForModeChange(preset.kind, preset.name, m_configured_rules, 7, m_rule_overlay));
+    EXPECT_EQ(m_host.match().rules, m_mode_rules);
+}
+
+TEST_F(HostCommandsTest, SetModeWithAPresetSetsItAndAPlainModeClearsIt) {
+    ModePreset const& preset = k_mode_presets.back();
+    HostCommandOutcome const o =
+        run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules,
+              rulesForModeChange(preset.kind, preset.name, m_configured_rules, 7, m_rule_overlay));
+
+    (void)run(SetModeCommand{.kind = ModeKind::k_tdm});
+    EXPECT_TRUE(m_running_preset.empty());
+    EXPECT_EQ(m_mode_rules, rulesForCommandedMode(ModeKind::k_tdm, m_configured_rules, 7));
+}
+
+TEST_F(HostCommandsTest, AFailedMapLoadKeepsTheOverlayAndTheRunningPreset) {
+    ModePreset const& preset = k_mode_presets.back();
+    (void)run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 4});
+    RuleOverlay const overlay = m_rule_overlay;
+    ModeRules const rules = m_mode_rules;
+    ModePreset const& other = k_mode_presets.front();
+    HostCommandOutcome const o = run(ChangeMapCommand{
+        .stem = "no_such_map_anywhere", .mode = other.kind, .preset = std::string(other.name)});
+    expectNoFlags(o);
+    EXPECT_EQ(m_rule_overlay, overlay);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules, rules);
+}
+
+TEST_F(HostCommandsTest, AStoredTeamCountChangeOnAMapChangeResetsTeams) {
+    ASSERT_GT(m_mode_rules.team_count, 0);
+    std::int64_t const teams = m_mode_rules.team_count == 1 ? 2 : 1;
+    (void)run(SetRuleSettingCommand{.key = "team_count", .value = teams});
+    HostCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules.team_count, teams);
+    EXPECT_EQ(m_host.match().rules.team_count, teams);
+}
+
+TEST_F(HostCommandsTest, AStoredSettingThatLeavesTeamCountAloneIsNoModeChange) {
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 9});
+    HostCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
 }
 
 // --- RestartCommand / SetModeCommand ------------------------------------------------------
@@ -591,6 +699,8 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
     replay::RecordingSession recording(replay::Role::k_server, replaySettings());
     recording.beginMap("flat", 0);
     ModeRules const configured = rulesFor(ModeKind::k_ctf);
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     ModeRules mode_rules = configured;
     host.setModeRules(mode_rules);
 
@@ -656,6 +766,8 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
         .mode_rules = mode_rules,
         .configured_rules = configured,
         .ctf_overtime_min = 7,
+        .rule_overlay = rule_overlay,
+        .running_preset = running_preset,
         .constraint = constraint,
         .bot_rng = bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -773,6 +885,10 @@ class ModerationSession {
         pump(6);
     }
 
+    void run(ServerCommand command) {
+        (void)executeHostCommand(m_target, PendingCommand{k_ego_agent_id, std::move(command)});
+    }
+
    private:
     void receive(Joiner& j) {
         std::vector<std::vector<std::byte>> inner;
@@ -812,6 +928,8 @@ class ModerationSession {
     replay::RecordingSession m_recording;
     ModeRules const m_configured = rulesFor(ModeKind::k_tdm);
     ModeRules m_mode_rules = m_configured;
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     std::vector<BotEntry> m_roster;
     std::optional<GameMap> m_owned_map;
     GameMap const* m_active_map = &m_flat;
@@ -828,6 +946,8 @@ class ModerationSession {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured,
         .ctf_overtime_min = 7,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -903,6 +1023,44 @@ TEST(HostCommandsModerationTest, SmokeMuteThenKickbanThroughTheExecutor) {
     s.join(c, "bravo_again", 2002);
     EXPECT_FALSE(c.refusals.empty()) << "a fresh peer with the banned uid got in";
     EXPECT_EQ(s.host().joinerCount(), 1u);
+}
+
+// --- broadcastServerLine ------------------------------------------------------------------
+
+TEST(HostBroadcastServerLineTest, ReachesTheEgoAndEveryJoinerAsAServerLine) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    ModerationSession::Joiner& b = s.add(false);
+    s.join(a, "alpha", 1001);
+    s.join(b, "bravo", 2002);
+    (void)s.host().takeLocalChat();
+    s.host().broadcastServerLine("settings changed");
+    s.pump(6);
+    EXPECT_TRUE(said(s.host().takeLocalChat(), k_server_chat_agent_id, "settings changed"));
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, "settings changed"));
+    EXPECT_TRUE(said(b.chat, k_server_chat_agent_id, "settings changed"));
+}
+
+TEST(HostBroadcastServerLineTest, ALongLineIsClampedAtTheChatBound) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    (void)s.host().takeLocalChat();
+    std::string const longline(k_max_chat_text_bytes * 2, 'x');
+    s.host().broadcastServerLine(longline);
+    s.pump(6);
+    std::string const clamped = longline.substr(0, k_max_chat_text_bytes);
+    EXPECT_TRUE(said(s.host().takeLocalChat(), k_server_chat_agent_id, clamped));
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, clamped));
+}
+
+TEST(HostBroadcastServerLineTest, ASetRuleSettingThroughTheExecutorReachesAJoiner) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    s.run(SetRuleSettingCommand{.key = "score_limit", .value = 12});
+    s.pump(6);
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, ruleSettingStoredLine("score_limit", 12)));
 }
 
 }  // namespace

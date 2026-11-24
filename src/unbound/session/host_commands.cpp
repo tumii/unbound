@@ -19,6 +19,8 @@
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -62,13 +64,24 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.map_stem = command.stem;
+                    bool reset_teams = command.mode.has_value();
                     if (command.mode) {
-                        target.mode_rules = rulesForCommandedMode(
-                            *command.mode, target.configured_rules, target.ctf_overtime_min);
+                        target.mode_rules = rulesForModeChange(
+                            *command.mode, command.preset.value_or(""), target.configured_rules,
+                            target.ctf_overtime_min, target.rule_overlay);
+                        target.running_preset = command.preset.value_or("");
                         target.host.setModeRules(target.mode_rules);
+                    } else {
+                        ModeRules const next =
+                            withRuleOverlay(target.mode_rules, target.rule_overlay);
+                        if (next != target.mode_rules) {
+                            reset_teams = next.team_count != target.mode_rules.team_count;
+                            target.mode_rules = next;
+                            target.host.setModeRules(target.mode_rules);
+                        }
                     }
                     rebuildOnActiveMap(target);
-                    if (command.mode) {
+                    if (reset_teams) {
                         target.host.resetTeamsForNewMode();
                         outcome.mode_changed = true;
                     }
@@ -86,8 +99,10 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 restartReplayMap(target.replay, target.map_stem, target.log_tag);
                 outcome.world_rebuilt = true;
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                target.mode_rules = rulesForCommandedMode(command.kind, target.configured_rules,
-                                                          target.ctf_overtime_min);
+                target.mode_rules = rulesForModeChange(
+                    command.kind, command.preset.value_or(""), target.configured_rules,
+                    target.ctf_overtime_min, target.rule_overlay);
+                target.running_preset = command.preset.value_or("");
                 target.host.setModeRules(target.mode_rules);
                 rebuildOnActiveMap(target);
                 target.host.resetTeamsForNewMode();
@@ -152,11 +167,19 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                 target.host.toggleReady(command.agent_id);
             } else if constexpr (std::is_same_v<Command, ForceReadyCommand>) {
                 target.host.forceReady(command.agent_id);
+            } else if constexpr (std::is_same_v<Command, SetRuleSettingCommand>) {
+                RuleSetting const* const setting = findRuleSetting(command.key);
+                if (setting && command.value >= setting->min && command.value <= setting->max) {
+                    target.rule_overlay[command.key] = command.value;
+                    target.host.broadcastServerLine(
+                        ruleSettingStoredLine(command.key, command.value));
+                }
             }
         },
         pending.command);
     target.host.setCommandSessionFacts(target.roster.size(), mapHostsSliceWars(*target.active_map));
     target.host.setRecordingStatus(target.replay.status().recording, target.replay_fidelity);
+    target.host.setCommandRuleState(target.rule_overlay, target.running_preset);
     return outcome;
 }
 

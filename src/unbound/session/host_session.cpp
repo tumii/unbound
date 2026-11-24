@@ -57,6 +57,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/poll_state.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
 
@@ -154,6 +155,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     replay::RecordingSession replay(replay::Role::k_server, serve_settings.replay);
     host.setRecordFeed(true);
     replay.setServerViewer(k_ego_agent_id);
@@ -169,6 +172,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      mode_rules,
                                      configured_rules,
                                      ctf_overtime_min,
+                                     rule_overlay,
+                                     running_preset,
                                      session_constraint,
                                      bot_rng,
                                      bot_spawn_hold,
