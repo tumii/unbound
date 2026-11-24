@@ -417,6 +417,28 @@ cc_test(
 
 # capsuleBoxOverlap / capsuleWedgeOverlap on tilted solids: rigidity against the untilted twin,
 # the dispatch, the support and nearest-surface queries, and step() on tilted solids.
+# The solid capsule: its overlap and dispatch, its rope axis and the rope wrapping round it.
+cc_test(
+    name = "capsule_solid_test",
+    srcs = ["capsule_solid_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:rope",
+        "//unbound/state:agent",
+        "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "tilt_collision_test",
     srcs = ["tilt_collision_test.cc"],
