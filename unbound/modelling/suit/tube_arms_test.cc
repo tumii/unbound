@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -487,9 +489,30 @@ TEST(TubeStowKeyTest, IsNulloptExactlyForTheLightsMediumSlotAtEveryFloor) {
     }
 }
 
-// Barrel left, grip back, the top face k_stow_gap behind the pack's rear; a small stow's lower
-// side k_stow_gap above the stow floor.
-TEST(TubeStowKeyTest, LiesAcrossThePackBarrelLeftGripBackWithItsTopFaceTheGapBehindThePack) {
+// The vertical and the forward extent of a key's box about its envelope centre, per mille: the sum
+// over the box's three axes of |axis component| times the half extent along it.
+struct KeyExtent {
+    std::int64_t up_milli;
+    std::int64_t forward_milli;
+};
+
+std::int64_t mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
+
+KeyExtent keyExtent(GunKey const& key, FrameOffsetMm const& h) {
+    std::int64_t const fr = key.forward.right, ff = key.forward.forward, fu = key.forward.up;
+    std::int64_t const ur = key.up.right, uf = key.up.forward, uu = key.up.up;
+    std::int64_t const rf = (fu * ur - fr * uu) / 1000;
+    std::int64_t const ru = (fr * uf - ff * ur) / 1000;
+    return {std::llabs(ru) * mmOf(h.right) + std::llabs(uu) * mmOf(h.up) +
+                std::llabs(fu) * mmOf(h.forward),
+            std::llabs(rf) * mmOf(h.right) + std::llabs(uf) * mmOf(h.up) +
+                std::llabs(ff) * mmOf(h.forward)};
+}
+
+// Barrel left; the face against the pack turned forward and down for a flat launcher; the most
+// forward corner k_stow_gap behind the pack's rear; a small stow's lowest corner k_stow_gap above
+// the stow floor, each within 1 mm.
+TEST(TubeStowKeyTest, LiesAcrossThePackBarrelLeftAndTiltedExactlyWhenFlatWithItsCornersInBand) {
     for (suit::SuitType const suit : k_suits) {
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         for (StowSlot const slot : k_slots) {
@@ -498,35 +521,50 @@ TEST(TubeStowKeyTest, LiesAcrossThePackBarrelLeftGripBackWithItsTopFaceTheGapBeh
             forEveryWeapon([&](weapon::WeaponType type) {
                 GunKey const key = *tubeStowKey(suit, slot, type);
                 EXPECT_EQ(key.forward, (DirectionMilli{-1000, 0, 0}));
-                EXPECT_EQ(key.up, (DirectionMilli{0, 1000, 0}));
+                if (isFlatStow(type)) {
+                    EXPECT_EQ(key.up,
+                              (DirectionMilli{0, k_flat_stow_tilt_cos, -k_flat_stow_tilt_sin}));
+                } else {
+                    EXPECT_EQ(key.up, (DirectionMilli{0, 1000, 0}));
+                }
                 FrameOffsetMm const h = weaponFoldedHalfExtents(type);
-                EXPECT_EQ(key.anchor.forward + h.up, land.backpack_rear - k_stow_gap);
+                KeyExtent const e = keyExtent(key, h);
+                std::int64_t const front_gap =
+                    mmOf(land.backpack_rear - k_stow_gap) -
+                    (mmOf(key.anchor.forward) * 1000 + e.forward_milli) / 1000;
+                EXPECT_GE(front_gap, 0);
+                EXPECT_LE(front_gap, 1);
                 EXPECT_EQ(key.anchor.right - h.forward, k_tube_rows[static_cast<std::size_t>(suit)]
                                                             .slots[static_cast<std::size_t>(slot)]
                                                             ->stow_right)
                     << "envelope centre on the row's stow_right";
                 if (slot == StowSlot::k_small) {
-                    EXPECT_EQ(key.anchor.up - h.right,
-                              suitGeometry(suit).stow_floor_up + k_stow_gap);
+                    std::int64_t const lowest_milli = mmOf(key.anchor.up) * 1000 - e.up_milli;
+                    std::int64_t const above =
+                        lowest_milli - mmOf(suitGeometry(suit).stow_floor_up + k_stow_gap) * 1000;
+                    EXPECT_GE(above, 0);
+                    EXPECT_LE(above, 1000);
                 }
             });
         }
     }
 }
 
-TEST(TubeStowKeyTest, EveryMediumStowsUpperFaceIsTheLowerOfThePackTopAndTheArmRootBound) {
+TEST(TubeStowKeyTest, EveryMediumStowsHighestCornerIsTheLowerOfThePackTopAndTheArmRootBound) {
     for (suit::SuitType const suit : k_suits) {
         if (!tubeStowKey(suit, StowSlot::k_medium, k_gun).has_value()) continue;
         SuitGeometry const& g = suitGeometry(suit);
         BodyLandmarks const land = bodyLandmarks(g.body_proportions);
         MilliMeterI32 const pack_top = land.backpack_top - k_stow_gap;
         MilliMeterI32 const root_low = g.arm.root.up - g.arm.segment_radius - k_stow_arm_root_gap;
+        MilliMeterI32 const top = pack_top < root_low ? pack_top : root_low;
         forEveryWeapon([&](weapon::WeaponType type) {
             GunKey const key = *tubeStowKey(suit, StowSlot::k_medium, type);
-            MilliMeterI32 const upper = key.anchor.up + weaponFoldedHalfExtents(type).right;
-            EXPECT_LE(upper, pack_top) << "suit " << static_cast<int>(suit);
-            EXPECT_LE(upper, root_low) << "suit " << static_cast<int>(suit);
-            EXPECT_TRUE(upper == pack_top || upper == root_low) << "the lower of the two bounds";
+            std::int64_t const highest_milli =
+                mmOf(key.anchor.up) * 1000 + keyExtent(key, weaponFoldedHalfExtents(type)).up_milli;
+            std::int64_t const below = mmOf(top) * 1000 - highest_milli;
+            EXPECT_GE(below, 0) << "suit " << static_cast<int>(suit);
+            EXPECT_LE(below, 1000) << "suit " << static_cast<int>(suit);
         });
     }
 }

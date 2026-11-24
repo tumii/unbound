@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "unbound/common/fundamental_types.hpp"
@@ -10,10 +11,12 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The CORE-style aux arms: one flexible, extensible tube per stow slot and side, rooted on the
@@ -133,20 +136,22 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   `measureTubeClearance` (animation/tube_layout.hpp). `stow_right` is 0 on every row; on the
 ///   heavy that leaves every hanging large gun 15 mm into the medium chaingun's medium stow
 ///   (accepted, asserted in arm_layout_test; any `stow_right` that clears it puts the medium stows
-///   into the right shoulder thruster's downward jet). Small and medium stows of one suit may
-///   overlap each other (accepted; no tool measures their depth). Measured on these rows by
-///   `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15 mm surface sampling, both
-///   paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured, not promised (developer
-///   decision): the folded gun box grown by 5 mm against the core body, main orbs and waist orbs,
-///   least per suit and slot: light small body 0.0, main 29.0 (2 ms in); medium small body 0.0,
-///   main 0.0 (0 ms); medium medium body 0.0, main 128.9; heavy small body -2.7 (2 ms in), main
-///   -42.7 (2 ms in), waist -1.2 (20 ms in); heavy medium body -1.3 (2 ms in), main 76.1, waist
-///   -22.3 (28 ms in). Promised and asserted: every hand target at the keys within
-///   `k_hold_reach_fraction` of its arm's reach, and the driven point (rear face; muzzle face on
-///   the outgoing left-hand and tube legs) at most 18.6 mm per ms (pitches -60, 0, 60). Asserted: a
-///   switching gun is inside the utility arm, which turns into `k_switch_lift` at
-///   `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms` samples of a switch, and
-///   the arm's turn back clears the gun
+///   into the right shoulder thruster's downward jet). Small and medium stows of one suit never
+///   overlap: `stowFitDepthMm` (animation/thruster_layout_check.hpp) is 0 on every suit, and on a 2
+///   mm surface grid every small stow solid keeps at least `k_stow_gap` from every medium one
+///   (least: medium 5.5 mm, heavy 24.8 mm), the flat launchers' shingle tilt (`isFlatStow`) making
+///   room on the medium. Measured on these rows by `tools/arm_layout --tubes --report`
+///   (animation/tube_layout.hpp, 15 mm surface sampling, both paths every 2 ms at pitch 0), every
+///   gun of `tubeSlotGuns`; measured, not promised (developer decision): the folded gun box grown
+///   by 5 mm against the core body, main orbs and waist orbs, least per suit and slot: light small
+///   body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms); medium medium body 0.0,
+///   main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in), waist -1.2 (20 ms in);
+///   heavy medium body -1.3 (2 ms in), main 76.1, waist -22.3 (28 ms in). Promised and asserted:
+///   every hand target at the keys within `k_hold_reach_fraction` of its arm's reach, and the
+///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 18.6 mm
+///   per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the utility arm, which turns
+///   into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
+///   samples of a switch, and the arm's turn back clears the gun
 ///   (`measureLiftArmClearance`); measured: light 0 ms, medium 3 ms, heavy 11 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
@@ -281,6 +286,38 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
 ///   idle tilt rule's 20 mm stow margin plus `k_stow_gap`).
 inline constexpr MilliMeterI32 k_stow_arm_root_gap = 25 * mm;
 
+/// \brief The stow tilt of a flat launcher, as the per-mille cosine and sine of 13 degrees
+///   (974, 225): turned about its barrel so the face against the pack faces forward and down and
+///   its lower edge stands back from the pack (a shingle the gun below tucks under).
+inline constexpr std::int16_t k_flat_stow_tilt_cos = 974;
+inline constexpr std::int16_t k_flat_stow_tilt_sin = 225;
+
+/// \brief Whether `weapon` stows tilted: true exactly when it fires `k_disc`
+///   (`isDiscLikeProjectile(weapon::describe(weapon).projectile)`: the disc and shuriken
+///   launchers, every size), false for every other type including `k_none`. The same in both
+///   slots of every suit. Pure.
+[[nodiscard]] constexpr bool isFlatStow(weapon::WeaponType weapon) {
+    return isDiscLikeProjectile(weapon::describe(weapon).projectile);
+}
+
+/// \brief The stowed box's vertical half extent (mm): `h.right` for an untilted weapon, and for a
+///   flat one `ceil((h.right * 974 + h.up * 225) / 1000)` with `h =
+///   weaponFoldedHalfExtents(weapon)`, the height of its corners above and below its centre,
+///   rounded up to whole mm. Pure.
+[[nodiscard]] constexpr MilliMeterI32 stowHalfHeight(weapon::WeaponType weapon) {
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    if (!isFlatStow(weapon)) return h.right;
+    return (h.right * k_flat_stow_tilt_cos + h.up * k_flat_stow_tilt_sin + 999 * mm) / 1000;
+}
+
+/// \brief The stowed box's half extent along the body's `forward` (mm): `h.up` untilted, else
+///   `ceil((h.right * 225 + h.up * 974) / 1000)`. Pure.
+[[nodiscard]] constexpr MilliMeterI32 stowHalfDepth(weapon::WeaponType weapon) {
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    if (!isFlatStow(weapon)) return h.up;
+    return (h.right * k_flat_stow_tilt_sin + h.up * k_flat_stow_tilt_cos + 999 * mm) / 1000;
+}
+
 }  // namespace modelling
 
 namespace detail {
@@ -297,13 +334,16 @@ namespace detail {
     MilliMeterI32 const pack_top = land.backpack_top - k_stow_gap;
     MilliMeterI32 const root_low = arm.root.up - arm.segment_radius - k_stow_arm_root_gap;
     MilliMeterI32 const medium_top = pack_top < root_low ? pack_top : root_low;
-    MilliMeterI32 const up =
-        slot == StowSlot::k_small ? stow_floor_up + k_stow_gap + h.right : medium_top - h.right;
+    MilliMeterI32 const half_height = stowHalfHeight(weapon);
+    MilliMeterI32 const up = slot == StowSlot::k_small ? stow_floor_up + k_stow_gap + half_height
+                                                       : medium_top - half_height;
+    bool const flat = isFlatStow(weapon);
     return GunKey{.anchor = {.right = stow_right + h.forward,
-                             .forward = land.backpack_rear - k_stow_gap - h.up,
+                             .forward = land.backpack_rear - k_stow_gap - stowHalfDepth(weapon),
                              .up = up},
                   .forward = {-1000, 0, 0},
-                  .up = {0, 1000, 0}};
+                  .up = flat ? DirectionMilli{0, k_flat_stow_tilt_cos, -k_flat_stow_tilt_sin}
+                             : DirectionMilli{0, 1000, 0}};
 }
 
 }  // namespace detail
@@ -326,19 +366,22 @@ inline namespace modelling {
 }
 
 /// \brief The stow key of `weapon` in `suit`'s `slot`: lying across the pack, barrel left
-///   (`forward (-1000, 0, 0)`), grip back (`up (0, 1000, 0)`, the top face against the pack).
-/// \detail `tubeStowKeyAt(suit, slot, weapon, suitGeometry(suit).stow_floor_up)`. With `h =
-///   weaponFoldedHalfExtents(weapon)` and `L = bodyLandmarks(suitGeometry(suit).body_proportions)`:
-///   the gun's own right, `cross(forward, up)`, is the body's down, so `h.right` is its vertical
-///   half height and `h.up` its depth. Envelope centre `(row stow_right, L.backpack_rear -
-///   k_stow_gap - h.up, z)` (the top face `k_stow_gap` behind the pack's rear face) with `z =
-///   suitGeometry(suit).stow_floor_up + k_stow_gap + h.right` for `k_small` (the lower side
-///   `k_stow_gap` above the stow floor) and `min(L.backpack_top - k_stow_gap,
-///   G.arm.root.up - G.arm.segment_radius - k_stow_arm_root_gap) - h.right` for `k_medium` (the
-///   upper side below both the pack's top and the utility arm's root ball, `G =
-///   suitGeometry(suit)`); `anchor` (the rear attach, the right end) is that centre plus
-///   `(h.forward, 0, 0)`. nullopt when the suit has no such slot (the light's medium). Holds for
-///   every weapon type.
+///   (`forward (-1000, 0, 0)`); `up (0, 1000, 0)` (grip back, top face against the pack) for an
+///   untilted weapon, `up (0, k_flat_stow_tilt_cos, -k_flat_stow_tilt_sin)` when
+///   `isFlatStow(weapon)`.
+/// \detail `tubeStowKeyAt(suit, slot, weapon, suitGeometry(suit).stow_floor_up)`. With `L =
+///   bodyLandmarks(suitGeometry(suit).body_proportions)`, `G = suitGeometry(suit)`: envelope centre
+///   `(row stow_right, L.backpack_rear - k_stow_gap - stowHalfDepth(weapon), z)` with `z =
+///   G.stow_floor_up + k_stow_gap + stowHalfHeight(weapon)` for `k_small` and `min(L.backpack_top -
+///   k_stow_gap, G.arm.root.up - G.arm.segment_radius - k_stow_arm_root_gap) -
+///   stowHalfHeight(weapon)` for `k_medium`; `anchor` (the rear attach, the right end) is that
+///   centre plus `(h.forward, 0, 0)`. Consequences over the box's eight corners (`h` its folded
+///   half extents, axes `forward`, `up`, `cross(forward, up)`): the most forward corner lies in
+///   `[L.backpack_rear - k_stow_gap - 1, L.backpack_rear - k_stow_gap]`; on `k_small` the lowest
+///   corner in `[floor + k_stow_gap, floor + k_stow_gap + 1]`; on `k_medium` the highest corner in
+///   `[top - 1, top]` with `top` that `min`. For an untilted weapon those hold with equality and
+///   the key is the untilted rule's. nullopt when the suit has no such slot (the light's medium).
+///   Holds for every weapon type.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<GunKey> tubeStowKey(suit::SuitType suit, StowSlot slot,
                                                           weapon::WeaponType weapon) {
