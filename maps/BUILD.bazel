@@ -67,9 +67,9 @@ genrule(
 
 genrule(
     name = "dangerous_crossing_t2_fpsmap_gen",
-    srcs = glob(["t2_dangerous_crossing_source/**"]),
+    srcs = glob(["dangerous_crossing_t2_source/**"]),
     outs = ["dangerous_crossing_t2.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 8 $(location t2_dangerous_crossing_source/t2_dangerous_crossing.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_t2_source/dangerous_crossing_t2.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
@@ -107,7 +107,8 @@ genrule(
 
 # The Tribes 1 pack (8 m source; the default raindance_t1 is --refine 8), converted from the
 # original T1 mission and terrain with maps/tools/t1_to_source.py (see maps/tools/README.md).
-# The default dangerous_crossing_t1 has its own hand-edited source, dangerous_crossing_t1_source/.
+# The defaults dangerous_crossing_t1 and dangerous_crossing_t2 have their own hand-edited sources,
+# dangerous_crossing_t1_source/ and dangerous_crossing_t2_source/.
 genrule(
     name = "t1_raindance_fpsmap_gen",
     srcs = glob(["t1_raindance_source/**"]),
@@ -670,7 +671,8 @@ filegroup(
 
 # The default playtest set: every baked map that is not part of a classic pack. The postfix
 # classic maps in it (`katabatic_t2`, ...) are their classic pack source baked with `--refine`,
-# except `dangerous_crossing_t1`, which is baked from its own hand-edited source.
+# except `dangerous_crossing_t1` and `dangerous_crossing_t2`, which are baked from their own
+# hand-edited sources.
 filegroup(
     name = "default_fpsmaps",
     srcs = [

@@ -1726,6 +1726,20 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
    - Wrong: walls or a body under the roof, or a floating platform edge with sky showing under it.
    Known: both pagoda platforms are nearly buried in the terrain, so each pagoda reads as a roof over grass (ISSUE 26-11-24-08); report whether that is acceptable.
 
+- P-MAP-85 Dangerous Crossing T2 roof tunnel, bridges and pagodas. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map dangerous_crossing_t2`, `bots 0`, 3D at 1280x720, light suit, then heavy.
+
+1. Fly onto each base's flat top beside the roof:
+   - Correct: a tunnel mouth centred in each narrow face of the roof frustum.
+   - Wrong: the roof still solid, or the mouth off-centre.
+2. Fly into the roof tunnel, drop through the opening onto the flag, grab it, jet back up and out through the tunnel, light and heavy.
+   - Correct: no scraping.
+3. Ski across both bridges end to end and back:
+   - Correct: one flat straight deck from ground to ground with a low railing on both sides, no boxes, ramps or steps, and the round discs visible under the deck at both heads.
+   - Wrong: a step or gap at the heads, or a deck end floating above the ground.
+4. Visit both pagodas:
+   - Correct: a floating roof over an open bevelled platform the roof's size, its 45° edges running into the ground all round, partly buried uphill.
+   Known: both pagoda platforms are buried in the terrain, B down to protruding bevel corners (ISSUE 26-11-24-08); report whether that is acceptable and whether the corners catch a skier.
+
 ## PERF Profiling and bench
 
 Build first: `bazel build //...`.
