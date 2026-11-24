@@ -403,10 +403,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     vertex lies outside every firable column, at least `k_stow_gap - 1 mm` from every stow solid
 ///     and outside every orb's cavity. Armour empty otherwise (the pack part stays the landmark
 ///     the orbs, carrier roots and arm roots ride). No
-///     vertex of the slot, ridge or socket, lies below `suitGeometry(suit).stow_floor_up` less
-///     `k_pack_cell_mm` in the body frame. At rest every vertex of either ridge lies at least
-///     `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each solid's
-///     mirror image in `x`, and outside every firable column;
+///     vertex of the slot lies below `suitGeometry(suit).stow_floor_up` less `k_pack_cell_mm` in
+///     the body frame, except the spine ridge's (`k_scale_plates`), none of which lies below
+///     `spineRidgeBottomMm(suit)` less `k_pack_cell_mm`. At rest every vertex of either ridge lies
+///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each
+///     solid's mirror image in `x`, and outside every firable column;
 ///   - the shell's glow: the chest, shoulder, shin and boot shells have
 ///     `underside_tone = k_ember`, `lip_tone = k_emissive`, `lip_edge_thickness = th - r` with `th`
 ///     the shell's layer thickness and `r` its capped bevel rise (`k_chevron_lip_rise_mm`, at most
