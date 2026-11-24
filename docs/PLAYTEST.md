@@ -1740,6 +1740,20 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
    - Correct: a floating roof over an open bevelled platform the roof's size, its 45° edges running into the ground all round, partly buried uphill.
    Known: both pagoda platforms are buried in the terrain, B down to protruding bevel corners (ISSUE 26-11-24-08); report whether that is acceptable and whether the corners catch a skier.
 
+- P-MAP-86 Dangerous Crossing TA bases, piers and pagodas. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map dangerous_crossing_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy.
+
+1. Fly round each base:
+   - Correct: a clean lower frustum, a box, a roof frustum, a buttress fin along each of the eight corner edges, a single wedge balcony centred on each long face, and the roof tunnel mouths centred in the roof's long faces.
+   - Wrong: voxel stair-steps, leftover clutter, or a buttress blocking an opening.
+2. Walk the plus from the flag:
+   - Correct: out both ways along y onto the balconies, and both ways along x into the closed coves.
+3. Enter the roof tunnel, drop the 10 m onto the flag, grab it and jet out the roof tunnel, light and heavy.
+4. Fly under the bridge:
+   - Correct: four single straight piers from the ground to the deck.
+5. Visit both pagodas:
+   - Correct: a square roof floating 6 m over a bevelled platform whose 45° edges meet the ground.
+   - Compare with the T1 and T2 pagodas: same style.
+
 ## PERF Profiling and bench
 
 Build first: `bazel build //...`.
