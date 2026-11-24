@@ -107,6 +107,13 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     auto const entry = rosterEntry(&target.roster, command.agent_id);
                     if (entry != target.roster.end()) target.roster.erase(entry);
                 }
+            } else if constexpr (std::is_same_v<Command, KickBanCommand>) {
+                if (target.host.kickBan(command.agent_id) == GameHost::KickBanResult::k_kicked) {
+                    std::array<std::string, 1> const line{"kicked, not banned: no player uid"};
+                    target.host.deliverPrivateChat(pending.from_agent, line);
+                }
+            } else if constexpr (std::is_same_v<Command, MuteCommand>) {
+                std::ignore = target.host.setMuted(command.agent_id, command.muted);
             } else if constexpr (std::is_same_v<Command, SpectateCommand>) {
                 outcome.ego_forced = target.host.forceSpectate(command.agent_id) &&
                                      command.agent_id == k_ego_agent_id;
