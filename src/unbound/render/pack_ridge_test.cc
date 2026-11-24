@@ -982,9 +982,9 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheBottomAndAboveTheTop)
     }
 }
 
-// --- the tube roots against the ridge's flank ---
+// --- the tube roots inside the ridge ---
 
-TEST_P(SpineRidgeTest, EveryTubeRootSitsBesideTheRidgeBehindTheDrawnBackOrAtTheStowedLeg) {
+TEST_P(SpineRidgeTest, EveryTubeRootLiesInsideTheRidgeOneRadiusInFromItsFlank) {
     suit::SuitType const suit = GetParam();
     BodyProportions const& p = proportions(suit);
     int roots = 0;
@@ -1001,18 +1001,16 @@ TEST_P(SpineRidgeTest, EveryTubeRootSitsBesideTheRidgeBehindTheDrawnBackOrAtTheS
         double const forward = whole(right->base.forward);
         double const radius = whole(right->radius);
         EXPECT_EQ(std::fmod(across, 5.0), 0.0);
-        if (slot == StowSlot::k_small) {
-            double const flank = spineRidgeHalfWidthMm(suit, up);
-            EXPECT_LE(flank, across);
-            EXPECT_LT(across, flank + 5.0);
-            double const drawn_back =
-                -whole(torsoHalfForwardAt(p, right->base.up) + (p.inflation / 2));
-            EXPECT_EQ(forward, drawn_back - radius - whole(k_stow_gap));
-        } else {
-            EXPECT_EQ(forward, rearPlane(suit) + radius);
-            EXPECT_GT(spineRidgeOutsideMm(suit, across, forward, up), 0.0);
-            EXPECT_LE(spineRidgeOutsideMm(suit, across - 5.0, forward, up), 0.0);
+        double const drawn_back = -whole(torsoHalfForwardAt(p, right->base.up) + (p.inflation / 2));
+        EXPECT_EQ(forward,
+                  std::max(drawn_back - radius - whole(k_stow_gap), rearPlane(suit) + radius));
+        double outer = 0.0;
+        for (double x = 0.0; x < 1000.0; x += 0.25) {
+            if (spineRidgeOutsideMm(suit, x, forward, up) < 0.0) outer = x;
         }
+        EXPECT_LE(across, outer - radius);
+        EXPECT_LT(outer - radius - 5.0, across);
+        EXPECT_LT(spineRidgeOutsideMm(suit, across, forward, up), 0.0);
     }
     EXPECT_GT(roots, 0);
 }
