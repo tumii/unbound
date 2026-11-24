@@ -569,6 +569,57 @@ TEST(TubeStowKeyTest, EveryMediumStowsHighestCornerIsTheLowerOfThePackTopAndTheA
     }
 }
 
+TEST(IsFlatStowTest, IsTrueForEveryDiscAndShurikenLauncher) {
+    using enum weapon::WeaponType;
+    for (weapon::WeaponType const w :
+         {k_disc_launcher_s, k_disc_launcher_m, k_disc_launcher_l, k_shuriken_launcher_s,
+          k_shuriken_launcher_m, k_shuriken_launcher_l}) {
+        EXPECT_TRUE(isFlatStow(w)) << static_cast<int>(w);
+    }
+}
+
+TEST(IsFlatStowTest, IsFalseForOtherKindsAndNone) {
+    using enum weapon::WeaponType;
+    for (weapon::WeaponType const w :
+         {k_chaingun_m, k_grenade_launcher_s, k_impaler_m, k_pistol, k_sword, k_none}) {
+        EXPECT_FALSE(isFlatStow(w)) << static_cast<int>(w);
+    }
+}
+
+// Untilted: the folded half extents; flat: the per-mille tilted extent rounded up to whole mm.
+TEST(StowHalfExtentTest, IsTheFoldedExtentUntiltedAndTheTiltedCornerRoundedUpWhenFlat) {
+    forEveryWeapon([&](weapon::WeaponType type) {
+        SCOPED_TRACE(static_cast<int>(type));
+        FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+        if (!isFlatStow(type)) {
+            EXPECT_EQ(stowHalfHeight(type), h.right);
+            EXPECT_EQ(stowHalfDepth(type), h.up);
+            return;
+        }
+        std::int64_t const height_milli =
+            mmOf(h.right) * k_flat_stow_tilt_cos + mmOf(h.up) * k_flat_stow_tilt_sin;
+        std::int64_t const depth_milli =
+            mmOf(h.right) * k_flat_stow_tilt_sin + mmOf(h.up) * k_flat_stow_tilt_cos;
+        EXPECT_GE(mmOf(stowHalfHeight(type)) * 1000, height_milli);
+        EXPECT_LT(mmOf(stowHalfHeight(type)) * 1000, height_milli + 1000);
+        EXPECT_GE(mmOf(stowHalfDepth(type)) * 1000, depth_milli);
+        EXPECT_LT(mmOf(stowHalfDepth(type)) * 1000, depth_milli + 1000);
+    });
+}
+
+TEST(TubeStowKeyTest, EveryWeaponsStowDirectionsAreUnitWithinAThousandthAndOrthogonal) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            forEveryWeapon([&](weapon::WeaponType type) {
+                SCOPED_TRACE(static_cast<int>(type));
+                expectUnitAndOrthogonal(*tubeStowKey(suit, slot, type), "stow");
+            });
+        }
+    }
+}
+
 TEST(TubeStowKeyAtTest, AtTheSuitsFloorEqualsTubeStowKeyAndARaisedFloorMovesOnlySmallStowsUp) {
     MilliMeterI32 const d = 37 * mm;
     for (suit::SuitType const suit : k_suits) {
