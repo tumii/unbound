@@ -1,17 +1,20 @@
 #pragma once
 
-// What both server-command executors (local play, GameHost sessions) share: the /mode rules,
-// /bot spawn entries and cap, roster lookup and the slice-wars map fact.
+// What both server-command executors (local play, GameHost sessions) share: the /mode rules
+// (presets and stored rule settings included), the rule-setting announcement, /bot spawn
+// entries and cap, roster lookup and the slice-wars map fact.
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound {
 
@@ -29,6 +32,20 @@ namespace unbound {
 ///   ctf_overtime_min (GameConfig) when kind is k_ctf.
 [[nodiscard]] ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
                                               std::int32_t ctf_overtime_min);
+
+/// \brief The rules a mode change starts: rulesForCommandedMode(kind, configured,
+///   ctf_overtime_min), then withModePreset with the preset named `preset` when it is non-empty
+///   and names one, then withRuleOverlay(…, overlay). Pure.
+/// \pre `preset` is empty or names a k_mode_presets row whose kind is `kind`.
+[[nodiscard]] ModeRules rulesForModeChange(ModeKind kind, std::string_view preset,
+                                           ModeRules const& configured,
+                                           std::int32_t ctf_overtime_min,
+                                           RuleOverlay const& overlay);
+
+/// \brief The announcement of a stored rule setting: "<key> = <ruleSettingText> from the next
+///   map". Pure.
+/// \pre findRuleSetting(key) is non-null.
+[[nodiscard]] std::string ruleSettingStoredLine(std::string_view key, std::int64_t value);
 
 /// \brief The cap refusal line runChatCommand also uses, for a spawn cut short on execution:
 ///   "bot limit is <k_max_bots> (<present> present)".

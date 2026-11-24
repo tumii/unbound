@@ -15,6 +15,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound {
@@ -31,6 +32,8 @@ struct HostCommandTarget {
     ModeRules& mode_rules;                 ///< the running rules
     ModeRules const& configured_rules;     ///< the rules the session was started with
     std::int32_t ctf_overtime_min;         ///< GameConfig::ctf_overtime_min
+    RuleOverlay& rule_overlay;             ///< settings stored by command for the session's run
+    std::string& running_preset;           ///< the running preset's name, empty for a plain mode
     MovementConstraint const& constraint;  ///< the session clamp bots are placed under
     std::mt19937& bot_rng;                 ///< the rng every bot placement draws from
     NanosecondI64 spawn_hold;              ///< every new bot's spawn hold
@@ -48,8 +51,9 @@ struct HostCommandOutcome {
 };
 
 /// \brief Executes one drained command against a GameHost session, then refreshes
-///   `host.setCommandSessionFacts(roster.size(), mapHostsSliceWars(*active_map))` and
-///   `host.setRecordingStatus(replay.status().recording, replay_fidelity)`.
+///   `host.setCommandSessionFacts(roster.size(), mapHostsSliceWars(*active_map))`,
+///   `host.setRecordingStatus(replay.status().recording, replay_fidelity)` and
+///   `host.setCommandRuleState(rule_overlay, running_preset)`.
 /// \pre target.active_map is non-null; target.log_tag is a non-null, NUL-terminated string.
 /// \detail The refresh runs after every command, whichever branch ran or failed. "The sender" is
 ///   `pending.from_agent`; a private line goes to it through `host.deliverPrivateChat`. By
@@ -59,23 +63,30 @@ struct HostCommandOutcome {
 ///   entries, spawn_hold, occupiedBy(host.state())) on their entries' teams as given (not
 ///   resolved against mode_rules.team_count), then `host.addBot` for each body, the minted id
 ///   written to its entry, and the entry appended to `roster`; an empty entry list adds nothing.
-///   - ChangeMapCommand{stem, mode}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
 ///     - On success: `owned_map` holds it, `active_map` points at it, and `map_stem = stem`.
-///       With a mode, `mode_rules = rulesForCommandedMode(*mode, configured_rules,
-///       ctf_overtime_min)` and `host.setModeRules(mode_rules)`, before the rebuild. Then
-///       rebuild. With a mode, `host.resetTeamsForNewMode()` follows and `mode_changed` is
-///       set (also when the mode equals the running one). `world_rebuilt` is set; "[<log_tag>]
+///       With a mode, `mode_rules = rulesForModeChange(*mode, preset.value_or(""),
+///       configured_rules, ctf_overtime_min, rule_overlay)`, `running_preset =
+///       preset.value_or("")` and `host.setModeRules(mode_rules)`, before the rebuild. Without
+///       a mode, `next = withRuleOverlay(mode_rules, rule_overlay)`; when `next != mode_rules`,
+///       `mode_rules = next` and `host.setModeRules(mode_rules)` before the rebuild;
+///       `running_preset` is kept. Then rebuild. With a mode, or without one when the overlay
+///       changed `mode_rules.team_count`, `host.resetTeamsForNewMode()` follows and
+///       `mode_changed` is set (also when the mode equals the running one). `world_rebuilt` is
+///       set; "[<log_tag>]
 ///       map changed to <stem>" is printed; then `restartReplayMap(replay, stem, log_tag)` (a
 ///       new map recording even when the stem is the current one).
 ///     - When the load throws a std::exception (a stem with no map file, an unreadable or
 ///       malformed file): "[<log_tag>] map '<stem>' failed to load: <what>" is printed and the
-///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes, no
-///       flag is set. A std::exception thrown later in the success path (by the rebuild) takes the
-///       same report, with `owned_map`, `active_map`, `map_stem` (and with a mode, `mode_rules`)
-///       already changed and no flag set.
+///       private line "failed to load <stem>" goes to the sender. Nothing in the target changes
+///       (`rule_overlay` and `running_preset` included), no flag is set. A std::exception thrown
+///       later in the success path (by the rebuild) takes the same report, with `owned_map`,
+///       `active_map`, `map_stem` (and `mode_rules` and `running_preset` where they were set
+///       above) already changed and no flag set.
 ///   - RestartCommand: rebuild; then `restartReplayMap(replay, map_stem, log_tag)`;
 ///     `world_rebuilt`.
-///   - SetModeCommand{kind}: `mode_rules` and `setModeRules` as above, rebuild,
+///   - SetModeCommand{kind, preset}: `mode_rules`, `running_preset` and `setModeRules` as for a
+///     ChangeMapCommand with a mode (`kind` as the mode), rebuild,
 ///     `resetTeamsForNewMode()`, then `restartReplayMap(replay, map_stem, log_tag)`;
 ///     `world_rebuilt` and `mode_changed`.
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`.
@@ -108,6 +119,10 @@ struct HostCommandOutcome {
 ///   - ForfeitCommand: `host.requestForfeit(agent_id)` (result ignored). ReadyCommand:
 ///     `host.toggleReady(agent_id)`. ForceReadyCommand: `host.forceReady(agent_id)`. No flag is
 ///     set.
+///   - SetRuleSettingCommand{key, value}: a key findRuleSetting does not know or a value
+///     outside its row's [min, max]: nothing. Otherwise `rule_overlay[key] = value` and
+///     `host.broadcastServerLine(ruleSettingStoredLine(key, value))`; nothing is rebuilt and no
+///     flag is set (the value takes effect at the next ChangeMapCommand or SetModeCommand).
 ///   - CallVoteCommand, CastVoteCommand: nothing (GameHost runs votes before queuing what they
 ///     decide); no flag is set.
 HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending);

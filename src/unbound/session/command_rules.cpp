@@ -30,6 +30,19 @@ ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
     return rules;
 }
 
+ModeRules rulesForModeChange(ModeKind kind, std::string_view preset, ModeRules const& configured,
+                             std::int32_t ctf_overtime_min, RuleOverlay const& overlay) {
+    ModeRules rules = rulesForCommandedMode(kind, configured, ctf_overtime_min);
+    if (ModePreset const* const named = findModePreset(preset))
+        rules = withModePreset(rules, *named);
+    return withRuleOverlay(rules, overlay);
+}
+
+std::string ruleSettingStoredLine(std::string_view key, std::int64_t value) {
+    return std::string(key) + " = " + ruleSettingText(*findRuleSetting(key), value) +
+           " from the next map";
+}
+
 std::string botLimitLine(std::size_t present) {
     return "bot limit is " + std::to_string(k_max_bots) + " (" + std::to_string(present) +
            " present)";

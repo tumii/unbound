@@ -17,6 +17,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound {
@@ -33,6 +34,8 @@ struct LocalCommandTarget {
     ModeRules& mode_rules;                 ///< the running rules
     ModeRules const& configured_rules;     ///< the rules the session was started with
     std::int32_t ctf_overtime_min;         ///< GameConfig::ctf_overtime_min
+    RuleOverlay& rule_overlay;             ///< settings stored by command for the session's run
+    std::string& running_preset;           ///< the running preset's name, empty for a plain mode
     MovementConstraint const& constraint;  ///< the session clamp bots are placed under
     std::mt19937& bot_rng;                 ///< the session's bot placement generator
     NanosecondI64 spawn_hold;              ///< every new bot's spawn hold
@@ -51,22 +54,29 @@ struct LocalCommandOutcome {
 /// \pre target.active_map is non-null.
 /// \detail "Rebuild" means `server.resetWorld(*active_map, botsOnlyWorld(*active_map,
 ///   constraint, bot_rng, resolvedRoster(roster, mode_rules.team_count), spawn_hold))` and
-///   `world_rebuilt`. "Mode" means `mode_rules = rulesForCommandedMode(kind, configured_rules,
-///   ctf_overtime_min)`, `server.setModeRules(mode_rules)`, `server.assignSpectator(
-///   k_ego_agent_id)` and `mode_changed`. "Add bots" means placing `entries` with
+///   `world_rebuilt`. "Mode" means `mode_rules = rulesForModeChange(kind, preset.value_or(""),
+///   configured_rules, ctf_overtime_min, rule_overlay)`, `running_preset = preset.value_or("")`,
+///   `server.setModeRules(mode_rules)`, `server.assignSpectator(k_ego_agent_id)` and
+///   `mode_changed`. "Add bots" means placing `entries` with
 ///   spawnBots(*active_map, Slice{}, constraint, bot_rng, entries, spawn_hold,
 ///   occupiedBy(server.state())), then for each placed body `server.addAgent`,
 ///   `server.assignTeam(id, team)` when the entry's team is not 0 (its result ignored), and
 ///   appending the entry with its new id to `roster`.
-///   - ChangeMapCommand{stem, mode}: loads `resolveRuntimePath(mapPathForStem(stem))`.
+///   - ChangeMapCommand{stem, mode, preset}: loads `resolveRuntimePath(mapPathForStem(stem))`.
 ///     - On success: `owned_map` holds it, `active_map` points at it, `loaded_map_name =
 ///       mapPathForStem(stem)`. With a mode (also one equal to the running mode), the mode
-///       steps. Then rebuild, and "[session] map changed to <stem>" is printed to stdout. No
-///       lines.
+///       steps. Without a mode, `next = withRuleOverlay(mode_rules, rule_overlay)`; when `next !=
+///       mode_rules`, `mode_rules = next` and `server.setModeRules(mode_rules)`, and when that
+///       changed `team_count` also `server.assignSpectator(k_ego_agent_id)` and `mode_changed`;
+///       `running_preset` is kept. Then rebuild, and "[session] map changed to <stem>" is printed
+///       to stdout. No lines.
 ///     - On a load failure (any std::exception): only the line "failed to load <stem>: <what>";
-///       nothing else changes.
+///       nothing else changes (`rule_overlay` and `running_preset` included).
 ///   - RestartCommand: rebuild.
-///   - SetModeCommand{kind}: the mode steps, then rebuild.
+///   - SetModeCommand{kind, preset}: the mode steps, then rebuild.
+///   - SetRuleSettingCommand{key, value}: a key findRuleSetting does not know or a value outside
+///     its row's [min, max]: nothing. Otherwise `rule_overlay[key] = value` and the line
+///     `ruleSettingStoredLine(key, value)`; nothing is rebuilt and no flag is set.
 ///   - SpawnBotsCommand: add bots for `withinBotCap(newBotEntries(command), roster.size())`. When
 ///     any entry was cut, the line `botLimitLine(<roster size before>)`.
 ///   - KickCommand{agent_id}: for an id with a roster entry that is not k_ego_agent_id,
@@ -95,7 +105,7 @@ struct LocalCommandOutcome {
 ///   - ReadyCommand or ForceReadyCommand: lines {"local play starts without ready"}, no
 ///     command.
 ///   - CallVoteCommand: lines {"vote passed: " + question}, and the command becomes the vote's
-///     proposal (the same ChangeMap, Kick, Spectate or MoveTeam command).
+///     proposal (the same ChangeMap, Kick, Spectate, MoveTeam or SetRuleSetting command).
 ///   - CastVoteCommand: lines {"no vote is running"}, no command.
 ///   - Any other command, or none: `reply` unchanged.
 ///   In the four rewritten cases the reply's previous lines are replaced, not kept. Pure.

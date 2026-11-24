@@ -27,6 +27,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -99,6 +100,8 @@ class LocalCommandsTest : public ::testing::Test {
     MovementConstraint m_constraint{};
     std::mt19937 m_bot_rng{7};
     ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     ModeRules m_mode_rules = m_configured_rules;
     GameServer m_server;
     std::vector<BotEntry> m_roster;
@@ -114,6 +117,8 @@ class LocalCommandsTest : public ::testing::Test {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured_rules,
         .ctf_overtime_min = k_overtime_min,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -178,6 +183,111 @@ TEST_F(LocalCommandsTest, ChangeMapToAnUnknownStemOnlyReportsTheFailure) {
         << o.lines[0];
     EXPECT_EQ(m_server.modeRules().kind, ModeKind::k_tdm);
     expectTargetUnchanged(ids, rules);
+}
+
+// --- SetRuleSettingCommand and stored settings ---------------------------------------------
+
+TEST_F(LocalCommandsTest, SetRuleSettingStoresTheValueAndSaysSoWithoutARebuild) {
+    ModeRules const before = m_mode_rules;
+    LocalCommandOutcome const o = run(SetRuleSettingCommand{.key = "score_limit", .value = 33});
+    expectNoFlags(o);
+    EXPECT_EQ(o.lines, std::vector<std::string>{ruleSettingStoredLine("score_limit", 33)});
+    EXPECT_EQ(m_rule_overlay, (RuleOverlay{{"score_limit", 33}}));
+    EXPECT_EQ(m_mode_rules, before);
+    EXPECT_EQ(m_server.modeRules(), before);
+}
+
+TEST_F(LocalCommandsTest, SetRuleSettingWithAnUnknownKeyOrOutOfRangeValueDoesNothing) {
+    RuleSetting const* team_count = findRuleSetting("team_count");
+    ASSERT_NE(team_count, nullptr);
+    for (SetRuleSettingCommand const& c :
+         {SetRuleSettingCommand{.key = "no_such_setting", .value = 1},
+          SetRuleSettingCommand{.key = "team_count", .value = team_count->max + 1},
+          SetRuleSettingCommand{.key = "team_count", .value = team_count->min - 1}}) {
+        LocalCommandOutcome const o = run(c);
+        expectNoFlags(o);
+        EXPECT_TRUE(o.lines.empty()) << c.key;
+    }
+    EXPECT_TRUE(m_rule_overlay.empty());
+}
+
+TEST_F(LocalCommandsTest, ChangeMapWithoutModeAppliesTheStoredSettingOnlyOnceStored) {
+    ModeRules const before = m_mode_rules;
+    (void)run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_EQ(m_mode_rules, before);
+
+    RuleSetting const* score = findRuleSetting("score_limit");
+    ASSERT_NE(score, nullptr);
+    std::int64_t const stored = ruleSettingValue(before, *score) + 5;
+    (void)run(SetRuleSettingCommand{.key = "score_limit", .value = stored});
+    EXPECT_EQ(m_mode_rules, before);
+    LocalCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
+    EXPECT_TRUE(o.lines.empty());
+    EXPECT_EQ(ruleSettingValue(m_mode_rules, *score), stored);
+    EXPECT_EQ(m_mode_rules, withRuleOverlay(before, m_rule_overlay));
+    EXPECT_EQ(m_server.modeRules(), m_mode_rules);
+}
+
+TEST_F(LocalCommandsTest, ChangeMapWithAModeAndAPresetStartsThePresetUnderTheOverlay) {
+    ModePreset const& preset = k_mode_presets.front();
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 3});
+    LocalCommandOutcome const o = run(ChangeMapCommand{
+        .stem = k_catalogue_stem, .mode = preset.kind, .preset = std::string(preset.name)});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules, rulesForModeChange(preset.kind, preset.name, m_configured_rules,
+                                               k_overtime_min, m_rule_overlay));
+    EXPECT_EQ(m_server.modeRules(), m_mode_rules);
+}
+
+TEST_F(LocalCommandsTest, SetModeWithAPresetSetsItAndAPlainModeClearsIt) {
+    ModePreset const& preset = k_mode_presets.back();
+    LocalCommandOutcome const o =
+        run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules, rulesForModeChange(preset.kind, preset.name, m_configured_rules,
+                                               k_overtime_min, m_rule_overlay));
+    (void)run(SetModeCommand{.kind = ModeKind::k_tdm});
+    EXPECT_TRUE(m_running_preset.empty());
+}
+
+TEST_F(LocalCommandsTest, AFailedMapLoadKeepsTheOverlayAndTheRunningPreset) {
+    ModePreset const& preset = k_mode_presets.back();
+    (void)run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 4});
+    RuleOverlay const overlay = m_rule_overlay;
+    ModeRules const rules = m_mode_rules;
+    ModePreset const& other = k_mode_presets.front();
+    LocalCommandOutcome const o = run(ChangeMapCommand{
+        .stem = k_unknown_stem, .mode = other.kind, .preset = std::string(other.name)});
+    expectNoFlags(o);
+    EXPECT_EQ(o.lines.size(), 1U);
+    EXPECT_EQ(m_rule_overlay, overlay);
+    EXPECT_EQ(m_running_preset, preset.name);
+    EXPECT_EQ(m_mode_rules, rules);
+}
+
+TEST_F(LocalCommandsTest, AStoredTeamCountChangeOnAMapChangeSpectatesTheEgo) {
+    ASSERT_GT(m_mode_rules.team_count, 0);
+    ASSERT_TRUE(m_server.assignTeam(k_ego_agent_id, 1));
+    std::int64_t const teams = m_mode_rules.team_count == 1 ? 2 : 1;
+    (void)run(SetRuleSettingCommand{.key = "team_count", .value = teams});
+    LocalCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(m_mode_rules.team_count, teams);
+    EXPECT_EQ(m_server.teamOf(k_ego_agent_id), k_spectator_team);
+}
+
+TEST_F(LocalCommandsTest, AStoredSettingThatLeavesTeamCountAloneIsNoModeChange) {
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = 9});
+    LocalCommandOutcome const o = run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    EXPECT_TRUE(o.world_rebuilt);
+    EXPECT_FALSE(o.mode_changed);
 }
 
 // --- RestartCommand / SetModeCommand ------------------------------------------------------
@@ -514,7 +624,8 @@ std::vector<ServerCommand> everyCommandAlternative() {
             ServerCommand{CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true}},
             ServerCommand{GrantAdminCommand{.agent_id = 42}},
             ServerCommand{KickBanCommand{.agent_id = 42}},
-            ServerCommand{MuteCommand{.agent_id = 42, .muted = true}}};
+            ServerCommand{MuteCommand{.agent_id = 42, .muted = true}},
+            ServerCommand{SetRuleSettingCommand{.key = "score_limit", .value = 10}}};
 }
 
 TEST(TutorialCommandReplyTest, EveryCommandIsRefusedWithOnlyTheRefusalLine) {

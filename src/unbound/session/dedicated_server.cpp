@@ -29,6 +29,7 @@
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/overview_terrain_build.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/world.hpp"
 
@@ -89,6 +90,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     replay::Settings replay_settings = serve_settings.replay;
     replay_settings.ring = false;
     replay::RecordingSession replay(replay::Role::k_server, replay_settings);
@@ -108,6 +111,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
                                      mode_rules,
                                      configured_rules,
                                      ctf_overtime_min,
+                                     rule_overlay,
+                                     running_preset,
                                      session_constraint,
                                      bot_rng,
                                      spawn_hold,

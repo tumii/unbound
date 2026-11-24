@@ -382,7 +382,9 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                  m_configured_replay_fidelity,
                                  from_agent,
                                  rights,
-                                 m_admin_password};
+                                 m_admin_password,
+                                 m_command_rule_overlay,
+                                 m_command_running_preset};
     std::variant<std::monostate, ChatLine, CommandReply> result =
         handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
@@ -503,6 +505,15 @@ std::vector<CommandPlayer> GameHost::commandPlayers() const {
 void GameHost::setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars) {
     m_command_bot_count = bot_count;
     m_map_hosts_slice_wars = map_hosts_slice_wars;
+}
+
+void GameHost::setCommandRuleState(RuleOverlay overlay, std::string running_preset) {
+    m_command_rule_overlay = std::move(overlay);
+    m_command_running_preset = std::move(running_preset);
+}
+
+void GameHost::broadcastServerLine(std::string_view line) {
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(std::string(line))});
 }
 
 void GameHost::setAdminPassword(std::string password) { m_admin_password = std::move(password); }
