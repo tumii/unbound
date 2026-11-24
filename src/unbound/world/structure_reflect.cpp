@@ -30,6 +30,7 @@ StructurePrimitive flipLocalY(StructurePrimitive s) {
         case StructureKind::k_wedge:
         case StructureKind::k_frustum:
         case StructureKind::k_sphere:
+        case StructureKind::k_capsule:
             s.grid_offset_y_mm = -s.grid_offset_y_mm;
             break;
     }
