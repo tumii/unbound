@@ -38,6 +38,14 @@
 // directly overhead -- the outline still shows in overview, the grid does not
 // (its alpha arrives zeroed).
 //
+// A feature draw (FragParams.feature.x = 1: a rock, cliff or crystal mesh of
+// render/feature_mesh.hpp) has no grid and no outline. Its unlit colour is the fill times
+// (1 + k_feature_tone_depth * tone), tone a zero-mean stone noise of the world position in
+// [-1, 1] (featureTone): patches, mottling and grain, each octave faded out before its lattice
+// shrinks to a few pixels, and on a cliff's steep faces horizontal beds with a dark seam between
+// them. A crystal takes no tone; it adds its fill's hue times the draw's emission peak, strongest
+// on the facets that face the camera, so the facets stay apart under the glow.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
 // SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, then the feature vec4, keep the
@@ -144,6 +152,95 @@ const float k_min_local_normal_len2 = 1.0e-12;
 const float k_outline_min_px = 1.25;
 // ---------------------------------------------------------------------------
 
+// Feature draws (see the header comment). The fill varies by at most k_feature_tone_depth.
+const float k_feature_tone_depth = 0.2;
+const float k_feature_patch_scale_mm = 2800.0;  // lattice of the widest tone octave
+const float k_feature_tone_scale_mm = 700.0;    // of the middle one
+const float k_feature_grain_scale_mm = 175.0;   // of the finest one
+const float k_feature_tone_gain = 1.7;          // value noise gathers near 0: widened, then clamped
+// An octave is full while its lattice spans k_feature_octave_full_px pixels and gone at
+// k_feature_octave_gone_px, so distant stone does not shimmer.
+const float k_feature_octave_full_px = 4.0;
+const float k_feature_octave_gone_px = 2.0;
+// A cliff's beds: their mean thickness, how far a slow noise bends them up and down over
+// k_cliff_bed_warp_scale_mm, how much a second slow noise along z varies their thickness (in
+// beds, over k_cliff_bed_vary_scale_mm), the part of a bed over which its tone turns into the
+// next one's, and the dark seam there (half width in beds, strength in tone units).
+const float k_cliff_bed_mm = 650.0;
+const float k_cliff_bed_warp_mm = 300.0;
+const float k_cliff_bed_warp_scale_mm = 5000.0;
+const float k_cliff_bed_vary = 0.6;
+const float k_cliff_bed_vary_scale_mm = 2300.0;
+const float k_cliff_bed_turn = 0.2;
+const float k_cliff_seam_half_width = 0.07;
+const float k_cliff_seam_depth = 0.6;
+const float k_cliff_bed_weight = 0.7;    // of the beds in a cliff's tone
+const float k_cliff_stone_weight = 0.6;  // of the stone noise beside them
+// Beds show on faces steeper than this |normal z| and are gone on faces flatter than the second.
+const float k_cliff_bed_steep = 0.5;
+const float k_cliff_bed_flat = 0.9;
+// A crystal facet seen edge-on keeps this part of the emission peak; one facing the camera has
+// all of it, falling with the cosine to this power between.
+const float k_crystal_emission_floor = 0.12;
+const float k_crystal_emission_power = 3.0;
+
+// A hash of a lattice point in [0, 1).
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+// 3D value noise in [-1, 1]: lattice hashes blended with smoothstep weights.
+float valueNoise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 w = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), w.x);
+    float x10 = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), w.x);
+    float x01 = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), w.x);
+    float x11 = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), w.x);
+    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z) * 2.0 - 1.0;
+}
+
+// 1 while a pattern of `period` (in the units `per_px` advances per screen pixel) is wide enough
+// to draw, 0 once it nears the pixel size.
+float octaveFade(float period, float per_px) {
+    return smoothstep(k_feature_octave_gone_px, k_feature_octave_full_px,
+                      period / max(per_px, 1.0e-6));
+}
+
+// The tone of a feature's surface at world position p (mm) with unit normal n, in [-1, 1] and
+// zero in the mean: stone noise for a rock (look 0), stone noise and beds for a cliff (look 1),
+// 0 for a crystal (look 2).
+float featureTone(vec3 p, vec3 n, float look) {
+    if (look > 1.5) return 0.0;
+    float mm_per_px = length(fwidth(p));
+    float stone =
+        0.45 * valueNoise3(p / k_feature_patch_scale_mm) *
+            octaveFade(k_feature_patch_scale_mm, mm_per_px) +
+        0.35 * valueNoise3(p / k_feature_tone_scale_mm + 17.0) *
+            octaveFade(k_feature_tone_scale_mm, mm_per_px) +
+        0.20 * valueNoise3(p / k_feature_grain_scale_mm + 41.0) *
+            octaveFade(k_feature_grain_scale_mm, mm_per_px);
+    stone = clamp(stone * k_feature_tone_gain, -1.0, 1.0);
+    if (look < 0.5) return stone;
+
+    float warp = k_cliff_bed_warp_mm * valueNoise3(vec3(p.xy / k_cliff_bed_warp_scale_mm, 0.5));
+    float h = (p.z + warp) / k_cliff_bed_mm +
+              k_cliff_bed_vary * valueNoise3(vec3(7.5, 3.5, p.z / k_cliff_bed_vary_scale_mm));
+    float bed_index = floor(h);
+    float in_bed = h - bed_index;
+    float turn = smoothstep(1.0 - k_cliff_bed_turn, 1.0, in_bed);
+    float bed = mix(hash13(vec3(bed_index, 11.0, 5.0)), hash13(vec3(bed_index + 1.0, 11.0, 5.0)),
+                    turn) * 2.0 - 1.0;
+    float seam = 1.0 - smoothstep(0.0, k_cliff_seam_half_width,
+                                  abs(in_bed - (1.0 - 0.5 * k_cliff_bed_turn)));
+    float steep = 1.0 - smoothstep(k_cliff_bed_steep, k_cliff_bed_flat, abs(n.z));
+    float beds = (bed - k_cliff_seam_depth * seam) * steep * octaveFade(1.0, fwidth(h));
+    return clamp(k_cliff_stone_weight * stone + k_cliff_bed_weight * beds, -1.0, 1.0);
+}
+
 // Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
 // pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
 float lineFade(float spacing_px) {
@@ -232,6 +329,8 @@ void main() {
     vec3 base = mix(palette, u.fill_color.rgb, u.fill_color.a);
 
     vec3 n = normalize(v_normal);
+    bool is_feature = u.feature.x > 0.5;
+    if (is_feature) base *= 1.0 + k_feature_tone_depth * featureTone(v_world_pos, n, u.feature.z);
 
     // Structure-local grid (see header comment): gridded on v_local_pos's own
     // three axes, each skipped once the face's LOCAL normal is
@@ -255,7 +354,7 @@ void main() {
     float grid_z = aln.z > k_axis_parallel
                        ? 0.0
                        : lineMask(v_local_pos.z, k_grid_spacing_mm, k_grid_line_width_px);
-    float grid_mask = max(grid_x, max(grid_y, grid_z));
+    float grid_mask = is_feature ? 0.0 : max(grid_x, max(grid_y, grid_z));
     base = mix(base, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
     // The map's scene light in every mode; overview only binds no sun shadow
@@ -272,9 +371,22 @@ void main() {
     float outline_mask =
         max(max(outlineComponentMask(v_edge_mm.x), outlineComponentMask(v_edge_mm.y)),
             max(outlineComponentMask(v_edge_mm.z), outlineComponentMask(v_edge_mm.w)));
+    if (is_feature) outline_mask = 0.0;
     lit = mix(lit, u.outline_color.rgb, outline_mask * u.outline_color.a);
 
     vec3 emissive = vec3(0.0);
+    if (is_feature && u.feature.y > 0.0) {
+        // The fill's hue (the colour over its largest channel, as render/local_lights.hpp
+        // lightHue) times the emission peak, so the brightest channel passes the bloom threshold.
+        vec3 hue = u.fill_color.rgb /
+                   max(max(u.fill_color.r, max(u.fill_color.g, u.fill_color.b)), 1.0e-4);
+        float facet = 1.0;
+        if (u.feature.z > 1.5) {
+            float facing = abs(dot(n, normalize(u.camera_pos_mm.xyz - v_world_pos)));
+            facet = mix(k_crystal_emission_floor, 1.0, pow(facing, k_crystal_emission_power));
+        }
+        emissive += hue * (u.feature.y * facet);
+    }
     vec3 rubber_n = normalize(v_normal);
     int rubber_count = int(rubber.params.x);
     for (int i = 0; i < rubber_count; ++i) {
