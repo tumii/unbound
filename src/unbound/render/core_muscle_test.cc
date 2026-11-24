@@ -642,7 +642,6 @@ TEST_P(CoreSkinTest, TheChestMeshReachesTheRidgesRearOnTheMirrorPlane) {
     suit::SuitType const suit = GetParam();
     std::size_t const chest = chestPart(suit);
     double const cell = coreSkinCellMm(suit, chest);
-    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     std::vector<V3> points;
     for (EntityVertex const& v : cachedSkin(suit, chest).vertices) {
         points.push_back(bodyPoint(suit, body()[chest], v));
@@ -652,16 +651,13 @@ TEST_P(CoreSkinTest, TheChestMeshReachesTheRidgesRearOnTheMirrorPlane) {
     int checked = 0;
     for (double u = floor + (3.0 * k_pack_shell_mm); u <= spineRidgeWholeSectionTopMm(suit);
          u += 2.0) {
-        double const rear = spineRidgeRearMm(suit, u);
-        // The ridge's clause excepts a column's rounded rim, so the mesh sentence does too.
-        if (exhaustCarveMm(rays, Vec3<double>{0.0, rear + 1.0, u}) >
-            -(k_pack_cell_mm + (2.0 * k_pack_shell_mm))) {
-            continue;
-        }
+        std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, 0.0, u, 0.0);
+        ASSERT_TRUE(seat.has_value()) << u;
         ++checked;
         bool const reached = std::ranges::any_of(points, [&](V3 const& p) {
-            return std::fabs(p[0]) <= cell && std::fabs(p[2] - u) <= cell &&
-                   std::fabs(p[1] - rear) <= cell;
+            return std::fabs(p[0] - seat->point[0]) <= cell &&
+                   std::fabs(p[2] - seat->point[2]) <= cell &&
+                   std::fabs(p[1] - seat->point[1]) <= cell;
         });
         EXPECT_TRUE(reached) << u;
     }
