@@ -141,18 +141,24 @@ is chat (`!!!` too). `/help` prints this list (`k_chat_command_help` in
 ```
 use / \ or !; names match by any part
 /help  this list
-/map [<map>]  list the maps
-/mode  list the modes (control, roughball and slice wars are hidden)
-/record [start [low|high] | stop]
-/forfeit  give up your duel slot in warmup
+/list [<what>]  what can be listed
+the host types a command bare, e.g. /restart
+others: /vote <command> | /force <command>
+/force needs admin: /admin <password>
+/map <map> [<mode>]
+/mode <mode> [<map>]
+/restart
+/kick <player>
+/spec|merc|core|deep <player>
+<player>: a name part or its /list number
+/bot spawn <team> <count> [l|m|h]
+/force admin <player>  make an admin
+/admin <password>  become admin
 /ready  toggle your ready in warmup
-/vote <map> [<mode>]
-/vote <player> kick|spec|core|deep|merc
+/force ready  count the warmup as ready
+/forfeit  give up your duel slot in warmup
+/record [start [low|high] | stop]
 /y /yes or /n /no  vote
-/force map <map> | mode <mode>
-/force restart | ready
-/force bot spawn <team> <count> [l|m|h]
-/force <player> kick|spec|core|deep|merc
 ```
 
 `/record` reports, starts or stops a recording on the host; local play answers
@@ -162,7 +168,7 @@ without ready". One vote runs at a time: the caller counts as yes; it
 passes when more than half of all human players say yes, fails once yes cannot
 reach that or after 30 s without a ballot, and a map change cancels it; local
 play passes it at once. Every map change, forced or voted, waits 3 s with a
-chat countdown; a newer map command replaces it. Every player may run `/force`. `core`, `deep`
+chat countdown; a newer map command replaces it. Change commands (map, mode, restart, kick, spec/merc/core/deep, bot, `dev_test_map`) are typed bare by the host (local play's player, the listen host); anyone may `/vote` the votable ones (map, mode, restart, kick, spec/merc/core/deep); `/force` needs admin or host. A joiner becomes admin by `/admin <password>` or the host's `/force admin <player>`, and loses it at its next Hello. `/list` names commands, players (with numbers usable as `<player>`), maps, modes and teams. `core`, `deep`
 and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and
