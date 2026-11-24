@@ -923,6 +923,42 @@ TEST(SuitStowFloorTest, EachRowsStowFloorIsDerivedFromItsBodyAndLayout) {
     }
 }
 
+TEST(SuitThrusterTablesTest, EachRowIsTheDerivedOrbsAndSuitThrustersItsPrefix) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        ThrusterLayout const layout = derivedThrusterLayout(t, g.body_proportions);
+        auto const& row = k_suit_thruster_tables[toUnderlying(t)];
+        EXPECT_EQ(row, derivedThrusters(layout)) << suit::name(t);
+        std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        ASSERT_EQ(thrusters.size(), 2 * static_cast<std::size_t>(suit::describe(t).thruster_count))
+            << suit::name(t);
+        EXPECT_EQ(thrusters.data(), row.data()) << suit::name(t);
+        for (std::size_t i = thrusterEntries(layout); i < k_max_thrusters; ++i) {
+            EXPECT_EQ(row[i], ThrusterGeometry{}) << suit::name(t) << " " << i;
+        }
+    }
+}
+
+TEST(ThrusterRowHoldsTest, HoldsOnEveryShippedSuit) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_TRUE(detail::thrusterRowHolds(t)) << suit::name(t);
+    }
+}
+
+TEST(PackHoldsTest, HoldsOnEveryRowAndRejectsABrokenPack) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        EXPECT_TRUE(detail::packHolds(g)) << suit::name(t);
+        SuitGeometry flat = g;
+        flat.body_proportions.backpack_bottom_half_right = 0 * mm;
+        EXPECT_FALSE(detail::packHolds(flat)) << suit::name(t);
+        SuitGeometry inverted = g;
+        inverted.body_proportions.backpack_bottom_half_right =
+            g.body_proportions.backpack_top_half_right;
+        EXPECT_FALSE(detail::packHolds(inverted)) << suit::name(t);
+    }
+}
+
 namespace placement {
 
 long long mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
