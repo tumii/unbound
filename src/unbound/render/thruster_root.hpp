@@ -105,7 +105,7 @@ struct ThrusterRoot {
 ///     side: cast from behind the body along `+forward` at `(x_0 + k k_root_pitch_mm / 2, ·, u_r)`
 ///     onto the drawn chest, abdomen, pelvis, yoke and hip joints and the seat form
 ///     (`seatFormOutsideMm`, render/seat_form.hpp); `point` the hit moved `k_root_sink_mm` inward
-///     along its outward normal, rounded to whole mm; `tangent` by the knee-less rule below. On the
+///     along its outward normal, rounded to whole mm; `tangent` by the lean rule below. On the
 ///     shipped heavy `F < point.up < T.base.up - T.radius`, as found, not as a consequence of the
 ///     rule;
 ///   - `k_shoulder`: `bone == k_chest`. Cast from `c` toward `(k_root_shoulder_share |J.right|,
@@ -118,7 +118,7 @@ struct ThrusterRoot {
 ///     pod;
 ///   - every pod but a main has `arrival_reach_mm == +inf`;
 ///   - left and right twins mirror exactly in `right` (`point`, `tangent`);
-///   - the knee-less rule (the waist and `k_shoulder`): `point` is the hit moved `k_root_sink_mm`
+///   - the lean rule (the waist and `k_shoulder`): `point` is the hit moved `k_root_sink_mm`
 ///     inward along the outward normal `n`, rounded to whole mm, so it lies that deep inside the
 ///     drawn surface within 1 mm; with `w` the unit direction from `point` to `nozzle`: `tangent =
 ///     unit(n + w)` when `n · w >= 0`, else `n`. So `tangent` is unit, turns less than 90 degrees

@@ -113,10 +113,10 @@ ThrusterRoot onSideOf(ThrusterGeometry const& pod, ThrusterRoot const& root) {
                         .arrival_reach_mm = root.arrival_reach_mm};
 }
 
-/// \brief The knee-less tangent of a root at `point` with outward normal `normal`, for the
+/// \brief The lean tangent of a root at `point` with outward normal `normal`, for the
 ///   right twin of `pod` centred at `center`, as `thrusterRoots` documents.
-V kneelessTangent(ThrusterGeometry const& pod, V const& normal, FrameOffsetMm const& point,
-                  V const& center) {
+V leanTangent(ThrusterGeometry const& pod, V const& normal, FrameOffsetMm const& point,
+              V const& center) {
     V const nozzle =
         center + (k_thruster_idle_axis * (k_pod_outlet_depth_share * plainMm(pod.radius)));
     V const to_nozzle = unitOf(nozzle - plainMm(point));
@@ -130,9 +130,9 @@ ThrusterRoot rootFromHit(ThrusterGeometry const& pod, SurfaceHit const& hit, V c
     V const normal{hit.normal[0], hit.normal[1], hit.normal[2]};
     FrameOffsetMm const point =
         roundedMm(V{hit.point[0], hit.point[1], hit.point[2]} - (normal * k_root_sink_mm));
-    return onSideOf(pod, ThrusterRoot{.bone = bone,
-                                      .point = point,
-                                      .tangent = kneelessTangent(pod, normal, point, center)});
+    return onSideOf(
+        pod, ThrusterRoot{
+                 .bone = bone, .point = point, .tangent = leanTangent(pod, normal, point, center)});
 }
 
 /// \brief The rank of ridge pod `index` among the ridge pods of its side, by `|right|` then
@@ -219,7 +219,7 @@ ThrusterRoot mainRoot(suit::SuitType suit, std::span<ThrusterGeometry const> pod
     return onSideOf(
         pod, ThrusterRoot{.bone = Bone::k_chest,
                           .point = point,
-                          .tangent = inner ? kneelessTangent(pod, normal, point, center) : normal,
+                          .tangent = inner ? leanTangent(pod, normal, point, center) : normal,
                           .arrival_reach_mm = k_root_arrival_reach_mm});
 }
 

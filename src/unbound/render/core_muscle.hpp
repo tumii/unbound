@@ -438,7 +438,12 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   rear on the mirror plane: for every height `u` with `F + 3 k_pack_shell_mm <= u <=
 ///   spineRidgeWholeSectionTopMm(suit)` some vertex lies within one cell in each axis of
 ///   `spineRidgeRearSeat(suit, 0, u, 0)`'s point (there the ridge stands more than
-///   `k_core_muscle_union_mm` behind the undersuit, so the skin's surface is the ridge's).
+///   `k_core_muscle_union_mm` behind the undersuit, so the skin's surface is the ridge's). On
+///   `k_chest` the ridge's foot is drawn: in the body frame (vertex plus the chest's rest joint)
+///   some vertex lies below `F - k_pack_shell_mm`, behind `b_F - k_pack_shell_mm` (`b_F =
+///   spineRidgeRearMm(suit, spineRidgeBottomMm(suit), 0)`, the core back at `F`) and with
+///   `spineRidgeHalfWidthMm(suit, F) + k_pack_shell_mm < |right| <=
+///   k_spine_foot_half_width_mm[suit]`, wider than the ridge's stem there (measured).
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index);
 
