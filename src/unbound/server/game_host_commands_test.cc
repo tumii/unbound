@@ -25,6 +25,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -54,6 +55,7 @@ struct Peer {
     std::vector<TeamAssignedData> assigned;
     std::vector<JoinRefusalReason> refusals;
     std::vector<std::uint32_t> welcome_generations;
+    std::vector<VoiceDelivery> voice;
 };
 
 struct Rig {
@@ -84,6 +86,9 @@ struct Rig {
                     break;
                 case MessageType::k_join_refused:
                     peer.refusals.push_back(decodeJoinRefused(dg));
+                    break;
+                case MessageType::k_voice_line:
+                    peer.voice.push_back(decodeVoiceLine(dg));
                     break;
                 case MessageType::k_welcome: {
                     peer.welcome_generations.push_back(decodeWelcomeMapGeneration(dg));
@@ -1359,6 +1364,250 @@ TEST(GameHostAdminTest, SmokeAHostGrantedAdminForcesARestartAndFindsItsNumber) {
         return l.from_agent == k_server_chat_agent_id && l.text.starts_with("players: ") &&
                l.text.find(entry) != std::string::npos;
     })) << entry;
+}
+
+// --- kickban and mute -------------------------------------------------------------------------
+
+constexpr std::uint64_t k_alpha_uid = 1001;
+constexpr std::uint64_t k_bravo_uid = 2002;
+
+void announce(Peer& peer, std::string const& name, std::uint64_t uid) {
+    peer.link->send(
+        encodePlayerInfo(AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}, .uid = uid}));
+}
+
+// VoteRig with alpha and bravo announcing their uids.
+struct ModRig : VoteRig {
+    ModRig() {
+        announce(a, "alpha", k_alpha_uid);
+        announce(b, "bravo", k_bravo_uid);
+        rig.pump(peers, 6);
+        (void)rig.host.takeLocalChat();
+    }
+};
+
+bool chatFrom(std::vector<ChatLine> const& lines, std::uint64_t from, std::string const& text) {
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](ChatLine const& l) { return l.from_agent == from && l.text == text; });
+}
+
+// A fresh peer that says Hello, takes a body on team 1 and then announces `uid`.
+void joinAs(Rig& rig, Peer& peer, std::vector<Peer*> const& everyone, std::uint64_t uid) {
+    rig.join(peer, everyone, "", 1);
+    announce(peer, "again", uid);
+    rig.pump(everyone, 6);
+}
+
+TEST(GameHostKickBanTest, AJoinerWithAUidIsKickedAndItsUidBanned) {
+    ModRig v;
+    EXPECT_FALSE(v.rig.host.isBanned(k_alpha_uid));
+    EXPECT_EQ(v.rig.host.kickBan(v.a.agent_id), GameHost::KickBanResult::k_banned);
+    EXPECT_TRUE(v.rig.host.isBanned(k_alpha_uid));
+    EXPECT_FALSE(v.rig.host.isBanned(k_bravo_uid));
+    v.rig.pump(v.peers, 3);
+    ASSERT_FALSE(v.a.refusals.empty());
+    EXPECT_EQ(v.a.refusals.front(), JoinRefusalReason::k_kicked);
+    EXPECT_EQ(v.rig.host.joinerCount(), 1u);
+    EXPECT_FALSE(v.rig.player(v.a.agent_id).has_value());
+}
+
+TEST(GameHostKickBanTest, AJoinerWithoutIdentityOrWithUidZeroIsKickedButNothingBanned) {
+    Rig rig(egoWorld());
+    Peer a{&rig.link.client()};
+    Peer b{&rig.link.addClient()};
+    rig.join(a, {&a, &b});
+    rig.join(b, {&a, &b}, "zero");  // identity with uid 0
+    EXPECT_EQ(rig.host.kickBan(a.agent_id), GameHost::KickBanResult::k_kicked);
+    EXPECT_EQ(rig.host.kickBan(b.agent_id), GameHost::KickBanResult::k_kicked);
+    rig.pump({&a, &b}, 3);
+    EXPECT_EQ(rig.host.joinerCount(), 0u);
+    EXPECT_FALSE(a.refusals.empty());
+    EXPECT_FALSE(b.refusals.empty());
+    EXPECT_FALSE(rig.host.isBanned(0));
+}
+
+TEST(GameHostKickBanTest, ABotTheEgoAndAnUnknownIdAreGoneAndNothingChanges) {
+    Rig rig(egoAndBotWorld());
+    std::size_t const agents = rig.host.state().agents.size();
+    EXPECT_EQ(rig.host.kickBan(k_bot_id), GameHost::KickBanResult::k_gone);
+    EXPECT_EQ(rig.host.kickBan(k_ego_agent_id), GameHost::KickBanResult::k_gone);
+    EXPECT_EQ(rig.host.kickBan(424242), GameHost::KickBanResult::k_gone);
+    EXPECT_EQ(rig.host.state().agents.size(), agents);
+    EXPECT_TRUE(hasAgent(rig.host.state(), k_bot_id));
+}
+
+TEST(GameHostKickBanTest, UidZeroIsNeverBanned) {
+    Rig rig(egoWorld());
+    EXPECT_FALSE(rig.host.isBanned(0));
+}
+
+TEST(GameHostKickBanTest, ANewPeerAnnouncingABannedUidIsRefusedAndReleased) {
+    ModRig v;
+    ASSERT_EQ(v.rig.host.kickBan(v.a.agent_id), GameHost::KickBanResult::k_banned);
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 3);
+
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    joinAs(v.rig, c, all, k_alpha_uid);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id) << "test setup: the fresh peer never spawned";
+    ASSERT_FALSE(c.refusals.empty()) << "the banned uid was let in";
+    EXPECT_EQ(c.refusals.front(), JoinRefusalReason::k_kicked);
+    EXPECT_FALSE(v.rig.player(c.agent_id).has_value());
+    EXPECT_EQ(v.rig.host.joinerCount(), 1u);
+    EXPECT_TRUE(v.b.refusals.empty());
+}
+
+TEST(GameHostKickBanTest, ANewPeerWithAnotherUidIsAdmitted) {
+    ModRig v;
+    ASSERT_EQ(v.rig.host.kickBan(v.a.agent_id), GameHost::KickBanResult::k_banned);
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    joinAs(v.rig, c, all, 3003);
+    EXPECT_TRUE(c.refusals.empty());
+    EXPECT_TRUE(v.rig.player(c.agent_id).has_value());
+}
+
+TEST(GameHostMuteTest, MutingAJoinerWithAUidIsAnnouncedOnceAndListed) {
+    ModRig v;
+    std::string const line = v.name(v.a.agent_id) + " is muted";
+    EXPECT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    EXPECT_TRUE(v.rig.host.isMuted(v.a.agent_id));
+    EXPECT_FALSE(v.rig.host.isMuted(v.b.agent_id));
+    EXPECT_TRUE(v.rig.player(v.a.agent_id)->is_muted);
+    EXPECT_FALSE(v.rig.player(v.b.agent_id)->is_muted);
+    EXPECT_FALSE(v.rig.host.setMuted(v.a.agent_id, true)) << "a double mute changed state";
+    std::vector<ChatLine> const local = v.rig.host.takeLocalChat();
+    EXPECT_EQ(std::count_if(local.begin(), local.end(),
+                            [&](ChatLine const& l) {
+                                return l.from_agent == k_server_chat_agent_id && l.text == line;
+                            }),
+              1);
+    v.rig.pump(v.peers, 4);
+    EXPECT_TRUE(heard(v.a, line));
+    EXPECT_TRUE(heard(v.b, line));
+}
+
+TEST(GameHostMuteTest, UnmutingRestoresAndIsAnnounced) {
+    ModRig v;
+    EXPECT_FALSE(v.rig.host.setMuted(v.a.agent_id, false)) << "unmute of a not-muted joiner";
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    EXPECT_TRUE(v.rig.host.setMuted(v.a.agent_id, false));
+    EXPECT_FALSE(v.rig.host.isMuted(v.a.agent_id));
+    v.rig.pump(v.peers, 4);
+    EXPECT_TRUE(heard(v.b, v.name(v.a.agent_id) + " is unmuted"));
+}
+
+TEST(GameHostMuteTest, AJoinerWithoutAUidIsMutedByItsAgentId) {
+    VoteRig v;  // alpha and bravo announce names with uid 0
+    EXPECT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    EXPECT_TRUE(v.rig.host.isMuted(v.a.agent_id));
+    EXPECT_FALSE(v.rig.host.isMuted(v.b.agent_id)) << "two uid-less joiners share a key";
+    EXPECT_TRUE(v.rig.host.setMuted(v.a.agent_id, false));
+    EXPECT_FALSE(v.rig.host.isMuted(v.a.agent_id));
+}
+
+TEST(GameHostMuteTest, TheEgoBotsAndUnknownIdsAreNeverMutedAndNothingIsSaid) {
+    Rig rig(egoAndBotWorld());
+    rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+    (void)rig.host.takeLocalChat();
+    for (std::uint64_t id : {k_ego_agent_id, k_bot_id, std::uint64_t{424242}}) {
+        EXPECT_FALSE(rig.host.setMuted(id, true)) << id;
+        EXPECT_FALSE(rig.host.isMuted(id)) << id;
+    }
+    std::vector<ChatLine> const local = rig.host.takeLocalChat();
+    EXPECT_TRUE(std::none_of(local.begin(), local.end(),
+                             [](ChatLine const& l) { return l.text.ends_with(" is muted"); }));
+}
+
+TEST(GameHostMuteTest, AMutedUidStaysMutedThroughAReconnectOnANewPeer) {
+    ModRig v;
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    ASSERT_TRUE(v.rig.host.kickAgent(v.a.agent_id));
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 3);
+
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.b, &c};
+    joinAs(v.rig, c, all, k_alpha_uid);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    EXPECT_TRUE(v.rig.host.isMuted(c.agent_id));
+}
+
+TEST(GameHostMuteTest, AMutedJoinersLineReachesNobodyAndItIsToldSo) {
+    ModRig v;
+    v.sayLater(v.b, "before");  // routed: the backlog control
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    (void)v.rig.host.takeLocalChat();
+    v.sayLater(v.a, "hush");
+    EXPECT_FALSE(chatFrom(v.b.chat, v.a.agent_id, "hush"));
+    EXPECT_FALSE(chatFrom(v.rig.host.takeLocalChat(), v.a.agent_id, "hush"));
+    EXPECT_TRUE(heard(v.a, "you are muted"));
+    EXPECT_FALSE(heard(v.b, "you are muted"));
+
+    Peer c{&v.rig.link.addClient()};
+    std::vector<Peer*> const all = {&v.a, &v.b, &c};
+    v.rig.join(c, all);
+    ASSERT_TRUE(chatFrom(c.chat, v.b.agent_id, "before")) << "test setup: no backlog on Hello";
+    EXPECT_FALSE(chatFrom(c.chat, v.a.agent_id, "hush")) << "the muted line was kept";
+}
+
+TEST(GameHostMuteTest, AMutedJoinersCommandsStillRun) {
+    ModRig v;
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    v.sayLater(v.a, "/list players");
+    EXPECT_TRUE(std::any_of(v.a.chat.begin(), v.a.chat.end(), [](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text.starts_with("players: ");
+    }));
+    EXPECT_FALSE(heard(v.a, "you are muted"));
+}
+
+TEST(GameHostMuteTest, AMutedSpeakersVoiceCallReachesNobodyAndUsesNoBudget) {
+    ModRig v;
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, true));
+    (void)v.rig.host.takeLocalVoiceLines();
+    for (std::size_t i = 0; i < k_voice_rate_max_lines + 1; ++i) {
+        v.rig.host.routeVoiceCall(v.a.agent_id, VoiceCall{});
+    }
+    v.rig.pump(v.peers, 4);
+    EXPECT_TRUE(v.rig.host.takeLocalVoiceLines().empty());
+    EXPECT_TRUE(v.b.voice.empty());
+    EXPECT_TRUE(v.a.voice.empty());
+    EXPECT_TRUE(heard(v.a, "you are muted"));
+    EXPECT_FALSE(heard(v.b, "you are muted"));
+
+    ASSERT_TRUE(v.rig.host.setMuted(v.a.agent_id, false));
+    v.rig.host.routeVoiceCall(v.a.agent_id, VoiceCall{});
+    v.rig.pump(v.peers, 4);
+    EXPECT_EQ(v.b.voice.size(), 1u) << "unmuted call not routed, or the muted calls used budget";
+}
+
+TEST(GameHostMuteTest, TheHostsOwnLinesAndVoiceAreNeverHeldBack) {
+    ModRig v;
+    v.hostSays("all clear");
+    EXPECT_TRUE(chatFrom(v.b.chat, k_ego_agent_id, "all clear"));
+    v.rig.host.postLocalVoiceCall(VoiceCall{});
+    v.rig.pump(v.peers, 4);
+    EXPECT_EQ(v.b.voice.size(), 1u);
+    EXPECT_FALSE(v.rig.host.isMuted(k_ego_agent_id));
+}
+
+TEST(GameHostMuteTest, PassedKickbanAndMuteVotesQueueTheirCommands) {
+    ModRig v;
+    v.rig.say(v.a, v.peers, "/vote mute bravo");
+    v.hostSays("/y");
+    std::vector<PendingCommand> const mute = v.rig.host.takePendingCommands();
+    ASSERT_EQ(mute.size(), 1u);
+    ASSERT_TRUE(std::holds_alternative<MuteCommand>(mute[0].command));
+    EXPECT_EQ(std::get<MuteCommand>(mute[0].command).agent_id, v.b.agent_id);
+    EXPECT_TRUE(std::get<MuteCommand>(mute[0].command).muted);
+
+    v.sayLater(v.a, "/vote kickban bravo");
+    v.hostSays("/y");
+    std::vector<PendingCommand> const kickban = v.rig.host.takePendingCommands();
+    ASSERT_EQ(kickban.size(), 1u);
+    ASSERT_TRUE(std::holds_alternative<KickBanCommand>(kickban[0].command));
+    EXPECT_EQ(std::get<KickBanCommand>(kickban[0].command).agent_id, v.b.agent_id);
 }
 
 }  // namespace
