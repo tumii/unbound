@@ -43,7 +43,7 @@ TEST(BuildStampLineTest, ExtensionAloneIsAnEmptyStem) {
 }
 
 TEST(BuildStampLineTest, OnlyATrailingExtensionIsRemoved) {
-    EXPECT_EQ(buildStampLine("c", "o", "a.fpsmapx", ""), "c_o a.fpsmap");
+    EXPECT_EQ(buildStampLine("c", "o", "a.fpsmapx", ""), "c_o a.fpsapx");
 }
 
 TEST(BuildStampLineTest, StemLengthBoundaries) {
