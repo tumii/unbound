@@ -512,7 +512,9 @@ std::vector<ServerCommand> everyCommandAlternative() {
                                           .proposal = KickCommand{.agent_id = 42},
                                           .question = "kick?"}},
             ServerCommand{CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true}},
-            ServerCommand{GrantAdminCommand{.agent_id = 42}}};
+            ServerCommand{GrantAdminCommand{.agent_id = 42}},
+            ServerCommand{KickBanCommand{.agent_id = 42}},
+            ServerCommand{MuteCommand{.agent_id = 42, .muted = true}}};
 }
 
 TEST(TutorialCommandReplyTest, EveryCommandIsRefusedWithOnlyTheRefusalLine) {

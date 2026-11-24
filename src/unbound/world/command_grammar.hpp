@@ -49,14 +49,15 @@ inline constexpr std::array<CommandArg, 2> k_list{CommandArg::k_list_name,
 }  // namespace command_grammar_detail
 
 /// \brief Every command word, in the order /list commands shows them: help, list, map, mode,
-///   restart, kick, spec, merc, core, deep, bot, admin, ready, forfeit, record, y, yes, n, no,
-///   dev_test_map (unlisted).
+///   restart, kick, kickban, spec, merc, core, deep, mute, unmute, bot, admin, ready, forfeit,
+///   record, y, yes, n, no, dev_test_map (unlisted).
 /// \detail Bare use k_host, forcible and votable: map (map, mode), mode (mode, map), restart (no
-///   args), kick, spec, merc, core, deep (player). Bare use k_host and forcible only: bot (no
-///   args), dev_test_map (map; the only unlisted row). Bare use k_anyone: help (no args), list
-///   (list name, list filter), admin (a password bare, which is no argument kind; a player after
-///   /force; forcible), ready (forcible), forfeit, record, y, yes, n, no (no args, no preamble).
-inline constexpr std::array<CommandWord, 20> k_command_words{{
+///   args), kick, kickban, spec, merc, core, deep, mute, unmute (player). Bare use k_host and
+///   forcible only: bot (no args), dev_test_map (map; the only unlisted row). Bare use k_anyone:
+///   help (no args), list (list name, list filter), admin (a password bare, which is no argument
+///   kind; a player after /force; forcible), ready (forcible), forfeit, record, y, yes, n, no (no
+///   args, no preamble).
+inline constexpr std::array<CommandWord, 23> k_command_words{{
     {"help", BareUse::k_anyone, false, false, true, command_grammar_detail::k_no_args,
      command_grammar_detail::k_no_args},
     {"list", BareUse::k_anyone, false, false, true, command_grammar_detail::k_list,
@@ -69,6 +70,8 @@ inline constexpr std::array<CommandWord, 20> k_command_words{{
      command_grammar_detail::k_no_args},
     {"kick", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
      command_grammar_detail::k_player},
+    {"kickban", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
+     command_grammar_detail::k_player},
     {"spec", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
      command_grammar_detail::k_player},
     {"merc", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
@@ -76,6 +79,10 @@ inline constexpr std::array<CommandWord, 20> k_command_words{{
     {"core", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
      command_grammar_detail::k_player},
     {"deep", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
+     command_grammar_detail::k_player},
+    {"mute", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
+     command_grammar_detail::k_player},
+    {"unmute", BareUse::k_host, true, true, true, command_grammar_detail::k_player,
      command_grammar_detail::k_player},
     {"bot", BareUse::k_host, true, false, true, command_grammar_detail::k_no_args,
      command_grammar_detail::k_no_args},

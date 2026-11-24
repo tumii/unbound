@@ -66,6 +66,15 @@ cc_library(
     ],
 )
 
+# The uids a server keeps out and until when; pure.
+cc_library(
+    name = "ban_list",
+    srcs = ["ban_list.cpp"],
+    hdrs = ["ban_list.hpp"],
+    deps = [":server_command"],
+    visibility = ["//visibility:public"],
+)
+
 # A running vote's ballots, counts and verdict; pure.
 cc_library(
     name = "vote",
@@ -73,6 +82,17 @@ cc_library(
     hdrs = ["vote.hpp"],
     deps = ["//unbound/game:poll_state"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "ban_list_test",
+    srcs = ["ban_list_test.cc"],
+    deps = [
+        ":ban_list",
+        ":server_command",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(
@@ -173,6 +193,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:team_palette",
+        ":ban_list",
         ":chat_commands",
         ":game_server",
         ":server_command",
@@ -192,6 +213,7 @@ cc_library(
         "//src/unbound/sync:snapshot_records",
         "//src/unbound/world:map_data",
         "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
         "//src/unbound/world:chat_rate",
         "//src/unbound/world:map_catalog",
         "//unbound/game:game_mode",
@@ -231,6 +253,7 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//unbound/game:match_phase",
+        "//unbound/game:voice_line",
         "//src/unbound/rules:match",
         "//unbound/kinematics:tuning",
         "//unbound/common:suit",

@@ -698,6 +698,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
+        "//unbound/state:agent_identity",
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",

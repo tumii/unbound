@@ -110,15 +110,18 @@ CallVoteCommand expectCall(CommandReply const& reply) {
     return call;
 }
 
-// The items of a short listing that fits one line: the prefix stripped, split on ", ".
+// The items of a listing, possibly wrapped over several lines: the prefix stripped, the lines
+// joined by ", ", split on ", ".
 std::vector<std::string> itemsOf(CommandReply const& reply, std::string const& prefix) {
     EXPECT_FALSE(reply.command.has_value());
-    if (reply.lines.size() != 1u || !reply.lines[0].starts_with(prefix)) {
-        ADD_FAILURE() << "not a one-line '" << prefix << "' listing";
+    if (reply.lines.empty() || !reply.lines[0].starts_with(prefix)) {
+        ADD_FAILURE() << "not a '" << prefix << "' listing";
         return {};
     }
+    std::string joined = reply.lines[0].substr(prefix.size());
+    for (std::size_t i = 1; i < reply.lines.size(); ++i) joined += ", " + reply.lines[i];
     std::vector<std::string> items;
-    std::string_view rest = std::string_view(reply.lines[0]).substr(prefix.size());
+    std::string_view rest = joined;
     while (true) {
         std::size_t const comma = rest.find(", ");
         items.emplace_back(rest.substr(0, comma));
@@ -138,9 +141,17 @@ std::vector<std::string> sampleArgs(std::string_view word) {
     return {"alice"};
 }
 
-// tdm for every word but merc, which is a team only in a teamless mode.
+std::vector<CommandPlayer> const k_players_alice_muted = [] {
+    std::vector<CommandPlayer> players = k_players;
+    players[1].is_muted = true;
+    return players;
+}();
+
+// tdm for every word but merc, which is a team only in a teamless mode; for unmute alice is muted.
 CommandContext contextFor(std::string_view word, CommandRights rights) {
-    return context(rights, word == "merc" ? ModeKind::k_ffa : ModeKind::k_tdm);
+    CommandContext c = context(rights, word == "merc" ? ModeKind::k_ffa : ModeKind::k_tdm);
+    if (word == "unmute") c.players = k_players_alice_muted;
+    return c;
 }
 
 std::vector<std::string_view> namesWhere(bool (*pred)(CommandWord const&)) {

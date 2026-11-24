@@ -84,6 +84,11 @@ struct HostCommandOutcome {
 ///     with a count <= 0 there are no entries, nothing is cut and no line is sent).
 ///   - KickCommand{agent_id}: `host.kickAgent(agent_id)`. When it returns true, the agent's
 ///     roster entry (if any) is erased; when it returns false (no such agent), nothing changes.
+///   - KickBanCommand{agent_id}: `host.kickBan(agent_id)`; k_kicked: the private line "kicked,
+///     not banned: no player uid" to the sender; k_banned, k_gone: no line. The roster is
+///     untouched (only joiners are kickbanned).
+///   - MuteCommand{agent_id, muted}: `host.setMuted(agent_id, muted)` (its broadcast is the
+///     announcement; no private line).
 ///   - SpectateCommand{agent_id}: `ego_forced = ego_spectated = host.forceSpectate(agent_id) &&
 ///     agent_id == k_ego_agent_id`; the roster is untouched.
 ///   - MoveTeamCommand{agent_id, team}:
