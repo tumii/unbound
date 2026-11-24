@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
+#include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
@@ -123,6 +124,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     m_max_height_mm = range.max_mm;
 
     StructureMesh mesh = buildStructureMesh(map);
+    appendFeatureMeshes(map, &mesh);
     StructureMesh const walls = buildStyledRegionWallMesh(map);
     std::uint32_t const vertex_offset = static_cast<std::uint32_t>(mesh.vertices.size());
     std::uint32_t const index_offset = static_cast<std::uint32_t>(mesh.indices.size());

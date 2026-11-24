@@ -111,7 +111,7 @@ class StructureRenderer {
     ///   world mm; empty (`min > max`) for an empty renderer.
     [[nodiscard]] render::ShadowBounds boundsMm() const { return m_bounds; }
 
-    /// \brief Records every structure and styled region wall into `pass` as depth only,
+    /// \brief Records every structure, feature and styled region wall into `pass` as depth only,
     ///   transformed by `matrix` (16 floats, column-major, world mm to clip).
     /// \pre `pass` has a depth target of `k_depth_format` and no colour target.
     /// \detail No culling and no depth bias. Pushes `matrix` as vertex uniform slot 0 on `cmd`. A
@@ -119,8 +119,9 @@ class StructureRenderer {
     void renderDepth(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const matrix[16]);
 
     /// \brief Records the structure draws into `pass`: one indexed draw per run of equal style,
-    ///   structures first through the double-sided pipeline, then the styled region walls through
-    ///   the back-culled one. A map with styled walls and no structure still draws its walls.
+    ///   structures and after them the feature meshes (one draw per feature, with its feature
+    ///   uniforms) through the double-sided pipeline, then the styled region walls through the
+    ///   back-culled one. A map with styled walls and no structure still draws its walls.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the fog-free look
     ///   for the map-select camera (otherwise the fog is weighted by the camera's height above the

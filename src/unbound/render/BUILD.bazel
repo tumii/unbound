@@ -2880,6 +2880,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":faction_style",
+        ":feature_mesh",
         ":flag_mesh",
         ":fov",
         ":glow",
@@ -3098,6 +3099,7 @@ cc_library(
     deps = [
         ":depth_only_frag",
         ":distance_fog",
+        ":feature_mesh",
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
