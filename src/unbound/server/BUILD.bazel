@@ -222,6 +222,7 @@ cc_library(
         "//unbound/game:match_event",
         "//unbound/game:player_role",
         "//unbound/game:poll_state",
+        "//unbound/game:rule_settings",
         "//unbound/game:voice_line",
         "//unbound/kinematics:tuning",
         "//unbound/common:units",
