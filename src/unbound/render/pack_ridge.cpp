@@ -244,10 +244,14 @@ double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     double const t = k_pack_shell_mm;
     double const panel = smoothMax(packBodyOutsideMm(suit, r, f, u), model.floor_up - u, 2.0 * t);
     double const value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
-    double const kept =
-        std::max(model.rear - f, exhaustCarveMm(model.rays, Vec3<double>{std::fabs(r), f, u}));
-    return std::max({value, (model.floor_up - model.fall_height) - u,
-                     std::min(kept, model.floor_up + (2.0 * t) - u)});
+    double const cut = std::max(value, (model.floor_up - model.fall_height) - u);
+    double const cap = model.floor_up + (2.0 * t) - u;
+    if (cap <= cut) return cut;
+    double kept = model.rear - f;
+    if (kept < cap) {
+        kept = std::max(kept, exhaustCarveMm(model.rays, Vec3<double>{std::fabs(r), f, u}));
+    }
+    return std::max(cut, std::min(kept, cap));
 }
 
 EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {

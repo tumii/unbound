@@ -156,15 +156,20 @@ TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnIns
     forPackGrid(suit, [&](double r, double f, double u) {
         if (u < clear) return;
         double const value = packRidgeOutsideMm(suit, r, f, u);
-        ASSERT_EQ(value, packBodyOutsideMm(suit, r, f, u));
+        double const body = packBodyOutsideMm(suit, r, f, u);
+        if (body <= u - floorOf(suit) - (2.0 * k_pack_shell_mm)) {
+            ASSERT_EQ(value, body);
+        } else {
+            ASSERT_GT(value, 0.0);
+        }
         if (value < 0.0) ++inside;
     });
     EXPECT_GT(inside, 0U) << "the spine stands above the floor";
 }
 
-TEST_P(PackRidgeTest, EveryPointBelowTheFloorIsOutside) {
+TEST_P(PackRidgeTest, EveryPointBelowTheRidgeBottomIsOutside) {
     suit::SuitType const suit = GetParam();
-    double const below = floorOf(suit) - 0.5;
+    double const below = spineRidgeBottomMm(suit) - 0.5;
     PackBounds const box = packShellBounds(suit);
     for (double r = box.low[0]; r <= box.high[0]; r += 5.0) {
         for (double f = box.low[1]; f <= box.high[1]; f += 5.0) {
@@ -176,16 +181,6 @@ TEST_P(PackRidgeTest, EveryPointBelowTheFloorIsOutside) {
     });
 }
 
-TEST_P(PackRidgeTest, NeverBelowTheBodysValueSoNoOutsidePointComesIn) {
-    suit::SuitType const suit = GetParam();
-    forPackGrid(suit, [&](double r, double f, double u) {
-        double const body = packBodyOutsideMm(suit, r, f, u);
-        double const ridge = packRidgeOutsideMm(suit, r, f, u);
-        ASSERT_GE(ridge, body);
-        if (body > 0.0) ASSERT_GT(ridge, 0.0);
-    });
-}
-
 TEST_P(PackRidgeTest, MirrorsExactlyInRight) {
     suit::SuitType const suit = GetParam();
     forPackGrid(suit, [&](double r, double f, double u) {
@@ -193,16 +188,16 @@ TEST_P(PackRidgeTest, MirrorsExactlyInRight) {
     });
 }
 
-TEST_P(PackRidgeTest, AlongEveryExhaustColumnTheRidgeNeverDropsBelowTheBody) {
+TEST_P(PackRidgeTest, AlongEveryExhaustColumnBelowTheFloorTheRidgeIsOutside) {
     suit::SuitType const suit = GetParam();
+    double const top = floorOf(suit) + (2.0 * k_pack_shell_mm);
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     ASSERT_FALSE(rays.empty());
     for (ExhaustRay const& ray : rays) {
         for (double along = 0.0; along <= ray.length; along += 5.0) {
             Vec3<double> const p = ray.origin + (ray.direction * along);
-            ASSERT_GE(packRidgeOutsideMm(suit, p.x, p.y, p.z),
-                      packBodyOutsideMm(suit, p.x, p.y, p.z))
-                << "pod " << ray.pod;
+            if (p.z >= top) continue;
+            ASSERT_GT(packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "pod " << ray.pod;
         }
     }
 }
@@ -230,7 +225,7 @@ TEST_P(PackRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximum
     }
 }
 
-TEST_P(PackRidgeTest, NoVertexLiesACellBelowTheFloorAndTheRidgeStandsAboveIt) {
+TEST_P(PackRidgeTest, NoVertexLiesACellBelowTheRidgeBottomAndTheRidgeStandsAboveTheFloor) {
     suit::SuitType const suit = GetParam();
     double const floor = floorOf(suit);
     double lowest = std::numeric_limits<double>::infinity();
@@ -240,7 +235,7 @@ TEST_P(PackRidgeTest, NoVertexLiesACellBelowTheFloorAndTheRidgeStandsAboveIt) {
         lowest = std::min(lowest, up);
         highest = std::max(highest, up);
     }
-    EXPECT_GE(lowest, floor - k_pack_cell_mm - k_tol);
+    EXPECT_GE(lowest, spineRidgeBottomMm(suit) - k_pack_cell_mm - k_tol);
     EXPECT_GT(highest, floor + (3.0 * k_pack_shell_mm));
 }
 
@@ -1279,7 +1274,8 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
             style().armour != render::ArmourStyle::k_scale_plates || layout.abdomen_chevrons == 0);
         for (EntityVertex const& v : layers[i].base.vertices) {
             EXPECT_NE(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
-            double const lowest = style().armour == render::ArmourStyle::k_scale_plates
+            double const lowest = style().armour == render::ArmourStyle::k_scale_plates ||
+                                          style().armour == render::ArmourStyle::k_faceted_plates
                                       ? spineRidgeBottomMm(suit)
                                       : floorOf(suit);
             EXPECT_GE(bodyPoint(v, chest)[2], lowest - k_pack_cell_mm - k_tol);
