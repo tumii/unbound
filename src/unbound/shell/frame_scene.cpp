@@ -1,10 +1,12 @@
 #include "src/unbound/shell/frame_scene.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
 #include "src/unbound/animation/sub_tick.hpp"
 #include "unbound/common/interp.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -128,10 +130,27 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
     scene.flags = input.flags;
     scene.flag_presentation = input.presentation.flags;
     scene.agent_debug = input.agent_debug;
-    scene.flag_stands = input.flag_stands;
+    scene.flag_stands = standsWithFlags(input.flag_stands, input.flags);
     scene.mouse_x = input.mouse_x;
     scene.mouse_y = input.mouse_y;
     return scene;
+}
+
+std::vector<MapObjective> standsWithFlags(std::vector<MapObjective> const& stands,
+                                          std::vector<FlagState> const& flags) {
+    std::vector<MapObjective> kept;
+    for (MapObjective const& stand : stands) {
+        Vec3Point<ExactLength> const point{
+            exactLengthFromMm(static_cast<std::int64_t>(std::llround(stand.x_mm))),
+            exactLengthFromMm(static_cast<std::int64_t>(std::llround(stand.y_mm))),
+            exactLengthFromMm(static_cast<std::int64_t>(std::llround(stand.z_mm)))};
+        bool const has_flag = std::ranges::any_of(flags, [&](FlagState const& flag) {
+            return flag.spawn.team_id == stand.team_id && flag.spawn.stand.x == point.x &&
+                   flag.spawn.stand.y == point.y && flag.spawn.stand.z == point.z;
+        });
+        if (has_flag) kept.push_back(stand);
+    }
+    return kept;
 }
 
 }  // namespace unbound::app
