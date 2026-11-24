@@ -682,3 +682,16 @@ cc_library(
     srcs = ["chat_history.cpp"],
     hdrs = ["chat_history.hpp"],
 )
+
+# Tab completion in the chat field over the command grammar, and the Tab cycle; pure.
+cc_library(
+    name = "chat_completion",
+    visibility = ["//visibility:public"],
+    srcs = ["chat_completion.cpp"],
+    hdrs = ["chat_completion.hpp"],
+    deps = [
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
+        "//src/unbound/world:command_grammar",
+    ],
+)
