@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -96,114 +97,6 @@ void forEveryWeapon(F const& f) {
          i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
         SCOPED_TRACE(i);
         f(static_cast<weapon::WeaponType>(i));
-    }
-}
-
-void expectEqualButHeight(TubeArmGeometry const& got, TubeArmGeometry const& row) {
-    EXPECT_EQ(got.base.right, row.base.right);
-    EXPECT_EQ(got.base.forward, row.base.forward);
-    EXPECT_EQ(got.rest_end.right, row.rest_end.right);
-    EXPECT_EQ(got.rest_end.forward, row.rest_end.forward);
-    EXPECT_EQ(got.base_tangent, row.base_tangent);
-    EXPECT_EQ(got.radius, row.radius);
-    EXPECT_EQ(got.base_flatten, row.base_flatten);
-}
-
-TEST(TubeArmForTest, WithNoStowedGunIsTubeArmAndNulloptExactlyWhereTubeArmIs) {
-    for (suit::SuitType const suit : k_suits) {
-        for (StowSlot const slot : k_slots) {
-            SCOPED_TRACE(label(suit, slot));
-            for (TubeSide const side : k_sides) {
-                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_none),
-                          tubeArm(suit, slot, side));
-                forEveryWeapon([&](weapon::WeaponType gun) {
-                    EXPECT_EQ(tubeArmFor(suit, slot, side, gun).has_value(),
-                              !isLightMedium(suit, slot));
-                });
-            }
-        }
-    }
-}
-
-TEST(TubeArmForTest, TheSlimmestGunGivesTubeArmOnEveryRow) {
-    for (suit::SuitType const suit : k_suits) {
-        for (StowSlot const slot : k_slots) {
-            if (isLightMedium(suit, slot)) continue;
-            SCOPED_TRACE(label(suit, slot));
-            for (TubeSide const side : k_sides) {
-                EXPECT_EQ(tubeArmFor(suit, slot, side, weapon::WeaponType::k_grenade_launcher_s),
-                          tubeArm(suit, slot, side));
-            }
-        }
-    }
-}
-
-// Medium slot: root and rest end at the gun's stowed centre; small slot: at the larger of that
-// centre and the row's height (the row is a floor). Every other field is the row's.
-TEST(TubeArmForTest, RootsAtTheStowedCentreAndOnSmallSlotsNeverBelowTheRow) {
-    for (suit::SuitType const suit : k_suits) {
-        for (StowSlot const slot : k_slots) {
-            if (isLightMedium(suit, slot)) continue;
-            SCOPED_TRACE(label(suit, slot));
-            for (TubeSide const side : k_sides) {
-                TubeArmGeometry const row = *tubeArm(suit, slot, side);
-                forEveryWeapon([&](weapon::WeaponType gun) {
-                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
-                    MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
-                    expectEqualButHeight(g, row);
-                    EXPECT_EQ(g.rest_end.up, g.base.up);
-                    if (slot == StowSlot::k_medium) {
-                        EXPECT_EQ(g.base.up, centre);
-                    } else {
-                        EXPECT_GE(g.base.up, centre);
-                        EXPECT_GE(g.base.up, row.base.up);
-                        EXPECT_TRUE(g.base.up == centre || g.base.up == row.base.up);
-                    }
-                });
-            }
-        }
-    }
-}
-
-// Both small-slot classes exist: a gun stowed above the row roots at its centre, and the heavy
-// small row lifts `grenade_launcher_s` (its centre below the row) to the row.
-TEST(TubeArmForTest, OnSmallSlotsAGunAboveTheRowRootsAtItsCentreOneBelowAtTheRow) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(label(suit, StowSlot::k_small));
-        MilliMeterI32 const row = tubeArm(suit, StowSlot::k_small, TubeSide::k_right)->base.up;
-        bool some_above = false;
-        forEveryWeapon([&](weapon::WeaponType gun) {
-            MilliMeterI32 const centre = tubeStowKey(suit, StowSlot::k_small, gun)->anchor.up;
-            if (centre <= row) return;
-            some_above = true;
-            EXPECT_EQ(tubeArmFor(suit, StowSlot::k_small, TubeSide::k_right, gun)->base.up, centre);
-        });
-        EXPECT_TRUE(some_above);
-    }
-    constexpr weapon::WeaponType k_slim = weapon::WeaponType::k_grenade_launcher_s;
-    MilliMeterI32 const row =
-        tubeArm(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right)->base.up;
-    MilliMeterI32 const centre =
-        tubeStowKey(suit::SuitType::k_heavy, StowSlot::k_small, k_slim)->anchor.up;
-    EXPECT_LT(centre, row);
-    EXPECT_EQ(
-        tubeArmFor(suit::SuitType::k_heavy, StowSlot::k_small, TubeSide::k_right, k_slim)->base.up,
-        row);
-}
-
-TEST(TubeArmForTest, TheLeftTubeMirrorsTheRightForEveryGun) {
-    for (suit::SuitType const suit : k_suits) {
-        for (StowSlot const slot : k_slots) {
-            if (isLightMedium(suit, slot)) continue;
-            SCOPED_TRACE(label(suit, slot));
-            forEveryWeapon([&](weapon::WeaponType gun) {
-                TubeArmGeometry const r = *tubeArmFor(suit, slot, TubeSide::k_right, gun);
-                TubeArmGeometry const l = *tubeArmFor(suit, slot, TubeSide::k_left, gun);
-                EXPECT_EQ(l.base, mirroredAcrossRight(r.base));
-                EXPECT_EQ(l.rest_end, mirroredAcrossRight(r.rest_end));
-                EXPECT_EQ(l.base_tangent, mirroredDirection(r.base_tangent));
-            });
-        }
     }
 }
 
@@ -686,6 +579,113 @@ TEST(TubeGraspOffsetTest, UpFallsOneForOneWithTheRadius) {
             EXPECT_EQ(a.right, b.right);
         }
     });
+}
+
+TEST(TubeGraspOffsetTest, RightIsTheRightOffsetAndForwardAndUpDoNotDependOnIt) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        for (TubeSide const side : k_sides) {
+            FrameOffsetMm const centred = tubeGraspOffset(type, side, 14 * mm, 0 * mm);
+            for (MilliMeterI32 const off : {0 * mm, 17 * mm, -23 * mm}) {
+                FrameOffsetMm const o = tubeGraspOffset(type, side, 14 * mm, off);
+                EXPECT_EQ(o.right, off);
+                EXPECT_EQ(o.forward, centred.forward);
+                EXPECT_EQ(o.up, centred.up);
+            }
+        }
+    });
+}
+
+TEST(TubeGraspOffsetTest, TheDefaultRightOffsetIsZero) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        for (TubeSide const side : k_sides) {
+            EXPECT_EQ(tubeGraspOffset(type, side, 14 * mm),
+                      tubeGraspOffset(type, side, 14 * mm, 0 * mm));
+        }
+    });
+}
+
+TEST(TubeGraspRightTest, IsZeroForNoGunAndWhereTheSuitHasNoSuchSlot) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            EXPECT_EQ(tubeGraspRight(suit, slot, weapon::WeaponType::k_none, 14 * mm), 0 * mm)
+                << label(suit, slot);
+        }
+    }
+    forEveryWeapon([](weapon::WeaponType type) {
+        EXPECT_EQ(tubeGraspRight(suit::SuitType::k_light, StowSlot::k_medium, type, 14 * mm),
+                  0 * mm);
+    });
+}
+
+// The clamp keeps the ball on the end face for every weapon type, at the row's radius and at a
+// smaller one.
+TEST(TubeGraspRightTest, KeepsTheBallOnTheFaceForEveryWeapon) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            MilliMeterI32 const row_radius = tubeArm(suit, slot, TubeSide::k_right)->radius;
+            forEveryWeapon([&](weapon::WeaponType type) {
+                MilliMeterI32 const half = weaponFoldedHalfExtents(type).right;
+                for (MilliMeterI32 const r : {row_radius, 3 * mm}) {
+                    if (r > half) continue;
+                    MilliMeterI32 const rho = tubeGraspRight(suit, slot, type, r);
+                    EXPECT_LE(rho, half - r);
+                    EXPECT_GE(rho, -(half - r));
+                }
+            });
+        }
+    }
+}
+
+// Untilted the gun's right axis points down: a gun whose rear face centre (the unoffset grip's
+// height) lies below the root gets a negative offset, one above a positive one.
+TEST(TubeGraspRightTest, AnUntiltedGunBelowTheRootGripsNegativeAndOneAboveItPositive) {
+    int below = 0;
+    int above = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            forEveryWeapon([&](weapon::WeaponType type) {
+                if (isFlatStow(type)) return;
+                if (weaponFoldedHalfExtents(type).right <= g.radius) return;
+                GunKey const a = *tubeStowKey(suit, slot, type);
+                ASSERT_EQ(a.up, (DirectionMilli{0, 1000, 0}));
+                MilliMeterI32 const rho = tubeGraspRight(suit, slot, type, g.radius);
+                if (a.anchor.up < g.base.up - 1 * mm) {
+                    EXPECT_LT(rho, 0 * mm);
+                    ++below;
+                } else if (a.anchor.up > g.base.up + 1 * mm) {
+                    EXPECT_GT(rho, 0 * mm);
+                    ++above;
+                }
+            });
+        }
+    }
+    EXPECT_GT(below, 0);
+    EXPECT_GT(above, 0);
+}
+
+// k_tube_rows: base.forward = max(drawn back at base.up - radius - k_stow_gap, backpack_rear +
+// radius).
+TEST(TubeArmTest, TheRootSitsBehindTheDrawnBackOrInFrontOfTheStowsFrontPlane) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            MilliMeterI32 const behind_back =
+                -(torsoHalfForwardAt(p, g.base.up) + (p.inflation / 2)) - g.radius - k_stow_gap;
+            MilliMeterI32 const before_stows = land.backpack_rear + g.radius;
+            EXPECT_EQ(g.base.forward, std::max(behind_back, before_stows));
+            EXPECT_EQ(g.base_tangent, (DirectionMilli{1000, 0, 0}));
+            EXPECT_EQ(g.base_flatten, 1);
+        }
+    }
 }
 
 }  // namespace

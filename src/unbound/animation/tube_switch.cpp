@@ -577,8 +577,8 @@ Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, 
 }
 
 Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type, TubeSide side,
-                            MilliMeterI32 radius) {
-    FrameOffsetMm const o = tubeGraspOffset(type, side, radius);
+                            MilliMeterI32 radius, MilliMeterI32 right_offset) {
+    FrameOffsetMm const o = tubeGraspOffset(type, side, radius, right_offset);
     return box.center + box.right * MilliMeterF64{o.right} + box.up * MilliMeterF64{o.up} +
            box.forward * MilliMeterF64{o.forward};
 }
@@ -634,7 +634,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                 gun_slot.has_value()
                     ? state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)]
                     : weapon::WeaponType::k_none;
-            TubeArmGeometry const tube = *tubeArmFor(suit, stow_slot, side, weapon);
+            TubeArmGeometry const tube = *tubeArm(suit, stow_slot, side);
             V const root = point(tube.base);
             V const root_tangent = direction(tube.base_tangent);
             TubeEnd const rest{
@@ -643,7 +643,9 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
             if (gun_slot.has_value()) {
                 auto const on = [&](WeaponBoxPose const& box) {
                     return TubeEnd{
-                        .point = mmOf(tubeGraspPoint(box, weapon, side, tube.radius)),
+                        .point = mmOf(
+                            tubeGraspPoint(box, weapon, side, tube.radius,
+                                           tubeGraspRight(suit, stow_slot, weapon, tube.radius))),
                         .tangent = side == TubeSide::k_right ? box.forward : box.forward * -1.0,
                         .attached = true,
                         .axis = box.up};

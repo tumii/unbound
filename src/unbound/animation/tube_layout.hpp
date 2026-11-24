@@ -124,10 +124,10 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   slot current, no switch), that slot's two free rest stubs against the core body and the main
 ///   thruster orbs (as `body_mm` and `main_mm`).
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
-///   `own_stow_mm >= 0` (measured least: 3.8 on heavy small `grenade_launcher_s`, 4.1 to 4.8 on
-///   every other suit, slot and gun); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured
-///   excess `shape_step_mm[i] - end_step_mm[i]` at most 6.4); `stow_body_mm >= 0`,
-///   `rest_body_mm >= 0` and `rest_main_mm >= 0` (measured least: 12.9, 11.2 and 56.4).
+///   `own_stow_mm >= 0` (measured least: 3.82 on heavy small `shuriken_launcher_s`, at least 3.9
+///   on every other suit and slot); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess
+///   `shape_step_mm[i] - end_step_mm[i]` at most 3.0); `stow_body_mm >= 0`, `rest_body_mm >= 0`
+///   and `rest_main_mm >= 0` (measured least: 15.95, 15.03 and 80.89).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;

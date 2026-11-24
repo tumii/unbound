@@ -25,6 +25,8 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -707,6 +709,108 @@ TEST(TubeGraspPointTest, IsTheGraspOffsetInTheBoxsFrameAndMovesWithTheBox) {
     }
 }
 
+// A non-zero right_offset moves the grip along the box's right axis by that much, and the grip
+// still moves rigidly with the box.
+TEST(TubeGraspPointTest, ARightOffsetSlidesTheGripAlongTheBoxsRightAxisAndMovesWithTheBox) {
+    WeaponBoxPose box{};
+    box.center = Vec3<Length>{-40.0 * mm, 80.0 * mm, 1100.0 * mm};
+    box.forward = Vec3<double>{-1.0, 0.0, 0.0};
+    box.up = Vec3<double>{0.0, 1.0, 0.0};
+    box.right = cross(box.forward, box.up);
+    Vec3<Length> const shift{-25.0 * mm, 40.0 * mm, -60.0 * mm};
+    double const c = std::cos(-1.1);
+    double const sn = std::sin(-1.1);
+    MilliMeterI32 const r = 14 * mm;
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_disc_launcher_s}) {
+        box.half_extents = weaponFrameVec(weaponFoldedHalfExtents(type));
+        for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+            Vec3<Length> const centred = tubeGraspPoint(box, type, side, r);
+            expectNear(centred, tubeGraspPoint(box, type, side, r, 0 * mm), 1e-6 * mm);
+            for (MilliMeterI32 const off : {-9 * mm, 23 * mm}) {
+                FrameOffsetMm const o = tubeGraspOffset(type, side, r, off);
+                Vec3<Length> const at = tubeGraspPoint(box, type, side, r, off);
+                expectNear(box.center + box.right * MilliMeterF64{o.right} +
+                               box.up * MilliMeterF64{o.up} +
+                               box.forward * MilliMeterF64{o.forward},
+                           at, 1e-6 * mm);
+                expectNear(centred + box.right * MilliMeterF64{off}, at, 1e-6 * mm);
+                WeaponBoxPose moved = box;
+                moved.center = box.center + shift;
+                expectNear(at + shift, tubeGraspPoint(moved, type, side, r, off), 1e-6 * mm);
+                WeaponBoxPose turned = box;
+                turned.center = rotatedZ(box.center, c, sn);
+                turned.forward = rotatedZ(box.forward, c, sn);
+                turned.up = rotatedZ(box.up, c, sn);
+                turned.right = rotatedZ(box.right, c, sn);
+                expectNear(rotatedZ(at, c, sn), tubeGraspPoint(turned, type, side, r, off),
+                           1e-6 * mm);
+            }
+        }
+    }
+}
+
+// --- the root height rule, tubeGraspRight on the shipped rows ---
+
+// k_tube_rows: base.up is E + 2 H_min - radius - k_stow_gap on the small slot and E - 2 H_min +
+// radius + k_stow_gap on the medium, H_min the smallest stowHalfHeight of tubeSlotGuns and E the
+// stows' common edge (small: the floor plus k_stow_gap; medium: the highest corner tubeStowKey
+// allows, the lower of the pack top and the arm root bound).
+TEST(TubeRootHeightTest, EveryRootSitsAtItsSlotsRootHeight) {
+    int roots = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SuitGeometry const& sg = suitGeometry(suit);
+        BodyLandmarks const land = bodyLandmarks(sg.body_proportions);
+        for (StowSlot const slot : k_slots) {
+            std::optional<TubeArmGeometry> const g = tubeArm(suit, slot, TubeSide::k_right);
+            if (!g.has_value()) continue;
+            SCOPED_TRACE(label(suit, slot, weapon::WeaponType::k_none, 0.0));
+            std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
+            ASSERT_FALSE(guns.empty());
+            MilliMeterI32 h_min = stowHalfHeight(guns.front());
+            for (weapon::WeaponType const gun : guns) h_min = std::min(h_min, stowHalfHeight(gun));
+            if (slot == StowSlot::k_small) {
+                MilliMeterI32 const edge = sg.stow_floor_up + k_stow_gap;
+                EXPECT_EQ(g->base.up, edge + (2 * h_min) - g->radius - k_stow_gap);
+            } else {
+                MilliMeterI32 const edge =
+                    std::min(land.backpack_top - k_stow_gap,
+                             sg.arm.root.up - sg.arm.segment_radius - k_stow_arm_root_gap);
+                EXPECT_EQ(g->base.up, edge - (2 * h_min) + g->radius + k_stow_gap);
+            }
+            EXPECT_EQ(tubeArm(suit, slot, TubeSide::k_left)->base.up, g->base.up);
+            ++roots;
+        }
+    }
+    EXPECT_EQ(roots, 5);
+}
+
+// tubeGraspRight's stated consequence: on every gun of every slot the offset leaves the ball on
+// the face and puts the stowed grip within 1 mm of the root's height.
+TEST(TubeGraspRightTest, EveryTubeGunIsGrippedUnclampedWithinAMillimetreOfTheRootHeight) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            std::optional<TubeArmGeometry> const g = tubeArm(suit, slot, TubeSide::k_right);
+            if (!g.has_value()) continue;
+            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                GunKey const a = *tubeStowKey(suit, slot, gun);
+                FrameOffsetMm const h = weaponFoldedHalfExtents(gun);
+                MilliMeterI32 const rho = tubeGraspRight(suit, slot, gun, g->radius);
+                EXPECT_LT(rho, h.right - g->radius) << "unclamped";
+                EXPECT_GT(rho, -(h.right - g->radius)) << "unclamped";
+                double const u_z = a.up.up / 1000.0;
+                double const r_z = ((double(a.forward.right) * a.up.forward) -
+                                    (double(a.forward.forward) * a.up.right)) /
+                                   1.0e6;
+                Length const grip = MilliMeterF64{a.anchor.up} + (MilliMeterF64{rho} * r_z) +
+                                    (MilliMeterF64{h.up - g->radius} * u_z);
+                EXPECT_QUANTITY_NEAR(grip, Length{MilliMeterF64{g->base.up}}, 1.0 * mm);
+            }
+        }
+    }
+}
+
 // --- tubeCurves ---
 
 std::vector<TubeCurve> curvesAt(Switching const& s, double pitch, TickPoint now) {
@@ -749,8 +853,9 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 EXPECT_TRUE(c.attached);
-                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
-                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius),
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius,
+                                          tubeGraspRight(suit, c.slot, gun, g.radius)),
                            toLength(c.shape.bend_mm[3]), k_on_point);
                 expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
                                         MilliMeterF64{g.base.up}},
@@ -796,7 +901,7 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
             for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
                 if (c.slot != slot) continue;
                 EXPECT_FALSE(c.attached);
-                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
                 expectNear(
                     Vec3<Length>{MilliMeterF64{g.rest_end.right}, MilliMeterF64{g.rest_end.forward},
                                  MilliMeterF64{g.rest_end.up}},
@@ -806,7 +911,7 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
     }
 }
 
-// Criterion 6: stowed, both tubes attached and bent into a U of at least 0.975 pi.
+// Stowed (every gun of every slot): both tubes attached and bent into a U in [0.980 pi, pi].
 TEST(TubeCurvesTest, AStowedGunsTubesBendIntoAU) {
     for (suit::SuitType const suit : k_suits) {
         for (auto const& [slot, layout] : layouts(suit)) {
@@ -817,7 +922,7 @@ TEST(TubeCurvesTest, AStowedGunsTubesBendIntoAU) {
                 SCOPED_TRACE(label(suit, slot, gun, 0.0) + " side " +
                              std::to_string(static_cast<int>(c.side)));
                 ASSERT_TRUE(c.attached);
-                EXPECT_GE(c.shape.bend_rad, 0.975 * std::numbers::pi);
+                EXPECT_GE(c.shape.bend_rad, 0.980 * std::numbers::pi);
                 EXPECT_LE(c.shape.bend_rad, std::numbers::pi + 1e-6);
             }
         }
@@ -863,7 +968,7 @@ TEST(TubeCurvesTest, EveryRootBallLiesWithinItsStowedGunsHeight) {
                 MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
                 MilliMeterI32 const half = weaponFoldedHalfExtents(gun).right;
                 for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
-                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
+                    TubeArmGeometry const g = *tubeArm(suit, slot, side);
                     EXPECT_GE(g.base.up - g.radius, centre - half);
                     EXPECT_LE(g.base.up + g.radius, centre + half);
                 }
@@ -945,8 +1050,9 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                                                                             : Holder::k_left_tube;
                             EXPECT_EQ(c.attached, g->holder == mine) << ms << " side " << side;
                             if (c.attached) {
-                                expectNear(tubeGraspPoint(g->box, gun, c.side,
-                                                          tubeArm(suit, slot, c.side)->radius),
+                                MilliMeterI32 const r = tubeArm(suit, slot, c.side)->radius;
+                                expectNear(tubeGraspPoint(g->box, gun, c.side, r,
+                                                          tubeGraspRight(suit, slot, gun, r)),
                                            toLength(c.shape.bend_mm[3]), k_on_point);
                             }
                         }

@@ -2263,6 +2263,7 @@ cc_test(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
         "//unbound/modelling:tube_arms",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
