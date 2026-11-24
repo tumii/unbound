@@ -142,6 +142,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:rule_settings",
         "//src/unbound/world:command_grammar",
         "//unbound/common:suit",
     ],
