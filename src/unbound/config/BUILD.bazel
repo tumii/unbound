@@ -80,6 +80,7 @@ cc_test(
     deps = [
         ":config",
         "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
