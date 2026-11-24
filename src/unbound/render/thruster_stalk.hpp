@@ -109,6 +109,11 @@ inline constexpr double k_thruster_ring_clearance_mm =
 [[nodiscard]] double thrusterRingClearArcMm(std::span<TubeSample const> path,
                                             std::span<std::vector<TubeSample> const> others);
 
+/// \brief `thrusterRingClearArcMm` with `others` as views: the same result for the same samples.
+/// \pre as the overload above.
+[[nodiscard]] double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                                            std::span<std::span<TubeSample const> const> others);
+
 /// \brief `path` as a DEEP antenna whose rings all lie at or past arc `from_arc_mm`: one plain
 ///   sleeve from the root to there, then `thrusterAntenna` of the path past it.
 /// \pre `path` empty or as `sampleTube` makes it; `from_arc_mm` finite.
@@ -125,19 +130,34 @@ inline constexpr double k_thruster_ring_clearance_mm =
 [[nodiscard]] TelescopeTube thrusterAntennaFrom(std::span<TubeSample const> path,
                                                 double from_arc_mm);
 
-/// \brief How far behind its root (mm) a CORE trunk's drawn tube starts, along the root's tangent:
-///   one stalk radius, so the tube's rounded start lies inside the body and its stripes leave the
-///   skin without an end edge (engineering).
+/// \brief How far from its root (mm) a CORE trunk's drawn tube starts: one stalk radius
+///   (engineering).
 inline constexpr double k_thruster_lead_in_mm = k_thruster_stalk_radius_mm;
 
-/// \brief The straight piece a CORE trunk's drawn tube starts with, ending on the root.
-/// \pre `root_tangent` unit; every input finite.
-/// \detail `control_mm = (root_mm - l root_tangent, root_mm - (2 l / 3) root_tangent, root_mm - (l
-///   / 3) root_tangent, root_mm)`, `l = k_thruster_lead_in_mm`: a straight span of length `l`
-///   along `root_tangent` with uniform speed, so it ends on the root moving along
-///   `root_tangent`, the direction `thrusterStalk`'s curve leaves the root in (the joined path has
-///   no kink). Pure, deterministic.
+/// \brief The direction a CORE trunk's drawn tube is led in from: the part of `-root_tangent`
+///   across `up`, so the lead-in neither rises nor falls along `up`.
+/// \pre `root_tangent`, `up` and `forward` unit, `forward` orthogonal to `up`; every input
+///   finite.
+/// \detail `h = -root_tangent + (root_tangent · up) up`; `unit(h)` when `|h| >= 1e-6`, else
+///   `forward`. So the result is unit and orthogonal to `up` (within rounding), and turns less
+///   than 90 degrees from `-root_tangent` whenever `root_tangent` is not along `up`. Pure,
+///   deterministic.
+[[nodiscard]] Vec3<double> thrusterLeadDirection(Vec3<double> const& root_tangent,
+                                                 Vec3<double> const& up,
+                                                 Vec3<double> const& forward);
+
+/// \brief The piece a CORE trunk's drawn tube starts with, from `k_thruster_lead_in_mm` beside
+///   the root along `lead_direction` to the root.
+/// \pre `root_tangent` and `lead_direction` unit; every input finite.
+/// \detail With `l = k_thruster_lead_in_mm` and `s = root_mm + l lead_direction`: `control_mm =
+///   (s, s - (l / 3) lead_direction, root_mm - (l / 3) root_tangent, root_mm)`. So the span
+///   starts on `s` moving along `-lead_direction` and ends on the root moving along
+///   `root_tangent` (its end derivative is `l root_tangent`), the direction `thrusterStalk`'s
+///   curve leaves the root in, so the joined path has no kink. With `lead_direction =
+///   thrusterLeadDirection(root_tangent, up, ·)`, `(s - root_mm) · up == 0` (within rounding).
+///   Pure, deterministic.
 [[nodiscard]] CubicSpan thrusterLeadIn(Vec3<double> const& root_mm,
-                                       Vec3<double> const& root_tangent);
+                                       Vec3<double> const& root_tangent,
+                                       Vec3<double> const& lead_direction);
 
 }  // namespace unbound::render

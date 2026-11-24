@@ -1185,7 +1185,11 @@ TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUnderside
                 std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, r, u, inset);
                 ASSERT_TRUE(seat.has_value()) << r << " " << u;
                 ++hits;
-                EXPECT_NEAR(seat->point[1], rear, k_pack_shell_mm) << r << " " << u;
+                double const slope =
+                    spineRidgeRearMm(suit, u + 0.5, 0.0) - spineRidgeRearMm(suit, u - 0.5, 0.0);
+                EXPECT_LE(rear - seat->point[1], k_pack_shell_mm * std::sqrt(1.0 + (slope * slope)))
+                    << r << " " << u;
+                EXPECT_LE(seat->point[1] - rear, k_pack_shell_mm) << r << " " << u;
             }
         }
         EXPECT_GT(hits, 0);

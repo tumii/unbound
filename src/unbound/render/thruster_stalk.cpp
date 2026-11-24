@@ -44,11 +44,14 @@ TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
     return tube;
 }
 
-double thrusterRingClearArcMm(std::span<TubeSample const> path,
-                              std::span<std::vector<TubeSample> const> others) {
+namespace {
+
+/// \brief `thrusterRingClearArcMm` over any range `others` of sample ranges.
+template <typename Others>
+double ringClearArcMm(std::span<TubeSample const> path, Others const& others) {
     if (path.empty()) return 0.0;
     auto const clear = [&](TubeSample const& sample) {
-        for (std::vector<TubeSample> const& other : others) {
+        for (auto const& other : others) {
             for (TubeSample const& neighbour : other) {
                 if (magnitude(sample.center_mm - neighbour.center_mm) <
                     k_thruster_ring_clearance_mm) {
@@ -64,6 +67,18 @@ double thrusterRingClearArcMm(std::span<TubeSample const> path,
         from = path[i].arc_mm;
     }
     return from;
+}
+
+}  // namespace
+
+double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                              std::span<std::vector<TubeSample> const> others) {
+    return ringClearArcMm(path, others);
+}
+
+double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                              std::span<std::span<TubeSample const> const> others) {
+    return ringClearArcMm(path, others);
 }
 
 TelescopeTube thrusterAntennaFrom(std::span<TubeSample const> path, double from_arc_mm) {
@@ -93,11 +108,19 @@ TelescopeTube thrusterAntennaFrom(std::span<TubeSample const> path, double from_
     return tube;
 }
 
-CubicSpan thrusterLeadIn(Vec3<double> const& root_mm, Vec3<double> const& root_tangent) {
+Vec3<double> thrusterLeadDirection(Vec3<double> const& root_tangent, Vec3<double> const& up,
+                                   Vec3<double> const& forward) {
+    Vec3<double> const across = (root_tangent * -1.0) + (up * dot(root_tangent, up));
+    double const length = magnitude(across);
+    return length >= 1e-6 ? across / length : forward;
+}
+
+CubicSpan thrusterLeadIn(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,
+                         Vec3<double> const& lead_direction) {
     double const step = k_thruster_lead_in_mm / 3.0;
-    return CubicSpan{.control_mm = {root_mm - root_tangent * (3.0 * step),
-                                    root_mm - root_tangent * (2.0 * step),
-                                    root_mm - root_tangent * step, root_mm}};
+    Vec3<double> const start = root_mm + (lead_direction * k_thruster_lead_in_mm);
+    return CubicSpan{.control_mm = {start, start - (lead_direction * step),
+                                    root_mm - (root_tangent * step), root_mm}};
 }
 
 }  // namespace unbound::render

@@ -595,8 +595,13 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             }
             case ThrusterStyle::k_tentacle_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                std::array<CubicSpan, 2> const spans{thrusterLeadIn(pod.root_mm, pod.root_tangent),
-                                                     stalk.curve};
+                unbound::BoneFrame const& root_frame = poses.torso.bones[unbound::toUnderlying(
+                    thrusterRoots(state.spawn.suit_type)[index].bone)];
+                std::array<CubicSpan, 2> const spans{
+                    thrusterLeadIn(
+                        pod.root_mm, pod.root_tangent,
+                        thrusterLeadDirection(pod.root_tangent, root_frame.up, root_frame.forward)),
+                    stalk.curve};
                 std::vector<TubeSample> const path =
                     sampleTube(spans, k_thruster_stalk_samples, stalk.radius_mm, stalk.radius_mm);
                 addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(effect_color),
@@ -607,15 +612,15 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             }
             case ThrusterStyle::k_antenna_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                std::vector<std::vector<TubeSample>> others;
+                std::array<std::span<TubeSample const>, unbound::k_max_thrusters> others{};
+                std::size_t other_count = 0;
                 for (std::size_t other = 0; other < poses.count; ++other) {
-                    if (other != index && !trunk_paths[other].empty()) {
-                        others.push_back(trunk_paths[other]);
-                    }
+                    if (other != index) others[other_count++] = trunk_paths[other];
                 }
                 std::vector<TubeSample> const& path = trunk_paths[index];
-                addTelescopingTube(entity_renderer,
-                                   thrusterAntennaFrom(path, thrusterRingClearArcMm(path, others)),
+                double const ring_from = thrusterRingClearArcMm(
+                    path, std::span<std::span<TubeSample const> const>(others.data(), other_count));
+                addTelescopingTube(entity_renderer, thrusterAntennaFrom(path, ring_from),
                                    armor_color, eyeOrbColor(effect_color),
                                    k_glow_peak_telescope_ring);
                 entity_renderer.addSphere(toRenderVec3(stalk.bell_mm), stalk.radius_mm,
