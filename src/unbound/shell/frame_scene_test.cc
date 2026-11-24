@@ -385,6 +385,76 @@ TEST(BuildFrameSceneTest, FlagsPassThroughUnblendedAndStandsFollowTheirFlags) {
     EXPECT_DOUBLE_EQ(scene.flag_stands[0].x_mm, 1234.0);
 }
 
+MapObjective standAt(std::uint8_t team, double x_mm, double y_mm, double z_mm) {
+    MapObjective o;
+    o.kind = ObjectiveKind::k_flag_stand;
+    o.team_id = team;
+    o.x_mm = x_mm;
+    o.y_mm = y_mm;
+    o.z_mm = z_mm;
+    return o;
+}
+
+FlagState flagAt(std::uint8_t team, std::int64_t x_mm, std::int64_t y_mm, std::int64_t z_mm,
+                 FlagPhase phase) {
+    FlagState f;
+    f.spawn.team_id = team;
+    f.spawn.stand = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, z_mm * mm};
+    f.live.phase = phase;
+    f.live.position = Vec3Point<ExactLength>{(x_mm + 5000) * mm, y_mm * mm, z_mm * mm};
+    return f;
+}
+
+TEST(StandsWithFlagsTest, AMatchingFlagKeepsItsStandWhateverItsPhase) {
+    std::vector<MapObjective> const stands = {standAt(0, 1000.0, -2000.0, 3000.0)};
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_carried, FlagPhase::k_dropped}) {
+        SCOPED_TRACE(static_cast<int>(phase));
+        std::vector<MapObjective> const kept =
+            standsWithFlags(stands, {flagAt(0, 1000, -2000, 3000, phase)});
+        ASSERT_EQ(kept.size(), 1u);
+        EXPECT_EQ(kept[0].team_id, 0);
+        EXPECT_DOUBLE_EQ(kept[0].x_mm, 1000.0);
+    }
+}
+
+TEST(StandsWithFlagsTest, AFlagOfAnotherTeamAtTheSameSpotDropsTheStand) {
+    std::vector<MapObjective> const stands = {standAt(0, 1000.0, -2000.0, 3000.0)};
+    EXPECT_TRUE(standsWithFlags(stands, {flagAt(1, 1000, -2000, 3000, FlagPhase::k_home)}).empty());
+}
+
+TEST(StandsWithFlagsTest, AFlagOneMillimetreOffDropsTheStand) {
+    std::vector<MapObjective> const stands = {standAt(0, 1000.0, -2000.0, 3000.0)};
+    EXPECT_TRUE(standsWithFlags(stands, {flagAt(0, 1001, -2000, 3000, FlagPhase::k_home)}).empty());
+    EXPECT_TRUE(standsWithFlags(stands, {flagAt(0, 1000, -2001, 3000, FlagPhase::k_home)}).empty());
+    EXPECT_TRUE(standsWithFlags(stands, {flagAt(0, 1000, -2000, 2999, FlagPhase::k_home)}).empty());
+}
+
+TEST(StandsWithFlagsTest, AFractionalStandMatchesTheFlagAtItsRoundedPosition) {
+    std::vector<MapObjective> const stands = {standAt(2, 1000.4, -1999.6, 2999.7)};
+    std::vector<MapObjective> const kept =
+        standsWithFlags(stands, {flagAt(2, 1000, -2000, 3000, FlagPhase::k_home)});
+    ASSERT_EQ(kept.size(), 1u);
+    EXPECT_DOUBLE_EQ(kept[0].x_mm, 1000.4);
+}
+
+TEST(StandsWithFlagsTest, NoFlagsKeepsNoStands) {
+    std::vector<MapObjective> const stands = {standAt(1, 0.0, 0.0, 0.0),
+                                              standAt(2, 10.0, 0.0, 0.0)};
+    EXPECT_TRUE(standsWithFlags(stands, {}).empty());
+}
+
+TEST(StandsWithFlagsTest, KeptStandsKeepTheirInputOrder) {
+    std::vector<MapObjective> const stands = {
+        standAt(2, 4000.0, 0.0, 0.0), standAt(0, 0.0, 0.0, 0.0), standAt(1, -4000.0, 0.0, 0.0)};
+    // Flags listed in the opposite order; the team-0 stand has none.
+    std::vector<FlagState> const flags = {flagAt(1, -4000, 0, 0, FlagPhase::k_home),
+                                          flagAt(2, 4000, 0, 0, FlagPhase::k_home)};
+    std::vector<MapObjective> const kept = standsWithFlags(stands, flags);
+    ASSERT_EQ(kept.size(), 2u);
+    EXPECT_EQ(kept[0].team_id, 2);
+    EXPECT_EQ(kept[1].team_id, 1);
+}
+
 // The HUD/overlay-only fields FrameSceneInput has no field for (spawn
 // markers, hit marker, scoreboard, match HUD, spawn zones) are left
 // default-constructed, per buildFrameScene's \brief. course_markers
