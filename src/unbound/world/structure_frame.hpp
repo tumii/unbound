@@ -10,8 +10,9 @@ namespace unbound {
 
 /// \brief Whether `s` takes the tilted path: `s.kind` is k_box or k_wedge and `pitch_rad != 0` or
 ///   `roll_rad != 0`.
-/// \detail An arc, bend, frustum or sphere is never tilted, whatever its pitch_rad and roll_rad
-///   hold (those kinds ignore both). -0.0 counts as 0. Pure.
+/// \detail An arc, bend, frustum, sphere or capsule is never tilted, whatever its pitch_rad and
+///   roll_rad hold (a capsule's pitch is read by structureAxes and its own rules, not by the box
+///   and wedge path). -0.0 counts as 0. Pure.
 [[nodiscard]] bool structureTilted(StructurePrimitive const& s);
 
 /// \brief A structure's local x, y and z axes as world unit vectors: the columns of its
@@ -29,7 +30,9 @@ struct StructureAxes {
 ///   y = (cy*sp*sr - sy*cr, sy*sp*sr + cy*cr, cp*sr),
 ///   z = (cy*sp*cr + sy*sr, sy*sp*cr - cy*sr, cp*cr).
 ///   So a positive pitch gives x a negative z (the local +x end lowers), a positive roll gives y a
-///   positive z. Every other kind: the same with pitch = roll = 0, that is x = (cy, sy, 0),
+///   positive z. Capsule: the same with roll = 0 whatever roll_rad holds:
+///   x = (cy*cp, sy*cp, -sp), y = (-sy, cy, 0), z = (cy*sp, sy*sp, cp); z is the capsule's axis.
+///   Every other kind: the same with pitch = roll = 0, that is x = (cy, sy, 0),
 ///   y = (-sy, cy, 0), z = (0, 0, 1), whatever its pitch_rad and roll_rad hold. The axes are
 ///   orthonormal and right-handed (cross(x, y) = z) for any finite angles. Pure.
 [[nodiscard]] StructureAxes structureAxes(StructurePrimitive const& s);
@@ -60,8 +63,8 @@ struct StructureCorners {
 ///   -hy + top_inset_neg_y_mm), (hx - top_inset_pos_x_mm, hy - top_inset_pos_y_mm),
 ///   (-hx + top_inset_neg_x_mm, hy - top_inset_pos_y_mm) (a plain box: insets 0). Wedge
 ///   (count 6): the same four bottom corners, then (hx, -hy, hz), (hx, hy, hz). The solid is the
-///   convex hull of these points, and every one lies on its surface. Arc, bend, frustum, sphere:
-///   count 0. Ignores pitch, roll and yaw (local frame). Pure.
+///   convex hull of these points, and every one lies on its surface. Arc, bend, frustum, sphere,
+///   capsule: count 0. Ignores pitch, roll and yaw (local frame). Pure.
 [[nodiscard]] StructureCorners structureCorners(StructurePrimitive const& s);
 
 }  // namespace unbound

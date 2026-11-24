@@ -33,9 +33,17 @@ cc_library(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         ":map_callout",
+        ":map_feature",
         ":structure_grid",
         ":terrain_paint",
     ],
+)
+
+# Unstructured terrain features: the look and the run of structures each one draws as.
+cc_library(
+    name = "map_feature",
+    hdrs = ["map_feature.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Named callout areas of a map: the data.
