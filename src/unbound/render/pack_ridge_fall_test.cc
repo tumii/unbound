@@ -2,9 +2,11 @@
 // only: the fall's width is read from packSpinePart, never pinned.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -159,7 +161,9 @@ TEST_P(PackRidgeFallTest, EveryPointInsideAChestOrbsCavityIsOutside) {
     constexpr int k_rings = 24;
     constexpr int k_around = 48;
     for (Orb const& orb : orbs) {
-        for (double const radius : {0.0, orb.radius, orb.radius + k_pack_orb_gap_mm - 1.0}) {
+        for (double const radius :
+             {0.0, orb.radius, orb.radius + k_pack_orb_gap_mm - 1.0,
+              orb.radius + k_pack_orb_gap_mm - 0.5, orb.radius + k_pack_orb_gap_mm - 0.05}) {
             for (int i = 0; i <= k_rings; ++i) {
                 double const polar = std::numbers::pi * i / k_rings;
                 for (int j = 0; j < k_around; ++j) {
@@ -174,6 +178,44 @@ TEST_P(PackRidgeFallTest, EveryPointInsideAChestOrbsCavityIsOutside) {
             }
         }
     }
+}
+
+// `h` of the header: the largest `R + k_pack_orb_gap_mm - |p - c|` over the chest orbs.
+double cavityClip(std::vector<Orb> const& orbs, Vec3<double> const& p) {
+    double h = -std::numeric_limits<double>::infinity();
+    for (Orb const& orb : orbs) {
+        h = std::max(h, orb.radius + k_pack_orb_gap_mm - magnitude(p - orb.centre));
+    }
+    return h;
+}
+
+TEST_P(PackRidgeFallTest, AtEveryHeightTheValueIsAtLeastTheCavityClip) {
+    suit::SuitType const suit = GetParam();
+    std::vector<Orb> const orbs = chestOrbs(suit);
+    ASSERT_FALSE(orbs.empty());
+    PackBounds const box = packShellBounds(suit);
+    int above_floor = 0;
+    forBand(suit, spineRidgeBottomMm(suit) - 10.0, box.high[2] + 40.0, 7.0,
+            [&](double r, double f, double u) {
+                Vec3<double> const p{r, f, u};
+                double const h = cavityClip(orbs, p);
+                if (h > 0.0 && u > floorOf(suit)) ++above_floor;
+                ASSERT_GE(packRidgeOutsideMm(suit, r, f, u), h - 1e-9) << r << " " << f << " " << u;
+            });
+    // Near every orb, densely, whatever its height.
+    for (Orb const& orb : orbs) {
+        double const reach = orb.radius + k_pack_orb_gap_mm + 2.0;
+        for (double dr = -reach; dr <= reach; dr += 1.5) {
+            for (double df = -reach; df <= reach; df += 1.5) {
+                for (double du = -reach; du <= reach; du += 1.5) {
+                    Vec3<double> const p = orb.centre + Vec3<double>{dr, df, du};
+                    ASSERT_GE(packRidgeOutsideMm(suit, p.x, p.y, p.z), cavityClip(orbs, p) - 1e-9)
+                        << p.x << " " << p.y << " " << p.z;
+                }
+            }
+        }
+    }
+    RecordProperty("cavity_points_above_floor", above_floor);
 }
 
 TEST_P(PackRidgeFallTest, TheFallMirrorsExactlyAndIsDeterministic) {
