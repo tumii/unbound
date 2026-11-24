@@ -182,8 +182,57 @@ TEST(CapsuleCapsuleSolidOverlapTest, ABodyAxisCrossingTheSolidsAxisIsPushedUp) {
     ASSERT_TRUE(h.overlaps);
     expectNormalNear(h.normal, {0.0, 0.0, 1.0}, 0.0);
     EXPECT_QUANTITY_NEAR(h.penetration, 1400.0 * mm, 1e-6 * mm);
-    // No surface or push-out relation here: with d == 0 the contract's contact B + normal * R lies
-    // on the upright solid's own axis line.
+    // Axes meeting (d <= 1e-9 mm): contact B + R * z, which need not lie on the surface.
+    EXPECT_QUANTITY_NEAR(h.contact.x, 0.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(h.contact.y, 0.0 * mm, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(h.contact.z, 3000.0 * mm, 1e-9 * mm);
+}
+
+TEST(CapsuleCapsuleSolidOverlapTest, AxesWithinTheMeetThresholdTakeThePlusZStandIn) {
+    StructurePrimitive const s = upright();
+    for (double const off : {5e-10, 1e-9}) {
+        SCOPED_TRACE(off);
+        Body const b{mmVec(off, 0, 1500), mmVec(off, 0, 2500), 400.0 * mm};
+        Hit const h = solidOverlap(b, s);
+        ASSERT_TRUE(h.overlaps);
+        expectNormalNear(h.normal, {0.0, 0.0, 1.0}, 0.0);
+        EXPECT_QUANTITY_NEAR(h.penetration, 1400.0 * mm, 1e-6 * mm);
+        // B lies on the solid's axis below the body's axis point; contact is R above it.
+        EXPECT_QUANTITY_NEAR(h.contact.x, 0.0 * mm, 1e-6 * mm);
+        EXPECT_QUANTITY_NEAR(h.contact.y, 0.0 * mm, 1e-6 * mm);
+        EXPECT_GE(h.contact.z, 1500.0 * mm + 1000.0 * mm);
+        EXPECT_LE(h.contact.z, 2500.0 * mm + 1000.0 * mm);
+    }
+    // Just past the threshold the normal is (A - B) / d again: horizontal.
+    Body const past{mmVec(1e-3, 0, 1500), mmVec(1e-3, 0, 2500), 400.0 * mm};
+    Hit const h = solidOverlap(past, s);
+    ASSERT_TRUE(h.overlaps);
+    expectNormalNear(h.normal, {1.0, 0.0, 0.0}, 1e-9);
+}
+
+TEST(CapsuleCapsuleSolidOverlapTest, ZeroHalfHeightMatchesTheSphereWithinTheMeetThreshold) {
+    StructurePrimitive const cap = capsuleAt(500.0, -300.0, 2000.0, 900.0, 0.0);
+    StructurePrimitive ball;
+    ball.kind = StructureKind::k_sphere;
+    ball.center_x_mm = 500.0;
+    ball.center_y_mm = -300.0;
+    ball.center_z_mm = 2000.0;
+    ball.radius_mm = 900.0;
+    for (double const off : {0.0, 5e-10, 1e-9}) {
+        SCOPED_TRACE(off);
+        Body const b{mmVec(500.0 + off, -300, 1500), mmVec(500.0 + off, -300, 2500), 400.0 * mm};
+        Hit const c = solidOverlap(b, cap);
+        Hit sp;
+        sp.overlaps = capsuleSphereOverlap(b.bottom, b.top, b.radius, ball, &sp.normal,
+                                           &sp.penetration, &sp.contact);
+        ASSERT_TRUE(sp.overlaps);
+        ASSERT_TRUE(c.overlaps);
+        expectNormalNear(c.normal, sp.normal, 1e-12);
+        EXPECT_QUANTITY_NEAR(c.penetration, sp.penetration, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(c.contact.x, sp.contact.x, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(c.contact.y, sp.contact.y, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(c.contact.z, sp.contact.z, 1e-9 * mm);
+    }
 }
 
 TEST(CapsuleCapsuleSolidOverlapTest, ASphereBodyBesideTheSideOverlaps) {
