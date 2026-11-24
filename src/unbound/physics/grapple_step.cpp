@@ -338,6 +338,16 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
         case StructureKind::k_sphere:
             return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
                                   owner_side_mm);
+        case StructureKind::k_capsule: {
+            std::optional<RopeAxis> const axis = ropePivotAxis(
+                structure, RopePivotKind::k_round, 0, far_side_mm, owner_side_mm, k_rope_radius_mm);
+            double const t = dot(contact_mm - axis->origin_mm, axis->direction);
+            if (t > k_rope_radius_mm && t < axis->extent_max_mm - k_rope_radius_mm) {
+                return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
+                                      owner_side_mm);
+            }
+            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+        }
         case StructureKind::k_arc:
         case StructureKind::k_bend:
             return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
@@ -426,6 +436,7 @@ bool wrapAnchorStructure(AgentGrapple& grapple, std::size_t anchor_structure,
         case StructureKind::k_box:
         case StructureKind::k_wedge:
         case StructureKind::k_sphere:
+        case StructureKind::k_capsule:
             pivot = classifyContact(structures, anchor_structure, entry->point_mm, entry->normal,
                                     anchor_mm, y);
             break;
