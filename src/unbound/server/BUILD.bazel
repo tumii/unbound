@@ -931,3 +931,65 @@ cc_library(
         "//unbound/state:flag",
     ],
 )
+
+# flagScoringOn over every scoring kind and seededFlags' team-0 filter.
+cc_test(
+    name = "flag_presence_test",
+    srcs = ["flag_presence_test.cc"],
+    deps = [
+        ":flag_presence",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:map_data",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
+        "//unbound/state:flag",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameServer seeds the MERC flag only while setModeRules' rules score it, and re-seeds on a flip.
+cc_test(
+    name = "game_server_flag_presence_test",
+    srcs = ["game_server_flag_presence_test.cc"],
+    deps = [
+        ":flag_presence",
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/game:arm",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/game:rule_settings",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke test: every suit set down above drop's MERC stand takes the flag under rabbit; duel has none.
+cc_test(
+    name = "drop_merc_flag_smoke_test",
+    srcs = ["drop_merc_flag_smoke_test.cc"],
+    data = ["//maps:drop_fpsmap"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:map_data",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:flag",
+        "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
