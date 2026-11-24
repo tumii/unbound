@@ -313,6 +313,7 @@ render:hud -> state
 render:hud -> render:crosshair_weapon
 render:hud -> render:feed_glyph
 render:hud -> render:api
+render:hud -> render:build_stamp_layout
 render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
 render:hud -> render:hud_layout
@@ -349,6 +350,8 @@ render:backend_2d -> render:imgui_ui_scale
 render:backend_3d -> render:ui_scale
 render:backend_3d -> render:imgui_ui_scale
 
+# The build stamp's origin is placed from the score element's resolved rect.
+render:build_stamp_layout -> render:hud_layout
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
 # The minimap frames the play field (world/play_bounds.hpp).

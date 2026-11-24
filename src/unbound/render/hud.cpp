@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/render/build_stamp_layout.hpp"
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/crosshair_weapon.hpp"
 #include "src/unbound/render/feed_glyph.hpp"
@@ -398,6 +399,22 @@ void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const*
                      float font_px, ImU32 halo = IM_COL32(0, 0, 0, 255)) {
     addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo, text, font_px);
     addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo, text, font_px);
+    addTextAt(draw_list, pos, color, text, font_px);
+}
+
+/// \brief Draws `text` at `pos` in `color` over a full 1 px opaque black outline: the text in
+///   black at all eight 1 px neighbour offsets, then in `color` at `pos`.
+void addTextWithOutline(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
+                        float font_px) {
+    ImU32 const outline = IM_COL32(0, 0, 0, 255);
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            addTextAt(draw_list,
+                      ImVec2(pos.x + static_cast<float>(dx), pos.y + static_cast<float>(dy)),
+                      outline, text, font_px);
+        }
+    }
     addTextAt(draw_list, pos, color, text, font_px);
 }
 
@@ -2558,7 +2575,8 @@ bool panelBackdropsAWeaponsElement(render::HudLayout const& layout,
 
 namespace {
 
-/// \brief Draws `hud_state.follow_announcement` (drawHudLayout's last step): the name centred
+/// \brief Draws `hud_state.follow_announcement` (drawHudLayout's step before the build stamp): the
+/// name centred
 ///   horizontally, its vertical centre at `followAnnouncementCentreY` of the layout (`h / 4`
 ///   without one), `k_follow_announce_font_scale` times the HUD font, white at its alpha over a
 ///   1 px black halo. Nothing when unset or at alpha 0.
@@ -2577,6 +2595,27 @@ void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float v
     addTextWithHalo(ImGui::GetBackgroundDrawList(),
                     ImVec2((viewport_w - size.x) * 0.5f, centre_y - (size.y * 0.5f)), color,
                     announcement.name.c_str(), font_px);
+}
+
+/// \brief Draws the build stamp (drawHudLayout's last step): `hud_state.build_stamp` with its
+///   top-left at `buildStampOrigin(hud_state.layout, viewport_w, viewport_h)` and
+///   `hud_state.build_note` `k_build_stamp_line_pitch_px` below it, each only when non-empty, at
+///   `k_build_stamp_font_px`, opaque white with a 1 px black outline.
+void drawBuildStamp(HudState const& hud_state, float viewport_w, float viewport_h) {
+    if (hud_state.build_stamp.empty() && hud_state.build_note.empty()) return;
+    render::HudPoint const origin =
+        render::buildStampOrigin(hud_state.layout, viewport_w, viewport_h);
+    ImDrawList* const draw_list = ImGui::GetBackgroundDrawList();
+    ImU32 const white = IM_COL32(255, 255, 255, 255);
+    if (!hud_state.build_stamp.empty()) {
+        addTextWithOutline(draw_list, ImVec2(origin.x, origin.y), white,
+                           hud_state.build_stamp.c_str(), render::k_build_stamp_font_px);
+    }
+    if (!hud_state.build_note.empty()) {
+        addTextWithOutline(draw_list,
+                           ImVec2(origin.x, origin.y + render::k_build_stamp_line_pitch_px), white,
+                           hud_state.build_note.c_str(), render::k_build_stamp_font_px);
+    }
 }
 
 /// \brief Draws `hud_state.death_prompt`: in its rect, centred horizontally, two key caps
@@ -2728,6 +2767,7 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
     drawHudLayoutElements(hud_state, palette, viewport_w, viewport_h);
     drawDeathPrompt(hud_state);
     drawFollowAnnouncement(hud_state, viewport_w, viewport_h);
+    drawBuildStamp(hud_state, viewport_w, viewport_h);
 }
 
 }  // namespace unbound

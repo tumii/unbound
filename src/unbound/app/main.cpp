@@ -34,6 +34,8 @@
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/binding_resolve.hpp"
+#include "src/unbound/app/build_stamp.hpp"
+#include "src/unbound/app/build_stamp_text.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_pump.hpp"
@@ -1894,6 +1896,10 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
+        hud_state.build_stamp = unbound::app::buildStampLine(
+            unbound::app::buildCommit(), unbound::app::buildOsTag(), current_map_name,
+            view->match.mode_announced ? unbound::modeName(view->match.mode) : std::string_view{});
+        hud_state.build_note = std::string(unbound::app::buildNote());
         if (std::shared_ptr<unbound::profile::LiveProfile const> knowledge_profile =
                 knowledge_worker.liveProfile()) {
             hud_state.worker_profiles.push_back(std::move(knowledge_profile));

@@ -1,0 +1,71 @@
+#include "src/unbound/app/build_stamp_text.hpp"
+
+#include <gtest/gtest.h>
+
+// buildStampLine: the map-stem rule (path separators, ".fpsmap", 8-byte cut), the four join cases
+// of stem and mode, and commit/os/mode passing through unchanged.
+
+namespace unbound::app {
+namespace {
+
+TEST(BuildStampLineTest, DetailExamples) {
+    EXPECT_EQ(buildStampLine("4e086536", "lnx", "maps/raindance.fpsmap", "ctf"),
+              "4e086536_lnx raindanc_ctf");
+    EXPECT_EQ(buildStampLine("4e086536", "win", "maps\\drop.fpsmap", ""), "4e086536_win drop");
+    EXPECT_EQ(buildStampLine("4e086536", "lnx", "", "tdm"), "4e086536_lnx tdm");
+    EXPECT_EQ(buildStampLine("4e086536", "lnx", "", ""), "4e086536_lnx");
+}
+
+TEST(BuildStampLineTest, StemIsAfterTheLastSlash) {
+    EXPECT_EQ(buildStampLine("c", "o", "a/b/drop.fpsmap", "m"), "c_o drop_m");
+}
+
+TEST(BuildStampLineTest, StemIsAfterTheLastBackslash) {
+    EXPECT_EQ(buildStampLine("c", "o", "a\\b\\drop.fpsmap", "m"), "c_o drop_m");
+}
+
+TEST(BuildStampLineTest, StemIsAfterTheLastOfMixedSeparators) {
+    EXPECT_EQ(buildStampLine("c", "o", "a\\b/drop", "m"), "c_o drop_m");
+    EXPECT_EQ(buildStampLine("c", "o", "a/b\\drop", "m"), "c_o drop_m");
+}
+
+TEST(BuildStampLineTest, BareStemWithAndWithoutExtension) {
+    EXPECT_EQ(buildStampLine("c", "o", "drop", "m"), "c_o drop_m");
+    EXPECT_EQ(buildStampLine("c", "o", "drop.fpsmap", "m"), "c_o drop_m");
+}
+
+TEST(BuildStampLineTest, ExtensionAloneIsAnEmptyStem) {
+    EXPECT_EQ(buildStampLine("c", "o", ".fpsmap", "m"), "c_o m");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/.fpsmap", ""), "c_o");
+}
+
+TEST(BuildStampLineTest, OnlyATrailingExtensionIsRemoved) {
+    EXPECT_EQ(buildStampLine("c", "o", "a.fpsmapx", ""), "c_o a.fpsmap");
+}
+
+TEST(BuildStampLineTest, StemLengthBoundaries) {
+    EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefg.fpsmap", ""), "c_o abcdefg");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefgh.fpsmap", ""), "c_o abcdefgh");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefghi.fpsmap", ""), "c_o abcdefgh");
+}
+
+TEST(BuildStampLineTest, ExtensionIsRemovedBeforeTheCut) {
+    EXPECT_EQ(buildStampLine("c", "o", "abcdefg.fpsmap", ""), "c_o abcdefg");
+}
+
+TEST(BuildStampLineTest, FourJoinCasesOfStemAndMode) {
+    EXPECT_EQ(buildStampLine("c", "o", "drop", "tdm"), "c_o drop_tdm");
+    EXPECT_EQ(buildStampLine("c", "o", "drop", ""), "c_o drop");
+    EXPECT_EQ(buildStampLine("c", "o", "", "tdm"), "c_o tdm");
+    EXPECT_EQ(buildStampLine("c", "o", "", ""), "c_o");
+}
+
+TEST(BuildStampLineTest, CommitOsAndModePassThroughUncut) {
+    EXPECT_EQ(buildStampLine("unknown", "lnx", "drop", "roughball"), "unknown_lnx drop_roughball");
+    EXPECT_EQ(buildStampLine("0123456789abcdef", "win", "", "slice_wars"),
+              "0123456789abcdef_win slice_wars");
+    EXPECT_EQ(buildStampLine("", "", "", ""), "_");
+}
+
+}  // namespace
+}  // namespace unbound::app
