@@ -3639,6 +3639,35 @@ cc_test(
     ],
 )
 
+# buildSurfaceNetsBand against buildSurfaceNets: the same triangles on each field class, fewer calls.
+cc_test(
+    name = "surface_nets_band_test",
+    srcs = ["surface_nets_band_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":surface_nets",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The same comparison on a 60 m stadium wall at a 150 mm cell.
+cc_test(
+    name = "surface_nets_band_smoke_test",
+    size = "medium",
+    srcs = ["surface_nets_band_smoke_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":entity_vertex",
+        ":surface_nets",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Glow tuning: the bloom chain's constants and each glowing element's level. Header-only, no deps.
 cc_library(
     name = "glow_tuning",
