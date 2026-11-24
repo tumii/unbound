@@ -34,6 +34,7 @@
 // into quads across the sweep, the count from structureArcSegments unless
 // buildStructureMesh is given one), the two annular end faces, and a finished
 // edge (flat cut or rounded lip) at each sweep end. Frustums and spheres are
+// ISSUE 26-11-24-23 a ring drawn where grid lines meet at a capsule pole reads as a "0"
 // faceted solids of revolution about +z (yaw ignored), capsules about their own
 // axis (structureAxes), their count around the axis picked the same way.
 
