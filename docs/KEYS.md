@@ -96,7 +96,7 @@ spectator third/freelook it dollies.
 
 | Action | Key | Context |
 |---|---|---|
-| Scoreboard (held) | Tab | in game |
+| Scoreboard (held) | Tab | in game, not while the chat field is open |
 | Funnel digits (top row; the step decides; each button shows its digit in a clickable box) | 1 .. 9, 0 | map/spawn screen or while watching |
 |  team step: join team 1-4 (teamless: 1 plays as MERC), 0 auto-join (team modes; server picks the team that needs a player), 8 spectate (a duelist in warmup: forfeit) | 1-4, 0, 8 | while SELECT TEAM is active |
 |  role step (modes with roles): 1 CAPPER, 2 OFFENSE, 3 DEFENSE, 4 ON FLAG, 0 AUTO/FLEX | 1-4, 0 | after a team pick |
@@ -132,6 +132,11 @@ between first and third person.
 Chat: while the field is open it owns the keyboard like the settings menu:
 mouselook released, no keystroke reaches gameplay, Enter sends, Escape cancels
 (it does not open the settings menu).
+Up and Down walk the last 32 sent lines (Down past the newest brings back the
+typed draft); Tab completes the word at the cursor from the command grammar
+(command words, then maps, modes, players or list names by argument position;
+players in plain chat), and repeated Tab cycles the matches and the typed word.
+Tab in the open field shows no scoreboard.
 
 Chat commands: a line whose first non-blank character is `/`, `\` or `!`
 followed directly by a letter is a command, answered privately; anything else
