@@ -14,6 +14,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound {
 namespace {
@@ -277,6 +278,71 @@ TEST(MapHostsSliceWarsTest, AMapFailingTheLayoutRuleDoesNot) {
 
 TEST(MapHostsSliceWarsTest, AFlatMapWithNoZonesDoesNot) {
     EXPECT_FALSE(mapHostsSliceWars(flatFloor()));
+}
+
+// -- rulesForModeChange ----------------------------------------------------------
+
+constexpr std::int32_t k_overtime = 7;
+
+TEST(RulesForModeChangeTest, NoPresetAndAnEmptyOverlayAreTheCommandedModesRules) {
+    ModeRules const configured = rulesFor(ModeKind::k_ctf);
+    for (ModeKind const kind : {ModeKind::k_tdm, ModeKind::k_ffa, ModeKind::k_ctf}) {
+        EXPECT_EQ(rulesForModeChange(kind, "", configured, k_overtime, RuleOverlay{}),
+                  rulesForCommandedMode(kind, configured, k_overtime));
+    }
+}
+
+TEST(RulesForModeChangeTest, EachPresetIsAppliedOverTheCommandedModesRules) {
+    ModeRules const configured = rulesFor(ModeKind::k_tdm);
+    for (ModePreset const& preset : k_mode_presets) {
+        EXPECT_EQ(
+            rulesForModeChange(preset.kind, preset.name, configured, k_overtime, {}),
+            withModePreset(rulesForCommandedMode(preset.kind, configured, k_overtime), preset))
+            << preset.name;
+    }
+}
+
+TEST(RulesForModeChangeTest, TheOverlayWinsOverThePresetOnASharedKey) {
+    ModeRules const configured = rulesFor(ModeKind::k_tdm);
+    RuleSetting const* score = findRuleSetting("score_limit");
+    ASSERT_NE(score, nullptr);
+    for (ModePreset const& preset : k_mode_presets) {
+        ModeRules const preset_only =
+            rulesForModeChange(preset.kind, preset.name, configured, k_overtime, {});
+        std::int64_t const stored = ruleSettingValue(preset_only, *score) + 1;
+        ModeRules const rules = rulesForModeChange(preset.kind, preset.name, configured, k_overtime,
+                                                   RuleOverlay{{"score_limit", stored}});
+        EXPECT_EQ(ruleSettingValue(rules, *score), stored) << preset.name;
+        EXPECT_EQ(rules, withRuleOverlay(preset_only, RuleOverlay{{"score_limit", stored}}));
+    }
+}
+
+TEST(RulesForModeChangeTest, AnOverlayKeyThatDoesNotApplyToTheModeChangesNothing) {
+    ModeRules const configured = rulesFor(ModeKind::k_ctf);
+    EXPECT_EQ(rulesForModeChange(ModeKind::k_ffa, "", configured, k_overtime,
+                                 RuleOverlay{{"team_count", 3}}),
+              rulesForCommandedMode(ModeKind::k_ffa, configured, k_overtime));
+    EXPECT_EQ(rulesForModeChange(ModeKind::k_tdm, "", configured, k_overtime,
+                                 RuleOverlay{{"ctf_overtime_min", 42}}),
+              rulesForCommandedMode(ModeKind::k_tdm, configured, k_overtime));
+}
+
+// -- ruleSettingStoredLine -------------------------------------------------------
+
+TEST(RuleSettingStoredLineTest, AnIntegerSettingNamesKeyValueAndTheNextMap) {
+    RuleSetting const* setting = findRuleSetting("score_limit");
+    ASSERT_NE(setting, nullptr);
+    EXPECT_EQ(ruleSettingStoredLine("score_limit", 25),
+              "score_limit = " + ruleSettingText(*setting, 25) + " from the next map");
+}
+
+TEST(RuleSettingStoredLineTest, ABoolSettingIsWrittenAsItsText) {
+    RuleSetting const* setting = findRuleSetting("friendly_fire");
+    ASSERT_NE(setting, nullptr);
+    EXPECT_EQ(ruleSettingStoredLine("friendly_fire", 1),
+              "friendly_fire = " + ruleSettingText(*setting, 1) + " from the next map");
+    EXPECT_EQ(ruleSettingStoredLine("friendly_fire", 0),
+              "friendly_fire = " + ruleSettingText(*setting, 0) + " from the next map");
 }
 
 }  // namespace
