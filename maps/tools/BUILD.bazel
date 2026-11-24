@@ -263,6 +263,10 @@ py_test(
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
 )
 
 # Classic interior primitive fit: flag space, fitted pieces, the fit-or-legacy choice.

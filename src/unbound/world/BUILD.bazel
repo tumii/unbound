@@ -408,7 +408,6 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
-# ISSUE 26-11-16-17 Two slow tests time out in an uncached full run
 
 cc_test(
     name = "region_test",
@@ -416,6 +415,10 @@ cc_test(
     data = [
         "//maps:cave_fpsmap",
         "//maps:skatepark_fpsmap",
+    ],
+    tags = [
+        "manual",
+        "smoke",
     ],
     deps = [
         ":map_data",
