@@ -857,6 +857,7 @@ cc_library(
         ":paint_outline",
         ":structure_reflect",
         ":map_data",
+        ":map_feature",
         ":terrain_refine",
         ":top_surface",
         "//third_party/json",
