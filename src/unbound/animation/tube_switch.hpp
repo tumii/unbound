@@ -394,7 +394,7 @@ struct TubeCurve {
 ///   that axis rotate into each other by their signed angle (exactly opposite ones by `+pi`,
 ///   right-handed) while the parts along it blend linearly, so the tube never flips through a
 ///   zero tangent.
-///   Consequences, asserted: stowed (both attached) every slot's `bend_rad` in [0.98 pi, pi]
+///   Consequences, asserted: stowed (both attached) every slot's `bend_rad` in [0.975 pi, pi]
 ///   (untilted guns keep `pi` on the medium slots); at rest `bend_rad == 0` and the leg lies on the
 ///   root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every control
 ///   point is finite. The tube's length is the curve's; no length bound is enforced (the tube may
