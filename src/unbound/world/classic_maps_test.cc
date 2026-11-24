@@ -314,11 +314,13 @@ INSTANTIATE_TEST_SUITE_P(
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
-// every classic sample keeps its height at its place.
+// every classic sample keeps its height at its place. `dangerous_crossing_t1` has its own
+// hand-edited source, so only its structures differ (`same_structures` is false).
 struct ClassicPair {
     char const* default_stem;
     char const* classic_stem;
     std::uint32_t factor;
+    bool same_structures = true;
 };
 
 class ClassicPairTest : public ::testing::TestWithParam<ClassicPair> {};
@@ -369,6 +371,9 @@ TEST_P(ClassicPairTest, ObjectivesMatchPerTeamInPlan) {
 }
 
 TEST_P(ClassicPairTest, StructuresMatchInPlanAndSize) {
+    if (!GetParam().same_structures) {
+        GTEST_SKIP() << "the default has its own hand-edited structures";
+    }
     GameMap const fine = loadMap(mapPath(GetParam().default_stem));
     GameMap const coarse = loadMap(mapPath(GetParam().classic_stem));
     ASSERT_EQ(fine.structures.size(), coarse.structures.size());
@@ -407,7 +412,7 @@ TEST_P(ClassicPairTest, SpawnZonePolygonsAreVertexForVertexEqual) {
 INSTANTIATE_TEST_SUITE_P(
     ClassicPairs, ClassicPairTest,
     ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8},
-                      ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8},
+                      ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8, false},
                       ClassicPair{"katabatic_t2", "t2_katabatic", 8},
                       ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8},
                       ClassicPair{"raindance_t2", "t2_raindance", 8},
