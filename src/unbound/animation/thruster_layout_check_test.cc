@@ -30,6 +30,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
@@ -158,13 +159,59 @@ TEST(ThrusterCheckSceneTest, IsAJettingAgentAtTheOriginFacingPlusYAtThePosesPitc
 
 // --- stowFitDepthMm ---
 
-TEST(StowFitDepthTest, IsZeroOnTheLightAndLoggedWhereDeferred) {
-    EXPECT_EQ(stowFitDepthMm(suit::SuitType::k_light), 0);
-    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        I64 const depth = stowFitDepthMm(suit);
-        EXPECT_GE(depth, 0) << suit::name(suit);
-        std::printf("[measured] %s stow fit depth %lld mm (deferred)\n",
-                    std::string(suit::name(suit)).c_str(), static_cast<long long>(depth));
+TEST(StowFitDepthTest, IsZeroOnEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(stowFitDepthMm(suit), 0) << suit::name(suit);
+    }
+}
+
+// The least weaponBoxOutsideMm of `box` over a 2 mm grid on each of the six faces of `face_of`.
+double leastOutsideOnFaceGrid(WeaponBoxPose const& box, WeaponBoxPose const& face_of) {
+    double const h[3] = {face_of.half_extents.x.numerical_value_in(mm),
+                         face_of.half_extents.y.numerical_value_in(mm),
+                         face_of.half_extents.z.numerical_value_in(mm)};
+    Vec3<double> const axis[3] = {face_of.right, face_of.up, face_of.forward};
+    Vec3<double> const c{face_of.center.x.numerical_value_in(mm),
+                         face_of.center.y.numerical_value_in(mm),
+                         face_of.center.z.numerical_value_in(mm)};
+    double least = std::numeric_limits<double>::infinity();
+    for (int n = 0; n < 3; ++n) {
+        int const a = (n + 1) % 3, b = (n + 2) % 3;
+        for (double const sign : {-1.0, 1.0}) {
+            for (double u = -h[a]; u <= h[a]; u += 2.0) {
+                for (double v = -h[b]; v <= h[b]; v += 2.0) {
+                    Vec3<double> const p = c + axis[n] * (sign * h[n]) + axis[a] * u + axis[b] * v;
+                    least = std::min(least, weaponBoxOutsideMm(box, p));
+                }
+            }
+        }
+    }
+    return least;
+}
+
+// Small and medium stows never overlap: on a 2 mm surface grid every small-carrier stow solid
+// keeps at least k_stow_gap from every medium-carrier one, both ways round (k_tube_rows).
+TEST(StowFitDepthTest, EverySmallStowSolidKeepsTheStowGapFromEveryMediumOneOnA2MmGrid) {
+    double const gap = static_cast<double>(k_stow_gap.numerical_value_in(mm));
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+        for (ArmLayoutStow const& s : stows) {
+            if (s.carrier != weapon::WeaponCategoryType::k_small) continue;
+            for (ArmLayoutStow const& m : stows) {
+                if (m.carrier != weapon::WeaponCategoryType::k_medium) continue;
+                for (std::size_t i = 0; i < s.solid_count; ++i) {
+                    for (std::size_t j = 0; j < m.solid_count; ++j) {
+                        SCOPED_TRACE(std::string(suit::name(suit)) + " small " +
+                                     std::to_string(static_cast<int>(s.weapon)) + "/" +
+                                     std::to_string(i) + " medium " +
+                                     std::to_string(static_cast<int>(m.weapon)) + "/" +
+                                     std::to_string(j));
+                        EXPECT_GE(leastOutsideOnFaceGrid(s.solids[i], m.solids[j]), gap);
+                        EXPECT_GE(leastOutsideOnFaceGrid(m.solids[j], s.solids[i]), gap);
+                    }
+                }
+            }
+        }
     }
 }
 
