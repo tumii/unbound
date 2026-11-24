@@ -45,6 +45,7 @@ struct DoubleField {
     double max;
 };
 // Free text, unconstrained.
+/// \todo ISSUE 26-11-24-01 StringField has no Doxygen: empty value parsing undocumented
 struct StringField {
     std::string GameConfig::* member;
 };
