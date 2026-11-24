@@ -749,7 +749,7 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
                 if (c.slot != slot) continue;
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 EXPECT_TRUE(c.attached);
-                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
                 expectNear(tubeGraspPoint(stow, gun, c.side, g.radius),
                            toLength(c.shape.bend_mm[3]), k_on_point);
                 expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
@@ -796,7 +796,7 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
             for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
                 if (c.slot != slot) continue;
                 EXPECT_FALSE(c.attached);
-                TubeArmGeometry const g = *tubeArmFor(suit, c.slot, c.side, gun);
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
                 expectNear(
                     Vec3<Length>{MilliMeterF64{g.rest_end.right}, MilliMeterF64{g.rest_end.forward},
                                  MilliMeterF64{g.rest_end.up}},
@@ -863,7 +863,7 @@ TEST(TubeCurvesTest, EveryRootBallLiesWithinItsStowedGunsHeight) {
                 MilliMeterI32 const centre = tubeStowKey(suit, slot, gun)->anchor.up;
                 MilliMeterI32 const half = weaponFoldedHalfExtents(gun).right;
                 for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
-                    TubeArmGeometry const g = *tubeArmFor(suit, slot, side, gun);
+                    TubeArmGeometry const g = *tubeArm(suit, slot, side);
                     EXPECT_GE(g.base.up - g.radius, centre - half);
                     EXPECT_LE(g.base.up + g.radius, centre + half);
                 }

@@ -313,10 +313,12 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 }
 
 /// \brief The point of `box` (a box of `type`) a tube of `radius` on `side` grips:
-///   `tubeGraspOffset(type, side, radius)` in the box's frame about its centre (`center + right *
-///   o.right + up * o.up + forward * o.forward`), folded extents as `tubeAttachPoint`. Pure.
+///   `tubeGraspOffset(type, side, radius, right_offset)` in the box's frame about its centre
+///   (`center + right * o.right + up * o.up + forward * o.forward`), folded extents as
+///   `tubeAttachPoint`. Pure.
 [[nodiscard]] Vec3<Length> tubeGraspPoint(WeaponBoxPose const& box, weapon::WeaponType type,
-                                          TubeSide side, MilliMeterI32 radius);
+                                          TubeSide side, MilliMeterI32 radius,
+                                          MilliMeterI32 right_offset = 0 * mm);
 
 /// \brief How far the utility arm is lifted for a tube switch at `now`, in [0, 1].
 /// \detail The largest, over the guns `g` of `tubeGunPaths(state, now, presentation)` (incoming,
@@ -348,13 +350,14 @@ struct TubeCurve {
 /// \detail With `T = torsoSkeletonPose(state, aim.frame, motion)`, its chest `C`, `P(o) =
 ///   restPointOn(suit, T, k_chest, o)` and `D(d) = boneDirection(C, unit(d))`, a tube's root is
 ///   `P(G.base)`, its root tangent `D(G.base_tangent)`, its rest end `P(G.rest_end)` with the rest
-///   tangent `D(G.base_tangent)` (the gripper pointing outward), where `G = tubeArmFor(suit, slot,
-///   side, w)` and `w` the slot's tube gun (`k_none` without one). The gun of a slot is the first
+///   tangent `D(G.base_tangent)` (the gripper pointing outward), where `G = tubeArm(suit, slot,
+///   side)` and `w` the slot's tube gun (`k_none` without one). The gun of a slot is the first
 ///   numbered slot whose `tubeSlotOf` is that stow slot (none: both tubes free at rest). Its
 ///   tubes' ends, with `B` the gun's current box (`tubeSwitchPoses` while on its path, its stow
 ///   box `tubeStowPose` when stowed) and `R(B)`/`F(B)` the right/left tube's grip on it
-///   (`tubeGraspPoint(B, w, side, G.radius)`: the rear/muzzle face at the vertical centre, the
-///   tube's rim flush with the top face):
+///   (`tubeGraspPoint(B, w, side, G.radius, tubeGraspRight(suit, slot, w, G.radius))`: on the
+///   rear/muzzle face at the slot's root height when stowed, the tube's rim flush with the top
+///   face):
 ///   - stowed (neither on a path nor the current slot nor `carriedHandSlot(state, presentation)`):
 ///     both attached, right on `R`, left on `F`;
 ///   - drawn (the current slot, on no path, or the kept slot `carriedHandSlot`): both free, at
@@ -394,11 +397,11 @@ struct TubeCurve {
 ///   that axis rotate into each other by their signed angle (exactly opposite ones by `+pi`,
 ///   right-handed) while the parts along it blend linearly, so the tube never flips through a
 ///   zero tangent.
-///   Consequences, asserted: stowed (both attached) every slot's `bend_rad` in [0.975 pi, pi]
-///   (untilted guns keep `pi` on the medium slots); at rest `bend_rad == 0` and the leg lies on the
-///   root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every control
-///   point is finite. The tube's length is the curve's; no length bound is enforced (the tube may
-///   stretch, see `tools/arm_layout --tubes`'s report). Pure.
+///   Consequences, asserted: stowed (both attached) every slot's `bend_rad` in [0.980 pi, pi]
+///   (measured least 0.9822 pi, heavy small `disc_launcher_s`); at rest `bend_rad == 0` and the leg
+///   lies on the root's tangent line. `radius_mm` and `base_flatten` are the tube's (`G`). Every
+///   control point is finite. The tube's length is the curve's; no length bound is enforced (the
+///   tube may stretch, see `tools/arm_layout --tubes`'s report). Pure.
 /// \todo ISSUE 26-11-23-08 Tubes pass through the ridge thruster trunks during a switch
 /// \todo ISSUE 26-11-23-09 Moving tube ends: no bound on how fast the tangent turns off pitch 0
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
