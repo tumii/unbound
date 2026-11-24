@@ -194,3 +194,20 @@ Can run beside PLAN-kickban-mute and PLAN-rule-settings-core/-apply (disjoint fi
 - Setting names as completion candidates arrive with PLAN-rule-settings-chat (it extends `completionCandidates` for words after a preamble and the host's bare first word).
 - Persisting history to disk; completion inside the line; a server-sent map list for maps the client lacks.
 - The other plans of the draft: see PLAN-command-grammar "Out of scope / follow-ups".
+
+## Open questions
+
+None.
+
+## Ready checklist (planner)
+
+- [x] Every function in the API sketch has `\brief`; preconditions: none real (all total).
+- [x] Numbers: 32 (draft), 128 (`k_max_chat_text_bytes`).
+- [x] Current state cited from code read at 082fd9f and from the ImGui 1.92.8 source (`imgui_widgets.cpp` lines named).
+- [x] No probe needed; derived data: none.
+- [x] P-HUD-51 free; no "with tests" in coder steps.
+- [x] ui -> world is allowed; app -> * is allowed; no cycle.
+- [x] Blast radius filled; 8 files, 3 modules.
+- [x] Simulation invariants untouched.
+- [x] Acceptance criteria and test contract cover every In line (720p and 1080p only in the playtest: the field's layout does not change).
+- [x] Open questions empty.
