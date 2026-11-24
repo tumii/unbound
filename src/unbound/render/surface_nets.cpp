@@ -1,11 +1,13 @@
 #include "src/unbound/render/surface_nets.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -201,6 +203,105 @@ EntityMeshData buildSurfaceNets(std::function<double(std::array<double, 3>)> con
                 }
             }
         }
+    }
+    return mesh;
+}
+
+EntityMeshData buildSurfaceNetsBand(std::function<double(std::array<double, 3>)> const& sdf,
+                                    SurfaceNetsGrid const& grid, double lipschitz, MeshTone tone) {
+    constexpr int k_brick = k_surface_nets_brick_cells;
+    std::array<int, 3> bricks{};
+    for (std::size_t a = 0; a < 3; ++a) bricks[a] = (grid.cells[a] + k_brick - 1) / k_brick;
+    auto const extent = [&](std::size_t axis, int b) {
+        return std::min(k_brick, grid.cells[axis] - (b * k_brick));
+    };
+    std::vector<char> kept(static_cast<std::size_t>(bricks[0]) *
+                           static_cast<std::size_t>(bricks[1]) *
+                           static_cast<std::size_t>(bricks[2]));
+    auto const brick_index = [&](int bi, int bj, int bk) {
+        return static_cast<std::size_t>(bi) +
+               (static_cast<std::size_t>(bricks[0]) *
+                (static_cast<std::size_t>(bj) +
+                 (static_cast<std::size_t>(bricks[1]) * static_cast<std::size_t>(bk))));
+    };
+
+    std::unordered_map<std::uint64_t, double> corner_value;
+    for (int bk = 0; bk < bricks[2]; ++bk) {
+        for (int bj = 0; bj < bricks[1]; ++bj) {
+            for (int bi = 0; bi < bricks[0]; ++bi) {
+                std::array<int, 3> const n{extent(0, bi), extent(1, bj), extent(2, bk)};
+                std::array<double, 3> const centre =
+                    gridPoint(grid, (bi * k_brick) + (0.5 * n[0]), (bj * k_brick) + (0.5 * n[1]),
+                              (bk * k_brick) + (0.5 * n[2]));
+                double const half_diagonal =
+                    grid.cell_mm * 0.5 *
+                    std::sqrt(static_cast<double>((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2])));
+                if (std::abs(sdf(centre)) > lipschitz * half_diagonal) continue;
+                kept[brick_index(bi, bj, bk)] = 1;
+                for (int k = bk * k_brick; k <= (bk * k_brick) + n[2]; ++k) {
+                    for (int j = bj * k_brick; j <= (bj * k_brick) + n[1]; ++j) {
+                        for (int i = bi * k_brick; i <= (bi * k_brick) + n[0]; ++i) {
+                            auto const [it, inserted] =
+                                corner_value.try_emplace(cornerKey(grid, i, j, k), 0.0);
+                            if (inserted) it->second = sdf(gridPoint(grid, i, j, k));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    EntityMeshData mesh;
+    std::unordered_map<std::uint64_t, std::uint32_t> cell_vertex;
+    auto const for_kept_cells = [&](auto&& visit) {
+        for (int bk = 0; bk < bricks[2]; ++bk) {
+            for (int bj = 0; bj < bricks[1]; ++bj) {
+                for (int bi = 0; bi < bricks[0]; ++bi) {
+                    if (kept[brick_index(bi, bj, bk)] == 0) continue;
+                    for (int k = bk * k_brick; k < (bk * k_brick) + extent(2, bk); ++k) {
+                        for (int j = bj * k_brick; j < (bj * k_brick) + extent(1, bj); ++j) {
+                            for (int i = bi * k_brick; i < (bi * k_brick) + extent(0, bi); ++i) {
+                                visit(i, j, k);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    for_kept_cells([&](int i, int j, int k) {
+        std::array<double, 8> v{};
+        for (std::size_t c = 0; c < k_cell_corners.size(); ++c) {
+            v[c] = corner_value.at(cornerKey(grid, i + k_cell_corners[c][0],
+                                             j + k_cell_corners[c][1], k + k_cell_corners[c][2]));
+        }
+        EntityVertex vertex;
+        if (!cellVertex(sdf, grid, tone, i, j, k, v, vertex)) return;
+        cell_vertex.emplace(cellKey(grid, {i, j, k}),
+                            static_cast<std::uint32_t>(mesh.vertices.size()));
+        mesh.vertices.push_back(vertex);
+    });
+
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::size_t const u = (axis + 1) % 3;
+        std::size_t const w = (axis + 2) % 3;
+        for_kept_cells([&](int i, int j, int k) {
+            std::array<int, 3> const at{i, j, k};
+            if (!edgeHasFourCells(grid, at, axis)) return;
+            std::array<int, 3> end = at;
+            end[axis] += 1;
+            bool const start_inside = corner_value.at(cornerKey(grid, i, j, k)) < 0.0;
+            bool const end_inside = corner_value.at(cornerKey(grid, end[0], end[1], end[2])) < 0.0;
+            if (start_inside == end_inside) return;
+            auto const vertex_of = [&](int du, int dw) {
+                std::array<int, 3> cell = at;
+                cell[u] -= du;
+                cell[w] -= dw;
+                return cell_vertex.at(cellKey(grid, cell));
+            };
+            emitQuad(mesh, {vertex_of(1, 1), vertex_of(0, 1), vertex_of(0, 0), vertex_of(1, 0)},
+                     start_inside);
+        });
     }
     return mesh;
 }
