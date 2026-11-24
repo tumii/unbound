@@ -1710,6 +1710,23 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - B's column grows out of a rounded knoll with no cliff bank. Known steps beside C's mesa and at the East site's north edge: say whether they matter in play.
   - Jet onto the roof: pillars A (NE) and D (SE) and the capped B and C across the valley; rooms walkable at y = 0.
 
+- P-MAP-84 Dangerous Crossing T1 base, bridges and pagodas. First run `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map dangerous_crossing_t1`, `bots 0`, 3D at 1280x720, light suit, then heavy.
+1. Fly round each base:
+   - Correct: one smooth frustum from the ground to a flat ridge, with no ledge, slab overhang or step. The tunnel mouths are centred on both narrow faces, and the roof tunnel mouths sit under the ridge on the same faces.
+   - Wrong: any step or overhang, or the visible seam lines of separate blocks (hairlines along seams are the known 26-11-22-07).
+2. Walk through the flag tunnel from mouth to mouth:
+   - Correct: straight, 6 m wide, the flag in the middle, one rectangular niche left and one right beside it, and the shaft opening above the flag.
+3. Fly into the roof tunnel from either end, drop down the shaft onto the flag, grab it, and jet back up and out through the roof tunnel. Do it with the heavy suit too.
+   - Correct: the whole route without scraping.
+   - Over-corrected: the roof tunnel is so wide that the roof planes look paper-thin.
+4. Ski and walk across both bridges in both directions:
+   - Correct: no bump or wall at the ends, and a pole left and right at each end.
+   - Wrong: a gap or step where the filler meets the slab or deck.
+5. Visit both pagodas:
+   - Correct: the roof floats over an open, bevelled platform the roof's size whose 45° edges run into the ground all round, partly buried on the uphill side.
+   - Wrong: walls or a body under the roof, or a floating platform edge with sky showing under it.
+   Known: both pagoda platforms are nearly buried in the terrain, so each pagoda reads as a roof over grass (ISSUE 26-11-24-08); report whether that is acceptable.
+
 ## PERF Profiling and bench
 
 Build first: `bazel build //...`.
