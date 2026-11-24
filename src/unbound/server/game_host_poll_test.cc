@@ -236,7 +236,7 @@ TEST(GameHostPollStateTest, AVoteShowsTheCountAndEachViewersOwnBallot) {
     initial.agents.push_back(makeAgent(1500.0, 5000.0, k_bot_id, suit::SuitType::k_heavy));
     PollRig p(0, initial);
     ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_live);
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.rig.host.postLocalChat(ChatScope::k_all, "/n");
     ASSERT_TRUE(p.rig.host.voteRunning());
@@ -270,7 +270,7 @@ TEST(GameHostPollStateTest, AVoteShowsTheCountAndEachViewersOwnBallot) {
 TEST(GameHostPollStateTest, IdleRemainingCountsDownWithTicksAndABallotResetsIt) {
     PollRig p;
     std::int64_t const full_ms = k_vote_idle_close_ns / 1'000'000;
-    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     auto const remaining = [&]() {
         return static_cast<std::int64_t>(
@@ -360,7 +360,7 @@ TEST(GameHostPollSendTest, NothingIsSentWhileNothingChanges) {
     EXPECT_TRUE(p.a.polls.empty());
     EXPECT_TRUE(p.b.polls.empty());
 
-    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     p.rig.pump(p.peers, 4);
     p.clearReceived();
     p.idle(3 * k_ticks_per_s);  // idle_remaining_ms moves, the standing does not
@@ -372,7 +372,7 @@ TEST(GameHostPollSendTest, NothingIsSentWhileNothingChanges) {
 TEST(GameHostPollSendTest, EachChangeIsSentOnceToEveryJoiner) {
     PollRig p;
     p.clearReceived();
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     for (Peer* peer : p.peers) {
         ASSERT_EQ(peer->polls.size(), 1u);
@@ -495,7 +495,7 @@ TEST(GameHostPollSendTest, TheFirstStateAJoinerGetsIsNeverEmpty) {
 
 TEST(GameHostPollSendTest, AReconnectGetsTheRunningVoteAgain) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.clearReceived();
 
@@ -525,7 +525,7 @@ TEST(GameHostPollSendTest, AReconnectWithNothingToShowGetsNothing) {
 
 TEST(GameHostPollActionTest, VoteNoCastsTheJoinersBallot) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.act(p.b, PollAction::k_vote_no, 4);
     ASSERT_TRUE(p.rig.host.voteRunning());
@@ -537,7 +537,7 @@ TEST(GameHostPollActionTest, VoteNoCastsTheJoinersBallot) {
 
 TEST(GameHostPollActionTest, VoteYesCastsTheJoinersBallotAndCanPassTheVote) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.act(p.b, PollAction::k_vote_yes, 4);
     EXPECT_FALSE(p.rig.host.voteRunning());
@@ -560,7 +560,7 @@ TEST(GameHostPollActionTest, ToggleReadyTogglesTheJoinersReady) {
 
 TEST(GameHostPollActionTest, AVoteActionEqualToTheStandingBallotIsDroppedSilently) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");  // the call is alpha's yes
+    p.rig.say(p.a, p.peers, "/vote map cave");  // the call is alpha's yes
     ASSERT_TRUE(p.rig.host.voteRunning());
     PollState const before = p.rig.host.pollStateFor(p.a.agent_id);
     p.clearReceived();
@@ -580,7 +580,7 @@ TEST(GameHostPollActionTest, AnActionInsideTheMinIntervalIsDroppedSilentlyAndOut
         (k_poll_action_min_interval_ns + k_physics_tick_ns - 1) / k_physics_tick_ns);
     for (bool const inside : {true, false}) {
         PollRig p;
-        p.rig.say(p.a, p.peers, "/vote cave");
+        p.rig.say(p.a, p.peers, "/vote map cave");
         ASSERT_TRUE(p.rig.host.voteRunning());
         p.act(p.b, PollAction::k_vote_no);
         ASSERT_EQ(p.rig.host.pollStateFor(p.b.agent_id).vote->own, PollBallot::k_no);
@@ -600,7 +600,7 @@ TEST(GameHostPollActionTest, AnActionInsideTheMinIntervalIsDroppedSilentlyAndOut
 
 TEST(GameHostPollActionTest, TheChatCooldownDoesNotApply) {
     PollRig p;
-    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.rig.say(p.b, p.peers, "hello");
     p.act(p.b, PollAction::k_vote_no, 4);
@@ -609,7 +609,7 @@ TEST(GameHostPollActionTest, TheChatCooldownDoesNotApply) {
 
 TEST(GameHostPollActionTest, AJoinerWithoutAnIdIsIgnored) {
     PollRig p;
-    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     PollState const before = p.rig.host.pollStateFor(k_ego_agent_id);
     Peer c{&p.rig.link.addClient()};
@@ -639,7 +639,7 @@ TEST(GameHostLocalPollActionTest, WithoutAVoteTheHostIsToldPrivately) {
 
 TEST(GameHostLocalPollActionTest, VoteActionsCastTheHostsBallotAndAnEqualOneDoesNothing) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     (void)p.rig.host.takeLocalChat();
     std::string const host_name = p.rig.name(k_ego_agent_id);
@@ -716,7 +716,7 @@ TEST(GameHostPollSendTest, GoingLiveSendsEachJoinerOneStateWithoutReady) {
 
 TEST(GameHostPollSendTest, AMapChangeDuringAVoteSendsAStateWithoutTheVote) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote drop");
+    p.rig.say(p.a, p.peers, "/vote map drop");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.clearReceived();
     p.rig.host.changeMap("flat", makeFlatMap(), egoWorld());
@@ -731,7 +731,7 @@ TEST(GameHostPollSendTest, AMapChangeDuringAVoteSendsAStateWithoutTheVote) {
 // A dropped equal ballot is no ballot: the idle close keeps counting from the call.
 TEST(GameHostPollActionTest, ADroppedEqualBallotDoesNotRestartTheIdleClose) {
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.idle(2 * k_ticks_per_s);
     std::uint32_t const before = p.rig.host.pollStateFor(p.a.agent_id).vote->idle_remaining_ms;
@@ -748,7 +748,7 @@ TEST(GameHostPollActionTest, AnActionExactlyAtTheMinIntervalRuns) {
     }
     int const gap = static_cast<int>(k_poll_action_min_interval_ns / k_physics_tick_ns);
     PollRig p;
-    p.rig.say(p.a, p.peers, "/vote cave");
+    p.rig.say(p.a, p.peers, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.act(p.b, PollAction::k_vote_no);
     ASSERT_EQ(p.rig.host.pollStateFor(p.b.agent_id).vote->own, PollBallot::k_no);
@@ -759,7 +759,7 @@ TEST(GameHostPollActionTest, AnActionExactlyAtTheMinIntervalRuns) {
 
 TEST(GameHostPollActionTest, AServerAuthoredTypeFromAJoinerIsIgnored) {
     PollRig p;
-    p.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    p.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(p.rig.host.voteRunning());
     p.rig.pump(p.peers, 4);
     PollState const before = p.rig.host.pollStateFor(p.b.agent_id);
@@ -787,7 +787,7 @@ TEST(GameHostPollActionTest, SmokeAJoinerAnswersAMapVoteFromItsPoll) {
     PollRig p;
     ASSERT_EQ(p.rig.host.match().phase, MatchPhase::k_live);
     p.clearReceived();
-    p.rig.say(p.a, p.peers, "/vote drop");
+    p.rig.say(p.a, p.peers, "/vote map drop");
     ASSERT_TRUE(p.rig.host.voteRunning());
 
     ASSERT_FALSE(p.b.polls.empty());

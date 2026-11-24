@@ -1200,7 +1200,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
         << "the joiner never spawned";
     EXPECT_EQ(session_view_buffer.read().poll.state.vote, std::nullopt) << "no vote runs yet";
 
-    host.postLocalChat(ChatScope::k_all, "/vote tester spec");
+    host.postLocalChat(ChatScope::k_all, "/vote spec tester");
     ASSERT_TRUE(host.voteRunning()) << "test setup: the host and the joiner must both be eligible";
     std::uint8_t const host_yes_before = host.pollStateFor(k_ego_agent_id).vote.value().yes;
 
@@ -1222,7 +1222,7 @@ TEST(RunClientThreadPollTest, AHostVoteShowsTheJoinersBallotCountsAndAMapChangeE
         << "the joiner's k_vote_yes never counted on the host";
 
     // A fresh vote, then a map change: the re-Welcomed joiner shows no poll.
-    host.postLocalChat(ChatScope::k_all, "/vote hosty spec");
+    host.postLocalChat(ChatScope::k_all, "/vote spec hosty");
     if (host.voteRunning()) {
         ASSERT_TRUE(
             pump_until([&] { return session_view_buffer.read().poll.state.vote.has_value(); },

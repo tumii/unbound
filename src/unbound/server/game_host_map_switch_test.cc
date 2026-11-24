@@ -185,6 +185,7 @@ TEST(GameHostMapSwitchTest, AJoinersForcedMapKeepsItsSender) {
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "alpha", 1);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin alpha");
     a.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/force map drop"}));
     std::vector<PendingCommand> released;
     for (std::int64_t t = 0; t < k_hold_ticks + 10 && released.empty(); ++t) {
@@ -354,7 +355,7 @@ TEST(GameHostMapSwitchTest, ACountdownWithoutAModeNamesTheRunningModeOnSchedule)
 TEST(GameHostMapSwitchTest, AVotedMapWithAModeIsAnnouncedWithThatModeAfterTheVotePassed) {
     Rig rig(egoWorld());
     rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
-    rig.host.postLocalChat(ChatScope::k_all, "/vote cave ffa");
+    rig.host.postLocalChat(ChatScope::k_all, "/vote map cave ffa");
     ASSERT_FALSE(rig.host.voteRunning()) << "a lone human's call passes at once";
 
     std::optional<PendingMapSwitch> const held = rig.host.pendingMapSwitch();
@@ -397,7 +398,7 @@ TEST(GameHostMapSwitchTest, AJoinersBallotStartsTheHoldInTheVerdictTick) {
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "alpha", 1);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-    rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(rig.host.voteRunning());
     ASSERT_FALSE(rig.host.pendingMapSwitch().has_value()) << "held before the vote passed";
 
@@ -442,7 +443,7 @@ TEST(GameHostMapSwitchTest, SmokeAJoinersVotedMapReachesItOnlyAfterTheCountdown)
     ASSERT_FALSE(a.welcome_generations.empty());
     std::uint32_t const old_generation = a.welcome_generations.back();
 
-    a.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/vote drop"}));
+    a.stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/vote map drop"}));
     for (int t = 0; t < 10 && !rig.host.voteRunning(); ++t) rig.pump(peers);
     ASSERT_TRUE(rig.host.voteRunning());
     rig.host.postLocalChat(ChatScope::k_all, "/y");

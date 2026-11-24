@@ -2597,7 +2597,7 @@ TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsF
     EXPECT_TRUE(respawned) << "a spawn request after a map change must still work";
 }
 
-// Smoke test: a joiner's own "/force map <name>" chat command reaches the host, its
+// Smoke test: an admin joiner's own "/force map <name>" chat command reaches the host, its
 // private CommandReply lands on that joiner alone (never the public ring, never the local ego),
 // and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
 // played back, both ends of the wire agree on the new map.
@@ -2616,6 +2616,8 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     std::uint64_t const joiner_id = handshakeJoiner(host, link, link.client());
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
 
+    host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(joiner_id));
+    (void)host.takeLocalChat();
     ReliableStream joiner_stream;
     std::int64_t ticks = 0;
     joiner_stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/force map cave"}));
@@ -2635,7 +2637,7 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
         for (std::vector<std::byte> const& dg : inner) {
             if (messageType(dg) == MessageType::k_chat_line) {
                 ChatLine line = decodeChatLine(dg);
-                if (!line.text.starts_with("switching map"))
+                if (!line.text.starts_with("switching map") && !line.text.ends_with(" is admin"))
                     private_lines.push_back(std::move(line));
             }
         }
@@ -2644,7 +2646,8 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
         }
     }
     ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
-    EXPECT_EQ(private_lines[0].text, "changing map to cave");
+    EXPECT_EQ(private_lines[0].text,
+              "changing map to cave (" + std::string(modeName(ModeRules{}.kind)) + ")");
     for (ChatLine const& line : host.takeLocalChat()) {
         EXPECT_EQ(line.from_agent, k_server_chat_agent_id) << line.text;
         EXPECT_TRUE(line.text.starts_with("switching map"))
