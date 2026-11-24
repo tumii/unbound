@@ -43,8 +43,13 @@
 // (1 + k_feature_tone_depth * tone), tone a zero-mean stone noise of the world position in
 // [-1, 1] (featureTone): patches, mottling and grain, each octave faded out before its lattice
 // shrinks to a few pixels, and on a cliff's steep faces horizontal beds with a dark seam between
-// them. A crystal takes no tone; it adds its fill's hue times the draw's emission peak, strongest
-// on the facets that face the camera, so the facets stay apart under the glow.
+// them. A draw with an emission peak (a crystal) takes no tone and lights itself: neither the
+// scene light nor the local lights (its own sits inside it) shade it. Each facet shows the fill
+// times a level that rises with how squarely it faces the camera (k_crystal_body_edge_on to
+// k_crystal_body_facing), so every facet is its own step of the fill's colour, and the facets
+// facing the camera add the emission peak times a saturated hue (the fill's hue to the power
+// k_crystal_emission_saturation), which passes the bloom threshold in its brightest channel
+// without turning the facet white.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
@@ -179,10 +184,14 @@ const float k_cliff_stone_weight = 0.6;  // of the stone noise beside them
 // Beds show on faces steeper than this |normal z| and are gone on faces flatter than the second.
 const float k_cliff_bed_steep = 0.5;
 const float k_cliff_bed_flat = 0.9;
-// A crystal facet seen edge-on keeps this part of the emission peak; one facing the camera has
-// all of it, falling with the cosine to this power between.
-const float k_crystal_emission_floor = 0.12;
-const float k_crystal_emission_power = 3.0;
+// A crystal facet shows the fill times a level between these two, linear in the cosine between
+// its normal and the direction to the camera.
+const float k_crystal_body_edge_on = 0.35;
+const float k_crystal_body_facing = 0.9;
+// The emission peak is weighted by that cosine to this power, so only facets turned towards the
+// camera glow, and coloured by the fill's hue with each channel raised to the saturation power.
+const float k_crystal_emission_power = 5.0;
+const float k_crystal_emission_saturation = 2.5;
 
 // A hash of a lattice point in [0, 1).
 float hash13(vec3 p) {
@@ -363,6 +372,9 @@ void main() {
     vec3 light = k_ambient * u.light_ambient.rgb +
                  k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
+    bool self_lit = is_feature && u.feature.y > 0.0;
+    float facing = abs(dot(n, normalize(u.camera_pos_mm.xyz - v_world_pos)));
+    if (self_lit) lit = base * mix(k_crystal_body_edge_on, k_crystal_body_facing, facing);
 
     // Crease-edge outline: deliberately unlit (see header comment), read on
     // top of the lit result. Each edge_mm component contributes its own mask
@@ -375,17 +387,14 @@ void main() {
     lit = mix(lit, u.outline_color.rgb, outline_mask * u.outline_color.a);
 
     vec3 emissive = vec3(0.0);
-    if (is_feature && u.feature.y > 0.0) {
+    if (self_lit) {
         // The fill's hue (the colour over its largest channel, as render/local_lights.hpp
-        // lightHue) times the emission peak, so the brightest channel passes the bloom threshold.
+        // lightHue), saturated, times the emission peak: the brightest channel of a facet that
+        // faces the camera reaches the peak and passes the bloom threshold.
         vec3 hue = u.fill_color.rgb /
                    max(max(u.fill_color.r, max(u.fill_color.g, u.fill_color.b)), 1.0e-4);
-        float facet = 1.0;
-        if (u.feature.z > 1.5) {
-            float facing = abs(dot(n, normalize(u.camera_pos_mm.xyz - v_world_pos)));
-            facet = mix(k_crystal_emission_floor, 1.0, pow(facing, k_crystal_emission_power));
-        }
-        emissive += hue * (u.feature.y * facet);
+        emissive += pow(hue, vec3(k_crystal_emission_saturation)) *
+                    (u.feature.y * pow(facing, k_crystal_emission_power));
     }
     vec3 rubber_n = normalize(v_normal);
     int rubber_count = int(rubber.params.x);
