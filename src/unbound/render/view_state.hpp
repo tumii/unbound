@@ -246,6 +246,12 @@ struct HudState {
                              // reference the fps overlay colors against
     /// \brief The main thread's live profile (main.cpp); null when not profiled (tools).
     std::shared_ptr<profile::LiveProfile const> main_profile;
+    /// \brief The build stamp's first line (app/build_stamp_text.hpp's buildStampLine), drawn by
+    ///   drawHudLayout right of the score panel; "" draws no first line.
+    std::string build_stamp;
+    /// \brief The build stamp's second line, the build note (app/build_stamp.hpp's buildNote);
+    ///   "" draws no second line.
+    std::string build_note;
     /// The tab Player Debug forces open each frame; nullopt (the game) leaves the choice to ImGui.
     std::optional<DebugPanelTab> debug_tab;
     /// The Profile window opens expanded rather than collapsed. False in the game.
