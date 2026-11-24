@@ -724,5 +724,22 @@ TEST(CoreSkinLadderTest, TheReachGrowsStrictlyFromLightToHeavyForEveryMuscledKin
     }
 }
 
+TEST_P(CoreSkinTest, TheChestSkinDrawsTheRidgesFootWiderThanItsStemBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    std::size_t const chest = chestPart(suit);
+    BodyPart const& part = suitCoreBody(suit)[chest];
+    double const t = k_pack_shell_mm;
+    double const floor =
+        static_cast<double>(suitGeometry(suit).stow_floor_up.numerical_value_in(mm));
+    double const back = spineRidgeRearMm(suit, spineRidgeBottomMm(suit), 0.0);
+    double const stem = spineRidgeHalfWidthMm(suit, floor) + t;
+    double const foot = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    EXPECT_TRUE(std::ranges::any_of(cachedSkin(suit, chest).vertices, [&](EntityVertex const& v) {
+        V3 const p = bodyPoint(suit, part, v);
+        double const across = std::fabs(p[0]);
+        return p[2] < floor - t && p[1] < back - t && across > stem && across <= foot;
+    }));
+}
+
 }  // namespace
 }  // namespace unbound::render3d

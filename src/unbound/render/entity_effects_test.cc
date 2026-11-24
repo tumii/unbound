@@ -1019,6 +1019,52 @@ TEST(ThrusterPodPosesTest, AtRestEveryMainTrunkIsCappedStartsOnItsRootAndEndsOnI
     }
 }
 
+// The DEEP antenna's rings start where its trunk `Q` clears every other non-heel trunk: from that
+// arc on, every sample of `Q` keeps the ring clearance from every other trunk's samples.
+TEST(ThrusterPodPosesTest, FromItsRingArcEveryTrunkClearsEveryOtherTrunk) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (PodDemand const& demand : podDemands(suit)) {
+            ThrusterPodPoses const poses = thrusterPodPoses(demand.state, demand.presentation,
+                                                            aimAt(0, 0), BodyMotion{}, table);
+            std::vector<std::vector<TubeSample>> trunks(specs.size());
+            for (std::size_t i = 0; i < specs.size(); ++i) {
+                if (isHeelThruster(specs[i].role)) continue;
+                ThrusterPodPose const& pod = poses.pods[i];
+                double const depth = k_pod_outlet_depth_share *
+                                     static_cast<double>(specs[i].radius.numerical_value_in(mm));
+                std::vector<CubicSpan> const spans{
+                    thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, pod.axis, depth,
+                                  k_thruster_stalk_radius_mm, pod.arrival_reach_mm)
+                        .curve};
+                trunks[i] = sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
+                                       k_thruster_stalk_radius_mm);
+            }
+            for (std::size_t i = 0; i < specs.size(); ++i) {
+                if (trunks[i].empty()) continue;
+                SCOPED_TRACE(i);
+                std::vector<std::vector<TubeSample>> others;
+                for (std::size_t j = 0; j < specs.size(); ++j) {
+                    if (j != i && !trunks[j].empty()) others.push_back(trunks[j]);
+                }
+                double const from = thrusterRingClearArcMm(trunks[i], others);
+                for (TubeSample const& s : trunks[i]) {
+                    if (s.arc_mm < from) continue;
+                    for (std::vector<TubeSample> const& other : others) {
+                        for (TubeSample const& o : other) {
+                            EXPECT_GE(magnitude(s.center_mm - o.center_mm),
+                                      k_thruster_ring_clearance_mm)
+                                << "arc " << s.arc_mm;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Past its first sample a trunk stays ahead of its root, whichever way its pod fires.
 void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry const& spec) {
     double const depth =

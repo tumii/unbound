@@ -1180,7 +1180,7 @@ TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUnderside
         int hits = 0;
         for (double u = bottom + t; u <= floor - t; u += 2.0) {
             double const rear = spineRidgeRearMm(suit, u, 0.0);
-            for (double const r : {-across, across}) {
+            for (double r = -across; r <= across; r += 4.0) {
                 if (inColumnRim(rays, r, rear, u)) continue;
                 std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, r, u, inset);
                 ASSERT_TRUE(seat.has_value()) << r << " " << u;
