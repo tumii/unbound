@@ -5,12 +5,14 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 // Pins the shipped configs/default.<domain>.cfg files against the live schema
 // (game_config_fields.hpp's fieldDescriptors()): every descriptor key of a
@@ -272,6 +274,37 @@ TEST(ShippedServerPresetTest, FtdmIsTwoTeamTdmOnFiftyLivesWithTheHolderDoubled) 
     ModeRules const got = presetRules("ftdm");
     EXPECT_EQ(got, expected);
     EXPECT_EQ(got.team_count, 2);
+}
+
+FieldDescriptor const* serverDescriptor(std::string_view key) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_server && field.key == key) return &field;
+    }
+    return nullptr;
+}
+
+// Every live rule setting is a server-config key, and the command accepts no value the config
+// file would reject.
+TEST(RuleSettingsConfigTest, EveryRowIsAServerKeyWhoseRangeHoldsTheRows) {
+    for (RuleSetting const& setting : k_rule_settings) {
+        FieldDescriptor const* field = serverDescriptor(setting.key);
+        ASSERT_NE(field, nullptr) << setting.key;
+        if (setting.kind == RuleSettingKind::k_bool) {
+            EXPECT_TRUE(std::holds_alternative<BoolField>(field->spec)) << setting.key;
+            continue;
+        }
+        IntField const* int_field = std::get_if<IntField>(&field->spec);
+        ASSERT_NE(int_field, nullptr) << setting.key;
+        EXPECT_GE(setting.min, int_field->min) << setting.key;
+        EXPECT_LE(setting.max, int_field->max) << setting.key;
+    }
+}
+
+TEST(RuleSettingsConfigTest, EachPresetOverItsModeEqualsItsShippedServerFile) {
+    for (ModePreset const& preset : k_mode_presets) {
+        std::string const name(preset.name);
+        EXPECT_EQ(withModePreset(rulesFor(preset.kind), preset), presetRules(name.c_str())) << name;
+    }
 }
 
 }  // namespace
