@@ -878,6 +878,7 @@ cc_library(
         "//unbound/common:color",
         "//unbound/common:interp",
         "//unbound/common:types",
+        "//unbound/common:units",
         "//unbound/game:bot_name",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
