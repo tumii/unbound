@@ -28,6 +28,8 @@ build:linux --features=external_include_paths
 # ISSUE 26-09-03-07 Hermetic toolchain and first-build network dependency
 build:linux --repo_env=CC=/usr/lib/llvm21/bin/clang-21
 build:linux --disk_cache=~/.cache/bazel/disk_cache
+# The commit the build is made from; feeds //src/unbound/app:build_stamp.
+build:linux --workspace_status_command=tools/workspace_status.sh
 
 # Windows: clang-cl from a pinned LLVM 21.x (same front end as the pinned
 # Linux clang-21, so mp-units template instantiation has the best chance of
@@ -68,6 +70,8 @@ build:windows --enable_runfiles
 # LNK2038 "RuntimeLibrary mismatch", that is a real conflict to resolve, not something to
 # make go away by dropping this line.
 build:windows --features=static_link_msvcrt
+# The commit the build is made from; feeds //src/unbound/app:build_stamp.
+build:windows --workspace_status_command=tools/workspace_status.bat
 
 # Profiling build (tools/profile.sh): debug symbols and frame pointers on top of the default -O2,
 # so the profiled code is the played code and perf can unwind with --call-graph fp.
