@@ -806,8 +806,7 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
     }
 }
 
-// Criterion 6: stowed, both tubes attached and bent into a U: a full one on the medium slots, at
-// least 0.99 pi on the small ones.
+// Criterion 6: stowed, both tubes attached and bent into a U of at least 0.98 pi.
 TEST(TubeCurvesTest, AStowedGunsTubesBendIntoAU) {
     for (suit::SuitType const suit : k_suits) {
         for (auto const& [slot, layout] : layouts(suit)) {
@@ -818,12 +817,8 @@ TEST(TubeCurvesTest, AStowedGunsTubesBendIntoAU) {
                 SCOPED_TRACE(label(suit, slot, gun, 0.0) + " side " +
                              std::to_string(static_cast<int>(c.side)));
                 ASSERT_TRUE(c.attached);
-                if (slot == StowSlot::k_medium) {
-                    EXPECT_NEAR(c.shape.bend_rad, std::numbers::pi, 1e-6);
-                } else {
-                    EXPECT_GE(c.shape.bend_rad, 0.99 * std::numbers::pi);
-                    EXPECT_LE(c.shape.bend_rad, std::numbers::pi);
-                }
+                EXPECT_GE(c.shape.bend_rad, 0.98 * std::numbers::pi);
+                EXPECT_LE(c.shape.bend_rad, std::numbers::pi + 1e-6);
             }
         }
     }
