@@ -435,21 +435,26 @@ TEST(ThrusterAntennaTest, APathThatGivesTheTelescopeNothingGivesAnEmptyTube) {
 
 // --- thrusterLeadIn ---
 
-TEST(ThrusterLeadInTest, IsAStraightUniformLeadInEndingOnTheRootAlongItsTangent) {
+TEST(ThrusterLeadInTest, StartsLeadDirectionBesideTheRootAndEndsOnItAlongItsTangent) {
+    V const lead = unit(V{1.0, -2.0, 0.0});
     for (V const& tangent : exhaustAxes()) {
-        CubicSpan const span = thrusterLeadIn(k_root, tangent);
+        CubicSpan const span = thrusterLeadIn(k_root, tangent, lead);
         double const l = k_thruster_lead_in_mm;
-        expectNear(span.control_mm[0], minus(k_root, scaled(tangent, l)));
-        expectNear(span.control_mm[1], minus(k_root, scaled(tangent, 2.0 * l / 3.0)));
+        V const start = plus(k_root, scaled(lead, l));
+        expectNear(span.control_mm[0], start);
+        expectNear(span.control_mm[1], minus(start, scaled(lead, l / 3.0)));
         expectNear(span.control_mm[2], minus(k_root, scaled(tangent, l / 3.0)));
         expectNear(span.control_mm[3], k_root, 0.0);
     }
 }
 
 TEST(ThrusterLeadInTest, JoinsTheStalkWithoutAKink) {
+    V const up{0.0, 0.0, 1.0};
+    V const forward{0.0, 1.0, 0.0};
     for (V const& axis : exhaustAxes()) {
         ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, 10.0, 25.0);
-        CubicSpan const lead = thrusterLeadIn(k_root, k_rest);
+        CubicSpan const lead =
+            thrusterLeadIn(k_root, k_rest, thrusterLeadDirection(k_rest, up, forward));
         V const in = unit(minus(lead.control_mm[3], lead.control_mm[2]));
         V const out = unit(minus(stalk.curve.control_mm[1], stalk.curve.control_mm[0]));
         expectNear(in, out);

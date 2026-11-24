@@ -217,7 +217,10 @@ struct SpineRidgeSeat {
 ///   k_spine_foot_half_width_mm[suit] - 2 k_pack_shell_mm` with `(r, ρ(u), u)` outside every
 ///   firable column's rounded rim (`exhaustCarveMm > -(k_pack_cell_mm + 2 k_pack_shell_mm)`
 ///   there), `B = spineRidgeBottomMm(suit)`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, the seat
-///   exists at every legal inset and `|point[1] - ρ(u)| <= k_pack_shell_mm` (measured). The line
+///   exists at every legal inset with `ρ(u) - point[1] <= k_pack_shell_mm sqrt(1 + ρ'²)` and
+///   `point[1] - ρ(u) <= k_pack_shell_mm`, `ρ' = ρ(u + 0.5) - ρ(u - 0.5)` (measured: the foot's
+///   value is the distance normal to the fall, so its blend moves the zero set along `forward` by
+///   up to that factor more). The line
 ///   is walked in steps of `k_spine_seat_step_mm`, so a
 ///   sliver thinner than one step can be passed. `r` and `-r` give mirrored seats. Pure,
 ///   deterministic.
