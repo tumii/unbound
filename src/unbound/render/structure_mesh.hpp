@@ -118,15 +118,20 @@ struct StructureVertex {
 };
 static_assert(sizeof(StructureVertex) == 52);
 
-/// \brief The index range of one map structure inside StructureMesh and its effective style.
+/// \brief The index range of one map structure or one feature mesh (render/feature_mesh.hpp)
+///   inside StructureMesh, and its effective style.
 struct StructureBatch {
     std::uint32_t first_index = 0;
     std::uint32_t index_count = 0;
     StructureStyle style;
+    bool feature = false;   ///< a feature mesh (appendFeatureMeshes), not a map structure
+    std::uint8_t look = 0;  ///< FeatureLook of a feature batch, 0 otherwise
+    float emissive = 0.0f;  ///< emission peak of a feature batch (crystal), 0 otherwise
 };
 
 /// \brief A standalone mesh: interleaved StructureVertex buffer, triangle-list indices, and one
-///   batch per map structure (map order, contiguous, covering every index).
+///   batch per map structure (map order, contiguous, covering every index), followed by one batch
+///   per feature once appendFeatureMeshes (render/feature_mesh.hpp) has run.
 struct StructureMesh {
     std::vector<StructureVertex> vertices;
     std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle

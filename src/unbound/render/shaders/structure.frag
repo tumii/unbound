@@ -40,7 +40,7 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, keep the
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, then the feature vec4, keep the
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
 // layout matches terrain.frag's own block.
 
@@ -61,6 +61,7 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 light_ambient;  // rgb: ambient colour, times k_ambient
     mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
     vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
+    vec4 feature;        // x: 1 on a feature draw, else 0; y: emission peak; z: look (0 rock, 1 cliff, 2 crystal); w: 0
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
