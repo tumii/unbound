@@ -17,6 +17,7 @@
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/rules/shootout.hpp"
 #include "src/unbound/rules/spot_report.hpp"
+#include "src/unbound/server/flag_presence.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/callout_area.hpp"
 #include "src/unbound/world/score_rules.hpp"
@@ -51,7 +52,7 @@ GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
     m_world.rules.slice = slice;
     m_world.tick = tickFromNanos(0);
-    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
+    if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
     // Baseline (tick 0, before any input) so a rewind can reach the start.
     m_history.record(m_world, WorldInput{});
 }
@@ -69,7 +70,7 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
     // A pre-composed world (the listen-server/host flow) already carries its own flags when given
     // (e.g. a rehydrated snapshot); only a genuinely empty vector is seeded from the map, so a
     // caller's own composed flags are never overwritten.
-    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
+    if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
     recordWorldTeams();
     m_history.record(m_world, WorldInput{});
 }
@@ -77,7 +78,7 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
 void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_map = std::move(map);
     m_world = std::move(initial);
-    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
+    if (m_world.flags.empty()) m_world.flags = seededFlags(m_map, m_match.rules);
     m_presentation = WorldPresentation{};
     m_spot_memory = SpotMemory{};
     m_history.clear();
@@ -112,6 +113,17 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_pouches.clear();
     m_round_counters.clear();
     setModeRules(m_match.rules);
+}
+
+void GameServer::resetFlags() {
+    m_world.flags = seededFlags(m_map, m_match.rules);
+    // ISSUE 26-11-03-19 flag arm release written twice (also physics/flag_step.cpp).
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.live.arm.item != ArmItem::k_flag) continue;
+        agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
+        agent.live.arm.items_ready = 0;
+        agent.live.arm.refill_remaining_ns = 0 * ns;
+    }
 }
 
 void GameServer::recordWorldTeams() {
@@ -149,15 +161,7 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                 } else if constexpr (std::is_same_v<Edit, RefillPouches>) {
                     refillPouchesForNewRound();
                 } else if constexpr (std::is_same_v<Edit, ResetFlags>) {
-                    m_world.flags = initialFlags(m_map);
-                    // ISSUE 26-11-03-19 flag arm release written twice (also
-                    // physics/flag_step.cpp).
-                    for (PlayerState& agent : m_world.agents) {
-                        if (agent.live.arm.item != ArmItem::k_flag) continue;
-                        agent.live.arm.item = armItemForWeapon(agent.spawn.arm_weapon);
-                        agent.live.arm.items_ready = 0;
-                        agent.live.arm.refill_remaining_ns = 0 * ns;
-                    }
+                    resetFlags();
                 } else if constexpr (std::is_same_v<Edit, ClearDeployables>) {
                     m_world.deployables.clear();
                 } else if constexpr (std::is_same_v<Edit, AddDeployable>) {
@@ -1141,7 +1145,9 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_match_events.clear();
     m_match_stats = MatchStatsTracker{};
     m_event_origins = EventOrigins{};
+    bool const was_on = flagScoringOn(m_match.rules);
     std::ignore = actOnMatch(SetModeRules{rules});
+    if (was_on != flagScoringOn(m_match.rules)) resetFlags();
 }
 
 bool GameServer::setZoneOwners(std::vector<std::uint8_t> owners) {

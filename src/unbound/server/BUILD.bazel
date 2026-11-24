@@ -9,6 +9,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":flag_presence",
         "//src/unbound/rules:awards",
         "//src/unbound/rules:event_distances",
         "//src/unbound/rules:match",
