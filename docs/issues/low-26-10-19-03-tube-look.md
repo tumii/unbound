@@ -8,6 +8,7 @@ Art critic, on the shipped tubes:
 - [ ] (b) Free tubes hang as short straight diagonal stubs at the pack's lower corners (blades or claws at chase distance); the flat 2:1 base is a flattened round tube (elliptic cylinder pieces).
 - [ ] (f) [CORE, tube root] The flattened root's stripes run about 25 mm onto the ridge's flank, with a pale tab, on rough skin (`generated/sv/pack-ridge-armour/close/core/heavy/root_left/100.png`). About 3 px at 5 m. The skin's blend is too small to cover it; fixing it needs tube or root data.
 - [ ] (c) The tube body is armour colour on an armour-coloured suit: almost invisible in the `body` model, readable in `mesh` only through the stripes; a body colour near the armour colour hides them.
+- [ ] (c) Tube colours ignore the faction's colour roles: every tube draws neutral dark with white or chrome highlights, on DEEP as stacked white rings that read busy on the U bends and as a row of white beads along the grenade launcher S's top edge seen from above (shots `generated/sv/backside-tube-roots/t2_*_quarter1080`).
 Done when the tubes read as flexible tubes curling onto the guns at rest.
 
 The CORE tentacle has the same cost: 26 spheres of 720 triangles each, about 22k per utility arm and 15k for the large arm against about 3.7k and 2.7k for jointed arms. Interior spheres show only a lune as wide as the local turn, so a low sphere of 12x8 would save about 12k per arm.

@@ -160,6 +160,7 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   samples of a switch, and the arm's turn back clears the gun
 ///   (`measureLiftArmClearance`); measured: light 0 ms, medium 3 ms, heavy 11 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
+/// \todo ISSUE 26-11-24-11 DEEP's resting tube roots stand clear of the shallow ridge
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
                     .swing = {.anchor = {.right = 220 * mm, .forward = -259 * mm, .up = 1100 * mm},
