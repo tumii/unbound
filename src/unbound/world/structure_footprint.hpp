@@ -48,6 +48,11 @@ struct StructureFootprint {
 ///   radius r_out) over the revolution angles the tube occupies -- [0, bend_rad] counter-clockwise
 ///   from the yaw direction, or [pi, pi + bend_rad] for a bowl whose section lies on the -u side
 ///   (bendSectionSide, pipe_bend.hpp, -1); `top_z_mm = center_z_mm + r_out`.
+///   Capsule: in the yaw frame (rotated by yaw_rad about the centre) the rectangle local x in
+///   +-(half_z_mm * |sin(pitch_rad)| + radius_mm), local y in +-radius_mm, corners in the same
+///   order as the other kinds; top_z_mm = center_z_mm + half_z_mm * |cos(pitch_rad)| + radius_mm.
+///   The quad contains the plan projection of every point of the capsule, every side touches it,
+///   and no point of it lies above top_z_mm, which its highest point reaches.
 [[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
 
 }  // namespace unbound

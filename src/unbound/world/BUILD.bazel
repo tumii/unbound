@@ -33,9 +33,17 @@ cc_library(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         ":map_callout",
+        ":map_feature",
         ":structure_grid",
         ":terrain_paint",
     ],
+)
+
+# Unstructured terrain features: the look and the run of structures each one draws as.
+cc_library(
+    name = "map_feature",
+    hdrs = ["map_feature.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Named callout areas of a map: the data.
@@ -1460,6 +1468,44 @@ cc_test(
         ":structure_section",
         "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The capsule kind through axes, bounding sphere, footprint, bounds, containment and mirroring.
+cc_test(
+    name = "capsule_test",
+    srcs = ["capsule_test.cc"],
+    deps = [
+        ":structure_bounds",
+        ":structure_contains",
+        ":structure_footprint",
+        ":structure_frame",
+        ":structure_reflect",
+        ":structure_sphere",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameMap::features: mapFeaturesError, the .fpsmap round trip and rejections, and the load path.
+cc_test(
+    name = "map_features_test",
+    srcs = ["map_features_test.cc"],
+    deps = [
+        ":map_data",
+        ":map_feature",
+        ":structure_contains",
+        ":structure_frame",
+        ":structure_grid",
+        "//src/unbound/testing:map_fixtures",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",

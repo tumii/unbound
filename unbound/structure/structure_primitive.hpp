@@ -7,8 +7,8 @@
 namespace unbound {
 
 /// \brief Which shape a StructurePrimitive is.
-/// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones, balls and pipe
-/// corners/bowls. Serialized as the record's leading tag byte.
+/// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones, balls, pipe
+/// corners/bowls and capsules (rocks, crystals). Serialized as the record's leading tag byte.
 enum class StructureKind : std::uint8_t {
     k_box = 0,      ///< Oriented block, yawed about +z and tilted by pitch_rad and roll_rad;
                     ///< its top face may be inset per side (a tapered tower).
@@ -31,6 +31,23 @@ enum class StructureKind : std::uint8_t {
                     ///< bend_radius_mm > 0: a corner. bend_radius_mm = 0: a bowl, whose
                     ///< cross-section lies on one side of the axis (angles within [0, pi]: the
                     ///< u side; within [-pi, 0]: the -u side).
+    k_capsule = 6,  ///< Capsule: every point within radius_mm of the segment from
+                    ///< centre - half_z_mm * a to centre + half_z_mm * a, where
+                    ///< a = (cos(yaw_rad) sin(pitch_rad), sin(yaw_rad) sin(pitch_rad),
+                    ///< cos(pitch_rad)) is structureAxes(s).z (world/structure_frame.hpp):
+                    ///< pitch_rad 0 stands it upright, a positive pitch_rad leans its upper end
+                    ///< toward the yaw direction. Ignores roll_rad. half_z_mm 0 is the sphere of
+                    ///< radius_mm. A baked capsule has radius_mm > 0 and half_z_mm >= 0.
+};
+
+/// \brief Whether a structure is built (a structure) or natural terrain (unstructured: rocks,
+///   cliffs, crystals).
+/// \detail Serialized as one byte after the kind. Every kind takes either value; deployable solids
+///   are k_structured. In a loaded map the unstructured structures are exactly the runs
+///   GameMap::features names (mapFeaturesError, world/map_data.hpp).
+enum class StructureSurface : std::uint8_t {
+    k_structured = 0,    ///< A built structure.
+    k_unstructured = 1,  ///< Natural terrain, part of one MapFeature.
 };
 
 /// \brief How a pipe's sweep ENDS are finished, where the inner and outer
@@ -48,11 +65,14 @@ enum class ArcEdge : std::uint8_t {
 /// name this without pulling in any algorithm. All lengths are doubles in
 /// millimetres, matching the heightfield's stored units; orientation is
 /// a yaw about world +z for every kind, plus pitch and roll for a box or wedge
-/// (see pitch_rad). Fields are shared across
+/// and pitch for a capsule (see pitch_rad). Fields are shared across
 /// kinds; each kind reads only the subset documented below.
 /// \todo ISSUE 26-07-20-01 Structure primitives: 3-axis orientation and prefabs
 struct StructurePrimitive {
     StructureKind kind = StructureKind::k_box;
+
+    // Built structure or natural terrain; read the same way for every kind.
+    StructureSurface surface = StructureSurface::k_structured;
 
     // Center in world millimetres (x, y horizontal, z up). Common to all kinds;
     // for the arc it is the point the horizontal axis passes through.
@@ -61,10 +81,11 @@ struct StructurePrimitive {
     double center_z_mm = 0.0;
 
     // Rotation about world +z, radians. Every kind reads it (frustum and sphere excepted, see
-    // StructureKind); for a box or wedge it is applied after pitch_rad and roll_rad.
+    // StructureKind); for a box, wedge or capsule it is applied after the tilt.
     double yaw_rad = 0.0;
 
-    // Box and wedge only (every other kind ignores both): the tilt, radians. The local-to-world
+    // The tilt, radians: box and wedge read both, the capsule reads pitch_rad only (its roll_rad is
+    // ignored), every other kind ignores both. The local-to-world
     // rotation is R = Rz(yaw_rad) * Ry(pitch_rad) * Rx(roll_rad), right-handed about the local
     // axes: roll turns local +y toward local +z, pitch turns local +z toward local +x (a positive
     // pitch lowers the local +x end), then yaw turns about world +z. Both 0 = upright. Authored
@@ -76,12 +97,13 @@ struct StructurePrimitive {
     // Box, wedge: local half-extents. Frustum: half_z_mm is its half height (center_z_mm is the
     // mid-height); half_x/half_y are unused. The wedge's top face slopes from
     // z = -half_z_mm at local -x up to z = +half_z_mm at local +x (a ramp
-    // rising along local +x); half_x/half_y are its footprint.
+    // rising along local +x); half_x/half_y are its footprint. Capsule: half_z_mm is the half
+    // length of its axis segment.
     double half_x_mm = 0.0;
     double half_y_mm = 0.0;
     double half_z_mm = 0.0;
 
-    // Frustum: radius_mm is the bottom face's radius. Sphere: radius_mm is its radius.
+    // Frustum: radius_mm is the bottom face's radius. Sphere and capsule: radius_mm is its radius.
     // Arc: circular arc about the local-y (horizontal) axis, extruded by
     // length_mm along that axis. sweep_rad is the arc span (pi/2 quarter-pipe,
     // pi half-pipe, 3*pi/2 three-quarter, 2*pi a closed pipe). The covered

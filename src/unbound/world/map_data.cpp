@@ -41,7 +41,8 @@ namespace {
 //   uint32    structure_count
 //   per structure:
 //     uint8   kind
-//     10x double  center_x/y/z, yaw, half_x/y/z, radius, sweep, length (all mm)
+//     uint8   surface
+//     12x double  center_x/y/z, yaw, pitch, roll, half_x/y/z, radius, sweep, length (mm, rad)
 //     uint8   arc_concave
 //     double  thickness_mm
 //     uint8   arc_edge
@@ -87,6 +88,8 @@ namespace {
 //   per objective:
 //     uint8   kind, uint8 team_id
 //     3x double  x/y/z_mm
+//   uint32    feature_count
+//   per feature: uint8 look, uint32 first_structure, uint32 structure_count, uint32 seed
 //   uint32    skybox_face_size (0 = no skybox, and no bytes follow)
 //   6 * skybox_face_size * skybox_face_size * 4 bytes: RGBA8 cube faces,
 //     SDL_GPU cube layer order +X,-X,+Y,-Y,+Z,-Z
@@ -224,6 +227,7 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, static_cast<std::uint32_t>(map.structures.size()));
     for (StructurePrimitive const& s : map.structures) {
         writeRaw(out, static_cast<std::uint8_t>(s.kind));
+        writeRaw(out, static_cast<std::uint8_t>(s.surface));
         writeRaw(out, s.center_x_mm);
         writeRaw(out, s.center_y_mm);
         writeRaw(out, s.center_z_mm);
@@ -405,6 +409,14 @@ void saveMap(GameMap const& map, std::string const& path) {
         }
     }
 
+    writeRaw(out, static_cast<std::uint32_t>(map.features.size()));
+    for (MapFeature const& f : map.features) {
+        writeRaw(out, static_cast<std::uint8_t>(f.look));
+        writeRaw(out, f.first_structure);
+        writeRaw(out, f.structure_count);
+        writeRaw(out, f.seed);
+    }
+
     writeRaw(out, map.skybox.face_size);
     if (map.skybox.face_size > 0) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
@@ -524,7 +536,18 @@ GameMap loadMap(std::string const& path) {
     for (StructurePrimitive& s : map.structures) {
         std::uint8_t kind = 0;
         readRaw(in, kind);
+        if (kind > static_cast<std::uint8_t>(StructureKind::k_capsule)) {
+            throw std::runtime_error("LoadMap: unknown structure kind " +
+                                     std::to_string(static_cast<int>(kind)) + " in " + path);
+        }
         s.kind = static_cast<StructureKind>(kind);
+        std::uint8_t surface = 0;
+        readRaw(in, surface);
+        if (surface > static_cast<std::uint8_t>(StructureSurface::k_unstructured)) {
+            throw std::runtime_error("LoadMap: unknown structure surface " +
+                                     std::to_string(static_cast<int>(surface)) + " in " + path);
+        }
+        s.surface = static_cast<StructureSurface>(surface);
         readRaw(in, s.center_x_mm);
         readRaw(in, s.center_y_mm);
         readRaw(in, s.center_z_mm);
@@ -782,6 +805,29 @@ GameMap loadMap(std::string const& path) {
         map.callouts.push_back(std::move(callout));
     }
 
+    std::uint32_t feature_count = 0;
+    readRaw(in, feature_count);
+    if (feature_count > map.structures.size()) {
+        throw std::runtime_error("LoadMap: bad feature count " + std::to_string(feature_count) +
+                                 " in " + path);
+    }
+    map.features.resize(feature_count);
+    for (MapFeature& f : map.features) {
+        std::uint8_t look = 0;
+        readRaw(in, look);
+        if (look > static_cast<std::uint8_t>(FeatureLook::k_crystal)) {
+            throw std::runtime_error("LoadMap: unknown feature look " +
+                                     std::to_string(static_cast<int>(look)) + " in " + path);
+        }
+        f.look = static_cast<FeatureLook>(look);
+        readRaw(in, f.first_structure);
+        readRaw(in, f.structure_count);
+        readRaw(in, f.seed);
+    }
+    if (std::optional<std::string> const error = mapFeaturesError(map)) {
+        throw std::runtime_error("LoadMap: bad feature in " + path + ": " + *error);
+    }
+
     readRaw(in, map.skybox.face_size);
     if (map.skybox.face_size > 0) {
         std::size_t const byte_count =
@@ -807,6 +853,39 @@ GameMap loadMap(std::string const& path) {
     if (!in) throw std::runtime_error("LoadMap: read error in " + path);
     map.structure_grid = buildStructureGrid(map.structures);
     return map;
+}
+
+std::optional<std::string> mapFeaturesError(GameMap const& map) {
+    std::uint64_t const n = map.structures.size();
+    std::uint64_t previous_end = 0;
+    for (std::size_t i = 0; i < map.features.size(); ++i) {
+        MapFeature const& f = map.features[i];
+        std::uint64_t const end = static_cast<std::uint64_t>(f.first_structure) + f.structure_count;
+        if (f.structure_count == 0) {
+            return "feature " + std::to_string(i) + " has no structures";
+        }
+        if (end > n) {
+            return "feature " + std::to_string(i) + " runs past the structure list";
+        }
+        if (i > 0 && f.first_structure < previous_end) {
+            return "feature " + std::to_string(i) + " starts before the previous feature ends";
+        }
+        previous_end = end;
+    }
+    std::vector<bool> in_run(map.structures.size(), false);
+    for (MapFeature const& f : map.features) {
+        for (std::uint32_t k = 0; k < f.structure_count; ++k) in_run[f.first_structure + k] = true;
+    }
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        bool const unstructured = map.structures[i].surface == StructureSurface::k_unstructured;
+        if (in_run[i] && !unstructured) {
+            return "structure " + std::to_string(i) + " lies in a feature but is not unstructured";
+        }
+        if (!in_run[i] && unstructured) {
+            return "structure " + std::to_string(i) + " is unstructured but lies in no feature";
+        }
+    }
+    return std::nullopt;
 }
 
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {

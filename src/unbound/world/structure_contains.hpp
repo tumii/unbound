@@ -38,6 +38,10 @@ namespace unbound {
 ///   no lip. So a corner with bend_rad = 2*pi is the torus whose containment is that of the arc
 ///   cross-section at (d - bend_radius_mm, z - center_z) for every phi, and a point on a bowl's
 ///   axis is tested at s = 0 in the phi = 0 half-plane.
+///   Capsule (k_capsule): the distance from the point to the segment from centre - half_z_mm * a
+///   to centre + half_z_mm * a (a = structureAxes(structure).z) is at most radius_mm, surface
+///   inclusive; so a capsule with half_z_mm 0 contains exactly what the k_sphere of the same centre
+///   and radius contains, and a pitched capsule is the upright one rigidly turned about its centre.
 /// \pre A tapered box (boxIsTapered) has `half_z_mm > 0` (boxSectionAt divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement.
 [[nodiscard]] bool structureContainsPoint(StructurePrimitive const& structure,

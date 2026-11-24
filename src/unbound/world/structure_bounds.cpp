@@ -27,6 +27,8 @@ double halfHeightMm(StructurePrimitive const& s) {
             return s.radius_mm;
         case StructureKind::k_bend:
             return r_out;
+        case StructureKind::k_capsule:
+            return s.half_z_mm * std::abs(std::cos(s.pitch_rad)) + s.radius_mm;
     }
     return s.half_z_mm;
 }
