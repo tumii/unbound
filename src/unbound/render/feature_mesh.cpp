@@ -27,7 +27,8 @@ namespace {
 ///   components of the outward unit normal along that outward axis and along local z (a plain
 ///   box: 1 and 0). `slope_along` and `slope_up` are the components of a wedge's slope normal
 ///   along local -x and local z. `cone_out` is the radial component of a frustum's side normal
-///   and `cone_taper` how much its radius shrinks per mm of height.
+///   and `cone_taper` how much its radius shrinks per mm of height. `seated` marks a block that
+///   stands on the ground (featureFrames).
 struct BlockFrame {
     StructurePrimitive const* block = nullptr;
     Vec3d center{};
@@ -40,6 +41,7 @@ struct BlockFrame {
     double slope_up = 0.0;
     double cone_out = 0.0;
     double cone_taper = 0.0;
+    bool seated = false;
 };
 
 /// \brief The frame of `block`.
@@ -69,12 +71,27 @@ BlockFrame blockFrame(StructurePrimitive const& block) {
     return frame;
 }
 
-/// \brief The frames of the blocks of `feature`'s run, in run order.
+/// \brief The frames of the blocks of `feature`'s run, in run order, each marked `seated` or not.
+/// \detail A block is seated when it is a box, wedge or frustum whose local z axis is within
+///   k_seated_upright of world up and whose bottom face lies at most k_feature_cell_mm above the
+///   lowest point of the feature's blocks (the least structureBounds z): it stands at the
+///   feature's base, as an upright or an altar does and a lintel does not.
 std::vector<BlockFrame> featureFrames(GameMap const& map, MapFeature const& feature) {
+    constexpr double k_seated_upright = 0.99;
     std::vector<BlockFrame> frames;
     frames.reserve(feature.structure_count);
+    double base = std::numeric_limits<double>::infinity();
     for (std::uint32_t i = 0; i < feature.structure_count; ++i) {
-        frames.push_back(blockFrame(map.structures[feature.first_structure + i]));
+        StructurePrimitive const& block = map.structures[feature.first_structure + i];
+        frames.push_back(blockFrame(block));
+        base = std::min(base, structureBounds(block).min_mm.z);
+    }
+    for (BlockFrame& frame : frames) {
+        StructureKind const kind = frame.block->kind;
+        bool const has_bottom = kind == StructureKind::k_box || kind == StructureKind::k_wedge ||
+                                kind == StructureKind::k_frustum;
+        frame.seated = has_bottom && frame.z.z >= k_seated_upright &&
+                       frame.center.z - frame.block->half_z_mm <= base + k_feature_cell_mm;
     }
     return frames;
 }
@@ -97,12 +114,50 @@ double smoothMin(double a, double b, double width) {
     return std::min(a, b) - h * h * width * 0.25;
 }
 
+/// \brief The two parts of a box's, wedge's or frustum's field: `body`, every face but the bottom
+///   one (local -z) folded together, and `bottom`, the signed distance below the bottom face.
+struct BlockFaces {
+    double body = 0.0;
+    double bottom = 0.0;
+};
+
+/// \brief The parts of `frame`'s block at offset `d` from its centre, the body's faces rounded
+///   into each other over `round_mm` (roundMax; 0 gives their plain maximum).
+/// \pre The block is a box, wedge or frustum.
+/// \detail The two side faces across one local axis of a box, and across local y of a wedge, are
+///   joined by a plain maximum; only faces that meet in an edge are rounded.
+BlockFaces blockFaces(BlockFrame const& frame, Vec3d const& d, double round_mm) {
+    StructurePrimitive const& s = *frame.block;
+    if (s.kind == StructureKind::k_frustum) {
+        double const radius_at = s.radius_mm - (d.z + s.half_z_mm) * frame.cone_taper;
+        double const side = (std::sqrt(d.x * d.x + d.y * d.y) - radius_at) * frame.cone_out;
+        return {roundMax(side, d.z - s.half_z_mm, round_mm), -d.z - s.half_z_mm};
+    }
+    double const x = dot(d, frame.x);
+    double const y = dot(d, frame.y);
+    double const z = dot(d, frame.z);
+    if (s.kind == StructureKind::k_wedge) {
+        double const slope = z * frame.slope_up - x * frame.slope_along;
+        double const tall_face = x - s.half_x_mm;
+        double const across_y = std::abs(y) - s.half_y_mm;
+        return {roundMax(roundMax(slope, tall_face, round_mm), across_y, round_mm),
+                -z - s.half_z_mm};
+    }
+    double const rise = z + s.half_z_mm;
+    double const across_x =
+        std::max((x - s.half_x_mm) * frame.side_out[0] + rise * frame.side_up[0],
+                 (-x - s.half_x_mm) * frame.side_out[1] + rise * frame.side_up[1]);
+    double const across_y =
+        std::max((y - s.half_y_mm) * frame.side_out[2] + rise * frame.side_up[2],
+                 (-y - s.half_y_mm) * frame.side_out[3] + rise * frame.side_up[3]);
+    return {roundMax(roundMax(across_x, across_y, round_mm), z - s.half_z_mm, round_mm),
+            -z - s.half_z_mm};
+}
+
 /// \brief featureBlockDistanceMm of `frame`'s block at `p`, with the faces of a box, wedge or
-///   frustum rounded into each other over `round_mm` (roundMax; 0 gives featureBlockDistanceMm
-///   exactly). Sphere and capsule do not read `round_mm`.
-/// \detail The two faces across one local axis of a box, and across local y of a wedge, are
-///   joined by a plain maximum, so a thin slab keeps its thickness; only faces that meet in an
-///   edge are rounded.
+///   frustum rounded into each other over `round_mm` (blockFaces, the bottom face rounded into
+///   the body last; 0 gives featureBlockDistanceMm exactly). Sphere and capsule do not read
+///   `round_mm`.
 double blockDistance(BlockFrame const& frame, Vec3d const& p, double round_mm) {
     StructurePrimitive const& s = *frame.block;
     Vec3d const d = p - frame.center;
@@ -114,41 +169,29 @@ double blockDistance(BlockFrame const& frame, Vec3d const& p, double round_mm) {
             Vec3d const off = d - frame.z * along;
             return std::sqrt(dot(off, off)) - s.radius_mm;
         }
-        case StructureKind::k_box: {
-            double const x = dot(d, frame.x);
-            double const y = dot(d, frame.y);
-            double const z = dot(d, frame.z);
-            double const rise = z + s.half_z_mm;
-            double const across_x =
-                std::max((x - s.half_x_mm) * frame.side_out[0] + rise * frame.side_up[0],
-                         (-x - s.half_x_mm) * frame.side_out[1] + rise * frame.side_up[1]);
-            double const across_y =
-                std::max((y - s.half_y_mm) * frame.side_out[2] + rise * frame.side_up[2],
-                         (-y - s.half_y_mm) * frame.side_out[3] + rise * frame.side_up[3]);
-            double const across_z = std::abs(z) - s.half_z_mm;
-            return roundMax(roundMax(across_x, across_y, round_mm), across_z, round_mm);
-        }
-        case StructureKind::k_wedge: {
-            double const x = dot(d, frame.x);
-            double const y = dot(d, frame.y);
-            double const z = dot(d, frame.z);
-            double const bottom = -z - s.half_z_mm;
-            double const slope = z * frame.slope_up - x * frame.slope_along;
-            double const tall_face = x - s.half_x_mm;
-            double const across_y = std::abs(y) - s.half_y_mm;
-            return roundMax(roundMax(roundMax(bottom, slope, round_mm), tall_face, round_mm),
-                            across_y, round_mm);
-        }
+        case StructureKind::k_box:
+        case StructureKind::k_wedge:
         case StructureKind::k_frustum: {
-            double const radius_at = s.radius_mm - (d.z + s.half_z_mm) * frame.cone_taper;
-            double const side = (std::sqrt(d.x * d.x + d.y * d.y) - radius_at) * frame.cone_out;
-            return roundMax(side, std::abs(d.z) - s.half_z_mm, round_mm);
+            BlockFaces const faces = blockFaces(frame, d, round_mm);
+            return roundMax(faces.body, faces.bottom, round_mm);
         }
         case StructureKind::k_arc:
         case StructureKind::k_bend:
             break;
     }
     return std::numeric_limits<double>::max();
+}
+
+/// \brief One block's part of a feature's drawn field at `p`, `relief_mm` being the relief there.
+/// \detail A block that is not seated: its distance with every face rounded over
+///   k_feature_edge_round_mm, plus the relief. A seated block: the larger of its body (rounded,
+///   plus the relief) and its bottom face moved k_feature_seat_depth_mm down, neither rounded
+///   into the body nor moved by the relief, so its sides run straight into the ground it stands
+///   on and the mesh's bottom edge lies under it.
+double drawnBlockDistance(BlockFrame const& frame, Vec3d const& p, double relief_mm) {
+    if (!frame.seated) return blockDistance(frame, p, k_feature_edge_round_mm) + relief_mm;
+    BlockFaces const faces = blockFaces(frame, p - frame.center, k_feature_edge_round_mm);
+    return std::max(faces.body + relief_mm, faces.bottom - k_feature_seat_depth_mm);
 }
 
 /// \brief A hash of a lattice point and a seed, all 32 bits mixed.
@@ -206,8 +249,8 @@ double relief(Vec3d const& p, std::uint32_t seed, double bed_stretch) {
 }
 
 /// \brief Appends the surface-nets mesh of `blocks` (not empty) to `mesh`: the zero set of the
-///   blocks' rounded distances folded by smoothMin over k_feature_blend_mm, plus relief of `seed`
-///   and `bed_stretch`.
+///   blocks' drawnBlockDistance (with the relief of `seed` and `bed_stretch`) folded by smoothMin
+///   over k_feature_blend_mm.
 void appendWeatheredSolid(std::vector<BlockFrame> const& blocks, std::uint32_t seed,
                           double bed_stretch, StructureMesh* mesh) {
     constexpr double k_inf = std::numeric_limits<double>::infinity();
@@ -232,12 +275,13 @@ void appendWeatheredSolid(std::vector<BlockFrame> const& blocks, std::uint32_t s
     }
     auto const field = [&](std::array<double, 3> point) {
         Vec3d const p{point[0], point[1], point[2]};
-        double distance = blockDistance(blocks.front(), p, k_feature_edge_round_mm);
+        double const relief_mm = relief(p, seed, bed_stretch);
+        double distance = drawnBlockDistance(blocks.front(), p, relief_mm);
         for (std::size_t i = 1; i < blocks.size(); ++i) {
-            distance = smoothMin(distance, blockDistance(blocks[i], p, k_feature_edge_round_mm),
+            distance = smoothMin(distance, drawnBlockDistance(blocks[i], p, relief_mm),
                                  k_feature_blend_mm);
         }
-        return distance + relief(p, seed, bed_stretch);
+        return distance;
     };
     EntityMeshData const nets =
         buildSurfaceNetsBand(field, grid, k_feature_field_lipschitz, MeshTone::k_primary);
