@@ -2351,6 +2351,25 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "pack_ridge_fall_test",
+    srcs = ["pack_ridge_fall_test.cc"],
+    deps = [
+        ":mount_mesh",
+        ":pack_ridge",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
