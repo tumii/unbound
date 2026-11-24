@@ -227,6 +227,7 @@ struct HudParseError {
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
 ///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
+/// \todo ISSUE 26-11-24-10 parseHudElement's Doxygen omits the fill= key and lists no type words
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 
@@ -237,17 +238,17 @@ struct HudParseError {
 ///   (each only if different from its default), `file=` (emitted only for `crosshair`, right
 ///   after the generic tokens -- it is the type's only specific token), then every other
 ///   type-specific token in the order HudElement declares them, each omitted when it still equals
-///   its HudElement default (so a
-///   value parseHudElement would already reconstruct without the token is never spelled out);
-///   `stat=` is emitted only for `bar`; `range=` is emitted only when `range_m !=
-///   k_minimap_default_range_m`, `terrain=0`/`shots=0` only when false, `heading_up=1` only when
-///   true (after `shots`), so a `minimap` line with the defaults emits none of them; `set=` is
-///   emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips the same as
-///   `set=slice`); `team_border=1` is emitted right after `border=` only when true, then
-///   `team_bg=1` only when true; `team=<n>` is emitted right after `size=` for `player_list`
-///   (always, 0 included) and never for any other type. Round-trip identity holds:
-///   parseHudElement(serializeHudElement(e))
-///   == e for any `e` a real parse could have produced.
+///   its HudElement default (so a value parseHudElement would already reconstruct without the
+///   token is never spelled out), with one exception: a `minimap` line always carries all four of
+///   its own tokens, `range=<range_m> terrain=<0|1> shots=<0|1> heading_up=<0|1>` in that order
+///   and at that position (after `set=`'s slot, before `text=`'s), defaults included (at the
+///   defaults: `range=2000 terrain=1 shots=1 heading_up=0`); no other type ever carries them.
+///   `stat=` is emitted only for `bar`; `set=` is emitted whenever `keyset != HudKeySet::k_free`
+///   (so `set=auto` round-trips the same as `set=slice`); `team_border=1` is emitted right after
+///   `border=` only when true, then `team_bg=1` only when true; `team=<n>` is emitted right after
+///   `size=` for `player_list` (always, 0 included) and never for any other type. Round-trip
+///   identity holds: parseHudElement(serializeHudElement(e)) == e for any `e` a real parse could
+///   have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 
 /// \brief The whole layout parsed from the 64 config lines, in line order, skipping empty
