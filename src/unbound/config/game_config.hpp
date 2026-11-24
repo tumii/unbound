@@ -623,7 +623,7 @@ struct GameConfig {
         "type=debug_vectors name=debug_vectors enabled=0 anchor=right offset=-52,0 size=160,160";
     std::string hud_element_14 =
         "type=minimap name=minimap anchor=top-left offset=8,8 size=180,180 bg=#00000080 border=1 "
-        "team_border=1 team_bg=1";
+        "team_border=1 team_bg=1 range=2000 terrain=1 shots=1 heading_up=0";
     std::string hud_element_15 =
         "type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto";
     std::string hud_element_16 =
@@ -700,7 +700,8 @@ struct GameConfig {
     std::string spectator_element_5 =
         "type=chat name=chat anchor=bottom-left offset=16,-100 size=400,100";
     std::string spectator_element_6 =
-        "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180";
+        "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180 range=2000 terrain=1 "
+        "shots=1 heading_up=0";
     std::string spectator_element_7 =
         "type=bar name=health anchor=top offset=-140,76 size=100,10 stat=health";
     std::string spectator_element_8 =
