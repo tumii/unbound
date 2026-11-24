@@ -927,9 +927,27 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.radius_mm =
             readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
         if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
+    } else if (kind == "capsule") {
+        out.kind = StructureKind::k_capsule;
+        if (s.contains("yaw_deg")) fail("structure.yaw_deg: a capsule takes tilt_toward_deg");
+        out.radius_mm =
+            readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
+        out.half_z_mm = optNumber(s, "half_length_mm", 0.0, "structure.half_length_mm");
+        double const tilt_deg = optNumber(s, "tilt_deg", 0.0, "structure.tilt_deg");
+        double const toward_deg = optNumber(s, "tilt_toward_deg", 0.0, "structure.tilt_toward_deg");
+        if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
+        if (!(out.half_z_mm >= 0.0)) fail("structure.half_length_mm must be >= 0");
+        if (!(tilt_deg >= 0.0 && tilt_deg <= 90.0)) fail("structure.tilt_deg must be in [0, 90]");
+        if (placement->carve_terrain) fail("structure.carve_terrain: not supported for a capsule");
+        out.pitch_rad = tilt_deg * k_deg_to_rad;
+        out.yaw_rad = toward_deg * k_deg_to_rad;
     } else {
         fail("structure.kind: unknown value \"" + kind +
-             "\" (expected box|wedge|arc|frustum|sphere|bend)");
+             "\" (expected box|wedge|arc|frustum|sphere|bend|capsule)");
+    }
+    if (out.kind != StructureKind::k_capsule &&
+        (s.contains("tilt_deg") || s.contains("tilt_toward_deg"))) {
+        fail("structure.tilt_deg and structure.tilt_toward_deg apply only to a capsule");
     }
     bool const has_tilt_key = s.contains("pitch_deg") || s.contains("roll_deg");
     if (has_tilt_key && out.kind != StructureKind::k_box && out.kind != StructureKind::k_wedge) {
@@ -942,7 +960,7 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     if (!(roll_deg >= -180.0 && roll_deg <= 180.0)) {
         fail("structure.roll_deg must be in [-180, 180]");
     }
-    out.pitch_rad = pitch_deg * k_deg_to_rad;
+    if (out.kind != StructureKind::k_capsule) out.pitch_rad = pitch_deg * k_deg_to_rad;
     out.roll_rad = roll_deg * k_deg_to_rad;
     if (pitch_deg != 0.0 || roll_deg != 0.0) {
         if (placement->carve_terrain) {
@@ -2312,7 +2330,9 @@ json calloutToJson(MapCallout const& callout) {
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
     json j;
     j["center_mm"] = {s.center_x_mm, s.center_y_mm, s.center_z_mm};
-    if (s.yaw_rad != 0.0) j["yaw_deg"] = s.yaw_rad / k_deg_to_rad;
+    if (s.yaw_rad != 0.0 && s.kind != StructureKind::k_capsule) {
+        j["yaw_deg"] = s.yaw_rad / k_deg_to_rad;
+    }
     switch (s.kind) {
         case StructureKind::k_box:
         case StructureKind::k_wedge:
@@ -2350,6 +2370,13 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
         case StructureKind::k_sphere:
             j["kind"] = "sphere";
             j["radius_mm"] = s.radius_mm;
+            break;
+        case StructureKind::k_capsule:
+            j["kind"] = "capsule";
+            j["radius_mm"] = s.radius_mm;
+            j["half_length_mm"] = s.half_z_mm;
+            if (s.pitch_rad != 0.0) j["tilt_deg"] = s.pitch_rad / k_deg_to_rad;
+            if (s.yaw_rad != 0.0) j["tilt_toward_deg"] = s.yaw_rad / k_deg_to_rad;
             break;
         case StructureKind::k_bend:
             j["kind"] = "bend";
