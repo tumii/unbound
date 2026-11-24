@@ -950,7 +950,7 @@ TEST(ThrusterPodPosesTest, EveryRootIsItsTableEntryOnThePosedBone) {
     }
 }
 
-TEST(ThrusterPodPosesTest, AMainPodsKneeIsItsTableEntryOnTheRootsBoneHeadingDownIt) {
+TEST(ThrusterPodPosesTest, EveryPodsArrivalReachIsItsRoots) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(static_cast<int>(suit));
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
@@ -960,35 +960,13 @@ TEST(ThrusterPodPosesTest, AMainPodsKneeIsItsTableEntryOnTheRootsBoneHeadingDown
                                                             aimAt(40, -10), motion, table);
             for (std::size_t i = 0; i < roots.size(); ++i) {
                 SCOPED_TRACE(i);
-                ThrusterPodPose const& pod = poses.pods[i];
-                ASSERT_EQ(pod.knee_mm.has_value(), roots[i].knee.has_value());
-                if (!roots[i].knee.has_value()) {
-                    expectPodVecNear(pod.knee_tangent, Vec3<double>{});
-                    continue;
-                }
-                BoneFrame const& g = poses.torso.bones[toUnderlying(roots[i].bone)];
-                expectPodVecNear(*pod.knee_mm, mmPoint(restPointOn(suit, poses.torso, roots[i].bone,
-                                                                   *roots[i].knee)));
-                expectPodVecNear(pod.knee_tangent, g.up * -1.0);
+                EXPECT_EQ(poses.pods[i].arrival_reach_mm, roots[i].arrival_reach_mm);
             }
         }
     }
 }
 
-TEST(ThrusterPodPosesTest, EveryMainPodHasAKneeAndNoOtherPodDoes) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
-        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        ThrusterPodPoses const poses =
-            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
-        for (std::size_t i = 0; i < specs.size(); ++i) {
-            EXPECT_EQ(poses.pods[i].knee_mm.has_value(), isMainThruster(specs[i].role))
-                << "suit " << static_cast<int>(suit) << " pod " << i;
-        }
-    }
-}
-
-TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsKneeAndKneeTangent) {
+TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsArrivalReach) {
     for (suit::SuitType const suit : k_pod_suits) {
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         for (PodDemand const& demand : podDemands(suit)) {
@@ -1001,12 +979,86 @@ TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsKneeAndKneeTangent) {
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit)
                                                       << " pod " << i << " ns " << pose_ns);
-                    ASSERT_EQ(slewed.pods[i].knee_mm.has_value(),
-                              poses.pods[i].knee_mm.has_value());
-                    if (poses.pods[i].knee_mm.has_value()) {
-                        expectPodVecNear(*slewed.pods[i].knee_mm, *poses.pods[i].knee_mm);
+                    EXPECT_EQ(slewed.pods[i].arrival_reach_mm, poses.pods[i].arrival_reach_mm);
+                }
+            }
+        }
+    }
+}
+
+// Smoke: at rest every main pod's trunk carries the main reach cap, starts on its root, ends on its
+// bell's back and arrives along the axis when the axis does not point back at the root.
+TEST(ThrusterPodPosesTest, AtRestEveryMainTrunkIsCappedStartsOnItsRootAndEndsOnItsBell) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        ThrusterPodPoses const poses =
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+        int mains = 0;
+        for (std::size_t i = 0; i < specs.size(); ++i) {
+            if (!isMainThruster(specs[i].role)) continue;
+            ++mains;
+            SCOPED_TRACE(i);
+            ThrusterPodPose const& pod = poses.pods[i];
+            EXPECT_EQ(pod.arrival_reach_mm, k_root_arrival_reach_mm);
+            double const depth = k_pod_outlet_depth_share *
+                                 static_cast<double>(specs[i].radius.numerical_value_in(mm));
+            ThrusterStalk const stalk =
+                thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, pod.axis, depth,
+                              k_thruster_stalk_radius_mm, pod.arrival_reach_mm);
+            expectPodVecNear(stalk.curve.control_mm[0], pod.root_mm);
+            expectPodVecNear(stalk.curve.control_mm[3], stalk.bell_mm);
+            if (dot(pod.axis, stalk.bell_mm - pod.root_mm) >= 0.0) {
+                Vec3<double> const arrival =
+                    normalized(stalk.curve.control_mm[3] - stalk.curve.control_mm[2]);
+                expectPodVecNear(arrival, pod.axis);
+            }
+        }
+        EXPECT_GT(mains, 0);
+    }
+}
+
+// The DEEP antenna's rings start where its trunk `Q` clears every other non-heel trunk: from that
+// arc on, every sample of `Q` keeps the ring clearance from every other trunk's samples.
+TEST(ThrusterPodPosesTest, FromItsRingArcEveryTrunkClearsEveryOtherTrunk) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (PodDemand const& demand : podDemands(suit)) {
+            ThrusterPodPoses const poses = thrusterPodPoses(demand.state, demand.presentation,
+                                                            aimAt(0, 0), BodyMotion{}, table);
+            std::vector<std::vector<TubeSample>> trunks(specs.size());
+            for (std::size_t i = 0; i < specs.size(); ++i) {
+                if (isHeelThruster(specs[i].role)) continue;
+                ThrusterPodPose const& pod = poses.pods[i];
+                double const depth = k_pod_outlet_depth_share *
+                                     static_cast<double>(specs[i].radius.numerical_value_in(mm));
+                std::vector<CubicSpan> const spans{
+                    thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, pod.axis, depth,
+                                  k_thruster_stalk_radius_mm, pod.arrival_reach_mm)
+                        .curve};
+                trunks[i] = sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
+                                       k_thruster_stalk_radius_mm);
+            }
+            for (std::size_t i = 0; i < specs.size(); ++i) {
+                if (trunks[i].empty()) continue;
+                SCOPED_TRACE(i);
+                std::vector<std::vector<TubeSample>> others;
+                for (std::size_t j = 0; j < specs.size(); ++j) {
+                    if (j != i && !trunks[j].empty()) others.push_back(trunks[j]);
+                }
+                double const from = thrusterRingClearArcMm(trunks[i], others);
+                for (TubeSample const& s : trunks[i]) {
+                    if (s.arc_mm < from) continue;
+                    for (std::vector<TubeSample> const& other : others) {
+                        for (TubeSample const& o : other) {
+                            EXPECT_GE(magnitude(s.center_mm - o.center_mm),
+                                      k_thruster_ring_clearance_mm)
+                                << "arc " << s.arc_mm;
+                        }
                     }
-                    expectPodVecNear(slewed.pods[i].knee_tangent, poses.pods[i].knee_tangent);
                 }
             }
         }
@@ -1017,20 +1069,11 @@ TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsKneeAndKneeTangent) {
 void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry const& spec) {
     double const depth =
         k_pod_outlet_depth_share * static_cast<double>(spec.radius.numerical_value_in(mm));
-    // The trunk as addThrusters composes it: one span without a knee, the drop span and the stalk
-    // from the knee with one.
-    std::vector<CubicSpan> spans;
-    if (pod.knee_mm.has_value()) {
-        spans.push_back(
-            thrusterDropSpan(pod.root_mm, pod.root_tangent, *pod.knee_mm, pod.knee_tangent));
-        spans.push_back(thrusterStalk(*pod.knee_mm, pod.knee_tangent, pod.center_mm, pod.axis,
-                                      depth, k_thruster_stalk_radius_mm)
-                            .curve);
-    } else {
-        spans.push_back(thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, pod.axis, depth,
-                                      k_thruster_stalk_radius_mm)
-                            .curve);
-    }
+    // The trunk as addThrusters composes it: one span from the root, its arrival handle capped.
+    std::vector<CubicSpan> const spans{thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm,
+                                                     pod.axis, depth, k_thruster_stalk_radius_mm,
+                                                     pod.arrival_reach_mm)
+                                           .curve};
     std::vector<TubeSample> const trunk = sampleTube(
         spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm, k_thruster_stalk_radius_mm);
     for (std::size_t j = 1; j < trunk.size(); ++j) {
