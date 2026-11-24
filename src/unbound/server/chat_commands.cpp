@@ -288,6 +288,36 @@ ChangeResult changePlayer(std::string const& word, std::vector<std::string> cons
         "move " + player.name + " to spectators"};
 }
 
+/**
+ * \brief The kickban, mute and unmute change forms.
+ * \pre `word` is "kickban", "mute" or "unmute".
+ */
+ChangeResult changeModeration(std::string const& word, std::vector<std::string> const& args,
+                              CommandContext const& context) {
+    static_assert(k_kickban_duration_s == 600, "the kickban texts say 10 min");
+    if (args.empty()) return refusedChange("usage: /" + word + " <player>");
+    auto const chosen = neededPlayer(args, context);
+    if (auto const* refused = std::get_if<CommandReply>(&chosen)) return listedChange(*refused);
+    CommandPlayer const& player = *std::get<CommandPlayer const*>(chosen);
+    if (word == "kickban") {
+        if (player.is_host) return refusedChange("cannot kick the host");
+        if (player.is_bot) return refusedChange("bots cannot be banned; use kick");
+        return ChangeResult{
+            accepted("kickbanning " + player.name + " for 10 min", KickBanCommand{player.agent_id}),
+            "kickban " + player.name};
+    }
+    if (word == "mute") {
+        if (player.is_host) return refusedChange("cannot mute the host");
+        if (player.is_bot) return refusedChange("bots cannot be muted");
+        if (player.is_muted) return refusedChange(player.name + " is already muted");
+        return ChangeResult{accepted("muting " + player.name, MuteCommand{player.agent_id, true}),
+                            "mute " + player.name};
+    }
+    if (!player.is_muted) return refusedChange(player.name + " is not muted");
+    return ChangeResult{accepted("unmuting " + player.name, MuteCommand{player.agent_id, false}),
+                        "unmute " + player.name};
+}
+
 ChangeResult changeGrantAdmin(std::vector<std::string> const& args, CommandContext const& context) {
     if (args.empty()) return refusedChange("usage: /force admin <player>");
     auto const chosen = neededPlayer(args, context);
@@ -330,6 +360,9 @@ ChangeResult changeForm(std::string const& word, std::vector<std::string> const&
     }
     if (word == "bot") return changeBot(args, context);
     if (word == "admin") return changeGrantAdmin(args, context);
+    if (word == "kickban" || word == "mute" || word == "unmute") {
+        return changeModeration(word, args, context);
+    }
     if (word == "ready") {
         return ChangeResult{runReady(context, ForceReadyCommand{context.sender}), {}};
     }
