@@ -85,6 +85,17 @@ cc_library(
 )
 
 cc_test(
+    name = "ban_list_test",
+    srcs = ["ban_list_test.cc"],
+    deps = [
+        ":ban_list",
+        ":server_command",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "vote_test",
     srcs = ["vote_test.cc"],
     deps = [
