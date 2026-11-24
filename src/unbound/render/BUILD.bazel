@@ -2364,7 +2364,6 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
