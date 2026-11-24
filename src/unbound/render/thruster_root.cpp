@@ -83,7 +83,7 @@ SurfaceHit shoulderHit(suit::SuitType suit, V const& center) {
                     unitOf(target - center));
 }
 
-/// \brief The drawn parts of `suit` a ridge pod's root and knee are cast onto, beside the seat
+/// \brief The drawn parts of `suit` the waist root is cast onto, beside the seat
 ///   form: chest, abdomen, pelvis, yoke and hip joints.
 std::vector<BodyPart> ridgeCastParts(suit::SuitType suit) {
     std::vector<BodyPart> parts;
@@ -110,12 +110,11 @@ ThrusterRoot onSideOf(ThrusterGeometry const& pod, ThrusterRoot const& root) {
     return ThrusterRoot{.bone = root.bone,
                         .point = mirroredAcrossRight(root.point),
                         .tangent = V{-root.tangent.x, root.tangent.y, root.tangent.z},
-                        .knee = root.knee.has_value()
-                                    ? std::optional<FrameOffsetMm>{mirroredAcrossRight(*root.knee)}
-                                    : std::nullopt};
+                        .knee = std::nullopt,
+                        .arrival_reach_mm = root.arrival_reach_mm};
 }
 
-/// \brief The tangent of a root without a knee at `point` with outward normal `normal`, for the
+/// \brief The knee-less tangent of a root at `point` with outward normal `normal`, for the
 ///   right twin of `pod` centred at `center`, as `thrusterRoots` documents.
 V kneelessTangent(ThrusterGeometry const& pod, V const& normal, FrameOffsetMm const& point,
                   V const& center) {
@@ -138,61 +137,92 @@ ThrusterRoot rootFromHit(ThrusterGeometry const& pod, SurfaceHit const& hit, V c
 }
 
 /// \brief The rank of ridge pod `index` among the ridge pods of its side, by `|right|` then
-///   index, and how many there are.
-std::array<std::size_t, 2> ridgeRank(std::span<ThrusterGeometry const> pods, std::size_t index) {
+///   index.
+std::size_t ridgeRank(std::span<ThrusterGeometry const> pods, std::size_t index) {
     double const own_right = std::fabs(plainMm(pods[index].center.right));
     std::size_t rank = 0;
-    std::size_t count = 0;
     for (std::size_t other = 0; other < pods.size(); ++other) {
         if (!isRidgeThruster(pods[other].role) || pods[other].side != pods[index].side) continue;
-        ++count;
         double const other_right = std::fabs(plainMm(pods[other].center.right));
         if (other_right < own_right || (other_right == own_right && other < index)) ++rank;
     }
-    return {rank, count};
+    return rank;
 }
 
-/// \brief The root of ridge pod `pod` of rank `rank` among the `count` ridge pods of its side, as
+/// \brief The root of the waist pod `pod` of rank `rank` among the ridge pods of its side, as
 ///   `thrusterRoots` documents: cast on the right of the body, mirrored back to `pod`'s side.
-/// \detail `center` is the right twin's centre. A side of more than two ridge pods is stacked:
-///   lanes half a pitch apart, odd ranks lifted into the upper layer, even ranks with the lower
-///   knee.
-ThrusterRoot ridgeRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const& center,
-                       std::size_t rank, std::size_t count) {
-    bool const stacked = count > 2;
-    bool const upper_layer = stacked && rank % 2 == 1;
-    double const lift_mm = upper_layer ? k_root_layer_mm : 0.0;
-    double const pitch_mm = stacked ? k_root_pitch_mm / 2.0 : k_root_pitch_mm;
-    double const knee_drop_mm =
-        stacked && !upper_layer ? k_root_lower_knee_drop_mm : k_root_knee_drop_mm;
+/// \detail `center` is the right twin's centre.
+ThrusterRoot waistRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const& center,
+                       std::size_t rank) {
     double const root_up_mm = k_ridge_root_up_mm[toUnderlying(suit)];
-    double const knee_up_mm = plainMm(suitGeometry(suit).stow_floor_up) - knee_drop_mm;
     double const right_mm = render3d::spineRidgeHalfWidthMm(suit, root_up_mm) +
-                            k_root_flank_gap_mm + (static_cast<double>(rank) * pitch_mm);
-    std::vector<BodyPart> const parts = ridgeCastParts(suit);
-    SurfaceHit const root_hit =
-        castOnto(parts, {right_mm, -k_root_cast_setback_mm, root_up_mm}, {0.0, 1.0, 0.0}, suit);
-    V const root_normal{root_hit.normal[0], root_hit.normal[1], root_hit.normal[2]};
-    FrameOffsetMm const point =
-        roundedMm(V{root_hit.point[0], root_hit.point[1], root_hit.point[2]} +
-                  (root_normal * (lift_mm - k_root_sink_mm)));
-    if (!isMainThruster(pod.role)) {
-        return onSideOf(pod,
-                        ThrusterRoot{.bone = Bone::k_chest,
-                                     .point = point,
-                                     .tangent = kneelessTangent(pod, root_normal, point, center)});
+                            k_root_flank_gap_mm +
+                            (static_cast<double>(rank) * k_root_pitch_mm / 2.0);
+    SurfaceHit const hit =
+        castOnto(ridgeCastParts(suit), {right_mm, -k_root_cast_setback_mm, root_up_mm},
+                 {0.0, 1.0, 0.0}, suit);
+    return rootFromHit(pod, hit, center, Bone::k_chest);
+}
+
+/// \brief The forward (mm) of the spine ridge's rear on the mirror plane at height `up`, inset 0.
+double fallRearMm(suit::SuitType suit, double up) {
+    return render3d::spineRidgeRearMm(suit, up, 0.0);
+}
+
+/// \brief Whether `pod` sits in the rear row of a two-row side: `k_main_rear` or `k_main_upper`.
+bool inRearRow(ThrusterGeometry const& pod) {
+    return pod.role == ThrusterRole::k_main_rear || pod.role == ThrusterRole::k_main_upper;
+}
+
+/// \brief The forward (mm) of main pod `pod`'s row, as `thrusterRoots` documents: the fall's
+///   middle on a one-row side, `k_root_row_offset_mm` in front of it on the front row and behind
+///   it on the rear row of a side with a `k_main_rear` pod.
+double rowForwardMm(suit::SuitType suit, std::span<ThrusterGeometry const> pods,
+                    ThrusterGeometry const& pod) {
+    double const floor_up = plainMm(suitGeometry(suit).stow_floor_up);
+    double const middle =
+        (fallRearMm(suit, floor_up) + fallRearMm(suit, render3d::spineRidgeBottomMm(suit))) / 2.0;
+    bool const two_rows = std::ranges::any_of(pods, [&](ThrusterGeometry const& other) {
+        return other.role == ThrusterRole::k_main_rear && other.side == pod.side;
+    });
+    if (!two_rows) return middle;
+    return inRearRow(pod) ? middle - k_root_row_offset_mm : middle + k_root_row_offset_mm;
+}
+
+/// \brief The height (mm) in `[B, F]` at which the fall's rear lies at `forward_mm`: 60
+///   bisections of `[spineRidgeBottomMm(suit), stow_floor_up]`, the last interval's midpoint.
+double rowHeightMm(suit::SuitType suit, double forward_mm) {
+    constexpr int k_bisections = 60;
+    double low = render3d::spineRidgeBottomMm(suit);
+    double high = plainMm(suitGeometry(suit).stow_floor_up);
+    for (int i = 0; i < k_bisections; ++i) {
+        double const middle = (low + high) / 2.0;
+        (fallRearMm(suit, middle) > forward_mm ? low : high) = middle;
     }
-    SurfaceHit const knee_hit =
-        castOnto(parts, {right_mm, -k_root_cast_setback_mm, knee_up_mm}, {0.0, 1.0, 0.0}, suit);
-    V const knee_normal{knee_hit.normal[0], knee_hit.normal[1], knee_hit.normal[2]};
-    FrameOffsetMm const knee =
-        roundedMm(V{knee_hit.point[0], knee_hit.point[1], knee_hit.point[2]} +
-                  (knee_normal * (k_root_knee_stand_mm + lift_mm)));
-    return onSideOf(pod,
-                    ThrusterRoot{.bone = Bone::k_chest,
-                                 .point = point,
-                                 .tangent = unitOf(V{0.0, 0.0, -1.0} + (root_normal * k_root_lean)),
-                                 .knee = knee});
+    return (low + high) / 2.0;
+}
+
+/// \brief The root of main pod `pod` of `suit` with right twin centre `center`, as
+///   `thrusterRoots` documents: no cast, on the spine ridge's foot, mirrored to `pod`'s side.
+ThrusterRoot mainRoot(suit::SuitType suit, std::span<ThrusterGeometry const> pods,
+                      ThrusterGeometry const& pod, V const& center) {
+    double const forward_mm = rowForwardMm(suit, pods, pod);
+    double const up_mm = rowHeightMm(suit, forward_mm);
+    V const fall_normal =
+        unitOf(V{0.0, -1.0, fallRearMm(suit, up_mm + 0.5) - fallRearMm(suit, up_mm - 0.5)});
+    bool const inner =
+        pod.role == ThrusterRole::k_main_lower || pod.role == ThrusterRole::k_main_rear;
+    V const normal = inner ? fall_normal : unitOf(V{1.0, 0.0, 0.0} + fall_normal);
+    double const right_mm =
+        inner ? k_root_inner_x_mm : render3d::k_spine_foot_half_width_mm[toUnderlying(suit)];
+    FrameOffsetMm const point =
+        roundedMm(V{right_mm, forward_mm, up_mm} - (normal * k_root_sink_mm));
+    return onSideOf(
+        pod, ThrusterRoot{.bone = Bone::k_chest,
+                          .point = point,
+                          .tangent = inner ? kneelessTangent(pod, normal, point, center) : normal,
+                          .knee = std::nullopt,
+                          .arrival_reach_mm = k_root_arrival_reach_mm});
 }
 
 /// \brief The root of heel pod `pod` of `suit` with right twin centre `center`: no cast, `point`
@@ -214,9 +244,9 @@ ThrusterRoot rootOf(suit::SuitType suit, std::size_t index) {
     ThrusterGeometry const& pod = pods[index];
     V const center{std::fabs(plainMm(pod.center.right)), plainMm(pod.center.forward),
                    plainMm(pod.center.up)};
-    if (isRidgeThruster(pod.role)) {
-        auto const [rank, count] = ridgeRank(pods, index);
-        return ridgeRoot(suit, pod, center, rank, count);
+    if (isMainThruster(pod.role)) return mainRoot(suit, pods, pod, center);
+    if (pod.role == ThrusterRole::k_waist) {
+        return waistRoot(suit, pod, center, ridgeRank(pods, index));
     }
     if (pod.role == ThrusterRole::k_shoulder) {
         return rootFromHit(pod, shoulderHit(suit, center), center, Bone::k_chest);

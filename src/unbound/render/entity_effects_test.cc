@@ -975,19 +975,6 @@ TEST(ThrusterPodPosesTest, AMainPodsKneeIsItsTableEntryOnTheRootsBoneHeadingDown
     }
 }
 
-TEST(ThrusterPodPosesTest, EveryMainPodHasAKneeAndNoOtherPodDoes) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
-        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        ThrusterPodPoses const poses =
-            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
-        for (std::size_t i = 0; i < specs.size(); ++i) {
-            EXPECT_EQ(poses.pods[i].knee_mm.has_value(), isMainThruster(specs[i].role))
-                << "suit " << static_cast<int>(suit) << " pod " << i;
-        }
-    }
-}
-
 TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsKneeAndKneeTangent) {
     for (suit::SuitType const suit : k_pod_suits) {
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
