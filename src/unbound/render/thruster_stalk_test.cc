@@ -256,6 +256,69 @@ TEST(ThrusterStalkTest, ARootOnTheBellsBackGivesFourEqualFinitePoints) {
     }
 }
 
+// --- the arrival reach cap ---
+
+// The uncapped handle `s L` of a stalk.
+double handleOf(ThrusterStalk const& stalk) {
+    return k_thruster_stiffness * length(minus(stalk.bell_mm, stalk.root_mm));
+}
+
+void expectSameStalk(ThrusterStalk const& got, ThrusterStalk const& want) {
+    for (std::size_t i = 0; i < 4; ++i)
+        expectNear(got.curve.control_mm[i], want.curve.control_mm[i]);
+    expectNear(got.root_mm, want.root_mm, 0.0);
+    expectNear(got.bell_mm, want.bell_mm, 0.0);
+    expectNear(got.nozzle_mm, want.nozzle_mm, 0.0);
+    expectNear(got.axis, want.axis, 0.0);
+    EXPECT_EQ(got.radius_mm, want.radius_mm);
+}
+
+TEST(ThrusterStalkTest, AReachAtOrPastTheHandleGivesTheUncappedStalk) {
+    forEveryStalkClass([](V const& axis, double, double depth) {
+        ThrusterStalk const plain = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
+        double const handle = handleOf(plain);
+        for (double const reach : {handle, handle * 1.5, handle + 1000.0}) {
+            SCOPED_TRACE(reach);
+            expectSameStalk(thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0, reach),
+                            plain);
+        }
+    });
+}
+
+TEST(ThrusterStalkTest, AShorterReachShortensOnlyTheArrivalHandleAlongTheSameArrival) {
+    forEveryStalkClass([](V const& axis, double, double depth) {
+        ThrusterStalk const plain = thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0);
+        double const handle = handleOf(plain);
+        for (double const reach : {handle * 0.5, handle * 0.01, handle - 1e-3}) {
+            SCOPED_TRACE(reach);
+            ThrusterStalk const capped =
+                thrusterStalk(k_root, k_rest, k_center, axis, depth, 25.0, reach);
+            V const arrival = minus(capped.curve.control_mm[3], capped.curve.control_mm[2]);
+            EXPECT_NEAR(length(arrival), reach, k_exact_tol);
+            expectNear(unit(arrival), arrivalOf(plain));
+            expectNear(capped.curve.control_mm[0], plain.curve.control_mm[0]);
+            expectNear(capped.curve.control_mm[1], plain.curve.control_mm[1]);
+            expectNear(capped.curve.control_mm[3], plain.curve.control_mm[3]);
+            expectNear(capped.bell_mm, plain.bell_mm, 0.0);
+            expectNear(capped.nozzle_mm, plain.nozzle_mm, 0.0);
+            expectNear(capped.axis, plain.axis, 0.0);
+            EXPECT_EQ(capped.radius_mm, plain.radius_mm);
+        }
+    });
+}
+
+TEST(ThrusterStalkTest, ARootOnTheBellsBackGivesFourEqualPointsAtAnyReach) {
+    for (V const& axis : exhaustAxes()) {
+        double const depth = 22.0;
+        V const root = plus(k_center, scaled(axis, depth - k_thruster_nozzle_length_mm));
+        for (double const reach : {1.0, 35.0}) {
+            ThrusterStalk const stalk =
+                thrusterStalk(root, k_rest, k_center, axis, depth, 25.0, reach);
+            for (V const& control : stalk.curve.control_mm) expectNear(control, root);
+        }
+    }
+}
+
 // --- thrusterAntenna ---
 
 // A straight tube path `length_mm` long of a constant radius.
