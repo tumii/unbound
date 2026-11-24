@@ -2,7 +2,6 @@
 
 #include <array>
 #include <limits>
-#include <optional>
 #include <span>
 
 #include "unbound/common/suit/suit_type.hpp"
@@ -56,12 +55,11 @@ inline constexpr double k_root_pair_overlap_max_mm = 6.0;
 ///   little under the drawn surface or inside the spine ridge, the unit direction it leaves along
 ///   as components `(right, forward, up)` of the bone's axes (at rest a bone's axes are the body
 ///   axes, so `tangent` is also the direction's components in the body frame), and the longest
-///   arrival handle of its trunk's curve (mm; `+inf` but on a main pod). `knee` is always nullopt.
+///   arrival handle of its trunk's curve (mm; `+inf` but on a main pod).
 struct ThrusterRoot {
     Bone bone = Bone::k_pelvis;
     FrameOffsetMm point{};
     Vec3<double> tangent{};
-    std::optional<FrameOffsetMm> knee{};
     double arrival_reach_mm = std::numeric_limits<double>::infinity();
 };
 

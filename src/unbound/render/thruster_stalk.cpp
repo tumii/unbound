@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <span>
-#include <vector>
 
 namespace unbound::render {
 
@@ -33,13 +32,6 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
         .radius_mm = radius_mm};
 }
 
-CubicSpan thrusterDropSpan(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,
-                           Vec3<double> const& knee_mm, Vec3<double> const& knee_tangent) {
-    double const handle = k_thruster_stiffness * magnitude(knee_mm - root_mm);
-    return CubicSpan{.control_mm = {root_mm, root_mm + root_tangent * handle,
-                                    knee_mm - knee_tangent * handle, knee_mm}};
-}
-
 TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
     TelescopeTube tube = telescopeTube(path, k_thruster_antenna_sleeves);
     for (TelescopeRing& ring : tube.rings) {
@@ -47,28 +39,6 @@ TelescopeTube thrusterAntenna(std::span<TubeSample const> path) {
             std::min(ring.half_width_mm, k_thruster_ring_max_spacing_share * path.back().arc_mm /
                                              static_cast<double>(k_thruster_antenna_sleeves));
     }
-    return tube;
-}
-
-TelescopeTube thrusterKneeAntenna(std::span<TubeSample const> path, double knee_arc_mm) {
-    if (path.empty()) return {};
-    if (knee_arc_mm <= 0.0 || knee_arc_mm >= path.back().arc_mm) return thrusterAntenna(path);
-    TubeSample knee = tubeSampleAt(path, knee_arc_mm);
-    TelescopeTube tube;
-    tube.sleeves.push_back({.start_mm = path.front().center_mm,
-                            .end_mm = knee.center_mm,
-                            .start_radius_mm = path.front().radius_mm,
-                            .end_radius_mm = knee.radius_mm});
-    knee.arc_mm = 0.0;
-    std::vector<TubeSample> rest{knee};
-    for (TubeSample const& sample : path) {
-        if (sample.arc_mm <= knee_arc_mm) continue;
-        rest.push_back(sample);
-        rest.back().arc_mm -= knee_arc_mm;
-    }
-    TelescopeTube const lower = thrusterAntenna(rest);
-    tube.sleeves.insert(tube.sleeves.end(), lower.sleeves.begin(), lower.sleeves.end());
-    tube.rings = lower.rings;
     return tube;
 }
 

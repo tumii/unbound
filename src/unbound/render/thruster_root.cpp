@@ -110,7 +110,6 @@ ThrusterRoot onSideOf(ThrusterGeometry const& pod, ThrusterRoot const& root) {
     return ThrusterRoot{.bone = root.bone,
                         .point = mirroredAcrossRight(root.point),
                         .tangent = V{-root.tangent.x, root.tangent.y, root.tangent.z},
-                        .knee = std::nullopt,
                         .arrival_reach_mm = root.arrival_reach_mm};
 }
 
@@ -221,7 +220,6 @@ ThrusterRoot mainRoot(suit::SuitType suit, std::span<ThrusterGeometry const> pod
         pod, ThrusterRoot{.bone = Bone::k_chest,
                           .point = point,
                           .tangent = inner ? kneelessTangent(pod, normal, point, center) : normal,
-                          .knee = std::nullopt,
                           .arrival_reach_mm = k_root_arrival_reach_mm});
 }
 
@@ -234,8 +232,7 @@ ThrusterRoot heelRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const&
                               .up = body.inflation + body.foot_half.up};
     return onSideOf(pod, ThrusterRoot{.bone = thrusterBone(pod),
                                       .point = point,
-                                      .tangent = unitOf(center - plainMm(point)),
-                                      .knee = std::nullopt});
+                                      .tangent = unitOf(center - plainMm(point))});
 }
 
 /// \brief The root of pod `index` of `suit`.

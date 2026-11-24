@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -368,9 +369,8 @@ struct ThrusterDemand {
 
 /// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires, its
 ///   unit rest exhaust direction (world), and where it grows from the body: its root (mm, world)
-///   and the root's unit tangent (world), and for a pod whose root has a knee the knee (mm, world)
-///   and the unit direction (world) its trunk passes the knee along; without one `knee_mm` is
-///   nullopt and `knee_tangent` zero.
+///   and the root's unit tangent (world), and the longest arrival handle of its trunk (mm, the
+///   root's `arrival_reach_mm`, `+inf` but on a main pod).
 struct ThrusterPodPose {
     unbound::Vec3<double> center_mm;
     unbound::Vec3<double> axis;
@@ -378,8 +378,7 @@ struct ThrusterPodPose {
     unbound::Vec3<double> idle_axis;
     unbound::Vec3<double> root_mm;
     unbound::Vec3<double> root_tangent;
-    std::optional<unbound::Vec3<double>> knee_mm;
-    unbound::Vec3<double> knee_tangent;
+    double arrival_reach_mm = std::numeric_limits<double>::infinity();
 };
 
 /// \brief Every pod of a suit as drawn, and the torso they ride: `pods[i]` for `i < count` is pod
@@ -409,22 +408,20 @@ struct ThrusterPodPoses {
 ///   unit; when `D` is not lit, `axis == idle_axis`. With `R` the pod's `thrusterRoots` entry and
 ///   `G = torso.bones[R.bone]`: `root_mm = restPointOn(state.spawn.suit_type, torso, R.bone,
 ///   R.point)` in mm, `root_tangent = G.right t.x
-///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit; `knee_mm = restPointOn(
-///   state.spawn.suit_type, torso, R.bone, *R.knee)` in mm when `R.knee` is set, else nullopt;
-///   `knee_tangent = -G.up` then, else zero. So a root and its knee ride the root's bone, which
-///   need not be the pod's. A dark pod under a lit `D` holds a calm pose instead of
-///   `fires[i].axis`: with `u = unit(center_mm - root_mm)`, `A = D.exhaust` when its bone-frame
-///   direction is not `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark only for clearance
-///   stays on the exhaust, so it does not move when it lights); otherwise `A` is the jet direction
-///   allowed by `thrusterForbiddenMask`, in the pod's bone axes, nearest `D.exhaust` among those
-///   with `direction · u >= 0`, or `idle_axis` when there is none. Ties for nearest go to the
-///   lowest `k`. So under a lit `D` a dark pod's outlet does not face its own root (`A · u >= 0`),
-///   unless no allowed direction qualifies and it falls back on `idle_axis`, which carries no such
-///   bound: `idle_axis` itself may face the root (the heavy's waist pods), and without a lit `D`
-///   every pod rests on it. Consequence: each chest orb's centre, expressed in the posed
-///   `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`, `frame_up` of
-///   `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm); each heel orb's
-///   likewise in its `k_foot` part's frame. Pure.
+///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit; `arrival_reach_mm = R.arrival_reach_mm`.
+///   So a root rides the root's bone, which need not be the pod's. A dark pod under a lit `D` holds
+///   a calm pose instead of `fires[i].axis`: with `u = unit(center_mm - root_mm)`, `A = D.exhaust`
+///   when its bone-frame direction is not `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark
+///   only for clearance stays on the exhaust, so it does not move when it lights); otherwise `A` is
+///   the jet direction allowed by `thrusterForbiddenMask`, in the pod's bone axes, nearest
+///   `D.exhaust` among those with `direction · u >= 0`, or `idle_axis` when there is none. Ties for
+///   nearest go to the lowest `k`. So under a lit `D` a dark pod's outlet does not face its own
+///   root (`A · u >= 0`), unless no allowed direction qualifies and it falls back on `idle_axis`,
+///   which carries no such bound: `idle_axis` itself may face the root (the heavy's waist pods),
+///   and without a lit `D` every pod rests on it. Consequence: each chest orb's centre, expressed
+///   in the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
+///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
+///   each heel orb's likewise in its `k_foot` part's frame. Pure.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
@@ -479,37 +476,26 @@ struct ThrusterPodPoses {
 ///     `suitMeshPalette(armor_color, body_color, effect_color)`) with its `k_emissive` entry the
 ///     dish colour, at the dish glow. No housing, nozzle disc or outlet sphere. With `model ==
 ///     k_mesh` also the stilt, in `armor_color`: a sphere of `k_thruster_stilt_root_radius_mm` on
-///     `root_mm` and, on a pod without a knee, an oriented frustum from `root_mm` to `center_mm`,
-///     radii `k_thruster_stilt_root_radius_mm` and `k_thruster_stilt_tip_radius_mm`. On a pod with
-///     a knee the stilt bends there: a second sphere of `k_thruster_stilt_root_radius_mm` on
-///     `knee_mm`, a frustum from `root_mm` to `knee_mm` of that radius at both ends, and a frustum
-///     from `knee_mm` to `center_mm`, radii `k_thruster_stilt_root_radius_mm` and
-///     `k_thruster_stilt_tip_radius_mm`. `k_body` and `k_capsule` draw no stilt.
-///   - `k_tentacle_stalk`, `k_antenna_stalk`: no orb mesh. On a pod without a knee `T =
-///     thrusterStalk(root_mm, root_tangent, center_mm, axis, thrusterPodOutlet(spec.radius) depth,
-///     k_thruster_stalk_radius_mm)` and `Q = sampleTube({T.curve}, k_thruster_stalk_samples,
-///     T.radius_mm, T.radius_mm)`; on a pod with a knee the trunk runs from
-///     the root to the knee and turns to the orb only there: `T = thrusterStalk(knee_mm,
-///     knee_tangent, center_mm, axis, ...)` and `Q = sampleTube({thrusterDropSpan(root_mm,
-///     root_tangent, knee_mm, knee_tangent), T.curve}, ...)` with the same arguments, so
-///     `k_thruster_stalk_samples` pieces per span and one radius over the whole trunk. Then: a
-///     socket sphere of `T.radius_mm` at `root_mm` in `armor_color`; the
+///     `root_mm` and an oriented frustum from `root_mm` to `center_mm`, radii
+///     `k_thruster_stilt_root_radius_mm` and `k_thruster_stilt_tip_radius_mm`. `k_body` and
+///     `k_capsule` draw no stilt.
+///   - `k_tentacle_stalk`, `k_antenna_stalk`: no orb mesh. `T = thrusterStalk(root_mm,
+///     root_tangent, center_mm, axis, thrusterPodOutlet(spec.radius) depth,
+///     k_thruster_stalk_radius_mm, arrival_reach_mm)` and `Q = sampleTube({T.curve},
+///     k_thruster_stalk_samples, T.radius_mm, T.radius_mm)`, one span and one radius over the
+///     whole trunk. Then: a socket sphere of `T.radius_mm` at `root_mm` in `armor_color`; the
 ///     stalk along the whole of `Q`, which ends on `T.bell_mm`, body `armor_color`
 ///     (`k_tentacle_stalk`: `addStripedTube(Q)` with stripes `eyeOrbColor(effect_color)` at
 ///     `k_glow_peak_tentacle_stripe`, whose end sphere lies on `T.bell_mm`, just inside the skin,
 ///     so every stripe runs unbroken to the bell's back; `k_antenna_stalk`:
 ///     `addTelescopingTube(thrusterAntenna(Q))` with rings `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue; on a pod
-///     with a knee, `K` the sample of `Q` on the knee (index `k_thruster_stalk_samples`), instead
-///     `addTelescopingTube(thrusterKneeAntenna(Q, K.arc_mm))`, whose only rings lie past the knee,
-///     and, when `Q` reaches past the knee, a joint sphere of `K.radius_mm` on `K.center_mm` in
-///     `armor_color` that closes the bend; in both cases a sphere of `T.radius_mm` on `T.bell_mm`
-///     in `armor_color`); the bell, a frustum from `T.bell_mm` to `T.nozzle_mm`, from the stalk
-///     radius to `k_thruster_nozzle_mouth_share` of it, in `armor_color`; a nozzle disc on
-///     `T.nozzle_mm` about `T.axis` of the flame's base radius and half thickness
-///     `k_thruster_disc_half_thickness_mm` in the dish colour, at the dish glow. The sphere on
-///     `T.bell_mm` reaches at most the disc's plane, so the disc shows whole whichever way the
-///     trunk arrives.
+///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue, and a
+///     sphere of `T.radius_mm` on `T.bell_mm` in `armor_color`); the bell, a frustum from
+///     `T.bell_mm` to `T.nozzle_mm`, from the stalk radius to `k_thruster_nozzle_mouth_share` of
+///     it, in `armor_color`; a nozzle disc on `T.nozzle_mm` about `T.axis` of the flame's base
+///     radius and half thickness `k_thruster_disc_half_thickness_mm` in the dish colour, at the
+///     dish glow. The sphere on `T.bell_mm` reaches at most the disc's plane, so the disc shows
+///     whole whichever way the trunk arrives.
 ///   Every style fires alike. A firing pod draws exactly one flame cone along the axis: its base on
 ///   the outlet (`thrusterPodOutlet` along the axis, equal to `T.nozzle_mm` on a stalk) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share

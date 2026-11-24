@@ -426,14 +426,8 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                              .root_mm = root_mm,
                              .root_tangent = root_frame.right * root.tangent.x +
                                              root_frame.forward * root.tangent.y +
-                                             root_frame.up * root.tangent.z};
-        if (root.knee.has_value()) {
-            unbound::render3d::Vec3 const knee_render = toRenderVec3(
-                unbound::restPointOn(state.spawn.suit_type, poses.torso, root.bone, *root.knee));
-            poses.pods[index].knee_mm =
-                unbound::Vec3<double>{knee_render.x, knee_render.y, knee_render.z};
-            poses.pods[index].knee_tangent = root_frame.up * -1.0;
-        }
+                                             root_frame.up * root.tangent.z,
+                             .arrival_reach_mm = root.arrival_reach_mm};
     }
     return poses;
 }
@@ -471,29 +465,19 @@ ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
 
 namespace {
 
-/// \brief The stalk of `pod` toward exhaust `axis` as `addThrusters` documents: from the knee along
-///   `knee_tangent` when the pod has one, else from the root along `root_tangent`.
+/// \brief The stalk of `pod` toward exhaust `axis` as `addThrusters` documents: from the root
+///   along `root_tangent`, its arrival handle capped at `arrival_reach_mm`.
 ThrusterStalk thrusterPodStalk(ThrusterPodPose const& pod, unbound::Vec3<double> const& axis,
                                double outlet_depth_mm) {
-    return pod.knee_mm.has_value()
-               ? thrusterStalk(*pod.knee_mm, pod.knee_tangent, pod.center_mm, axis, outlet_depth_mm,
-                               k_thruster_stalk_radius_mm)
-               : thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, axis, outlet_depth_mm,
-                               k_thruster_stalk_radius_mm);
+    return thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, axis, outlet_depth_mm,
+                         k_thruster_stalk_radius_mm, pod.arrival_reach_mm);
 }
 
-/// \brief The sampled path of `pod`'s trunk ending in `stalk`: the drop span from the root to the
-///   knee first when the pod has a knee, then `stalk.curve`; `k_thruster_stalk_samples` pieces per
-///   span, one radius, the stalk's, over the whole path.
-std::vector<TubeSample> thrusterStalkPath(ThrusterPodPose const& pod, ThrusterStalk const& stalk) {
-    if (!pod.knee_mm.has_value()) {
-        return sampleTube(std::span<CubicSpan const>(&stalk.curve, 1), k_thruster_stalk_samples,
-                          stalk.radius_mm, stalk.radius_mm);
-    }
-    std::array<CubicSpan, 2> const spans{
-        thrusterDropSpan(pod.root_mm, pod.root_tangent, *pod.knee_mm, pod.knee_tangent),
-        stalk.curve};
-    return sampleTube(spans, k_thruster_stalk_samples, stalk.radius_mm, stalk.radius_mm);
+/// \brief The sampled path of the trunk `stalk`: `stalk.curve` in `k_thruster_stalk_samples`
+///   pieces, one radius, the stalk's, over the whole path.
+std::vector<TubeSample> thrusterStalkPath(ThrusterStalk const& stalk) {
+    return sampleTube(std::span<CubicSpan const>(&stalk.curve, 1), k_thruster_stalk_samples,
+                      stalk.radius_mm, stalk.radius_mm);
 }
 
 /// \brief The two ends of a trunk ending in `stalk` as `addThrusters` documents: the socket sphere
@@ -578,18 +562,10 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                 if (model == SuitModel::k_mesh && !heel) {
                     entity_renderer.addSphere(toRenderVec3(pod.root_mm),
                                               k_thruster_stilt_root_radius_mm, armor_color);
-                    if (pod.knee_mm.has_value()) {
-                        entity_renderer.addSphere(toRenderVec3(*pod.knee_mm),
-                                                  k_thruster_stilt_root_radius_mm, armor_color);
-                        entity_renderer.addOrientedFrustum(
-                            toRenderVec3(pod.root_mm), toRenderVec3(*pod.knee_mm),
-                            k_thruster_stilt_root_radius_mm, k_thruster_stilt_root_radius_mm,
-                            armor_color);
-                    }
-                    entity_renderer.addOrientedFrustum(
-                        toRenderVec3(pod.knee_mm.value_or(pod.root_mm)),
-                        toRenderVec3(pod.center_mm), k_thruster_stilt_root_radius_mm,
-                        k_thruster_stilt_tip_radius_mm, armor_color);
+                    entity_renderer.addOrientedFrustum(toRenderVec3(pod.root_mm),
+                                                       toRenderVec3(pod.center_mm),
+                                                       k_thruster_stilt_root_radius_mm,
+                                                       k_thruster_stilt_tip_radius_mm, armor_color);
                 }
                 std::array<SDL_FColor, 4> palette = base_palette;
                 palette[emissive] = dish_color;
@@ -602,7 +578,7 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             }
             case ThrusterStyle::k_tentacle_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                addStripedTube(entity_renderer, thrusterStalkPath(pod, stalk), armor_color,
+                addStripedTube(entity_renderer, thrusterStalkPath(stalk), armor_color,
                                eyeOrbColor(effect_color), k_glow_peak_tentacle_stripe);
                 addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm, flame_base_radius_mm,
                                      armor_color, dish_color, glow);
@@ -610,20 +586,9 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             }
             case ThrusterStyle::k_antenna_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                std::vector<TubeSample> const path = thrusterStalkPath(pod, stalk);
-                if (pod.knee_mm.has_value()) {
-                    TubeSample const& knee = path[k_thruster_stalk_samples];
-                    if (path.back().arc_mm > knee.arc_mm) {
-                        entity_renderer.addSphere(toRenderVec3(knee.center_mm), knee.radius_mm,
-                                                  armor_color);
-                    }
-                    addTelescopingTube(entity_renderer, thrusterKneeAntenna(path, knee.arc_mm),
-                                       armor_color, eyeOrbColor(effect_color),
-                                       k_glow_peak_telescope_ring);
-                } else {
-                    addTelescopingTube(entity_renderer, thrusterAntenna(path), armor_color,
-                                       eyeOrbColor(effect_color), k_glow_peak_telescope_ring);
-                }
+                addTelescopingTube(entity_renderer, thrusterAntenna(thrusterStalkPath(stalk)),
+                                   armor_color, eyeOrbColor(effect_color),
+                                   k_glow_peak_telescope_ring);
                 entity_renderer.addSphere(toRenderVec3(stalk.bell_mm), stalk.radius_mm,
                                           armor_color);
                 addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm, flame_base_radius_mm,
