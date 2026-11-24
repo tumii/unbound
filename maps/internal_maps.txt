@@ -4,6 +4,7 @@
 carve_slope
 cave_stress
 pipe_park
+rock_garden
 rolling_hills_1600x1600
 testbed
 tilt_park
