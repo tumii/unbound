@@ -27,6 +27,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // step()'s "Ski field and movement" contract (physics_world.hpp), public state only, every suit.
@@ -2574,6 +2575,47 @@ TEST(SkiLockFloorSmokeTest, AStepWorldLockAlongARegionWallOnASlabNeverSinksBelow
         }
         EXPECT_EQ(locked, 2 * k_one_second) << suit::name(suit) << ": the lock did not hold";
         EXPECT_GT(on_line, 0) << suit::name(suit) << ": the run never reached the lock line";
+    }
+}
+
+// --- unstructured faces never take a lock ---
+
+GameMap flatWithUnstructuredWall() {
+    GameMap map = flatWithWall();
+    map.structures.back().surface = StructureSurface::k_unstructured;
+    return map;
+}
+
+TEST(SkiStepTest, SkiAndAttachBesideAnUnstructuredPlumbWallDoNotLock) {
+    GameMap const built = flatWithWall();
+    GameMap const rock = flatWithUnstructuredWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper a{built};
+        EXPECT_TRUE(
+            a.once(besideWall(suit, layerMm()), skiAttach(k_yaw_py)).state.live.body.ski_locked)
+            << suit::name(suit);
+        Stepper b{rock};
+        EXPECT_FALSE(
+            b.once(besideWall(suit, layerMm()), skiAttach(k_yaw_py)).state.live.body.ski_locked)
+            << suit::name(suit);
+    }
+}
+
+TEST(SkiTickEndTest, AHeldLockEndsOnAnUnstructuredFaceAndHoldsOnItsStructuredTwin) {
+    GameMap const built = flatWithWall();
+    GameMap const rock = flatWithUnstructuredWall();
+    for (suit::SuitType suit : k_suits) {
+        Vec3<Length> const at_wall = feetOf(besideWallAt(suit, minHeightMm(suit) + 300.0));
+        Vec3<Speed> const v = speedMmsVec(0.0, 1000.0, 0.0);
+        SkiStart const start = lockedOnWall();
+        PlayerInputState const held = skiAttach(k_yaw_py);
+        ASSERT_TRUE(held.controls.attach_held);
+        EXPECT_TRUE(
+            skiTickEnd(start, held, false, suit, built, built.structures, at_wall, v).locked)
+            << suit::name(suit);
+        SkiEnd const end = skiTickEnd(start, held, false, suit, rock, rock.structures, at_wall, v);
+        ASSERT_TRUE(end.surface.found) << suit::name(suit);
+        EXPECT_FALSE(end.locked) << suit::name(suit);
     }
 }
 
