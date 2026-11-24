@@ -16,7 +16,9 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound::render3d {
 
@@ -36,9 +38,15 @@ double smoothMax(double a, double b, double k) {
 /// \brief `smin_k(a, b)` as animation/pack_shell.hpp; `k > 0`.
 double smoothMin(double a, double b, double k) { return -smoothMax(-a, -b, k); }
 
-/// \brief What the spine ridge of one suit reads from its rows, in mm.
+/// \brief A chest orb's cavity in the body frame: its centre and `R + k_pack_orb_gap_mm` (mm).
+struct ChestCavity {
+    Vec3<double> center;
+    double radius = 0.0;
+};
+
+/// \brief What the spine ridge and the pack panel's fall of one suit read from their rows, in mm.
 /// \detail `pedestal_half_width` is the socket boss's half width on the ridge, empty without a
-///   socket root on it.
+///   socket root on it; `panel_half_width` is the bottom half width of `packSpinePart(suit)`.
 struct SpineModel {
     double floor_up = 0.0;
     double top_up = 0.0;
@@ -49,6 +57,8 @@ struct SpineModel {
     double fall_height = 0.0;
     std::optional<double> pedestal_half_width;
     std::vector<ExhaustRay> rays;
+    double panel_half_width = 0.0;
+    std::vector<ChestCavity> cavities;
 };
 
 /// \brief The double value of a millimetre quantity.
@@ -70,6 +80,16 @@ SpineModel buildSpineModel(suit::SuitType suit) {
         .rays = suitExhaustRays(suit),
     };
     model.fall_height = k_spine_ridge_fall_share * (model.back_at_floor - model.rear);
+    BodyPart const spine = packSpinePart(suit);
+    model.panel_half_width = spine.taper_bottom_half_right > 0 * mm
+                                 ? mmOf(spine.taper_bottom_half_right)
+                                 : mmOf(spine.half_extents.right);
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != Bone::k_chest) continue;
+        model.cavities.push_back(ChestCavity{
+            .center = {mmOf(pod.center.right), mmOf(pod.center.forward), mmOf(pod.center.up)},
+            .radius = mmOf(pod.radius) + k_pack_orb_gap_mm});
+    }
     for (ArmSocket const& socket : armSockets(suit)) {
         if (std::fabs(socket.root[0]) >= model.top_half_width) continue;
         double const half_width = (k_socket_radius_share[2] * socket.joint_radius_mm) +
@@ -129,19 +149,6 @@ std::optional<double> crownFootMm(SpineModel const& model) {
 }
 
 }  // namespace
-
-double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
-    return smoothMax(packBodyOutsideMm(suit, r, f, u), ridgeFloorMm(suit) - u,
-                     2.0 * k_pack_shell_mm);
-}
-
-EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
-    PackBounds bounds = packShellBounds(suit);
-    bounds.low[2] = ridgeFloorMm(suit) - (2.0 * k_pack_cell_mm);
-    return buildPackSurfaceMesh(
-        bounds, [suit](double r, double f, double u) { return packRidgeOutsideMm(suit, r, f, u); },
-        chest_joint);
-}
 
 double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
     SpineModel const& model = cachedSpineModel(suit);
@@ -214,7 +221,48 @@ double fallOutsideMm(SpineModel const& model, double half_width, double r, doubl
                      2.0 * t);
 }
 
+/// \brief The pack panel's fall: `fallOutsideMm` at the panel's bottom half width, also carved by
+///   every chest orb's cavity where the fall's value is below two cells.
+double panelFallOutsideMm(SpineModel const& model, double r, double f, double u) {
+    double const value = fallOutsideMm(model, model.panel_half_width, r, f, u);
+    if (value >= 2.0 * k_pack_cell_mm || model.cavities.empty()) return value;
+    double hole = model.cavities.front().radius - std::hypot(r - model.cavities.front().center.x,
+                                                             f - model.cavities.front().center.y,
+                                                             u - model.cavities.front().center.z);
+    for (ChestCavity const& cavity : model.cavities) {
+        double const distance =
+            std::hypot(r - cavity.center.x, f - cavity.center.y, u - cavity.center.z);
+        hole = std::max(hole, cavity.radius - distance);
+    }
+    return smoothMax(value, hole, 2.0 * k_pack_shell_mm);
+}
+
 }  // namespace
+
+double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
+    SpineModel const& model = cachedSpineModel(suit);
+    double const t = k_pack_shell_mm;
+    double const panel = smoothMax(packBodyOutsideMm(suit, r, f, u), model.floor_up - u, 2.0 * t);
+    double const value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
+    double const kept =
+        std::max(model.rear - f, exhaustCarveMm(model.rays, Vec3<double>{std::fabs(r), f, u}));
+    return std::max({value, (model.floor_up - model.fall_height) - u,
+                     std::min(kept, model.floor_up + (2.0 * t) - u)});
+}
+
+EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+    SpineModel const& model = cachedSpineModel(suit);
+    double const t = k_pack_shell_mm;
+    PackBounds bounds = packShellBounds(suit);
+    bounds.low[2] = spineRidgeBottomMm(suit) - (2.0 * k_pack_cell_mm);
+    bounds.high[1] = std::max(bounds.high[1], model.back_at_floor + k_spine_ridge_sink_mm + t);
+    double const half_width = model.panel_half_width + (2.0 * t);
+    bounds.low[0] = std::min(bounds.low[0], -half_width);
+    bounds.high[0] = std::max(bounds.high[0], half_width);
+    return buildPackSurfaceMesh(
+        bounds, [suit](double r, double f, double u) { return packRidgeOutsideMm(suit, r, f, u); },
+        chest_joint);
+}
 
 double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
