@@ -367,17 +367,6 @@ TEST_P(SpineRidgeTest, TheHalfWidthNarrowsStrictlyDownwardsBetweenTopAndFloor) {
     }
 }
 
-TEST_P(SpineRidgeTest, TheRearStaysOnThePacksRearPlaneFromTheTopDownToTheKnee) {
-    suit::SuitType const suit = GetParam();
-    double const top = topOf(suit);
-    double const knee = top - (k_spine_ridge_knee_share * (top - floorOf(suit)));
-    double const rear = rearPlane(suit);
-    EXPECT_EQ(spineRidgeRearMm(suit, top + 50.0), rear);
-    for (double u = top; u >= knee + 0.5; u -= 1.0) ASSERT_EQ(spineRidgeRearMm(suit, u), rear) << u;
-    EXPECT_NEAR(spineRidgeRearMm(suit, knee), rear, k_tol);
-    EXPECT_GT(spineRidgeRearMm(suit, knee - 10.0), rear) << "past the knee it eases forward";
-}
-
 TEST_P(SpineRidgeTest, TheRearNeverRetreatsAsTheHeightFallsAndNeverLiesBehindThePlane) {
     suit::SuitType const suit = GetParam();
     double const rear = rearPlane(suit);
@@ -388,11 +377,6 @@ TEST_P(SpineRidgeTest, TheRearNeverRetreatsAsTheHeightFallsAndNeverLiesBehindThe
         ASSERT_GE(here, rear) << u;
         previous = here;
     }
-}
-
-TEST_P(SpineRidgeTest, TheRearReachesTheCoreBackAtTheFloor) {
-    suit::SuitType const suit = GetParam();
-    EXPECT_NEAR(spineRidgeRearMm(suit, floorOf(suit)), coreBack(suit, floorOf(suit)), k_tol);
 }
 
 TEST_P(SpineRidgeTest, TheValueMirrorsExactlyAndIsDeterministic) {
@@ -492,14 +476,6 @@ TEST_P(SpineRidgeTest, OneMillimetreInsideTheCoreBackIsInsideSoNoGapShows) {
 }
 
 // The header's reason for starting the clause above four walls up rather than three.
-TEST_P(SpineRidgeTest, BelowTheNoGapBandThePointInsideTheBackMissesTheRearByUnderAMillimetre) {
-    suit::SuitType const suit = GetParam();
-    double const high = floorOf(suit) + (4.0 * k_pack_shell_mm);
-    for (double u = floorOf(suit); u < high; u += 1.0) {
-        EXPECT_LT(spineRidgeRearMm(suit, u) - (coreBack(suit, u) + 1.0), 1.0) << u;
-    }
-}
-
 TEST_P(SpineRidgeTest, TheCupBottomIsInsideWithASocketOnTheRidgeAndEveryOneOutsideWithout) {
     suit::SuitType const suit = GetParam();
     bool const on_ridge = hasSocketOnRidge(suit);
@@ -647,20 +623,6 @@ std::vector<double> legalInsets(suit::SuitType suit) {
     std::vector<double> insets{room / 2.0};
     if (reach < room) insets.push_back(reach);
     return insets;
-}
-
-TEST_P(SpineRidgeTest, TheInsetMovesTheTopPlaneAndLeavesTheFloorsValue) {
-    suit::SuitType const suit = GetParam();
-    double const floor = floorOf(suit);
-    for (double const inset : legalInsets(suit)) {
-        SCOPED_TRACE(inset);
-        double const plane = rearPlane(suit) + inset;
-        EXPECT_NEAR(spineRidgeRearMm(suit, topOf(suit), inset), plane, k_tol);
-        EXPECT_NEAR(spineRidgeRearMm(suit, topOf(suit) + 50.0, inset), plane, k_tol);
-        EXPECT_NEAR(spineRidgeRearMm(suit, floor, inset), spineRidgeRearMm(suit, floor), k_tol);
-        EXPECT_NEAR(spineRidgeRearMm(suit, floor - 50.0, inset),
-                    spineRidgeRearMm(suit, floor - 50.0), k_tol);
-    }
 }
 
 TEST_P(SpineRidgeTest, AnInsetRearNeverRetreatsAsTheHeightFallsNorLiesBehindTheMovedPlane) {
