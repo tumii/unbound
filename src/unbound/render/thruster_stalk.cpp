@@ -8,7 +8,7 @@ namespace unbound::render {
 
 ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,
                             Vec3<double> const& center_mm, Vec3<double> const& axis,
-                            double outlet_depth_mm, double radius_mm) {
+                            double outlet_depth_mm, double radius_mm, double arrival_reach_max_mm) {
     Vec3<double> const nozzle = center_mm + axis * outlet_depth_mm;
     Vec3<double> const bell = nozzle - axis * k_thruster_nozzle_length_mm;
     double const span_mm = magnitude(bell - root_mm);
@@ -23,13 +23,14 @@ ThrusterStalk thrusterStalk(Vec3<double> const& root_mm, Vec3<double> const& roo
             arrival = turned / magnitude(turned);
         }
     }
-    return ThrusterStalk{.curve = {.control_mm = {root_mm, root_mm + root_tangent * handle,
-                                                  bell - arrival * handle, bell}},
-                         .root_mm = root_mm,
-                         .bell_mm = bell,
-                         .nozzle_mm = nozzle,
-                         .axis = axis,
-                         .radius_mm = radius_mm};
+    return ThrusterStalk{
+        .curve = {.control_mm = {root_mm, root_mm + root_tangent * handle,
+                                 bell - arrival * std::min(handle, arrival_reach_max_mm), bell}},
+        .root_mm = root_mm,
+        .bell_mm = bell,
+        .nozzle_mm = nozzle,
+        .axis = axis,
+        .radius_mm = radius_mm};
 }
 
 CubicSpan thrusterDropSpan(Vec3<double> const& root_mm, Vec3<double> const& root_tangent,

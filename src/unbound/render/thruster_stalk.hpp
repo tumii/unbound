@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <span>
 
 #include "src/unbound/render/tube_path.hpp"
@@ -56,13 +57,17 @@ struct ThrusterStalk {
 
 /// \brief The trunk from `root_mm`, leaving along `root_tangent`, to the back of the nozzle bell
 ///   of the pod at `center_mm` with exhaust `axis`.
-/// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`; every input
-///   finite. A root on the bell's back gives a curve of four equal points.
+/// \pre `root_tangent` and `axis` unit; `outlet_depth_mm >= 0`; `radius_mm > 0`;
+///   `arrival_reach_max_mm > 0`; every input finite but `arrival_reach_max_mm`, which may be
+///   `+inf`. A root on the bell's back gives a curve of four equal points.
 /// \detail `nozzle_mm = center_mm + outlet_depth_mm axis`, `bell_mm = nozzle_mm -
 ///   k_thruster_nozzle_length_mm axis`, `L = |bell_mm - root_mm|`, `s = k_thruster_stiffness`, `u =
 ///   (bell_mm - root_mm) / L`, `c = axis · u`, the arrival `a = axis` when `c >= 0` or `L == 0`,
 ///   else `a = unit(axis - (1 + k_thruster_arrival_lead) c u)`; `curve = (root_mm, root_mm + s L
-///   root_tangent, bell_mm - s L a, bell_mm)`, `axis` and `radius_mm` as given. Consequences: the
+///   root_tangent, bell_mm - min(s L, arrival_reach_max_mm) a, bell_mm)`, `axis` and `radius_mm`
+///   as given. So with the default (or any `arrival_reach_max_mm >= s L`) the arrival handle is `s
+///   L` long, as long as the root's; with a smaller one it is exactly `arrival_reach_max_mm` long
+///   along the same `a`, and the root's handle is unchanged. Consequences: the
 ///   curve starts on the root along `root_tangent`; it ends on the bell's back moving along `axis`
 ///   when the exhaust does not point back at the root, so the bell, the straight piece from
 ///   `bell_mm` to `nozzle_mm`, continues it without a turn; otherwise it ends moving forward along
@@ -71,10 +76,10 @@ struct ThrusterStalk {
 ///   outlet sphere exactly as an orb's does, so a flame starts where an orb's flame starts;
 ///   `bell_mm` and `nozzle_mm` move continuously with `axis`. For `root_tangent == axis` along the
 ///   chord the curve is straight. Pure, deterministic.
-[[nodiscard]] ThrusterStalk thrusterStalk(Vec3<double> const& root_mm,
-                                          Vec3<double> const& root_tangent,
-                                          Vec3<double> const& center_mm, Vec3<double> const& axis,
-                                          double outlet_depth_mm, double radius_mm);
+[[nodiscard]] ThrusterStalk thrusterStalk(
+    Vec3<double> const& root_mm, Vec3<double> const& root_tangent, Vec3<double> const& center_mm,
+    Vec3<double> const& axis, double outlet_depth_mm, double radius_mm,
+    double arrival_reach_max_mm = std::numeric_limits<double>::infinity());
 
 /// \brief The first span of a trunk with a knee: from `root_mm`, leaving along `root_tangent`, to
 ///   `knee_mm`, arriving along `knee_tangent`.
