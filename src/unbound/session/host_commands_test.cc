@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -32,6 +33,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/agent_identity.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -676,6 +678,231 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
     for (PlayerState const& p : host.state().agents) {
         if (p.spawn.agent_id == agent_id) EXPECT_EQ(p.spawn.team_id, 2);
     }
+}
+
+// --- KickBanCommand / MuteCommand ---------------------------------------------------------
+
+TEST_F(HostCommandsTest, KickBanOfABotOrAnUnknownIdChangesNothingAndSendsNoLine) {
+    addBots(2);
+    std::vector<std::uint64_t> const ids = rosterIds();
+    (void)localLines();
+    for (std::uint64_t id : {ids[0], std::uint64_t{987'654'321}}) {
+        HostCommandOutcome const o = run(KickBanCommand{.agent_id = id});
+        expectNoFlags(o);
+    }
+    EXPECT_EQ(rosterIds(), ids);
+    expectOneBodyPerRosterEntry();
+    EXPECT_TRUE(localLines().empty());
+}
+
+TEST_F(HostCommandsTest, MuteOfABotChangesNothing) {
+    addBots(1);
+    (void)localLines();
+    expectNoFlags(run(MuteCommand{.agent_id = m_roster[0].agent_id, .muted = true}));
+    EXPECT_FALSE(m_host.isMuted(m_roster[0].agent_id));
+    EXPECT_TRUE(localLines().empty());
+}
+
+// A tdm host over the loopback link and its joiners, with the session thread played by the test:
+// every chat command the host types is taken from the queue and run through executeHostCommand.
+class ModerationSession {
+   public:
+    struct Joiner {
+        Channel* link = nullptr;
+        ReliableStream stream;
+        std::int64_t now_ticks = 0;
+        std::uint64_t agent_id = k_unspawned_agent_id;
+        std::vector<ChatLine> chat;
+        std::vector<JoinRefusalReason> refusals;
+    };
+
+    ModerationSession()
+        : m_host(
+              m_flat, WorldState{}, &m_link.server(),
+              [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5),
+          m_recording(replay::Role::k_server, replaySettings()) {
+        m_recording.beginMap("flat", 0);
+        m_host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+        m_host.setModeRules(m_mode_rules);
+    }
+
+    GameHost& host() { return m_host; }
+
+    Joiner& add(bool first) {
+        m_joiners.push_back(std::make_unique<Joiner>());
+        m_joiners.back()->link = first ? &m_link.client() : &m_link.addClient();
+        return *m_joiners.back();
+    }
+
+    void pump(int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            for (auto& j : m_joiners) {
+                for (std::vector<std::byte>& out : j->stream.drainOutgoing(++j->now_ticks)) {
+                    j->link->send(std::move(out));
+                }
+            }
+            m_link.advance();
+            m_host.poll();
+            m_host.tick();
+            m_link.advance();
+            for (auto& j : m_joiners) receive(*j);
+        }
+    }
+
+    // Hello, team 1, a body, then the name and uid.
+    void join(Joiner& j, std::string const& name, std::uint64_t uid) {
+        j.link->send(encodeHello());
+        j.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+        for (int t = 0; t < 200 && j.agent_id == k_unspawned_agent_id; ++t) pump(1);
+        j.link->send(encodePlayerInfo(
+            AgentIdentity{.name = name, .body_color = {1, 2, 3, 255}, .uid = uid}));
+        pump(6);
+    }
+
+    void say(Joiner& j, std::string const& text) {
+        j.stream.send(encodeChat(ChatMessage{ChatScope::k_all, text}));
+        pump(6);
+    }
+
+    // The host types `text`; every queued command runs through the executor.
+    void hostTypes(std::string const& text) {
+        m_host.postLocalChat(ChatScope::k_all, text);
+        for (PendingCommand& p : m_host.takePendingCommands()) {
+            (void)executeHostCommand(m_target, std::move(p));
+        }
+        pump(6);
+    }
+
+   private:
+    void receive(Joiner& j) {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : j.link->receive()) {
+            try {
+                j.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            switch (messageType(dg)) {
+                case MessageType::k_chat_line:
+                    j.chat.push_back(decodeChatLine(dg));
+                    break;
+                case MessageType::k_join_refused:
+                    j.refusals.push_back(decodeJoinRefused(dg));
+                    break;
+                case MessageType::k_welcome: {
+                    std::uint64_t const id = decodeWelcomeAgentId(dg);
+                    if (id != k_unspawned_agent_id) {
+                        j.agent_id = id;
+                    } else if (j.agent_id == k_unspawned_agent_id) {
+                        j.link->send(encodeSpawnRequest(
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
+    GameMap const m_flat = makeFlatMap();
+    LoopbackLink m_link;
+    GameHost m_host;
+    replay::RecordingSession m_recording;
+    ModeRules const m_configured = rulesFor(ModeKind::k_tdm);
+    ModeRules m_mode_rules = m_configured;
+    std::vector<BotEntry> m_roster;
+    std::optional<GameMap> m_owned_map;
+    GameMap const* m_active_map = &m_flat;
+    std::string m_map_stem = "flat";
+    MovementConstraint m_constraint{};
+    std::mt19937 m_bot_rng{7};
+    std::vector<std::unique_ptr<Joiner>> m_joiners;
+    HostCommandTarget m_target{
+        .host = m_host,
+        .roster = m_roster,
+        .owned_map = m_owned_map,
+        .active_map = m_active_map,
+        .map_stem = m_map_stem,
+        .mode_rules = m_mode_rules,
+        .configured_rules = m_configured,
+        .ctf_overtime_min = 7,
+        .constraint = m_constraint,
+        .bot_rng = m_bot_rng,
+        .spawn_hold = NanosecondI64{},
+        .log_tag = "test",
+        .replay = m_recording,
+        .replay_fidelity = replay::Fidelity::k_low,
+    };
+};
+
+bool said(std::vector<ChatLine> const& lines, std::uint64_t from, std::string const& text) {
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](ChatLine const& l) { return l.from_agent == from && l.text == text; });
+}
+
+std::string const k_no_uid_line = "kicked, not banned: no player uid";
+
+TEST(HostCommandsModerationTest, KickBanOfAJoinerWithoutAUidTellsTheSender) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 0);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    (void)s.host().takeLocalChat();
+    s.hostTypes("/kickban alpha");
+    EXPECT_FALSE(a.refusals.empty());
+    EXPECT_EQ(s.host().joinerCount(), 0u);
+    EXPECT_TRUE(said(s.host().takeLocalChat(), k_server_chat_agent_id, k_no_uid_line));
+}
+
+TEST(HostCommandsModerationTest, KickBanOfAJoinerWithAUidSendsNoNoUidLine) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    (void)s.host().takeLocalChat();
+    s.hostTypes("/kickban alpha");
+    EXPECT_TRUE(s.host().isBanned(1001));
+    EXPECT_FALSE(said(s.host().takeLocalChat(), k_server_chat_agent_id, k_no_uid_line));
+}
+
+TEST(HostCommandsModerationTest, MuteAndUnmuteRunSetMuted) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    s.hostTypes("/mute alpha");
+    EXPECT_TRUE(s.host().isMuted(a.agent_id));
+    s.hostTypes("/unmute alpha");
+    EXPECT_FALSE(s.host().isMuted(a.agent_id));
+}
+
+// The plan's smoke: the host mutes A, whose line no longer reaches B; the host kickbans B through
+// the session executor; B is refused, and so is a fresh peer announcing B's uid.
+TEST(HostCommandsModerationTest, SmokeMuteThenKickbanThroughTheExecutor) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    ModerationSession::Joiner& b = s.add(false);
+    s.join(a, "alpha", 1001);
+    s.join(b, "bravo", 2002);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+
+    s.hostTypes("/mute alpha");
+    EXPECT_TRUE(said(b.chat, k_server_chat_agent_id, "alpha is muted"));
+    s.say(a, "can you hear me");
+    EXPECT_FALSE(said(b.chat, a.agent_id, "can you hear me"));
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, "you are muted"));
+
+    s.hostTypes("/kickban bravo");
+    ASSERT_FALSE(b.refusals.empty());
+    EXPECT_EQ(b.refusals.front(), JoinRefusalReason::k_kicked);
+    EXPECT_TRUE(s.host().isBanned(2002));
+    EXPECT_EQ(s.host().joinerCount(), 1u);
+
+    ModerationSession::Joiner& c = s.add(false);
+    s.join(c, "bravo_again", 2002);
+    EXPECT_FALSE(c.refusals.empty()) << "a fresh peer with the banned uid got in";
+    EXPECT_EQ(s.host().joinerCount(), 1u);
 }
 
 }  // namespace
