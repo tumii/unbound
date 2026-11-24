@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <span>
 
@@ -19,9 +20,10 @@ inline constexpr double k_root_shoulder_share = 0.75;
 ///   (engineering).
 inline constexpr double k_root_sink_mm = 10.0;
 
-/// \brief How far a ridge pod's root cast sits below the lower edge of the small slot's carrier
-///   tube (mm): about one trunk radius (engineering).
-inline constexpr double k_root_tube_drop_mm = 24.0;
+/// \brief The height (mm, body frame) the ridge pods' roots of each suit are cast at, indexed by
+///   `suit::SuitType` (light, medium, heavy): between the stow floor and the small slot's tubes
+///   (engineering; the trunk clauses of `thrusterRoots` are measured at these heights).
+inline constexpr std::array<double, 3> k_ridge_root_up_mm{1027.0, 1146.0, 1238.0};
 /// \brief How far below the higher of their two roots (mm) two ridge trunks of one side may merge:
 ///   above that height they sink into each other as one base, below it
 ///   `k_root_pair_overlap_max_mm` bounds them (engineering).
@@ -93,7 +95,7 @@ struct ThrusterRoot {
 ///   `k_tube_rows[suit].slots[StowSlot::k_small]`. Rules:
 ///   - ridge pods (`isRidgeThruster(role)`): `bone == k_chest`; `knee` set on a main, nullopt on
 ///     the waist. Per side the ridge pods rank by `|c.right|`, ties by index: rank `k` of `n`.
-///     With `u_r = T.base.up - T.radius - k_root_tube_drop_mm`, `x_0 = spineRidgeHalfWidthMm(suit,
+///     With `u_r = k_ridge_root_up_mm[suit]`, `x_0 = spineRidgeHalfWidthMm(suit,
 ///     u_r) + k_root_flank_gap_mm`: a flat side (`n <= 2`) has `x = x_0 + k k_root_pitch_mm`,
 ///     `lift = 0`, `u_k = floor - k_root_knee_drop_mm`; a stacked side (`n > 2`) has `x = x_0 + k
 ///     k_root_pitch_mm / 2`, and for even `k` (the lower layer) `lift = 0`, `u_k = floor -
@@ -104,17 +106,17 @@ struct ThrusterRoot {
 ///     glutes' upper edge lies on a glute. `point` is the root hit moved `lift - k_root_sink_mm`
 ///     along its outward normal `n`, rounded to whole mm. A main: `tangent = unit((0, 0, -1) +
 ///     k_root_lean n)`, `knee` the knee hit moved `k_root_knee_stand_mm + lift` outward along its
-///     normal, rounded to whole mm. The waist: `tangent` by the knee-less rule below. So `floor <
-///     point.up < T.base.up - T.radius` on a lower-layer or flat root (an upper-layer root within
-///     `k_root_layer_mm` of that band), `knee.up < floor` on a flat or lower-layer knee (its
-///     move is shorter than its drop), a main's `tangent.z < 0`, per side the lanes `x` rise
-///     strictly with rank, and on a stacked side the upper layer's knee cast height `u_k` lies
-///     `k_root_lower_knee_drop_mm - k_root_knee_drop_mm` above the lower layer's. The moves along
-///     the normals have sideways and vertical parts the rule does not bound, so the rule alone
-///     orders neither the root points nor the knees: that per side the roots' `|point.right|`
-///     rise strictly with rank, that an upper-layer `knee.up < floor`, and that on a stacked side
-///     every upper-layer knee lies above every lower-layer knee hold on the shipped suits, as
-///     found, not as consequences;
+///     normal, rounded to whole mm. The waist: `tangent` by the knee-less rule below. On every
+///     shipped suit `floor < point.up < T.base.up - T.radius` on a lower-layer or flat root (an
+///     upper-layer root within `k_root_layer_mm` of that band), as found, not as a consequence of
+///     the rule; `knee.up < floor` on a flat or lower-layer knee (its move is shorter than its
+///     drop), a main's `tangent.z < 0`, per side the lanes `x` rise strictly with rank, and on a
+///     stacked side the upper layer's knee cast height `u_k` lies `k_root_lower_knee_drop_mm -
+///     k_root_knee_drop_mm` above the lower layer's. The moves along the normals have sideways and
+///     vertical parts the rule does not bound, so the rule alone orders neither the root points nor
+///     the knees: that per side the roots' `|point.right|` rise strictly with rank, that an
+///     upper-layer `knee.up < floor`, and that on a stacked side every upper-layer knee lies above
+///     every lower-layer knee hold on the shipped suits, as found, not as consequences;
 ///   - `k_shoulder`: `bone == k_chest`, `knee` nullopt. Cast from `c` toward
 ///     `(k_root_shoulder_share |J.right|, Y.forward, Y.up)` on its side, `J` the drawn shoulder
 ///     joint, `Y` the drawn yoke, onto the drawn yoke and chest;

@@ -165,9 +165,7 @@ ThrusterRoot ridgeRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const
     double const pitch_mm = stacked ? k_root_pitch_mm / 2.0 : k_root_pitch_mm;
     double const knee_drop_mm =
         stacked && !upper_layer ? k_root_lower_knee_drop_mm : k_root_knee_drop_mm;
-    TubeArmGeometry const& tube =
-        k_tube_rows[toUnderlying(suit)].slots[toUnderlying(StowSlot::k_small)]->right_tube;
-    double const root_up_mm = plainMm(tube.base.up) - plainMm(tube.radius) - k_root_tube_drop_mm;
+    double const root_up_mm = k_ridge_root_up_mm[toUnderlying(suit)];
     double const knee_up_mm = plainMm(suitGeometry(suit).stow_floor_up) - knee_drop_mm;
     double const right_mm = render3d::spineRidgeHalfWidthMm(suit, root_up_mm) +
                             k_root_flank_gap_mm + (static_cast<double>(rank) * pitch_mm);
