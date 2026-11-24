@@ -192,9 +192,10 @@ Gotchas:
 
 ### Hand-edited content
 
-These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1, T2 and T:A maps have none: every T1, T2 and T:A source is exactly what its conversion command writes (the T2 and T:A colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
+These live only in the checked-in classic sources (the default variants inherit them) and are lost by a re-conversion. The T1, T2 and T:A classic sources have none: every T1, T2 and T:A source is exactly what its conversion command writes (the T2 and T:A colours and sun are carried over by `--style-from`). The T2 bake orientation is the converter's `rotate_quarter_turns` (team 1 south), applied on purpose.
 
 - `rotate_quarter_turns` on `rolling_hills`.
+- `dangerous_crossing_t1` has its own source, `maps/dangerous_crossing_t1_source/`: the `t1_dangerous_crossing` conversion with each base as one tapered box with cuts (flag tunnel, niches, shaft, roof tunnel), the pagodas as a roof over a 45° bevelled base, and each bridge block as a deck filler with two poles. A re-conversion of `t1_dangerous_crossing` does not reach it.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 
