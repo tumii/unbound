@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <exception>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -15,6 +16,8 @@
 #include "src/unbound/session/session_feed.hpp"
 #include "src/unbound/session/session_world.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/state/world.hpp"
 
 namespace unbound {
@@ -48,10 +51,13 @@ void rebuildLocalWorld(LocalCommandTarget& target, LocalCommandOutcome& outcome)
     outcome.world_rebuilt = true;
 }
 
-/// \brief Switches the running rules to `kind` and makes the ego a spectator.
-void changeLocalMode(LocalCommandTarget& target, ModeKind kind, LocalCommandOutcome& outcome) {
-    target.mode_rules =
-        rulesForCommandedMode(kind, target.configured_rules, target.ctf_overtime_min);
+/// \brief Switches the running rules to `kind` with `preset` (empty: none) and the stored rule
+///   settings, records the running preset, and makes the ego a spectator.
+void changeLocalMode(LocalCommandTarget& target, ModeKind kind,
+                     std::optional<std::string> const& preset, LocalCommandOutcome& outcome) {
+    target.mode_rules = rulesForModeChange(kind, preset.value_or(""), target.configured_rules,
+                                           target.ctf_overtime_min, target.rule_overlay);
+    target.running_preset = preset.value_or("");
     target.server.setModeRules(target.mode_rules);
     target.server.assignSpectator(k_ego_agent_id);
     outcome.mode_changed = true;
@@ -71,7 +77,22 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
                     target.owned_map = std::move(new_map);
                     target.active_map = &*target.owned_map;
                     target.loaded_map_name = mapPathForStem(cmd.stem);
-                    if (cmd.mode) changeLocalMode(target, *cmd.mode, outcome);
+                    if (cmd.mode) {
+                        changeLocalMode(target, *cmd.mode, cmd.preset, outcome);
+                    } else {
+                        ModeRules const next =
+                            withRuleOverlay(target.mode_rules, target.rule_overlay);
+                        if (next != target.mode_rules) {
+                            bool const teams_changed =
+                                next.team_count != target.mode_rules.team_count;
+                            target.mode_rules = next;
+                            target.server.setModeRules(target.mode_rules);
+                            if (teams_changed) {
+                                target.server.assignSpectator(k_ego_agent_id);
+                                outcome.mode_changed = true;
+                            }
+                        }
+                    }
                     rebuildLocalWorld(target, outcome);
                     std::printf("[session] map changed to %s\n", cmd.stem.c_str());
                 } catch (std::exception const& e) {
@@ -80,7 +101,7 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
             } else if constexpr (std::is_same_v<Command, RestartCommand>) {
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SetModeCommand>) {
-                changeLocalMode(target, cmd.kind, outcome);
+                changeLocalMode(target, cmd.kind, cmd.preset, outcome);
                 rebuildLocalWorld(target, outcome);
             } else if constexpr (std::is_same_v<Command, SpawnBotsCommand>) {
                 bool truncated = false;
@@ -116,6 +137,12 @@ LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target, ServerComman
             } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
                 if (!target.server.forfeit(cmd.agent_id)) {
                     outcome.lines.emplace_back(k_forfeit_refused_line);
+                }
+            } else if constexpr (std::is_same_v<Command, SetRuleSettingCommand>) {
+                RuleSetting const* const setting = findRuleSetting(cmd.key);
+                if (setting && cmd.value >= setting->min && cmd.value <= setting->max) {
+                    target.rule_overlay[cmd.key] = cmd.value;
+                    outcome.lines.push_back(ruleSettingStoredLine(cmd.key, cmd.value));
                 }
             }
         },

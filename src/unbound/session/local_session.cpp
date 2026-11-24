@@ -51,6 +51,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_role.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -171,6 +172,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::vector<BotEntry> bot_roster =
         seedBotRoster(bots, requestedBotTeam(bot_team), k_ego_agent_id + 1);
     ModeRules const configured_rules = mode_rules;
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     // Listen-server: the app hosts the authoritative GameServer (the same
@@ -329,10 +332,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             SessionInfo{!session_constraint.clamped(), respawn_delay_s, 0.0, loaded_map_name},
             mode_rules.team_count);
     };
-    LocalCommandTarget command_target{server,           bot_roster,       owned_map,
-                                      active_map,       loaded_map_name,  mode_rules,
-                                      configured_rules, ctf_overtime_min, session_constraint,
-                                      bot_rng,          bot_spawn_hold};
+    LocalCommandTarget command_target{server,           bot_roster,         owned_map,
+                                      active_map,       loaded_map_name,    mode_rules,
+                                      configured_rules, ctf_overtime_min,   rule_overlay,
+                                      running_preset,   session_constraint, bot_rng,
+                                      bot_spawn_hold};
     auto const execute_local_command = [&](ServerCommand const& server_command) {
         LocalCommandOutcome const outcome = executeLocalCommand(command_target, server_command);
         if (outcome.mode_changed) {
@@ -482,6 +486,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                    bot_roster.size(),
                                    mapHostsSliceWars(*active_map)};
             context.rights = CommandRights::k_host;
+            context.rule_overlay = rule_overlay;
+            context.running_preset = running_preset;
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {
