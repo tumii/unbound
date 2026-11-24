@@ -22,6 +22,7 @@ TEST(BuildStampTest, CommitIsUnknownOrEightLowercaseHexDigits) {
 
 TEST(BuildStampTest, CommitIsConstantForTheProcess) { EXPECT_EQ(buildCommit(), buildCommit()); }
 
+// ISSUE 26-11-24-06 Build-note test goes red when a note is set in .bazelrc.local
 TEST(BuildStampTest, NoteIsEmptyWithoutTheFlag) { EXPECT_EQ(buildNote(), ""); }
 
 #ifndef _WIN32
