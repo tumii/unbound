@@ -31,6 +31,7 @@ test_suite(
         "//src/unbound/physics:collision_performance_test",
         "//src/unbound/render:mount_mesh_test",
         "//src/unbound/render:pack_ridge_test",
+        "//src/unbound/render:structure_mesh_test",
         "//src/unbound/render:suit_mesh_quality_test",
         "//src/unbound/render:suit_mesh_test",
         "//src/unbound/visibility:knowledge_performance_test",
