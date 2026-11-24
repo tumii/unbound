@@ -415,8 +415,6 @@ cc_test(
     ],
 )
 
-# capsuleBoxOverlap / capsuleWedgeOverlap on tilted solids: rigidity against the untilted twin,
-# the dispatch, the support and nearest-surface queries, and step() on tilted solids.
 # The solid capsule: its overlap and dispatch, its rope axis and the rope wrapping round it.
 cc_test(
     name = "capsule_solid_test",
@@ -439,6 +437,8 @@ cc_test(
     ],
 )
 
+# capsuleBoxOverlap / capsuleWedgeOverlap on tilted solids: rigidity against the untilted twin,
+# the dispatch, the support and nearest-surface queries, and step() on tilted solids.
 cc_test(
     name = "tilt_collision_test",
     srcs = ["tilt_collision_test.cc"],

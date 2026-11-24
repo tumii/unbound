@@ -1220,8 +1220,9 @@ bool capsuleCapsuleSolidOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length>
     double const dist = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
     double const reach_mm = capsule.radius_mm + radius.numerical_value_in(mm);
     if (!(dist < reach_mm)) return false;
-    Vec3<double> const n = dist > 0.0 ? Vec3<double>{delta.x / dist, delta.y / dist, delta.z / dist}
-                                      : Vec3<double>{0.0, 0.0, 1.0};
+    Vec3<double> const n = dist > 1e-9
+                               ? Vec3<double>{delta.x / dist, delta.y / dist, delta.z / dist}
+                               : Vec3<double>{0.0, 0.0, 1.0};
     *normal = n;
     *penetration = (reach_mm - dist) * mm;
     if (contact_point != nullptr) *contact_point = b + n * (capsule.radius_mm * mm);
