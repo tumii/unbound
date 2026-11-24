@@ -30,6 +30,8 @@ Vec3<double> unit(Vec3<double> const& v) {
     return l > 0.0 ? v / l : Vec3<double>{};
 }
 
+// ISSUE 26-11-24-13 yaw-only: k_edge pivots on a pitched or rolled box or wedge sit on the untilted
+// edges
 Vec3<double> localToWorld(StructurePrimitive const& s, double x, double y, double z) {
     double const c = std::cos(s.yaw_rad);
     double const sn = std::sin(s.yaw_rad);

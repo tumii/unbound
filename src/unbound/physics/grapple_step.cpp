@@ -392,6 +392,7 @@ double pivotArcLength(RopePivot const& pivot, Vec3<double> const& far_neighbour,
 /// \detail The rope enters it when Y lies behind the face plane at the anchor and the leg from the
 ///   anchor to Y, swept against that structure alone, touches it. Returns false when the rope
 ///   snaps.
+// ISSUE 26-11-24-15 the capsule case of the wrap entry has no test
 bool wrapAnchorStructure(AgentGrapple& grapple, std::size_t anchor_structure,
                          Vec3<double> const& anchor_mm, Vec3<double> const& owner_end_mm,
                          GameMap const& map) {
