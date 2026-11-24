@@ -727,6 +727,8 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// half_z_mm not >= 0 (parseManifest never produces one) fails `bake: structure <i>: a capsule
 /// needs radius_mm > 0 and half_z_mm >= 0` or `bake: features[<i>].blocks[<j>]: a capsule needs
 /// radius_mm > 0 and half_z_mm >= 0`, so every baked capsule has a non-negative half length.
+/// A feature whose block_placements is not as long as its blocks fails `bake: features[<i>]:
+/// needs one block placement per block`.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
