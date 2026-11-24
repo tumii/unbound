@@ -591,5 +591,38 @@ TEST(ThrusterAntennaFromTest, BetweenItIsOnePlainSleeveThenTheAntennaOfTheRest) 
     }
 }
 
+TEST(ThrusterLeadDirectionTest, IsUnitLevelAndTurnsLessThanARightAngleFromBehindTheTangent) {
+    V const up = unit(V{0.2, -0.1, 1.0});
+    V const forward = unit(minus(V{0.0, 1.0, 0.0}, scaled(up, dotOf(V{0.0, 1.0, 0.0}, up))));
+    for (V const& tangent : exhaustAxes()) {
+        V const d = thrusterLeadDirection(tangent, up, forward);
+        EXPECT_NEAR(length(d), 1.0, k_exact_tol);
+        EXPECT_NEAR(dotOf(d, up), 0.0, k_exact_tol);
+        EXPECT_GT(dotOf(d, scaled(tangent, -1.0)), 0.0);
+        CubicSpan const lead = thrusterLeadIn(k_root, tangent, d);
+        EXPECT_NEAR(dotOf(minus(lead.control_mm[0], k_root), up), 0.0, k_exact_tol);
+    }
+}
+
+TEST(ThrusterLeadDirectionTest, ATangentAlongUpLeadsInFromForward) {
+    V const up{0.0, 0.0, 1.0};
+    V const forward{0.0, 1.0, 0.0};
+    for (V const& tangent : {up, scaled(up, -1.0)}) {
+        expectNear(thrusterLeadDirection(tangent, up, forward), forward, 0.0);
+    }
+}
+
+TEST(ThrusterRingClearArcTest, TheViewOverloadGivesTheVectorOverloadsResult) {
+    std::vector<TubeSample> const path = pathFrom(V{}, V{300.0, 0.0, 0.0});
+    std::vector<std::vector<TubeSample>> const others{
+        pathFrom(V{}, V{0.0, 300.0, 0.0}), pathFrom(V{0.0, 1000.0, 0.0}, V{300.0, 1000.0, 0.0})};
+    std::vector<std::span<TubeSample const>> views(others.begin(), others.end());
+    EXPECT_EQ(thrusterRingClearArcMm(path, std::span<std::span<TubeSample const> const>(views)),
+              thrusterRingClearArcMm(path, others));
+    std::vector<std::span<TubeSample const>> const none;
+    EXPECT_EQ(thrusterRingClearArcMm(path, std::span<std::span<TubeSample const> const>(none)),
+              path.front().arc_mm);
+}
+
 }  // namespace
 }  // namespace unbound::render
