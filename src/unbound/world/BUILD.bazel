@@ -857,6 +857,7 @@ cc_library(
         ":paint_outline",
         ":structure_reflect",
         ":map_data",
+        ":map_feature",
         ":terrain_refine",
         ":top_surface",
         "//third_party/json",
@@ -1031,6 +1032,31 @@ cc_test(
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Test contract: the capsule structure kind and unstructured features (parse, cliff expansion,
+# bake runs and mirror copies, serialize/export round trip) and the rock_garden smoke.
+cc_test(
+    name = "map_compile_feature_test",
+    srcs = ["map_compile_feature_test.cc"],
+    data = ["//maps:rock_garden_fpsmap"],
+    deps = [
+        ":map_compile_lib",
+        ":map_data",
+        ":map_feature",
+        ":spawn_surface",
+        ":structure_contains",
+        ":structure_reflect",
+        ":structure_section",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

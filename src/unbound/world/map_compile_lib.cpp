@@ -927,9 +927,27 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.radius_mm =
             readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
         if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
+    } else if (kind == "capsule") {
+        out.kind = StructureKind::k_capsule;
+        if (s.contains("yaw_deg")) fail("structure.yaw_deg: a capsule takes tilt_toward_deg");
+        out.radius_mm =
+            readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
+        out.half_z_mm = optNumber(s, "half_length_mm", 0.0, "structure.half_length_mm");
+        double const tilt_deg = optNumber(s, "tilt_deg", 0.0, "structure.tilt_deg");
+        double const toward_deg = optNumber(s, "tilt_toward_deg", 0.0, "structure.tilt_toward_deg");
+        if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
+        if (!(out.half_z_mm >= 0.0)) fail("structure.half_length_mm must be >= 0");
+        if (!(tilt_deg >= 0.0 && tilt_deg <= 90.0)) fail("structure.tilt_deg must be in [0, 90]");
+        if (placement->carve_terrain) fail("structure.carve_terrain: not supported for a capsule");
+        out.pitch_rad = tilt_deg * k_deg_to_rad;
+        out.yaw_rad = toward_deg * k_deg_to_rad;
     } else {
         fail("structure.kind: unknown value \"" + kind +
-             "\" (expected box|wedge|arc|frustum|sphere|bend)");
+             "\" (expected box|wedge|arc|frustum|sphere|bend|capsule)");
+    }
+    if (out.kind != StructureKind::k_capsule &&
+        (s.contains("tilt_deg") || s.contains("tilt_toward_deg"))) {
+        fail("structure.tilt_deg and structure.tilt_toward_deg apply only to a capsule");
     }
     bool const has_tilt_key = s.contains("pitch_deg") || s.contains("roll_deg");
     if (has_tilt_key && out.kind != StructureKind::k_box && out.kind != StructureKind::k_wedge) {
@@ -942,7 +960,7 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     if (!(roll_deg >= -180.0 && roll_deg <= 180.0)) {
         fail("structure.roll_deg must be in [-180, 180]");
     }
-    out.pitch_rad = pitch_deg * k_deg_to_rad;
+    if (out.kind != StructureKind::k_capsule) out.pitch_rad = pitch_deg * k_deg_to_rad;
     out.roll_rad = roll_deg * k_deg_to_rad;
     if (pitch_deg != 0.0 || roll_deg != 0.0) {
         if (placement->carve_terrain) {
@@ -953,6 +971,200 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
             !(out.half_x_mm > 0.0 && out.half_y_mm > 0.0 && out.half_z_mm > 0.0)) {
             fail("structure.half_mm must be > 0 on a tilted wedge");
         }
+    }
+    return out;
+}
+
+// The message of a map_compile failure without its "map_compile: " prefix.
+std::string failureReason(std::runtime_error const& e) {
+    std::string const prefix = "map_compile: ";
+    std::string message = e.what();
+    if (message.starts_with(prefix)) message.erase(0, prefix.size());
+    return message;
+}
+
+// parseStructure on `s`, any failure rethrown as `<ctx>: <its message>`.
+StructurePrimitive parseStructureIn(json const& s, StructurePlacement* placement,
+                                    std::string const& ctx) {
+    try {
+        return parseStructure(s, placement);
+    } catch (std::runtime_error const& e) {
+        fail(ctx + ": " + failureReason(e));
+    }
+}
+
+// The feature look named by `j`, or nullopt for a non-string or another name.
+std::optional<FeatureLook> parseFeatureLook(json const& j) {
+    if (!j.is_string()) return std::nullopt;
+    std::string const text = j.get<std::string>();
+    if (text == "rock") return FeatureLook::k_rock;
+    if (text == "cliff") return FeatureLook::k_cliff;
+    if (text == "crystal") return FeatureLook::k_crystal;
+    return std::nullopt;
+}
+
+// A cliff's plan points: 2 to 64 [x, y] number pairs, else ctx's point-count failure.
+std::vector<std::array<double, 2>> parseCliffPoints(json const& j, std::string const& ctx) {
+    std::string const message = ctx + ": cliff needs 2 to 64 points";
+    if (!j.contains("points_mm")) fail(message);
+    json const& points = j.at("points_mm");
+    if (!points.is_array() || points.size() < 2 || points.size() > 64) fail(message);
+    std::vector<std::array<double, 2>> out;
+    for (json const& p : points) {
+        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+            fail(message);
+        }
+        out.push_back({p[0].get<double>(), p[1].get<double>()});
+    }
+    return out;
+}
+
+// A cliff's stadium polyline as blocks: a round cap (frustum) per point and a yawed box per
+// segment, in the order point 0, segment 0, point 1, ..., point n - 1.
+void expandCliff(json const& j, std::string const& ctx, FeatureSource* feature) {
+    std::vector<std::array<double, 2>> const points = parseCliffPoints(j, ctx);
+    if (!j.contains("half_width_mm") || !j.at("half_width_mm").is_number() ||
+        !(j.at("half_width_mm").get<double>() > 0.0)) {
+        fail(ctx + ": half_width_mm must be > 0");
+    }
+    double const w = j.at("half_width_mm").get<double>();
+    std::string const z_message = ctx + ": z_mm must be [bottom, top] with bottom < top";
+    if (!j.contains("z_mm")) fail(z_message);
+    json const& z = j.at("z_mm");
+    if (!z.is_array() || z.size() != 2 || !z[0].is_number() || !z[1].is_number()) fail(z_message);
+    double const bottom = z[0].get<double>();
+    double const top = z[1].get<double>();
+    if (!(bottom < top)) fail(z_message);
+    for (std::size_t k = 0; k + 1 < points.size(); ++k) {
+        if (points[k] == points[k + 1]) {
+            fail(ctx + ": cliff points " + std::to_string(k) + " and " + std::to_string(k + 1) +
+                 " coincide");
+        }
+    }
+    double const zc = 0.5 * (bottom + top);
+    double const hz = 0.5 * (top - bottom);
+    for (std::size_t k = 0; k < points.size(); ++k) {
+        StructurePrimitive cap;
+        cap.kind = StructureKind::k_frustum;
+        cap.center_x_mm = points[k][0];
+        cap.center_y_mm = points[k][1];
+        cap.center_z_mm = zc;
+        cap.radius_mm = w;
+        cap.top_radius_mm = w;
+        cap.half_z_mm = hz;
+        feature->blocks.push_back(cap);
+        if (k + 1 == points.size()) break;
+        double const dx = points[k + 1][0] - points[k][0];
+        double const dy = points[k + 1][1] - points[k][1];
+        StructurePrimitive box;
+        box.kind = StructureKind::k_box;
+        box.center_x_mm = 0.5 * (points[k][0] + points[k + 1][0]);
+        box.center_y_mm = 0.5 * (points[k][1] + points[k + 1][1]);
+        box.center_z_mm = zc;
+        box.yaw_rad = std::atan2(dy, dx);
+        box.half_x_mm = 0.5 * std::hypot(dx, dy);
+        box.half_y_mm = w;
+        box.half_z_mm = hz;
+        feature->blocks.push_back(box);
+    }
+    feature->block_placements.resize(feature->blocks.size());
+}
+
+// One "features" entry (see parseManifest's Doxygen for the forms and the failure order).
+FeatureSource parseFeature(json const& j, std::size_t index) {
+    std::string const ctx = "manifest.features[" + std::to_string(index) + "]";
+    if (!j.is_object()) fail(ctx + ": expected an object");
+    std::optional<FeatureLook> const look =
+        j.contains("look") ? parseFeatureLook(j.at("look")) : std::nullopt;
+    if (!look) fail(ctx + ": look must be rock, cliff or crystal");
+    bool const blocks_form = j.contains("blocks");
+    bool const cliff_form = !blocks_form && *look == FeatureLook::k_cliff;
+    static constexpr std::array<char const*, 6> k_common = {
+        "look", "seed", "mirror", "fill_color", "grid_color", "outline_color"};
+    static constexpr std::array<char const*, 6> k_capsule = {"center_mm",       "radius_mm",
+                                                             "half_length_mm",  "tilt_deg",
+                                                             "tilt_toward_deg", "ground_relative"};
+    static constexpr std::array<char const*, 3> k_cliff = {"points_mm", "half_width_mm", "z_mm"};
+    for (auto const& [key, value] : j.items()) {
+        auto const is_key = [&key](char const* k) { return key == k; };
+        bool allowed = std::ranges::any_of(k_common, is_key);
+        if (blocks_form) {
+            allowed = allowed || key == "blocks";
+        } else if (cliff_form) {
+            allowed = allowed || std::ranges::any_of(k_cliff, is_key);
+        } else {
+            allowed = allowed || std::ranges::any_of(k_capsule, is_key);
+        }
+        if (!allowed) fail(ctx + ": unknown field \"" + key + "\"");
+    }
+    FeatureSource out;
+    out.look = *look;
+    out.seed = static_cast<std::uint32_t>(index);
+    if (j.contains("seed")) {
+        json const& seed = j.at("seed");
+        bool const in_range =
+            seed.is_number_unsigned()
+                ? seed.get<std::uint64_t>() <= std::numeric_limits<std::uint32_t>::max()
+                : seed.is_number_integer() && seed.get<std::int64_t>() >= 0;
+        if (!in_range) fail(ctx + ": seed must be an integer in [0, 4294967295]");
+        out.seed = static_cast<std::uint32_t>(seed.get<std::uint64_t>());
+    }
+    StructurePlacement colours;
+    try {
+        out.mirror = optBool(j, "mirror", true, "structure.mirror");
+        if (j.contains("fill_color")) {
+            colours.fill_color = parseLayerRgba(j.at("fill_color"), "structure.fill_color");
+        }
+        if (j.contains("grid_color")) {
+            colours.grid_color = parseLayerRgba(j.at("grid_color"), "structure.grid_color");
+        }
+        if (j.contains("outline_color")) {
+            colours.outline_color =
+                parseLayerRgba(j.at("outline_color"), "structure.outline_color");
+        }
+    } catch (std::runtime_error const& e) {
+        fail(ctx + ": " + failureReason(e));
+    }
+
+    if (blocks_form) {
+        json const& blocks = j.at("blocks");
+        if (!blocks.is_array() || blocks.empty()) fail(ctx + ": blocks must be a non-empty array");
+        static constexpr std::array<char const*, 7> k_refused = {
+            "mirror", "carve_terrain", "carve_bottom_mm", "carve_inset_mm",
+            "cuts",   "slope",         "bowl_ends"};
+        for (std::size_t b = 0; b < blocks.size(); ++b) {
+            json const& block = blocks[b];
+            std::string const block_ctx = ctx + ".blocks[" + std::to_string(b) + "]";
+            if (block.is_object() && block.contains("kind") && block.at("kind").is_string()) {
+                std::string const kind = block.at("kind").get<std::string>();
+                if (kind == "arc" || kind == "bend") {
+                    fail(block_ctx + ": kind " + kind + " cannot be a feature block");
+                }
+            }
+            for (char const* key : k_refused) {
+                if (block.is_object() && block.contains(key)) {
+                    fail(block_ctx + ": \"" + key + "\" is not supported in a feature block");
+                }
+            }
+            StructurePlacement placement;
+            out.blocks.push_back(parseStructureIn(block, &placement, block_ctx));
+            out.block_placements.push_back(placement);
+        }
+    } else if (cliff_form) {
+        expandCliff(j, ctx, &out);
+    } else {
+        json capsule = {{"kind", "capsule"}};
+        for (char const* key : k_capsule) {
+            if (j.contains(key)) capsule[key] = j.at(key);
+        }
+        StructurePlacement placement;
+        out.blocks.push_back(parseStructureIn(capsule, &placement, ctx));
+        out.block_placements.push_back(placement);
+    }
+    for (StructurePlacement& placement : out.block_placements) {
+        if (!placement.fill_color) placement.fill_color = colours.fill_color;
+        if (!placement.grid_color) placement.grid_color = colours.grid_color;
+        if (!placement.outline_color) placement.outline_color = colours.outline_color;
     }
     return out;
 }
@@ -1429,6 +1641,26 @@ void markJoinedPipeEnds(std::vector<StructurePrimitive>* structures) {
 
 namespace {
 
+// Whether `s`, if a capsule, has radius_mm > 0 and half_z_mm >= 0 (every other kind passes).
+bool capsuleShapeValid(StructurePrimitive const& s) {
+    return s.kind != StructureKind::k_capsule || (s.radius_mm > 0.0 && s.half_z_mm >= 0.0);
+}
+
+// `s` with its style (spec.structure_style overlaid with the placement's colours) and its
+// ground_relative z (topSurfaceHeight of `map` at its centre) resolved.
+StructurePrimitive resolvePlacement(GameMap const& map, ManifestSpec const& spec,
+                                    StructurePrimitive s, StructurePlacement const& placement) {
+    s.style = spec.structure_style;
+    if (placement.fill_color) s.style.fill_color = *placement.fill_color;
+    if (placement.grid_color) s.style.grid_color = *placement.grid_color;
+    if (placement.outline_color) s.style.outline_color = *placement.outline_color;
+    if (placement.ground_relative) {
+        s.center_z_mm +=
+            topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm).numerical_value_in(mm);
+    }
+    return s;
+}
+
 // A structure whose placement has carve_terrain, resolved (style, ground_relative z) but
 // neither cut nor mirrored, with its authored index.
 struct CarveHost {
@@ -1448,16 +1680,12 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<StructurePrimitive> out;
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
-        StructurePrimitive s = spec.structures[i];
         StructurePlacement const& placement = spec.placements[i];
-        s.style = spec.structure_style;
-        if (placement.fill_color) s.style.fill_color = *placement.fill_color;
-        if (placement.grid_color) s.style.grid_color = *placement.grid_color;
-        if (placement.outline_color) s.style.outline_color = *placement.outline_color;
-        if (placement.ground_relative) {
-            s.center_z_mm += topSurfaceHeight(map, s.center_x_mm * mm, s.center_y_mm * mm)
-                                 .numerical_value_in(mm);
+        if (!capsuleShapeValid(spec.structures[i])) {
+            fail("bake: structure " + std::to_string(i) +
+                 ": a capsule needs radius_mm > 0 and half_z_mm >= 0");
         }
+        StructurePrimitive s = resolvePlacement(map, spec, spec.structures[i], placement);
         if (s.kind != StructureKind::k_box && !placement.cuts.empty()) {
             fail("structure.cuts: only a box can be cut");
         }
@@ -1490,6 +1718,47 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         }
     }
     return out;
+}
+
+// Appends each spec.features entry to *structures as one run of unstructured blocks (style and
+// ground_relative z resolved like a structure's), then, for a mirrored feature, one run per active
+// mirror copy in the order X, Y, X then Y; each run is pushed onto *features.
+void placeFeatures(GameMap const& map, ManifestSpec const& spec, MirrorAxes const& axes,
+                   std::vector<StructurePrimitive>* structures, std::vector<MapFeature>* features) {
+    for (std::size_t i = 0; i < spec.features.size(); ++i) {
+        FeatureSource const& feature = spec.features[i];
+        std::string const ctx = "bake: features[" + std::to_string(i) + "]";
+        if (feature.block_placements.size() != feature.blocks.size()) {
+            fail(ctx + ": needs one block placement per block");
+        }
+        std::vector<StructurePrimitive> run;
+        for (std::size_t b = 0; b < feature.blocks.size(); ++b) {
+            if (!capsuleShapeValid(feature.blocks[b])) {
+                fail(ctx + ".blocks[" + std::to_string(b) +
+                     "]: a capsule needs radius_mm > 0 and half_z_mm >= 0");
+            }
+            StructurePrimitive s =
+                resolvePlacement(map, spec, feature.blocks[b], feature.block_placements[b]);
+            s.surface = StructureSurface::k_unstructured;
+            run.push_back(s);
+        }
+        auto const emit = [&](auto const& transform) {
+            features->push_back({.look = feature.look,
+                                 .first_structure = static_cast<std::uint32_t>(structures->size()),
+                                 .structure_count = static_cast<std::uint32_t>(run.size()),
+                                 .seed = feature.seed});
+            for (StructurePrimitive const& s : run) structures->push_back(transform(s));
+        };
+        emit([](StructurePrimitive const& s) { return s; });
+        if (!feature.mirror) continue;
+        if (axes.x) emit([](StructurePrimitive const& s) { return reflectStructureX(s); });
+        if (axes.y) emit([](StructurePrimitive const& s) { return reflectStructureY(s); });
+        if (axes.x && axes.y) {
+            emit([](StructurePrimitive const& s) {
+                return reflectStructureY(reflectStructureX(s));
+            });
+        }
+    }
 }
 
 // Reflects a plan-view footprint across x = 0 (or y = 0 via reflectPlanShapeY).
@@ -2312,7 +2581,9 @@ json calloutToJson(MapCallout const& callout) {
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
     json j;
     j["center_mm"] = {s.center_x_mm, s.center_y_mm, s.center_z_mm};
-    if (s.yaw_rad != 0.0) j["yaw_deg"] = s.yaw_rad / k_deg_to_rad;
+    if (s.yaw_rad != 0.0 && s.kind != StructureKind::k_capsule) {
+        j["yaw_deg"] = s.yaw_rad / k_deg_to_rad;
+    }
     switch (s.kind) {
         case StructureKind::k_box:
         case StructureKind::k_wedge:
@@ -2351,6 +2622,13 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             j["kind"] = "sphere";
             j["radius_mm"] = s.radius_mm;
             break;
+        case StructureKind::k_capsule:
+            j["kind"] = "capsule";
+            j["radius_mm"] = s.radius_mm;
+            j["half_length_mm"] = s.half_z_mm;
+            if (s.pitch_rad != 0.0) j["tilt_deg"] = s.pitch_rad / k_deg_to_rad;
+            if (s.yaw_rad != 0.0) j["tilt_toward_deg"] = s.yaw_rad / k_deg_to_rad;
+            break;
         case StructureKind::k_bend:
             j["kind"] = "bend";
             j["radius_mm"] = s.radius_mm;
@@ -2380,6 +2658,43 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
         j["cuts"] = cuts;
     }
     return j;
+}
+
+// A feature look's manifest name, the inverse of parseFeatureLook.
+char const* featureLookName(FeatureLook look) {
+    switch (look) {
+        case FeatureLook::k_rock:
+            return "rock";
+        case FeatureLook::k_cliff:
+            return "cliff";
+        case FeatureLook::k_crystal:
+            return "crystal";
+    }
+    return "rock";
+}
+
+// One "features" entry in the blocks form: look, seed, mirror only when false, and the blocks.
+json featureToJson(FeatureSource const& feature) {
+    json j;
+    j["look"] = featureLookName(feature.look);
+    j["seed"] = feature.seed;
+    if (!feature.mirror) j["mirror"] = false;
+    json blocks = json::array();
+    for (std::size_t b = 0; b < feature.blocks.size(); ++b) {
+        blocks.push_back(structureToJson(feature.blocks[b], feature.block_placements[b]));
+    }
+    j["blocks"] = blocks;
+    return j;
+}
+
+// The colour placement exportMap writes for a baked structure: each component set where it
+// differs from the map's default structure style.
+StructurePlacement exportedPlacement(StructureStyle const& s, StructureStyle const& map_style) {
+    StructurePlacement placement;
+    if (!(s.fill_color == map_style.fill_color)) placement.fill_color = s.fill_color;
+    if (!(s.grid_color == map_style.grid_color)) placement.grid_color = s.grid_color;
+    if (!(s.outline_color == map_style.outline_color)) placement.outline_color = s.outline_color;
+    return placement;
 }
 
 // The footprint half of a region/zone record -- the inverse of parsePlanShape.
@@ -2683,6 +2998,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
         if (!callouts.is_array()) fail("manifest.callouts must be an array");
         for (std::size_t i = 0; i < callouts.size(); ++i) {
             spec.callouts.push_back(parseCallout(callouts[i], i));
+        }
+    }
+
+    if (doc.contains("features")) {
+        json const& features = doc.at("features");
+        if (!features.is_array()) fail("manifest.features must be an array");
+        for (std::size_t i = 0; i < features.size(); ++i) {
+            spec.features.push_back(parseFeature(features[i], i));
         }
     }
 
@@ -3365,6 +3688,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     buildRegionIndex(&map);
     std::vector<CarveHost> carve_hosts;
     map.structures = placeStructures(map, spec, axes, warnings, &carve_hosts);
+    placeFeatures(map, spec, axes, &map.structures, &map.features);
     markJoinedPipeEnds(&map.structures);
     if (!carve_hosts.empty()) {
         appendCarveRegions(&map, spec, axes, carve_hosts);
@@ -3598,6 +3922,13 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["callouts"] = callouts;
     }
 
+    if (!spec.features.empty()) {
+        json features = json::array();
+        for (FeatureSource const& feature : spec.features)
+            features.push_back(featureToJson(feature));
+        doc["features"] = features;
+    }
+
     if (spec.skybox.has_value()) {
         json sb = json::object();
         if (!spec.skybox->equirect_path.empty()) {
@@ -3656,17 +3987,27 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
 
         spec.layers.push_back(src);
     }
-    spec.structures = map.structures;
     spec.structure_style = map.structure_style;
-    spec.placements.assign(map.structures.size(), StructurePlacement{});
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructureStyle const& s = map.structures[i].style;
-        StructurePlacement& placement = spec.placements[i];
-        if (!(s.fill_color == map.structure_style.fill_color)) placement.fill_color = s.fill_color;
-        if (!(s.grid_color == map.structure_style.grid_color)) placement.grid_color = s.grid_color;
-        if (!(s.outline_color == map.structure_style.outline_color)) {
-            placement.outline_color = s.outline_color;
+    std::vector<bool> in_run(map.structures.size(), false);
+    for (MapFeature const& f : map.features) {
+        FeatureSource feature;
+        feature.look = f.look;
+        feature.seed = f.seed;
+        feature.mirror = false;
+        for (std::uint32_t k = 0; k < f.structure_count; ++k) {
+            std::size_t const i = f.first_structure + k;
+            in_run[i] = true;
+            StructurePrimitive block = map.structures[i];
+            block.surface = StructureSurface::k_structured;
+            feature.blocks.push_back(block);
+            feature.block_placements.push_back(exportedPlacement(block.style, map.structure_style));
         }
+        spec.features.push_back(feature);
+    }
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        if (in_run[i]) continue;
+        spec.structures.push_back(map.structures[i]);
+        spec.placements.push_back(exportedPlacement(map.structures[i].style, map.structure_style));
     }
     spec.regions = map.regions;
     spec.region_placements.assign(map.regions.size(), RegionPlacement{});
