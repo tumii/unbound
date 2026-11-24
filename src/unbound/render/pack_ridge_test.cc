@@ -1029,6 +1029,169 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheBottomAndAboveTheTop)
     }
 }
 
+// --- the inset's return, every inset the precondition allows ---
+
+// The precondition's bound on `rear_inset_mm`.
+double insetBound(suit::SuitType suit) {
+    return std::min(coreBack(suit, topOf(suit)), coreBack(suit, floorOf(suit))) +
+           k_spine_ridge_sink_mm - rearPlane(suit);
+}
+
+// DEEP's armour insets, one small value and the legal insets, kept below the bound.
+std::vector<double> returnInsets(suit::SuitType suit) {
+    std::vector<double> insets;
+    for (double const inset : {10.0, 28.0, 31.0}) {
+        if (inset < insetBound(suit)) insets.push_back(inset);
+    }
+    for (double const inset : legalInsets(suit)) insets.push_back(inset);
+    return insets;
+}
+
+TEST_P(SpineRidgeTest, InTheReturnTheRearFallsStrictlyFromTheInsetPlaneToThePlane) {
+    suit::SuitType const suit = GetParam();
+    double const holds = insetHoldsFrom(suit);
+    double const plane = rearPlane(suit);
+    for (double const inset : returnInsets(suit)) {
+        SCOPED_TRACE(inset);
+        double const below_return = holds - insetReturn(inset);
+        EXPECT_EQ(spineRidgeRearMm(suit, holds, inset), plane + inset);
+        EXPECT_EQ(spineRidgeRearMm(suit, holds + 1.0, inset), plane + inset);
+        EXPECT_EQ(spineRidgeRearMm(suit, below_return, inset), plane);
+        EXPECT_EQ(spineRidgeRearMm(suit, below_return - 1.0, inset), plane);
+        double previous = plane + inset;
+        int between = 0;
+        for (double u = holds - 0.25; u > below_return; u -= 0.25) {
+            double const here = spineRidgeRearMm(suit, u, inset);
+            ++between;
+            ASSERT_GT(here, plane) << u;
+            ASSERT_LT(here, plane + inset) << u;
+            ASSERT_LT(here, previous) << u;
+            previous = here;
+        }
+        EXPECT_GT(between, 0);
+        for (double u = floorOf(suit); u >= spineRidgeBottomMm(suit) - 10.0; u -= 0.5) {
+            ASSERT_EQ(spineRidgeRearMm(suit, u, inset), spineRidgeRearMm(suit, u, 0.0)) << u;
+        }
+    }
+}
+
+TEST_P(SpineRidgeTest, TheReturnEndsAboveTheFloorUpToTheInsetsBound) {
+    suit::SuitType const suit = GetParam();
+    double const largest = std::nextafter(insetBound(suit), 0.0);
+    EXPECT_GT(insetHoldsFrom(suit) - insetReturn(largest), floorOf(suit));
+}
+
+// --- the foot ---
+
+double footHalfWidth(suit::SuitType suit) {
+    return k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+}
+
+TEST_P(SpineRidgeTest, TheFootIsWiderThanTheStemAtTheFloorAndNarrowerThanTheTop) {
+    suit::SuitType const suit = GetParam();
+    EXPECT_GT(footHalfWidth(suit), spineRidgeHalfWidthMm(suit, floorOf(suit)));
+    EXPECT_LT(footHalfWidth(suit), spineRidgeHalfWidthMm(suit, topOf(suit)));
+}
+
+TEST_P(SpineRidgeTest, AtAndBelowTheFloorEveryPointAWallPastTheFootIsOutside) {
+    suit::SuitType const suit = GetParam();
+    double const limit = footHalfWidth(suit) + k_pack_shell_mm;
+    PackBounds const box = spineRidgeBounds(suit);
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        SCOPED_TRACE(inset);
+        forSpineGrid(suit, [&](double r, double f, double u) {
+            if (u > floorOf(suit)) return;
+            if (std::fabs(r) >= limit) ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u, inset), 0.0);
+        });
+        for (double u = floorOf(suit); u >= box.low[2]; u -= 1.0) {
+            for (double f = box.low[1]; f <= box.high[1]; f += 1.0) {
+                ASSERT_GE(spineRidgeOutsideMm(suit, limit, f, u, inset), 0.0) << f << " " << u;
+            }
+        }
+    }
+}
+
+TEST_P(SpineRidgeTest, TheFootsUndersideIsSolidAcrossItsWidthUnlessCarved) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    double const t = k_pack_shell_mm;
+    double const across = footHalfWidth(suit) - (2.0 * t);
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        SCOPED_TRACE(inset);
+        int checked = 0;
+        for (double u = spineRidgeBottomMm(suit) + t; u <= floorOf(suit) - t; u += 1.0) {
+            double const f = spineRidgeRearMm(suit, u, 0.0) + 1.0;
+            for (double r = -across; r <= across; r += 1.0) {
+                if (exhaustCarveMm(rays, Vec3<double>{r, f, u}) > -k_pack_cell_mm) continue;
+                ++checked;
+                ASSERT_LT(spineRidgeOutsideMm(suit, r, f, u, inset), 0.0) << r << " " << u;
+            }
+        }
+        EXPECT_GT(checked, 0);
+    }
+}
+
+TEST_P(SpineRidgeTest, JustAboveTheFootsTopTheRidgeIsNoWiderThanTheStem) {
+    suit::SuitType const suit = GetParam();
+    double const u = floorOf(suit) + (2.0 * k_pack_shell_mm) + 1.0;
+    double const stem = spineRidgeHalfWidthMm(suit, u) + k_pack_shell_mm;
+    PackBounds const box = spineRidgeBounds(suit);
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        for (double r = stem + 0.01; r <= footHalfWidth(suit) + (2.0 * k_pack_shell_mm); r += 0.5) {
+            for (double f = box.low[1]; f <= box.high[1]; f += 1.0) {
+                ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u, inset), 0.0)
+                    << inset << " " << r << " " << f;
+                ASSERT_GE(spineRidgeOutsideMm(suit, -r, f, u, inset), 0.0)
+                    << inset << " " << r << " " << f;
+            }
+        }
+    }
+}
+
+TEST_P(SpineRidgeTest, TheMeshDrawsTheFootWiderThanTheStemBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = chestJoint(suit);
+    double const low = floorOf(suit) - k_pack_shell_mm;
+    double const stem = spineRidgeHalfWidthMm(suit, floorOf(suit)) + k_pack_shell_mm;
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        SCOPED_TRACE(inset);
+        EntityMeshData const mesh = buildSpineRidgeMesh(suit, chest, inset);
+        EXPECT_TRUE(std::ranges::any_of(mesh.vertices, [&](EntityVertex const& v) {
+            V3 const p = bodyPoint(v, chest);
+            return p[2] < low && std::fabs(p[0]) > stem;
+        }));
+    }
+}
+
+TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUndersideAcrossIt) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    double const t = k_pack_shell_mm;
+    double const bottom = spineRidgeBottomMm(suit);
+    double const floor = floorOf(suit);
+    double const past = footHalfWidth(suit) + t + 1.0;
+    double const across = footHalfWidth(suit) - (2.0 * t);
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        SCOPED_TRACE(inset);
+        for (double u = bottom + 0.5; u < floor; u += 2.0) {
+            EXPECT_FALSE(spineRidgeRearSeat(suit, past, u, inset).has_value()) << u;
+            EXPECT_FALSE(spineRidgeRearSeat(suit, -past, u, inset).has_value()) << u;
+        }
+        int hits = 0;
+        for (double u = bottom + t; u <= floor - t; u += 2.0) {
+            double const rear = spineRidgeRearMm(suit, u, 0.0);
+            for (double const r : {-across, across}) {
+                if (inColumnRim(rays, r, rear, u)) continue;
+                std::optional<SpineRidgeSeat> const seat = spineRidgeRearSeat(suit, r, u, inset);
+                ASSERT_TRUE(seat.has_value()) << r << " " << u;
+                ++hits;
+                EXPECT_NEAR(seat->point[1], rear, k_pack_shell_mm) << r << " " << u;
+            }
+        }
+        EXPECT_GT(hits, 0);
+    }
+}
+
 // --- the tube roots inside the ridge ---
 
 TEST_P(SpineRidgeTest, EveryTubeRootLiesInsideTheRidgeOneRadiusInFromItsFlank) {
