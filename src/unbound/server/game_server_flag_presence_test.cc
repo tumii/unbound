@@ -164,5 +164,45 @@ TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSeedsNoMercFlag) {
     EXPECT_TRUE(flagOfTeam(server.state(), 1).has_value());
 }
 
+// The ResetFlags at going live re-seeds under the current rules: a team flag carried through
+// warmup is home again and its carrier released, and still no MERC flag appears.
+TEST(GameServerFlagPresenceTest, GoingLiveUnderNonScoringRulesSendsACarriedTeamFlagHome) {
+    GameMap const map = mercMap();
+    ModeRules rules = rulesFor(ModeKind::k_ffa);
+    rules.warmup_s = 1;
+    GameServer server(map, WorldState{}, 64);
+    server.setModeRules(rules);
+
+    WorldState initial;
+    initial.flags = seededFlags(map, rules);
+    PlayerState carrier = makeAgent(-1000.0, 0.0, k_carrier);
+    carrier.live.arm.item = ArmItem::k_flag;
+    carrier.live.arm.items_ready = 1;
+    for (FlagState& f : initial.flags) {
+        if (f.spawn.team_id != 1) continue;
+        f.live.phase = FlagPhase::k_carried;
+        f.live.holder = k_carrier;
+        f.live.position = carrier.live.body.position;
+    }
+    initial.agents = {carrier, makeAgent(2000.0, 0.0, 2)};
+    server.resetWorld(map, initial);
+    ASSERT_EQ(server.match().phase, MatchPhase::k_warmup);
+    ASSERT_EQ(flagOfTeam(server.state(), 1)->live.phase, FlagPhase::k_carried);
+
+    bool live = false;
+    for (int t = 0; t < k_tick_budget && !live; ++t) {
+        ASSERT_EQ(flagOfTeam(server.state(), 1)->live.phase, FlagPhase::k_carried) << t;
+        if (!server.match().ready_forced) ASSERT_TRUE(server.forceReady());
+        server.tick();
+        live = server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live);
+    std::optional<FlagState> const own = flagOfTeam(server.state(), 1);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_EQ(own->live.phase, FlagPhase::k_home);
+    EXPECT_FALSE(anyFlagCarrier(server.state()));
+    EXPECT_FALSE(flagOfTeam(server.state(), 0).has_value());
+}
+
 }  // namespace
 }  // namespace unbound
