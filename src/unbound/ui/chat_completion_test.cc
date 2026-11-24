@@ -193,5 +193,35 @@ TEST_F(ChatCompletionTest, ACompletionExactlyAtTheChatCapIsReturned) {
     EXPECT_EQ(done.size(), k_max_chat_text_bytes);
 }
 
+// -- rule setting words -------------------------------------------------------------------------
+
+Strings settingKeys() {
+    Strings out;
+    for (RuleSetting const& setting : k_rule_settings) out.emplace_back(setting.key);
+    return out;
+}
+
+TEST_F(ChatCompletionTest, ListSettingsOffersEveryKeyInTableOrder) {
+    EXPECT_EQ(candidates("/list settings "), settingKeys());
+    EXPECT_EQ(candidates("/list sett "), settingKeys());
+}
+
+TEST_F(ChatCompletionTest, ASettingWordFollowedByASpaceOffersNothing) {
+    for (RuleSetting const& setting : k_rule_settings) {
+        std::string const key(setting.key);
+        EXPECT_TRUE(candidates("/" + key + " ").empty()) << key;
+        EXPECT_TRUE(candidates("/vote " + key + " ").empty()) << key;
+        EXPECT_TRUE(candidates("!force " + key + " ").empty()) << key;
+    }
+}
+
+TEST_F(ChatCompletionTest, AUniqueSettingKeyPartCompletesAsTheFirstWordAndAfterAPreamble) {
+    EXPECT_EQ(tab("/score_l"), "/score_limit");
+    EXPECT_FALSE(m_cycle.has_value());
+    EXPECT_EQ(tab("/vote friendly"), "/vote friendly_fire");
+    EXPECT_EQ(tab("/force flag_ret"), "/force flag_return_s");
+    EXPECT_EQ(tab("/list settings warm"), "/list settings warmup_s");
+}
+
 }  // namespace
 }  // namespace unbound::ui
