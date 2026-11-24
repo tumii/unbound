@@ -498,6 +498,18 @@ cc_library(
 )
 
 cc_test(
+    name = "command_grammar_test",
+    srcs = ["command_grammar_test.cc"],
+    deps = [
+        ":command_grammar",
+        "//unbound/game:game_mode",
+        "//unbound/game:offered_modes",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "chat_command_test",
     srcs = ["chat_command_test.cc"],
     deps = [
