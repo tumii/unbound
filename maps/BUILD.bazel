@@ -208,9 +208,9 @@ genrule(
 
 genrule(
     name = "dangerous_crossing_ta_fpsmap_gen",
-    srcs = glob(["ta_dangerous_crossing_source/**"]),
+    srcs = glob(["dangerous_crossing_ta_source/**"]),
     outs = ["dangerous_crossing_ta.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) --refine 2 $(location ta_dangerous_crossing_source/ta_dangerous_crossing.json) $@",
+    cmd = "$(location //src/unbound/world:map_compile) $(location dangerous_crossing_ta_source/dangerous_crossing_ta.json) $@",
     tools = ["//src/unbound/world:map_compile"],
 )
 
