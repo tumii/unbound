@@ -116,8 +116,8 @@ struct FrameSceneInput {
     /// Every agent's force breakdown of the current tick, copied straight through (see
     /// `FrameScene::agent_debug`).
     std::vector<AgentDebugSample> agent_debug;
-    /// The map's own flag-stand objectives -- static map data, resolved once at map load (the
-    /// caller filters `map.objectives` to `ObjectiveKind::k_flag_stand`), copied straight through.
+    /// The map's own flag-stand objectives (static map data, the caller filters `map.objectives`
+    /// to `k_flag_stand`); `buildFrameScene` keeps those `standsWithFlags` keeps against `flags`.
     std::vector<MapObjective> flag_stands;
 
     float mouse_x = 0.0f;
@@ -152,7 +152,8 @@ struct FrameSceneInput {
 ///   hook) moved to round(anchor + hook_velocity * (agent_frac - 1) * k_physics_tick), so the drawn
 ///   hook flies smoothly between ticks (unchanged at `agent_frac` 1, one tick back at 0). The ego,
 ///   the follow target and every agent get their presentation from `input.presentation` by agent
-///   id, and `flag_presentation` is `input.presentation.flags`. Colours: `ego_colors` is
+///   id, and `flag_presentation` is `input.presentation.flags`. `FrameScene::flag_stands` is
+///   `standsWithFlags(input.flag_stands, input.flags)`. Colours: `ego_colors` is
 ///   `paletteAgent(palette, {id, team, input.ego_player, input.ego_effect})` converted with
 ///   `renderAgentColorsOf`, with id and team `input.ego.spawn`'s when `input.ego_has_body` (the
 ///   body's own team wins over `palette.viewer.team_id`), else `palette.viewer.agent_id` (or
@@ -164,5 +165,13 @@ struct FrameSceneInput {
 /// \pre `0 <= input.pose_frac <= 1`.
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& palette);
+
+/// \brief The stands of `stands` that have a flag in `flags`, in `stands`' order.
+/// \detail A stand is kept when some flag has `spawn.team_id == stand.team_id` and `spawn.stand`
+///   equal to the stand's x, y, z, each rounded to whole mm by llround (initialFlags' rounding).
+///   The flag's phase is not read: a carried or dropped flag keeps its stand drawn. Empty
+///   `flags` gives an empty result. Pure.
+[[nodiscard]] std::vector<MapObjective> standsWithFlags(std::vector<MapObjective> const& stands,
+                                                        std::vector<FlagState> const& flags);
 
 }  // namespace unbound::app
