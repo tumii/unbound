@@ -1920,6 +1920,29 @@ cc_test(
     ],
 )
 
+# Smoke: every suit walks at an upright unstructured capsule rock through stepWorld; the body's
+# axis stays out of the rock and no ski lock forms.
+cc_test(
+    name = "unstructured_rock_smoke_test",
+    srcs = ["unstructured_rock_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "rubber_smoke_test",
     srcs = ["rubber_smoke_test.cc"],
