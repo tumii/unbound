@@ -39,6 +39,21 @@ struct KickCommand {
     std::uint64_t agent_id = 0;
 };
 
+/// \brief How long a kickban keeps a uid out, in seconds of host time.
+inline constexpr std::int64_t k_kickban_duration_s = 600;
+
+/// \brief Kick the joiner `agent_id` and ban its uid for k_kickban_duration_s (`/kickban`).
+struct KickBanCommand {
+    std::uint64_t agent_id = 0;
+};
+
+/// \brief Stop (`muted`) or resume routing the joiner `agent_id`'s chat lines and voice calls to
+///   anyone (`/mute`, `/unmute`).
+struct MuteCommand {
+    std::uint64_t agent_id = 0;
+    bool muted = true;
+};
+
 /// \brief Move the human `agent_id` to spectators (`/spec`).
 struct SpectateCommand {
     std::uint64_t agent_id = 0;
@@ -80,7 +95,7 @@ struct GrantAdminCommand {
 
 /// \brief What a vote may decide: the commands their `/force` twins yield.
 using VoteProposal = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, KickCommand,
-                                  SpectateCommand, MoveTeamCommand>;
+                                  SpectateCommand, MoveTeamCommand, KickBanCommand, MuteCommand>;
 
 /// \brief Call a vote on `proposal` (`/vote`); `question` names it in every vote line.
 struct CallVoteCommand {
@@ -99,7 +114,8 @@ struct CastVoteCommand {
 using ServerCommand =
     std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
                  SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand, ReadyCommand,
-                 ForceReadyCommand, CallVoteCommand, CastVoteCommand, GrantAdminCommand>;
+                 ForceReadyCommand, CallVoteCommand, CastVoteCommand, GrantAdminCommand,
+                 KickBanCommand, MuteCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).
@@ -116,6 +132,7 @@ struct CommandPlayer {
     bool is_bot = false;
     bool is_host = false;   ///< the listen host's or local player's own ego (k_ego_agent_id)
     bool is_admin = false;  ///< a joiner GameHost holds as admin
+    bool is_muted = false;  ///< GameHost::isMuted
 };
 
 }  // namespace unbound

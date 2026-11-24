@@ -22,9 +22,9 @@ constexpr Args k_player{CommandArg::k_player, CommandArg::k_none};
 
 TEST(CommandGrammarTest, TheWordsAreInListOrder) {
     std::vector<std::string_view> const expected = {
-        "help",   "list", "map",  "mode", "restart", "kick",        "spec",
-        "merc",   "core", "deep", "bot",  "admin",   "ready",       "forfeit",
-        "record", "y",    "yes",  "n",    "no",      "dev_test_map"};
+        "help",    "list",   "map",  "mode", "restart", "kick", "kickban",     "spec",
+        "merc",    "core",   "deep", "mute", "unmute",  "bot",  "admin",       "ready",
+        "forfeit", "record", "y",    "yes",  "n",       "no",   "dev_test_map"};
     ASSERT_EQ(k_command_words.size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
         EXPECT_EQ(k_command_words[i].name, expected[i]) << i;

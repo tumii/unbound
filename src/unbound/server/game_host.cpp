@@ -20,6 +20,7 @@
 #include "src/unbound/sync/record_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/sync/snapshot_records.hpp"
+#include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
@@ -352,6 +353,11 @@ void GameHost::deliverChat(ChatLine const& line) {
 
 void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                   std::string_view text) {
+    if (isMuted(from_agent) && !isChatCommand(sanitizeChatText(text))) {
+        std::array<std::string, 1> const line{"you are muted"};
+        deliverPrivateChat(from_agent, line);
+        return;
+    }
     std::vector<CommandPlayer> const players = commandPlayers();
     std::size_t latched_bots = 0;
     for (PendingCommand const& pending : m_pending_commands) {
@@ -480,7 +486,7 @@ std::vector<CommandPlayer> GameHost::commandPlayers() const {
                                : m_server.nameOf(*joiner.agent_id);
         players.push_back(CommandPlayer{*joiner.agent_id, std::move(name),
                                         m_server.teamOf(*joiner.agent_id), false, false,
-                                        joiner.is_admin});
+                                        joiner.is_admin, isMuted(*joiner.agent_id)});
     }
     for (PlayerState const& agent : m_server.state().agents) {
         if (agent.spawn.agent_id == k_ego_agent_id) continue;
@@ -523,6 +529,11 @@ void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
 
 void GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
+    if (isMuted(speaker)) {
+        std::array<std::string, 1> const line{"you are muted"};
+        deliverPrivateChat(speaker, line);
+        return;
+    }
     GameServer::VoiceAdmission const admission = m_server.admitVoiceCall(speaker, call);
     switch (admission.kind) {
         case GameServer::VoiceAdmissionKind::k_refused:
@@ -597,20 +608,68 @@ bool GameHost::isBot(std::uint64_t agent_id) const {
     });
 }
 
-bool GameHost::kickAgent(std::uint64_t agent_id) {
+void GameHost::sendKickRefusal(PeerId peer) {
     constexpr int k_kick_refusal_repeats = 3;
+    std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
+    for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
+        m_link->sendTo(peer, refusal);
+    }
+}
+
+bool GameHost::kickAgent(std::uint64_t agent_id) {
     if (Joiner const* const joiner = joinerForAgent(agent_id)) {
         PeerId const peer = joiner->peer;
-        std::vector<std::byte> const refusal = encodeJoinRefused(JoinRefusalReason::k_kicked);
-        for (int repeat = 0; repeat < k_kick_refusal_repeats; ++repeat) {
-            m_link->sendTo(peer, refusal);
-        }
+        sendKickRefusal(peer);
         releaseJoinerByPeer(peer);
         return true;
     }
     if (!isBot(agent_id)) return false;
     m_server.removeAgent(agent_id);
     return true;
+}
+
+GameHost::KickBanResult GameHost::kickBan(std::uint64_t agent_id) {
+    Joiner const* const joiner = joinerForAgent(agent_id);
+    if (joiner == nullptr) return KickBanResult::k_gone;
+    std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
+    PeerId const peer = joiner->peer;
+    sendKickRefusal(peer);
+    releaseJoinerByPeer(peer);
+    if (uid == 0) return KickBanResult::k_kicked;
+    banUid(m_bans, uid, static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns);
+    return KickBanResult::k_banned;
+}
+
+bool GameHost::isBanned(std::uint64_t uid) const {
+    return uidBanned(m_bans, uid,
+                     static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns);
+}
+
+bool GameHost::setMuted(std::uint64_t agent_id, bool muted) {
+    Joiner const* const joiner = joinerForAgent(agent_id);
+    if (joiner == nullptr || isMuted(agent_id) == muted) return false;
+    std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
+    if (muted && uid != 0) {
+        m_muted_uids.insert(uid);
+    } else if (muted) {
+        m_muted_agents.insert(agent_id);
+    } else {
+        m_muted_uids.erase(uid);
+        m_muted_agents.erase(agent_id);
+    }
+    std::string const name = commandName(commandPlayers(), agent_id, m_server.nameOf(agent_id));
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                         clampLine(name + (muted ? " is muted" : " is unmuted"))});
+    return true;
+}
+
+bool GameHost::isMuted(std::uint64_t agent_id) const {
+    auto const owner = std::ranges::find_if(
+        m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent_id; });
+    if (owner == m_joiners.end()) return false;
+    if (m_muted_agents.contains(agent_id)) return true;
+    std::uint64_t const uid = owner->identity ? owner->identity->uid : 0;
+    return uid != 0 && m_muted_uids.contains(uid);
 }
 
 bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
@@ -1010,6 +1069,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // only after the switch: erasing it from m_joiners could shift or invalidate `joiner` itself
     // while the cases below are still reading/writing it.
     std::optional<PeerId> stale_uid_twin;
+    std::optional<PeerId> banned_peer;
     switch (type) {
         // ISSUE 26-08-04-11 Join funnel: spawner id, spawn refusal and duel entry pick
         case MessageType::k_spawn_request: {
@@ -1140,6 +1200,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // the common case (uid known before the first spawn) is handled by
             // addAgent itself above.
             joiner->identity = decodePlayerInfo(datagram);
+            if (isBanned(joiner->identity->uid)) {
+                sendKickRefusal(peer);
+                banned_peer = peer;
+                break;
+            }
             stale_uid_twin = staleUidTwin(peer, joiner->identity->uid);
             if (joiner->agent_id) {
                 m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
@@ -1282,6 +1347,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // `joiner` is done being read/written for this datagram -- safe to erase now (see the
     // declaration above).
     if (stale_uid_twin) releaseJoinerByPeer(*stale_uid_twin);
+    if (banned_peer) releaseJoinerByPeer(*banned_peer);
 }
 
 void GameHost::poll() {

@@ -83,7 +83,8 @@ struct LocalCommandOutcome {
 ///     - otherwise (a refused assignTeam, an id that is neither) nothing.
 ///   - ForfeitCommand{agent_id}: when `server.forfeit(agent_id)` returns false, the line
 ///     k_forfeit_refused_line; when it returns true, nothing more.
-///   - Every other command (record, ready, force ready, call vote, cast vote): nothing.
+///   - Every other command (record, ready, force ready, call vote, cast vote, kickban, mute):
+///     nothing (local play has no joiner to kickban or mute).
 ///     localCommandReply keeps them from being queued.
 [[nodiscard]] LocalCommandOutcome executeLocalCommand(LocalCommandTarget& target,
                                                       ServerCommand const& command);

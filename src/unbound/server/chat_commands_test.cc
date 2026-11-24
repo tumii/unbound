@@ -975,7 +975,6 @@ TEST(HelpCommandTest, RepliesWithTheConstantAndNoCommand) {
 }
 
 TEST(HelpCommandTest, ListsReadyAndForceReady) {
-    EXPECT_EQ(k_chat_command_help.size(), 20u);
     auto const listed = [](std::string_view prefix) {
         return std::any_of(k_chat_command_help.begin(), k_chat_command_help.end(),
                            [&](std::string_view line) { return line.starts_with(prefix); });
@@ -1579,6 +1578,162 @@ TEST(RunChatCommandTest, DevTestMapWithNoMatchSaysSo) {
 TEST(ChatCommandHelpTest, HelpNeverMentionsDevTestMap) {
     for (std::string_view line : k_chat_command_help) {
         EXPECT_EQ(line.find("dev_test_map"), std::string_view::npos) << line;
+    }
+}
+
+// --- /kickban, /mute, /unmute <player> ---------------------------------------------------
+
+std::vector<CommandPlayer> moderationPlayers(bool alice_muted) {
+    CommandPlayer alice = human(5, "alice");
+    alice.is_muted = alice_muted;
+    return {host(0, "hoster"), alice, bot(9, "bot_light")};
+}
+
+TEST(ModerationCommandTest, NoPlayerGivesEachUsage) {
+    for (char const* word : {"kickban", "mute", "unmute"}) {
+        expectRefusal(runChatCommand(cmd(word), modeContext(ModeKind::k_tdm)),
+                      std::string("usage: /") + word + " <player>");
+        expectRefusal(runChatCommand(cmd("force", {word}), modeContext(ModeKind::k_tdm)),
+                      std::string("usage: /") + word + " <player>");
+    }
+}
+
+TEST(ModerationCommandTest, AnUnresolvedNeedleIsRefusedLikeKick) {
+    std::vector<CommandPlayer> const players = moderationPlayers(true);
+    for (char const* word : {"kickban", "mute", "unmute"}) {
+        expectRefusal(runChatCommand(forcePlayerCommand(word, {"zzz"}),
+                                     modeContext(ModeKind::k_tdm, players)),
+                      "no player matches 'zzz'");
+    }
+}
+
+TEST(ModerationCommandTest, KickbanYieldsTheCommandAndNamesTheDuration) {
+    std::vector<CommandPlayer> const players = moderationPlayers(false);
+    CommandReply const reply = runChatCommand(forcePlayerCommand("kickban", {"ALI"}),
+                                              modeContext(ModeKind::k_tdm, players));
+    expectWellFormed(reply);
+    ASSERT_TRUE(reply.command.has_value());
+    ASSERT_TRUE(std::holds_alternative<KickBanCommand>(*reply.command));
+    EXPECT_EQ(std::get<KickBanCommand>(*reply.command).agent_id, 5u);
+    EXPECT_EQ(reply.lines,
+              (std::vector<std::string>{"kickbanning alice for " +
+                                        std::to_string(k_kickban_duration_s / 60) + " min"}));
+}
+
+TEST(ModerationCommandTest, KickbanRefusesTheHostAndBots) {
+    std::vector<CommandPlayer> const players = moderationPlayers(false);
+    CommandContext const context = modeContext(ModeKind::k_tdm, players);
+    expectRefusal(runChatCommand(forcePlayerCommand("kickban", {"hoster"}), context),
+                  "cannot kick the host");
+    expectRefusal(runChatCommand(forcePlayerCommand("kickban", {"bot_light"}), context),
+                  "bots cannot be banned; use kick");
+}
+
+TEST(ModerationCommandTest, MuteYieldsAMutingCommand) {
+    std::vector<CommandPlayer> const players = moderationPlayers(false);
+    CommandReply const reply = runChatCommand(forcePlayerCommand("mute", {"alice"}),
+                                              modeContext(ModeKind::k_tdm, players));
+    ASSERT_TRUE(reply.command.has_value());
+    ASSERT_TRUE(std::holds_alternative<MuteCommand>(*reply.command));
+    EXPECT_EQ(std::get<MuteCommand>(*reply.command).agent_id, 5u);
+    EXPECT_TRUE(std::get<MuteCommand>(*reply.command).muted);
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"muting alice"}));
+}
+
+TEST(ModerationCommandTest, MuteRefusesTheHostBotsAndTheAlreadyMuted) {
+    std::vector<CommandPlayer> const players = moderationPlayers(true);
+    CommandContext const context = modeContext(ModeKind::k_tdm, players);
+    expectRefusal(runChatCommand(forcePlayerCommand("mute", {"hoster"}), context),
+                  "cannot mute the host");
+    expectRefusal(runChatCommand(forcePlayerCommand("mute", {"bot_light"}), context),
+                  "bots cannot be muted");
+    expectRefusal(runChatCommand(forcePlayerCommand("mute", {"alice"}), context),
+                  "alice is already muted");
+}
+
+TEST(ModerationCommandTest, UnmuteYieldsAnUnmutingCommandForAMutedPlayer) {
+    std::vector<CommandPlayer> const players = moderationPlayers(true);
+    CommandReply const reply = runChatCommand(forcePlayerCommand("unmute", {"alice"}),
+                                              modeContext(ModeKind::k_tdm, players));
+    ASSERT_TRUE(reply.command.has_value());
+    ASSERT_TRUE(std::holds_alternative<MuteCommand>(*reply.command));
+    EXPECT_EQ(std::get<MuteCommand>(*reply.command).agent_id, 5u);
+    EXPECT_FALSE(std::get<MuteCommand>(*reply.command).muted);
+    EXPECT_EQ(reply.lines, (std::vector<std::string>{"unmuting alice"}));
+}
+
+TEST(ModerationCommandTest, UnmuteOfANotMutedPlayerIsRefused) {
+    std::vector<CommandPlayer> const players = moderationPlayers(false);
+    expectRefusal(runChatCommand(forcePlayerCommand("unmute", {"alice"}),
+                                 modeContext(ModeKind::k_tdm, players)),
+                  "alice is not muted");
+}
+
+TEST(ModerationCommandTest, TheHostTypesEachWordBare) {
+    std::vector<CommandPlayer> const plain = moderationPlayers(false);
+    std::vector<CommandPlayer> const muted = moderationPlayers(true);
+    CommandReply const kickban =
+        runChatCommand(cmd("kickban", {"alice"}), modeContext(ModeKind::k_tdm, plain));
+    ASSERT_TRUE(kickban.command.has_value());
+    EXPECT_TRUE(std::holds_alternative<KickBanCommand>(*kickban.command));
+    CommandReply const mute =
+        runChatCommand(cmd("mute", {"alice"}), modeContext(ModeKind::k_tdm, plain));
+    ASSERT_TRUE(mute.command.has_value());
+    EXPECT_TRUE(std::get<MuteCommand>(*mute.command).muted);
+    CommandReply const unmute =
+        runChatCommand(cmd("unmute", {"alice"}), modeContext(ModeKind::k_tdm, muted));
+    ASSERT_TRUE(unmute.command.has_value());
+    EXPECT_FALSE(std::get<MuteCommand>(*unmute.command).muted);
+}
+
+TEST(ModerationCommandTest, ABarePlayerIsToldToVoteOrForce) {
+    std::vector<CommandPlayer> const players = moderationPlayers(true);
+    for (char const* word : {"kickban", "mute", "unmute"}) {
+        CommandContext context = modeContext(ModeKind::k_tdm, players);
+        context.rights = CommandRights::k_player;
+        expectRefusal(runChatCommand(cmd(word, {"alice"}), context),
+                      std::string("use /vote ") + word + " or, as admin, /force " + word);
+    }
+}
+
+TEST(ModerationCommandTest, EachWordCanBeVotedWithItsQuestion) {
+    std::vector<CommandPlayer> const plain = moderationPlayers(false);
+    std::vector<CommandPlayer> const muted = moderationPlayers(true);
+
+    CallVoteCommand const kickban = expectCall(
+        runChatCommand(cmd("vote", {"kickban", "ali"}), voteContext(ModeKind::k_tdm, plain)));
+    ASSERT_TRUE(std::holds_alternative<KickBanCommand>(kickban.proposal));
+    EXPECT_EQ(std::get<KickBanCommand>(kickban.proposal).agent_id, 5u);
+    EXPECT_EQ(kickban.question, "kickban alice");
+
+    CallVoteCommand const mute = expectCall(
+        runChatCommand(cmd("vote", {"mute", "ali"}), voteContext(ModeKind::k_tdm, plain)));
+    ASSERT_TRUE(std::holds_alternative<MuteCommand>(mute.proposal));
+    EXPECT_TRUE(std::get<MuteCommand>(mute.proposal).muted);
+    EXPECT_EQ(mute.question, "mute alice");
+
+    CallVoteCommand const unmute = expectCall(
+        runChatCommand(cmd("vote", {"unmute", "ali"}), voteContext(ModeKind::k_tdm, muted)));
+    ASSERT_TRUE(std::holds_alternative<MuteCommand>(unmute.proposal));
+    EXPECT_FALSE(std::get<MuteCommand>(unmute.proposal).muted);
+    EXPECT_EQ(unmute.question, "unmute alice");
+}
+
+TEST(ModerationCommandTest, AVoteOnARefusedTargetPassesTheRefusalThrough) {
+    std::vector<CommandPlayer> const players = moderationPlayers(true);
+    CommandContext const context = voteContext(ModeKind::k_tdm, players);
+    expectRefusal(runChatCommand(cmd("vote", {"kickban", "hoster"}), context),
+                  "cannot kick the host");
+    expectRefusal(runChatCommand(cmd("vote", {"mute", "alice"}), context),
+                  "alice is already muted");
+}
+
+TEST(ModerationCommandTest, TheHelpListsEachWord) {
+    for (std::string_view word : {"kickban", "mute", "unmute"}) {
+        EXPECT_TRUE(std::any_of(
+            k_chat_command_help.begin(), k_chat_command_help.end(),
+            [&](std::string_view line) { return line.find(word) != std::string_view::npos; }))
+            << word;
     }
 }
 

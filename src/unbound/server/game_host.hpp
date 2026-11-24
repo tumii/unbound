@@ -6,6 +6,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/server/ban_list.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/server/vote.hpp"
@@ -130,6 +132,12 @@ struct PendingMapSwitch {
 ///     ChatScope::k_all, clamped to k_max_chat_text_bytes; <name> as commandPlayers() lists it);
 ///     an agent no joiner owns changes nothing and gets no line. commandPlayers() sets is_admin
 ///     from the same state.
+///   - Mute (setMuted, isMuted): a line from a muted sender that is not a command (`isChatCommand`
+///     on the sanitized text) is neither stored nor routed; the sender alone gets the private
+///     line "you are muted". Commands from a muted sender run as usual. commandPlayers() sets
+///     is_muted from isMuted.
+///   - Ban (kickBan, isBanned): a joiner whose k_player_info names a banned uid is refused and
+///     released after that datagram's handling, as isBanned describes.
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
 ///     held here (handleVoteCommand, settleVote); its call, ballot and result lines are broadcast
 ///     server chat lines, and a passed vote's proposal is queued for takePendingCommands as the
@@ -417,7 +425,9 @@ class GameHost {
 
     /// \brief Routes `call` from `speaker`: the one entry for the host's own menu, a joiner's
     ///   k_voice_call and any program (later bots and context lines).
-    /// \detail GameServer::admitVoiceCall(speaker, call) decides. k_refused: nothing happens.
+    /// \detail A muted speaker's (isMuted) call is dropped before admitVoiceCall (it uses no rate
+    ///   budget); the speaker alone gets deliverPrivateChat(speaker, {"you are muted"}).
+    ///   Otherwise GameServer::admitVoiceCall(speaker, call) decides. k_refused: nothing happens.
     ///   k_rate_limited: only deliverPrivateChat(speaker, {GameServer::voiceBlockedLine(wait_ns)})
     ///   ("voice lines blocked, wait <n> s", n = ceil(wait_ns / 1e9)). k_said:
     ///   VoiceDelivery{speaker, call} goes, exactly once each, to every recipient
@@ -477,6 +487,38 @@ class GameHost {
     ///   k_ego_agent_id or an unknown id: false, nothing changes.
     /// \pre Between ticks.
     [[nodiscard]] bool kickAgent(std::uint64_t agent_id);
+
+    /// \brief What kickBan did.
+    enum class KickBanResult : std::uint8_t {
+        k_banned,  ///< the joiner's uid is banned and the joiner kicked
+        k_kicked,  ///< the joiner had no uid (no identity yet, or uid 0): kicked, nothing banned
+        k_gone,    ///< no joiner owns `agent_id` (left, a bot, the ego): nothing changed
+    };
+
+    /// \brief Kicks the joiner owning `agent_id` as kickAgent does and bans its uid until host time
+    ///   now + k_kickban_duration_s (a second ban of the same uid restarts the period).
+    /// \detail Host time is ticks since start x k_physics_tick_ns.
+    /// \pre Between ticks.
+    [[nodiscard]] KickBanResult kickBan(std::uint64_t agent_id);
+
+    /// \brief uidBanned(the host's ban list, uid, current host time). uid 0 is never banned.
+    /// \detail A joiner whose k_player_info names a banned uid is refused (k_join_refused(k_kicked)
+    ///   three times) and released after the datagram's handling; its uid is not attached to any
+    ///   agent and its name is not applied.
+    [[nodiscard]] bool isBanned(std::uint64_t uid) const;
+
+    /// \brief Mutes or unmutes the joiner owning `agent_id`; returns whether its state changed.
+    /// \detail Keyed by the joiner's uid when it has one (uid != 0), else by `agent_id`; unmuting
+    ///   clears both keys. No joiner owns `agent_id` (the ego, a bot, unknown): false, nothing
+    ///   changes. On a change every client gets the server line "<name> is muted" or "<name> is
+    ///   unmuted" (deliverChat, k_server_chat_agent_id, ChatScope::k_all; name as
+    ///   commandPlayers() lists it, clamped). A uid key outlives the joiner (a reconnect with the
+    ///   same uid is muted again) and map changes; an agent-id key lasts as long as that id.
+    bool setMuted(std::uint64_t agent_id, bool muted);
+
+    /// \brief Whether `agent_id`'s chat and voice are held back: its joiner's uid is muted, or the
+    ///   id itself is. False for the ego, bots and unknown ids.
+    [[nodiscard]] bool isMuted(std::uint64_t agent_id) const;
 
     /// \brief Moves a human to `team` through GameServer::assignTeam (the body is removed on a
     ///   change) and tells them: a joiner gets k_team_assigned{team, forced = true} on its
@@ -540,7 +582,7 @@ class GameHost {
     /// \brief The targetable players: the host ego (listen host only, is_host), every joiner
     ///   with an agent id (its identity name, else nameOf), and every other agent in the world
     ///   (is_bot, nameOf), each with teamOf. Joiners without an id are absent. is_admin is
-    ///   isAdmin(agent_id).
+    ///   isAdmin(agent_id), is_muted isMuted(agent_id).
     /// \detail "Listen host" is `configureServerInfo`'s `local_player_is_playing == true`; the
     ///   ego's name is nameOf(k_ego_agent_id). Order: the ego, then joiners in join order, then
     ///   bots in world order.
@@ -888,6 +930,8 @@ class GameHost {
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
     // (it's the host's own ego, or a stale id from a departed joiner).
     Joiner* joinerForAgent(std::uint64_t agent_id);
+    // Sends `peer` k_join_refused(k_kicked) three times (kickAgent's and the ban's refusal).
+    void sendKickRefusal(PeerId peer);
     // Dispatch one decoded message from `peer` (its Joiner is looked up fresh:
     // admitting a client can move the records).
     void handleDatagram(PeerId peer, std::vector<std::byte> const& datagram);
@@ -1042,6 +1086,9 @@ class GameHost {
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
     std::string m_admin_password;
+    BanList m_bans;
+    std::set<std::uint64_t> m_muted_uids;
+    std::set<std::uint64_t> m_muted_agents;
     std::uint32_t m_mode_changes = 0;
     bool m_record_feed_enabled = false;
     std::vector<std::vector<std::byte>> m_record_feed;
