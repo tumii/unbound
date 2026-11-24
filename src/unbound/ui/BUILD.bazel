@@ -674,3 +674,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The chat field's sent-line history (Up/Down, draft kept while browsing); pure, std only.
+cc_library(
+    name = "chat_history",
+    visibility = ["//visibility:public"],
+    srcs = ["chat_history.cpp"],
+    hdrs = ["chat_history.hpp"],
+)
