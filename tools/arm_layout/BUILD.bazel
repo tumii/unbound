@@ -119,6 +119,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
     ],

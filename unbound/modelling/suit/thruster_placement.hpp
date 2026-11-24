@@ -23,7 +23,8 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief Capacity of `SuitGeometry::thrusters`; `thruster_entries` says how many are used.
+/// \brief Capacity of one suit's orb table (`k_suit_thruster_tables` row); `thrusterEntries` says
+///   how many entries are used.
 inline constexpr std::size_t k_max_thrusters = 16;
 
 /// \brief One right-twin orb of a layout: its role and centre in the body frame (`right > 0`).

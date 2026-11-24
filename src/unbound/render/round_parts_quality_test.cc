@@ -24,6 +24,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
 // The round parts' segment counts at both mesh qualities, against loft_mesh.hpp, arm_mesh.hpp,

@@ -18,6 +18,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/state/agent.hpp"
 
 // The checks of a thruster layout:

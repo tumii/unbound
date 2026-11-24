@@ -198,7 +198,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:vec3",
-        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -742,6 +742,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "//unbound/modelling:tube_arms",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -827,6 +828,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "//unbound/modelling:tube_arms",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -921,7 +923,10 @@ cc_library(
     name = "thruster_clearance",
     hdrs = ["thruster_clearance.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/modelling:suit"],
+    deps = [
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+    ],
 )
 
 # The rest-pose exhaust geometry shared by the clearance table and the pack shell: the direction
@@ -941,6 +946,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -954,6 +960,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -983,6 +990,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1000,6 +1008,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1020,6 +1029,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1041,6 +1051,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1061,6 +1072,7 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1086,6 +1098,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1103,6 +1116,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1123,6 +1137,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1150,6 +1165,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -1171,6 +1187,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1201,6 +1218,7 @@ cc_library(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "//unbound/state:agent",
     ],
 )
@@ -1225,6 +1243,7 @@ cc_test(
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1744,6 +1763,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1767,6 +1787,7 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -2528,7 +2549,7 @@ cc_test(
     deps = [
         ":thruster_slew",
         "//unbound/common:vec3",
-        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

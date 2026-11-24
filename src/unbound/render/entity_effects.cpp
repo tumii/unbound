@@ -65,6 +65,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 

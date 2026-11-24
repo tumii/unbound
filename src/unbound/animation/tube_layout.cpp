@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -321,8 +322,7 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
                 }
             }
         }
-        for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
-            ThrusterGeometry const& orb = geometry.thrusters[i];
+        for (ThrusterGeometry const& orb : suitThrusters(suit)) {
             bool const main = isMainRole(orb.role);
             bool const waist = orb.role == ThrusterRole::k_waist;
             if (!main && !waist) continue;
@@ -455,8 +455,7 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
                 if (!counts(part)) continue;
                 body_least = std::min(body_least, bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
             }
-            for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
-                ThrusterGeometry const& orb = geometry.thrusters[i];
+            for (ThrusterGeometry const& orb : suitThrusters(suit)) {
                 if (!isMainRole(orb.role)) continue;
                 V const c{static_cast<double>(orb.center.right.numerical_value_in(mm)),
                           static_cast<double>(orb.center.forward.numerical_value_in(mm)),
@@ -552,8 +551,7 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
                         result.body_mm[path] = std::min(result.body_mm[path],
                                                         bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
                     }
-                    for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
-                        ThrusterGeometry const& orb = geometry.thrusters[i];
+                    for (ThrusterGeometry const& orb : suitThrusters(suit)) {
                         if (!isMainRole(orb.role)) continue;
                         V const c{static_cast<double>(orb.center.right.numerical_value_in(mm)),
                                   static_cast<double>(orb.center.forward.numerical_value_in(mm)),
