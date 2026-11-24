@@ -879,6 +879,8 @@ cc_binary(
         "//src/unbound/shell:spot_pings",
         "//src/unbound/shell:hud_weapon_keys",
         "//src/unbound/shell:killcam",
+        ":build_stamp",
+        ":build_stamp_text",
         ":launch",
         "//src/unbound/config:loadout_config",
         ":loadout_screen",
