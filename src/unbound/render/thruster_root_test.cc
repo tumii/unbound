@@ -635,5 +635,210 @@ TEST(ThrusterRootsTest, EachWaistRootLiesInTheLaneItsRankAndSideChoose) {
     EXPECT_GT(waists, 0);
 }
 
+// --- main roots ---
+
+double footHalfWidth(suit::SuitType suit) {
+    return render3d::k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+}
+double floorUp(suit::SuitType suit) { return whole(suitGeometry(suit).stow_floor_up); }
+double fallRear(suit::SuitType suit, double up) {
+    return render3d::spineRidgeRearMm(suit, up, 0.0);
+}
+
+bool isInnerSlot(ThrusterRole role) {
+    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_rear;
+}
+bool isRearRow(ThrusterRole role) {
+    return role == ThrusterRole::k_main_rear || role == ThrusterRole::k_main_upper;
+}
+bool sideHasRearRow(suit::SuitType suit, ThrusterSide side) {
+    return std::ranges::any_of(suitThrusters(suit), [&](ThrusterGeometry const& pod) {
+        return pod.side == side && pod.role == ThrusterRole::k_main_rear;
+    });
+}
+
+// A right main root recomputed by the header's rule: `s - k_root_sink_mm ν` before rounding, and
+// `ν`.
+struct MainRule {
+    V sunk;
+    V nu;
+};
+MainRule mainRule(suit::SuitType suit, ThrusterGeometry const& pod) {
+    double const floor = floorUp(suit);
+    double const bottom = render3d::spineRidgeBottomMm(suit);
+    double const f_mid = (fallRear(suit, floor) + fallRear(suit, bottom)) / 2.0;
+    double f_row = f_mid;
+    if (sideHasRearRow(suit, pod.side)) {
+        f_row = isRearRow(pod.role) ? f_mid - k_root_row_offset_mm : f_mid + k_root_row_offset_mm;
+    }
+    // `ρ` grows towards the core back as `up` falls.
+    double lo = bottom;
+    double hi = floor;
+    for (int i = 0; i < 60; ++i) {
+        double const mid = (lo + hi) / 2.0;
+        if (fallRear(suit, mid) > f_row) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    double const u_row = (lo + hi) / 2.0;
+    V const n = normalized(V{0.0, -1.0, fallRear(suit, u_row + 0.5) - fallRear(suit, u_row - 0.5)});
+    bool const inner = isInnerSlot(pod.role);
+    V const s{inner ? k_root_inner_x_mm : footHalfWidth(suit), f_row, u_row};
+    V const nu = inner ? n : normalized(V{1.0, 0.0, 0.0} + n);
+    return {.sunk = s - (nu * k_root_sink_mm), .nu = nu};
+}
+
+// Calls `check(suit, pod, root)` for every main pod of every suit.
+template <typename Check>
+void forEveryMainRoot(Check const& check) {
+    int mains = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ++mains;
+        check(suit, pod, root);
+    });
+    EXPECT_GT(mains, 0);
+}
+
+TEST(ThrusterRootsTest, OnlyAMainRootCapsItsArrivalReach) {
+    forEveryRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isMain(pod)) {
+            EXPECT_EQ(root.arrival_reach_mm, k_root_arrival_reach_mm);
+        } else {
+            EXPECT_EQ(root.arrival_reach_mm, std::numeric_limits<double>::infinity());
+        }
+    });
+}
+
+TEST(ThrusterRootsTest, ARightMainRootIsTheRuleRecomputedFromTheRidgesPublicRear) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            if (pod.side != ThrusterSide::k_right) return;  // The left is the mirror test's.
+            MainRule const rule = mainRule(suit, pod);
+            V const p = mmOf(root.point);
+            EXPECT_NEAR(p.x, rule.sunk.x, 0.5);
+            EXPECT_NEAR(p.y, rule.sunk.y, 0.5);
+            EXPECT_NEAR(p.z, rule.sunk.z, 0.5);
+            V want = rule.nu;
+            if (isInnerSlot(pod.role)) {
+                V const w = normalized(restNozzle(pod) - p);
+                if (dot(rule.nu, w) >= 0.0) want = normalized(rule.nu + w);
+            }
+            EXPECT_NEAR(root.tangent.x, want.x, 1e-9);
+            EXPECT_NEAR(root.tangent.y, want.y, 1e-9);
+            EXPECT_NEAR(root.tangent.z, want.z, 1e-9);
+        });
+}
+
+TEST(ThrusterRootsTest, EveryMainRootLiesInsideTheSpineRidgeBetweenItsBottomAndTheFloor) {
+    forEveryMainRoot([](suit::SuitType suit, ThrusterGeometry const&, ThrusterRoot const& root) {
+        V const p = mmOf(root.point);
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z, 0.0), 0.0);
+        EXPECT_GT(p.z, render3d::spineRidgeBottomMm(suit));
+        EXPECT_LT(p.z, floorUp(suit));
+    });
+}
+
+TEST(ThrusterRootsTest, AnInnerMainRootStandsTheInnerSpacingOffTheMirrorPlane) {
+    forEveryMainRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isInnerSlot(pod.role)) return;
+        EXPECT_EQ(std::abs(whole(root.point.right)), k_root_inner_x_mm);
+    });
+}
+
+TEST(ThrusterRootsTest, ACornerMainRootLeavesTheFootsCornerFortyFiveDegreesToItsSideAndDown) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            if (isInnerSlot(pod.role)) return;
+            EXPECT_NEAR(std::abs(root.tangent.x), k_cos_45, 1e-9);
+            EXPECT_LT(root.tangent.z, 0.0);
+            EXPECT_GT(root.tangent.x * whole(root.point.right), 0.0) << "toward its own side";
+            EXPECT_NEAR(std::abs(whole(root.point.right)),
+                        footHalfWidth(suit) - (k_root_sink_mm / std::numbers::sqrt2), 0.5);
+        });
+}
+
+TEST(ThrusterRootsTest, OnATwoRowSideEachRearRowRootLiesBehindAndAboveItsFrontRowSlot) {
+    int pairs = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::span<ThrusterRoot const> const roots = thrusterRoots(suit);
+        for (std::size_t a = 0; a < pods.size(); ++a) {
+            if (!isMain(pods[a]) || !isRearRow(pods[a].role)) continue;
+            if (!sideHasRearRow(suit, pods[a].side)) continue;
+            ThrusterRole const front = pods[a].role == ThrusterRole::k_main_rear
+                                           ? ThrusterRole::k_main_lower
+                                           : ThrusterRole::k_main_lower_outer;
+            for (std::size_t b = 0; b < pods.size(); ++b) {
+                if (pods[b].side != pods[a].side || pods[b].role != front) continue;
+                ++pairs;
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " pods " << a << " " << b);
+                EXPECT_LT(whole(roots[a].point.forward), whole(roots[b].point.forward));
+                EXPECT_GT(whole(roots[a].point.up), whole(roots[b].point.up));
+            }
+        }
+    }
+    EXPECT_GT(pairs, 0);
+}
+
+TEST(ThrusterRootsTest, TheInnerMainPairFitsOnEverySuitsFoot) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(k_root_inner_x_mm + k_thruster_stalk_radius_mm, footHalfWidth(suit))
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+            forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+                for (ThrusterGeometry const& other : pods) {
+                    if (&other == &pod) continue;
+                    double const clear = k_thruster_stalk_radius_mm + whole(other.radius);
+                    for (std::size_t j = 0; j < trunk.size(); ++j) {
+                        EXPECT_GE(magnitude(trunk[j].center_mm - mmOf(other.center)), clear)
+                            << "sample " << j;
+                    }
+                }
+            });
+        });
+}
+
+// The least radius of curvature of a cubic Bézier, densely sampled from its derivatives.
+double leastCurvatureRadiusMm(CubicSpan const& span) {
+    auto const& c = span.control_mm;
+    double least = std::numeric_limits<double>::infinity();
+    constexpr int k_steps = 2000;
+    for (int i = 0; i <= k_steps; ++i) {
+        double const t = static_cast<double>(i) / k_steps;
+        double const m = 1.0 - t;
+        V const d1 = ((c[1] - c[0]) * (3.0 * m * m)) + ((c[2] - c[1]) * (6.0 * m * t)) +
+                     ((c[3] - c[2]) * (3.0 * t * t));
+        V const d2 =
+            ((c[2] - (c[1] * 2.0) + c[0]) * (6.0 * m)) + ((c[3] - (c[2] * 2.0) + c[1]) * (6.0 * t));
+        double const speed = magnitude(d1);
+        double const bend = magnitude(cross(d1, d2));
+        if (bend == 0.0) continue;
+        least = std::min(least, speed * speed * speed / bend);
+    }
+    return least;
+}
+
+TEST(ThrusterRootsTest, OnTheLightAndMediumEveryIdleMainTrunkBendsNoTighterThanItsRadius) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            if (suit == suit::SuitType::k_heavy) return;
+            ThrusterStalk const stalk =
+                thrusterStalk(mmOf(root.point), root.tangent, mmOf(pod.center),
+                              k_thruster_idle_axis, k_pod_outlet_depth_share * whole(pod.radius),
+                              k_thruster_stalk_radius_mm, root.arrival_reach_mm);
+            EXPECT_GE(leastCurvatureRadiusMm(stalk.curve), k_thruster_stalk_radius_mm);
+        });
+}
+
 }  // namespace
 }  // namespace unbound::render
