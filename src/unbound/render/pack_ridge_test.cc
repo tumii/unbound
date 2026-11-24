@@ -29,6 +29,7 @@
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
+#include "src/unbound/render/thruster_root.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -40,6 +41,7 @@
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
@@ -193,13 +195,16 @@ TEST_P(PackRidgeTest, AlongEveryExhaustColumnBelowTheFloorTheRidgeIsOutside) {
     double const top = floorOf(suit) + (2.0 * k_pack_shell_mm);
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     ASSERT_FALSE(rays.empty());
+    int checked = 0;
     for (ExhaustRay const& ray : rays) {
         for (double along = 0.0; along <= ray.length; along += 5.0) {
             Vec3<double> const p = ray.origin + (ray.direction * along);
-            if (p.z >= top) continue;
+            if (p.z >= top || exhaustCarveMm(rays, p) <= 0.0) continue;
+            ++checked;
             ASSERT_GT(packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "pod " << ray.pod;
         }
     }
+    EXPECT_GT(checked, 0);
 }
 
 TEST_P(PackRidgeTest, TheValueIsDeterministic) {
@@ -225,7 +230,8 @@ TEST_P(PackRidgeTest, TheMeshIsClosedOutwardUnitNormalPrimaryAndWithinTheMaximum
     }
 }
 
-TEST_P(PackRidgeTest, NoVertexLiesACellBelowTheRidgeBottomAndTheRidgeStandsAboveTheFloor) {
+TEST_P(PackRidgeTest,
+       NoVertexLiesACellBelowTheRidgeBottomTheFallIsDrawnAndTheRidgeStandsAboveTheFloor) {
     suit::SuitType const suit = GetParam();
     double const floor = floorOf(suit);
     double lowest = std::numeric_limits<double>::infinity();
@@ -237,6 +243,7 @@ TEST_P(PackRidgeTest, NoVertexLiesACellBelowTheRidgeBottomAndTheRidgeStandsAbove
     }
     EXPECT_GE(lowest, spineRidgeBottomMm(suit) - k_pack_cell_mm - k_tol);
     EXPECT_GT(highest, floor + (3.0 * k_pack_shell_mm));
+    EXPECT_LT(lowest, floor - k_pack_shell_mm) << "the fall is drawn";
 }
 
 TEST_P(PackRidgeTest, EveryVertexLiesWithinOneCellOfTheZeroSet) {
@@ -1302,6 +1309,44 @@ TEST_P(DrawnPackTest, TheShinBaseIsTheAnatomySkinWithNoHousing) {
         }
     }
     EXPECT_EQ(shins, 1);
+}
+
+// --- smoke: MERC's suit meshes end the pack in the fall and root the mains in it ---
+
+TEST_P(PackRidgeTest, MercSuitMeshesDrawTheFallAndRootEveryMainStiltInIt) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = chestJoint(suit);
+    auto const layers = buildSuitMeshes(suit, render::factionStyle(render::Faction::k_merc).mesh);
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    int packs = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body[i].kind != BodyPartKind::k_backpack) continue;
+        ++packs;
+        double lowest = std::numeric_limits<double>::infinity();
+        for (EntityVertex const& v : layers[i].base.vertices) {
+            lowest = std::min(lowest, bodyPoint(v, chest)[2]);
+        }
+        EXPECT_LT(lowest, floorOf(suit) - k_pack_shell_mm) << "the slot draws the fall";
+    }
+    EXPECT_EQ(packs, 1);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::span<render::ThrusterRoot const> const roots = render::thrusterRoots(suit);
+    ASSERT_EQ(roots.size(), pods.size());
+    int mains = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (!render::isMainThruster(pods[i].role)) continue;
+        ++mains;
+        V3 const root{whole(roots[i].point.right), whole(roots[i].point.forward),
+                      whole(roots[i].point.up)};
+        V3 const orb{whole(pods[i].center.right), whole(pods[i].center.forward),
+                     whole(pods[i].center.up)};
+        EXPECT_LT(packRidgeOutsideMm(suit, root[0], root[1], root[2]), 0.0) << "pod " << i;
+        EXPECT_GE(packRidgeOutsideMm(suit, (root[0] + orb[0]) / 2.0, (root[1] + orb[1]) / 2.0,
+                                     (root[2] + orb[2]) / 2.0),
+                  0.0)
+            << "pod " << i << ": the stilt's midpoint is past its exit";
+    }
+    EXPECT_GT(mains, 0);
 }
 
 }  // namespace
