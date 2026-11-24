@@ -57,6 +57,8 @@ inline constexpr std::array<CommandArg, 2> k_list{CommandArg::k_list_name,
 ///   help (no args), list (list name, list filter), admin (a password bare, which is no argument
 ///   kind; a player after /force; forcible), ready (forcible), forfeit, record, y, yes, n, no (no
 ///   args, no preamble).
+///   Invariant: no k_rule_settings key equals a row name here or a k_command_preambles word, so
+///   a setting key is a command word of its own (reached only when no row has its name).
 inline constexpr std::array<CommandWord, 23> k_command_words{{
     {"help", BareUse::k_anyone, false, false, true, command_grammar_detail::k_no_args,
      command_grammar_detail::k_no_args},

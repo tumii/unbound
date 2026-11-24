@@ -113,12 +113,11 @@ inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
 ///   it; an empty name list gives one line holding just the prefix. A name is never split across
 ///   two lines unless it alone (on the first line, with the prefix) exceeds the bound, in which
 ///   case that line is truncated. `<mode>` is the running mode's name: `context.running_preset`
-///   when non-empty, else modeName(context.rules.kind). Integers are decimal digits only, at most 9
-///   of them ("+1",
-///   "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is playable exactly
-///   when it is not k_spectator_team and is 0 under rules.team_count == 0, else in [1,
-///   team_count]; `<TEAM>` is k_team_names[t] ("MERC", "CORE", "DEEP"); a `<team>` in a reply is
-///   the parsed value in plain decimal. Sub-command words ("spawn", l/m/h, "start", "stop") and
+///   when non-empty, else modeName(context.rules.kind). Integers are decimal digits only, at most
+///   9 of them ("+1", "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is
+///   playable exactly when it is not k_spectator_team and is 0 under rules.team_count == 0, else in
+///   [1, team_count]; `<TEAM>` is k_team_names[t] ("MERC", "CORE", "DEEP"); a `<team>` in a reply
+///   is the parsed value in plain decimal. Sub-command words ("spawn", l/m/h, "start", "stop") and
 ///   the word after a preamble are matched ASCII case-insensitively; command.name is already
 ///   lower case. "The player needle" is every arg of the player position joined by single
 ///   spaces, resolved with resolvePlayer; an unresolved needle answers resolvePlayer's lines with
