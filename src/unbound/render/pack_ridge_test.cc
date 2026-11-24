@@ -1122,7 +1122,7 @@ TEST_P(SpineRidgeTest, TheFootsUndersideIsSolidAcrossItsWidthUnlessCarved) {
         for (double u = spineRidgeBottomMm(suit) + t; u <= floorOf(suit) - t; u += 1.0) {
             double const f = spineRidgeRearMm(suit, u, 0.0) + 1.0;
             for (double r = -across; r <= across; r += 1.0) {
-                if (exhaustCarveMm(rays, Vec3<double>{r, f, u}) > -k_pack_cell_mm) continue;
+                if (inColumnRim(rays, r, f, u)) continue;
                 ++checked;
                 ASSERT_LT(spineRidgeOutsideMm(suit, r, f, u, inset), 0.0) << r << " " << u;
             }

@@ -143,8 +143,9 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane);
 ///   - every point with `exhaustCarveMm(suitExhaustRays(suit), p) > -k_pack_cell_mm` is outside;
 ///   - the foot's underside is solid: for every `u` in `[B + t, F - t]` and `|r| <= W - 2 t`, the
-///     point `(r, ρ(u) + 1, u)` is inside unless a firable column's carve reaches it
-///     (`exhaustCarveMm > -k_pack_cell_mm` there);
+///     point `(r, ρ(u) + 1, u)` is inside unless a firable column's rounded rim reaches it
+///     (`exhaustCarveMm > -(k_pack_cell_mm + 2 t)` there: the carve's `smax_{2 t}` blend lifts
+///     points up to `2 t` past the column's own exclusion);
 ///   - on the mirror plane the ridge's actual rear stays within one shell wall of the rule: for `F
 ///     + 2 t <= u <= T - 3 t` (on a suit without a socket on the ridge up to `min(T - 3 t, c)`) and
 ///     every legal inset, `spineRidgeRearSeat(suit, 0, u, rear_inset_mm)` exists and its `point[1]`
@@ -152,8 +153,8 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///     rear_inset_mm) + k_pack_shell_mm]`. The lower bound holds by construction (the smooth cuts
 ///     only remove solid); the upper bound is measured: the exhaust columns that rise just behind
 ///     the pack's rear plane (the main orbs' upward clearance rays) carve the ridge to within one
-///     cell of that plane, and their rounded rim moves the rear forward by up to 6.4 mm at inset 0
-///     and 0.02 mm at DEEP's inset; below `F + 2 t` the foot's blend moves the rear by a few mm,
+///     cell of that plane, and their rounded rim moves the rear forward by less than one wall;
+///     below `F + 2 t` the foot's blend moves the rear by a few mm,
 ///     unbounded here;
 ///   - `(0, -torsoHalfForwardAt(p, u) + 1, u)`, one millimetre inside the core back, is inside for
 ///     `F - H / 2 <= u <= T - 3 t`, with the same exception: no gap between the ridge and the back
@@ -211,7 +212,13 @@ struct SpineRidgeSeat {
 ///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
 ///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
 ///   `spineRidgeBottomMm(suit)`; above its top, which on a suit without a socket on the ridge means
-///   the crown, closing just below `T`. The line is walked in steps of `k_spine_seat_step_mm`, so a
+///   the crown, closing just below `T`. Across the foot's underside the line hits near the fall's
+///   rear: for every `u` in `[B + k_pack_shell_mm, F - k_pack_shell_mm]` and `|r| <=
+///   k_spine_foot_half_width_mm[suit] - 2 k_pack_shell_mm` with `(r, ρ(u), u)` outside every
+///   firable column's rounded rim (`exhaustCarveMm > -(k_pack_cell_mm + 2 k_pack_shell_mm)`
+///   there), `B = spineRidgeBottomMm(suit)`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, the seat
+///   exists at every legal inset and `|point[1] - ρ(u)| <= k_pack_shell_mm` (measured). The line
+///   is walked in steps of `k_spine_seat_step_mm`, so a
 ///   sliver thinner than one step can be passed. `r` and `-r` give mirrored seats. Pure,
 ///   deterministic.
 /// \pre as `spineRidgeRearMm`.
