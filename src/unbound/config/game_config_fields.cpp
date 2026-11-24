@@ -281,7 +281,7 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
 // The keys both editors show only behind their "advanced options" tick:
 // fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
 // FieldDescriptor::advanced's comment (game_config_fields.hpp).
-constexpr std::array<std::string_view, 54> k_advanced_keys = {
+constexpr std::array<std::string_view, 55> k_advanced_keys = {
     "tutorial_completed",
     "auto_close_spawn_screen",
     "spectator_fly_speed_mps",
@@ -324,6 +324,7 @@ constexpr std::array<std::string_view, 54> k_advanced_keys = {
     "color_enemy_effect_percent",
     "color_enemy_projectile",
     "color_enemy_projectile_percent",
+    "admin_password",
     "server_clamp",
     "team_count",
     "bots",
@@ -348,7 +349,7 @@ bool isAdvancedKey(std::string_view key) {
 
 // Tooltip text per key, applied to FieldDescriptor::help by the same pass that marks advanced
 // keys; every server key has one.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 29> k_field_help = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 30> k_field_help = {{
     {"server_name", "Name shown to players who query this server."},
     {"map_path", "Map the server starts on."},
     {"game_mode",
@@ -407,6 +408,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 29> k_field_
     {"replay_fidelity", "Detail of the replays this server records: low or high."},
     {"net_port", "Port the server listens on."},
     {"upnp", "Try a UPnP port forward for net_port on start; released on a clean stop."},
+    {"admin_password", "Password for /admin <password> in chat; empty turns admin login off."},
     {"server_clamp",
      "none: free heading. y0: every client is clamped to the shared y=0 slice. no_slice: free "
      "heading, and clients may not use the 2D slice view."},
@@ -609,6 +611,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::replay_fidelity, {"low", "high"}}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
         {"upnp", ConfigSection::k_server, BoolField{&GameConfig::upnp}},
+        {"admin_password", ConfigSection::k_server, StringField{&GameConfig::admin_password}},
         {"server_clamp", ConfigSection::k_server,
          EnumField{&GameConfig::server_clamp, {"none", "y0", "no_slice"}}},
 
