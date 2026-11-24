@@ -40,7 +40,7 @@ Each heading names its detail file. The bullets here are the map of the area; th
 ### Suits, weapons, flags, deployables: `docs/status/combat.md`
 - Suit rows in `common/suit`; caps `game/suit_cap.hpp`; loadouts `game/loadout.hpp` (`weaponFitsLoadout` is the one filter); arm items (grenade, turrets, arm weapon, grapple, flag).
 - Weapon definitions in `common/weapon`; each special weapon (sword, baton, speed lance, buckler, boom blaster, wrist laser and ballistic aim) has its behaviour in its own header, listed in the detail file. A free round's contact lies on its flown path (`stepProjectile`).
-- Flags: touches (`resolveFlagTouches`: capture > grab > return), thrown and launched flags, forced drops, event origins (`FlagEventOrigin`), planted-flag launches; MERC (team 0) owns no flag. Deployables via `deployPlacement`/`placementBlocked`.
+- Flags: touches (`resolveFlagTouches`: capture > grab > return), thrown and launched flags, forced drops, event origins (`FlagEventOrigin`), planted-flag launches; MERC (team 0) flags exist only while flag scoring counts (`server/flag_presence.hpp`, detail in `docs/status/modes.md`). Deployables via `deployPlacement`/`placementBlocked`.
 
 ### Arms, animation, rig: `docs/status/animation.md`
 - `//unbound/modelling` is integer-mm geometry; sim-visible geometry changes the kernel hash, presentation poses must not.

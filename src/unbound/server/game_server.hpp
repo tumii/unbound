@@ -409,6 +409,7 @@ class GameServer {
     ///   rules/match.hpp) does the same: carried flags are released and every flag is re-seeded at
     ///   home by `seededFlags(map(), modeRules())` under the rules current at that moment.
     /// \pre Call between ticks only, same discipline as setConstraint.
+    /// \todo ISSUE 26-11-24-04 Slice-wars reset re-seeding flags is untested
     void setModeRules(ModeRules const& rules);
 
     /// \brief The active mode rules.

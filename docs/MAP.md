@@ -168,6 +168,7 @@ Headless prediction and reconciliation: `game_client.hpp` (`GameClient`), `remot
 
 ### replay
 Recording and playback. Deps common, state, sync, net; nothing in replay reaches server, client, app or render.
+- `flag_presence.hpp` (`:flag_presence`: `flagScoringOn`, `seededFlags`: which flags a world holds under the current rules).
 - `ban_list.hpp` (`:ban_list`: `BanList`, `banUid`, `uidBanned`: the kickban uid list with end times in host ns).
 - `replay_format.hpp` (`:format`, data leaf), `replay_codec.hpp` (`:codec`: encode, decode, scan, `ChainDecoder`), `stream_memory.hpp` + `recorder.hpp` (`:recorder`), `ring.hpp`, `summary.hpp`, `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`: `ReplayReader`, `PlaybackClock`; rule `replay -> common`), `recording_session.hpp` (file lifecycle, map roll and same-map restart, ring save, live buffer), `status.hpp` (`:status`, `replay::Status`, the recorder state the shell shows).
 - `replay_info` binary: `bazel run //src/unbound/replay:replay_info -- FILE`.
