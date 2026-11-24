@@ -66,14 +66,15 @@ struct SkiStart {
 ///      `v_t` = `v` minus its `n` component and `lock_wanted` as in 4. Below the speed gate, ski
 ///      plus a direction runs on the legs (step()'s ground mode).
 ///   4. Lock: `lock = lock_wanted && engaged` with `lock_wanted = !constraint.clamped() && attach
-///      && s0.found && isSkiLockFace(n, up) && (prev.live.body.ski_locked ||
+///      && skiSurfaceTakesLock(s0, up) && (prev.live.body.ski_locked ||
 ///      (skiLockViewOpens(n, up, directions.view_forward) && (s0.kind == k_terrain ||
 ///      skiLockBoardClearance(map, feet, n, capsule radius) >= 0)))`, where `attach` is
 ///      `input.controls.attach_held` or, on a tick whose `prev` is `ski_locked`,
 ///      `input.intents.jump_pressed` (a jump from a lock jumps off the face even when the attach
 ///      control was already released for it). So a lock opens only while the view looks along the
 ///      face (and, on a structure or region face, the leaned board fits); a lock that holds is
-///      re-tested for neither, whatever the view does (`view_pitch` is never read). Ski with
+///      re-tested for neither, whatever the view does (`view_pitch` is never read). An
+///      unstructured face never takes a lock (skiSurfaceTakesLock). Ski with
 ///      attach held and the view down, up, into or away from a lock face is not a lock: the body
 ///      skis the face. Clamped sessions never lock. The clearance term
 ///      asks for room for the leaned board when the lock would form: the feet at least
@@ -210,15 +211,16 @@ struct SkiEnd {
 /// \brief The end-of-tick ski surface at `feet` and what it means.
 /// \detail `s1 = skiSurface(map, solids, feet, suitCapsule(suit), start.up)` while
 ///   `input.controls.ski_held`, else nothing found; `skiing = start.engaged && s1.found`; `locked
-///   = start.lock && !jumped && s1.found && isSkiLockFace(s1.normal, up) &&
-///   input.controls.attach_held`; `bears` as in `SkiEnd`; `preparing` = ski held, not `skiing`,
-///   and `skiSurfaceWithin(map, solids, feet, capsule, up, k_ski_prepare_range)` finds a surface
-///   whose outward normal `velocity` points against (`dot(velocity, normal) < 0`, strictly). In a
-///   structure bore that runs on past its equator, `s1` reads one contact per solid, at the
-///   capsule end furthest from the axis: once the capsule's mid-height passes the axis height that
-///   is the upper end, its normal fails the overhang rule, and nothing counts, so `locked` ends at
-///   a last normal with `dot(n, up)` of about `(height - 2 * radius) / 2 / (bore radius - radius -
-///   k_ski_layer)`. A half pipe has no bore above its rim, so its lock ends at the rim. Pure.
+///   = start.lock && !jumped && skiSurfaceTakesLock(s1, up) && input.controls.attach_held`, so a
+///   lock riding onto an unstructured face ends on that tick; `bears` as in `SkiEnd`; `preparing` =
+///   ski held, not `skiing`, and `skiSurfaceWithin(map, solids, feet, capsule, up,
+///   k_ski_prepare_range)` finds a surface whose outward normal `velocity` points against
+///   (`dot(velocity, normal) < 0`, strictly). In a structure bore that runs on past its equator,
+///   `s1` reads one contact per solid, at the capsule end furthest from the axis: once the
+///   capsule's mid-height passes the axis height that is the upper end, its normal fails the
+///   overhang rule, and nothing counts, so `locked` ends at a last normal with `dot(n, up)` of
+///   about `(height - 2 * radius) / 2 / (bore radius - radius - k_ski_layer)`. A half pipe has no
+///   bore above its rim, so its lock ends at the rim. Pure.
 [[nodiscard]] SkiEnd skiTickEnd(SkiStart const& start, PlayerInputState const& input, bool jumped,
                                 suit::SuitType suit, GameMap const& map, SolidSet solids,
                                 Vec3<Length> const& feet, Vec3<Speed> const& velocity);

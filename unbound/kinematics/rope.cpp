@@ -30,6 +30,8 @@ Vec3<double> unit(Vec3<double> const& v) {
     return l > 0.0 ? v / l : Vec3<double>{};
 }
 
+// ISSUE 26-11-24-13 yaw-only: k_edge pivots on a pitched or rolled box or wedge sit on the untilted
+// edges
 Vec3<double> localToWorld(StructurePrimitive const& s, double x, double y, double z) {
     double const c = std::cos(s.yaw_rad);
     double const sn = std::sin(s.yaw_rad);
@@ -115,6 +117,16 @@ RopeAxis sphereAxis(StructurePrimitive const& s, Vec3<double> const& far_side_mm
     return RopeAxis{centre, unit(direction), s.radius_mm + rope_radius_mm, -inf, inf};
 }
 
+/// \brief The side axis of capsule `s`: origin at its lower axis end, direction its axis.
+RopeAxis capsuleSide(StructurePrimitive const& s, double rope_radius_mm) {
+    Vec3<double> const direction{std::cos(s.yaw_rad) * std::sin(s.pitch_rad),
+                                 std::sin(s.yaw_rad) * std::sin(s.pitch_rad),
+                                 std::cos(s.pitch_rad)};
+    Vec3<double> const origin =
+        Vec3<double>{s.center_x_mm, s.center_y_mm, s.center_z_mm} - direction * s.half_z_mm;
+    return RopeAxis{origin, direction, s.radius_mm + rope_radius_mm, 0.0, 2.0 * s.half_z_mm};
+}
+
 }  // namespace
 
 std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure, RopePivotKind kind,
@@ -136,6 +148,7 @@ std::optional<RopeAxis> ropePivotAxis(StructurePrimitive const& structure, RopeP
     if (structure.kind == StructureKind::k_sphere) {
         return sphereAxis(structure, far_side_mm, owner_side_mm, rope_radius_mm);
     }
+    if (structure.kind == StructureKind::k_capsule) return capsuleSide(structure, rope_radius_mm);
     return std::nullopt;
 }
 

@@ -324,6 +324,32 @@ bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const
                           Length radius, StructurePrimitive const& sphere, Vec3<double>* normal,
                           Length* penetration, Vec3<Length>* contact_point);
 
+/// \brief Whether the capsule from `capsule_bottom` to `capsule_top` (radius `radius`) overlaps
+///   `capsule` (a solid StructureKind::k_capsule).
+/// \detail The solid is every point within capsule.radius_mm of its axis segment [P-, P+],
+///   P+- = centre +- half_z_mm * a, a = structureAxes(capsule).z (world/structure_frame.hpp). With
+///   A on the body's axis segment and B on [P-, P+] the closest pair of the two segments (the pair
+///   capsuleCapsuleOverlap uses; for parallel overlapping axes, where several pairs are equally
+///   close, that routine's deterministic choice) and d = |A - B|: true when d < radius +
+///   capsule.radius_mm; then `*normal` = (A - B) / d (world +z when d <= 1e-9 mm, the threshold
+///   capsuleSphereOverlap uses), `*penetration` = radius + capsule.radius_mm - d, and
+///   `*contact_point` (when non-null) = B + normal * capsule.radius_mm. For d > 1e-9 mm that is
+///   the solid's surface point toward the body, so a body outside is pushed by radius minus its
+///   axis's distance to the solid, and a body whose axis is inside by radius plus the depth, out
+///   through the nearest surface point, as for the other kinds. For d <= 1e-9 mm (the two axes
+///   meet) the +z normal is a stand-in: the contact point B + capsule.radius_mm * z need not lie
+///   on the solid's surface (a tilted capsule reaches further above B), and one push along the
+///   normal by the penetration need not separate the body. Any orientation of
+///   either axis; a sphere body (capsule_bottom == capsule_top) included. With half_z_mm == 0 the
+///   results equal capsuleSphereOverlap's for the k_sphere of the same centre and radius (to
+///   1e-9 mm and 1e-12). Outputs are written only on a true return.
+/// \pre `capsule.kind == StructureKind::k_capsule`, `capsule.radius_mm > 0`,
+///   `capsule.half_z_mm >= 0`, all fields finite.
+bool capsuleCapsuleSolidOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                                Length radius, StructurePrimitive const& capsule,
+                                Vec3<double>* normal, Length* penetration,
+                                Vec3<Length>* contact_point);
+
 /// \brief Dispatches to the right per-kind test above from `structure`'s own kind tag -- the one
 ///   call surface_contact.hpp needs over a heterogeneous structure list.
 /// \detail Returns exactly what the per-kind call returns, outputs included.

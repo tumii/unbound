@@ -415,6 +415,28 @@ cc_test(
     ],
 )
 
+# The solid capsule: its overlap and dispatch, its rope axis and the rope wrapping round it.
+cc_test(
+    name = "capsule_solid_test",
+    srcs = ["capsule_solid_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:rope",
+        "//unbound/state:agent",
+        "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # capsuleBoxOverlap / capsuleWedgeOverlap on tilted solids: rigidity against the untilted twin,
 # the dispatch, the support and nearest-surface queries, and step() on tilted solids.
 cc_test(
@@ -498,6 +520,7 @@ cc_test(
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -521,6 +544,7 @@ cc_test(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:rules",
+        "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1889,6 +1913,29 @@ cc_test(
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: every suit walks at an upright unstructured capsule rock through stepWorld; the body's
+# axis stays out of the rock and no ski lock forms.
+cc_test(
+    name = "unstructured_rock_smoke_test",
+    srcs = ["unstructured_rock_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:suit",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
