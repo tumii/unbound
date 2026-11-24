@@ -1,4 +1,42 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_binary")
+load(":build_stamp.bzl", "build_stamp_cc")
+
+# The build note, a string compiled into the HUD stamp's second line ("" by default).
+string_flag(
+    name = "build_note",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+# Generator of build_stamp.cpp from the stable status file and the note.
+py_binary(
+    name = "make_build_stamp",
+    srcs = ["make_build_stamp.py"],
+)
+
+# build_stamp.cpp: the commit and the note as string literals.
+build_stamp_cc(
+    name = "build_stamp_src",
+    out = "build_stamp.cpp",
+    note = ":build_note",
+)
+
+# The build's commit, note and OS tag; only binaries and tests link it (it changes per commit).
+cc_library(
+    name = "build_stamp",
+    srcs = [":build_stamp_src"],
+    hdrs = ["build_stamp.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The HUD stamp's first-line formatter, pure and free of the status file.
+cc_library(
+    name = "build_stamp_text",
+    hdrs = ["build_stamp_text.hpp"],
+    visibility = ["//visibility:public"],
+)
 
 # FOV action-level -> render/fov.hpp FovCommands edge detection: the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
