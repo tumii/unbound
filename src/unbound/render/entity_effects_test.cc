@@ -986,6 +986,39 @@ TEST(SlewedThrusterPodPosesTest, KeepsEveryPodsArrivalReach) {
     }
 }
 
+// Smoke: at rest every main pod's trunk carries the main reach cap, starts on its root, ends on its
+// bell's back and arrives along the axis when the axis does not point back at the root.
+TEST(ThrusterPodPosesTest, AtRestEveryMainTrunkIsCappedStartsOnItsRootAndEndsOnItsBell) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(static_cast<int>(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        ThrusterPodPoses const poses =
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
+        int mains = 0;
+        for (std::size_t i = 0; i < specs.size(); ++i) {
+            if (!isMainThruster(specs[i].role)) continue;
+            ++mains;
+            SCOPED_TRACE(i);
+            ThrusterPodPose const& pod = poses.pods[i];
+            EXPECT_EQ(pod.arrival_reach_mm, k_root_arrival_reach_mm);
+            double const depth = k_pod_outlet_depth_share *
+                                 static_cast<double>(specs[i].radius.numerical_value_in(mm));
+            ThrusterStalk const stalk =
+                thrusterStalk(pod.root_mm, pod.root_tangent, pod.center_mm, pod.axis, depth,
+                              k_thruster_stalk_radius_mm, pod.arrival_reach_mm);
+            expectPodVecNear(stalk.curve.control_mm[0], pod.root_mm);
+            expectPodVecNear(stalk.curve.control_mm[3], stalk.bell_mm);
+            if (dot(pod.axis, stalk.bell_mm - pod.root_mm) >= 0.0) {
+                Vec3<double> const arrival =
+                    normalized(stalk.curve.control_mm[3] - stalk.curve.control_mm[2]);
+                expectPodVecNear(arrival, pod.axis);
+            }
+        }
+        EXPECT_GT(mains, 0);
+    }
+}
+
 // Past its first sample a trunk stays ahead of its root, whichever way its pod fires.
 void expectTrunkAheadOfItsRoot(ThrusterPodPose const& pod, ThrusterGeometry const& spec) {
     double const depth =
