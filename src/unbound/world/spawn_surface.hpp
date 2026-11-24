@@ -22,8 +22,9 @@ namespace unbound {
 ///   (inclusive); if no candidate does, or no such zone covers (x, y), the highest candidate
 ///   overall. Box/wedge tops are exact. A tilted box or wedge (structureTilted)
 ///   contributes the top of its column span at (x, y) (structureColumnSpan's top_mm), nothing
-///   where the column misses it. A tapered box (any top inset non-zero) contributes, at its
-///   yaw-local (x, y), the highest local height z in
+///   where the column misses it. A capsule contributes the top of its column span at (x, y)
+///   (structureColumnSpan's top_mm), nothing where the column misses it. A tapered box (any top
+///   inset non-zero) contributes, at its yaw-local (x, y), the highest local height z in
 ///   [-half_z, half_z] at which (x, y) lies inside `boxSectionAt(box, z)`: the top z inside the
 ///   top rectangle (and, under an overhanging side with a negative inset, wherever the point is
 ///   under the top face), the height where the point meets a sloped side between the top
@@ -44,7 +45,7 @@ namespace unbound {
 /// divides by it; the bake
 ///   guarantees it through boxShapeValid). A plain box has no such requirement. A tilted box or
 ///   wedge has half extents > 0, and a tilted box boxShapeValid (structureColumnSpan's
-///   precondition).
+///   precondition). A capsule has radius_mm > 0 and half_z_mm >= 0.
 /// \todo ISSUE 26-07-31-03 Fix spawnSurfaceHeight for upper ledges and partial arcs
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 

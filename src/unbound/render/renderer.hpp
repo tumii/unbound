@@ -135,7 +135,10 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides; this is an
 ///   approximation), an end at or beyond its disc's radius collapsing to the point `(s0, z*)` with
 ///   `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled, outlined circle at
-///   `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
+///   `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`; a capsule draws the
+///   polygon of its `structureSlicePoints` (support points on its exact cut, refined until each
+///   edge lies within `k_capsule_slice_gap_mm` of it), nothing when the plane misses it.
+/// \pre Every capsule has radius_mm > 0 and half_z_mm >= 0.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,
