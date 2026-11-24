@@ -139,6 +139,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setRespawnDelay(respawn_delay_s);
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.setSliceViewAllowed(serve_settings.slice_view_allowed);
+    host.setAdminPassword(serve_settings.admin_password);
     // The host's own ego joins bodiless like anyone else: makeWorld's ego is
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.

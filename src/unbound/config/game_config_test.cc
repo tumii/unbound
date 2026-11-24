@@ -1157,7 +1157,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 54 keys FieldDescriptor::advanced's own doc lists ("exactly these 54 keys, no others").
+// The 55 keys FieldDescriptor::advanced's own doc lists ("exactly these 55 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -1186,6 +1186,7 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "bot_team",
         "upnp",
         "net_port",
+        "admin_password",
         "color_own_team",
         "color_own_team_percent",
         "color_own_player",
@@ -3802,6 +3803,48 @@ TEST(GameConfigTest, EveryServerRowHasAOneLineHelpText) {
         EXPECT_EQ(row->help.find('\n'), std::string_view::npos) << row->key;
         EXPECT_EQ(row->help.find('\r'), std::string_view::npos) << row->key;
     }
+}
+
+TEST(GameConfigTest, AdminPasswordIsAnAdvancedServerStringRowDirectlyBeforeServerClamp) {
+    std::vector<FieldDescriptor const*> const rows = serverRows();
+    auto const it = std::find_if(rows.begin(), rows.end(), [](FieldDescriptor const* f) {
+        return f->key == "admin_password";
+    });
+    ASSERT_NE(it, rows.end());
+    EXPECT_TRUE((*it)->advanced);
+    EXPECT_FALSE((*it)->help.empty());
+    StringField const* field = std::get_if<StringField>(&(*it)->spec);
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->member, &GameConfig::admin_password);
+    ASSERT_NE(std::next(it), rows.end());
+    EXPECT_EQ((*std::next(it))->key, "server_clamp");
+}
+
+TEST(GameConfigTest, AdminPasswordDefaultsToAdmiNunbound) {
+    EXPECT_EQ(GameConfig{}.admin_password, "admiNunbound");
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).admin_password, GameConfig{}.admin_password);
+}
+
+TEST(GameConfigTest, AdminPasswordParsesAndRoundTripsThroughTheServerDomain) {
+    std::vector<std::string> warnings;
+    GameConfig const parsed = parseGameConfig("admin_password = s3cret\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_EQ(parsed.admin_password, "s3cret");
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(parsed), &warnings).admin_password, "s3cret");
+    DomainParseResult const server = parseGameConfigDomain(
+        ConfigSection::k_server, serializeGameConfigDomain(ConfigSection::k_server, parsed));
+    EXPECT_TRUE(server.ok());
+    EXPECT_EQ(server.config.admin_password, "s3cret");
+}
+
+TEST(GameConfigTest, AnEmptyAdminPasswordParsesEmptyAndRoundTrips) {
+    std::vector<std::string> warnings;
+    GameConfig const off = parseGameConfig("admin_password =\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_TRUE(off.admin_password.empty());
+    EXPECT_TRUE(parseGameConfig(serializeGameConfig(off), &warnings).admin_password.empty());
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
 }
 
 // The JSON string escaping configSchemaJson's Doxygen names for a help text.
