@@ -106,6 +106,11 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             if (!m.in_range || std::abs(m.s_mm) > r_out) return std::nullopt;
             return s.center_z_mm + std::sqrt(r_out * r_out - m.s_mm * m.s_mm);
         }
+        case StructureKind::k_capsule: {
+            std::optional<ColumnSpan> const span = structureColumnSpan(s, x_mm, y_mm);
+            if (!span) return std::nullopt;
+            return span->top_mm;
+        }
     }
     return std::nullopt;
 }
