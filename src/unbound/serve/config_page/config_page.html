@@ -69,6 +69,10 @@ p.dim { color:#778; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
 #form-hud { max-height:45vh; overflow-y:auto; }
+.hud-dict-table { border-collapse:collapse; margin:0.4em 0; }
+.hud-dict-table td, .hud-dict-table th { border:1px solid #334; padding:0.15em 0.4em;
+                                         vertical-align:top; text-align:left; }
+pre.hud-example, pre.hud-counterexample { margin:0.2em 0; white-space:pre-wrap; }
 #player-plate { position:relative; padding:0.3em 0.9em; cursor:pointer;
                 background:#20202e; border:2px solid #888; color:#fff; z-index:20; }
 #player-menu { position:absolute; top:100%; right:0; background:#20202e; border:1px solid #445;
@@ -187,6 +191,7 @@ Coordinates are logical pixels of a 1280x720 screen; the game scales them to the
 <button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
 <button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
 <button class="small" id="hud-kind-crosshair" onclick="setHudLayoutKind('crosshair')">crosshairs</button>
+<button class="small" id="hud-kind-dictionary" onclick="setHudLayoutKind('dictionary')">dictionary</button>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
 <div id="form-hud"></div>
@@ -205,6 +210,151 @@ default).</p>
 <button class="small" onclick="addCrosshairGroup()">add</button>
 <button class="small" onclick="addCrosshairLine()">add line</button></div>
 <div id="form-crosshair"></div>
+</div>
+<div id="hud-dictionary" style="display:none;">
+<!-- Markup contract (read by //src/unbound/serve tests): this div's id is hud-dictionary; the
+     switch button is hud-kind-dictionary; one tr id="hud-key-KEY" per key parseHudElement
+     accepts; one tr id="hud-type-TYPE" per type word; every pre.hud-example holds exactly one
+     HUD line that parses; every pre.hud-counterexample holds exactly one line that fails to
+     parse, with the parser's error in the element after it. Only the entities &lt; &gt; &amp;
+     and &quot; appear inside those pre elements. -->
+<h3>Line and file format</h3>
+<p>A <code>.hud.cfg</code> holds <code>hud_element_1</code>..<code>hud_element_64</code> (the player
+HUD) and <code>spectator_element_1</code>..<code>spectator_element_64</code> (the spectator HUD), each
+as <code>key = &lt;line&gt;</code>. Line order is draw order (later lines draw on top); an empty value
+is no element. One line is space-separated <code>key=value</code> tokens with <code>type=</code> first;
+a value containing a space is double-quoted (<code>text="two words"</code>). Coordinates are logical
+pixels of a 1280x720 screen, scaled to the window. The game re-reads the active file about once a
+second and keeps the last good layout when a line fails to parse.</p>
+<h3>Placement</h3>
+<p>Anchor words: <code>top-left top top-right left center right bottom-left bottom bottom-right</code>.
+<code>anchor=</code> (required) picks the screen point; <code>pivot=</code> (default: the anchor) picks
+the element's own point that is placed on it; <code>offset=dx,dy</code> (default <code>0,0</code>)
+shifts it in pixels (+x right, +y down); <code>size=w,h</code> sets the box. Example: a 200x160 box in
+the bottom-right corner, 8 px in from both edges:
+<code>type=weapons anchor=bottom-right offset=-8,-8 size=200,160</code> (the pivot defaults to
+bottom-right, so the box's own bottom-right corner sits 8 px left of and above the screen's).</p>
+<h3>Keys</h3>
+<table class="hud-dict-table">
+<tr><th>key</th><th>value</th><th>default</th><th>types</th><th>what it does</th></tr>
+<tr id="hud-key-type"><td>type</td><td>a type word (table below)</td><td>required, first token</td><td>all</td><td>what the element draws</td></tr>
+<tr id="hud-key-enabled"><td>enabled</td><td>0|1</td><td>1</td><td>all</td><td>0 keeps the line but draws nothing</td></tr>
+<tr id="hud-key-anchor"><td>anchor</td><td>anchor word</td><td>required</td><td>all</td><td>screen point the element hangs from</td></tr>
+<tr id="hud-key-pivot"><td>pivot</td><td>anchor word</td><td>= anchor</td><td>all</td><td>the element's own point placed on the anchor</td></tr>
+<tr id="hud-key-offset"><td>offset</td><td>dx,dy (numbers)</td><td>0,0</td><td>all</td><td>shift from the anchor in px</td></tr>
+<tr id="hud-key-size"><td>size</td><td>w,h (numbers)</td><td>required for most types; content size for fps, ping, text, line, circle</td><td>all but crosshair, announce</td><td>the element's box</td></tr>
+<tr id="hud-key-color"><td>color</td><td>#RRGGBB or #RRGGBBAA</td><td>#FFFFFFFF</td><td>all</td><td>foreground, text or outline colour (its alpha also applies to team_border)</td></tr>
+<tr id="hud-key-bg"><td>bg</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>background fill (its alpha also applies to team_bg)</td></tr>
+<tr id="hud-key-fill"><td>fill</td><td>#RRGGBB or #RRGGBBAA</td><td>#00000000 (none)</td><td>all</td><td>interior fill of a circle</td></tr>
+<tr id="hud-key-border"><td>border</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>outline thickness</td></tr>
+<tr id="hud-key-font"><td>font</td><td>number (px)</td><td>16</td><td>all</td><td>text height</td></tr>
+<tr id="hud-key-orientation"><td>orientation</td><td>h|v</td><td>h</td><td>all</td><td>bar fill direction</td></tr>
+<tr id="hud-key-label"><td>label</td><td>0|1</td><td>1</td><td>all</td><td>bar: show its name and value</td></tr>
+<tr id="hud-key-box"><td>box</td><td>0|1</td><td>1</td><td>all</td><td>bar, weapons, debug_vectors: draw the frame</td></tr>
+<tr id="hud-key-keys"><td>keys</td><td>0|1</td><td>1</td><td>all</td><td>weapons, keymap: show key captions</td></tr>
+<tr id="hud-key-text"><td>text</td><td>any text (quote it if it has a space)</td><td>empty; required for text</td><td>all</td><td>the string a text element draws</td></tr>
+<tr id="hud-key-stat"><td>stat</td><td>health|shield|energy|speed|arm</td><td>health; required for bar</td><td>all</td><td>which reading a bar shows</td></tr>
+<tr id="hud-key-name"><td>name</td><td>letters, digits, _ or -</td><td>none</td><td>all</td><td>label in the browser preview; never drawn in game</td></tr>
+<tr id="hud-key-group"><td>group</td><td>letters, digits, _, - or :</td><td>none</td><td>all</td><td>elements sharing it move together in the preview; selects the weapon in a crosshair file</td></tr>
+<tr id="hud-key-file"><td>file</td><td>letters, digits, _ or -</td><td>required for crosshair</td><td>crosshair</td><td>names configs/&lt;file&gt;.crosshair.cfg</td></tr>
+<tr id="hud-key-from"><td>from</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line start, relative to the anchor</td></tr>
+<tr id="hud-key-to"><td>to</td><td>x,y (numbers)</td><td>0,0; required for line</td><td>all</td><td>line end, relative to the anchor</td></tr>
+<tr id="hud-key-thickness"><td>thickness</td><td>number (px)</td><td>1; required for line</td><td>all</td><td>line width</td></tr>
+<tr id="hud-key-radius"><td>radius</td><td>number (px)</td><td>0; required for circle</td><td>all</td><td>circle radius</td></tr>
+<tr id="hud-key-range"><td>range</td><td>number &gt; 0 (metres)</td><td>2000</td><td>minimap</td><td>distance from the view centre to the nearer edge</td></tr>
+<tr id="hud-key-terrain"><td>terrain</td><td>0|1</td><td>1</td><td>minimap</td><td>draw the height-shaded terrain</td></tr>
+<tr id="hud-key-shots"><td>shots</td><td>0|1</td><td>1</td><td>minimap</td><td>draw projectiles and explosions</td></tr>
+<tr id="hud-key-heading_up"><td>heading_up</td><td>0|1</td><td>0</td><td>minimap</td><td>1 turns the map so your facing points up</td></tr>
+<tr id="hud-key-set"><td>set</td><td>free|slice|auto</td><td>free</td><td>keymap</td><td>key-cap layout; auto follows slice views</td></tr>
+<tr id="hud-key-team_border"><td>team_border</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list</td><td>border in the team's effect colour</td></tr>
+<tr id="hud-key-team_bg"><td>team_bg</td><td>0|1</td><td>0</td><td>panel, minimap, score, compass, player_list</td><td>background in the team colour</td></tr>
+<tr id="hud-key-team"><td>team</td><td>0..4</td><td>required for player_list</td><td>player_list</td><td>which team the list shows; 0 = every player</td></tr>
+</table>
+<p class="dim">"all" means the parser accepts the key on every type; a type whose drawer does not read
+it ignores it (parsed, no effect).</p>
+<h3>Types</h3>
+<table class="hud-dict-table">
+<tr><th>type</th><th>draws</th><th>required</th><th>own keys</th><th>generic keys read</th><th>layout</th></tr>
+<tr id="hud-type-panel"><td>panel</td><td>a backdrop rectangle (hidden when it has a group and no element of that group is visible)</td><td>size</td><td>team_border, team_bg</td><td>bg, border, color</td><td>both</td></tr>
+<tr id="hud-type-bar"><td>bar</td><td>one player reading as a filled bar</td><td>size, stat</td><td>stat</td><td>color, orientation, label, box</td><td>both</td></tr>
+<tr id="hud-type-weapons"><td>weapons</td><td>the equipped weapons with ammo</td><td>size</td><td>none</td><td>box, keys</td><td>player</td></tr>
+<tr id="hud-type-chat"><td>chat</td><td>the chat box</td><td>size</td><td>none</td><td>position and size only (drawn by the game itself, not the HUD drawer)</td><td>both</td></tr>
+<tr id="hud-type-fps"><td>fps</td><td>frames per second</td><td>none</td><td>none</td><td>font</td><td>both</td></tr>
+<tr id="hud-type-ping"><td>ping</td><td>round-trip time</td><td>none</td><td>none</td><td>font, color</td><td>both</td></tr>
+<tr id="hud-type-debug_vectors"><td>debug_vectors</td><td>velocity and aim vectors</td><td>size</td><td>none</td><td>bg, box</td><td>player</td></tr>
+<tr id="hud-type-text"><td>text</td><td>a fixed string</td><td>text</td><td>text</td><td>font, color, bg</td><td>both</td></tr>
+<tr id="hud-type-line"><td>line</td><td>a straight line</td><td>from, to, thickness</td><td>from, to, thickness</td><td>color</td><td>both</td></tr>
+<tr id="hud-type-circle"><td>circle</td><td>a ring, optionally filled</td><td>radius, border</td><td>radius</td><td>border, color, fill</td><td>both</td></tr>
+<tr id="hud-type-keymap"><td>keymap</td><td>the movement key caps, lit while held</td><td>size</td><td>set</td><td>color, keys</td><td>player</td></tr>
+<tr id="hud-type-minimap"><td>minimap</td><td>top-down overview of the field</td><td>size</td><td>range, terrain, shots, heading_up, team_border, team_bg</td><td>bg, border, color</td><td>both</td></tr>
+<tr id="hud-type-crosshair"><td>crosshair</td><td>the equipped weapon's crosshair from a crosshair file</td><td>file (size is rejected)</td><td>file</td><td>none (the crosshair file carries its own lines)</td><td>both</td></tr>
+<tr id="hud-type-score"><td>score</td><td>the match score bar</td><td>size</td><td>team_border, team_bg</td><td>bg, border, color</td><td>both</td></tr>
+<tr id="hud-type-compass"><td>compass</td><td>the navigation bar</td><td>size</td><td>team_border, team_bg</td><td>bg, border, color</td><td>both</td></tr>
+<tr id="hud-type-announce"><td>announce</td><td>the flag announcement feed</td><td>none (size is rejected)</td><td>none</td><td>font</td><td>both</td></tr>
+<tr id="hud-type-eventlog"><td>eventlog</td><td>the kill, join and flag feed</td><td>size</td><td>none</td><td>bg, border, color, font</td><td>both</td></tr>
+<tr id="hud-type-player_list"><td>player_list</td><td>one team's players with their vitals</td><td>size, team</td><td>team, team_border, team_bg</td><td>bg, border, color, font</td><td>spectator</td></tr>
+<tr id="hud-type-timeline"><td>timeline</td><td>replay timeline with a seek handle</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
+<tr id="hud-type-transport"><td>transport</td><td>replay jump and play/pause buttons</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
+<tr id="hud-type-speed_dial"><td>speed_dial</td><td>replay speed minus / percent / plus</td><td>size</td><td>none</td><td>bg, color, font</td><td>replay playback</td></tr>
+<tr id="hud-type-voice_menu"><td>voice_menu</td><td>the open voice-command menu</td><td>size</td><td>none</td><td>position and size only (drawn by the game itself, not the HUD drawer)</td><td>player</td></tr>
+</table>
+<p class="dim">Any generic key not listed for a type (for example <code>font</code> on a panel or
+<code>stat</code> on a minimap) is parsed, no effect. <code>enabled</code>, <code>anchor</code>,
+<code>pivot</code> and <code>offset</code> apply to every type.</p>
+<h3>Combinations</h3>
+<ul>
+<li><code>size=</code> is required for panel, bar, weapons, chat, voice_menu, debug_vectors, keymap,
+minimap, score, compass, eventlog, player_list, timeline, transport and speed_dial; rejected for
+crosshair and announce; optional for fps, ping, text, line and circle, which size themselves to their
+content.</li>
+<li><code>team_border=1</code> shows only with <code>border</code> &gt; 0 and uses <code>color</code>'s
+alpha; <code>team_bg=1</code> uses <code>bg</code>'s alpha (so <code>bg</code> needs a non-zero alpha).
+A player_list uses its own <code>team</code>'s colours.</li>
+<li><code>group=</code> moves elements together in the browser preview; in a crosshair file it selects
+which equipped weapon draws the line.</li>
+<li><code>crosshair</code> needs <code>file=&lt;name&gt;</code> of an existing
+<code>configs/&lt;name&gt;.crosshair.cfg</code>.</li>
+<li><code>keymap set=auto</code> draws the slice layout in slice views and the free layout otherwise.</li>
+<li><code>player_list team=0</code> lists every player; 1..4 list one team.</li>
+<li>Status box: a <code>panel</code> plus several <code>bar</code>s sharing one <code>group</code>; the
+panel hides when none of its group is visible, and the group drags as one in the preview.</li>
+<li>Minimap: <code>range</code> is metres from the view centre to the nearer edge of the box; it
+never zooms out past the fit that shows the whole field, so the default 2000 shows the whole field.
+<code>heading_up=1</code> turns the map with your facing; 0 keeps world +y up.</li>
+</ul>
+<h3>Examples</h3>
+<pre class="hud-example">type=panel name=status_box group=status anchor=bottom-left offset=8,-8 size=216,112 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
+<pre class="hud-example">type=bar name=shield group=status anchor=bottom-left offset=16,-80 size=200,12 stat=shield</pre>
+<pre class="hud-example">type=bar name=speed anchor=right offset=-16,0 size=12,160 stat=speed orientation=v label=0</pre>
+<pre class="hud-example">type=weapons name=weapons group=weapons anchor=bottom-right offset=-16,-16 size=200,160</pre>
+<pre class="hud-example">type=chat name=chat anchor=top-left offset=52,204 size=344,240</pre>
+<pre class="hud-example">type=fps name=fps anchor=top-left offset=204,8</pre>
+<pre class="hud-example">type=ping name=ping anchor=top-left offset=284,8</pre>
+<pre class="hud-example">type=debug_vectors name=debug_vectors enabled=0 anchor=right offset=-52,0 size=160,160</pre>
+<pre class="hud-example">type=text name=title anchor=top offset=0,40 font=20 color=#ffd060 text=&quot;hold the line&quot;</pre>
+<pre class="hud-example">type=line name=divider anchor=center from=-40,0 to=40,0 thickness=2 color=#ffffff80</pre>
+<pre class="hud-example">type=circle name=ring anchor=center radius=24 border=1 color=#ffffff60 fill=#ffffff10</pre>
+<pre class="hud-example">type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto</pre>
+<pre class="hud-example">type=minimap name=minimap anchor=top-left offset=8,8 size=180,180 bg=#00000080 border=1 team_border=1 team_bg=1 range=2000 terrain=1 shots=1 heading_up=0</pre>
+<pre class="hud-example">type=crosshair name=crosshair anchor=center offset=0,0 file=default</pre>
+<pre class="hud-example">type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
+<pre class="hud-example">type=compass name=compass anchor=bottom offset=0,-8 size=800,36 bg=#00000070 border=1 team_border=1 team_bg=1</pre>
+<pre class="hud-example">type=announce name=announce anchor=top offset=0,200 font=20</pre>
+<pre class="hud-example">type=eventlog name=eventlog anchor=top-right offset=-8,8 size=396,208 font=13</pre>
+<pre class="hud-example">type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 bg=#00000080 border=2 team_border=1 team_bg=1</pre>
+<pre class="hud-example">type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28</pre>
+<pre class="hud-example">type=transport name=transport anchor=bottom offset=0,-58 size=240,36</pre>
+<pre class="hud-example">type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44</pre>
+<pre class="hud-example">type=voice_menu name=voice_menu anchor=bottom-left offset=52,-136 size=240,120</pre>
+<p>Rejected lines and the parser's error:</p>
+<pre class="hud-counterexample">type=crosshair anchor=center size=32,32 file=default</pre>
+<p class="dim">unknown key: size</p>
+<pre class="hud-counterexample">type=bar anchor=bottom size=200,12 stat=health border=1 team_border=1</pre>
+<p class="dim">unknown key: team_border</p>
+<pre class="hud-counterexample">type=minimap anchor=top-left size=180,180 range=0</pre>
+<p class="dim">range must be a number &gt; 0</p>
+<pre class="hud-counterexample">type=panel anchor=top-left bg=#00000080</pre>
+<p class="dim">missing required key: size</p>
 </div>
 </div>
 <div class="page" id="page-input">
@@ -524,29 +674,32 @@ const k_hud_crosshair_marker_px = 24;
 
 // Which of the hud domain's two 64-line layouts the rows and the preview show
 // -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
-// crosshair editor alone (no HUD elements, no drag).
+// crosshair editor alone (no HUD elements, no drag) -- or 'dictionary', the static HUD reference
+// alone.
 let hudLayoutKind = 'player';
 
 function hudLayoutKindOf(key) {
   return key.startsWith('spectator_element_') ? 'spectator' : 'player';
 }
 
-// Shows only the current kind's editor: a HUD kind shows the HUD file bar, the HUD help text, the
-// preview, the undo button and that layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
-// the active switch button.
+// Shows only the current kind's view: a HUD kind shows the HUD file bar, the HUD help text, the
+// preview, the undo button and that layout's rows; 'crosshair' shows only the crosshair panel;
+// 'dictionary' shows only #hud-dictionary. Marks the active switch button.
 function applyHudLayoutKind() {
-  const crosshair = hudLayoutKind === 'crosshair';
+  const editor = hudLayoutKind === 'player' || hudLayoutKind === 'spectator';
   for (const id of ['cfg-hud', 'hud-help', 'hud-preview', 'hud-undo', 'form-hud']) {
     const el = document.getElementById(id);
-    if (el) el.style.display = crosshair ? 'none' : '';
+    if (el) el.style.display = editor ? '' : 'none';
   }
   const panel = document.getElementById('crosshair-panel');
-  if (panel) panel.style.display = crosshair ? '' : 'none';
+  if (panel) panel.style.display = hudLayoutKind === 'crosshair' ? '' : 'none';
+  const dictionary = document.getElementById('hud-dictionary');
+  if (dictionary) dictionary.style.display = hudLayoutKind === 'dictionary' ? '' : 'none';
   document.querySelectorAll('#form-hud .row').forEach(row => {
     const key = row.id.startsWith('row_') ? row.id.slice(4) : '';
     row.style.display = hudLayoutKindOf(key) === hudLayoutKind ? '' : 'none';
   });
-  for (const kind of ['player', 'spectator', 'crosshair']) {
+  for (const kind of ['player', 'spectator', 'crosshair', 'dictionary']) {
     const button = document.getElementById('hud-kind-' + kind);
     if (button) button.disabled = kind === hudLayoutKind;
   }
@@ -561,7 +714,7 @@ function setHudLayoutKind(kind) {
 
 function hudElementsFromValues(ctx) {
   const elements = [];
-  if (hudLayoutKind === 'crosshair') return elements;
+  if (hudLayoutKind !== 'player' && hudLayoutKind !== 'spectator') return elements;
   for (const field of fieldsForDomain('hud')) {
     if (hudLayoutKindOf(field.key) !== hudLayoutKind) continue;
     const line = (values[field.key] || '').trim();
