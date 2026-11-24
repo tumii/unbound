@@ -227,6 +227,7 @@ struct HudParseError {
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
 ///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
+/// \todo ISSUE 26-11-24-10 parseHudElement's Doxygen omits the fill= key and lists no type words
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 
