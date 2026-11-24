@@ -199,7 +199,8 @@ TEST_P(PackRidgeTest, AlongEveryExhaustColumnBelowTheFloorTheRidgeIsOutside) {
     for (ExhaustRay const& ray : rays) {
         for (double along = 0.0; along <= ray.length; along += 5.0) {
             Vec3<double> const p = ray.origin + (ray.direction * along);
-            if (p.z >= top || exhaustCarveMm(rays, p) <= 0.0) continue;
+            // On a firable column's axis past its outlet, so inside the column.
+            if (p.z >= top) continue;
             ++checked;
             ASSERT_GT(packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "pod " << ray.pod;
         }
