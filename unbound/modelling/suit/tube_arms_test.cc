@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -578,6 +579,113 @@ TEST(TubeGraspOffsetTest, UpFallsOneForOneWithTheRadius) {
             EXPECT_EQ(a.right, b.right);
         }
     });
+}
+
+TEST(TubeGraspOffsetTest, RightIsTheRightOffsetAndForwardAndUpDoNotDependOnIt) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        for (TubeSide const side : k_sides) {
+            FrameOffsetMm const centred = tubeGraspOffset(type, side, 14 * mm, 0 * mm);
+            for (MilliMeterI32 const off : {0 * mm, 17 * mm, -23 * mm}) {
+                FrameOffsetMm const o = tubeGraspOffset(type, side, 14 * mm, off);
+                EXPECT_EQ(o.right, off);
+                EXPECT_EQ(o.forward, centred.forward);
+                EXPECT_EQ(o.up, centred.up);
+            }
+        }
+    });
+}
+
+TEST(TubeGraspOffsetTest, TheDefaultRightOffsetIsZero) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        for (TubeSide const side : k_sides) {
+            EXPECT_EQ(tubeGraspOffset(type, side, 14 * mm),
+                      tubeGraspOffset(type, side, 14 * mm, 0 * mm));
+        }
+    });
+}
+
+TEST(TubeGraspRightTest, IsZeroForNoGunAndWhereTheSuitHasNoSuchSlot) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            EXPECT_EQ(tubeGraspRight(suit, slot, weapon::WeaponType::k_none, 14 * mm), 0 * mm)
+                << label(suit, slot);
+        }
+    }
+    forEveryWeapon([](weapon::WeaponType type) {
+        EXPECT_EQ(tubeGraspRight(suit::SuitType::k_light, StowSlot::k_medium, type, 14 * mm),
+                  0 * mm);
+    });
+}
+
+// The clamp keeps the ball on the end face for every weapon type, at the row's radius and at a
+// smaller one.
+TEST(TubeGraspRightTest, KeepsTheBallOnTheFaceForEveryWeapon) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            MilliMeterI32 const row_radius = tubeArm(suit, slot, TubeSide::k_right)->radius;
+            forEveryWeapon([&](weapon::WeaponType type) {
+                MilliMeterI32 const half = weaponFoldedHalfExtents(type).right;
+                for (MilliMeterI32 const r : {row_radius, 3 * mm}) {
+                    if (r > half) continue;
+                    MilliMeterI32 const rho = tubeGraspRight(suit, slot, type, r);
+                    EXPECT_LE(rho, half - r);
+                    EXPECT_GE(rho, -(half - r));
+                }
+            });
+        }
+    }
+}
+
+// Untilted the gun's right axis points down: a gun whose rear face centre (the unoffset grip's
+// height) lies below the root gets a negative offset, one above a positive one.
+TEST(TubeGraspRightTest, AnUntiltedGunBelowTheRootGripsNegativeAndOneAboveItPositive) {
+    int below = 0;
+    int above = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            forEveryWeapon([&](weapon::WeaponType type) {
+                if (isFlatStow(type)) return;
+                if (weaponFoldedHalfExtents(type).right <= g.radius) return;
+                GunKey const a = *tubeStowKey(suit, slot, type);
+                ASSERT_EQ(a.up, (DirectionMilli{0, 1000, 0}));
+                MilliMeterI32 const rho = tubeGraspRight(suit, slot, type, g.radius);
+                if (a.anchor.up < g.base.up - 1 * mm) {
+                    EXPECT_LT(rho, 0 * mm);
+                    ++below;
+                } else if (a.anchor.up > g.base.up + 1 * mm) {
+                    EXPECT_GT(rho, 0 * mm);
+                    ++above;
+                }
+            });
+        }
+    }
+    EXPECT_GT(below, 0);
+    EXPECT_GT(above, 0);
+}
+
+// k_tube_rows: base.forward = max(drawn back at base.up - radius - k_stow_gap, backpack_rear +
+// radius).
+TEST(TubeArmTest, TheRootSitsBehindTheDrawnBackOrInFrontOfTheStowsFrontPlane) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const g = *tubeArm(suit, slot, TubeSide::k_right);
+            MilliMeterI32 const behind_back =
+                -(torsoHalfForwardAt(p, g.base.up) + (p.inflation / 2)) - g.radius - k_stow_gap;
+            MilliMeterI32 const before_stows = land.backpack_rear + g.radius;
+            EXPECT_EQ(g.base.forward, std::max(behind_back, before_stows));
+            EXPECT_EQ(g.base_tangent, (DirectionMilli{1000, 0, 0}));
+            EXPECT_EQ(g.base_flatten, 1);
+        }
+    }
 }
 
 }  // namespace
