@@ -750,7 +750,8 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
                 EXPECT_TRUE(c.attached);
                 TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
-                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius),
+                expectNear(tubeGraspPoint(stow, gun, c.side, g.radius,
+                                          tubeGraspRight(suit, c.slot, gun, g.radius)),
                            toLength(c.shape.bend_mm[3]), k_on_point);
                 expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
                                         MilliMeterF64{g.base.up}},
@@ -945,8 +946,9 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                                                                             : Holder::k_left_tube;
                             EXPECT_EQ(c.attached, g->holder == mine) << ms << " side " << side;
                             if (c.attached) {
-                                expectNear(tubeGraspPoint(g->box, gun, c.side,
-                                                          tubeArm(suit, slot, c.side)->radius),
+                                MilliMeterI32 const r = tubeArm(suit, slot, c.side)->radius;
+                                expectNear(tubeGraspPoint(g->box, gun, c.side, r,
+                                                          tubeGraspRight(suit, slot, gun, r)),
                                            toLength(c.shape.bend_mm[3]), k_on_point);
                             }
                         }
