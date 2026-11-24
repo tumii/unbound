@@ -16,13 +16,25 @@ platform(
     ],
 )
 
-# The smoke stage: wall-time probes kept out of `bazel test //...` (tagged manual) and run by
-# tools/run_tests.sh only after the unit tests pass.
+# The smoke stage: wall-time probes and load-dependent tests (a test that has timed out in a full
+# run at its size, or whose full-run wall time exceeds half its timeout), kept out of
+# `bazel test //...` by `manual` and tagged `smoke`; tools/run_tests.sh runs it only after the unit
+# tests pass. Every test tagged `smoke` is listed here.
 test_suite(
     name = "smoke",
     tags = ["manual"],
     tests = [
+        "//maps/tools:ta_to_source_test",
+        "//src/unbound/animation:joint_limit_build_test",
+        "//src/unbound/animation:joint_limits_rigor_test",
+        "//src/unbound/animation:weapon_clearance_test",
         "//src/unbound/physics:collision_performance_test",
+        "//src/unbound/render:mount_mesh_test",
+        "//src/unbound/render:pack_ridge_test",
+        "//src/unbound/render:suit_mesh_quality_test",
+        "//src/unbound/render:suit_mesh_test",
         "//src/unbound/visibility:knowledge_performance_test",
+        "//src/unbound/world:region_test",
+        "//tools/arm_layout:layout_search_test",
     ],
 )

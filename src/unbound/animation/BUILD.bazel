@@ -1450,9 +1450,13 @@ cc_test(
     # Measured under fastbuild: 157 s alone with promise I's sweep at four leans (60 s of it);
     # with eight leans 212 s in a full parallel run of the suite, and the sweep alone took up to
     # 313 s on a loaded machine: past the medium timeout, inside the large one (sharding into 4
-    # was tried: a shard still took up to 242 s).
+    # was tried: a shard still took up to 242 s). In the smoke stage for the same reason.
     size = "large",
     srcs = ["weapon_clearance_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":arm_rig",
         ":body",
@@ -1937,6 +1941,10 @@ cc_test(
     # medium timeout (sharding into 4 was tried: a shard still took up to 221 s).
     size = "large",
     srcs = ["joint_limit_build_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":body",
         ":body_motion",
@@ -1965,6 +1973,10 @@ cc_test(
     srcs = ["joint_limits_rigor_test.cc"],
     data = [":joint_limit_tables"],
     shard_count = 16,
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":body",
         ":body_motion",

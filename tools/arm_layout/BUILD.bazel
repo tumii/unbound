@@ -154,6 +154,10 @@ cc_test(
     name = "layout_search_test",
     size = "large",
     srcs = ["layout_search_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
     deps = [
         ":layout_search",
         "//src/unbound/animation:arm_layout",
