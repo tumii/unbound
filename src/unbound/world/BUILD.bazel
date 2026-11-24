@@ -494,6 +494,7 @@ cc_library(
     deps = [
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:rule_settings",
     ],
 )
 
@@ -504,6 +505,7 @@ cc_test(
         ":command_grammar",
         "//unbound/game:game_mode",
         "//unbound/game:offered_modes",
+        "//unbound/game:rule_settings",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

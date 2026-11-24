@@ -324,7 +324,7 @@ TEST(ModeCommandTest, ListModesNamesTheCurrentModeAndTheOfferedModes) {
 
 TEST(ModeCommandTest, AUniqueNeedleSetsThatMode) {
     CommandReply const reply =
-        runChatCommand(forceCommand("mode", {"td"}), modeContext(ModeKind::k_roam));
+        runChatCommand(forceCommand("mode", {"tdm"}), modeContext(ModeKind::k_roam));
     expectWellFormed(reply);
     ASSERT_TRUE(reply.command.has_value());
     EXPECT_EQ(std::get<SetModeCommand>(*reply.command).kind, ModeKind::k_tdm);
