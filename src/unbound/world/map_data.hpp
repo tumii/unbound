@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_callout.hpp"
+#include "src/unbound/world/map_feature.hpp"
 #include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
@@ -145,6 +146,11 @@ struct GameMap {
     // compass cells (world/callout_area.hpp). Never read by the sim or render.
     std::vector<MapCallout> callouts;
 
+    // Unstructured terrain pieces in bake order (world/map_feature.hpp), each a run of
+    // `structures`; the structures inside the runs, and only those, have surface k_unstructured
+    // (mapFeaturesError). Empty when the map has none.
+    std::vector<MapFeature> features;
+
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
     // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
@@ -220,9 +226,29 @@ void buildRegionIndex(GameMap* map);
 /// \throws std::runtime_error on any read/format error. Throws when a layer height is not finite
 ///   (NaN, +infinity or -infinity); that message contains "non-finite height", the layer index and
 ///   the sample index. Throws when a callout's name count exceeds k_max_callout_name_bytes or its
-///   vertex count exceeds k_max_callout_vertices.
+///   vertex count exceeds k_max_callout_vertices. Throws on:
+///   - a structure kind byte that is no StructureKind: message contains "unknown structure kind";
+///   - a structure surface byte that is no StructureSurface: "unknown structure surface";
+///   - a feature count greater than the structure count (checked before reading the features):
+///     "bad feature";
+///   - a feature look byte that is no FeatureLook: "unknown feature look";
+///   - mapFeaturesError(map) set once the features are read: "bad feature", followed by that
+///     message.
 /// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
 GameMap loadMap(std::string const& path);
+
+/// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
+/// \detail With n = map.structures.size(), they agree when all four rules hold:
+///   1. every feature has structure_count >= 1 and first_structure + structure_count <= n (the sum
+///      taken in 64 bits, so first_structure = UINT32_MAX with structure_count 2 breaks it);
+///   2. every feature after the first has first_structure >= the previous feature's
+///      first_structure + structure_count: runs ascend and do not overlap (touching runs agree);
+///   3. every structure inside a run has surface k_unstructured;
+///   4. every structure with surface k_unstructured lies inside a run.
+///   Rules 1 and 2 are checked feature by feature in index order, then rules 3 and 4 structure by
+///   structure in index order. The first break gives a non-empty message naming the feature or
+///   structure index. A map with no features and no unstructured structure agrees. Pure.
+[[nodiscard]] std::optional<std::string> mapFeaturesError(GameMap const& map);
 
 /// \brief Writes a GameMap to disk in the .fpsmap binary format.
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
@@ -230,7 +256,11 @@ GameMap loadMap(std::string const& path);
 ///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
 ///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present; so does
 ///   every TerrainPaint field (paints follow the signs); so does every MapCallout field (callouts
-///   follow the terrain paints). A layer round-trips as its grid size,
+///   follow the terrain paints). Every StructurePrimitive field round-trips, `surface` included,
+///   and every MapFeature field (the features follow the callouts). Enum fields (kind, surface,
+///   look) are written as their byte values and features as they are, so a map with an out-of-range
+///   enum value or with features that break mapFeaturesError is written unchecked; loadMap rejects
+///   such a file. A layer round-trips as its grid size,
 ///   heights, normals, style and `pair_bounded`, each bit for bit. Heights are written as they
 ///   are, a non-finite one included; loadMap rejects such a file. `structure_grid` is not
 ///   written: the bytes are those of the same map with a default grid.

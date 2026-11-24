@@ -21,7 +21,8 @@ struct BoundingSphere {
 ///   whatever their yaw, pitch and roll); arc: sqrt(r_out^2 + length^2 / 4) with r_out = radius +
 ///   max(0, thickness) + |slope| * length / 2; frustum: sqrt(max(radius, top_radius)^2 +
 ///   half_z^2); sphere: radius; bend: sqrt(r_plan^2 + r_out^2) with r_out = radius + max(0,
-///   thickness), r_plan = bend_radius + r_out.
+///   thickness), r_plan = bend_radius + r_out;
+///   capsule: half_z + radius.
 [[nodiscard]] BoundingSphere boundingSphere(StructurePrimitive const& s);
 
 }  // namespace unbound

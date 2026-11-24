@@ -165,6 +165,14 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
             result.top_z_mm = s.center_z_mm + r_out;
             break;
         }
+        case StructureKind::k_capsule:
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm,
+                            s.half_z_mm * std::abs(std::sin(s.pitch_rad)) + s.radius_mm,
+                            s.radius_mm, s.yaw_rad);
+            result.top_z_mm =
+                s.center_z_mm + s.half_z_mm * std::abs(std::cos(s.pitch_rad)) + s.radius_mm;
+            break;
     }
     return result;
 }
