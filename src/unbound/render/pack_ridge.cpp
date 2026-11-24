@@ -197,12 +197,12 @@ double sectionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, 
                      2.0 * t);
 }
 
-/// \brief The foot of `spineRidgeOutsideMm`: the fall below the stow floor widened to
-///   `k_spine_foot_half_width_mm[suit]`, its top blended at the floor, carved as the section.
-double footOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u) {
+/// \brief The fall below the stow floor at half width `half_width` (mm): rear on the ridge's rear
+///   curve at inset 0, front `k_spine_ridge_sink_mm` inside the core back at the floor, its top
+///   blended at the floor, cut at the ridge's bottom, carved as the section.
+double fallOutsideMm(SpineModel const& model, double half_width, double r, double f, double u) {
     double const t = k_pack_shell_mm;
     double const side = std::fabs(r);
-    double const half_width = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
     double const slope = spineRear(model, u + 0.5, 0.0) - spineRear(model, u - 0.5, 0.0);
     double const behind = (spineRear(model, u, 0.0) - f) / std::sqrt(1.0 + (slope * slope));
     double const front = model.back_at_floor + k_spine_ridge_sink_mm;
@@ -220,8 +220,10 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
-    double const value = smoothMin(sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
-                                   footOutsideMm(model, suit, r, f, u), 2.0 * t);
+    double const value = smoothMin(
+        sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
+        fallOutsideMm(model, k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)], r, f, u),
+        2.0 * t);
     return std::max({value, (model.floor_up - model.fall_height) - u,
                      std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
 }
