@@ -23,6 +23,8 @@ struct BoundingSphere {
 ///   half_z^2); sphere: radius; bend: sqrt(r_plan^2 + r_out^2) with r_out = radius + max(0,
 ///   thickness), r_plan = bend_radius + r_out;
 ///   capsule: half_z + radius.
+/// \todo ISSUE 26-11-24-12 capsule sphere, footprint and bounds assume half_z_mm >= 0 without a
+/// \pre
 [[nodiscard]] BoundingSphere boundingSphere(StructurePrimitive const& s);
 
 }  // namespace unbound

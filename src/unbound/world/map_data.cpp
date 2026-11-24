@@ -88,6 +88,7 @@ namespace {
 //   per objective:
 //     uint8   kind, uint8 team_id
 //     3x double  x/y/z_mm
+//   ISSUE 26-11-24-12 layout comment omits signs, paints and callouts before the features
 //   uint32    feature_count
 //   per feature: uint8 look, uint32 first_structure, uint32 structure_count, uint32 seed
 //   uint32    skybox_face_size (0 = no skybox, and no bytes follow)
