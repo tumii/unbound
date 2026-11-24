@@ -28,6 +28,7 @@
 #include "src/unbound/session/command_rules.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -343,6 +344,21 @@ TEST_F(HostCommandsTest, SetModeRebuildsWithTheCommandedRules) {
     EXPECT_EQ(m_host.match().rules.kind, ModeKind::k_roam);
     EXPECT_EQ(m_map_stem, "flat");
     expectOneBodyPerRosterEntry();
+}
+
+TEST_F(HostCommandsTest, SetModeWhileASettingIsStoredAppliesTheStoredValue) {
+    RuleSetting const* warmup = findRuleSetting("warmup_s");
+    ASSERT_NE(warmup, nullptr);
+    ModeRules const plain = rulesForCommandedMode(ModeKind::k_roam, m_configured_rules, 7);
+    std::int64_t const stored = ruleSettingValue(plain, *warmup) == warmup->max
+                                    ? warmup->min
+                                    : ruleSettingValue(plain, *warmup) + 1;
+    (void)run(SetRuleSettingCommand{.key = "warmup_s", .value = stored});
+    HostCommandOutcome const o = run(SetModeCommand{.kind = ModeKind::k_roam});
+    EXPECT_TRUE(o.mode_changed);
+    EXPECT_EQ(ruleSettingValue(m_mode_rules, *warmup), stored);
+    EXPECT_EQ(m_host.match().rules, m_mode_rules);
+    EXPECT_EQ(m_rule_overlay.at("warmup_s"), stored) << "the stored value outlives the change";
 }
 
 TEST_F(HostCommandsTest, SetModeKeepsEveryBotsRequestedTeam) {
@@ -889,6 +905,27 @@ class ModerationSession {
         (void)executeHostCommand(m_target, PendingCommand{k_ego_agent_id, std::move(command)});
     }
 
+    /// Runs every command the host has released through the executor.
+    void drain() {
+        for (PendingCommand& p : m_host.takePendingCommands()) {
+            (void)executeHostCommand(m_target, std::move(p));
+        }
+    }
+
+    /// Ticks (draining after each) until no map switch is held, at most `ticks` ticks.
+    void pumpThroughTheHold(int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            pump(1);
+            drain();
+            if (!m_host.pendingMapSwitch().has_value()) break;
+        }
+        pump(2);
+        drain();
+    }
+
+    RuleOverlay const& overlay() const { return m_rule_overlay; }
+    ModeRules const& modeRules() const { return m_mode_rules; }
+
    private:
     void receive(Joiner& j) {
         std::vector<std::vector<std::byte>> inner;
@@ -1061,6 +1098,113 @@ TEST(HostBroadcastServerLineTest, ASetRuleSettingThroughTheExecutorReachesAJoine
     s.run(SetRuleSettingCommand{.key = "score_limit", .value = 12});
     s.pump(6);
     EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, ruleSettingStoredLine("score_limit", 12)));
+}
+
+// --- rule settings from chat ---------------------------------------------------------------
+
+bool startsWithLine(std::vector<ChatLine> const& lines, std::uint64_t from,
+                    std::string const& prefix) {
+    return std::any_of(lines.begin(), lines.end(), [&](ChatLine const& l) {
+        return l.from_agent == from && l.text.rfind(prefix, 0) == 0;
+    });
+}
+
+bool anyContains(std::vector<ChatLine> const& lines, std::string const& part) {
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](ChatLine const& l) { return l.text.find(part) != std::string::npos; });
+}
+
+RuleSetting const& scoreLimit() {
+    RuleSetting const* row = findRuleSetting("score_limit");
+    EXPECT_NE(row, nullptr);
+    return row != nullptr ? *row : k_rule_settings.front();
+}
+
+std::int64_t otherThan(RuleSetting const& s, std::int64_t v) { return v == s.max ? s.min : v + 1; }
+
+TEST(HostRuleSettingChatTest, AJoinersCommandSeesTheStoredSetting) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    RuleSetting const& score = scoreLimit();
+    std::int64_t const now = ruleSettingValue(s.host().match().rules, score);
+    std::int64_t const next = otherThan(score, now);
+    s.run(SetRuleSettingCommand{.key = "score_limit", .value = next});
+    a.chat.clear();
+    s.say(a, "/score_limit");
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id,
+                     "score_limit is " + ruleSettingText(score, now) +
+                         " (next map: " + ruleSettingText(score, next) + ")"));
+    // A second joiner, so no chat cooldown stands between the two lines.
+    ModerationSession::Joiner& b = s.add(false);
+    s.join(b, "bravo", 2002);
+    s.say(b, "/vote score_limit " + std::to_string(next));
+    EXPECT_TRUE(said(b.chat, k_server_chat_agent_id,
+                     "score_limit is already " + ruleSettingText(score, next)));
+    EXPECT_FALSE(s.host().voteRunning());
+}
+
+TEST(HostRuleSettingChatTest, AJoinersCommandSeesTheRunningPreset) {
+    ModePreset const& preset = k_mode_presets.back();
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    s.run(SetModeCommand{.kind = preset.kind, .preset = std::string(preset.name)});
+    s.pump(6);
+    a.chat.clear();
+    s.say(a, "/list modes");
+    EXPECT_TRUE(startsWithLine(a.chat, k_server_chat_agent_id,
+                               "mode: " + std::string(preset.name) + "; modes: "));
+}
+
+TEST(HostRuleSettingChatTest, APassedSettingVoteStoresTheValue) {
+    ModerationSession s;
+    ModerationSession::Joiner& a = s.add(true);
+    s.join(a, "alpha", 1001);
+    RuleSetting const& score = scoreLimit();
+    std::int64_t const next = otherThan(score, ruleSettingValue(s.host().match().rules, score));
+    ModeRules const rules = s.modeRules();
+    s.say(a, "/vote score_limit " + std::to_string(next));
+    s.drain();
+    if (s.host().voteRunning()) s.hostTypes("/y");
+    s.pump(2);
+    s.drain();
+    EXPECT_FALSE(s.host().voteRunning());
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id,
+                     "vote passed: set score_limit to " + ruleSettingText(score, next)));
+    EXPECT_EQ(s.overlay(), (RuleOverlay{{"score_limit", next}}));
+    EXPECT_EQ(s.modeRules(), rules) << "a stored setting waits for the next map";
+    EXPECT_TRUE(said(a.chat, k_server_chat_agent_id, ruleSettingStoredLine("score_limit", next)));
+}
+
+// The plan's smoke: the listen host types a setting, then reloads the current map; after the
+// hold the running rules carry the value and /list settings no longer marks it.
+TEST(HostRuleSettingChatTest, SmokeAStoredSettingTakesEffectAtTheNextMap) {
+    ModerationSession s;
+    s.host().setMapCatalog(MapCatalog{.listed = {k_catalogue_stem}, .all = {k_catalogue_stem}});
+    s.run(ChangeMapCommand{.stem = k_catalogue_stem, .mode = {}});
+    s.pump(2);
+    RuleSetting const& score = scoreLimit();
+    std::int64_t const next = otherThan(score, ruleSettingValue(s.modeRules(), score));
+    (void)s.host().takeLocalChat();
+
+    s.hostTypes("/score_limit " + std::to_string(next));
+    std::vector<ChatLine> const stored = s.host().takeLocalChat();
+    EXPECT_TRUE(said(stored, k_server_chat_agent_id, ruleSettingStoredLine("score_limit", next)));
+    EXPECT_NE(ruleSettingValue(s.modeRules(), score), next) << "applied before the next map";
+
+    s.hostTypes(std::string("/map ") + k_catalogue_stem);
+    s.pumpThroughTheHold(5000);
+    EXPECT_FALSE(s.host().pendingMapSwitch().has_value());
+    EXPECT_EQ(ruleSettingValue(s.modeRules(), score), next);
+    EXPECT_EQ(ruleSettingValue(s.host().match().rules, score), next);
+
+    (void)s.host().takeLocalChat();
+    s.hostTypes("/list settings score_limit");
+    std::vector<ChatLine> const listed = s.host().takeLocalChat();
+    EXPECT_TRUE(startsWithLine(listed, k_server_chat_agent_id,
+                               "settings: score_limit " + ruleSettingText(score, next)));
+    EXPECT_FALSE(anyContains(listed, "(next map"));
 }
 
 }  // namespace

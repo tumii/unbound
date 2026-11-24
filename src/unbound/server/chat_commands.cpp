@@ -105,7 +105,31 @@ std::optional<suit::SuitType> suitFromToken(std::string_view token) {
 }
 
 std::string modeLabel(CommandContext const& context) {
+    if (!context.running_preset.empty()) return context.running_preset;
     return std::string(modeName(context.rules.kind));
+}
+
+/// \brief A mode as a command names it: its kind, its preset (none for a plain mode), its name.
+struct ChosenMode {
+    ModeKind kind = ModeKind::k_roam;
+    std::optional<std::string> preset;
+    std::string name;
+};
+
+/// \brief The mode a matched name of commandModeNames() chooses: a preset name its preset's kind
+///   with that preset, any other name its ModeKind with no preset.
+ChosenMode chosenMode(std::string const& name) {
+    if (ModePreset const* preset = findModePreset(name)) {
+        return ChosenMode{preset->kind, name, name};
+    }
+    return ChosenMode{modeKindFromName(name).value_or(ModeKind::k_roam), std::nullopt, name};
+}
+
+/// \brief The running mode: rules.kind with running_preset (none when empty), named modeLabel.
+ChosenMode runningMode(CommandContext const& context) {
+    std::optional<std::string> preset;
+    if (!context.running_preset.empty()) preset = context.running_preset;
+    return ChosenMode{context.rules.kind, std::move(preset), modeLabel(context)};
 }
 
 std::string noTeamLine(std::uint32_t team, CommandContext const& context) {
@@ -154,32 +178,36 @@ std::variant<std::string, CommandReply> uniqueMatch(std::vector<std::string> con
 }
 
 /**
- * \brief The shared tail of the map and mode change forms: map `stem` in mode `kind`.
- * \detail A slice_wars mode with a map is refused; the command's mode is unset when `kind` is the
- *         running mode.
+ * \brief The shared tail of the map and mode change forms: map `stem` in mode `chosen`.
+ * \detail A slice_wars mode with a map is refused; the command's mode and preset are unset when
+ *         `chosen` equals the running mode (equal kind and equal preset).
  */
-ChangeResult mapChange(std::string const& stem, ModeKind kind, CommandContext const& context) {
-    if (kind == ModeKind::k_slice_wars) {
+ChangeResult mapChange(std::string const& stem, ChosenMode const& chosen,
+                       CommandContext const& context) {
+    if (chosen.kind == ModeKind::k_slice_wars) {
         return refusedChange("slice_wars needs /mode on a slice-wars map");
     }
-    std::optional<ModeKind> mode;
-    if (kind != context.rules.kind) mode = kind;
-    std::string const label = stem + " (" + std::string(modeName(kind)) + ")";
-    return ChangeResult{accepted("changing map to " + label, ChangeMapCommand{stem, mode}),
-                        "map " + label};
+    ChosenMode const running = runningMode(context);
+    ChangeMapCommand command{stem, std::nullopt, std::nullopt};
+    if (chosen.kind != running.kind || chosen.preset != running.preset) {
+        command.mode = chosen.kind;
+        command.preset = chosen.preset;
+    }
+    std::string const label = stem + " (" + chosen.name + ")";
+    return ChangeResult{accepted("changing map to " + label, std::move(command)), "map " + label};
 }
 
 ChangeResult changeMap(std::vector<std::string> const& args, CommandContext const& context) {
     if (args.empty() || args.size() > 2) return refusedChange("usage: /map <map> [<mode>]");
     auto const map = uniqueMatch(spanToStrings(context.map_names), args[0], "map");
     if (auto const* refused = std::get_if<CommandReply>(&map)) return listedChange(*refused);
-    ModeKind kind = context.rules.kind;
+    ChosenMode chosen = runningMode(context);
     if (args.size() == 2) {
         auto const mode = uniqueMatch(commandModeNames(), args[1], "mode");
         if (auto const* refused = std::get_if<CommandReply>(&mode)) return listedChange(*refused);
-        kind = modeKindFromName(std::get<std::string>(mode)).value_or(ModeKind::k_roam);
+        chosen = chosenMode(std::get<std::string>(mode));
     }
-    return mapChange(std::get<std::string>(map), kind, context);
+    return mapChange(std::get<std::string>(map), chosen, context);
 }
 
 ChangeResult changeMode(std::vector<std::string> const& args, CommandContext const& context,
@@ -187,20 +215,79 @@ ChangeResult changeMode(std::vector<std::string> const& args, CommandContext con
     if (args.empty() || args.size() > 2) return refusedChange("usage: /mode <mode> [<map>]");
     auto const mode = uniqueMatch(commandModeNames(), args[0], "mode");
     if (auto const* refused = std::get_if<CommandReply>(&mode)) return listedChange(*refused);
-    std::string const& name = std::get<std::string>(mode);
-    ModeKind const kind = modeKindFromName(name).value_or(ModeKind::k_roam);
+    ChosenMode const chosen = chosenMode(std::get<std::string>(mode));
+    std::string const& name = chosen.name;
     if (args.size() == 2) {
         auto const map = uniqueMatch(spanToStrings(context.map_names), args[1], "map");
         if (auto const* refused = std::get_if<CommandReply>(&map)) return listedChange(*refused);
-        return mapChange(std::get<std::string>(map), kind, context);
+        return mapChange(std::get<std::string>(map), chosen, context);
     }
-    if (kind == ModeKind::k_slice_wars) {
+    if (chosen.kind == ModeKind::k_slice_wars) {
         if (preamble == Preamble::k_vote) return refusedChange("slice_wars cannot be voted");
         if (!context.map_hosts_slice_wars) {
             return refusedChange("slice_wars needs a slice-wars map");
         }
     }
-    return ChangeResult{accepted("changing mode to " + name, SetModeCommand{kind}), "mode " + name};
+    return ChangeResult{
+        accepted("changing mode to " + name, SetModeCommand{chosen.kind, chosen.preset}),
+        "mode " + name};
+}
+
+/// \brief The stored value of `setting` in rule_overlay, or nullopt.
+std::optional<std::int64_t> storedSetting(RuleSetting const& setting,
+                                          CommandContext const& context) {
+    auto const found = context.rule_overlay.find(setting.key);
+    if (found == context.rule_overlay.end()) return std::nullopt;
+    return found->second;
+}
+
+/// \brief "<running text>", plus " (next map: <stored text>)" when the stored value differs.
+std::string settingValueText(RuleSetting const& setting, CommandContext const& context) {
+    std::int64_t const running = ruleSettingValue(context.rules, setting);
+    std::string text = ruleSettingText(setting, running);
+    std::optional<std::int64_t> const stored = storedSetting(setting, context);
+    if (stored && *stored != running) {
+        text += " (next map: " + ruleSettingText(setting, *stored) + ")";
+    }
+    return text;
+}
+
+/// \brief "usage: /<key> <min>..<max>" (k_integer) or "usage: /<key> true|false" (k_bool).
+std::string settingUsage(RuleSetting const& setting) {
+    std::string const key(setting.key);
+    if (setting.kind == RuleSettingKind::k_bool) return "usage: /" + key + " true|false";
+    return "usage: /" + key + " " + std::to_string(setting.min) + ".." +
+           std::to_string(setting.max);
+}
+
+/**
+ * \brief The setting word `setting` typed with `args` after it, bare or after a preamble.
+ * \detail Bare without args: the value report, any rights. Without args after a preamble, or
+ *         with more than one arg: the usage line. One arg bare from a non-host: the use-/vote
+ *         line. Then the parsed value (else usage), "already" when it equals the stored (else
+ *         running) value, else SetRuleSettingCommand with no lines.
+ */
+ChangeResult changeSetting(RuleSetting const& setting, std::vector<std::string> const& args,
+                           CommandContext const& context, Preamble preamble) {
+    std::string const key(setting.key);
+    if (args.empty()) {
+        if (preamble == Preamble::k_bare) {
+            return refusedChange(key + " is " + settingValueText(setting, context));
+        }
+        return refusedChange(settingUsage(setting));
+    }
+    if (args.size() > 1) return refusedChange(settingUsage(setting));
+    if (preamble == Preamble::k_bare && context.rights != CommandRights::k_host) {
+        return refusedChange("use /vote " + key + " or, as admin, /force " + key);
+    }
+    std::optional<std::int64_t> const value = parseRuleSettingValue(setting, args.front());
+    if (!value) return refusedChange(settingUsage(setting));
+    std::int64_t const current =
+        storedSetting(setting, context).value_or(ruleSettingValue(context.rules, setting));
+    std::string const text = ruleSettingText(setting, *value);
+    if (*value == current) return refusedChange(key + " is already " + text);
+    return ChangeResult{CommandReply{{}, SetRuleSettingCommand{key, *value}},
+                        "set " + key + " to " + text};
 }
 
 ChangeResult changeBot(std::vector<std::string> const& args, CommandContext const& context) {
@@ -408,13 +495,15 @@ CommandReply runPreamble(ChatCommand const& command, CommandContext const& conte
     }
     std::string const word = toLowerAscii(args.front());
     CommandWord const* row = findCommandWord(word);
-    if (row == nullptr) {
+    RuleSetting const* setting = row == nullptr ? findRuleSetting(word) : nullptr;
+    if (row == nullptr && setting == nullptr) {
         return refusal("unknown command /" + preamble_name + " " + word + "; see /list commands");
     }
-    if (force && !row->forcible) return refusal(word + " takes no /force");
-    if (!force && !row->votable) return refusal(word + " cannot be voted");
+    if (row != nullptr && force && !row->forcible) return refusal(word + " takes no /force");
+    if (row != nullptr && !force && !row->votable) return refusal(word + " cannot be voted");
     std::vector<std::string> const rest(args.begin() + 1, args.end());
-    ChangeResult result = changeForm(word, rest, context, preamble);
+    ChangeResult result = row != nullptr ? changeForm(word, rest, context, preamble)
+                                         : changeSetting(*setting, rest, context, preamble);
     if (force || !result.reply.command) return std::move(result.reply);
     std::optional<VoteProposal> proposal = asProposal(*result.reply.command);
     if (!proposal) return std::move(result.reply);
@@ -474,6 +563,14 @@ ListItems listItems(std::string const& list, CommandContext const& context) {
             out.names.push_back(player.name);
         }
         return out;
+    } else if (list == "settings") {
+        out.prefix = "settings: ";
+        for (RuleSetting const& setting : k_rule_settings) {
+            out.items.push_back(std::string(setting.key) + " " +
+                                settingValueText(setting, context));
+            out.names.emplace_back(setting.key);
+        }
+        return out;
     } else {
         out.prefix = "preambles: ";
         for (std::string_view const preamble : k_command_preambles) {
@@ -486,7 +583,7 @@ ListItems listItems(std::string const& list, CommandContext const& context) {
 
 CommandReply runList(ChatCommand const& command, CommandContext const& context) {
     std::vector<std::string> const& args = command.args;
-    if (args.empty()) return refusal("lists: commands, maps, modes, players, preambles");
+    if (args.empty()) return refusal("lists: commands, maps, modes, players, preambles, settings");
     if (args.size() > 2) return refusal("usage: /list [<what> [<filter>]]");
     std::vector<std::string> const lists(k_command_lists.begin(), k_command_lists.end());
     auto const list = uniqueMatch(lists, args[0], "list");
@@ -544,7 +641,12 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
     if (command.name == "force") return runPreamble(command, context, Preamble::k_force);
     if (command.name == "vote") return runPreamble(command, context, Preamble::k_vote);
     CommandWord const* row = findCommandWord(command.name);
-    if (row == nullptr) return refusal("unknown command /" + command.name + "; see /help");
+    if (row == nullptr) {
+        if (RuleSetting const* setting = findRuleSetting(command.name)) {
+            return changeSetting(*setting, command.args, context, Preamble::k_bare).reply;
+        }
+        return refusal("unknown command /" + command.name + "; see /help");
+    }
     if (row->bare == BareUse::k_host) return runHostWord(*row, command, context);
     if (command.name == "help") return runHelp();
     if (command.name == "list") return runList(command, context);

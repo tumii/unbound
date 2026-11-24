@@ -599,7 +599,7 @@ TEST(ForceAdminTest, AnUnresolvedNeedleAnswersResolvePlayer) {
 
 TEST(ListCommandTest, NoArgsNameTheLists) {
     expectRefusal(runChatCommand(cmd("list"), context(CommandRights::k_player)),
-                  "lists: commands, maps, modes, players, preambles");
+                  "lists: commands, maps, modes, players, preambles, settings");
 }
 
 TEST(ListCommandTest, CommandsAreTheListedRowsInTableOrder) {
@@ -743,6 +743,7 @@ TEST(HelpGrammarTest, EverySlashWordInHelpIsKnownToEveryRights) {
             while (start <= token.size()) {
                 std::size_t const bar = token.find('|', start);
                 std::string_view part = token.substr(start, bar - start);
+                if (part.starts_with('/')) part.remove_prefix(1);
                 while (!part.empty() && !std::isalnum(static_cast<unsigned char>(part.back())) &&
                        part.back() != '_')
                     part.remove_suffix(1);
