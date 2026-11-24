@@ -34,6 +34,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/player_role.hpp"
 #include "unbound/game/poll_state.hpp"
+#include "unbound/game/rule_settings.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -595,6 +596,16 @@ class GameHost {
     ///   waiting in takePendingCommands.
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
+    /// \brief Sets what runChatCommand sees as the stored rule settings and the running preset
+    ///   (empty: a plain mode). Called by the session thread after every executed command; both
+    ///   empty until then.
+    void setCommandRuleState(RuleOverlay overlay, std::string running_preset);
+
+    /// \brief Every client gets `line` as a server chat line (deliverChat, k_server_chat_agent_id,
+    ///   ChatScope::k_all, clamped to k_max_chat_text_bytes): the local ego, every admitted joiner,
+    ///   and the record feed, as for a vote line.
+    void broadcastServerLine(std::string_view line);
+
     /// \brief The password `/admin <password>` is checked against; empty (the default) turns the
     ///   login off. Byte-exact, case-sensitive.
     void setAdminPassword(std::string password);
@@ -1085,6 +1096,8 @@ class GameHost {
     std::optional<RunningVote> m_vote;
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
+    RuleOverlay m_command_rule_overlay;
+    std::string m_command_running_preset;
     std::string m_admin_password;
     BanList m_bans;
     std::set<std::uint64_t> m_muted_uids;
