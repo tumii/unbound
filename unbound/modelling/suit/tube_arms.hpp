@@ -145,8 +145,8 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   gun of `tubeSlotGuns`; measured, not promised (developer decision): the folded gun box grown
 ///   by 5 mm against the core body, main orbs and waist orbs, least per suit and slot: light small
 ///   body 0.0, main 29.0 (2 ms in); medium small body 0.0, main 0.0 (0 ms); medium medium body 0.0,
-///   main 128.9; heavy small body -2.7 (2 ms in), main -42.7 (2 ms in), waist -1.2 (20 ms in);
-///   heavy medium body -1.3 (2 ms in), main 76.1, waist -22.3 (28 ms in). Promised and asserted:
+///   main 149.1; heavy small body 0.0, main -42.7 (2 ms in), waist -1.2 (20 ms in);
+///   heavy medium body -2.6 (2 ms in), main 76.1, waist -26.4 (28 ms in). Promised and asserted:
 ///   every hand target at the keys within `k_hold_reach_fraction` of its arm's reach, and the
 ///   driven point (rear face; muzzle face on the outgoing left-hand and tube legs) at most 18.6 mm
 ///   per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the utility arm, which turns
