@@ -79,6 +79,7 @@ struct PlayerResolution {
 /// \brief The `/help` reply: the grammar and every user-facing command with its arguments, one
 ///   per line, each 1..48 bytes. The first line names the three prefixes. Never names a command
 ///   word that runChatCommand answers with "unknown command".
+/// \todo ISSUE 26-11-24-02 Kickban help line's "10 min" not tied to k_kickban_duration_s
 inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
