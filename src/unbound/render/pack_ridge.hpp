@@ -21,13 +21,15 @@ namespace unbound::render3d {
 ///   `packSpinePart(suit)` (`taper_bottom_half_right`, or `half_extents.right` when that is 0),
 ///   `smax_k(a, b) = -smin_k(-a, -b)` (`smin_k` as animation/pack_shell.hpp): the panel
 ///   `smax_{2t}(packBodyOutsideMm(suit, r, f, u), F - u)` united by `smin_{2t}` with the fall, then
-///   `max(·, B - u, min(max(P - f, exhaustCarveMm(suitExhaustRays(suit), (|r|, f, u))), F + 2t -
-///   u))`. The fall is the spine foot's solid (`spineRidgeOutsideMm`'s foot: under the floor, rear
-///   on `spineRidgeRearMm(suit, u, 0)`, front `k_spine_ridge_sink_mm` inside the core back, cut at
-///   `B`, carved by every firable column plus one `k_pack_cell_mm`) at half width `w_b`, also
-///   carved by every chest orb's cavity `R + k_pack_orb_gap_mm`. So below the floor the panel's
-///   lower end turns down in a steep, smooth fall into the back across its full width.
-///   Consequences:
+///   `max(·, B - u, h, min(max(P - f, exhaustCarveMm(suitExhaustRays(suit), (|r|, f, u))), F + 2t -
+///   u))`, `h` the largest `R + k_pack_orb_gap_mm - |(r, f, u) - c|` over the chest orbs. A chest
+///   orb is a pod of `suitThrusters(suit)` with `thrusterBone(pod) == Bone::k_chest`,
+///   `c` its signed centre `pod.center` and `R` its `pod.radius` (mm). The fall is the spine foot's
+///   solid (`spineRidgeOutsideMm`'s foot: under the floor, rear on `spineRidgeRearMm(suit, u, 0)`,
+///   front `k_spine_ridge_sink_mm` inside the core back, cut at `B`, carved by every firable column
+///   plus one `k_pack_cell_mm`) at half width `w_b`, also carved smoothly by every chest orb's
+///   cavity `R + k_pack_orb_gap_mm`. So below the floor the panel's lower end turns down in a
+///   steep, smooth fall into the back across its full width. Consequences:
 ///   - `value(r) == value(-r)` exactly; deterministic;
 ///   - every point below `B` is outside;
 ///   - every point below `F + 2t` behind `P`, and every point below `F + 2t` with

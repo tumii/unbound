@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -221,20 +222,24 @@ double fallOutsideMm(SpineModel const& model, double half_width, double r, doubl
                      2.0 * t);
 }
 
-/// \brief The pack panel's fall: `fallOutsideMm` at the panel's bottom half width, also carved by
-///   every chest orb's cavity where the fall's value is below two cells.
-double panelFallOutsideMm(SpineModel const& model, double r, double f, double u) {
-    double const value = fallOutsideMm(model, model.panel_half_width, r, f, u);
-    if (value >= 2.0 * k_pack_cell_mm || model.cavities.empty()) return value;
-    double hole = model.cavities.front().radius - std::hypot(r - model.cavities.front().center.x,
-                                                             f - model.cavities.front().center.y,
-                                                             u - model.cavities.front().center.z);
+/// \brief How deep `(r, f, u)` lies inside the nearest chest orb's cavity: the largest `radius -
+///   distance` over every cavity, `-infinity` when there is none.
+double cavityDepthMm(SpineModel const& model, double r, double f, double u) {
+    double hole = -std::numeric_limits<double>::infinity();
     for (ChestCavity const& cavity : model.cavities) {
         double const distance =
             std::hypot(r - cavity.center.x, f - cavity.center.y, u - cavity.center.z);
         hole = std::max(hole, cavity.radius - distance);
     }
-    return smoothMax(value, hole, 2.0 * k_pack_shell_mm);
+    return hole;
+}
+
+/// \brief The pack panel's fall: `fallOutsideMm` at the panel's bottom half width, also carved by
+///   every chest orb's cavity where the fall's value is below two cells.
+double panelFallOutsideMm(SpineModel const& model, double r, double f, double u) {
+    double const value = fallOutsideMm(model, model.panel_half_width, r, f, u);
+    if (value >= 2.0 * k_pack_cell_mm || model.cavities.empty()) return value;
+    return smoothMax(value, cavityDepthMm(model, r, f, u), 2.0 * k_pack_shell_mm);
 }
 
 }  // namespace
@@ -246,12 +251,13 @@ double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     double const value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
     double const cut = std::max(value, (model.floor_up - model.fall_height) - u);
     double const cap = model.floor_up + (2.0 * t) - u;
-    if (cap <= cut) return cut;
+    double const cavity = std::max(cut, cavityDepthMm(model, r, f, u));
+    if (cap <= cavity) return cavity;
     double kept = model.rear - f;
     if (kept < cap) {
         kept = std::max(kept, exhaustCarveMm(model.rays, Vec3<double>{std::fabs(r), f, u}));
     }
-    return std::max(cut, std::min(kept, cap));
+    return std::max(cavity, std::min(kept, cap));
 }
 
 EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
