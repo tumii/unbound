@@ -11,6 +11,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 
 namespace unbound {
 

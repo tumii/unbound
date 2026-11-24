@@ -22,6 +22,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -42,7 +43,9 @@ TEST(SuitThrustersTest, CountsAreTheLayoutsEntries) {
 }
 
 static_assert(suitThrusters(suit::SuitType::k_heavy).size() ==
-                  suitGeometry(suit::SuitType::k_heavy).thruster_entries,
+                  thrusterEntries(derivedThrusterLayout(
+                      suit::SuitType::k_heavy,
+                      suitGeometry(suit::SuitType::k_heavy).body_proportions)),
               "TablesAreConstexpr");
 
 TEST(SuitThrustersTest, PodCountIsTwiceEachSuitsOwnThrusterCount) {
@@ -274,16 +277,14 @@ constexpr ThrusterLayout k_hand_made_layout{
     }},
     .pair_count = 3};
 
-TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
+TEST(MakeSuitGeometryTest, TheStowFloorIsThePacksBottom) {
     SuitGeometry const& light = suitGeometry(suit::SuitType::k_light);
     SuitGeometryInputs const in{
         .type = light.type,
         .body_proportions = light.body_proportions,
         .arm_root = {.right = 0 * mm, .forward = -150 * mm, .up = 1500 * mm}};
     SuitGeometry const made = makeSuitGeometry(in);
-    ThrusterLayout const layout = derivedThrusterLayout(in.type, in.body_proportions);
-    EXPECT_EQ(made.thruster_entries, thrusterEntries(layout));
-    EXPECT_EQ(made.thrusters, derivedThrusters(layout));
+    EXPECT_EQ(made.stow_floor_up, bodyLandmarks(in.body_proportions).backpack_bottom);
     EXPECT_EQ(made.body, buildBody(in.body_proportions));
     EXPECT_EQ(made.core_body, buildCoreBody(in.body_proportions));
     EXPECT_EQ(made.eye_height, in.body_proportions.eye_up);
@@ -465,10 +466,9 @@ TEST(SuitCarriersTest, TheLargeArmIsTheWeaponArm) {
 
 TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
     for (suit::SuitType const t : k_suits) {
-        SuitGeometry const& g = suitGeometry(t);
         std::array<ThrusterGeometry, k_max_thrusters> const derived = derivedThrusters(layoutOf(t));
         std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
-        ASSERT_EQ(thrusters.size(), g.thruster_entries) << suit::name(t);
+        ASSERT_EQ(thrusters.size(), thrusterEntries(layoutOf(t))) << suit::name(t);
         for (std::size_t i = 0; i < thrusters.size(); ++i) {
             EXPECT_EQ(thrusters[i], derived[i]) << suit::name(t) << " " << i;
         }
@@ -920,6 +920,42 @@ TEST(SuitStowFloorTest, EachRowsStowFloorIsDerivedFromItsBodyAndLayout) {
         SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(t)];
         EXPECT_EQ(suitGeometry(t).stow_floor_up, derivedStowFloor(in.body_proportions, layoutOf(t)))
             << suit::name(t);
+    }
+}
+
+TEST(SuitThrusterTablesTest, EachRowIsTheDerivedOrbsAndSuitThrustersItsPrefix) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        ThrusterLayout const layout = derivedThrusterLayout(t, g.body_proportions);
+        auto const& row = k_suit_thruster_tables[toUnderlying(t)];
+        EXPECT_EQ(row, derivedThrusters(layout)) << suit::name(t);
+        std::span<ThrusterGeometry const> const thrusters = suitThrusters(t);
+        ASSERT_EQ(thrusters.size(), 2 * static_cast<std::size_t>(suit::describe(t).thruster_count))
+            << suit::name(t);
+        EXPECT_EQ(thrusters.data(), row.data()) << suit::name(t);
+        for (std::size_t i = thrusterEntries(layout); i < k_max_thrusters; ++i) {
+            EXPECT_EQ(row[i], ThrusterGeometry{}) << suit::name(t) << " " << i;
+        }
+    }
+}
+
+TEST(ThrusterRowHoldsTest, HoldsOnEveryShippedSuit) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_TRUE(detail::thrusterRowHolds(t)) << suit::name(t);
+    }
+}
+
+TEST(PackHoldsTest, HoldsOnEveryRowAndRejectsABrokenPack) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometry const& g = suitGeometry(t);
+        EXPECT_TRUE(detail::packHolds(g)) << suit::name(t);
+        SuitGeometry flat = g;
+        flat.body_proportions.backpack_bottom_half_right = 0 * mm;
+        EXPECT_FALSE(detail::packHolds(flat)) << suit::name(t);
+        SuitGeometry inverted = g;
+        inverted.body_proportions.backpack_bottom_half_right =
+            g.body_proportions.backpack_top_half_right;
+        EXPECT_FALSE(detail::packHolds(inverted)) << suit::name(t);
     }
 }
 

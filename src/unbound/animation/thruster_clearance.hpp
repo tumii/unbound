@@ -5,6 +5,7 @@
 #include <cstddef>
 
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // Data leaf: the per-orb table of clear exhaust directions over a cube-face grid of directions.
 // Built by `buildThrusterClearance` and read
