@@ -1250,6 +1250,26 @@ cc_test(
     ],
 )
 
+# A capsule's mesh against its solid, and capsules end to end on a flat map.
+cc_test(
+    name = "structure_mesh_capsule_test",
+    srcs = ["structure_mesh_capsule_test.cc"],
+    deps = [
+        ":structure_mesh",
+        "//src/unbound/world:flat_map",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:spawn_surface",
+        "//src/unbound/world:structure_frame",
+        "//src/unbound/world:structure_section",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # In the smoke stage: it bakes every shipped map's structures, and the largest map alone takes
 # minutes, which runs past the default limit.
 # ISSUE 26-11-24-09 buildStructureMesh grows worse than linearly with structure count
