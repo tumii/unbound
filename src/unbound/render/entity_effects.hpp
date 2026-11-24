@@ -38,6 +38,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"

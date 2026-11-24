@@ -11,6 +11,7 @@
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"

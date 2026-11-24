@@ -106,6 +106,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"

@@ -23,6 +23,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // The rest-pose check that a thruster orb's flame stays out of the suit and out of the mesh-mode
 // pack body (animation/pack_shell.hpp; the shared exhaust geometry is
