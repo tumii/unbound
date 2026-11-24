@@ -521,21 +521,20 @@ TEST(SerializeHudElementTest, OmitsPivotWhenEqualToAnchorIncludesWhenDifferent) 
 // range=/terrain=/shots=/heading_up= at their defaults (k_minimap_default_range_m, true, true,
 // false) are omitted entirely; a non-default minimap line keeps the tokens and round-trips
 // identically.
-TEST(SerializeHudElementTest, MinimapOmitsDefaultRangeTerrainShotsIncludesWhenSet) {
+TEST(SerializeHudElementTest, MinimapAlwaysCarriesRangeTerrainShotsHeadingUp) {
     HudElement const defaults = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
     std::string const default_serialized = serializeHudElement(defaults);
-    EXPECT_EQ(default_serialized.find("range="), std::string::npos) << default_serialized;
-    EXPECT_EQ(default_serialized.find("terrain="), std::string::npos) << default_serialized;
-    EXPECT_EQ(default_serialized.find("shots="), std::string::npos) << default_serialized;
-    EXPECT_EQ(default_serialized.find("heading_up="), std::string::npos) << default_serialized;
+    EXPECT_NE(default_serialized.find(" range=2000 terrain=1 shots=1 heading_up=0"),
+              std::string::npos)
+        << default_serialized;
     EXPECT_TRUE(sameElement(defaults, parseOk(default_serialized)));
 
     HudElement const custom = parseOk(
         "type=minimap anchor=top-right offset=-16,16 size=180,180 range=250 terrain=0 shots=0");
     std::string const custom_serialized = serializeHudElement(custom);
-    EXPECT_NE(custom_serialized.find("range=250"), std::string::npos) << custom_serialized;
-    EXPECT_NE(custom_serialized.find("terrain=0"), std::string::npos) << custom_serialized;
-    EXPECT_NE(custom_serialized.find("shots=0"), std::string::npos) << custom_serialized;
+    EXPECT_NE(custom_serialized.find(" range=250 terrain=0 shots=0 heading_up=0"),
+              std::string::npos)
+        << custom_serialized;
     HudElement const round = parseOk(custom_serialized);
     EXPECT_TRUE(sameElement(custom, round));
 }
