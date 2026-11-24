@@ -933,6 +933,22 @@ cc_test(
     ],
 )
 
+# The hand-edited default dangerous_crossing_t2: open roof tunnels with a drop to the flag;
+# floating pagoda roofs over bevelled bases; straight, open, railed bridge decks over head discs.
+cc_test(
+    name = "dangerous_crossing_t2_test",
+    srcs = ["dangerous_crossing_t2_test.cc"],
+    data = ["//maps:dangerous_crossing_t2_fpsmap"],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Box cuts: expandBoxCuts tiling, order and errors; manifest, bake, mirror and export of "cuts";
 # the render-only grid offset through flipLocalY and the .fpsmap round trip.
 cc_test(
