@@ -29,6 +29,7 @@ test_suite(
         "//src/unbound/animation:joint_limits_rigor_test",
         "//src/unbound/animation:weapon_clearance_test",
         "//src/unbound/physics:collision_performance_test",
+        "//src/unbound/render:feature_mesh_smoke_test",
         "//src/unbound/render:mount_mesh_test",
         "//src/unbound/render:pack_ridge_test",
         "//src/unbound/render:structure_mesh_test",
