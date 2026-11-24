@@ -17,11 +17,14 @@ namespace unbound {
 struct ChangeMapCommand {
     std::string stem;
     std::optional<ModeKind> mode;  ///< unset = keep the current mode
+    /// A k_mode_presets name; set only together with `mode`, which is then that preset's kind.
+    std::optional<std::string> preset;
 };
 
 /// \brief Switch the running match to `kind` on the current map (`/mode`).
 struct SetModeCommand {
     ModeKind kind = ModeKind::k_roam;
+    std::optional<std::string> preset;  ///< a k_mode_presets name whose kind is `kind`
 };
 
 /// \brief Restart the match on the current map, teams kept (`/restart`).
@@ -93,9 +96,17 @@ struct GrantAdminCommand {
     std::uint64_t agent_id = 0;
 };
 
+/// \brief Set the match-rule setting `key` (a k_rule_settings key) to `value` from the next map
+///   or mode change (`/force <key> <value>`, a settings vote).
+struct SetRuleSettingCommand {
+    std::string key;
+    std::int64_t value = 0;
+};
+
 /// \brief What a vote may decide: the commands their `/force` twins yield.
-using VoteProposal = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, KickCommand,
-                                  SpectateCommand, MoveTeamCommand, KickBanCommand, MuteCommand>;
+using VoteProposal =
+    std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, KickCommand, SpectateCommand,
+                 MoveTeamCommand, KickBanCommand, MuteCommand, SetRuleSettingCommand>;
 
 /// \brief Call a vote on `proposal` (`/vote`); `question` names it in every vote line.
 struct CallVoteCommand {
@@ -115,7 +126,7 @@ using ServerCommand =
     std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
                  SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand, ReadyCommand,
                  ForceReadyCommand, CallVoteCommand, CastVoteCommand, GrantAdminCommand,
-                 KickBanCommand, MuteCommand>;
+                 KickBanCommand, MuteCommand, SetRuleSettingCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).

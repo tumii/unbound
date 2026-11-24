@@ -17,6 +17,7 @@
 #include "src/unbound/world/chat_command.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound {
 
@@ -42,6 +43,9 @@ struct CommandContext {
     std::uint64_t sender = 0;  ///< the agent issuing the command (handleChatOrCommand sets it)
     CommandRights rights = CommandRights::k_player;  ///< the sender's (the caller sets it)
     std::string_view admin_password;                 ///< empty: /admin login is off
+    RuleOverlay
+        rule_overlay;  ///< settings stored by command, applied at the next map or mode change
+    std::string running_preset;  ///< the running preset's name, empty for a plain mode
 };
 
 /// \brief The private answer to one command: the lines for its sender and the command to execute.
