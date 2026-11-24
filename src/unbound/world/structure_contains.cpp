@@ -143,6 +143,21 @@ bool sphereContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
     return dx * dx + dy * dy + dz * dz <= s.radius_mm * s.radius_mm;
 }
 
+/// \brief Whether `point_mm` lies within radius_mm of the capsule's axis segment (world frame).
+/// \detail The projection onto the axis a = structureAxes(s).z is clamped to [-half_z, half_z].
+bool capsuleContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
+    Vec3<double> const a = structureAxes(s).z;
+    double const dx = point_mm.x - s.center_x_mm;
+    double const dy = point_mm.y - s.center_y_mm;
+    double const dz = point_mm.z - s.center_z_mm;
+    double const half = std::abs(s.half_z_mm);
+    double const t = std::clamp(dx * a.x + dy * a.y + dz * a.z, -half, half);
+    double const ex = dx - t * a.x;
+    double const ey = dy - t * a.y;
+    double const ez = dz - t * a.z;
+    return ex * ex + ey * ey + ez * ez <= s.radius_mm * s.radius_mm;
+}
+
 }  // namespace
 
 bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> const& point_mm) {
@@ -170,6 +185,8 @@ bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> co
             return sphereContains(structure, point_mm);
         case StructureKind::k_bend:
             return bendContains(structure, point_mm);
+        case StructureKind::k_capsule:
+            return capsuleContains(structure, point_mm);
     }
     return false;
 }
