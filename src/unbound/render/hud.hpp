@@ -165,12 +165,18 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `hud_state.layout` draws no element. Then, whatever the layout and with no element gate, when
 ///   `hud_state.death_prompt` is set and `visible`: in its rect, centred, two lit key caps naming
 ///   `respawn_key` and `map_key`, each followed by its label ("Respawn", "Spawn select"), and
-///   `timer_text` (when non-empty) centred under them. Last, whatever the layout, when
+///   `timer_text` (when non-empty) centred under them. Then, whatever the layout, when
 ///   `hud_state.follow_announcement` is set with `alpha > 0` and a non-empty `name`: its `name`,
 ///   centred horizontally on the viewport, its text's vertical centre at
 ///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
 ///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black halo,
-///   on top of every element; no element gate (gameplay or spectator) applies to it.
+///   on top of every element; no element gate (gameplay or spectator) applies to it. Last of all,
+///   whatever the layout and with no gate: `hud_state.build_stamp` and then
+///   `hud_state.build_note`, each only when non-empty, the first with its top-left at
+///   `render::buildStampOrigin(hud_state.layout, viewport_w, viewport_h)` and the second
+///   `render::k_build_stamp_line_pitch_px` below it, at `render::k_build_stamp_font_px`, opaque
+///   white with a 1 px opaque black outline (the text at all eight 1 px neighbour offsets), on top
+///   of every other HUD mark.
 /// \pre viewport_w > 0 && viewport_h > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float viewport_w,

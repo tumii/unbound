@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "src/unbound/app/ballistic_tilt.hpp"
+#include "src/unbound/app/build_stamp.hpp"
+#include "src/unbound/app/build_stamp_text.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/match_hud_view.hpp"
@@ -68,6 +70,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -913,6 +916,10 @@ int main(int argc, char** argv) {
         unbound::HudState hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
         hud_state.main_profile = scene_profile;
+        hud_state.build_stamp = unbound::app::buildStampLine(
+            unbound::app::buildCommit(), unbound::app::buildOsTag(), script.map_name,
+            script.match ? unbound::modeName(script.match_mode) : std::string_view{});
+        hud_state.build_note = std::string(unbound::app::buildNote());
         hud_state.profile_expanded = script.profile_fixture;
         if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
         if (script.death_prompt.has_value()) {
