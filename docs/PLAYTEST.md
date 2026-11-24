@@ -997,6 +997,13 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Wrong: the ring in the team colour instead of the laser colour, a ring drawn over a symbol, a pulse clearly slower or faster than 2 per second, a ping on the enemy team's minimap.
   - Over-corrected: a ring that keeps showing after the symbol stops flashing.
 
+- P-HUD-51 Chat history and Tab completion (local play `./play`, 1280x720 and 1920x1080):
+  1. Open chat (Y), send "hello", "/list maps", "/help". Open chat, Up three times: "/help", "/list maps", "hello"; Up again stays on "hello"; Down twice: "/help"; Down again: the empty field.
+  2. Type "abc", Up, Down: "abc" is back.
+  3. Type "/ma" Tab: "/map". Type " " then part of a map name shared by several maps (e.g. "_t") and press Tab repeatedly: it cycles through each matching map, then back to "_t", then the first again.
+  4. Type "/force k" Tab: "/force kick". Type " " and the first two letters of your own player name, Tab: your name completes (do not send).
+  5. While pressing Tab in the open field no scoreboard appears; with the field closed Tab shows it.
+  Wrong: Up/Down move the cursor or do nothing; the scoreboard flashes on Tab; the cycle skips the typed word; a completion drops the leading "/". Over-corrected: Tab no longer shows the scoreboard with the field closed. Unphotographed: the scene viewer cannot type into the chat field.
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
