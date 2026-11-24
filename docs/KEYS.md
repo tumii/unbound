@@ -157,6 +157,7 @@ others: /vote <command> | /force <command>
 /kickban <player>  kick, banned 10 min
 /mute|unmute <player>  chat and voice
 /spec|merc|core|deep <player>
+settings: /vote|/force <setting> <value>
 <player>: a name part or its /list number
 /bot spawn <team> <count> [l|m|h]
 /force admin <player>  make an admin
@@ -175,7 +176,7 @@ without ready". One vote runs at a time: the caller counts as yes; it
 passes when more than half of all human players say yes, fails once yes cannot
 reach that or after 30 s without a ballot, and a map change cancels it; local
 play passes it at once. Every map change, forced or voted, waits 3 s with a
-chat countdown; a newer map command replaces it. Change commands (map, mode, restart, kick, kickban, mute, unmute, spec/merc/core/deep, bot, `dev_test_map`) are typed bare by the host (local play's player, the listen host); anyone may `/vote` the votable ones (map, mode, restart, kick, kickban, mute, unmute, spec/merc/core/deep); `/force` needs admin or host. A joiner becomes admin by `/admin <password>` or the host's `/force admin <player>`, and loses it at its next Hello. `kickban` kicks and bans the player's uid for 10 minutes (no uid: kicked, not banned); a muted player's chat and voice reach nobody and it is told "you are muted"; the host and bots cannot be kicked or muted. `/list` names commands, players (with numbers usable as `<player>`), maps, modes and teams. `core`, `deep`
+chat countdown; a newer map command replaces it. Change commands (map, mode, restart, kick, kickban, mute, unmute, spec/merc/core/deep, bot, `dev_test_map`) are typed bare by the host (local play's player, the listen host); anyone may `/vote` the votable ones (map, mode, restart, kick, kickban, mute, unmute, spec/merc/core/deep); `/force` needs admin or host. A joiner becomes admin by `/admin <password>` or the host's `/force admin <player>`, and loses it at its next Hello. `kickban` kicks and bans the player's uid for 10 minutes (no uid: kicked, not banned); a muted player's chat and voice reach nobody and it is told "you are muted"; the host and bots cannot be kicked or muted. `/list` names commands, players (with numbers usable as `<player>`), maps, modes (with the presets rabbit and ftdm), preambles and settings. A rule setting's key is a command word: `/<key>` reports its value, the host's `/<key> <value>` (or a vote or `/force`) stores it for the next map or mode change. `core`, `deep`
 and `merc` are teams 1, 2 and 0; a team the mode does not play is refused.
 
 Kill-cam: playback keys, the spectator camera and view keys, RMB, the wheel and
