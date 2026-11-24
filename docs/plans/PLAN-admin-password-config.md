@@ -97,3 +97,20 @@ Not parallel with PLAN-chat-history-completion (both edit `app/main.cpp`, differ
 
 - Masking the field in both editors (a `secret` flag on `FieldDescriptor`) and keeping it out of `GET /schema` defaults: follow-up if the developer wants it.
 - The other plans of the draft: see PLAN-command-grammar "Out of scope / follow-ups".
+
+## Open questions
+
+None.
+
+## Ready checklist (planner)
+
+- [x] API sketch members documented.
+- [x] The default comes from the draft; the 55-key count recomputed from `k_advanced_keys` (54 today).
+- [x] Current state cited from code read at 082fd9f (config fields, tests, ServeSettings sites, session setters).
+- [x] No probe needed; derived data: the default cfg line and the advanced count.
+- [x] P-CFG-45 free; no "with tests" in coder steps.
+- [x] No new dependency edge.
+- [x] Blast radius filled; the 97-dependent config header is step 1 alone; 9 files of one to three lines each, 3 modules (kept as one plan: neither half does anything alone).
+- [x] Simulation invariants untouched.
+- [x] Acceptance criteria and test contract cover every In line.
+- [x] Open questions empty.
