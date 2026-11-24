@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_feature.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // Bakes an authored map -- a JSON manifest plus one 16-bit grayscale PNG per
@@ -146,6 +147,20 @@ struct SkyboxSource {
     std::optional<SkySunSource> sun;
 };
 
+/// \brief One manifest "features" entry: an unstructured terrain feature as the blocks it bakes
+///   to.
+/// \detail parseManifest fills it from any of the three forms (blocks, capsule, cliff), the short
+///   forms expanded to blocks and feature-level colours copied into the block placements, so a
+///   FeatureSource no longer knows which form it was written in. Only `ground_relative`,
+///   `fill_color`, `grid_color` and `outline_color` of a block placement are ever set.
+struct FeatureSource {
+    FeatureLook look = FeatureLook::k_rock;
+    std::uint32_t seed = 0;
+    bool mirror = true;                      // false opts the feature out of mirror copies
+    std::vector<StructurePrimitive> blocks;  // surface ignored; the bake sets it
+    std::vector<StructurePlacement> block_placements;  // one per block, same order
+};
+
 /// \brief A parsed manifest: geometry and per-layer decode parameters, no
 /// pixel data.
 struct ManifestSpec {
@@ -168,6 +183,7 @@ struct ManifestSpec {
     std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<TerrainPaint> terrain_paints;  // "terrain_paints": manifest order, never mirrored
     std::vector<MapCallout> callouts;          // "callouts": manifest order, never mirror-expanded
+    std::vector<FeatureSource> features;       // "features": manifest order, see parseManifest
     std::vector<RegionPoint> region_points;    // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;        // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
@@ -364,6 +380,48 @@ struct LayerImage {
 /// `layer.kind_mask: not supported; a slab ends at a bounded pair's footprint or a void region`.
 /// An optional top-level `refine` must be an integer in [1, `k_max_refine`], else
 /// `manifest.refine must be an integer in [1, 16]`; absent means 1.
+/// A structure of kind "capsule" requires "radius_mm" (> 0, `structure.radius_mm must be > 0`)
+/// and takes "half_length_mm" (default 0, >= 0, `structure.half_length_mm must be >= 0`, into
+/// half_z_mm), "tilt_deg" (default 0, in [0, 90] inclusive, `structure.tilt_deg must be in [0,
+/// 90]`, into pitch_rad) and "tilt_toward_deg" (default 0, any number, into yaw_rad): the axis
+/// leans tilt_deg from vertical, its top end toward tilt_toward_deg counter-clockwise from +x.
+/// "yaw_deg" on a capsule fails `structure.yaw_deg: a capsule takes tilt_toward_deg`;
+/// "tilt_deg" or "tilt_toward_deg" on another kind fails `structure.tilt_deg and
+/// structure.tilt_toward_deg apply only to a capsule`; "pitch_deg"/"roll_deg" on a capsule fail
+/// the box-and-wedge tilt rule; `"carve_terrain": true` on a capsule fails
+/// `structure.carve_terrain: not supported for a capsule`. These checks run in the order listed,
+/// after the checks every kind shares. The unknown-kind message reads `structure.kind: unknown
+/// value "<v>" (expected box|wedge|arc|frustum|sphere|bend|capsule)`.
+/// An optional top-level "features" array (else `manifest.features must be an array`) fills
+/// `spec.features` in order. Each entry is an object with "look" ("rock", "cliff" or "crystal"),
+/// optional "seed" (an integer in [0, 4294967295]; absent: the entry's index), optional
+/// "mirror" (bool, default true), optional "fill_color"/"grid_color"/"outline_color" (the layer
+/// colour rule; each is copied into every block placement that lacks it), and one shape form:
+/// "blocks", a non-empty array of structure objects parsed as top-level structures, except that
+/// kind arc or bend fails `kind <kind> cannot be a feature block` and "mirror", "carve_terrain",
+/// "carve_bottom_mm", "carve_inset_mm", "cuts", "slope" or "bowl_ends" fails `"<key>" is not
+/// supported in a feature block`; or, without "blocks", for a rock or crystal the capsule keys
+/// "center_mm", "radius_mm", "half_length_mm", "tilt_deg", "tilt_toward_deg" and
+/// "ground_relative" on the entry itself, parsed as one capsule block; or, without "blocks", for
+/// a cliff "points_mm" (2 to 64 [x, y] points, no two consecutive equal), "half_width_mm" (> 0)
+/// and "z_mm" ([bottom, top], bottom < top, absolute z), expanded into 2n - 1 blocks: for each
+/// point a frustum at (x, y, (bottom + top) / 2) with radius_mm = top_radius_mm =
+/// half_width_mm and half_z_mm = (top - bottom) / 2, and between consecutive points P, Q a box at
+/// ((P + Q) / 2, (bottom + top) / 2) with yaw atan2(Q.y - P.y, Q.x - P.x) and half extents
+/// (|Q - P| / 2, half_width_mm, (top - bottom) / 2), in the order point 0, segment 0, point 1,
+/// ..., point n - 1. Failures read `manifest.features[<i>]: <reason>` with the first that
+/// applies: "expected an object"; "look must be rock, cliff or crystal"; "unknown field
+/// \"<key>\"" (a key outside the form's set: every form allows look, seed, mirror and the three
+/// colour keys; the blocks form adds blocks; the capsule form the six capsule keys; the cliff
+/// form points_mm, half_width_mm and z_mm); "seed must be an integer in [0, 4294967295]";
+/// "blocks must be a non-empty array"; "cliff needs 2 to 64 points" (also when "points_mm" is
+/// missing or not an array of [x, y] number pairs); "half_width_mm must be > 0" (also when it is
+/// missing or not a number); "z_mm must be [bottom, top] with bottom < top" (also when it is
+/// missing or not two numbers); "cliff points <k> and <k+1> coincide". A block's failure reads
+/// `manifest.features[<i>].blocks[<j>]: <reason>` (the two block reasons above or the
+/// structure's own message); the capsule form's reads `manifest.features[<i>]: <the structure's
+/// own message>`, and a bad feature colour or "mirror" value reads `manifest.features[<i>]:
+/// <the structure's own message for that key>`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -654,6 +712,21 @@ inline constexpr double k_span_cut_slack_mm = 2.0;
 /// its metre value. That cast is deterministic and monotone, so samples equal as doubles (touching
 /// cells) are equal baked floats, and samples ordered as doubles are not reversed by it. With `N ==
 /// 1` the bake is what it was.
+/// Features. After the structures and their mirror copies (and before markJoinedPipeEnds and
+/// the carve regions), each spec.features entry in order appends its blocks to map.structures as
+/// one run: each block's style is spec.structure_style overlaid with its placement's colours, a
+/// ground_relative block's z is raised like a structure's, and every block's surface is
+/// StructureSurface::k_unstructured; map.features gains {look, index of the run's first
+/// structure, block count, seed}. A feature with mirror true is followed by one more run per
+/// active mirror copy, in the order X, Y, X then Y, each holding every block reflected by
+/// reflectStructureX, reflectStructureY or both (in block order) and its own MapFeature with the
+/// same look and seed. Features get no seam warning. So every run lies after every structure
+/// that belongs to no run, runs are contiguous and in map.features order, and
+/// mapFeaturesError(map) is empty; transformMapOrientation keeps the structure order.
+/// Capsules. A capsule in spec.structures or in a feature's blocks with radius_mm not > 0 or
+/// half_z_mm not >= 0 (parseManifest never produces one) fails `bake: structure <i>: a capsule
+/// needs radius_mm > 0 and half_z_mm >= 0` or `bake: features[<i>].blocks[<j>]: a capsule needs
+/// radius_mm > 0 and half_z_mm >= 0`, so every baked capsule has a non-negative half length.
 /// \pre `1 <= spec.refine <= k_max_refine` (parseManifest guarantees it).
 /// \throws std::runtime_error on any validation failure.
 /// \todo ISSUE 26-11-10-06 bakeMap's Doxygen leaves three rules unstated
@@ -822,6 +895,13 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   A box or wedge writes `"pitch_deg"` and `"roll_deg"` (pitch_rad and roll_rad in degrees) each
 ///   only when non-zero; no other kind writes either. parseManifest(serializeManifest(spec)) keeps
 ///   both to within 1e-12 rad.
+///   A capsule writes "kind": "capsule", "center_mm", "radius_mm" and "half_length_mm" always,
+///   "tilt_deg" and "tilt_toward_deg" (pitch_rad and yaw_rad in degrees) each only when non-zero,
+///   and never "yaw_deg"; it re-parses to equal fields (angles up to the degree round trip). A
+///   non-empty spec.features writes "features": per feature "look", "seed", "mirror": false only
+///   when mirror is false, and "blocks" (each block as a structure with its block placement),
+///   never a short form or a feature-level colour; parseManifest(serializeManifest(spec)) keeps
+///   the features equal (angles up to the degree round trip).
 /// \todo ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::string serializeManifest(ManifestSpec const& spec);
 
@@ -858,6 +938,12 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// gives back equal callouts. Each layer's `pair_bounded`
 /// becomes its entry's `bounded`. The exported spec has `refine` 1 and the baked grid's cell: a
 /// refined map exports as its fine grid.
+/// Features export as "features" entries, one per map.features entry in order: its look and
+/// seed, mirror false, and as blocks the structures of its run with surface reset to
+/// k_structured and colour placements set where a component differs from map.structure_style
+/// (the structures' rule); "structures" holds, in map order, only the structures outside every
+/// run. Re-baking the export of a baked map gives back equal structures in the same order and
+/// equal features.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
