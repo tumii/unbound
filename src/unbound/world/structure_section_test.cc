@@ -450,5 +450,269 @@ TEST(SpawnSurfaceTilted, BoxRolledUpsideDownGivesItsTop) {
     }
 }
 
+// --- capsules --------------------------------------------------------------------------------
+
+StructurePrimitive uprightCapsule() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_capsule;
+    s.center_z_mm = 2500.0;
+    s.radius_mm = 1000.0;
+    s.half_z_mm = 1500.0;
+    return s;
+}
+
+StructurePrimitive tiltedCapsule() { return tilted(uprightCapsule(), 0.7, 0.6, 0.0); }
+StructurePrimitive lyingCapsule() { return tilted(uprightCapsule(), 0.0, k_pi / 2, 0.0); }
+StructurePrimitive sphereCapsule() {
+    StructurePrimitive s = uprightCapsule();
+    s.half_z_mm = 0.0;
+    return s;
+}
+
+V centreOf(StructurePrimitive const& s) { return V{s.center_x_mm, s.center_y_mm, s.center_z_mm}; }
+
+// An end of the capsule's axis segment: centre + sign * half_z * axis.
+V axisEnd(StructurePrimitive const& s, double sign) {
+    V const a = structureAxes(s).z;
+    V const c = centreOf(s);
+    return V{c.x + sign * s.half_z_mm * a.x, c.y + sign * s.half_z_mm * a.y,
+             c.z + sign * s.half_z_mm * a.z};
+}
+
+double distToAxis(StructurePrimitive const& s, V const& p) {
+    V const a = structureAxes(s).z;
+    V const c = centreOf(s);
+    double const t = std::clamp((p.x - c.x) * a.x + (p.y - c.y) * a.y + (p.z - c.z) * a.z,
+                                -s.half_z_mm, s.half_z_mm);
+    return std::hypot(p.x - (c.x + t * a.x), p.y - (c.y + t * a.y), p.z - (c.z + t * a.z));
+}
+
+void expectSpanMatchesContains(StructurePrimitive const& s, double x, double y) {
+    std::optional<ColumnSpan> const span = structureColumnSpan(s, x, y);
+    ASSERT_TRUE(span.has_value()) << x << " " << y;
+    EXPECT_TRUE(structureContainsPoint(s, V{x, y, span->bottom_mm + k_column_margin_mm}));
+    EXPECT_TRUE(structureContainsPoint(s, V{x, y, span->top_mm - k_column_margin_mm}));
+    for (int k = 1; k < 40; ++k) {
+        double const z = span->bottom_mm + (span->top_mm - span->bottom_mm) * k / 40.0;
+        EXPECT_TRUE(structureContainsPoint(s, V{x, y, z})) << x << " " << y << " " << z;
+    }
+    EXPECT_FALSE(structureContainsPoint(s, V{x, y, span->bottom_mm - k_column_margin_mm}));
+    EXPECT_FALSE(structureContainsPoint(s, V{x, y, span->top_mm + k_column_margin_mm}));
+}
+
+TEST(StructureColumnSpanCapsule, LineThroughTheAxisMatchesContains) {
+    StructurePrimitive const s = uprightCapsule();
+    expectSpanMatchesContains(s, s.center_x_mm, s.center_y_mm);
+}
+
+TEST(StructureColumnSpanCapsule, LineOffsetLessThanTheRadiusMatchesContains) {
+    StructurePrimitive const s = uprightCapsule();
+    expectSpanMatchesContains(s, 600.0, 300.0);
+    expectSpanMatchesContains(s, -999.0, 0.0);
+}
+
+TEST(StructureColumnSpanCapsule, TiltedLineThroughItsUpperEndMatchesContains) {
+    StructurePrimitive const s = tiltedCapsule();
+    V const top = axisEnd(s, 1.0);
+    expectSpanMatchesContains(s, top.x, top.y);
+    expectSpanMatchesContains(s, s.center_x_mm, s.center_y_mm);
+}
+
+TEST(StructureColumnSpanCapsule, LyingCapsuleMatchesContains) {
+    StructurePrimitive const s = lyingCapsule();
+    for (P2 const& p : {P2{0.0, 0.0}, P2{1400.0, 500.0}, P2{-2200.0, -300.0}, P2{0.0, 950.0}}) {
+        expectSpanMatchesContains(s, p.first, p.second);
+    }
+}
+
+TEST(StructureColumnSpanCapsule, SphereCaseMatchesContains) {
+    StructurePrimitive const s = sphereCapsule();
+    for (P2 const& p : {P2{0.0, 0.0}, P2{400.0, -200.0}, P2{-700.0, 650.0}}) {
+        expectSpanMatchesContains(s, p.first, p.second);
+    }
+}
+
+TEST(StructureColumnSpanCapsule, LineBeyondTheRadiusOfTheAxisPlanMisses) {
+    for (StructurePrimitive const& s :
+         {uprightCapsule(), tiltedCapsule(), lyingCapsule(), sphereCapsule()}) {
+        V const lo = axisEnd(s, -1.0);
+        V const hi = axisEnd(s, 1.0);
+        double const ex = hi.x - lo.x;
+        double const ey = hi.y - lo.y;
+        double const len = std::hypot(ex, ey);
+        // Plan direction of the axis (any for a vertical axis) and its perpendicular.
+        double const dx = len > 1e-9 ? ex / len : 1.0;
+        double const dy = len > 1e-9 ? ey / len : 0.0;
+        double const off = s.radius_mm + 1.0;
+        double const mx = (lo.x + hi.x) / 2;
+        double const my = (lo.y + hi.y) / 2;
+        EXPECT_FALSE(structureColumnSpan(s, mx - dy * off, my + dx * off).has_value());
+        EXPECT_FALSE(structureColumnSpan(s, mx + dy * off, my - dx * off).has_value());
+        EXPECT_FALSE(structureColumnSpan(s, hi.x + dx * off, hi.y + dy * off).has_value());
+        EXPECT_FALSE(structureColumnSpan(s, lo.x - dx * off, lo.y - dy * off).has_value());
+    }
+}
+
+TEST(StructureColumnSpanCapsule, UprightOnTheAxisSpansTheWholeSolid) {
+    StructurePrimitive const s = uprightCapsule();
+    std::optional<ColumnSpan> const span = structureColumnSpan(s, s.center_x_mm, s.center_y_mm);
+    ASSERT_TRUE(span.has_value());
+    EXPECT_NEAR(span->bottom_mm, s.center_z_mm - s.half_z_mm - s.radius_mm, k_mm_tol);
+    EXPECT_NEAR(span->top_mm, s.center_z_mm + s.half_z_mm + s.radius_mm, k_mm_tol);
+}
+
+Slice sliceThrough(double ox, double oy, double heading) {
+    Slice slice;
+    slice.origin = Vec3d{ox, oy, 0.0};
+    slice.direction = Vec3d{std::cos(heading), std::sin(heading), 0.0};
+    return slice;
+}
+
+// A slice at heading `heading` whose plane lies `offset` from (ox, oy), measured across it.
+Slice sliceOffset(double ox, double oy, double heading, double offset) {
+    return sliceThrough(ox - std::sin(heading) * offset, oy + std::cos(heading) * offset, heading);
+}
+
+// Every documented relation of a non-empty capsule cut.
+// `deep_enough`: the plane holds points at least k_capsule_slice_gap_mm inside the surface.
+void expectCapsuleCut(StructurePrimitive const& s, Slice const& slice, bool deep_enough = true) {
+    std::vector<P2> const pts = structureSlicePoints(slice, s);
+    ASSERT_GE(pts.size(), static_cast<std::size_t>(k_capsule_slice_directions));
+    for (P2 const& p : pts) {
+        EXPECT_NEAR(distToAxis(s, planePoint(slice, p)), s.radius_mm, k_mm_tol)
+            << p.first << " " << p.second;
+    }
+    std::size_t const n = pts.size();
+    double turn = 0.0;
+    double area = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        P2 const& a = pts[i];
+        P2 const& b = pts[(i + 1) % n];
+        P2 const& c = pts[(i + 2) % n];
+        double const l1 = std::hypot(b.first - a.first, b.second - a.second);
+        double const l2 = std::hypot(c.first - b.first, c.second - b.second);
+        ASSERT_GT(l1, 0.0);
+        ASSERT_GT(l2, 0.0);
+        EXPECT_GE(cross2(a, b, c) / (l1 * l2), -k_mm_tol) << i;
+        turn += std::atan2(cross2(a, b, c), (b.first - a.first) * (c.first - b.first) +
+                                                (b.second - a.second) * (c.second - b.second));
+        area += a.first * b.second - b.first * a.second;
+    }
+    EXPECT_GT(area, 0.0);
+    EXPECT_NEAR(turn, 2 * k_pi, 1e-6);  // one counter-clockwise turn: convex position
+    EXPECT_TRUE(structureContainsPoint(s, planePoint(slice, meanOf(pts))));
+
+    double u_lo = std::numeric_limits<double>::infinity();
+    double u_hi = -u_lo;
+    double z_lo = u_lo;
+    double z_hi = -u_lo;
+    for (P2 const& p : pts) {
+        u_lo = std::min(u_lo, p.first);
+        u_hi = std::max(u_hi, p.first);
+        z_lo = std::min(z_lo, p.second);
+        z_hi = std::max(z_hi, p.second);
+    }
+    int covered = 0;
+    for (int i = 0; i <= 80; ++i) {
+        for (int k = 0; k <= 80; ++k) {
+            P2 const p{u_lo - 50.0 + (u_hi - u_lo + 100.0) * i / 80.0,
+                       z_lo - 50.0 + (z_hi - z_lo + 100.0) * k / 80.0};
+            if (distToAxis(s, planePoint(slice, p)) > s.radius_mm - k_capsule_slice_gap_mm) {
+                continue;
+            }
+            ++covered;
+            EXPECT_GE(insideDistance(pts, p), -k_mm_tol) << p.first << " " << p.second;
+        }
+    }
+    if (deep_enough) EXPECT_GT(covered, 0);
+}
+
+TEST(StructureSlicePointsCapsule, PlaneThroughTheAxis) {
+    StructurePrimitive const u = uprightCapsule();
+    expectCapsuleCut(u, sliceThrough(u.center_x_mm, u.center_y_mm, 0.3));
+    StructurePrimitive const t = tiltedCapsule();
+    expectCapsuleCut(t, sliceThrough(t.center_x_mm, t.center_y_mm, t.yaw_rad));
+}
+
+TEST(StructureSlicePointsCapsule, PlaneJustInsideTheRadiusIsNonEmpty) {
+    StructurePrimitive const s = uprightCapsule();
+    expectCapsuleCut(s, sliceOffset(s.center_x_mm, s.center_y_mm, 1.1, s.radius_mm - 1.0), false);
+}
+
+TEST(StructureSlicePointsCapsule, PlaneJustBeyondTheRadiusIsEmpty) {
+    for (StructurePrimitive const& s : {uprightCapsule(), sphereCapsule()}) {
+        EXPECT_TRUE(structureSlicePoints(
+                        sliceOffset(s.center_x_mm, s.center_y_mm, 1.1, s.radius_mm + 1.0), s)
+                        .empty());
+    }
+    StructurePrimitive const l = lyingCapsule();
+    EXPECT_TRUE(
+        structureSlicePoints(sliceOffset(l.center_x_mm, l.center_y_mm, 0.0, l.radius_mm + 1.0), l)
+            .empty());
+}
+
+TEST(StructureSlicePointsCapsule, TiltedCutObliqueToItsYaw) {
+    StructurePrimitive const s = tiltedCapsule();
+    expectCapsuleCut(s, sliceThrough(s.center_x_mm, s.center_y_mm, s.yaw_rad + 0.5));
+    expectCapsuleCut(s, sliceOffset(s.center_x_mm, s.center_y_mm, s.yaw_rad - 0.9, 400.0));
+}
+
+TEST(StructureSlicePointsCapsule, LyingCutAlongItsAxisIsAStadium) {
+    StructurePrimitive const s = lyingCapsule();
+    expectCapsuleCut(s, sliceThrough(s.center_x_mm, s.center_y_mm, 0.0));
+}
+
+TEST(StructureSlicePointsCapsule, LyingLongShallowCutIsCovered) {
+    StructurePrimitive const s = lyingCapsule();
+    expectCapsuleCut(s, sliceOffset(s.center_x_mm, s.center_y_mm, 0.0, 0.9 * s.radius_mm));
+}
+
+TEST(StructureSlicePointsCapsule, SphereCase) {
+    StructurePrimitive const s = sphereCapsule();
+    expectCapsuleCut(s, sliceThrough(s.center_x_mm, s.center_y_mm, -0.4));
+    expectCapsuleCut(s, sliceOffset(s.center_x_mm, s.center_y_mm, 2.0, 600.0));
+}
+
+TEST(StructureSlicePointsCapsule, UprightCutThroughItsAxisReachesItsTop) {
+    StructurePrimitive const s = uprightCapsule();
+    std::vector<P2> const pts = structureSlicePoints(sliceThrough(0.0, 0.0, 0.3), s);
+    ASSERT_FALSE(pts.empty());
+    double top = -std::numeric_limits<double>::infinity();
+    for (P2 const& p : pts) top = std::max(top, p.second);
+    EXPECT_NEAR(top, s.center_z_mm + s.half_z_mm + s.radius_mm, k_mm_tol);
+}
+
+TEST(SpawnSurfaceCapsule, OverTheAxisIsTheUprightTop) {
+    StructurePrimitive const s = uprightCapsule();
+    EXPECT_NEAR(spawnAt(mapWith(s), s.center_x_mm, s.center_y_mm),
+                s.center_z_mm + s.half_z_mm + s.radius_mm, k_mm_tol);
+}
+
+TEST(SpawnSurfaceCapsule, InsideThePlanCircleIsTheColumnTop) {
+    StructurePrimitive const s = uprightCapsule();
+    GameMap const map = mapWith(s);
+    for (P2 const& p : {P2{500.0, 300.0}, P2{-900.0, 100.0}, P2{0.0, -990.0}}) {
+        std::optional<ColumnSpan> const span = structureColumnSpan(s, p.first, p.second);
+        ASSERT_TRUE(span.has_value());
+        EXPECT_NEAR(spawnAt(map, p.first, p.second), span->top_mm, k_mm_tol);
+    }
+}
+
+TEST(SpawnSurfaceCapsule, BeyondTheRadiusIsTheGround) {
+    StructurePrimitive const s = uprightCapsule();
+    GameMap const map = mapWith(s);
+    GameMap const ground = flatGroundMap(8);
+    double const x = s.center_x_mm + s.radius_mm + 1.0;
+    EXPECT_NEAR(spawnAt(map, x, s.center_y_mm), spawnAt(ground, x, s.center_y_mm), k_mm_tol);
+}
+
+TEST(SpawnSurfaceCapsule, TiltedOverItsRaisedEndIsTheColumnTop) {
+    StructurePrimitive const s = tiltedCapsule();
+    V const top = axisEnd(s, 1.0);
+    std::optional<ColumnSpan> const span = structureColumnSpan(s, top.x, top.y);
+    ASSERT_TRUE(span.has_value());
+    EXPECT_NEAR(spawnAt(mapWith(s), top.x, top.y), span->top_mm, k_mm_tol);
+}
+
 }  // namespace
 }  // namespace unbound
