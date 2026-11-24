@@ -12,13 +12,15 @@
 #   cliff_top         the cliff's walkable top
 #   cliff_bend        the cliff from the east at its third point, the inside of the bend there
 #   crystal_side      the crystal from the south along the cliff face, its facets side-on
+#   foot_low          the foot of a trilithon upright from 25 cm above the ground
+#   altar_low         the altar's long side from 40 cm above the ground
 # Correct: every feature reads as weathered stone, not as a capsule or a box: a few centimetres of
 # relief, soft block joints and edges, mottled tone, horizontal beds on the cliff's faces, no grid
 # lines and no crease outlines; the crystal is a faceted cyan prism with a bloom halo and tints the
 # cliff face and the ground under it cyan, fading within a few metres. Wrong: stair-steps or
 # serrated edges from the mesh cells, a hole or crack, a grid on a rock, a crystal that is one
 # flat blob or throws no light, colours far from the authored fills, a rock floating over or sunk
-# into the ground it stands on.
+# into the ground it stands on, a chamfer or a gap under the foot of an upright or the altar.
 # Run `bazel build //tools/scene_viewer //maps:rock_garden_fpsmap && cp -f
 # bazel-bin/maps/rock_garden.fpsmap maps/` first; this only runs the already-built binary.
 set -euo pipefail
@@ -51,3 +53,5 @@ shoot crystal_close "30500,4500,7000" "33800,4700,6800"
 shoot cliff_top "33000,-20000,16000" "37000,0,12000"
 shoot cliff_bend "47000,14000,8000" "38500,15000,6000"
 shoot crystal_side "33000,-1500,5500" "33800,4700,6800"
+shoot foot_low "-1300,5200,250" "-1300,6650,100"
+shoot altar_low "0,-2600,400" "0,-600,200"
