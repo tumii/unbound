@@ -7,6 +7,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
 #include "src/unbound/world/command_grammar.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound::ui {
 
@@ -67,6 +68,15 @@ std::vector<std::string> listedNames(Keep keep) {
     return out;
 }
 
+/// \brief Every k_rule_settings key, in table order.
+std::vector<std::string> settingKeys() {
+    std::vector<std::string> out;
+    for (RuleSetting const& setting : k_rule_settings) {
+        out.emplace_back(setting.key);
+    }
+    return out;
+}
+
 /// \brief `values` copied into owned strings.
 template <typename Range>
 std::vector<std::string> copied(Range const& values) {
@@ -90,6 +100,9 @@ std::vector<std::string> listItems(std::string_view name, CompletionLists const&
     }
     if (name == "players") {
         return copied(lists.players);
+    }
+    if (name == "settings") {
+        return settingKeys();
     }
     return copied(k_command_preambles);
 }
@@ -131,6 +144,9 @@ std::vector<std::string> completionCandidates(std::string_view line, CompletionL
     std::size_t const index = splitWords(line.substr(0, start)).size();
     if (index == 0) {
         std::vector<std::string> out = listedNames([](CommandWord const&) { return true; });
+        for (std::string& key : settingKeys()) {
+            out.push_back(std::move(key));
+        }
         for (std::string_view const preamble : k_command_preambles) {
             out.emplace_back(preamble);
         }
@@ -140,8 +156,12 @@ std::vector<std::string> completionCandidates(std::string_view line, CompletionL
     bool const preamble = first == "vote" || first == "force";
     if (preamble && index == 1) {
         bool const vote = first == "vote";
-        return listedNames(
+        std::vector<std::string> out = listedNames(
             [vote](CommandWord const& row) { return vote ? row.votable : row.forcible; });
+        for (std::string& key : settingKeys()) {
+            out.push_back(std::move(key));
+        }
+        return out;
     }
     std::size_t const word_index = preamble ? 1 : 0;
     CommandWord const* row =

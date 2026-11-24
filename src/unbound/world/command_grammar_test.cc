@@ -10,6 +10,7 @@
 
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 // world/command_grammar.hpp's contract: the command word table, its byte-exact lookup and the
 // offered mode names.
@@ -111,8 +112,8 @@ TEST(CommandGrammarTest, PreamblesAndListsInOrder) {
     EXPECT_EQ(k_command_preambles[0], "vote");
     EXPECT_EQ(k_command_preambles[1], "force");
     std::vector<std::string_view> const lists(k_command_lists.begin(), k_command_lists.end());
-    EXPECT_EQ(lists,
-              (std::vector<std::string_view>{"commands", "maps", "modes", "players", "preambles"}));
+    EXPECT_EQ(lists, (std::vector<std::string_view>{"commands", "maps", "modes", "players",
+                                                    "preambles", "settings"}));
 }
 
 TEST(CommandModeNamesTest, AreTheOfferedModesInEnumOrder) {
@@ -121,6 +122,9 @@ TEST(CommandModeNamesTest, AreTheOfferedModesInEnumOrder) {
         if (isOfferedMode(kind)) expected.emplace_back(modeName(kind));
     }
     ASSERT_FALSE(expected.empty()) << "test setup: no offered mode";
+    for (ModePreset const& preset : k_mode_presets) {
+        if (isOfferedMode(preset.kind)) expected.emplace_back(preset.name);
+    }
     EXPECT_EQ(commandModeNames(), expected);
 }
 

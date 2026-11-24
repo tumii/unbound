@@ -57,6 +57,8 @@ inline constexpr std::array<CommandArg, 2> k_list{CommandArg::k_list_name,
 ///   help (no args), list (list name, list filter), admin (a password bare, which is no argument
 ///   kind; a player after /force; forcible), ready (forcible), forfeit, record, y, yes, n, no (no
 ///   args, no preamble).
+///   Invariant: no k_rule_settings key equals a row name here or a k_command_preambles word, so
+///   a setting key is a command word of its own (reached only when no row has its name).
 inline constexpr std::array<CommandWord, 23> k_command_words{{
     {"help", BareUse::k_anyone, false, false, true, command_grammar_detail::k_no_args,
      command_grammar_detail::k_no_args},
@@ -110,16 +112,18 @@ inline constexpr std::array<CommandWord, 23> k_command_words{{
 inline constexpr std::array<std::string_view, 2> k_command_preambles{"vote", "force"};
 
 /// \brief The list names /list takes, in order: "commands", "maps", "modes", "players",
-///   "preambles".
-inline constexpr std::array<std::string_view, 5> k_command_lists{"commands", "maps", "modes",
-                                                                 "players", "preambles"};
+///   "preambles", "settings".
+inline constexpr std::array<std::string_view, 6> k_command_lists{
+    "commands", "maps", "modes", "players", "preambles", "settings"};
 
 /// \brief The row of k_command_words whose name equals `name` byte for byte, or nullptr (so for
 ///   "vote", "force", "", a different case such as "MAP" and a part of a name such as "ma").
 [[nodiscard]] CommandWord const* findCommandWord(std::string_view name);
 
 /// \brief The mode names a command matches and lists: modeName(kind) for every kind in
-///   k_all_mode_kinds order for which isOfferedMode(kind) holds. A hidden mode is absent.
+///   k_all_mode_kinds order for which isOfferedMode(kind) holds, then the name of every
+///   k_mode_presets row whose kind isOfferedMode, in table order. A hidden mode, and a preset of
+///   a hidden mode, is absent.
 [[nodiscard]] std::vector<std::string> commandModeNames();
 
 }  // namespace unbound

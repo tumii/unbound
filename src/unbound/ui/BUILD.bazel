@@ -693,6 +693,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:chat_command",
         "//src/unbound/world:command_grammar",
+        "//unbound/game:rule_settings",
     ],
 )
 
@@ -713,6 +714,7 @@ cc_test(
         ":chat_completion",
         "//src/unbound/world:chat",
         "//src/unbound/world:command_grammar",
+        "//unbound/game:rule_settings",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -80,7 +80,7 @@ struct PlayerResolution {
 ///   per line, each 1..48 bytes. The first line names the three prefixes. Never names a command
 ///   word that runChatCommand answers with "unknown command".
 /// \todo ISSUE 26-11-24-02 Kickban help line's "10 min" not tied to k_kickban_duration_s
-inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
+inline constexpr std::array<std::string_view, 23> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
     "/list [<what>]  what can be listed",
@@ -94,6 +94,7 @@ inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
     "/kickban <player>  kick, banned 10 min",
     "/mute|unmute <player>  chat and voice",
     "/spec|merc|core|deep <player>",
+    "settings: /vote|/force <setting> <value>",
     "<player>: a name part or its /list number",
     "/bot spawn <team> <count> [l|m|h]",
     "/force admin <player>  make an admin",
@@ -111,17 +112,23 @@ inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
 ///   fits; only the first line carries the prefix, later lines hold the continued names without
 ///   it; an empty name list gives one line holding just the prefix. A name is never split across
 ///   two lines unless it alone (on the first line, with the prefix) exceeds the bound, in which
-///   case that line is truncated. `<mode>` is
-///   modeName(context.rules.kind). Integers are decimal digits only, at most 9 of them ("+1",
-///   "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is playable exactly
-///   when it is not k_spectator_team and is 0 under rules.team_count == 0, else in [1,
-///   team_count]; `<TEAM>` is k_team_names[t] ("MERC", "CORE", "DEEP"); a `<team>` in a reply is
-///   the parsed value in plain decimal. Sub-command words ("spawn", l/m/h, "start", "stop") and
+///   case that line is truncated. `<mode>` is the running mode's name: `context.running_preset`
+///   when non-empty, else modeName(context.rules.kind). Integers are decimal digits only, at most
+///   9 of them ("+1", "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is
+///   playable exactly when it is not k_spectator_team and is 0 under rules.team_count == 0, else in
+///   [1, team_count]; `<TEAM>` is k_team_names[t] ("MERC", "CORE", "DEEP"); a `<team>` in a reply
+///   is the parsed value in plain decimal. Sub-command words ("spawn", l/m/h, "start", "stop") and
 ///   the word after a preamble are matched ASCII case-insensitively; command.name is already
 ///   lower case. "The player needle" is every arg of the player position joined by single
 ///   spaces, resolved with resolvePlayer; an unresolved needle answers resolvePlayer's lines with
-///   no command. Mode names are commandModeNames() (a hidden mode never matches); map names are
-///   `map_names` except for dev_test_map.
+///   no command. Mode names are commandModeNames() (a hidden mode never matches); a matched preset
+///   name P chooses kind findModePreset(P)->kind with preset P, any other name its ModeKind with
+///   no preset. The running mode is (rules.kind, running_preset, or no preset when it is empty);
+///   a chosen mode equals it when kind and preset are both equal. Map names are `map_names`
+///   except for dev_test_map. A setting word is a name with no k_command_words row for which
+///   findRuleSetting gives a row S; it behaves as a row with BareUse::k_host, forcible and
+///   votable (see "Setting words" below). `<running>` of S is ruleSettingText(S,
+///   ruleSettingValue(context.rules, S)); S's stored value is rule_overlay's value for S.key.
 ///   Dispatch on command.name:
 ///   - "help": k_chat_command_help, no command, args ignored.
 ///   - "list": see "/list" below.
@@ -130,12 +137,14 @@ inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
 ///     listed forcible row in k_command_words order, wrapped}. args[0] lower-cased names the
 ///     word: no row: "unknown command /force <word>; see /list commands"; a row that is not
 ///     forcible: "<word> takes no /force"; else the word's change form (below) with the rest of
-///     the args.
+///     the args. A setting word takes the setting form instead (below).
 ///   - "vote": any rights. No args: {"usage: /vote <command> [<args>]", "commands: " + every
 ///     listed votable row's name, wrapped}. No row: "unknown command /vote <word>; see /list
 ///     commands"; a row that is not votable: "<word> cannot be voted". Else the change form;
 ///     when it yields a command C, the reply is CallVoteCommand{sender, C, question} and no
-///     lines (questions below); refusals and listings pass through unchanged.
+///     lines (questions below); refusals and listings pass through unchanged. A setting word
+///     takes the setting form, voted the same way.
+///   - a setting word bare: the setting form (below), for any rights.
 ///   - a word whose row has BareUse::k_host (map, mode, restart, kick, kickban, spec, merc, core,
 ///     deep, mute, unmute, bot, dev_test_map): rights k_host: the change form. Other rights: a
 ///     votable word answers "use /vote <word> or, as admin, /force <word>", a non-votable one "use
@@ -164,21 +173,34 @@ inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
 ///     CastVoteCommand{context.sender, false}; args ignored; no lines.
 ///   - anything else, including "", "vote"/"force" excepted: "unknown command /<name>; see
 ///     /help".
+///   Setting words (args are those after the key), in this order:
+///   - no args, bare, any rights: "<key> is <running>", plus " (next map: <stored text>)" when a
+///     stored value exists and differs from the running value; no command.
+///   - no args after /force or /vote, or more than one arg in any form: the usage line, "usage:
+///     /<key> <min>..<max>" (k_integer, S.min and S.max in decimal) or "usage: /<key>
+///     true|false" (k_bool).
+///   - one arg, bare, rights != k_host: "use /vote <key> or, as admin, /force <key>".
+///   - one arg that parseRuleSettingValue(S, arg) rejects: the usage line.
+///   - the parsed value equals the stored value when one exists, else the running value:
+///     "<key> is already <text>", no command.
+///   - else SetRuleSettingCommand{key, value} and no lines (the executor announces it); voted
+///     question "set <key> to <text>". <text> is ruleSettingText(S, parsed value).
 ///   Change forms (args are those after the word):
 ///   - map: no args or more than 2: "usage: /map <map> [<mode>]". args[0] through matchMapNames
 ///     over map_names: several: "matches: " wrapped; none: "no map matches '<needle>'". args[1]
 ///     through matchMapNames over the mode names: several: "matches: " wrapped; none: "no mode
 ///     matches '<needle>'". A slice_wars mode: "slice_wars needs /mode on a slice-wars map".
-///     Accepted: ChangeMapCommand{stem, mode} with mode unset when args[1] is absent or names
-///     context.rules.kind, and the line "changing map to <stem> (<new or current mode name>)".
-///     Voted question: "map <stem> (<mode name>)".
+///     Accepted: ChangeMapCommand{stem, mode, preset} with mode and preset unset when args[1] is
+///     absent or chooses the running mode, else mode the chosen kind and preset the chosen
+///     preset (unset for a plain mode); the line "changing map to <stem> (<chosen or running
+///     mode name>)". Voted question: "map <stem> (<mode name>)".
 ///   - mode: no args or more than 2: "usage: /mode <mode> [<map>]". args[0] over the mode names
-///     (several, none as above). One arg: SetModeCommand{kind} and "changing mode to <name>";
-///     choosing the current mode is allowed; voted question "mode <name>". Two args: args[1]
-///     over map_names as for map, then exactly as `/map <stem> <name>` (same command, line and
-///     question). slice_wars (unreachable while it is not offered): with a map arg "slice_wars
-///     needs /mode on a slice-wars map"; voted "slice_wars cannot be voted"; else without
-///     map_hosts_slice_wars "slice_wars needs a slice-wars map".
+///     (several, none as above). One arg: SetModeCommand{kind, preset} (preset unset for a plain
+///     mode) and "changing mode to <name>"; choosing the current mode is allowed; voted question
+///     "mode <name>". Two args: args[1] over map_names as for map, then exactly as `/map <stem>
+///     <name>` (same command, line and question). slice_wars (unreachable while it is not offered):
+///     with a map arg "slice_wars needs /mode on a slice-wars map"; voted "slice_wars cannot be
+///     voted"; else without map_hosts_slice_wars "slice_wars needs a slice-wars map".
 ///   - restart: RestartCommand and "restarting the match"; args ignored. Voted question:
 ///     "restart the match".
 ///   - kick, spec, merc, core, deep: no args: "usage: /<word> <player>". merc, core, deep (team
@@ -213,19 +235,21 @@ inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
 ///     args[0] (later args ignored) through matchMapNames over all_map_names: unique:
 ///     ChangeMapCommand{name} and "changing map to <name>"; several: "matches: " wrapped; none:
 ///     "no map matches '<needle>'".
-///   /list: no args: {"lists: commands, maps, modes, players, preambles"}. More than 2 args:
-///   "usage: /list [<what> [<filter>]]". args[0] through matchMapNames over k_command_lists:
+///   /list: no args: {"lists: commands, maps, modes, players, preambles, settings"}. More than 2
+///   args: "usage: /list [<what> [<filter>]]". args[0] through matchMapNames over k_command_lists:
 ///   none: "no list matches '<needle>'"; several: "matches: " wrapped. The chosen list's items:
 ///   commands = every listed row's name in table order (prefix "commands: "); maps = map_names
 ///   ("maps: "); modes = the mode names (prefix "mode: <mode>; modes: ", <mode> named even when
 ///   it is not offered); players = "#<agent_id> <name>" per player in `players` order
-///   ("players: "); preambles = k_command_preambles ("preambles: "). args[1], when given,
-///   filters: matchMapNames over the item names (for players over the names, keeping the
-///   "#<id> <name>" form); no item left: "no <list> entry matches '<filter>'" (<list> the full
-///   list name). The reply is the prefix + items, wrapped, no command.
-///   Exactly one of: lines and no command (refusal, usage, listing); lines and a command; or
-///   no lines and a command (forfeit, ready, /force ready, every /vote that calls one, y, yes,
-///   n, no, the /admin login).
+///   ("players: "); preambles = k_command_preambles ("preambles: "); settings = "<key> <running>"
+///   per k_rule_settings row in order, with " (next map: <stored text>)" appended when a stored
+///   value exists and differs from the running one ("settings: "). args[1], when given,
+///   filters: matchMapNames over the item names (for players over the names, for settings over
+///   the keys, keeping the full item form); no item left: "no <list> entry matches '<filter>'"
+///   (<list> the full list name). The reply is the prefix + items, wrapped, no command. Exactly one
+///   of: lines and no command (refusal, usage, listing); lines and a command; or no lines and a
+///   command (forfeit, ready, /force ready, every /vote that calls one, y, yes, n, no, the /admin
+///   login, an accepted setting change bare or after /force).
 /// \todo ISSUE 26-09-15-15 Stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);

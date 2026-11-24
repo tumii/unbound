@@ -4,6 +4,7 @@
 
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/offered_modes.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound {
 
@@ -16,6 +17,9 @@ std::vector<std::string> commandModeNames() {
     std::vector<std::string> names;
     for (ModeKind const kind : k_all_mode_kinds) {
         if (isOfferedMode(kind)) names.emplace_back(modeName(kind));
+    }
+    for (ModePreset const& preset : k_mode_presets) {
+        if (isOfferedMode(preset.kind)) names.emplace_back(preset.name);
     }
     return names;
 }

@@ -9,6 +9,7 @@
 
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/command_grammar.hpp"
+#include "unbound/game/rule_settings.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -32,6 +33,7 @@ Strings firstWords() {
     for (CommandWord const& row : k_command_words) {
         if (row.listed) out.emplace_back(row.name);
     }
+    for (RuleSetting const& setting : k_rule_settings) out.emplace_back(setting.key);
     for (std::string_view pre : k_command_preambles) out.emplace_back(pre);
     return out;
 }
@@ -52,27 +54,30 @@ TEST_F(ChatCompletionTest, APlainChatLineOffersPlayers) {
     EXPECT_EQ(candidates("hello wor"), m_players);
 }
 
-TEST_F(ChatCompletionTest, TheFirstWordOffersListedCommandsThenPreamblesForEveryPrefix) {
+TEST_F(ChatCompletionTest,
+       TheFirstWordOffersListedCommandsThenSettingsThenPreamblesForEveryPrefix) {
     EXPECT_EQ(candidates("/m"), firstWords());
     EXPECT_EQ(candidates("!m"), firstWords());
     EXPECT_EQ(candidates("\\m"), firstWords());
 }
 
-TEST_F(ChatCompletionTest, AfterVoteTheVotableListedRowsInTableOrder) {
+TEST_F(ChatCompletionTest, AfterVoteTheVotableListedRowsThenSettingsInTableOrder) {
     Strings expected;
     for (CommandWord const& row : k_command_words) {
         if (row.listed && row.votable) expected.emplace_back(row.name);
     }
     ASSERT_FALSE(expected.empty());
+    for (RuleSetting const& setting : k_rule_settings) expected.emplace_back(setting.key);
     EXPECT_EQ(candidates("/vote "), expected);
 }
 
-TEST_F(ChatCompletionTest, AfterForceTheForcibleListedRowsInTableOrder) {
+TEST_F(ChatCompletionTest, AfterForceTheForcibleListedRowsThenSettingsInTableOrder) {
     Strings expected;
     for (CommandWord const& row : k_command_words) {
         if (row.listed && row.forcible) expected.emplace_back(row.name);
     }
     ASSERT_FALSE(expected.empty());
+    for (RuleSetting const& setting : k_rule_settings) expected.emplace_back(setting.key);
     EXPECT_EQ(candidates("/force "), expected);
     EXPECT_EQ(candidates("!FORCE k"), expected);
 }
@@ -123,7 +128,7 @@ TEST_F(ChatCompletionTest, NoMatchLeavesTheLineAndNoCycle) {
 }
 
 TEST_F(ChatCompletionTest, AUniqueMatchReplacesTheWordAndKeepsThePrefix) {
-    EXPECT_EQ(tab("!ma"), "!map");
+    EXPECT_EQ(tab("!resta"), "!restart");
     EXPECT_FALSE(m_cycle.has_value());
     EXPECT_EQ(tab("/map du"), "/map dunes");
     EXPECT_FALSE(m_cycle.has_value());
@@ -186,6 +191,36 @@ TEST_F(ChatCompletionTest, ACompletionExactlyAtTheChatCapIsReturned) {
     std::string const done = tab(head + " Z");
     EXPECT_EQ(done, head + " Zed1");
     EXPECT_EQ(done.size(), k_max_chat_text_bytes);
+}
+
+// -- rule setting words -------------------------------------------------------------------------
+
+Strings settingKeys() {
+    Strings out;
+    for (RuleSetting const& setting : k_rule_settings) out.emplace_back(setting.key);
+    return out;
+}
+
+TEST_F(ChatCompletionTest, ListSettingsOffersEveryKeyInTableOrder) {
+    EXPECT_EQ(candidates("/list settings "), settingKeys());
+    EXPECT_EQ(candidates("/list sett "), settingKeys());
+}
+
+TEST_F(ChatCompletionTest, ASettingWordFollowedByASpaceOffersNothing) {
+    for (RuleSetting const& setting : k_rule_settings) {
+        std::string const key(setting.key);
+        EXPECT_TRUE(candidates("/" + key + " ").empty()) << key;
+        EXPECT_TRUE(candidates("/vote " + key + " ").empty()) << key;
+        EXPECT_TRUE(candidates("!force " + key + " ").empty()) << key;
+    }
+}
+
+TEST_F(ChatCompletionTest, AUniqueSettingKeyPartCompletesAsTheFirstWordAndAfterAPreamble) {
+    EXPECT_EQ(tab("/score_l"), "/score_limit");
+    EXPECT_FALSE(m_cycle.has_value());
+    EXPECT_EQ(tab("/vote friendly"), "/vote friendly_fire");
+    EXPECT_EQ(tab("/force flag_ret"), "/force flag_return_s");
+    EXPECT_EQ(tab("/list settings warm"), "/list settings warmup_s");
 }
 
 }  // namespace
