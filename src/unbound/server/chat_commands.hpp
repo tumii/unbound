@@ -75,7 +75,7 @@ struct PlayerResolution {
 /// \brief The `/help` reply: the grammar and every user-facing command with its arguments, one
 ///   per line, each 1..48 bytes. The first line names the three prefixes. Never names a command
 ///   word that runChatCommand answers with "unknown command".
-inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
+inline constexpr std::array<std::string_view, 22> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
     "/list [<what>]  what can be listed",
@@ -86,6 +86,8 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
     "/mode <mode> [<map>]",
     "/restart",
     "/kick <player>",
+    "/kickban <player>  kick, banned 10 min",
+    "/mute|unmute <player>  chat and voice",
     "/spec|merc|core|deep <player>",
     "<player>: a name part or its /list number",
     "/bot spawn <team> <count> [l|m|h]",
@@ -129,10 +131,11 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
 ///     commands"; a row that is not votable: "<word> cannot be voted". Else the change form;
 ///     when it yields a command C, the reply is CallVoteCommand{sender, C, question} and no
 ///     lines (questions below); refusals and listings pass through unchanged.
-///   - a word whose row has BareUse::k_host (map, mode, restart, kick, spec, merc, core, deep,
-///     bot, dev_test_map): rights k_host: the change form. Other rights: a votable word answers
-///     "use /vote <word> or, as admin, /force <word>", a non-votable one "use /force <word> as
-///     admin"; no command. Exception: "dev_test_map" without args lists for any rights ("maps: "
+///   - a word whose row has BareUse::k_host (map, mode, restart, kick, kickban, spec, merc, core,
+///     deep, mute, unmute, bot, dev_test_map): rights k_host: the change form. Other rights: a
+///     votable word answers "use /vote <word> or, as admin, /force <word>", a non-votable one "use
+///     /force <word> as admin"; no command. Exception: "dev_test_map" without args lists for any
+///     rights ("maps: "
 ///     + all_map_names, wrapped).
 ///   - "admin" (bare, any rights), checked in this order: no args: "usage: /admin <password>";
 ///   rights k_host: "you are
@@ -182,6 +185,14 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
 ///     else MoveTeamCommand{id, t} and "moving <name> to <TEAM>"; bots and spectators may be
 ///     moved. Voted questions: "kick <name>", "move <name> to spectators", "move <name> to
 ///     <TEAM>".
+///   - kickban: no args: "usage: /kickban <player>". Then the needle. is_host: "cannot kick the
+///     host"; is_bot: "bots cannot be banned; use kick"; else KickBanCommand{id} and
+///     "kickbanning <name> for 10 min" (10 = k_kickban_duration_s / 60). Voted: "kickban <name>".
+///   - mute: no args: "usage: /mute <player>". Then the needle. is_host: "cannot mute the host";
+///     is_bot: "bots cannot be muted"; is_muted: "<name> is already muted"; else
+///     MuteCommand{id, true} and "muting <name>". Voted: "mute <name>".
+///   - unmute: no args: "usage: /unmute <player>". Then the needle. !is_muted: "<name> is not
+///     muted"; else MuteCommand{id, false} and "unmuting <name>". Voted: "unmute <name>".
 ///   - bot: args must be "spawn", a team integer, a count integer and at most one of l, m, h;
 ///     otherwise "usage: /bot spawn <team> <count> [l|m|h]". Then, in this order: team not
 ///     playable: "no team <team> in <mode>"; count outside [1, k_max_bot_spawn_per_command]:
