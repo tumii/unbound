@@ -201,6 +201,19 @@ TEST(ThrusterRootsTest,
     });
 }
 
+// The ridge roots' cast height lies in the band its Doxygen names: above the stow floor and below
+// the small slot's right tube.
+TEST(ThrusterRootsTest, EachSuitsRidgeRootHeightLiesBetweenTheStowFloorAndTheSmallTube) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << "suit " << static_cast<int>(suit));
+        std::size_t const s = static_cast<std::size_t>(suit);
+        TubeArmGeometry const& tube =
+            k_tube_rows[s].slots[static_cast<std::size_t>(StowSlot::k_small)]->right_tube;
+        EXPECT_GT(k_ridge_root_up_mm[s], whole(suitGeometry(suit).stow_floor_up));
+        EXPECT_LT(k_ridge_root_up_mm[s], whole(tube.base.up - tube.radius));
+    }
+}
+
 // Shipped suits, as found, not a consequence of the rule: an upper-layer knee lies below the floor.
 TEST(ThrusterRootsTest, OnTheShippedSuitsEveryUpperLayerKneeLiesBelowTheFloor) {
     int upper = 0;
