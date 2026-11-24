@@ -20,6 +20,13 @@
 
 namespace unbound {
 
+/// \brief What the sender of a command may do.
+enum class CommandRights : std::uint8_t {
+    k_player,  ///< /vote and the personal commands
+    k_admin,   ///< also /force
+    k_host,    ///< also every change command typed bare (local play, the listen host's ego)
+};
+
 /// \brief Everything runChatCommand reads about the session, captured by the caller between ticks.
 struct CommandContext {
     std::span<std::string const> map_names;      ///< the listed maps (MapCatalog::listed)
@@ -33,6 +40,8 @@ struct CommandContext {
     std::optional<replay::Fidelity> recording;                   ///< unset when not recording
     replay::Fidelity replay_fidelity = replay::Fidelity::k_low;  ///< the configured one
     std::uint64_t sender = 0;  ///< the agent issuing the command (handleChatOrCommand sets it)
+    CommandRights rights = CommandRights::k_player;  ///< the sender's (the caller sets it)
+    std::string_view admin_password;                 ///< empty: /admin login is off
 };
 
 /// \brief The private answer to one command: the lines for its sender and the command to execute.
@@ -49,139 +58,155 @@ struct PlayerResolution {
     std::vector<std::string> lines;
 };
 
-/// \brief Resolves `needle` against `players` by name, ASCII case-insensitive.
-/// \detail Candidates are the players whose name equals `needle` (case-insensitive) when at least
-///   one does, else those whose name contains it. One candidate: chosen. Several candidates that
-///   are all bots with the identical name (byte-equal): the one with the highest agent_id is
-///   chosen (so "/force bot_heavy kick" repeatedly removes heavies, newest first). Otherwise
-///   several: no choice, `lines` is "matches: " + their names joined by ", " in `players` order,
-///   wrapped like /map's list so every line is at most k_max_chat_text_bytes. None: `lines == {"no
-///   player matches '<needle>'"}` (clamped to k_max_chat_text_bytes). An empty needle matches
-///   nobody. Pure.
+/// \brief Resolves `needle` against `players`.
+/// \detail First by number: a needle of 1 to 9 decimal digits, optionally preceded by one '#',
+///   whose value equals some player's agent_id chooses that player (an id is unique). Otherwise
+///   (not that shape, or no player has that id) by name: candidates are the players whose name
+///   equals `needle` ASCII case-insensitively when at least one does, else those whose name
+///   contains it. One candidate: chosen. Several candidates that are all bots with the identical
+///   name (byte-equal): the one with the highest agent_id is chosen (so "/kick bot_heavy"
+///   repeatedly removes heavies, newest first). Otherwise several: no choice, `lines` is
+///   "matches: " + their names joined by ", " in `players` order, wrapped like /list so every
+///   line is at most k_max_chat_text_bytes. None: `lines == {"no player matches '<needle>'"}`
+///   (clamped to k_max_chat_text_bytes). An empty needle matches nobody. Pure.
 [[nodiscard]] PlayerResolution resolvePlayer(std::span<CommandPlayer const> players,
                                              std::string_view needle);
 
-/// \brief The `/help` reply: every user-facing command with its arguments, one per line, each at
-///   most 48 bytes. The first line names the three prefixes. Never lists a command that
-///   runChatCommand answers with "unknown command".
-inline constexpr std::array<std::string_view, 14> k_chat_command_help = {
+/// \brief The `/help` reply: the grammar and every user-facing command with its arguments, one
+///   per line, each 1..48 bytes. The first line names the three prefixes. Never names a command
+///   word that runChatCommand answers with "unknown command".
+inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
     "use / \\ or !; names match by any part",
     "/help  this list",
-    "/map [<map>]  list the maps",
-    "/mode  list the modes",
-    "/record [start [low|high] | stop]",
-    "/forfeit  give up your duel slot in warmup",
+    "/list [<what>]  what can be listed",
+    "the host types a command bare, e.g. /restart",
+    "others: /vote <command> | /force <command>",
+    "/force needs admin: /admin <password>",
+    "/map <map> [<mode>]",
+    "/mode <mode> [<map>]",
+    "/restart",
+    "/kick <player>",
+    "/spec|merc|core|deep <player>",
+    "<player>: a name part or its /list number",
+    "/bot spawn <team> <count> [l|m|h]",
+    "/force admin <player>  make an admin",
+    "/admin <password>  become admin",
     "/ready  toggle your ready in warmup",
-    "/vote <map> [<mode>]",
-    "/vote <player> kick|spec|core|deep|merc",
+    "/force ready  count the warmup as ready",
+    "/forfeit  give up your duel slot in warmup",
+    "/record [start [low|high] | stop]",
     "/y /yes or /n /no  vote",
-    "/force map <map> | mode <mode>",
-    "/force restart | ready",
-    "/force bot spawn <team> <count> [l|m|h]",
-    "/force <player> kick|spec|core|deep|merc",
 };
 
-/// \brief Executes `command` against `context`. Pure. Every reply line is at most
-///   k_max_chat_text_bytes (a longer line is truncated to it). `<mode>` below is
-///   modeName(context.rules.kind); `<player>` is the player needle: every arg from its position
-///   on (up to the last arg exclusive where stated), joined with single spaces. Integers are
-///   decimal digits only, at most 9 of them ("+1", "-1", "1.0", "0x1", "" and a 10-digit string
-///   are not integers), in the range stated; a `<team>` in a reply is the parsed value in plain
-///   decimal. A team is playable exactly when it is not k_spectator_team and is 0 under
-///   rules.team_count == 0, else in [1, team_count]. `<TEAM>` is k_team_names[t] ("MERC",
-///   "CORE", "DEEP"). Sub-command words and action words are matched ASCII case-insensitively.
-/// \detail By `command.name`:
-///   - "help": lines == k_chat_command_help in order, no command; args ignored.
-///   - "map": no command, ever; internal maps are never listed or matched. No args: "maps: " +
-///     every name in `map_names` (the listed maps), joined by ", " and
-///     greedily split across lines so each is at most k_max_chat_text_bytes; a name is never split
-///     across two lines unless a single name (or, on the first line, "maps: " + that name) is
-///     already longer than the bound, in which case that line is truncated. With a needle (first
-///     arg, later args ignored): matchMapNames over `map_names`; one or more matches: "maps: " +
-///     the matches, same split; none: "no map matches '<needle>'".
-///   - "dev_test_map": a developer command, deliberately absent from k_chat_command_help. No args:
-///     "maps: " + every name in `all_map_names`, same split as "map". A needle (first arg, later
-///     args ignored) through matchMapNames over `all_map_names`: unique: ChangeMapCommand{name}
-///     and "changing map to <name>"; several: "matches: a, b, c" (same split, no command); none:
-///     "no map matches '<needle>'".
-///   - "mode": no command, ever; args ignored: "mode: <mode>; modes: " + every offered mode's
-///     modeName (`isOfferedMode`, unbound/game/offered_modes.hpp) in enum order joined by ", "
-///     (same split). <mode> is the running mode's name even when it is not offered.
+/// \brief Executes `command` against `context`. Pure.
+/// \detail Conventions: every reply line is at most k_max_chat_text_bytes (longer lines are
+///   truncated). "Wrapped" means `prefix` + names joined by ", ", greedily split so each line
+///   fits; a name is never split across two lines unless it alone (on the first line, with the
+///   prefix) exceeds the bound, in which case that line is truncated. `<mode>` is
+///   modeName(context.rules.kind). Integers are decimal digits only, at most 9 of them ("+1",
+///   "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is playable exactly
+///   when it is not k_spectator_team and is 0 under rules.team_count == 0, else in [1,
+///   team_count]; `<TEAM>` is k_team_names[t] ("MERC", "CORE", "DEEP"); a `<team>` in a reply is
+///   the parsed value in plain decimal. Sub-command words ("spawn", l/m/h, "start", "stop") and
+///   the word after a preamble are matched ASCII case-insensitively; command.name is already
+///   lower case. "The player needle" is every arg of the player position joined by single
+///   spaces, resolved with resolvePlayer; an unresolved needle answers resolvePlayer's lines with
+///   no command. Mode names are commandModeNames() (a hidden mode never matches); map names are
+///   `map_names` except for dev_test_map.
+///   Dispatch on command.name:
+///   - "help": k_chat_command_help, no command, args ignored.
+///   - "list": see "/list" below.
+///   - "force": rights k_player: {"/force needs admin: /admin <password>"}, no command, checked
+///     first. No args: {"usage: /force <command> [<args>]", "commands: " + the names of every
+///     listed forcible row in k_command_words order, wrapped}. args[0] lower-cased names the
+///     word: no row: "unknown command /force <word>; see /list commands"; a row that is not
+///     forcible: "<word> takes no /force"; else the word's change form (below) with the rest of
+///     the args.
+///   - "vote": any rights. No args: {"usage: /vote <command> [<args>]", "commands: " + every
+///     listed votable row's name, wrapped}. No row: "unknown command /vote <word>; see /list
+///     commands"; a row that is not votable: "<word> cannot be voted". Else the change form;
+///     when it yields a command C, the reply is CallVoteCommand{sender, C, question} and no
+///     lines (questions below); refusals and listings pass through unchanged.
+///   - a word whose row has BareUse::k_host (map, mode, restart, kick, spec, merc, core, deep,
+///     bot, dev_test_map): rights k_host: the change form. Other rights: a votable word answers
+///     "use /vote <word> or, as admin, /force <word>", a non-votable one "use /force <word> as
+///     admin"; no command. Exception: "dev_test_map" without args lists for any rights ("maps: "
+///     + all_map_names, wrapped).
+///   - "admin" (bare, any rights): no args: "usage: /admin <password>"; rights k_host: "you are
+///     the host"; rights k_admin: "you are already admin"; admin_password empty: "admin login is
+///     off"; the args joined by single spaces equal admin_password byte for byte:
+///     GrantAdminCommand{sender} and no lines; else "wrong admin password".
 ///   - "record": no args: "recording (<low|high>)" while `recording` is set, else "not
-///     recording". "start" (case-insensitive) with at most one more arg, which must parse with
+///     recording". "start" with at most one more arg, which must parse with
 ///     replay::parseFidelity: while recording, "already recording (<f>)" (<f> the running
 ///     fidelity) and no command; else RecordCommand{k_start, parsed or unset} and "starting a <f>
-///     recording", <f> being the parsed fidelity or `replay_fidelity`. "stop" (case-insensitive)
-///     with no further args: not recording, "not recording" and no command; else
-///     RecordCommand{k_stop} and "stopping the recording". Anything else (unknown first arg, a
-///     bad fidelity, extra args): "usage: /record [start [low|high] | stop]", checked before the
-///     recording state. Fidelities are written as replay::fidelityName.
+///     recording", <f> being the parsed fidelity or `replay_fidelity`. "stop" with no further
+///     args: not recording, "not recording" and no command; else RecordCommand{k_stop} and
+///     "stopping the recording". Anything else (unknown first arg, a bad fidelity, extra args):
+///     "usage: /record [start [low|high] | stop]", checked before the recording state.
+///     Fidelities are written as replay::fidelityName.
 ///   - "forfeit": ForfeitCommand{context.sender}, no reply lines, args ignored (the executor
 ///     answers a refusal).
 ///   - "ready": args ignored. phase != k_warmup: "ready is only in warmup", no command. Else
 ///     ReadyCommand{context.sender} and no reply lines (the executor answers).
-///   - "force", by its first arg (args[0], case-insensitive):
-///     - no args: lines "usage: /force map <map>", "usage: /force mode <mode>",
-///       "usage: /force restart", "usage: /force ready", "usage: /force bot spawn <team> <count>
-///       [l|m|h]", "usage: /force <player> kick|spec|core|deep|merc", in that order, no command.
-///     - "map": no needle (args.size() == 1): "usage: /force map <map>". Else the needle args[1]
-///       (later args ignored) through matchMapNames over `map_names`: unique:
-///       ChangeMapCommand{name} and "changing map to <name>"; several: "matches: a, b, c" (same
-///       split, no command); none: "no map matches '<needle>'".
-///     - "mode": no needle: "usage: /force mode <mode>". Else the needle args[1] (later args
-///       ignored) through matchMapNames over the offered modes' names: unique: SetModeCommand and
-///       "changing mode to <name>" (slice_wars, only once it is offered: refused with
-///       "slice_wars needs a slice-wars map" when !map_hosts_slice_wars); several: "matches: a, b"
-///       (same split); none (a hidden mode's name included): "no mode matches '<needle>'". Choosing
-///       the current mode is allowed.
-///     - "restart": RestartCommand and "restarting the match"; later args ignored.
-///     - "ready" (a reserved first word like map/mode/restart/bot; later args ignored): phase !=
-///       k_warmup: "ready is only in warmup", no command. Else ForceReadyCommand{context.sender}
-///       and no reply lines.
-///     - "bot": args[1..] must be "spawn", a team integer, a count integer and at most one suit
-///       token "l", "m" or "h". A missing or malformed part (fewer than 3 args after "bot", the
-///       first not "spawn", non-integer team or count, a 4th that is not a suit token, a 5th):
-///       "usage: /force bot spawn <team> <count> [l|m|h]". Checked in this order after that: team
-///       not playable: "no team <team> in <mode>"; count outside [1, k_max_bot_spawn_per_command]:
-///       "count must be 1..<k_max_bot_spawn_per_command>"; bot_count + count > k_max_bots:
-///       "bot limit is <k_max_bots> (<bot_count> present)". Else SpawnBotsCommand{team, count,
-///       suit} (suit unset without a token) and "spawning <count> bots on team <team>".
-///     - anything else is the player form: the last arg is the action, the args before it are the
-///       player needle. Fewer than 2 args, or a last arg that is not one of kick, spec, core,
-///       deep, merc: "usage: /force <player> kick|spec|core|deep|merc", no command. Then by
-///       action:
-///       - kick: resolvePlayer's lines when it chooses nobody; chosen is_host: "cannot kick the
-///         host"; else KickCommand and "kicking <name>".
-///       - spec: unresolved: resolvePlayer's lines; chosen is_bot: "bots cannot spectate; use
-///         /force <player> kick" (the literal text "<player>"); chosen team == k_spectator_team:
-///         "<name> is already spectating"; else SpectateCommand and "moving <name> to
-///         spectators".
-///       - core, deep, merc (team t = 1, 2, 0): t not playable: "<TEAM> is not a team in <mode>"
-///         (checked before the needle is resolved); unresolved: resolvePlayer's lines; chosen
-///         player's team == t: "<name> is already on <TEAM>"; else MoveTeamCommand{id, t} and
-///         "moving <name> to <TEAM>". Bots and spectators may be moved.
-///   - "vote": no args: lines "usage: /vote <map> [<mode>]", "usage: /vote <player>
-///     kick|spec|core|deep|merc", no command. With at least 2 args and a last arg that is an
-///     action word (kick, spec, core, deep, merc): the player form, checked exactly as /force's
-///     player form (same refusal lines in the same order); accepted it yields CallVoteCommand
-///     {context.sender, the KickCommand / SpectateCommand / MoveTeamCommand /force would yield,
-///     question} and no lines, the question being "kick <name>", "move <name> to spectators" or
-///     "move <name> to <TEAM>" (<name> the chosen player's name). Otherwise the map form: more
-///     than 2 args: "usage: /vote <map> [<mode>]". args[0] through matchMapNames over
-///     `map_names`: several: "matches: …" (as /force map), none: "no map matches '<needle>'".
-///     args[1], when given, through matchMapNames over the offered modes' names: several:
-///     "matches: …", none (a hidden mode's name included): "no mode matches '<needle>'";
-///     slice_wars, only once it is offered: "slice_wars cannot be voted; use /force mode".
-///     Accepted: CallVoteCommand{context.sender, ChangeMapCommand{stem, mode}, "map <stem> (<mode
-///     name>)"} and no lines, `mode` unset when args[1] is absent or names the current mode (the
-///     question then names the current mode).
 ///   - "y", "yes": CastVoteCommand{context.sender, true}; "n", "no":
 ///     CastVoteCommand{context.sender, false}; args ignored; no lines.
-///   - anything else, including "": "unknown command /<name>; see /help" (the name as parsed,
-///     lower case).
-///   Exactly one of: a non-empty `lines` with no command (a refusal or a listing), a non-empty
-///   `lines` with a command, or ("forfeit", "ready", "force ready", "vote", "y", "yes", "n", "no"
-///   only) an empty `lines` with a command.
+///   - anything else, including "", "vote"/"force" excepted: "unknown command /<name>; see
+///     /help".
+///   Change forms (args are those after the word):
+///   - map: no args or more than 2: "usage: /map <map> [<mode>]". args[0] through matchMapNames
+///     over map_names: several: "matches: " wrapped; none: "no map matches '<needle>'". args[1]
+///     through matchMapNames over the mode names: several: "matches: " wrapped; none: "no mode
+///     matches '<needle>'". A slice_wars mode: "slice_wars needs /mode on a slice-wars map".
+///     Accepted: ChangeMapCommand{stem, mode} with mode unset when args[1] is absent or names
+///     context.rules.kind, and the line "changing map to <stem> (<new or current mode name>)".
+///     Voted question: "map <stem> (<mode name>)".
+///   - mode: no args or more than 2: "usage: /mode <mode> [<map>]". args[0] over the mode names
+///     (several, none as above). One arg: SetModeCommand{kind} and "changing mode to <name>";
+///     choosing the current mode is allowed; voted question "mode <name>". Two args: args[1]
+///     over map_names as for map, then exactly as `/map <stem> <name>` (same command, line and
+///     question). slice_wars (unreachable while it is not offered): with a map arg "slice_wars
+///     needs /mode on a slice-wars map"; voted "slice_wars cannot be voted"; else without
+///     map_hosts_slice_wars "slice_wars needs a slice-wars map".
+///   - restart: RestartCommand and "restarting the match"; args ignored. Voted question:
+///     "restart the match".
+///   - kick, spec, merc, core, deep: no args: "usage: /<word> <player>". merc, core, deep (team
+///     t = 0, 1, 2): t not playable: "<TEAM> is not a team in <mode>", checked before the
+///     needle. Then the needle. kick: chosen is_host: "cannot kick the host"; else
+///     KickCommand and "kicking <name>". spec: is_bot: "bots cannot spectate; kick them
+///     instead"; already k_spectator_team: "<name> is already spectating"; else SpectateCommand
+///     and "moving <name> to spectators". Team: already on t: "<name> is already on <TEAM>";
+///     else MoveTeamCommand{id, t} and "moving <name> to <TEAM>"; bots and spectators may be
+///     moved. Voted questions: "kick <name>", "move <name> to spectators", "move <name> to
+///     <TEAM>".
+///   - bot: args must be "spawn", a team integer, a count integer and at most one of l, m, h;
+///     otherwise "usage: /bot spawn <team> <count> [l|m|h]". Then, in this order: team not
+///     playable: "no team <team> in <mode>"; count outside [1, k_max_bot_spawn_per_command]:
+///     "count must be 1..<k_max_bot_spawn_per_command>"; bot_count + count > k_max_bots: "bot
+///     limit is <k_max_bots> (<bot_count> present)". Else SpawnBotsCommand{team, count, suit}
+///     (suit unset without a token) and "spawning <count> bots on team <team>".
+///   - admin (after /force only): no args: "usage: /force admin <player>"; then the needle;
+///     is_bot: "bots cannot be admin"; is_host: "<name> is the host"; is_admin: "<name> is
+///     already admin"; else GrantAdminCommand{id} and "making <name> admin".
+///   - ready (after /force only): args ignored; phase != k_warmup: "ready is only in warmup";
+///     else ForceReadyCommand{sender}, no lines.
+///   - dev_test_map: no args: "maps: " + all_map_names, wrapped, no command. Else the needle
+///     args[0] (later args ignored) through matchMapNames over all_map_names: unique:
+///     ChangeMapCommand{name} and "changing map to <name>"; several: "matches: " wrapped; none:
+///     "no map matches '<needle>'".
+///   /list: no args: {"lists: commands, maps, modes, players, preambles"}. More than 2 args:
+///   "usage: /list [<what> [<filter>]]". args[0] through matchMapNames over k_command_lists:
+///   none: "no list matches '<needle>'"; several: "matches: " wrapped. The chosen list's items:
+///   commands = every listed row's name in table order (prefix "commands: "); maps = map_names
+///   ("maps: "); modes = the mode names (prefix "mode: <mode>; modes: ", <mode> named even when
+///   it is not offered); players = "#<agent_id> <name>" per player in `players` order
+///   ("players: "); preambles = k_command_preambles ("preambles: "). args[1], when given,
+///   filters: matchMapNames over the item names (for players over the names, keeping the
+///   "#<id> <name>" form); no item left: "no <list> entry matches '<filter>'" (<list> the full
+///   list name). The reply is the prefix + items, wrapped, no command.
+///   Exactly one of: lines and no command (refusal, usage, listing); lines and a command; or
+///   no lines and a command (forfeit, ready, /force ready, every /vote that calls one, y, yes,
+///   n, no, the /admin login).
 /// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);

@@ -142,7 +142,7 @@ TEST(PollSessionSmokeTest, HostCallsAVoteJoinerVotesYesAndBothViewsEndWithNoVote
     ASSERT_TRUE(
         waitFor([&] { return h.view.readShared()->roster->size() >= 2; }, std::chrono::seconds(2)));
 
-    h.chat.publish(ChatRequest{/*request_id=*/1, ChatScope::k_all, "/vote tester spec"});
+    h.chat.publish(ChatRequest{/*request_id=*/1, ChatScope::k_all, "/vote spec tester"});
     ASSERT_TRUE(
         waitFor([&] { return h.view.read().poll.state.vote.has_value(); }, std::chrono::seconds(2)))
         << "the host's own vote never showed in its view";

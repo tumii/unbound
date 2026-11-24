@@ -180,6 +180,7 @@ TEST(GameHostCommandsTest, AJoinersCommandIsQueuedOnceWithItsSender) {
     Peer a{&rig.link.client()};
     rig.join(a, {&a});
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
 
     rig.say(a, {&a}, "/force restart");
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
@@ -198,6 +199,7 @@ TEST(GameHostCommandsTest, BackslashAndBangPrefixesQueueTheSameRestart) {
         Peer b{&rig.link.addClient()};
         rig.join(a, {&a, &b});
         rig.join(b, {&a, &b});
+        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
         rig.say(a, {&a, &b}, text);
         std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
         ASSERT_EQ(pending.size(), 1u) << text;
@@ -216,7 +218,7 @@ TEST(GameHostCommandsTest, TheHostsBangForceSpecTargetsTheJoiner) {
     rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
     Peer a{&rig.link.client()};
     rig.join(a, {&a}, "alpha", 1);
-    rig.host.postLocalChat(ChatScope::k_all, "!force alpha spec");
+    rig.host.postLocalChat(ChatScope::k_all, "!force spec alpha");
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
     ASSERT_EQ(pending.size(), 1u);
     EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
@@ -241,7 +243,8 @@ TEST(GameHostCommandsTest, ARefusedCommandQueuesNothing) {
     Rig rig(egoWorld());
     Peer a{&rig.link.client()};
     rig.join(a, {&a});
-    rig.say(a, {&a}, "/force nobody_by_this_name kick");
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
+    rig.say(a, {&a}, "/force kick nobody_by_this_name");
     EXPECT_TRUE(rig.host.takePendingCommands().empty());
     EXPECT_TRUE(heard(a, "no player matches 'nobody_by_this_name'"));
 }
@@ -628,6 +631,8 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     rig.join(b, both, "bravo", 1);
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
     ASSERT_NE(b.agent_id, k_unspawned_agent_id);
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin alpha");
+    rig.host.postLocalChat(ChatScope::k_all, "/force admin bravo");
 
     // A joiner's chat lines are rate limited: let the sender's current silence pass first.
     auto const wait_out_chat_cooldown = [&](std::int64_t silence_ns) {
@@ -666,9 +671,9 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     for (CommandPlayer const& p : rig.host.commandPlayers()) listed_bots += p.is_bot ? 1 : 0;
     EXPECT_EQ(listed_bots, 4u);
 
-    // 2. B: /force alpha core
+    // 2. B: /force core alpha
     a.assigned.clear();
-    rig.say(b, both, "/force alpha core");
+    rig.say(b, both, "/force core alpha");
     PendingCommand const move = drain_one();
     ASSERT_TRUE(std::holds_alternative<MoveTeamCommand>(move.command));
     EXPECT_EQ(move.from_agent, b.agent_id);
@@ -718,10 +723,10 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     EXPECT_FALSE(any_nonzero_row()) << "the restart kept a stat";
     EXPECT_EQ(rig.player(a.agent_id)->team, 1) << "a restart keeps teams";
 
-    // 4. A: /force bravo kick
+    // 4. A: /force kick bravo
     rig.match_events.clear();
     wait_out_chat_cooldown(2 * k_chat_base_cooldown_ns);
-    rig.say(a, both, "/force bravo kick");
+    rig.say(a, both, "/force kick bravo");
     PendingCommand const kick = drain_one();
     ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.command));
     EXPECT_EQ(std::get<KickCommand>(kick.command).agent_id, b.agent_id);
@@ -745,6 +750,7 @@ TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
         Peer a{&rig.link.client()};
         joined_rig(rig, a);
         ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
         rig.say(a, {&a}, "/force map testbed");
         EXPECT_TRUE(rig.host.takePendingCommands().empty());
         EXPECT_FALSE(rig.host.pendingMapSwitch().has_value()) << "a refused map was held";
@@ -755,7 +761,8 @@ TEST(GameHostCommandsTest, SmokeInternalMapsReachableOnlyThroughDevTestMap) {
         Peer a{&rig.link.client()};
         joined_rig(rig, a);
         ASSERT_NE(a.agent_id, k_unspawned_agent_id);
-        rig.say(a, {&a}, "/dev_test_map testbed");
+        rig.host.postLocalChat(ChatScope::k_all, "/force admin " + std::to_string(a.agent_id));
+        rig.say(a, {&a}, "/force dev_test_map testbed");
         runOutMapSwitchHold(rig.host);
         std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
         ASSERT_EQ(pending.size(), 1u);
@@ -1007,7 +1014,7 @@ TEST(GameHostVoteTest, ALoneHumansCallPassesAtOnceAndBotsDoNotVote) {
     rig.host.setMapCatalog(MapCatalog{.listed = {"cave", "drop"}, .all = {"cave", "drop"}});
     ASSERT_TRUE(rig.player(k_bot_id)->is_bot);
 
-    rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     EXPECT_FALSE(rig.host.voteRunning());
     runOutMapSwitchHold(rig.host);
     std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
@@ -1022,7 +1029,7 @@ TEST(GameHostVoteTest, ALoneHumansCallPassesAtOnceAndBotsDoNotVote) {
 
 TEST(GameHostVoteTest, ACallIsBroadcastAndStaysOpenBelowTheMajority) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote drop");
+    v.rig.say(v.a, v.peers, "/vote map drop");
     EXPECT_TRUE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
     std::string const call = v.name(v.a.agent_id) + " called a vote: map drop (" +
@@ -1034,7 +1041,7 @@ TEST(GameHostVoteTest, ACallIsBroadcastAndStaysOpenBelowTheMajority) {
 
 TEST(GameHostVoteTest, TwoNoBallotsFailItAtOnce) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote alpha deep");  // alpha is on CORE
+    v.rig.say(v.a, v.peers, "/vote deep alpha");  // alpha is on CORE
     ASSERT_TRUE(v.rig.host.voteRunning());
     std::string const question =
         "move " + v.name(v.a.agent_id) + " to " + std::string(k_team_names[2]);
@@ -1052,7 +1059,7 @@ TEST(GameHostVoteTest, TwoNoBallotsFailItAtOnce) {
 
 TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote cave");
+    v.rig.say(v.a, v.peers, "/vote map cave");
     ASSERT_TRUE(v.rig.host.voteRunning());
 
     v.idle(k_idle_close_ticks / 2);
@@ -1075,7 +1082,7 @@ TEST(GameHostVoteTest, ABallotRestartsTheIdleCloseAndSilenceFailsIt) {
 // k_idle_close_ticks - 1 ticks and fails on the next one.
 TEST(GameHostVoteTest, ASilentVoteFailsOnTheIdleCloseTickNotOneEarlier) {
     VoteRig v;
-    v.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    v.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     ASSERT_TRUE(v.rig.host.voteRunning());
     v.idle(k_idle_close_ticks - 1);
     ASSERT_EQ(v.rig.host.joinerCount(), 2u) << "test setup: a joiner timed out";
@@ -1087,11 +1094,11 @@ TEST(GameHostVoteTest, ASilentVoteFailsOnTheIdleCloseTickNotOneEarlier) {
 
 TEST(GameHostVoteTest, ASecondCallIsRefusedPrivatelyAndLeavesTheRunningVote) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote drop");
+    v.rig.say(v.a, v.peers, "/vote map drop");
     ASSERT_TRUE(v.rig.host.voteRunning());
     std::string const running = "a vote is running: map drop (" + modeText(ModeKind::k_tdm) + ")";
 
-    v.rig.host.postLocalChat(ChatScope::k_all, "/vote cave");
+    v.rig.host.postLocalChat(ChatScope::k_all, "/vote map cave");
     EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), running));
     v.rig.pump(v.peers, 4);
     EXPECT_FALSE(heard(v.b, running));
@@ -1120,7 +1127,7 @@ TEST(GameHostVoteTest, ABallotWithoutAVoteIsAnsweredPrivately) {
 
 TEST(GameHostVoteTest, AMapChangeCancelsTheRunningVote) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote drop");
+    v.rig.say(v.a, v.peers, "/vote map drop");
     ASSERT_TRUE(v.rig.host.voteRunning());
     (void)v.rig.host.takeLocalChat();
 
@@ -1144,7 +1151,7 @@ TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {
     ASSERT_NE(c.agent_id, k_unspawned_agent_id);
 
     // Four humans: needed 3.
-    v.rig.say(v.a, all, "/vote cave");
+    v.rig.say(v.a, all, "/vote map cave");
     v.sayLater(v.b, "/y");
     ASSERT_TRUE(v.rig.host.voteRunning()) << "2 of 4 passed";
 
@@ -1168,7 +1175,7 @@ TEST(GameHostVoteTest, ALeaversBallotStopsCountingAndNeededShrinks) {
 // the session thread receives the /force map twin from the caller.
 TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
     VoteRig v;
-    v.rig.say(v.a, v.peers, "/vote drop ctf");
+    v.rig.say(v.a, v.peers, "/vote map drop ctf");
     ASSERT_TRUE(v.rig.host.voteRunning());
     EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
 

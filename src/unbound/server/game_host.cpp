@@ -359,6 +359,12 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
             latched_bots += static_cast<std::size_t>(spawn->count);
         }
     }
+    CommandRights rights = CommandRights::k_player;
+    if (from_agent == k_ego_agent_id) {
+        rights = CommandRights::k_host;
+    } else if (isAdmin(from_agent)) {
+        rights = CommandRights::k_admin;
+    }
     CommandContext const context{m_map_catalog.listed,
                                  m_map_catalog.all,
                                  players,
@@ -367,15 +373,21 @@ void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
                                  m_command_bot_count + latched_bots,
                                  m_map_hosts_slice_wars,
                                  m_recording,
-                                 m_configured_replay_fidelity};
+                                 m_configured_replay_fidelity,
+                                 from_agent,
+                                 rights,
+                                 m_admin_password};
     std::variant<std::monostate, ChatLine, CommandReply> result =
         handleChatOrCommand(m_server, from_agent, scope, text, context);
     if (auto* line = std::get_if<ChatLine>(&result)) {
         deliverChat(*line);
     } else if (auto* reply = std::get_if<CommandReply>(&result)) {
         deliverPrivateChat(from_agent, reply->lines);
-        if (reply->command && (std::holds_alternative<CallVoteCommand>(*reply->command) ||
-                               std::holds_alternative<CastVoteCommand>(*reply->command))) {
+        if (auto const* grant =
+                reply->command ? std::get_if<GrantAdminCommand>(&*reply->command) : nullptr) {
+            grantAdmin(grant->agent_id);
+        } else if (reply->command && (std::holds_alternative<CallVoteCommand>(*reply->command) ||
+                                      std::holds_alternative<CastVoteCommand>(*reply->command))) {
             handleVoteCommand(*reply->command);
         } else if (reply->command) {
             queueCommand(PendingCommand{from_agent, std::move(*reply->command)});
@@ -467,7 +479,8 @@ std::vector<CommandPlayer> GameHost::commandPlayers() const {
                                ? joiner.identity->name
                                : m_server.nameOf(*joiner.agent_id);
         players.push_back(CommandPlayer{*joiner.agent_id, std::move(name),
-                                        m_server.teamOf(*joiner.agent_id), false, false});
+                                        m_server.teamOf(*joiner.agent_id), false, false,
+                                        joiner.is_admin});
     }
     for (PlayerState const& agent : m_server.state().agents) {
         if (agent.spawn.agent_id == k_ego_agent_id) continue;
@@ -484,6 +497,23 @@ std::vector<CommandPlayer> GameHost::commandPlayers() const {
 void GameHost::setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars) {
     m_command_bot_count = bot_count;
     m_map_hosts_slice_wars = map_hosts_slice_wars;
+}
+
+void GameHost::setAdminPassword(std::string password) { m_admin_password = std::move(password); }
+
+bool GameHost::isAdmin(std::uint64_t agent_id) const {
+    return std::ranges::any_of(m_joiners, [&](Joiner const& joiner) {
+        return joiner.is_admin && joiner.agent_id == agent_id;
+    });
+}
+
+void GameHost::grantAdmin(std::uint64_t agent_id) {
+    auto const owner = std::ranges::find_if(
+        m_joiners, [&](Joiner const& joiner) { return joiner.agent_id == agent_id; });
+    if (owner == m_joiners.end()) return;
+    owner->is_admin = true;
+    std::string const name = commandName(commandPlayers(), agent_id, m_server.nameOf(agent_id));
+    deliverChat(ChatLine{k_server_chat_agent_id, ChatScope::k_all, clampLine(name + " is admin")});
 }
 
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
@@ -939,6 +969,7 @@ void GameHost::onHello(PeerId peer) {
     joiner->reliable.reset();
     joiner->last_poll = PollState{};
     joiner->snapshots_sent = 0;
+    joiner->is_admin = false;
     queueAllLoadouts(*joiner);
     // Register the connection; do NOT spawn a body -- the client chooses a
     // spawn via the bird's-eye picker and follows up with a SpawnRequest.
