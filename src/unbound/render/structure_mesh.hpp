@@ -189,9 +189,12 @@ struct StructurePlanarFace {
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
 /// \detail One StructureBatch per structure in `map.structures` order, `style` copied from the
-///   primitive. A box emits its six planar faces (four sides, top, bottom) from the eight corners
-///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
-///   StructurePlanarFace, each face normal is that face's outward unit normal, and
+///   primitive. A structure inside a run of `map.features` emits no geometry: its batch has
+///   `index_count` 0 and keeps its place in the batch list; it still counts as a solid for crease
+///   suppression, and it contributes no StructurePlanarFace (the feature meshes of
+///   render/feature_mesh.hpp draw it). A box emits its six planar faces (four sides, top, bottom)
+///   from the eight corners of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is
+///   a StructurePlanarFace, each face normal is that face's outward unit normal, and
 ///   `local_position` is the corner's local (x, y, z) (structureLocalPoint's frame: the yaw-local
 ///   frame for an untilted structure) plus (grid_offset_x_mm, grid_offset_y_mm,
 ///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`; an
