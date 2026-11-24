@@ -102,6 +102,9 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      - frustum: `k_round` feature 0 when c.z lies more than `rope_radius` inside its z-range,
 ///        else `k_point` at round(c + n * rope_radius).
 ///      - sphere: `k_round` feature 0.
+///      - capsule: with (origin, direction) of its `ropePivotAxis(k_round, 0)` and t = dot(c -
+///        origin, direction): `k_round` feature 0 when t lies more than `rope_radius` inside
+///        [0, 2 half_z_mm], else `k_point` at round(c + n * rope_radius).
 ///      - arc, bend: `k_point` at round(c + n * rope_radius).
 ///      - Insertion solve: `solvePivot` with previous 0 and A = X, P = `owner_end`, for winding
 ///        +1 and -1 (sphere +1 only); the one that holds with the smaller wrapped angle wins. A
@@ -118,7 +121,8 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
 ///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the
 ///      sweep anchor->Y against S alone touches S (at c with normal n), the rope enters S:
-///      - box/wedge/frustum side/sphere: classify as in 3 with that contact, A = anchor, P = Y,
+///      - box/wedge/frustum side/sphere/capsule: classify as in 3 with that contact, A = anchor, P
+///      = Y,
 ///        and append;
 ///      - frustum top or bottom face (n_S vertical): `k_point` at the rim point toward Y, a rope
 ///        radius outside the rim and beyond the face, appended;
