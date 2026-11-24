@@ -1494,3 +1494,21 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# GameMap::features: mapFeaturesError, the .fpsmap round trip and rejections, and the load path.
+cc_test(
+    name = "map_features_test",
+    srcs = ["map_features_test.cc"],
+    deps = [
+        ":map_data",
+        ":map_feature",
+        ":structure_contains",
+        ":structure_frame",
+        ":structure_grid",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
