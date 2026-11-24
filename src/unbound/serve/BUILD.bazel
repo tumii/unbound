@@ -232,6 +232,19 @@ cc_test(
     ],
 )
 
+# The configure page's HUD dictionary against its markup contract: ids, example lines parse,
+# counterexamples fail with their printed error.
+cc_test(
+    name = "hud_dictionary_test",
+    srcs = ["hud_dictionary_test.cc"],
+    data = ["config_page/config_page.html"],
+    deps = [
+        "//src/unbound/render:hud_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "config_server_test",
     srcs = ["config_server_test.cc"],
