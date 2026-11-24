@@ -2,15 +2,18 @@
 
 #include <gtest/gtest.h>
 
-// buildStampLine: the map-stem rule (path separators, ".fpsmap", 8-byte cut), the four join cases
-// of stem and mode, and commit/os/mode passing through unchanged.
+// buildStampLine: the map-stem rule (path separators, ".fpsmap", first-5-plus-last-3 cut for stems
+// over 8 bytes), the four join cases of stem and mode, and commit/os/mode passing through
+// unchanged.
 
 namespace unbound::app {
 namespace {
 
 TEST(BuildStampLineTest, DetailExamples) {
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "maps/raindance.fpsmap", "ctf"),
-              "4e086536_lnx raindanc_ctf");
+              "4e086536_lnx raindnce_ctf");
+    EXPECT_EQ(buildStampLine("4e086536", "lnx", "maps/raindance_t2.fpsmap", "ctf"),
+              "4e086536_lnx raind_t2_ctf");
     EXPECT_EQ(buildStampLine("4e086536", "win", "maps\\drop.fpsmap", ""), "4e086536_win drop");
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "", "tdm"), "4e086536_lnx tdm");
     EXPECT_EQ(buildStampLine("4e086536", "lnx", "", ""), "4e086536_lnx");
@@ -46,7 +49,7 @@ TEST(BuildStampLineTest, OnlyATrailingExtensionIsRemoved) {
 TEST(BuildStampLineTest, StemLengthBoundaries) {
     EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefg.fpsmap", ""), "c_o abcdefg");
     EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefgh.fpsmap", ""), "c_o abcdefgh");
-    EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefghi.fpsmap", ""), "c_o abcdefgh");
+    EXPECT_EQ(buildStampLine("c", "o", "maps/abcdefghi.fpsmap", ""), "c_o abcdeghi");
 }
 
 TEST(BuildStampLineTest, ExtensionIsRemovedBeforeTheCut) {
