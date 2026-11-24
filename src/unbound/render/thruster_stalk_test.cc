@@ -433,5 +433,158 @@ TEST(ThrusterAntennaTest, APathThatGivesTheTelescopeNothingGivesAnEmptyTube) {
     }
 }
 
+// --- thrusterLeadIn ---
+
+TEST(ThrusterLeadInTest, IsAStraightUniformLeadInEndingOnTheRootAlongItsTangent) {
+    for (V const& tangent : exhaustAxes()) {
+        CubicSpan const span = thrusterLeadIn(k_root, tangent);
+        double const l = k_thruster_lead_in_mm;
+        expectNear(span.control_mm[0], minus(k_root, scaled(tangent, l)));
+        expectNear(span.control_mm[1], minus(k_root, scaled(tangent, 2.0 * l / 3.0)));
+        expectNear(span.control_mm[2], minus(k_root, scaled(tangent, l / 3.0)));
+        expectNear(span.control_mm[3], k_root, 0.0);
+    }
+}
+
+TEST(ThrusterLeadInTest, JoinsTheStalkWithoutAKink) {
+    for (V const& axis : exhaustAxes()) {
+        ThrusterStalk const stalk = thrusterStalk(k_root, k_rest, k_center, axis, 10.0, 25.0);
+        CubicSpan const lead = thrusterLeadIn(k_root, k_rest);
+        V const in = unit(minus(lead.control_mm[3], lead.control_mm[2]));
+        V const out = unit(minus(stalk.curve.control_mm[1], stalk.curve.control_mm[0]));
+        expectNear(in, out);
+    }
+}
+
+// --- thrusterRingClearArcMm ---
+
+// A straight sampled path from `from` to `to`.
+std::vector<TubeSample> pathFrom(V const& from, V const& to) {
+    std::array<CubicSpan, 1> const spans{
+        CubicSpan{.control_mm = {from, plus(from, scaled(minus(to, from), 1.0 / 3.0)),
+                                 plus(from, scaled(minus(to, from), 2.0 / 3.0)), to}}};
+    return sampleTube(spans, k_thruster_stalk_samples, 25.0, 25.0);
+}
+
+bool clearOf(TubeSample const& s, std::span<std::vector<TubeSample> const> others) {
+    for (std::vector<TubeSample> const& other : others) {
+        for (TubeSample const& o : other) {
+            if (length(minus(s.center_mm, o.center_mm)) < k_thruster_ring_clearance_mm) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+TEST(ThrusterRingClearArcTest, AnEmptyPathGivesZeroAndNoOthersTheStart) {
+    std::vector<std::vector<TubeSample>> const none;
+    std::vector<TubeSample> const empty;
+    EXPECT_EQ(thrusterRingClearArcMm(empty, none), 0.0);
+    std::vector<TubeSample> const path = pathFrom(V{}, V{300.0, 0.0, 0.0});
+    EXPECT_EQ(thrusterRingClearArcMm(path, none), path.front().arc_mm);
+}
+
+TEST(ThrusterRingClearArcTest, AFarOtherGivesTheStartAndOneOnTheEndGivesTheLength) {
+    std::vector<TubeSample> const path = pathFrom(V{}, V{300.0, 0.0, 0.0});
+    std::vector<std::vector<TubeSample>> const far{
+        pathFrom(V{0.0, 1000.0, 0.0}, V{300.0, 1000.0, 0.0})};
+    EXPECT_EQ(thrusterRingClearArcMm(path, far), path.front().arc_mm);
+    std::vector<std::vector<TubeSample>> const at_end{
+        pathFrom(V{300.0, 5.0, 0.0}, V{300.0, 500.0, 0.0})};
+    EXPECT_EQ(thrusterRingClearArcMm(path, at_end), path.back().arc_mm);
+}
+
+// Two trunks leaving one root apart: the arc is the first sample from which every later one clears
+// the other, and the sample before it does not.
+TEST(ThrusterRingClearArcTest, IsTheFirstSampleFromWhichEverySampleClearsTheOthers) {
+    std::vector<TubeSample> const path = pathFrom(V{}, V{300.0, 0.0, 0.0});
+    std::vector<std::vector<TubeSample>> const others{pathFrom(V{}, V{0.0, 300.0, 0.0})};
+    double const arc = thrusterRingClearArcMm(path, others);
+    EXPECT_GT(arc, path.front().arc_mm);
+    EXPECT_LT(arc, path.back().arc_mm);
+    std::size_t first = path.size();
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        if (path[i].arc_mm == arc) first = i;
+    }
+    ASSERT_LT(first, path.size()) << "the arc is a sample's";
+    for (std::size_t i = first; i < path.size(); ++i) EXPECT_TRUE(clearOf(path[i], others)) << i;
+    EXPECT_FALSE(clearOf(path[first - 1], others));
+}
+
+// --- thrusterAntennaFrom ---
+
+void expectSameTube(TelescopeTube const& got, TelescopeTube const& want) {
+    expectSameGeometryButTheHalfWidth(got, want);
+    for (std::size_t i = 0; i < std::min(got.rings.size(), want.rings.size()); ++i) {
+        EXPECT_EQ(got.rings[i].half_width_mm, want.rings[i].half_width_mm);
+    }
+}
+
+TEST(ThrusterAntennaFromTest, AnEmptyPathGivesAnEmptyTube) {
+    std::vector<TubeSample> const empty;
+    TelescopeTube const tube = thrusterAntennaFrom(empty, 10.0);
+    EXPECT_TRUE(tube.sleeves.empty());
+    EXPECT_TRUE(tube.rings.empty());
+}
+
+TEST(ThrusterAntennaFromTest, FromTheStartOrBeforeItIsThePlainAntenna) {
+    std::vector<TubeSample> const path = straightPath(400.0);
+    for (double const from : {0.0, -5.0}) {
+        expectSameTube(thrusterAntennaFrom(path, from), thrusterAntenna(path));
+    }
+}
+
+TEST(ThrusterAntennaFromTest, FromTheEndOrPastItKeepsTheSleevesAndNoRing) {
+    std::vector<TubeSample> const path = straightPath(400.0);
+    TelescopeTube const plain = thrusterAntenna(path);
+    for (double const from : {path.back().arc_mm, path.back().arc_mm + 50.0}) {
+        TelescopeTube const tube = thrusterAntennaFrom(path, from);
+        EXPECT_TRUE(tube.rings.empty());
+        ASSERT_EQ(tube.sleeves.size(), plain.sleeves.size());
+        for (std::size_t i = 0; i < plain.sleeves.size(); ++i) {
+            expectNear(tube.sleeves[i].start_mm, plain.sleeves[i].start_mm, 0.0);
+            expectNear(tube.sleeves[i].end_mm, plain.sleeves[i].end_mm, 0.0);
+        }
+    }
+}
+
+TEST(ThrusterAntennaFromTest, BetweenItIsOnePlainSleeveThenTheAntennaOfTheRest) {
+    for (double const from : {37.0, 200.0, 333.3}) {
+        SCOPED_TRACE(from);
+        // A bent path, so the rest is not a mere shift of the whole.
+        ThrusterStalk const stalk =
+            thrusterStalk(k_root, k_rest, k_center, k_orthogonal, 10.0, 25.0);
+        std::array<CubicSpan, 1> const spans{stalk.curve};
+        std::vector<TubeSample> const path =
+            sampleTube(spans, k_thruster_stalk_samples, 25.0, 25.0);
+        double const total = path.back().arc_mm;
+        if (from >= total) continue;
+        TubeSample const k = tubeSampleAt(path, from);
+        std::vector<TubeSample> rest{k};
+        for (TubeSample const& s : path) {
+            if (s.arc_mm > from) rest.push_back(s);
+        }
+        for (TubeSample& s : rest) s.arc_mm -= from;
+        TelescopeTube const want = thrusterAntenna(rest);
+        TelescopeTube const tube = thrusterAntennaFrom(path, from);
+        ASSERT_EQ(tube.sleeves.size(), want.sleeves.size() + 1);
+        expectNear(tube.sleeves[0].start_mm, path.front().center_mm, 0.0);
+        expectNear(tube.sleeves[0].end_mm, k.center_mm, 0.0);
+        EXPECT_EQ(tube.sleeves[0].start_radius_mm, path.front().radius_mm);
+        EXPECT_EQ(tube.sleeves[0].end_radius_mm, k.radius_mm);
+        for (std::size_t i = 0; i < want.sleeves.size(); ++i) {
+            expectNear(tube.sleeves[i + 1].start_mm, want.sleeves[i].start_mm, 0.0);
+            expectNear(tube.sleeves[i + 1].end_mm, want.sleeves[i].end_mm, 0.0);
+        }
+        expectNear(tube.sleeves.back().end_mm, path.back().center_mm, k_exact_tol);
+        ASSERT_EQ(tube.rings.size(), want.rings.size());
+        for (std::size_t i = 0; i < want.rings.size(); ++i) {
+            expectNear(tube.rings[i].center_mm, want.rings[i].center_mm, 0.0);
+            EXPECT_EQ(tube.rings[i].half_width_mm, want.rings[i].half_width_mm);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
