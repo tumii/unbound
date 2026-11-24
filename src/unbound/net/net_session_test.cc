@@ -2646,7 +2646,8 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
         }
     }
     ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
-    EXPECT_TRUE(private_lines[0].text.starts_with("changing map to cave")) << private_lines[0].text;
+    EXPECT_EQ(private_lines[0].text,
+              "changing map to cave (" + std::string(modeName(ModeRules{}.kind)) + ")");
     for (ChatLine const& line : host.takeLocalChat()) {
         EXPECT_EQ(line.from_agent, k_server_chat_agent_id) << line.text;
         EXPECT_TRUE(line.text.starts_with("switching map"))
