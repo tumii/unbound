@@ -49,6 +49,11 @@ static_assert(k_feature_cliff_bed_stretch >= 1.0);
 inline constexpr double k_feature_mesh_bound_mm =
     k_feature_relief_mm + (k_feature_blend_mm / 4.0) + (k_feature_cell_mm / 2.0);
 
+/// \brief How far a crystal prism's rim corners and apexes lie inside its capsule's surface, in
+///   mm: more than a float position's rounding at any map coordinate, so every stored vertex is
+///   inside the capsule.
+inline constexpr double k_crystal_prism_inset_mm = 0.25;
+
 /// \brief A signed distance-like field of one feature block: negative inside, positive outside,
 ///   zero on its surface.
 /// \pre `block.kind` is k_box, k_wedge, k_frustum, k_sphere or k_capsule, with the shape fields
@@ -85,11 +90,12 @@ inline constexpr double k_feature_mesh_bound_mm =
 ///   the blocks' structureBounds grown by 2 k_feature_cell_mm + k_feature_relief_mm +
 ///   k_feature_blend_mm on every side. Each such vertex's normal is the unit gradient of that
 ///   field. A crystal's capsule block: a hexagonal prism of six flat side quads between rims at
-///   local z = -+half_z_mm (corners at radius_mm, at the angles 60 i + (seed mod 60) degrees from
-///   local +x toward local +y) and six flat tip triangles at each end to apexes at local z =
-///   -+(half_z_mm + radius_mm), in the capsule's frame (structureAxes), each face with its
-///   outward flat normal on its own vertices and counter-clockwise seen from outside; every
-///   vertex has featureCollisionDistanceMm <= 1e-3. A capsule block adds 6 * 6 + 12 * 3 indices.
+///   local z = -+half_z_mm (corners at radius r = radius_mm - k_crystal_prism_inset_mm, at the
+///   angles 60 i + (seed mod 60) degrees from local +x toward local +y) and six flat tip triangles
+///   at each end to apexes at local z = -+(half_z_mm + r), in the capsule's frame (structureAxes),
+///   each face with its outward flat normal on its own vertices and counter-clockwise seen from
+///   outside; every vertex has featureCollisionDistanceMm <= 0, also after rounding to float. A
+///   capsule block adds 6 * 6 + 12 * 3 indices.
 ///   Every appended vertex's edge_mm is k_no_edge_mm in all four components and its
 ///   local_position its world position. The batch: style = the first block's style with
 ///   grid_color.a and outline_color.a 0, feature = true, look = the feature's look, emissive =
