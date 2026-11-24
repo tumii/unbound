@@ -8,32 +8,55 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The drawn pack: the pack body of animation/pack_shell.hpp cut off at the lowest stow, and the
-// narrow spine ridge that replaces it on the suits without a panel. Mesh convention as
-// render/suit_mesh.hpp. Pure; built at start-up.
+// The drawn pack: the pack body of animation/pack_shell.hpp cut off at the lowest stow with a fall
+// into the back below it, and the narrow spine ridge that replaces it on the suits without a
+// panel. Mesh convention as render/suit_mesh.hpp. Pure; built at start-up.
 namespace unbound::render3d {
 
-/// \brief Signed value of the drawn pack ridge of `suit` at body-frame point `(r, f, u)` (mm):
-///   negative inside; a bound, not an exact distance.
+/// \brief Signed value of the drawn pack ridge of `suit` (MERC's panel) at body-frame point `(r,
+///   f, u)` (mm): negative inside; a bound, not an exact distance: do not hand it to `surfaceHit`.
 /// \pre `suit` valid.
-/// \detail `smax_{2 t}(packBodyOutsideMm(suit, r, f, u), floor - u)`, `floor =
-///   suitGeometry(suit).stow_floor_up`, `t = k_pack_shell_mm`, `smax_k(a, b) = -smin_k(-a, -b)`
-///   (`smin_k` as animation/pack_shell.hpp). Consequences: value >= the pack body's everywhere, so
-///   every point outside the pack body is outside, and each of the body's cuts and exhaust
-///   clearances holds; every point below `floor` is outside; the ridge has an inside above
-///   `floor`, on every suit; every point at least `3 t` above
-///   `floor` has exactly the body's value, because the body is never below `-t`; `value(r) ==
-///   value(-r)` exactly. The rounding raises the value by up to `t / 2` near the cut, so this is
-///   not a lower bound of the Euclidean distance: do not hand it to `surfaceHit`. Pure,
-///   deterministic.
+/// \detail With `t = k_pack_shell_mm`, `F = suitGeometry(suit).stow_floor_up`, `B =
+///   spineRidgeBottomMm(suit)`, `P = L.backpack_rear`, `w_b` the bottom half width of
+///   `packSpinePart(suit)` (`taper_bottom_half_right`, or `half_extents.right` when that is 0),
+///   `smax_k(a, b) = -smin_k(-a, -b)` (`smin_k` as animation/pack_shell.hpp): the panel
+///   `smax_{2t}(packBodyOutsideMm(suit, r, f, u), F - u)` united by `smin_{2t}` with the fall, then
+///   `max(·, B - u, min(max(P - f, exhaustCarveMm(suitExhaustRays(suit), (|r|, f, u))), F + 2t -
+///   u))`. The fall is the spine foot's solid (`spineRidgeOutsideMm`'s foot: under the floor, rear
+///   on `spineRidgeRearMm(suit, u, 0)`, front `k_spine_ridge_sink_mm` inside the core back, cut at
+///   `B`, carved by every firable column plus one `k_pack_cell_mm`) at half width `w_b`, also
+///   carved by every chest orb's cavity `R + k_pack_orb_gap_mm`. So below the floor the panel's
+///   lower end turns down in a steep, smooth fall into the back across its full width.
+///   Consequences:
+///   - `value(r) == value(-r)` exactly; deterministic;
+///   - every point below `B` is outside;
+///   - every point below `F + 2t` behind `P`, and every point below `F + 2t` with
+///     `exhaustCarveMm(...) > 0`, is outside;
+///   - for `u >= F + 3t`, the value equals `packBodyOutsideMm` wherever that is at most `u - F -
+///     2t` (every inside point among them) and is positive elsewhere: above three walls over the
+///     floor the drawn solid is exactly the pack body's, and each of the body's cuts and exhaust
+///     clearances holds there; the ridge has an inside there on every suit;
+///   - for `u <= F - t`, every point with `|r| >= w_b + t` is outside (at the floor itself the
+///     union's blend may move the cut face of a cowl by about a millimetre);
+///   - the fall is solid: for every `u` in `[B + t, F - t]` and `|r| <= w_b - 2t` the point `(r,
+///     spineRidgeRearMm(suit, u, 0) + 1, u)` is inside, unless a firable column or a chest orb's
+///     cavity reaches it (`exhaustCarveMm > -(k_pack_cell_mm + 2t)` or within `R + g + 2t` of a
+///     chest orb's centre there, `g = k_pack_orb_gap_mm`);
+///   - every point within `R + k_pack_orb_gap_mm` of a chest orb's centre is outside.
+///   Pure.
 [[nodiscard]] double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u);
 
-/// \brief The ridge of `suit` in the chest bone's frame (rest joint `chest_joint`), as
-///   `buildPackShellMesh` builds the shell: `buildPackSurfaceMesh` (render/mount_mesh.hpp) of
-///   `packRidgeOutsideMm` over `packShellBounds(suit)` with its low `up` set to `floor` less two
-///   `k_pack_cell_mm`. Every vertex `k_primary`; closed, non-empty, deterministic; no vertex below
-///   `floor` less `k_pack_cell_mm` in the body frame; every vertex within one cell of the ridge's
-///   zero set; at most `k_suit_mesh_vertex_max` vertices.
+/// \brief The ridge of `suit` in the chest bone's frame (rest joint `chest_joint`):
+///   `buildPackSurfaceMesh` (render/mount_mesh.hpp) of `packRidgeOutsideMm` over
+///   `packShellBounds(suit)` with its low `up` set to `spineRidgeBottomMm(suit)` less two
+///   `k_pack_cell_mm`, its high `forward` raised to at least `b_F + k_spine_ridge_sink_mm +
+///   k_pack_shell_mm` (`b_F` the core back at the stow floor) and its `|right|` to at least `w_b +
+///   2 k_pack_shell_mm` (`w_b` as `packRidgeOutsideMm`). Every vertex `k_primary`; closed,
+///   non-empty, deterministic; no vertex below `spineRidgeBottomMm(suit)` less `k_pack_cell_mm` in
+///   the body frame; some vertex below `F - k_pack_shell_mm` (the fall is drawn); every vertex
+///   within one cell of the zero set; at most `k_suit_mesh_vertex_max` vertices; at rest every
+///   vertex at least `k_stow_gap - 1 mm` from every stow solid and its mirror, and outside every
+///   firable column.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-07 Pack ridge look: shading streaks, dark on dark
 /// \todo ISSUE 26-11-02-14 MERC's pack panel keeps a hanging lower end and a straight top ledge
