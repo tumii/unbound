@@ -291,6 +291,9 @@ struct GameConfig {
     // (mouselook only). The listen-host and the dedicated --serve both honor
     // this and announce it to joiners.
     std::string server_clamp = "none";
+    // The password `/admin <password>` in chat checks on a hosted server; empty turns the login
+    // off.
+    std::string admin_password = "admiNunbound";
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest
     // immediately, stamped with this delay as AgentVitals::

@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         &map,
         unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                unbound::app::sliceViewAllowedByClamp(config.server_clamp),
-                               replay_settings},
+                               replay_settings, config.admin_password},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
