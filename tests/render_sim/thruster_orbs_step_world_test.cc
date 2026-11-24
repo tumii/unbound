@@ -405,17 +405,10 @@ TEST(CompactPodsRowsTest, NoOrbBallEntersAStow) {
     }
 }
 
-/// \brief A8: the stow fit is asserted where it is not deferred and logged where it is.
-TEST(CompactPodsRowsTest, TheStowFitHoldsUnlessDeferred) {
+/// \brief A8: the small and medium stows of every suit do not overlap.
+TEST(CompactPodsRowsTest, TheStowFitHolds) {
     for (suit::SuitType const suit : k_suits) {
-        I64 const depth = stowFitDepthMm(suit);
-        // ISSUE 26-10-10-01 Stow-fit depth check deferred on the medium
-        if (stowFitDeferred(suit)) {
-            std::printf("[measured] %s stow fit depth %lld mm (deferred)\n",
-                        std::string(suit::name(suit)).c_str(), static_cast<long long>(depth));
-        } else {
-            EXPECT_EQ(depth, 0) << suit::name(suit);
-        }
+        EXPECT_EQ(stowFitDepthMm(suit), 0) << suit::name(suit);
     }
 }
 
