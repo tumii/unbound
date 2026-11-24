@@ -1252,6 +1252,7 @@ cc_test(
 
 # In the smoke stage: it bakes every shipped map's structures, and the largest map alone takes
 # minutes, which runs past the default limit.
+# ISSUE 26-11-24-09 buildStructureMesh grows worse than linearly with structure count
 cc_test(
     name = "structure_mesh_test",
     timeout = "long",
