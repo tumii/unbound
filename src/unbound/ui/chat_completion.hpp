@@ -32,19 +32,20 @@ struct CompletionCycle {
 ///   whitespace character (empty when `line` is empty or ends in whitespace). When
 ///   isChatCommand(line):
 ///   - the last word is the first word: every k_command_words name with `listed`, in table
-///     order, then k_command_preambles;
+///     order, then every k_rule_settings key in table order, then k_command_preambles;
 ///   - the first word (prefix character dropped, lower-cased) is "vote" or "force" and the last
 ///     word is the second: every listed row that is votable (after vote) or forcible (after
-///     force), in table order;
+///     force), in table order, then every k_rule_settings key in table order;
 ///   - otherwise let W be the command word (the first word, or the second after a preamble),
 ///     R = findCommandWord(W lower-cased) and i the index of the last word among W's arguments
-///     (0 for the word right after W). No R: none. The kind is R's preamble_args[i] after a
-///     preamble, else bare_args[i] (i >= 2: k_none), except that once an argument of kind
-///     k_player has begun, every later word is k_player too. k_map: lists.maps; k_mode:
-///     lists.modes; k_player: lists.players; k_list_name: k_command_lists; k_list_filter: when
-///     matchMapNames(k_command_lists, previous word) has exactly one entry, that list's items
+///     (0 for the word right after W). No R (so also a k_rule_settings key as W): none. The kind is
+///     R's preamble_args[i] after a preamble, else bare_args[i] (i >= 2: k_none), except that once
+///     an argument of kind k_player has begun, every later word is k_player too. k_map: lists.maps;
+///     k_mode: lists.modes; k_player: lists.players; k_list_name: k_command_lists; k_list_filter:
+///     when matchMapNames(k_command_lists, previous word) has exactly one entry, that list's items
 ///     (commands: the listed row names; maps: lists.maps; modes: lists.modes; players:
-///     lists.players; preambles: k_command_preambles), else none; k_none: none.
+///     lists.players; preambles: k_command_preambles; settings: the k_rule_settings keys in
+///     table order), else none; k_none: none.
 ///   A line that is not a command (also a lone prefix such as "/"): lists.players. Pure.
 [[nodiscard]] std::vector<std::string> completionCandidates(std::string_view line,
                                                             CompletionLists const& lists);
