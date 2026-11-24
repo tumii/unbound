@@ -916,3 +916,17 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Which flags a match seeds: a MERC flag only while flag scoring changes the score.
+cc_library(
+    name = "flag_presence",
+    srcs = ["flag_presence.cpp"],
+    hdrs = ["flag_presence.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:map_data",
+        "//unbound/game:game_mode",
+        "//unbound/state:flag",
+    ],
+)
