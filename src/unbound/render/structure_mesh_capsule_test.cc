@@ -179,6 +179,8 @@ int finiteSlots(StructureVertex const& v) {
     return n;
 }
 
+// ISSUE 26-11-24-21 accepts a creased side seam: it checks only that finite edge_mm slots sit on
+// rim vertices
 TEST(StructureMeshCapsuleTest, OnlyTheRimEdgesCrease) {
     for (StructurePrimitive const& s : fixtures()) {
         StructureMesh const mesh = buildStructureMesh(mapWith({s}));
