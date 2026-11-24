@@ -110,6 +110,8 @@ struct RebuildMatch {
     std::string map_stem = "flat";
     ModeRules const configured_rules = rulesFor(ModeKind::k_roam);
     ModeRules mode_rules = configured_rules;
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     MovementConstraint constraint{};
     std::mt19937 bot_rng{7};
     replay::RecordingSession replay;
@@ -122,6 +124,8 @@ struct RebuildMatch {
         .mode_rules = mode_rules,
         .configured_rules = configured_rules,
         .ctf_overtime_min = 7,
+        .rule_overlay = rule_overlay,
+        .running_preset = running_preset,
         .constraint = constraint,
         .bot_rng = bot_rng,
         .spawn_hold = NanosecondI64{},

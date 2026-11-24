@@ -135,6 +135,8 @@ class HostCommandsTest : public ::testing::Test {
     GameMap const* m_active_map = &m_flat_map;
     std::string m_map_stem = "flat";
     ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     ModeRules m_mode_rules = m_configured_rules;
     MovementConstraint m_constraint{};
     std::mt19937 m_bot_rng{7};
@@ -148,6 +150,8 @@ class HostCommandsTest : public ::testing::Test {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured_rules,
         .ctf_overtime_min = 7,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -591,6 +595,8 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
     replay::RecordingSession recording(replay::Role::k_server, replaySettings());
     recording.beginMap("flat", 0);
     ModeRules const configured = rulesFor(ModeKind::k_ctf);
+    RuleOverlay rule_overlay;
+    std::string running_preset;
     ModeRules mode_rules = configured;
     host.setModeRules(mode_rules);
 
@@ -656,6 +662,8 @@ TEST(HostCommandsSmokeTest, AJoinerKeepsItsTeamThroughForceModeTdmFromCtf) {
         .mode_rules = mode_rules,
         .configured_rules = configured,
         .ctf_overtime_min = 7,
+        .rule_overlay = rule_overlay,
+        .running_preset = running_preset,
         .constraint = constraint,
         .bot_rng = bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -812,6 +820,8 @@ class ModerationSession {
     replay::RecordingSession m_recording;
     ModeRules const m_configured = rulesFor(ModeKind::k_tdm);
     ModeRules m_mode_rules = m_configured;
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     std::vector<BotEntry> m_roster;
     std::optional<GameMap> m_owned_map;
     GameMap const* m_active_map = &m_flat;
@@ -828,6 +838,8 @@ class ModerationSession {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured,
         .ctf_overtime_min = 7,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},

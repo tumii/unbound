@@ -99,6 +99,8 @@ class LocalCommandsTest : public ::testing::Test {
     MovementConstraint m_constraint{};
     std::mt19937 m_bot_rng{7};
     ModeRules const m_configured_rules = rulesFor(ModeKind::k_tdm);
+    RuleOverlay m_rule_overlay;
+    std::string m_running_preset;
     ModeRules m_mode_rules = m_configured_rules;
     GameServer m_server;
     std::vector<BotEntry> m_roster;
@@ -114,6 +116,8 @@ class LocalCommandsTest : public ::testing::Test {
         .mode_rules = m_mode_rules,
         .configured_rules = m_configured_rules,
         .ctf_overtime_min = k_overtime_min,
+        .rule_overlay = m_rule_overlay,
+        .running_preset = m_running_preset,
         .constraint = m_constraint,
         .bot_rng = m_bot_rng,
         .spawn_hold = NanosecondI64{},
@@ -514,7 +518,8 @@ std::vector<ServerCommand> everyCommandAlternative() {
             ServerCommand{CastVoteCommand{.agent_id = k_ego_agent_id, .yes = true}},
             ServerCommand{GrantAdminCommand{.agent_id = 42}},
             ServerCommand{KickBanCommand{.agent_id = 42}},
-            ServerCommand{MuteCommand{.agent_id = 42, .muted = true}}};
+            ServerCommand{MuteCommand{.agent_id = 42, .muted = true}},
+            ServerCommand{SetRuleSettingCommand{.key = "score_limit", .value = 10}}};
 }
 
 TEST(TutorialCommandReplyTest, EveryCommandIsRefusedWithOnlyTheRefusalLine) {
