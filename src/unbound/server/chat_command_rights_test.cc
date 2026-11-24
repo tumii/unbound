@@ -543,6 +543,19 @@ TEST(AdminLoginTest, ArgsAreJoinedBySingleSpaces) {
                   "wrong admin password");
 }
 
+TEST(AdminLoginTest, TheChecksRunInTheirDocumentedOrder) {
+    // no args before rights; k_host before k_admin and before an empty password; k_admin before
+    // an empty password; an empty password before the compare.
+    expectRefusal(runChatCommand(cmd("admin"), context(CommandRights::k_host)),
+                  "usage: /admin <password>");
+    expectRefusal(runChatCommand(cmd("admin", {"x"}), context(CommandRights::k_host)),
+                  "you are the host");
+    expectRefusal(runChatCommand(cmd("admin", {"x"}), context(CommandRights::k_admin)),
+                  "you are already admin");
+    expectRefusal(runChatCommand(cmd("admin", {"x"}), context(CommandRights::k_player)),
+                  "admin login is off");
+}
+
 // --- /force admin -------------------------------------------------------------------------------
 
 TEST(ForceAdminTest, NoArgsGiveUsage) {
@@ -631,6 +644,35 @@ TEST(ListCommandTest, AFilterThatKeepsNothingSaysSo) {
 TEST(ListCommandTest, ThreeArgsGiveUsage) {
     expectRefusal(runChatCommand(cmd("list", {"maps", "c", "x"}), context(CommandRights::k_player)),
                   "usage: /list [<what> [<filter>]]");
+}
+
+TEST(ListCommandTest, ALongListCarriesThePrefixOnTheFirstLineOnly) {
+    std::vector<std::string> maps;
+    for (int i = 0; i < 40; ++i) maps.push_back("map_number_" + std::to_string(i));
+    CommandContext c = context(CommandRights::k_player);
+    c.map_names = maps;
+    CommandReply const reply = runChatCommand(cmd("list", {"maps"}), c);
+    EXPECT_FALSE(reply.command.has_value());
+    ASSERT_GE(reply.lines.size(), 2u);
+    EXPECT_TRUE(reply.lines[0].starts_with("maps: "));
+    std::string joined = reply.lines[0].substr(6);
+    for (std::size_t i = 1; i < reply.lines.size(); ++i) {
+        EXPECT_FALSE(reply.lines[i].starts_with("maps: ")) << reply.lines[i];
+        EXPECT_LE(reply.lines[i].size(), k_max_chat_text_bytes);
+        joined += reply.lines[i];
+    }
+    for (std::string const& m : maps) {
+        EXPECT_NE(joined.find(m), std::string::npos) << m << " lost or split";
+    }
+}
+
+TEST(ListCommandTest, AnEmptyListIsJustThePrefix) {
+    CommandContext c = context(CommandRights::k_player);
+    c.map_names = {};
+    CommandReply const reply = runChatCommand(cmd("list", {"maps"}), c);
+    EXPECT_FALSE(reply.command.has_value());
+    ASSERT_EQ(reply.lines.size(), 1u);
+    EXPECT_EQ(reply.lines[0], "maps: ");
 }
 
 // --- player numbers -----------------------------------------------------------------------------
