@@ -350,24 +350,28 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
 }
 
-// Flags (the sim's own, rides every snapshot) and flag_stands (static map data) are
-// copied straight through like deployables/projectiles/explosions -- not part of the
-// ego/follow/bots sub-tick blend set.
-TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
+// Flags (the sim's own, rides every snapshot) are copied straight through like
+// deployables/projectiles/explosions -- not part of the ego/follow/bots sub-tick blend set; a
+// stand whose flag is in the world is kept, the others are dropped.
+TEST(BuildFrameSceneTest, FlagsPassThroughUnblendedAndStandsFollowTheirFlags) {
     FrameSceneInput input;
     input.agent_frac = 0.5;
 
     FlagState flag;
     flag.spawn.team_id = 2;
+    flag.spawn.stand = Vec3Point<ExactLength>{1234 * mm, 0 * mm, 0 * mm};
     flag.live.phase = FlagPhase::k_dropped;
     flag.live.position = Vec3Point<ExactLength>{700 * mm, 0 * mm, 0 * mm};
     input.flags.push_back(flag);
 
     MapObjective stand;
     stand.kind = ObjectiveKind::k_flag_stand;
-    stand.team_id = 1;
+    stand.team_id = 2;
     stand.x_mm = 1234.0;
     input.flag_stands.push_back(stand);
+    MapObjective flagless = stand;
+    flagless.team_id = 1;
+    input.flag_stands.push_back(flagless);
 
     FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
@@ -377,7 +381,7 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
     EXPECT_QUANTITY_EQ(700 * mm, scene.flags[0].live.position.x);
 
     ASSERT_EQ(scene.flag_stands.size(), 1u);
-    EXPECT_EQ(scene.flag_stands[0].team_id, 1);
+    EXPECT_EQ(scene.flag_stands[0].team_id, 2);
     EXPECT_DOUBLE_EQ(scene.flag_stands[0].x_mm, 1234.0);
 }
 
