@@ -60,7 +60,7 @@ Your agent file says which coder variant you are and what it adds to this contra
 
 `bazel build --config=quiet //...` and `tools/run_tests.sh --config=quiet` from the worktree root.
 A fresh worktree has its own output base, but every checkout shares one disk cache, so its first build normally takes seconds to a minute, not a cold build.
-Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`); the whole tree runs only at a sequencing step you are about to commit and before you report.
+Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`); a package pattern skips the smoke tests (tagged `manual`), so run one you touched by its label. At a sequencing step you are about to commit, run `bazel build --config=quiet //... //:smoke` and `bazel test --config=quiet //...`; `tools/run_tests.sh --config=quiet` (unit stage, then `//:smoke`) runs once, before you report.
 A change to a widely included header rebuilds and re-tests most of the tree: see how many targets depend on it (`bazel query 'rdeps(//..., <target>)' | wc -l`) before you touch it, and make that change in one commit of its own.
 A tool call is killed at its timeout (10 minutes).
 When a build or test call is killed or comes back slow, rerun it narrower (a package or a target), never the same whole-tree command again.
