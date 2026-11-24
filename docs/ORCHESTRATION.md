@@ -51,6 +51,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
    When another branch landed after this branch's base, it first merges `main` into the coder's worktree and runs the suite there, since two branches that each passed can still break `main` together.
    It judges every gate by its exit code, not by its last lines.
    It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
+   Tests run in two stages. The unit stage is `bazel test //...`, run at every coder step. The smoke stage is `//:smoke`: wall-time probes, and every test that has timed out in a full run at its size or whose full-run wall time exceeds half its timeout. Those tests are tagged `manual` and `smoke`, and every test tagged `smoke` is listed in the suite. `tools/run_tests.sh` runs both stages and is run once before a plan's merge: by the coder and the tester before they report, by the reviewer, and as the merge gate on `main`.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
   Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
