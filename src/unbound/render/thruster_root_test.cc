@@ -840,5 +840,36 @@ TEST(ThrusterRootsTest, OnTheLightAndMediumEveryIdleMainTrunkBendsNoTighterThanI
         });
 }
 
+// At rest a bone's axes are the body axes: the CORE lead-in starts `k_thruster_lead_in_mm` from the
+// root along `thrusterLeadDirection(tangent, up, forward)`.
+V restLeadStart(ThrusterRoot const& root) {
+    V const d = thrusterLeadDirection(root.tangent, V{0.0, 0.0, 1.0}, V{0.0, 1.0, 0.0});
+    return mmOf(root.point) + (d * k_thruster_lead_in_mm);
+}
+
+TEST(ThrusterRootsTest, AMainLeadInStartsDeeperInTheRidgesFootThanItsRootBelowTheFloor) {
+    forEveryMainRoot([](suit::SuitType suit, ThrusterGeometry const&, ThrusterRoot const& root) {
+        V const s = restLeadStart(root);
+        V const p = mmOf(root.point);
+        double const at_root = render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z);
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, s.x, s.y, s.z), at_root);
+        EXPECT_LT(at_root, 0.0);
+        EXPECT_LT(s.z, floorUp(suit));
+    });
+}
+
+TEST(ThrusterRootsTest, AWaistOrShoulderLeadInStartsDeeperInTheBodyThanItsRoot) {
+    int checked = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (pod.role != ThrusterRole::k_waist && pod.role != ThrusterRole::k_shoulder) return;
+        ++checked;
+        std::span<BodyPart const> const body = suitBody(suit);
+        double const at_start = outsideMm(body, restLeadStart(root));
+        EXPECT_LT(at_start, 0.0);
+        EXPECT_LT(at_start, outsideMm(body, mmOf(root.point)));
+    });
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound::render
