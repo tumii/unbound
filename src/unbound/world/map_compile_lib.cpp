@@ -2660,6 +2660,43 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     return j;
 }
 
+// A feature look's manifest name, the inverse of parseFeatureLook.
+char const* featureLookName(FeatureLook look) {
+    switch (look) {
+        case FeatureLook::k_rock:
+            return "rock";
+        case FeatureLook::k_cliff:
+            return "cliff";
+        case FeatureLook::k_crystal:
+            return "crystal";
+    }
+    return "rock";
+}
+
+// One "features" entry in the blocks form: look, seed, mirror only when false, and the blocks.
+json featureToJson(FeatureSource const& feature) {
+    json j;
+    j["look"] = featureLookName(feature.look);
+    j["seed"] = feature.seed;
+    if (!feature.mirror) j["mirror"] = false;
+    json blocks = json::array();
+    for (std::size_t b = 0; b < feature.blocks.size(); ++b) {
+        blocks.push_back(structureToJson(feature.blocks[b], feature.block_placements[b]));
+    }
+    j["blocks"] = blocks;
+    return j;
+}
+
+// The colour placement exportMap writes for a baked structure: each component set where it
+// differs from the map's default structure style.
+StructurePlacement exportedPlacement(StructureStyle const& s, StructureStyle const& map_style) {
+    StructurePlacement placement;
+    if (!(s.fill_color == map_style.fill_color)) placement.fill_color = s.fill_color;
+    if (!(s.grid_color == map_style.grid_color)) placement.grid_color = s.grid_color;
+    if (!(s.outline_color == map_style.outline_color)) placement.outline_color = s.outline_color;
+    return placement;
+}
+
 // The footprint half of a region/zone record -- the inverse of parsePlanShape.
 void planShapeToJson(PlanShape const& s, std::vector<RegionPoint> const& points, json* j) {
     switch (s.shape) {
@@ -3885,6 +3922,13 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["callouts"] = callouts;
     }
 
+    if (!spec.features.empty()) {
+        json features = json::array();
+        for (FeatureSource const& feature : spec.features)
+            features.push_back(featureToJson(feature));
+        doc["features"] = features;
+    }
+
     if (spec.skybox.has_value()) {
         json sb = json::object();
         if (!spec.skybox->equirect_path.empty()) {
@@ -3943,17 +3987,27 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
 
         spec.layers.push_back(src);
     }
-    spec.structures = map.structures;
     spec.structure_style = map.structure_style;
-    spec.placements.assign(map.structures.size(), StructurePlacement{});
-    for (std::size_t i = 0; i < map.structures.size(); ++i) {
-        StructureStyle const& s = map.structures[i].style;
-        StructurePlacement& placement = spec.placements[i];
-        if (!(s.fill_color == map.structure_style.fill_color)) placement.fill_color = s.fill_color;
-        if (!(s.grid_color == map.structure_style.grid_color)) placement.grid_color = s.grid_color;
-        if (!(s.outline_color == map.structure_style.outline_color)) {
-            placement.outline_color = s.outline_color;
+    std::vector<bool> in_run(map.structures.size(), false);
+    for (MapFeature const& f : map.features) {
+        FeatureSource feature;
+        feature.look = f.look;
+        feature.seed = f.seed;
+        feature.mirror = false;
+        for (std::uint32_t k = 0; k < f.structure_count; ++k) {
+            std::size_t const i = f.first_structure + k;
+            in_run[i] = true;
+            StructurePrimitive block = map.structures[i];
+            block.surface = StructureSurface::k_structured;
+            feature.blocks.push_back(block);
+            feature.block_placements.push_back(exportedPlacement(block.style, map.structure_style));
         }
+        spec.features.push_back(feature);
+    }
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        if (in_run[i]) continue;
+        spec.structures.push_back(map.structures[i]);
+        spec.placements.push_back(exportedPlacement(map.structures[i].style, map.structure_style));
     }
     spec.regions = map.regions;
     spec.region_placements.assign(map.regions.size(), RegionPlacement{});
