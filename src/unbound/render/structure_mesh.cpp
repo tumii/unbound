@@ -649,15 +649,24 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments) 
     }
 }
 
-/// \brief Emits a k_sphere: `rings` latitude bands (south pole to north pole) by
-///   `segments` longitudes starting at world +x, CCW seen from +z; the two polar bands are
-///   triangle fans, every other band quads.
-/// \detail The only crease is the equator (the band boundary at latitude 0, present because
-///   `rings` is even). local_position is (longitude * R, latitude * R, R). Yaw ignored.
-/// \pre `rings` is even and at least 2.
-void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments, int rings) {
-    double const radius = s.radius_mm;
-    Vec3d const center{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+/// \brief Emits a round solid in the frame (`lx`, `ly`, `lz`) about `center`: a bottom
+///   hemisphere of radius R centred at -h * lz, a side band (only when h > 0) and a top hemisphere
+///   centred at +h * lz, each hemisphere `bands` latitude bands, by `segments` longitudes starting
+///   at local +x and running toward local +y.
+/// \detail Emission order: the bottom hemisphere's bands from the south pole to its rim, the side
+///   band (one quad per longitude), the top hemisphere's bands from its rim to the north pole. Each
+///   polar band is a triangle fan whose pole vertex sits at the band's mid-longitude; every other
+///   band is quads. Band boundary latitudes are -pi/2 + pi * i / (2 * bands), i = 0 .. 2 * bands.
+///   The crease edges are the edges on the rim circles (local z = -+h); with h == 0 the two rims
+///   are one circle. local_position is (longitude * R, m, R), m = latitude * R - h on the bottom
+///   hemisphere, the local z on the side and latitude * R + h on the top. Normals are the flat
+///   facets' outward normals (facetNormal with the local outward direction at the facet's mid
+///   angles).
+/// \pre `lx`, `ly`, `lz` orthonormal and right-handed, R > 0, h >= 0, `segments` >= 3,
+///   `bands` >= 1.
+void addRound(StructureMesh& mesh, Vec3d const& center, Vec3d const& lx, Vec3d const& ly,
+              Vec3d const& lz, double radius, double h, int segments, int bands) {
+    int const rings = 2 * bands;
     auto const latitude_of = [rings](int ring) {
         return -0.5 * std::numbers::pi +
                std::numbers::pi * static_cast<double>(ring) / static_cast<double>(rings);
@@ -665,48 +674,92 @@ void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments, i
     auto const longitude_of = [&](int i) {
         return 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(segments);
     };
-    auto const surface = [&](double latitude, double longitude) {
-        return Vec3d{center.x + radius * std::cos(latitude) * std::cos(longitude),
-                     center.y + radius * std::cos(latitude) * std::sin(longitude),
-                     center.z + radius * std::sin(latitude)};
+    auto const to_world = [&](Vec3d const& l) {
+        return Vec3d{center.x + l.x * lx.x + l.y * ly.x + l.z * lz.x,
+                     center.y + l.x * lx.y + l.y * ly.y + l.z * lz.y,
+                     center.z + l.x * lx.z + l.y * ly.z + l.z * lz.z};
     };
-    auto const grid = [&](double latitude, double longitude) {
-        return Vec3d{longitude * radius, latitude * radius, radius};
+    auto const direction = [&](Vec3d const& l) {
+        return Vec3d{l.x * lx.x + l.y * ly.x + l.z * lz.x, l.x * lx.y + l.y * ly.y + l.z * lz.y,
+                     l.x * lx.z + l.y * ly.z + l.z * lz.z};
     };
-    for (int ring = 0; ring < rings; ++ring) {
+    auto const surface = [&](double latitude, double longitude, double offset) {
+        return to_world(Vec3d{radius * std::cos(latitude) * std::cos(longitude),
+                              radius * std::cos(latitude) * std::sin(longitude),
+                              offset + radius * std::sin(latitude)});
+    };
+    auto const grid = [&](double latitude, double longitude, double offset) {
+        return Vec3d{longitude * radius, latitude * radius + offset, radius};
+    };
+    auto const hemisphere_band = [&](int ring) {
+        double const offset = ring < bands ? -h : h;
         double const lat0 = latitude_of(ring);
         double const lat1 = latitude_of(ring + 1);
-        bool const lower_is_equator = 2 * ring == rings;
-        bool const upper_is_equator = 2 * (ring + 1) == rings;
+        bool const lower_is_rim = ring == bands;
+        bool const upper_is_rim = ring + 1 == bands;
         for (int i = 0; i < segments; ++i) {
             double const lon0 = longitude_of(i);
             double const lon1 = longitude_of(i + 1);
-            Vec3d const hint = surface(0.5 * (lat0 + lat1), 0.5 * (lon0 + lon1)) - center;
+            double const lat_mid = 0.5 * (lat0 + lat1);
+            double const lon_mid = 0.5 * (lon0 + lon1);
+            Vec3d const hint =
+                direction(Vec3d{std::cos(lat_mid) * std::cos(lon_mid),
+                                std::cos(lat_mid) * std::sin(lon_mid), std::sin(lat_mid)});
             if (ring == 0) {
-                Vec3d const pole = surface(lat0, 0.5 * (lon0 + lon1));
-                Vec3d const p1 = surface(lat1, lon1);
-                Vec3d const p2 = surface(lat1, lon0);
+                Vec3d const pole = surface(lat0, lon_mid, offset);
+                Vec3d const p1 = surface(lat1, lon1, offset);
+                Vec3d const p2 = surface(lat1, lon0, offset);
                 addTri(mesh, pole, p1, p2, facetNormal(pole, p1, p2, hint),
-                       grid(lat0, 0.5 * (lon0 + lon1)), grid(lat1, lon1), grid(lat1, lon0),
-                       {false, upper_is_equator, false});
+                       grid(lat0, lon_mid, offset), grid(lat1, lon1, offset),
+                       grid(lat1, lon0, offset), {false, upper_is_rim, false});
             } else if (ring == rings - 1) {
-                Vec3d const p0 = surface(lat0, lon0);
-                Vec3d const p1 = surface(lat0, lon1);
-                Vec3d const pole = surface(lat1, 0.5 * (lon0 + lon1));
-                addTri(mesh, p0, p1, pole, facetNormal(p0, p1, pole, hint), grid(lat0, lon0),
-                       grid(lat0, lon1), grid(lat1, 0.5 * (lon0 + lon1)),
-                       {lower_is_equator, false, false});
+                Vec3d const p0 = surface(lat0, lon0, offset);
+                Vec3d const p1 = surface(lat0, lon1, offset);
+                Vec3d const pole = surface(lat1, lon_mid, offset);
+                addTri(mesh, p0, p1, pole, facetNormal(p0, p1, pole, hint),
+                       grid(lat0, lon0, offset), grid(lat0, lon1, offset),
+                       grid(lat1, lon_mid, offset), {lower_is_rim, false, false});
             } else {
-                Vec3d const p0 = surface(lat0, lon0);
-                Vec3d const p1 = surface(lat0, lon1);
-                Vec3d const p2 = surface(lat1, lon1);
-                Vec3d const p3 = surface(lat1, lon0);
-                addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint), grid(lat0, lon0),
-                        grid(lat0, lon1), grid(lat1, lon1), grid(lat1, lon0),
-                        {lower_is_equator, false, upper_is_equator, false});
+                Vec3d const p0 = surface(lat0, lon0, offset);
+                Vec3d const p1 = surface(lat0, lon1, offset);
+                Vec3d const p2 = surface(lat1, lon1, offset);
+                Vec3d const p3 = surface(lat1, lon0, offset);
+                addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint),
+                        grid(lat0, lon0, offset), grid(lat0, lon1, offset),
+                        grid(lat1, lon1, offset), grid(lat1, lon0, offset),
+                        {lower_is_rim, false, upper_is_rim, false});
             }
         }
+    };
+    for (int ring = 0; ring < bands; ++ring) hemisphere_band(ring);
+    if (h > 0.0) {
+        for (int i = 0; i < segments; ++i) {
+            double const lon0 = longitude_of(i);
+            double const lon1 = longitude_of(i + 1);
+            double const lon_mid = 0.5 * (lon0 + lon1);
+            Vec3d const hint = direction(Vec3d{std::cos(lon_mid), std::sin(lon_mid), 0.0});
+            Vec3d const p0 = surface(0.0, lon0, -h);
+            Vec3d const p1 = surface(0.0, lon1, -h);
+            Vec3d const p2 = surface(0.0, lon1, h);
+            Vec3d const p3 = surface(0.0, lon0, h);
+            addQuad(mesh, p0, p1, p2, p3, facetNormal(p0, p1, p2, hint),
+                    Vec3d{lon0 * radius, -h, radius}, Vec3d{lon1 * radius, -h, radius},
+                    Vec3d{lon1 * radius, h, radius}, Vec3d{lon0 * radius, h, radius},
+                    {true, false, true, false});
+        }
     }
+    for (int ring = bands; ring < rings; ++ring) hemisphere_band(ring);
+}
+
+/// \brief Emits a k_sphere: `rings` latitude bands (south pole to north pole) by
+///   `segments` longitudes starting at world +x, CCW seen from +z; the two polar bands are
+///   triangle fans, every other band quads.
+/// \detail addRound in the world frame with h = 0 and rings / 2 bands per hemisphere. The only
+///   crease is the equator. local_position is (longitude * R, latitude * R, R). Yaw ignored.
+/// \pre `rings` is even and at least 2.
+void addSphere(StructureMesh& mesh, StructurePrimitive const& s, int segments, int rings) {
+    addRound(mesh, Vec3d{s.center_x_mm, s.center_y_mm, s.center_z_mm}, Vec3d{1.0, 0.0, 0.0},
+             Vec3d{0.0, 1.0, 0.0}, Vec3d{0.0, 0.0, 1.0}, s.radius_mm, 0.0, segments, rings / 2);
 }
 
 /// \brief One polyline of a bend's cross-section, in the section plane (x = s along u(phi), z up,
@@ -1067,6 +1120,24 @@ StructureMesh buildStructureMesh(GameMap const& map, std::optional<int> arc_segm
                     addSphere(mesh, s, longitudes, longitudes / 2);
                 }
                 break;
+            case StructureKind::k_capsule: {
+                StructureAxes const axes = structureAxes(s);
+                Vec3d const center{s.center_x_mm, s.center_y_mm, s.center_z_mm};
+                int longitudes = 0;
+                int bands = 0;
+                if (arc_segments) {
+                    longitudes = std::max(3, *arc_segments);
+                    bands = k_structure_fixed_sphere_rings / 2;
+                } else {
+                    int const n = structureArcSegments(s.radius_mm, 2.0 * std::numbers::pi);
+                    longitudes = (n + 3) / 4 * 4;
+                    bands = longitudes / 4;
+                }
+                addRound(mesh, center, Vec3d{axes.x.x, axes.x.y, axes.x.z},
+                         Vec3d{axes.y.x, axes.y.y, axes.y.z}, Vec3d{axes.z.x, axes.z.y, axes.z.z},
+                         s.radius_mm, s.half_z_mm, longitudes, bands);
+                break;
+            }
             case StructureKind::k_bend:
                 addBend(mesh, s, arc_segments);
                 break;
