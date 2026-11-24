@@ -191,8 +191,8 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   every stow solid of `armLayoutStows(suit)` and each solid's mirror image in `x`, and outside
 ///   every firable column; within `k_suit_mesh_envelope_tolerance_mm` (surface-net rounding) every
 ///   vertex has `|right| <= W_t + k_pack_shell_mm`; below `T - 3 k_pack_shell_mm` `forward >=
-///   L.backpack_rear`, and at heights at or above `u_c + k_pack_cell_mm` (`u_c` as
-///   `spineRidgeRearMm`) `forward >= L.backpack_rear + rear_inset_mm`.
+///   L.backpack_rear`, and from `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there
+///   `forward >= L.backpack_rear + rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
@@ -208,11 +208,12 @@ struct SpineRidgeSeat {
 ///   mm of the zero set; `normal` the unit gradient of `spineRidgeOutsideMm` by central differences
 ///   of half step 1 mm, so it points outward and `normal.forward < 0`. nullopt where the line
 ///   misses the ridge: below `T - 3 k_pack_shell_mm`, with `|r|` past the larger of
-///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F`, `k_spine_foot_half_width_mm[suit]`, plus
-///   `k_pack_shell_mm`; below `spineRidgeBottomMm(suit)`; above its top, which on a suit
-///   without a socket on the ridge means the crown, closing just below `T`. The line is walked in
-///   steps of `k_spine_seat_step_mm`, so a sliver thinner than one step can be passed. `r` and `-r`
-///   give mirrored seats. Pure, deterministic.
+///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
+///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
+///   `spineRidgeBottomMm(suit)`; above its top, which on a suit without a socket on the ridge means
+///   the crown, closing just below `T`. The line is walked in steps of `k_spine_seat_step_mm`, so a
+///   sliver thinner than one step can be passed. `r` and `-r` give mirrored seats. Pure,
+///   deterministic.
 /// \pre as `spineRidgeRearMm`.
 [[nodiscard]] std::optional<SpineRidgeSeat> spineRidgeRearSeat(suit::SuitType suit, double r,
                                                                double u, double rear_inset_mm);
