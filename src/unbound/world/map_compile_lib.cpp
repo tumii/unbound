@@ -975,6 +975,200 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
     return out;
 }
 
+// The message of a map_compile failure without its "map_compile: " prefix.
+std::string failureReason(std::runtime_error const& e) {
+    std::string const prefix = "map_compile: ";
+    std::string message = e.what();
+    if (message.starts_with(prefix)) message.erase(0, prefix.size());
+    return message;
+}
+
+// parseStructure on `s`, any failure rethrown as `<ctx>: <its message>`.
+StructurePrimitive parseStructureIn(json const& s, StructurePlacement* placement,
+                                    std::string const& ctx) {
+    try {
+        return parseStructure(s, placement);
+    } catch (std::runtime_error const& e) {
+        fail(ctx + ": " + failureReason(e));
+    }
+}
+
+// The feature look named by `j`, or nullopt for a non-string or another name.
+std::optional<FeatureLook> parseFeatureLook(json const& j) {
+    if (!j.is_string()) return std::nullopt;
+    std::string const text = j.get<std::string>();
+    if (text == "rock") return FeatureLook::k_rock;
+    if (text == "cliff") return FeatureLook::k_cliff;
+    if (text == "crystal") return FeatureLook::k_crystal;
+    return std::nullopt;
+}
+
+// A cliff's plan points: 2 to 64 [x, y] number pairs, else ctx's point-count failure.
+std::vector<std::array<double, 2>> parseCliffPoints(json const& j, std::string const& ctx) {
+    std::string const message = ctx + ": cliff needs 2 to 64 points";
+    if (!j.contains("points_mm")) fail(message);
+    json const& points = j.at("points_mm");
+    if (!points.is_array() || points.size() < 2 || points.size() > 64) fail(message);
+    std::vector<std::array<double, 2>> out;
+    for (json const& p : points) {
+        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+            fail(message);
+        }
+        out.push_back({p[0].get<double>(), p[1].get<double>()});
+    }
+    return out;
+}
+
+// A cliff's stadium polyline as blocks: a round cap (frustum) per point and a yawed box per
+// segment, in the order point 0, segment 0, point 1, ..., point n - 1.
+void expandCliff(json const& j, std::string const& ctx, FeatureSource* feature) {
+    std::vector<std::array<double, 2>> const points = parseCliffPoints(j, ctx);
+    if (!j.contains("half_width_mm") || !j.at("half_width_mm").is_number() ||
+        !(j.at("half_width_mm").get<double>() > 0.0)) {
+        fail(ctx + ": half_width_mm must be > 0");
+    }
+    double const w = j.at("half_width_mm").get<double>();
+    std::string const z_message = ctx + ": z_mm must be [bottom, top] with bottom < top";
+    if (!j.contains("z_mm")) fail(z_message);
+    json const& z = j.at("z_mm");
+    if (!z.is_array() || z.size() != 2 || !z[0].is_number() || !z[1].is_number()) fail(z_message);
+    double const bottom = z[0].get<double>();
+    double const top = z[1].get<double>();
+    if (!(bottom < top)) fail(z_message);
+    for (std::size_t k = 0; k + 1 < points.size(); ++k) {
+        if (points[k] == points[k + 1]) {
+            fail(ctx + ": cliff points " + std::to_string(k) + " and " + std::to_string(k + 1) +
+                 " coincide");
+        }
+    }
+    double const zc = 0.5 * (bottom + top);
+    double const hz = 0.5 * (top - bottom);
+    for (std::size_t k = 0; k < points.size(); ++k) {
+        StructurePrimitive cap;
+        cap.kind = StructureKind::k_frustum;
+        cap.center_x_mm = points[k][0];
+        cap.center_y_mm = points[k][1];
+        cap.center_z_mm = zc;
+        cap.radius_mm = w;
+        cap.top_radius_mm = w;
+        cap.half_z_mm = hz;
+        feature->blocks.push_back(cap);
+        if (k + 1 == points.size()) break;
+        double const dx = points[k + 1][0] - points[k][0];
+        double const dy = points[k + 1][1] - points[k][1];
+        StructurePrimitive box;
+        box.kind = StructureKind::k_box;
+        box.center_x_mm = 0.5 * (points[k][0] + points[k + 1][0]);
+        box.center_y_mm = 0.5 * (points[k][1] + points[k + 1][1]);
+        box.center_z_mm = zc;
+        box.yaw_rad = std::atan2(dy, dx);
+        box.half_x_mm = 0.5 * std::hypot(dx, dy);
+        box.half_y_mm = w;
+        box.half_z_mm = hz;
+        feature->blocks.push_back(box);
+    }
+    feature->block_placements.resize(feature->blocks.size());
+}
+
+// One "features" entry (see parseManifest's Doxygen for the forms and the failure order).
+FeatureSource parseFeature(json const& j, std::size_t index) {
+    std::string const ctx = "manifest.features[" + std::to_string(index) + "]";
+    if (!j.is_object()) fail(ctx + ": expected an object");
+    std::optional<FeatureLook> const look =
+        j.contains("look") ? parseFeatureLook(j.at("look")) : std::nullopt;
+    if (!look) fail(ctx + ": look must be rock, cliff or crystal");
+    bool const blocks_form = j.contains("blocks");
+    bool const cliff_form = !blocks_form && *look == FeatureLook::k_cliff;
+    static constexpr std::array<char const*, 6> k_common = {
+        "look", "seed", "mirror", "fill_color", "grid_color", "outline_color"};
+    static constexpr std::array<char const*, 6> k_capsule = {"center_mm",       "radius_mm",
+                                                             "half_length_mm",  "tilt_deg",
+                                                             "tilt_toward_deg", "ground_relative"};
+    static constexpr std::array<char const*, 3> k_cliff = {"points_mm", "half_width_mm", "z_mm"};
+    for (auto const& [key, value] : j.items()) {
+        auto const is_key = [&key](char const* k) { return key == k; };
+        bool allowed = std::ranges::any_of(k_common, is_key);
+        if (blocks_form) {
+            allowed = allowed || key == "blocks";
+        } else if (cliff_form) {
+            allowed = allowed || std::ranges::any_of(k_cliff, is_key);
+        } else {
+            allowed = allowed || std::ranges::any_of(k_capsule, is_key);
+        }
+        if (!allowed) fail(ctx + ": unknown field \"" + key + "\"");
+    }
+    FeatureSource out;
+    out.look = *look;
+    out.seed = static_cast<std::uint32_t>(index);
+    if (j.contains("seed")) {
+        json const& seed = j.at("seed");
+        bool const in_range =
+            seed.is_number_unsigned()
+                ? seed.get<std::uint64_t>() <= std::numeric_limits<std::uint32_t>::max()
+                : seed.is_number_integer() && seed.get<std::int64_t>() >= 0;
+        if (!in_range) fail(ctx + ": seed must be an integer in [0, 4294967295]");
+        out.seed = static_cast<std::uint32_t>(seed.get<std::uint64_t>());
+    }
+    StructurePlacement colours;
+    try {
+        out.mirror = optBool(j, "mirror", true, "structure.mirror");
+        if (j.contains("fill_color")) {
+            colours.fill_color = parseLayerRgba(j.at("fill_color"), "structure.fill_color");
+        }
+        if (j.contains("grid_color")) {
+            colours.grid_color = parseLayerRgba(j.at("grid_color"), "structure.grid_color");
+        }
+        if (j.contains("outline_color")) {
+            colours.outline_color =
+                parseLayerRgba(j.at("outline_color"), "structure.outline_color");
+        }
+    } catch (std::runtime_error const& e) {
+        fail(ctx + ": " + failureReason(e));
+    }
+
+    if (blocks_form) {
+        json const& blocks = j.at("blocks");
+        if (!blocks.is_array() || blocks.empty()) fail(ctx + ": blocks must be a non-empty array");
+        static constexpr std::array<char const*, 7> k_refused = {
+            "mirror", "carve_terrain", "carve_bottom_mm", "carve_inset_mm",
+            "cuts",   "slope",         "bowl_ends"};
+        for (std::size_t b = 0; b < blocks.size(); ++b) {
+            json const& block = blocks[b];
+            std::string const block_ctx = ctx + ".blocks[" + std::to_string(b) + "]";
+            if (block.is_object() && block.contains("kind") && block.at("kind").is_string()) {
+                std::string const kind = block.at("kind").get<std::string>();
+                if (kind == "arc" || kind == "bend") {
+                    fail(block_ctx + ": kind " + kind + " cannot be a feature block");
+                }
+            }
+            for (char const* key : k_refused) {
+                if (block.is_object() && block.contains(key)) {
+                    fail(block_ctx + ": \"" + key + "\" is not supported in a feature block");
+                }
+            }
+            StructurePlacement placement;
+            out.blocks.push_back(parseStructureIn(block, &placement, block_ctx));
+            out.block_placements.push_back(placement);
+        }
+    } else if (cliff_form) {
+        expandCliff(j, ctx, &out);
+    } else {
+        json capsule = {{"kind", "capsule"}};
+        for (char const* key : k_capsule) {
+            if (j.contains(key)) capsule[key] = j.at(key);
+        }
+        StructurePlacement placement;
+        out.blocks.push_back(parseStructureIn(capsule, &placement, ctx));
+        out.block_placements.push_back(placement);
+    }
+    for (StructurePlacement& placement : out.block_placements) {
+        if (!placement.fill_color) placement.fill_color = colours.fill_color;
+        if (!placement.grid_color) placement.grid_color = colours.grid_color;
+        if (!placement.outline_color) placement.outline_color = colours.outline_color;
+    }
+    return out;
+}
+
 // Central difference along one axis, degrading to a one-sided difference at a
 // grid edge or another absent neighbour (either side absent). Height inputs
 // are in millimetres; the result is a dimensionless slope (mm rise per mm run).
@@ -2710,6 +2904,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
         if (!callouts.is_array()) fail("manifest.callouts must be an array");
         for (std::size_t i = 0; i < callouts.size(); ++i) {
             spec.callouts.push_back(parseCallout(callouts[i], i));
+        }
+    }
+
+    if (doc.contains("features")) {
+        json const& features = doc.at("features");
+        if (!features.is_array()) fail("manifest.features must be an array");
+        for (std::size_t i = 0; i < features.size(); ++i) {
+            spec.features.push_back(parseFeature(features[i], i));
         }
     }
 
