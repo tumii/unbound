@@ -474,13 +474,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the overlay" too, since the ego is the only viewer there is to keep private from.
         if (std::optional<ChatRequest> const chat_request = chat_cursor.take(chat_buffer)) {
             std::vector<CommandPlayer> const players = localCommandPlayers(server);
-            CommandContext const context{map_catalog.listed,
-                                         map_catalog.all,
-                                         players,
-                                         server.modeRules(),
-                                         server.match().phase,
-                                         bot_roster.size(),
-                                         mapHostsSliceWars(*active_map)};
+            CommandContext context{map_catalog.listed,
+                                   map_catalog.all,
+                                   players,
+                                   server.modeRules(),
+                                   server.match().phase,
+                                   bot_roster.size(),
+                                   mapHostsSliceWars(*active_map)};
+            context.rights = CommandRights::k_host;
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request->scope, chat_request->text, context);
             if (auto* line = std::get_if<ChatLine>(&result)) {

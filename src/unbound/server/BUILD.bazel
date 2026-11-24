@@ -122,8 +122,23 @@ cc_library(
         "//src/unbound/world:team_palette",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
-        "//unbound/game:offered_modes",
+        "//src/unbound/world:command_grammar",
         "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "chat_command_rights_test",
+    srcs = ["chat_command_rights_test.cc"],
+    deps = [
+        ":chat_commands",
+        ":server_command",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
+        "//src/unbound/world:command_grammar",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

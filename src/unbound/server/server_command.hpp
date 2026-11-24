@@ -11,8 +11,9 @@
 
 namespace unbound {
 
-/// \brief Load the map `stem` from the catalogue and restart the match on it (`/force map`, a map
-///   vote); with `mode` set, switch to that mode on the new map as `/force mode` would.
+/// \brief Load the map `stem` from the catalogue and restart the match on it (`/map`,
+///   `/mode <mode> <map>`, a map vote); with `mode` set, switch to that mode on the new map as
+///   `/mode` would.
 struct ChangeMapCommand {
     std::string stem;
     std::optional<ModeKind> mode;  ///< unset = keep the current mode
@@ -71,8 +72,15 @@ struct RecordCommand {
     std::optional<replay::Fidelity> fidelity;  ///< k_start only; unset = the configured one
 };
 
-/// \brief What a vote may decide: the commands its `/force` twins queue.
-using VoteProposal = std::variant<ChangeMapCommand, KickCommand, SpectateCommand, MoveTeamCommand>;
+/// \brief Make the joiner `agent_id` an admin (`/admin <password>` for the sender itself,
+///   `/force admin <player>`); GameHost applies it at once, it is never queued.
+struct GrantAdminCommand {
+    std::uint64_t agent_id = 0;
+};
+
+/// \brief What a vote may decide: the commands their `/force` twins yield.
+using VoteProposal = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, KickCommand,
+                                  SpectateCommand, MoveTeamCommand>;
 
 /// \brief Call a vote on `proposal` (`/vote`); `question` names it in every vote line.
 struct CallVoteCommand {
@@ -91,7 +99,7 @@ struct CastVoteCommand {
 using ServerCommand =
     std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
                  SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand, ReadyCommand,
-                 ForceReadyCommand, CallVoteCommand, CastVoteCommand>;
+                 ForceReadyCommand, CallVoteCommand, CastVoteCommand, GrantAdminCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).
@@ -106,7 +114,8 @@ struct CommandPlayer {
     std::string name;
     std::uint8_t team = 0;  ///< k_spectator_team while spectating
     bool is_bot = false;
-    bool is_host = false;  ///< the listen host's or local player's own ego (k_ego_agent_id)
+    bool is_host = false;   ///< the listen host's or local player's own ego (k_ego_agent_id)
+    bool is_admin = false;  ///< a joiner GameHost holds as admin
 };
 
 }  // namespace unbound
