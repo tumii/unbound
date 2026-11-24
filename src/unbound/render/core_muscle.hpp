@@ -430,12 +430,15 @@ static_assert(k_core_muscle_fullness[0] < k_core_muscle_fullness[1] &&
 ///   `k_yoke` also `neckFormBounds(suit)`), grown by
 ///   `k_core_muscle_blend_mm / 4 + k_core_muscle_union_mm / 2` and two cells on every side (rounded
 ///   up to whole cells, centred on the bounds), cell `coreSkinCellMm(suit, part_index)`; on
-///   `k_chest` the bounds also hold `spineRidgeBounds(suit)` with its low `up` set to the stow
-///   floor less two cells, in the chest bone's frame as the chest. Every vertex `k_undersuit`.
-///   Closed, non-empty, deterministic; every vertex within one cell of the skin's surface
+///   `k_chest` the bounds also hold `spineRidgeBounds(suit)` with its low `up` set to
+///   `spineRidgeBottomMm(suit)` less two cells, in the chest bone's frame as the chest. Every
+///   vertex `k_undersuit`. Closed, non-empty, deterministic; every vertex within one cell of the
+///   skin's surface
 ///   (`|coreSkinOutsideMm| <= coreSkinCellMm` at it). On `k_chest` the mesh reaches the ridge's
-///   rear on the mirror plane: within one cell of `spineRidgeRearMm` at each height, outside a
-///   column's rounded rim, the ridge's own clause holds it inside.
+///   rear on the mirror plane: for every height `u` with `F + 3 k_pack_shell_mm <= u <=
+///   spineRidgeWholeSectionTopMm(suit)` some vertex lies within one cell in each axis of
+///   `spineRidgeRearSeat(suit, 0, u, 0)`'s point (there the ridge stands more than
+///   `k_core_muscle_union_mm` behind the undersuit, so the skin's surface is the ridge's).
 /// \pre as `coreSkinOutsideMm`.
 [[nodiscard]] EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index);
 

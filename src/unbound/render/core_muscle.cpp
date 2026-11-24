@@ -382,9 +382,7 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
     }
     if (solid.carries_ridge) {
         PackBounds const ridge = spineRidgeBounds(suit);
-        double const floor =
-            static_cast<double>(suitGeometry(suit).stow_floor_up.numerical_value_in(mm));
-        Point const ridge_low{ridge.low[0], ridge.low[1], floor - (2.0 * cell)};
+        Point const ridge_low{ridge.low[0], ridge.low[1], spineRidgeBottomMm(suit) - (2.0 * cell)};
         for (std::size_t axis = 0; axis < 3; ++axis) {
             bounds[0][axis] = std::min(bounds[0][axis], ridge_low[axis]);
             bounds[1][axis] = std::max(bounds[1][axis], ridge.high[axis]);
