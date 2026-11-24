@@ -236,6 +236,26 @@ cc_library(
     ],
 )
 
+# Where the HUD's build stamp sits: right of the first enabled score element.
+cc_library(
+    name = "build_stamp_layout",
+    hdrs = ["build_stamp_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":hud_layout"],
+)
+
+cc_test(
+    name = "build_stamp_layout_test",
+    srcs = ["build_stamp_layout_test.cc"],
+    deps = [
+        ":build_stamp_layout",
+        ":hud_layout",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "hud_layout_test",
     srcs = ["hud_layout_test.cc"],
@@ -2525,6 +2545,7 @@ cc_library(
     deps = [
         "//src/unbound/world:color_palette",
         ":api",
+        ":build_stamp_layout",
         ":compass_layout",
         ":crosshair_weapon",
         ":feed_glyph",
