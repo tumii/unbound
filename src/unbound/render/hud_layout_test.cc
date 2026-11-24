@@ -518,9 +518,8 @@ TEST(SerializeHudElementTest, OmitsPivotWhenEqualToAnchorIncludesWhenDifferent) 
     EXPECT_NE(serializeHudElement(diff_pivot).find("pivot="), std::string::npos);
 }
 
-// range=/terrain=/shots=/heading_up= at their defaults (k_minimap_default_range_m, true, true,
-// false) are omitted entirely; a non-default minimap line keeps the tokens and round-trips
-// identically.
+// A minimap line carries range=/terrain=/shots=/heading_up= even at their defaults (the header
+// spells the default form out), and a non-default line keeps its values; both round-trip.
 TEST(SerializeHudElementTest, MinimapAlwaysCarriesRangeTerrainShotsHeadingUp) {
     HudElement const defaults = parseOk("type=minimap anchor=top-right offset=-16,16 size=180,180");
     std::string const default_serialized = serializeHudElement(defaults);
@@ -549,6 +548,85 @@ TEST(SerializeHudElementTest, MinimapRangeAndHeadingUpRoundTrip) {
     EXPECT_TRUE(sameElement(e, back));
     EXPECT_FLOAT_EQ(back.range_m, 150.0f);
     EXPECT_TRUE(back.heading_up);
+}
+
+// The four minimap tokens of `s`, each exactly once, in the documented order, as
+// "range=.. terrain=.. shots=.. heading_up=..".
+void expectMinimapTokensOnceInOrder(std::string const& s, HudElement const& e) {
+    for (char const* key : {" range=", " terrain=", " shots=", " heading_up="}) {
+        std::size_t const first = s.find(key);
+        ASSERT_NE(first, std::string::npos) << key << " missing in " << s;
+        EXPECT_EQ(s.find(key, first + 1), std::string::npos) << key << " twice in " << s;
+    }
+    std::size_t const r = s.find(" range=");
+    std::size_t const t = s.find(" terrain=");
+    std::size_t const sh = s.find(" shots=");
+    std::size_t const h = s.find(" heading_up=");
+    EXPECT_LT(r, t) << s;
+    EXPECT_LT(t, sh) << s;
+    EXPECT_LT(sh, h) << s;
+    EXPECT_NE(s.find(std::string(" terrain=") + (e.terrain ? "1" : "0")), std::string::npos) << s;
+    EXPECT_NE(s.find(std::string(" shots=") + (e.shots ? "1" : "0")), std::string::npos) << s;
+    EXPECT_NE(s.find(std::string(" heading_up=") + (e.heading_up ? "1" : "0")), std::string::npos)
+        << s;
+}
+
+TEST(SerializeHudElementTest, MinimapEveryOffDefaultClassCarriesAllFourTokensAndRoundTrips) {
+    std::string const base = "type=minimap anchor=top-left offset=8,8 size=180,180";
+    for (char const* extra : {"", " range=250", " range=0.5", " terrain=0", " shots=0",
+                              " heading_up=1", " range=0.5 terrain=0 shots=0 heading_up=1"}) {
+        HudElement const e = parseOk(base + extra);
+        std::string const s = serializeHudElement(e);
+        expectMinimapTokensOnceInOrder(s, e);
+        HudElement const back = parseOk(s);
+        EXPECT_TRUE(sameElement(e, back)) << extra << " -> " << s;
+        EXPECT_EQ(serializeHudElement(back), s) << extra;
+    }
+}
+
+TEST(SerializeHudElementTest, MinimapRangeValueRoundTripsIntegralAndFractional) {
+    for (char const* range : {"250", "0.5"}) {
+        HudElement const e = parseOk(
+            std::string("type=minimap anchor=top-left offset=8,8 size=180,180 range=") + range);
+        HudElement const back = parseOk(serializeHudElement(e));
+        EXPECT_EQ(back.range_m, e.range_m) << range;
+    }
+    HudElement const defaults = parseOk("type=minimap anchor=top-left offset=8,8 size=180,180");
+    EXPECT_EQ(parseOk(serializeHudElement(defaults)).range_m, k_minimap_default_range_m);
+}
+
+TEST(SerializeHudElementTest, MinimapTokensFollowSizeAndTeamBg) {
+    HudElement const e = parseOk(
+        "type=minimap name=mm anchor=top-left offset=8,8 size=180,180 bg=#00000080 border=1 "
+        "team_border=1 team_bg=1 heading_up=1");
+    std::string const s = serializeHudElement(e);
+    expectMinimapTokensOnceInOrder(s, e);
+    std::size_t const team_bg = s.find("team_bg=1");
+    ASSERT_NE(team_bg, std::string::npos) << s;
+    EXPECT_LT(team_bg, s.find(" range=")) << s;
+    EXPECT_LT(s.find("size="), s.find(" range=")) << s;
+    EXPECT_TRUE(sameElement(e, parseOk(s)));
+}
+
+TEST(SerializeHudElementTest, NoNonMinimapTypeEverCarriesTheMinimapTokens) {
+    std::vector<TypeLine> lines = typeLines();
+    lines.push_back({HudElementType::k_voice_menu, k_default_voice_menu_line.data()});
+    for (TypeLine const& tl : lines) {
+        if (tl.type == HudElementType::k_minimap) continue;
+        std::string const s = serializeHudElement(parseOk(tl.line));
+        for (char const* key : {"range=", "terrain=", "shots=", "heading_up="}) {
+            EXPECT_EQ(s.find(key), std::string::npos) << key << " in " << s;
+        }
+    }
+}
+
+TEST(SerializeHudElementTest, OldShortMinimapLineParsesEqualToItsSerializedForm) {
+    std::string const old_line =
+        "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180";
+    HudElement const old_parse = parseOk(old_line);
+    std::string const canonical = serializeHudElement(old_parse);
+    EXPECT_NE(canonical, old_line);
+    EXPECT_TRUE(sameElement(old_parse, parseOk(canonical)));
 }
 
 TEST(SerializeHudElementTest, OmitsTeamBorderWhenFalseIncludesWhenTrue) {
@@ -2878,6 +2956,56 @@ TEST(ParseHudElementOffsetTest, SmokeOffsetlessFpsLineSitsInTheTopRightCorner) {
         EXPECT_FLOAT_EQ(r.w, 72.0f);
         EXPECT_FLOAT_EQ(r.h, 18.0f);
     }
+}
+
+// -- shipped file: spectator lines and canonical minimap lines ----------------------------------
+
+// The 64 values of the `<prefix>1..64` string fields of `config`, in field order.
+std::array<std::string, 64> prefixedLinesOf(GameConfig const& config, std::string_view prefix) {
+    std::array<std::string, 64> lines{};
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!field.key.starts_with(prefix)) continue;
+        int const n = std::stoi(std::string(field.key.substr(prefix.size())));
+        auto const* spec = std::get_if<StringField>(&field.spec);
+        if (spec == nullptr || n < 1 || n > 64) continue;
+        lines[static_cast<std::size_t>(n - 1)] = config.*(spec->member);
+    }
+    return lines;
+}
+
+GameConfig shippedHudConfig() {
+    std::ifstream file("configs/default.hud.cfg");
+    std::ostringstream text;
+    text << file.rdbuf();
+    EXPECT_FALSE(text.str().empty()) << "configs/default.hud.cfg missing";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
+    EXPECT_TRUE(parsed.ok());
+    return parsed.config;
+}
+
+TEST(ShippedHudFileTest, SpectatorLinesEqualGameConfigDefaults) {
+    std::array<std::string, 64> const file =
+        prefixedLinesOf(shippedHudConfig(), "spectator_element_");
+    std::array<std::string, 64> const defaults =
+        prefixedLinesOf(GameConfig{}, "spectator_element_");
+    for (std::size_t i = 0; i < file.size(); ++i) {
+        EXPECT_EQ(file[i], defaults[i]) << "spectator_element_" << i + 1;
+    }
+}
+
+TEST(ShippedHudFileTest, EveryMinimapLineIsInCanonicalForm) {
+    GameConfig const config = shippedHudConfig();
+    int minimaps = 0;
+    for (std::string_view prefix : {"hud_element_", "spectator_element_"}) {
+        for (std::string const& line : prefixedLinesOf(config, prefix)) {
+            if (line.empty()) continue;
+            HudElement const e = parseOk(line);
+            if (e.type != HudElementType::k_minimap) continue;
+            ++minimaps;
+            EXPECT_EQ(serializeHudElement(e), line);
+        }
+    }
+    EXPECT_GE(minimaps, 1);
 }
 
 }  // namespace
