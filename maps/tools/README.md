@@ -196,6 +196,7 @@ These live only in the checked-in classic sources (the default variants inherit 
 
 - `rotate_quarter_turns` on `rolling_hills`.
 - `dangerous_crossing_t1` has its own source, `maps/dangerous_crossing_t1_source/`: the `t1_dangerous_crossing` conversion with each base as one tapered box with cuts (flag tunnel, niches, shaft, roof tunnel), the pagodas as a roof over a 45° bevelled base, and each bridge block as a deck filler with two poles. A re-conversion of `t1_dangerous_crossing` does not reach it.
+- `dangerous_crossing_ta` has its own source, `maps/dangerous_crossing_ta_source/`: the `ta_dangerous_crossing` conversion's bridge deck with each base as a lower frustum, a box and a roof frustum with corner buttresses, a plus-shaped tunnel, two wedge balconies and a roof tunnel to the flag, each pier as one box, and the pagodas as a square roof over a 45° bevelled base. A re-conversion of `ta_dangerous_crossing` does not reach it.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 
