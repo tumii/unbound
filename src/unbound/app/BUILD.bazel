@@ -38,6 +38,26 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "build_stamp_text_test",
+    srcs = ["build_stamp_text_test.cc"],
+    deps = [
+        ":build_stamp_text",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "build_stamp_test",
+    srcs = ["build_stamp_test.cc"],
+    deps = [
+        ":build_stamp",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # FOV action-level -> render/fov.hpp FovCommands edge detection: the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.

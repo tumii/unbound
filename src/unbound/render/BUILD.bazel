@@ -245,6 +245,18 @@ cc_library(
 )
 
 cc_test(
+    name = "build_stamp_layout_test",
+    srcs = ["build_stamp_layout_test.cc"],
+    deps = [
+        ":build_stamp_layout",
+        ":hud_layout",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "hud_layout_test",
     srcs = ["hud_layout_test.cc"],
     data = ["//configs:default_cfgs"],
