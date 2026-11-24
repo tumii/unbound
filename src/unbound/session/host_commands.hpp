@@ -125,6 +125,7 @@ struct HostCommandOutcome {
 ///     flag is set (the value takes effect at the next ChangeMapCommand or SetModeCommand).
 ///   - CallVoteCommand, CastVoteCommand: nothing (GameHost runs votes before queuing what they
 ///     decide); no flag is set.
+/// \todo ISSUE 26-11-24-03 Command executor docs: ChangeMap parenthetical and CallVote list
 HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand const& pending);
 
 }  // namespace unbound
