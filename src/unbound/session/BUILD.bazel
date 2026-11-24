@@ -426,6 +426,7 @@ cc_library(
         "//src/unbound/server:server_command",
         "//src/unbound/world:map_data",
         "//unbound/game:game_mode",
+        "//unbound/game:rule_settings",
     ],
 )
 
