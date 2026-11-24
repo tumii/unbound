@@ -28,6 +28,10 @@ inline constexpr double k_feature_blend_mm = 150.0;
 /// \brief The width over which a box's, wedge's or frustum's faces round into each other in a
 ///   feature mesh, in mm: an edge of two faces recedes at most a quarter of it into the block.
 inline constexpr double k_feature_edge_round_mm = 150.0;
+/// \brief How far below its collision bottom the drawn bottom face of a block standing on the
+///   ground lies, in mm, so the mesh's bottom edge is under the ground and the block's sides reach
+///   it. More than half a cell: surface nets place an edge's vertices up to that far inside it.
+inline constexpr double k_feature_seat_depth_mm = 80.0;
 /// \brief The surface-nets cell of every feature mesh, in mm.
 inline constexpr double k_feature_cell_mm = 150.0;
 /// \brief A bound on the slope of a feature's visual field (smooth union plus relief): 1 for the
@@ -46,8 +50,23 @@ inline constexpr double k_feature_field_lipschitz =
 static_assert(k_feature_cliff_bed_stretch >= 1.0);
 /// \brief How far a rock or cliff mesh vertex may lie from its collision surface:
 ///   k_feature_relief_mm + k_feature_blend_mm / 4 + k_feature_cell_mm / 2.
+/// \detail A budget, not a derivation: the three terms name the relief, one blend of two blocks
+///   and the slack of a vertex in its cell. What the drawn field does inside it, with c = 1/4 +
+///   9/64 the most a fold of three values adds: outside the blocks, the relief plus c *
+///   k_feature_blend_mm where up to three blocks meet; inside, the relief plus c *
+///   k_feature_edge_round_mm at a box corner of three faces (less on an edge of two); under a
+///   seated block, k_feature_seat_depth_mm plus c * k_feature_blend_mm. The assertions below
+///   keep those three inside the budget. Not covered: more than three blocks meeting in one
+///   place, and a wedge's acute edges, which the rounding pulls back further along the ramp (the
+///   field value there stays within a quarter of k_feature_edge_round_mm per pair of faces).
 inline constexpr double k_feature_mesh_bound_mm =
     k_feature_relief_mm + (k_feature_blend_mm / 4.0) + (k_feature_cell_mm / 2.0);
+static_assert(k_feature_relief_mm + (25.0 / 64.0) * k_feature_blend_mm <= k_feature_mesh_bound_mm);
+static_assert(k_feature_relief_mm + (25.0 / 64.0) * k_feature_edge_round_mm <=
+              k_feature_mesh_bound_mm);
+static_assert(k_feature_seat_depth_mm + (25.0 / 64.0) * k_feature_blend_mm <=
+              k_feature_mesh_bound_mm);
+static_assert(k_feature_seat_depth_mm > k_feature_cell_mm / 2.0);
 
 /// \brief How far a crystal prism's rim corners and apexes lie inside its capsule's surface, in
 ///   mm: more than a float position's rounding at any map coordinate, so every stored vertex is
@@ -86,8 +105,14 @@ inline constexpr double k_crystal_prism_inset_mm = 0.25;
 ///   with |featureCollisionDistanceMm(v)| <= k_feature_mesh_bound_mm. Inside that bound the faces
 ///   of a box, wedge or frustum round into each other over k_feature_edge_round_mm, touching
 ///   blocks blend over k_feature_blend_mm, and the relief (at most k_feature_relief_mm) is value
-///   noise, on a cliff bedded horizontally (k_feature_cliff_bed_stretch). The grid is the box of
-///   the blocks' structureBounds grown by 2 k_feature_cell_mm + k_feature_relief_mm +
+///   noise, on a cliff bedded horizontally (k_feature_cliff_bed_stretch). A seated block is the
+///   exception at its bottom: a box, wedge or frustum whose local z axis is within 0.99 of world
+///   up and whose bottom face lies at most k_feature_cell_mm above the lowest point of the
+///   feature's blocks (the least structureBounds z) stands on the ground. Its bottom face is
+///   neither rounded into its sides nor moved by the relief; it is drawn flat,
+///   k_feature_seat_depth_mm below the collision bottom, so the sides run straight down past the
+///   ground line. Blocks higher in the feature (a lintel) keep a rounded bottom. The grid is the
+///   box of the blocks' structureBounds grown by 2 k_feature_cell_mm + k_feature_relief_mm +
 ///   k_feature_blend_mm on every side. Each such vertex's normal is the unit gradient of that
 ///   field. A crystal's capsule block: a hexagonal prism of six flat side quads between rims at
 ///   local z = -+half_z_mm (corners at radius r = radius_mm - k_crystal_prism_inset_mm, at the
@@ -108,8 +133,10 @@ void appendFeatureMeshes(GameMap const& map, StructureMesh* mesh);
 
 /// \brief The radius of a crystal's light, in mm.
 inline constexpr double k_crystal_light_radius_mm = 12000.0;
-/// \brief A crystal light's colour as a multiple of its fill's hue.
-inline constexpr float k_crystal_light_intensity = 1.0f;
+/// \brief A crystal light's colour as a multiple of its fill's hue. Above 1 so that the rock
+///   within a few metres takes the light's colour over its own and the wall beside the crystal
+///   passes the bloom threshold.
+inline constexpr float k_crystal_light_intensity = 4.0f;
 
 /// \brief The static lights of `map`'s crystals: one per k_crystal feature in map.features order
 ///   whose run is not empty and whose first block's fill has a hue (render::lightHue of its rgb),
