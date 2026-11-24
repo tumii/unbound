@@ -210,7 +210,7 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
 ///   Exactly one of: lines and no command (refusal, usage, listing); lines and a command; or
 ///   no lines and a command (forfeit, ready, /force ready, every /vote that calls one, y, yes,
 ///   n, no, the /admin login).
-/// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
+/// \todo ISSUE 26-09-15-15 Stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);
 
