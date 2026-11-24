@@ -148,11 +148,10 @@ struct PendingMapSwitch {
 ///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
 ///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
 ///   - Map switch: every ChangeMapCommand (a map, mode-with-map or dev_test_map command, or a
-///   passed map
-///     vote) is held k_map_switch_hold_s seconds of ticks before takePendingCommands returns it
-///     (pendingMapSwitch). Broadcast (deliverChat, k_server_chat_agent_id, ChatScope::k_all,
-///     clamped to k_max_chat_text_bytes): "switching map to <stem> (<mode name>) in
-///     <k_map_switch_hold_s> s" when one is queued (also when it replaces a held one, whose hold
+///     passed map vote) is held k_map_switch_hold_s seconds of ticks before takePendingCommands
+///     returns it (pendingMapSwitch). Broadcast (deliverChat, k_server_chat_agent_id,
+///     ChatScope::k_all, clamped to k_max_chat_text_bytes): "switching map to <stem> (<mode name>)
+///     in <k_map_switch_hold_s> s" when one is queued (also when it replaces a held one, whose hold
 ///     then starts again), then "switching map in <n> s" for each whole second n from
 ///     k_map_switch_hold_s - 1 down to 1 (tick()).
 ///   - Poll: once per tick(), after the vote verdict, every joiner with an agent id gets

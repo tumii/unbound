@@ -11,9 +11,9 @@
 
 namespace unbound {
 
-/// \brief Load the map `stem` from the catalogue and restart the match on it (`/map`, `/mode <mode>
-/// <map>`, a map
-///   vote); with `mode` set, switch to that mode on the new map as `/mode` would.
+/// \brief Load the map `stem` from the catalogue and restart the match on it (`/map`,
+///   `/mode <mode> <map>`, a map vote); with `mode` set, switch to that mode on the new map as
+///   `/mode` would.
 struct ChangeMapCommand {
     std::string stem;
     std::optional<ModeKind> mode;  ///< unset = keep the current mode

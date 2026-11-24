@@ -101,8 +101,10 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
 /// \brief Executes `command` against `context`. Pure.
 /// \detail Conventions: every reply line is at most k_max_chat_text_bytes (longer lines are
 ///   truncated). "Wrapped" means `prefix` + names joined by ", ", greedily split so each line
-///   fits; a name is never split across two lines unless it alone (on the first line, with the
-///   prefix) exceeds the bound, in which case that line is truncated. `<mode>` is
+///   fits; only the first line carries the prefix, later lines hold the continued names without
+///   it; an empty name list gives one line holding just the prefix. A name is never split across
+///   two lines unless it alone (on the first line, with the prefix) exceeds the bound, in which
+///   case that line is truncated. `<mode>` is
 ///   modeName(context.rules.kind). Integers are decimal digits only, at most 9 of them ("+1",
 ///   "-1", "1.0", "0x1", "" and a 10-digit string are not integers). A team is playable exactly
 ///   when it is not k_spectator_team and is 0 under rules.team_count == 0, else in [1,
@@ -132,7 +134,8 @@ inline constexpr std::array<std::string_view, 20> k_chat_command_help = {
 ///     "use /vote <word> or, as admin, /force <word>", a non-votable one "use /force <word> as
 ///     admin"; no command. Exception: "dev_test_map" without args lists for any rights ("maps: "
 ///     + all_map_names, wrapped).
-///   - "admin" (bare, any rights): no args: "usage: /admin <password>"; rights k_host: "you are
+///   - "admin" (bare, any rights), checked in this order: no args: "usage: /admin <password>";
+///   rights k_host: "you are
 ///     the host"; rights k_admin: "you are already admin"; admin_password empty: "admin login is
 ///     off"; the args joined by single spaces equal admin_password byte for byte:
 ///     GrantAdminCommand{sender} and no lines; else "wrong admin password".
