@@ -480,6 +480,14 @@ std::vector<TubeSample> thrusterStalkPath(ThrusterStalk const& stalk) {
                       stalk.radius_mm, stalk.radius_mm);
 }
 
+/// \brief The depth (mm) of pod `spec`'s outlet below its centre along its axis:
+///   `thrusterPodOutlet(spec.radius)`'s.
+double podOutletDepthMm(unbound::ThrusterGeometry const& spec) {
+    return static_cast<double>(unbound::render3d::thrusterPodOutlet(
+                                   static_cast<float>(spec.radius.numerical_value_in(unbound::mm)))
+                                   .center[2]);
+}
+
 /// \brief The two ends of a trunk ending in `stalk` as `addThrusters` documents: the socket sphere
 ///   on `socket_mm` and the bell from `stalk.bell_mm` to `stalk.nozzle_mm` in `armor_color`, the
 ///   nozzle disc of radius `disc_radius_mm` in `dish_color` at `dish_glow`.
@@ -534,6 +542,15 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.spawn.suit_type);
+    std::array<std::vector<TubeSample>, unbound::k_max_thrusters> trunk_paths{};
+    if (style == ThrusterStyle::k_antenna_stalk) {
+        for (std::size_t index = 0; index < poses.count; ++index) {
+            if (unbound::isHeelThruster(thrusters[index].role)) continue;
+            ThrusterPodPose const& pod = poses.pods[index];
+            trunk_paths[index] = thrusterStalkPath(
+                thrusterPodStalk(pod, pod.axis, podOutletDepthMm(thrusters[index])));
+        }
+    }
     for (std::size_t index = 0; index < poses.count; ++index) {
         unbound::ThrusterGeometry const& spec = thrusters[index];
         ThrusterPodPose const& pod = poses.pods[index];
@@ -578,15 +595,27 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
             }
             case ThrusterStyle::k_tentacle_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                addStripedTube(entity_renderer, thrusterStalkPath(stalk), armor_color,
-                               eyeOrbColor(effect_color), k_glow_peak_tentacle_stripe);
-                addThrusterStalkEnds(entity_renderer, stalk, pod.root_mm, flame_base_radius_mm,
-                                     armor_color, dish_color, glow);
+                std::array<CubicSpan, 2> const spans{thrusterLeadIn(pod.root_mm, pod.root_tangent),
+                                                     stalk.curve};
+                std::vector<TubeSample> const path =
+                    sampleTube(spans, k_thruster_stalk_samples, stalk.radius_mm, stalk.radius_mm);
+                addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(effect_color),
+                               k_glow_peak_tentacle_stripe);
+                addThrusterStalkEnds(entity_renderer, stalk, path.front().center_mm,
+                                     flame_base_radius_mm, armor_color, dish_color, glow);
                 break;
             }
             case ThrusterStyle::k_antenna_stalk: {
                 ThrusterStalk const stalk = pod_stalk();
-                addTelescopingTube(entity_renderer, thrusterAntenna(thrusterStalkPath(stalk)),
+                std::vector<std::vector<TubeSample>> others;
+                for (std::size_t other = 0; other < poses.count; ++other) {
+                    if (other != index && !trunk_paths[other].empty()) {
+                        others.push_back(trunk_paths[other]);
+                    }
+                }
+                std::vector<TubeSample> const& path = trunk_paths[index];
+                addTelescopingTube(entity_renderer,
+                                   thrusterAntennaFrom(path, thrusterRingClearArcMm(path, others)),
                                    armor_color, eyeOrbColor(effect_color),
                                    k_glow_peak_telescope_ring);
                 entity_renderer.addSphere(toRenderVec3(stalk.bell_mm), stalk.radius_mm,

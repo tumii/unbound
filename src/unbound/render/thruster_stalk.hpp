@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <limits>
 #include <span>
+#include <vector>
 
 #include "src/unbound/render/tube_path.hpp"
 #include "unbound/common/vec3.hpp"
@@ -91,5 +92,52 @@ struct ThrusterStalk {
 ///   `k_telescope_ring_min_half_width_mm`: it trades that legibility floor for sleeve visibility on
 ///   a strongly bent stalk. Pure, deterministic.
 [[nodiscard]] TelescopeTube thrusterAntenna(std::span<TubeSample const> path);
+
+/// \brief The least distance (mm) between the centre line where a DEEP antenna's ring sits and
+///   any other trunk's centre line: two rings of `k_telescope_ring_radius_share` times the stalk
+///   radius side by side, so a ring clears the neighbouring trunk and its ring (engineering).
+inline constexpr double k_thruster_ring_clearance_mm =
+    2.0 * k_telescope_ring_radius_share * k_thruster_stalk_radius_mm;
+
+/// \brief Where on `path` a DEEP antenna's rings may start: the `arc_mm` of the first sample from
+///   which on every sample of `path` lies at least `k_thruster_ring_clearance_mm` from every
+///   sample of every path in `others`.
+/// \pre `path` empty or as `sampleTube` makes it.
+/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives 0; `others` empty, or every
+///   sample clear, gives `path.front().arc_mm` (0 on a `sampleTube` path); when the last sample
+///   is not clear, `L`. Distances are between sample centres only. Pure, deterministic.
+[[nodiscard]] double thrusterRingClearArcMm(std::span<TubeSample const> path,
+                                            std::span<std::vector<TubeSample> const> others);
+
+/// \brief `path` as a DEEP antenna whose rings all lie at or past arc `from_arc_mm`: one plain
+///   sleeve from the root to there, then `thrusterAntenna` of the path past it.
+/// \pre `path` empty or as `sampleTube` makes it; `from_arc_mm` finite.
+/// \detail With `L` the last sample's `arc_mm`: an empty `path` gives an empty tube;
+///   `from_arc_mm <= 0` gives `thrusterAntenna(path)`; `from_arc_mm >= L` gives the sleeves of
+///   `thrusterAntenna(path)` and no ring. Otherwise, with `K = tubeSampleAt(path, from_arc_mm)`
+///   and `R` the path `K`, then every sample of `path` with `arc_mm > from_arc_mm`, each `arc_mm`
+///   less `from_arc_mm`: the sleeves are `{path.front().center_mm, K.center_mm,
+///   path.front().radius_mm, K.radius_mm}` followed by the sleeves of `thrusterAntenna(R)`, the
+///   rings those of `thrusterAntenna(R)`. So the first sleeve ends on `K` with the radius the next
+///   one starts with, every ring's centre lies past `K` by `(L - from_arc_mm) /
+///   k_thruster_antenna_sleeves` of arc or more, and the last sleeve ends on the path's last
+///   centre. Pure, deterministic.
+[[nodiscard]] TelescopeTube thrusterAntennaFrom(std::span<TubeSample const> path,
+                                                double from_arc_mm);
+
+/// \brief How far behind its root (mm) a CORE trunk's drawn tube starts, along the root's tangent:
+///   one stalk radius, so the tube's rounded start lies inside the body and its stripes leave the
+///   skin without an end edge (engineering).
+inline constexpr double k_thruster_lead_in_mm = k_thruster_stalk_radius_mm;
+
+/// \brief The straight piece a CORE trunk's drawn tube starts with, ending on the root.
+/// \pre `root_tangent` unit; every input finite.
+/// \detail `control_mm = (root_mm - l root_tangent, root_mm - (2 l / 3) root_tangent, root_mm - (l
+///   / 3) root_tangent, root_mm)`, `l = k_thruster_lead_in_mm`: a straight span of length `l`
+///   along `root_tangent` with uniform speed, so it ends on the root moving along
+///   `root_tangent`, the direction `thrusterStalk`'s curve leaves the root in (the joined path has
+///   no kink). Pure, deterministic.
+[[nodiscard]] CubicSpan thrusterLeadIn(Vec3<double> const& root_mm,
+                                       Vec3<double> const& root_tangent);
 
 }  // namespace unbound::render
