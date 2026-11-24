@@ -22,6 +22,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // physics/ski_field.hpp's pure functions, from their Doxygen. Seeds are read from constants.hpp,
@@ -1481,6 +1482,130 @@ TEST(SkiLockBoardClearanceTest, IsTheEdgeHeightOverFloorUnderAtTheFeetHeight) {
                 << suit::name(t) << " " << c.edge_x_mm << " " << c.z_mm;
         }
     }
+}
+
+// --- solid_surface and skiSurfaceTakesLock ---
+
+GameMap floorWithUnstructuredWall() {
+    GameMap map = floorWithWall();
+    map.structures.back().surface = StructureSurface::k_unstructured;
+    return map;
+}
+
+TEST(SkiSurfaceSolidSurfaceTest, AStructureSurfaceCarriesItsSolidsSurface) {
+    GameMap const built = floorWithWall();
+    GameMap const rock = floorWithUnstructuredWall();
+    Vec3<Length> const feet = besideWall(100.0);
+    for (Length const range : {Length{k_ski_range}, Length{k_ski_range + 500.0 * mm}}) {
+        SkiSurface const a =
+            skiSurfaceWithin(built, built.structures, feet, lightCapsule(), k_up, range);
+        SkiSurface const b =
+            skiSurfaceWithin(rock, rock.structures, feet, lightCapsule(), k_up, range);
+        ASSERT_EQ(a.kind, SkiSurfaceKind::k_structure);
+        ASSERT_EQ(b.kind, SkiSurfaceKind::k_structure);
+        EXPECT_EQ(a.solid_surface, StructureSurface::k_structured);
+        EXPECT_EQ(b.solid_surface, StructureSurface::k_unstructured);
+    }
+    EXPECT_EQ(skiSurface(rock, rock.structures, feet, lightCapsule(), k_up).solid_surface,
+              StructureSurface::k_unstructured);
+}
+
+TEST(SkiSurfaceSolidSurfaceTest, TerrainRegionAndNothingFoundAreStructured) {
+    GameMap const flat = flatFloor();
+    SkiSurface const terrain =
+        skiSurface(flat, flat.structures, feetMm(0.0, 0.0, 50.0), lightCapsule(), k_up);
+    ASSERT_EQ(terrain.kind, SkiSurfaceKind::k_terrain);
+    EXPECT_EQ(terrain.solid_surface, StructureSurface::k_structured);
+
+    GameMap const shaft = flatSlabWithShaft();
+    SkiSurface const region =
+        skiSurface(shaft, shaft.structures, feetMm(3000.0 - lightRadiusMm() - 100.0, 0.0, 3500.0),
+                   lightCapsule(), k_up);
+    ASSERT_EQ(region.kind, SkiSurfaceKind::k_region);
+    EXPECT_EQ(region.solid_surface, StructureSurface::k_structured);
+
+    SkiSurface const none =
+        skiSurface(flat, flat.structures, feetMm(0.0, 0.0, 5000.0), lightCapsule(), k_up);
+    ASSERT_FALSE(none.found);
+    EXPECT_EQ(none.solid_surface, StructureSurface::k_structured);
+}
+
+TEST(SkiSurfaceSolidSurfaceTest, AnUnstructuredTwinFindsTheBitIdenticalSurface) {
+    GameMap const built = floorWithWall();
+    GameMap const rock = floorWithUnstructuredWall();
+    for (Vec3<Length> const& feet :
+         {besideWall(50.0), besideWall(200.0), besideWall(300.0, 100.0), besideWall(50.0, 400.0)}) {
+        expectSameSurface(skiSurface(built, built.structures, feet, lightCapsule(), k_up),
+                          skiSurface(rock, rock.structures, feet, lightCapsule(), k_up), "twin");
+        expectSameSurface(skiSurfaceWithin(built, built.structures, feet, lightCapsule(), k_up,
+                                           k_ski_range + 300.0 * mm),
+                          skiSurfaceWithin(rock, rock.structures, feet, lightCapsule(), k_up,
+                                           k_ski_range + 300.0 * mm),
+                          "twin within");
+    }
+}
+
+SkiSurface structureFace(Vec3<double> const& normal,
+                         StructureSurface surface = StructureSurface::k_structured) {
+    SkiSurface s;
+    s.found = true;
+    s.kind = SkiSurfaceKind::k_structure;
+    s.normal = normal;
+    s.distance = 0.0 * mm;
+    s.solid_surface = surface;
+    return s;
+}
+
+TEST(SkiSurfaceTakesLockTest, AFoundStructuredFaceInTheLockBandTakesALock) {
+    EXPECT_TRUE(skiSurfaceTakesLock(structureFace({1.0, 0.0, 0.0}), k_up));
+    EXPECT_TRUE(skiSurfaceTakesLock(structureFace(faceAt(70.0)), k_up));
+}
+
+TEST(SkiSurfaceTakesLockTest, TheSameFaceUnstructuredDoesNot) {
+    EXPECT_FALSE(skiSurfaceTakesLock(
+        structureFace({1.0, 0.0, 0.0}, StructureSurface::k_unstructured), k_up));
+    EXPECT_FALSE(
+        skiSurfaceTakesLock(structureFace(faceAt(70.0), StructureSurface::k_unstructured), k_up));
+}
+
+TEST(SkiSurfaceTakesLockTest, ASurfaceNotFoundDoesNotWhateverItsOtherFields) {
+    SkiSurface s = structureFace({1.0, 0.0, 0.0});
+    s.found = false;
+    EXPECT_FALSE(skiSurfaceTakesLock(s, k_up));
+    EXPECT_FALSE(skiSurfaceTakesLock(SkiSurface{}, k_up));
+}
+
+TEST(SkiSurfaceTakesLockTest, AFaceOutsideTheBandDoesNot) {
+    EXPECT_FALSE(skiSurfaceTakesLock(structureFace(k_up), k_up));
+    EXPECT_FALSE(skiSurfaceTakesLock(structureFace(faceAt(55.0)), k_up));
+    double const beyond = 2.0 * k_ski_overhang_slack;
+    EXPECT_FALSE(
+        skiSurfaceTakesLock(structureFace({std::sqrt(1.0 - beyond * beyond), 0.0, -beyond}), k_up));
+}
+
+TEST(SkiSurfaceTakesLockTest, TerrainAndRegionSurfacesFollowIsSkiLockFaceAlone) {
+    double const s = k_ski_overhang_slack;
+    std::vector<Vec3<double>> const normals = {
+        {1.0, 0.0, 0.0}, faceAt(70.0), faceAt(55.0), k_up, {std::sqrt(1.0 - s * s), 0.0, -s},
+        {0.0, 0.0, -1.0}};
+    for (SkiSurfaceKind const kind : {SkiSurfaceKind::k_terrain, SkiSurfaceKind::k_region}) {
+        for (Vec3<double> const& n : normals) {
+            SkiSurface surface;
+            surface.found = true;
+            surface.kind = kind;
+            surface.normal = n;
+            EXPECT_EQ(skiSurfaceTakesLock(surface, k_up), isSkiLockFace(n, k_up))
+                << static_cast<int>(kind) << " " << n.x << " " << n.z;
+        }
+    }
+}
+
+TEST(SkiLockFaceNearTest, IsEmptyBesideAnUnstructuredWall) {
+    GameMap const built = floorWithWall();
+    GameMap const rock = floorWithUnstructuredWall();
+    PlayerState const body = lightAt(besideWall(100.0));
+    EXPECT_TRUE(skiLockFaceNear(body, built, built.structures).has_value());
+    EXPECT_FALSE(skiLockFaceNear(body, rock, rock.structures).has_value());
 }
 
 }  // namespace

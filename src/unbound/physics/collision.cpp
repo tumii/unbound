@@ -301,9 +301,16 @@ bool sphereCapsuleOverlap(Vec3<Length> const& sphere_center, Length sphere_radiu
                                normal, penetration);
 }
 
-bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
-                           Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
-                           Vec3<double>* normal, Length* penetration) {
+namespace {
+
+/// \brief The closest pair of points of the segments bottom_a->top_a and bottom_b->top_b, first
+///   on a, second on b.
+/// \detail Ericson's ClosestPtSegmentSegment; a degenerate segment (squared length <= 1e-9 mm^2)
+///   is its endpoint, and parallel axes take the parameter 0 on a.
+std::pair<Vec3<Length>, Vec3<Length>> closestSegmentPoints(Vec3<Length> const& bottom_a,
+                                                           Vec3<Length> const& top_a,
+                                                           Vec3<Length> const& bottom_b,
+                                                           Vec3<Length> const& top_b) {
     // Closest points between the two axis segments (Ericson, Real-Time
     // Collision Detection: ClosestPtSegmentSegment) -- then the capsule
     // overlap is just sphere-vs-sphere at those points, each sphere being
@@ -348,8 +355,15 @@ bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top
         }
     }
 
-    Vec3<Length> const closest_a = bottom_a + d1 * s;
-    Vec3<Length> const closest_b = bottom_b + d2 * t;
+    return {bottom_a + d1 * s, bottom_b + d2 * t};
+}
+
+}  // namespace
+
+bool capsuleCapsuleOverlap(Vec3<Length> const& bottom_a, Vec3<Length> const& top_a, Length radius_a,
+                           Vec3<Length> const& bottom_b, Vec3<Length> const& top_b, Length radius_b,
+                           Vec3<double>* normal, Length* penetration) {
+    auto const [closest_a, closest_b] = closestSegmentPoints(bottom_a, top_a, bottom_b, top_b);
     return sphereSphereOverlap(closest_a, radius_a, closest_b, radius_b, normal, penetration);
 }
 
@@ -1191,6 +1205,30 @@ bool capsuleSphereOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const
     return true;
 }
 
+bool capsuleCapsuleSolidOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
+                                Length radius, StructurePrimitive const& capsule,
+                                Vec3<double>* normal, Length* penetration,
+                                Vec3<Length>* contact_point) {
+    Vec3<double> const axis = structureAxes(capsule).z;
+    Vec3<Length> const centre{capsule.center_x_mm * mm, capsule.center_y_mm * mm,
+                              capsule.center_z_mm * mm};
+    Vec3<Length> const half = axis * (capsule.half_z_mm * mm);
+    auto const [a, b] =
+        closestSegmentPoints(capsule_bottom, capsule_top, centre - half, centre + half);
+    Vec3<double> const delta{(a.x - b.x).numerical_value_in(mm), (a.y - b.y).numerical_value_in(mm),
+                             (a.z - b.z).numerical_value_in(mm)};
+    double const dist = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    double const reach_mm = capsule.radius_mm + radius.numerical_value_in(mm);
+    if (!(dist < reach_mm)) return false;
+    Vec3<double> const n = dist > 1e-9
+                               ? Vec3<double>{delta.x / dist, delta.y / dist, delta.z / dist}
+                               : Vec3<double>{0.0, 0.0, 1.0};
+    *normal = n;
+    *penetration = (reach_mm - dist) * mm;
+    if (contact_point != nullptr) *contact_point = b + n * (capsule.radius_mm * mm);
+    return true;
+}
+
 bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                              Length radius, StructurePrimitive const& structure,
                              Vec3<double>* normal, Length* penetration,
@@ -1214,6 +1252,9 @@ bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> co
         case StructureKind::k_bend:
             return capsuleBendOverlap(capsule_bottom, capsule_top, radius, structure, normal,
                                       penetration, contact_point);
+        case StructureKind::k_capsule:
+            return capsuleCapsuleSolidOverlap(capsule_bottom, capsule_top, radius, structure,
+                                              normal, penetration, contact_point);
     }
     return false;
 }
