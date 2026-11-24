@@ -44,6 +44,7 @@ namespace unbound {
 ///   after `port` is bound; since this function only returns by
 ///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
 ///   (there is no signal handler on this path today) -- it then simply expires with its lease.
+///   `serve_settings.admin_password` goes to GameHost::setAdminPassword before the first poll.
 ///   Replay recording: a server-role replay::RecordingSession over
 ///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
 ///   first tick; `beginMap(<stem of serve_settings.map_name>)` runs before the loop (so

@@ -21,6 +21,9 @@ struct ServeSettings {
     /// The served session's replay recording: auto-record, fidelity, ring
     /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
     replay::Settings replay;
+    /// The password `/admin` checks (GameConfig::admin_password); handed to
+    /// GameHost::setAdminPassword. Empty turns the login off.
+    std::string admin_password;
 };
 
 /// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner, for both
