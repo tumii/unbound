@@ -11,6 +11,11 @@ bool takesTilt(StructurePrimitive const& s) {
     return s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge;
 }
 
+/// \brief Whether `s` is a kind that reads pitch_rad (box, wedge or capsule).
+bool takesPitch(StructurePrimitive const& s) {
+    return takesTilt(s) || s.kind == StructureKind::k_capsule;
+}
+
 }  // namespace
 
 bool structureTilted(StructurePrimitive const& s) {
@@ -19,7 +24,7 @@ bool structureTilted(StructurePrimitive const& s) {
 }
 
 StructureAxes structureAxes(StructurePrimitive const& s) {
-    double const pitch = takesTilt(s) ? s.pitch_rad : 0.0;
+    double const pitch = takesPitch(s) ? s.pitch_rad : 0.0;
     double const roll = takesTilt(s) ? s.roll_rad : 0.0;
     double const cy = std::cos(s.yaw_rad);
     double const sy = std::sin(s.yaw_rad);
