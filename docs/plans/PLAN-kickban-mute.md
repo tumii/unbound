@@ -221,3 +221,20 @@ Not parallel with PLAN-command-grammar, PLAN-rule-settings-apply or PLAN-rule-se
 - Ban list persistence and `/list bans`; unban.
 - ISSUE 26-08-03-06 (personal client-side mute) remains open.
 - The other plans of the draft: see PLAN-command-grammar "Out of scope / follow-ups".
+
+## Open questions
+
+None.
+
+## Ready checklist (planner)
+
+- [x] Every function in the API sketch has `\brief`, and `\pre` where real (`kickBan` between ticks).
+- [x] Numbers: 600 s (draft's 10 minutes), help lines counted (38 and 37 bytes).
+- [x] Current state cited from code read at 082fd9f (kickAgent, k_player_info, routeChatOrCommand, routeVoiceCall, host time).
+- [x] No probe needed; derived data: none.
+- [x] P-MOD-78 free; ISSUE 26-08-03-06 exists; no "with tests" in coder steps.
+- [x] New target server:ban_list is inside server; `k_kickban_duration_s` sits in server_command.hpp so chat_commands never includes game_host (which depends on chat_commands).
+- [x] Blast radius filled; 12 files, 3 modules.
+- [x] Simulation invariants untouched.
+- [x] Acceptance criteria and test contract cover every In line.
+- [x] Open questions empty.
