@@ -45,6 +45,9 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
             reach = std::sqrt(r_plan * r_plan + r_out * r_out);
             break;
         }
+        case StructureKind::k_capsule:
+            reach = s.half_z_mm + s.radius_mm;
+            break;
     }
     return {center, reach * mm};
 }
