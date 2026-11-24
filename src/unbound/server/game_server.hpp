@@ -405,6 +405,9 @@ class GameServer {
     ///   world's flags are replaced by `seededFlags(map(), rules)` and every agent whose arm item
     ///   is `k_flag` gets its weapon's arm item back, as at a ResetFlags. When it is the same, the
     ///   flags are untouched.
+    ///   A ResetFlags edit (the match going live from warmup, a slice-wars reset, see
+    ///   rules/match.hpp) does the same: carried flags are released and every flag is re-seeded at
+    ///   home by `seededFlags(map(), modeRules())` under the rules current at that moment.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
