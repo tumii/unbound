@@ -67,12 +67,30 @@ cc_library(
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
         "suit/thruster_mount.hpp",
-        "suit/thruster_placement.hpp",
     ],
     deps = [
         ":frame_offset",
         ":weapon",
         "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+# Where every thruster orb of a suit sits and the per-suit orb table (presentation only:
+# physics and the simulation never depend on it).
+cc_library(
+    name = "thruster_layout",
+    hdrs = [
+        "suit/suit_thrusters.hpp",
+        "suit/thruster_placement.hpp",
+    ],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        ":weapon",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -86,6 +104,7 @@ cc_library(
     hdrs = ["suit/thruster_field.hpp"],
     deps = [
         ":suit",
+        ":thruster_layout",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -320,6 +339,7 @@ cc_test(
         ":body_solid",
         ":frame_offset",
         ":suit",
+        ":thruster_layout",
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",

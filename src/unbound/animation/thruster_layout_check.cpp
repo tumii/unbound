@@ -14,7 +14,9 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound {
 

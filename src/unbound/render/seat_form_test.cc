@@ -18,6 +18,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
 // seat_form.hpp against its Doxygen, on every suit: the glute's relations to the hip, the thigh and
