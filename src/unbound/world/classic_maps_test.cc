@@ -314,8 +314,9 @@ INSTANTIATE_TEST_SUITE_P(
 // The default/classic pair: each default postfix map is its classic source baked again, refined
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
-// every classic sample keeps its height at its place. `dangerous_crossing_t1` has its own
-// hand-edited source, so only its structures differ (`same_structures` is false).
+// every classic sample keeps its height at its place. `dangerous_crossing_t1` and
+// `dangerous_crossing_t2` have their own hand-edited sources, so only their structures differ
+// (`same_structures` is false).
 struct ClassicPair {
     char const* default_stem;
     char const* classic_stem;
@@ -414,7 +415,7 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(ClassicPair{"raindance_t1", "t1_raindance", 8},
                       ClassicPair{"dangerous_crossing_t1", "t1_dangerous_crossing", 8, false},
                       ClassicPair{"katabatic_t2", "t2_katabatic", 8},
-                      ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8},
+                      ClassicPair{"dangerous_crossing_t2", "t2_dangerous_crossing", 8, false},
                       ClassicPair{"raindance_t2", "t2_raindance", 8},
                       ClassicPair{"katabatic_ta", "ta_katabatic", 2},
                       ClassicPair{"raindance_ta", "ta_raindance", 2},
