@@ -483,14 +483,24 @@ struct ThrusterPodPoses {
 ///     root_tangent, center_mm, axis, thrusterPodOutlet(spec.radius) depth,
 ///     k_thruster_stalk_radius_mm, arrival_reach_mm)` and `Q = sampleTube({T.curve},
 ///     k_thruster_stalk_samples, T.radius_mm, T.radius_mm)`, one span and one radius over the
-///     whole trunk. Then: a socket sphere of `T.radius_mm` at `root_mm` in `armor_color`; the
-///     stalk along the whole of `Q`, which ends on `T.bell_mm`, body `armor_color`
-///     (`k_tentacle_stalk`: `addStripedTube(Q)` with stripes `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_tentacle_stripe`, whose end sphere lies on `T.bell_mm`, just inside the skin,
-///     so every stripe runs unbroken to the bell's back; `k_antenna_stalk`:
-///     `addTelescopingTube(thrusterAntenna(Q))` with rings `eyeOrbColor(effect_color)` at
-///     `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue, and a
-///     sphere of `T.radius_mm` on `T.bell_mm` in `armor_color`); the bell, a frustum from
+///     whole trunk. Then the stalk, body `armor_color`, and a socket sphere of `T.radius_mm` in
+///     `armor_color` at its start:
+///     - `k_tentacle_stalk`: `addStripedTube(P)` with stripes `eyeOrbColor(effect_color)` at
+///       `k_glow_peak_tentacle_stripe`, `P = sampleTube({thrusterLeadIn(root_mm, root_tangent),
+///       T.curve}, k_thruster_stalk_samples, T.radius_mm, T.radius_mm)`: `Q` led in from
+///       `k_thruster_lead_in_mm` behind the root along `root_tangent`, so the tube's rounded
+///       start and the socket sphere, on `P`'s first centre, lie inside the body and the stripes
+///       leave the skin without an end edge; its end sphere lies on `T.bell_mm`, just inside the
+///       skin, so every stripe runs unbroken to the bell's back;
+///     - `k_antenna_stalk`: the socket sphere on `root_mm`; `addTelescopingTube(
+///       thrusterAntennaFrom(Q, c))` with rings `eyeOrbColor(effect_color)` at
+///       `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue, `c =
+///       thrusterRingClearArcMm(Q, O)`, `O` the `Q` of every other pod of the suit but a heel pod
+///       (each with its own axis), so every ring lies on the part of `Q` whose samples all keep
+///       `k_thruster_ring_clearance_mm` from every other trunk's samples and no two rings or a ring
+///       and a neighbouring trunk merge; and a sphere of `T.radius_mm` on `T.bell_mm` in
+///       `armor_color`.
+///     Then the bell, a frustum from
 ///     `T.bell_mm` to `T.nozzle_mm`, from the stalk radius to `k_thruster_nozzle_mouth_share` of
 ///     it, in `armor_color`; a nozzle disc on `T.nozzle_mm` about `T.axis` of the flame's base
 ///     radius and half thickness `k_thruster_disc_half_thickness_mm` in the dish colour, at the
