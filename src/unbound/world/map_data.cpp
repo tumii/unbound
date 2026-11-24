@@ -809,6 +809,39 @@ GameMap loadMap(std::string const& path) {
     return map;
 }
 
+std::optional<std::string> mapFeaturesError(GameMap const& map) {
+    std::uint64_t const n = map.structures.size();
+    std::uint64_t previous_end = 0;
+    for (std::size_t i = 0; i < map.features.size(); ++i) {
+        MapFeature const& f = map.features[i];
+        std::uint64_t const end = static_cast<std::uint64_t>(f.first_structure) + f.structure_count;
+        if (f.structure_count == 0) {
+            return "feature " + std::to_string(i) + " has no structures";
+        }
+        if (end > n) {
+            return "feature " + std::to_string(i) + " runs past the structure list";
+        }
+        if (i > 0 && f.first_structure < previous_end) {
+            return "feature " + std::to_string(i) + " starts before the previous feature ends";
+        }
+        previous_end = end;
+    }
+    std::vector<bool> in_run(map.structures.size(), false);
+    for (MapFeature const& f : map.features) {
+        for (std::uint32_t k = 0; k < f.structure_count; ++k) in_run[f.first_structure + k] = true;
+    }
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        bool const unstructured = map.structures[i].surface == StructureSurface::k_unstructured;
+        if (in_run[i] && !unstructured) {
+            return "structure " + std::to_string(i) + " lies in a feature but is not unstructured";
+        }
+        if (!in_run[i] && unstructured) {
+            return "structure " + std::to_string(i) + " is unstructured but lies in no feature";
+        }
+    }
+    return std::nullopt;
+}
+
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
     MapLayer const& layer = map.layers.at(0);
 
