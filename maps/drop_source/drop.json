@@ -809,5 +809,15 @@
       "team": 2
     }
   ],
-  "objectives": []
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 0,
+      "position_mm": [
+        0,
+        0,
+        48000
+      ]
+    }
+  ]
 }

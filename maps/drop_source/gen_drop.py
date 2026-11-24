@@ -5,6 +5,9 @@ standing in the ripples inside a round 200 m play area.
 
 Spawn zones: the north (team 2) and south (team 1) fifths of the play circle, inset 2 m.
 
+Objective: a team 0 (MERC) flag_stand on the big sphere's apex; it is in play only in modes where
+flag scoring counts (server/flag_presence.hpp).
+
 Frame: +x east, +y north, the map centre at (0, 0). Azimuth `az` is the compass angle (0 = N,
 90 = E): x = r sin(az), y = r cos(az). Every height below is first computed in "wave space",
 where the ripples' flat rest level is z = 0; the whole map is then raised by z_rest whole metres
@@ -306,7 +309,13 @@ def main():
         "structure_outline_color": STRUCTURE_OUTLINE,
         "structures": structures,
         "spawn_zones": spawn_zones(),
-        "objectives": [],
+        "objectives": [
+            {
+                "kind": "flag_stand",
+                "team": 0,
+                "position_mm": [mm(big_x), mm(big_y), mm(big_z + z_rest_m + BIG_SPHERE_RADIUS_M)],
+            }
+        ],
     }
     with open(os.path.join(out_dir, "drop.json"), "w") as f:
         json.dump(manifest, f, indent=2)
