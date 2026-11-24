@@ -1748,6 +1748,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
    Known: both pagoda platforms are buried in the terrain, B down to protruding bevel corners (ISSUE 26-11-24-08); report whether that is acceptable and whether the corners catch a skier.
 
 - P-MAP-86 Dangerous Crossing TA bases, piers and pagodas. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map dangerous_crossing_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy.
+- P-MAP-87 Unstructured terrain looks, 3D then 2D. First `bazel build //... && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/dev_test_map rock_garden`, `bots 0`, 1280x720 (stills: `generated/sv/unstructured-authoring/`).
+  - Correct (3D): an upright rock (west, north); a lying rock beside it, its long axis about 30° off east; a rock leaning toward the south-west; a low dome to the south-west; five trilithons in a ring round a flat altar at the centre; a long brown wall to the east with rounded ends and rounded outer corners; a cyan crystal sticking up and out of the wall's west face at about head height of a jet climb. (2D) a slice through the lying rock, the dome and the crystal gives smooth rounded outlines; trilithon uprights and lintels are rectangles.
+  - Wrong: a feature missing; a rock drawn as a box; the crystal floating free of the wall or buried; a 2D outline with corners.
+  - Judge (art critic, taste): features draw in the plain structure style for now; the crystal's cyan is CORE's accent and a likely enemy-projectile override colour; the play bounds sit close behind the features.
+- P-MAP-88 Standing, spawning and no wall lock. Same setup as P-MAP-87.
+  - Team 1 spawns standing on the dome; walk off it, ski down it. Jet onto the cliff top: stand and ski along it. Light, then heavy: run at a trilithon gap; the suit passes between the uprights and under the lintel (unphotographed: the viewer spawns the heavy on the lintel). At the cliff's west face, hold ski and forward looking along it: no attach arrow, no lock; the same at a trilithon upright and at the dome's side. Then `/dev_test_map tilt_park` and the same at the slab: the lock opens there.
+  - Wrong: spawning inside the dome; a lock on any rock or the cliff; the heavy stuck in a trilithon gap.
+- P-MAP-89 Grapple on features. Same setup as P-MAP-87.
+  - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
+  - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
 
 1. Fly round each base:
    - Correct: a clean lower frustum, a box, a roof frustum, a buttress fin along each of the eight corner edges, a single wedge balcony centred on each long face, and the roof tunnel mouths centred in the roof's long faces.

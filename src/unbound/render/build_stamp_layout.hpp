@@ -13,6 +13,7 @@ inline constexpr float k_build_stamp_gap_px = 8.0f;
 /// \brief The stamp's top without a score element, logical px from the viewport top.
 inline constexpr float k_build_stamp_top_px = 8.0f;
 
+/// \todo ISSUE 26-11-24-24 the stamp shortens rock_garden to "rock_den", which reads as another map
 /// \brief Top-left of the build stamp's first line in a `viewport_w` x `viewport_h` logical
 ///   viewport.
 /// \detail With S = resolveHudRect(e, viewport_w, viewport_h, 0, 0) of the first ENABLED
