@@ -398,6 +398,26 @@ py_test(
     main = "tilt_park_source/gen_tilt_park.py",
 )
 
+# "rock_garden": flat ground with unstructured terrain features (rocks, a cliff, a crystal). See
+# maps/rock_garden_source/gen_rock_garden.py.
+genrule(
+    name = "rock_garden_fpsmap_gen",
+    srcs = glob(["rock_garden_source/**"]),
+    outs = ["rock_garden.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location rock_garden_source/rock_garden.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
+# The checked-in rock_garden outputs are what gen_rock_garden.py writes, byte for byte.
+py_test(
+    name = "rock_garden_gen_check_test",
+    srcs = ["rock_garden_source/gen_rock_garden.py"],
+    args = ["--check"],
+    data = glob(["rock_garden_source/rock_garden*"]),
+    legacy_create_init = False,
+    main = "rock_garden_source/gen_rock_garden.py",
+)
+
 # "pipe_park": a flat dev floor with a sloped half-pipe, an L and a U chain of straights and
 # corners, and a straight with bowl ends. See maps/pipe_park_source/gen_pipe_park.py.
 genrule(
@@ -505,6 +525,12 @@ filegroup(
 filegroup(
     name = "tilt_park_fpsmap",
     srcs = [":tilt_park.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rock_garden_fpsmap",
+    srcs = [":rock_garden.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -692,6 +718,7 @@ filegroup(
         ":raindance_t1.fpsmap",
         ":raindance_t2.fpsmap",
         ":raindance_ta.fpsmap",
+        ":rock_garden.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
         ":skatepark.fpsmap",
         ":slice_valley.fpsmap",
