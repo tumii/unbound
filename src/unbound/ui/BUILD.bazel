@@ -695,3 +695,25 @@ cc_library(
         "//src/unbound/world:command_grammar",
     ],
 )
+
+cc_test(
+    name = "chat_history_test",
+    srcs = ["chat_history_test.cc"],
+    deps = [
+        ":chat_history",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "chat_completion_test",
+    srcs = ["chat_completion_test.cc"],
+    deps = [
+        ":chat_completion",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:command_grammar",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
