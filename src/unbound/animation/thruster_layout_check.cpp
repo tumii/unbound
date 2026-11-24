@@ -97,8 +97,6 @@ double weaponBoxOutsideMm(WeaponBoxPose const& box, Vec3<double> const& p) {
     return magnitude(outer) + std::min(std::max({q.x, q.y, q.z}), 0.0);
 }
 
-bool stowFitDeferred(suit::SuitType suit) { return suit == suit::SuitType::k_medium; }
-
 I64 thrusterCapsulePokeMm(suit::SuitType suit, ThrusterGeometry const& pod) {
     I64 const right = pod.center.right.numerical_value_in(mm);
     I64 const forward = pod.center.forward.numerical_value_in(mm);
