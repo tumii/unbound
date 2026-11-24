@@ -1070,6 +1070,10 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 }
                 break;
             }
+            case StructureKind::k_capsule:
+                fillSlicePolygon(renderer, camera, structureSlicePoints(slice, sp), fill_color,
+                                 outline_color, outline_thickness_px);
+                break;
             case StructureKind::k_bend: {
                 StructureFootprint const f = structureFootprint(sp);
                 double const fc_x = 0.5 * (f.corners[0].x_mm + f.corners[2].x_mm);
