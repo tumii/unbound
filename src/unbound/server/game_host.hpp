@@ -122,11 +122,19 @@ struct PendingMapSwitch {
 ///     whole seconds, at least 1. An accepted line takes routeChatOrCommand as before. The host's
 ///     own ego (postLocalChat) is not rate-limited here. A joiner's cooldown lives as long as its
 ///     peer slot.
+///   - Command rights: a command line is run with CommandRights::k_host for k_ego_agent_id,
+///     k_admin for a joiner held as admin, else k_player, and `admin_password` as set by
+///     setAdminPassword. A returned GrantAdminCommand{agent} is applied at once (never queued):
+///     the joiner owning `agent` is held as admin until its next Hello or its release, and every
+///     client gets the server line "<name> is admin" (deliverChat, k_server_chat_agent_id,
+///     ChatScope::k_all, clamped to k_max_chat_text_bytes; <name> as commandPlayers() lists it);
+///     an agent no joiner owns changes nothing and gets no line. commandPlayers() sets is_admin
+///     from the same state.
 ///   - Votes: a /vote, /y, /yes, /n or /no line (from a joiner or postLocalChat) runs the vote
 ///     held here (handleVoteCommand, settleVote); its call, ballot and result lines are broadcast
 ///     server chat lines, and a passed vote's proposal is queued for takePendingCommands as the
-///     matching /force command, from the caller. The verdict is taken right after every call and
-///     ballot (in poll() for a joiner's line or k_poll_action, in postLocalChat or
+///     command its /force twin yields, from the caller. The verdict is taken right after every call
+///     and ballot (in poll() for a joiner's line or k_poll_action, in postLocalChat or
 ///     localPollAction for the host's), and once per tick() for the idle close and leavers; a
 ///     vote that passes there is queued at that moment, so a passed map vote's hold starts then
 ///     (at the current ticks since start), not at the next tick(). One vote at a time;
@@ -139,7 +147,8 @@ struct PendingMapSwitch {
 ///     <question>" (the running one's) to a caller while a vote runs, "no vote is running" to a
 ///     voter without one. Names are the ones commandPlayers() lists; the counts are countVote's
 ///     over the eligible voters (commandPlayers() ids without is_bot) after the call or ballot.
-///   - Map switch: every ChangeMapCommand (a /force map or /dev_test_map line, or a passed map
+///   - Map switch: every ChangeMapCommand (a map, mode-with-map or dev_test_map command, or a
+///   passed map
 ///     vote) is held k_map_switch_hold_s seconds of ticks before takePendingCommands returns it
 ///     (pendingMapSwitch). Broadcast (deliverChat, k_server_chat_agent_id, ChatScope::k_all,
 ///     clamped to k_max_chat_text_bytes): "switching map to <stem> (<mode name>) in
@@ -428,8 +437,8 @@ class GameHost {
 
     /// \brief The maps commands may list and switch to (world/map_catalog.hpp's
     /// discoverMapCatalog),
-    ///   captured once like setRespawnDelay: `/map` and `/force map` see `catalog.listed`,
-    ///   `/dev_test_map` sees `catalog.all`.
+    ///   captured once like setRespawnDelay: `/map`, `/mode`, `/list maps` and their `/force` and
+    ///   `/vote` forms see `catalog.listed`, `/dev_test_map` sees `catalog.all`.
     void setMapCatalog(MapCatalog catalog) { m_map_catalog = std::move(catalog); }
 
     /// \brief Switches the served session to `map`: resets the server world (see
@@ -516,9 +525,9 @@ class GameHost {
     [[nodiscard]] std::vector<PendingCommand> takePendingCommands();
 
     /// \brief The announced map change, or nullopt when none is held.
-    /// \detail Set from the moment a ChangeMapCommand is queued (a `/force map` or
-    ///   `/dev_test_map` chat command, or a passed map vote) until the tick() that releases it to
-    ///   takePendingCommands(). `remaining_ns` is (due tick - ticks since start) *
+    /// \detail Set from the moment a ChangeMapCommand is queued (a `/map`, `/mode <mode> <map>`
+    ///   or `/dev_test_map` chat command, or a passed map vote) until the tick() that releases it
+    ///   to takePendingCommands(). `remaining_ns` is (due tick - ticks since start) *
     ///   k_physics_tick_ns: k_map_switch_hold_s seconds when queued, falling by one
     ///   k_physics_tick_ns per tick(). `mode` is fixed when the command is queued: the command's
     ///   mode, else the running ModeRules' kind. changeMap() leaves a held switch held, with its
@@ -531,7 +540,8 @@ class GameHost {
 
     /// \brief The targetable players: the host ego (listen host only, is_host), every joiner
     ///   with an agent id (its identity name, else nameOf), and every other agent in the world
-    ///   (is_bot, nameOf), each with teamOf. Joiners without an id are absent.
+    ///   (is_bot, nameOf), each with teamOf. Joiners without an id are absent. is_admin is
+    ///   isAdmin(agent_id).
     /// \detail "Listen host" is `configureServerInfo`'s `local_player_is_playing == true`; the
     ///   ego's name is nameOf(k_ego_agent_id). Order: the ego, then joiners in join order, then
     ///   bots in world order.
@@ -543,6 +553,14 @@ class GameHost {
     ///   is parsed against is `bot_count` plus the count of every SpawnBotsCommand still
     ///   waiting in takePendingCommands.
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
+
+    /// \brief The password `/admin <password>` is checked against; empty (the default) turns the
+    ///   login off. Byte-exact, case-sensitive.
+    void setAdminPassword(std::string password);
+
+    /// \brief Whether `agent_id` is a joiner currently held as admin. False for the host's ego (it
+    ///   has host rights, not admin), bots, unknown ids and a joiner after its next Hello.
+    [[nodiscard]] bool isAdmin(std::uint64_t agent_id) const;
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
     /// \detail A k_spawn_request re-spawning a joiner that already has an agent id
@@ -571,7 +589,7 @@ class GameHost {
     /// \detail Map switch: after the vote verdict and before the per-joiner sends. A switch is
     ///   held from the moment it is queued: a map vote passing in this tick's verdict is held
     ///   from this tick and gets its first countdown step at the next tick(); a switch queued
-    ///   between ticks (a /force map line or a vote passing on a call or ballot in poll(),
+    ///   between ticks (a map command line or a vote passing on a call or ballot in poll(),
     ///   postLocalChat or localPollAction) is held from the current ticks since start, so the next
     ///   tick() already counts one tick off its hold. While a switch is held, with `left` = due
     ///   tick - ticks since start (after this tick's advance) and `n` = ceil(left / ticks per
@@ -806,6 +824,8 @@ class GameHost {
         PollState last_poll;
         // Host time of its last accepted k_poll_action; lives as long as its peer slot.
         std::optional<std::int64_t> last_poll_action_ns;
+        // Held as admin (a GrantAdminCommand); cleared by its next Hello.
+        bool is_admin = false;
     };
     /// \brief Runs `agent`'s poll action: a vote action equal to its standing ballot on the running
     ///   vote is dropped (returns false); else the ballot (handleVoteCommand) or toggleReady runs
@@ -847,6 +867,9 @@ class GameHost {
     ///     withBallot, "<name> votes yes: <yes>/<needed> yes, <no> no" (or "votes no") is
     ///     broadcast and the verdict taken. Names are the ones commandPlayers() lists.
     void handleVoteCommand(ServerCommand const& command);
+    /// \brief Applies a GrantAdminCommand: holds the joiner owning `agent_id` as admin and
+    ///   broadcasts "<name> is admin"; an agent no joiner owns changes nothing and gets no line.
+    void grantAdmin(std::uint64_t agent_id);
     /// \brief Takes the running vote's verdict (voteVerdict over the eligible voters, now).
     /// \detail k_passed: "vote passed: <question>" is broadcast, the vote ends, and the proposal is
     ///   queued as PendingCommand{caller, proposal} (queueCommand). k_failed: "vote
@@ -1019,6 +1042,7 @@ class GameHost {
     std::optional<RunningVote> m_vote;
     std::size_t m_command_bot_count = 0;
     bool m_map_hosts_slice_wars = false;
+    std::string m_admin_password;
     std::uint32_t m_mode_changes = 0;
     bool m_record_feed_enabled = false;
     std::vector<std::vector<std::byte>> m_record_feed;
