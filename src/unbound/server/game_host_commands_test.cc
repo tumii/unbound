@@ -1202,5 +1202,164 @@ TEST(GameHostVoteTest, SmokeAJoinersMapVotePassesOnTheSecondYes) {
     EXPECT_EQ(change.mode, ModeKind::k_ctf);
 }
 
+// --- admin rights -------------------------------------------------------------------------------
+
+std::string const k_force_needs_admin = "/force needs admin: /admin <password>";
+
+TEST(GameHostAdminTest, TheRightPasswordMakesAJoinerAdminAndTellsEveryone) {
+    VoteRig v;
+    v.rig.host.setAdminPassword("pw");
+    v.rig.say(v.a, v.peers, "/admin pw");
+    EXPECT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+    EXPECT_FALSE(v.rig.host.isAdmin(v.b.agent_id));
+    std::string const line = v.name(v.a.agent_id) + " is admin";
+    EXPECT_TRUE(heard(v.a, line)) << line;
+    EXPECT_TRUE(heard(v.b, line)) << line;
+    EXPECT_TRUE(serverLineIn(v.rig.host.takeLocalChat(), line)) << line;
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty()) << "a grant is never queued";
+}
+
+TEST(GameHostAdminTest, AWrongPasswordIsAnsweredPrivatelyAndChangesNothing) {
+    VoteRig v;
+    v.rig.host.setAdminPassword("pw");
+    v.rig.say(v.a, v.peers, "/admin nope");
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
+    EXPECT_TRUE(heard(v.a, "wrong admin password"));
+    EXPECT_FALSE(heard(v.b, "wrong admin password"));
+    v.sayLater(v.a, "/admin PW");
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id)) << "the password is case-sensitive";
+}
+
+TEST(GameHostAdminTest, WithoutAPasswordTheLoginIsOff) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/admin pw");
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
+    EXPECT_TRUE(heard(v.a, "admin login is off"));
+}
+
+TEST(GameHostAdminTest, AdminEndsWithTheJoinersNextHello) {
+    VoteRig v;
+    v.rig.host.setAdminPassword("pw");
+    v.rig.say(v.a, v.peers, "/admin pw");
+    ASSERT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+    std::uint64_t const before = v.a.agent_id;
+    v.a.agent_id = k_unspawned_agent_id;
+    v.a.wants_body = true;
+    v.rig.join(v.a, v.peers);
+    EXPECT_FALSE(v.rig.host.isAdmin(before));
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
+}
+
+TEST(GameHostAdminTest, AdminEndsWithTheJoinersRelease) {
+    VoteRig v;
+    v.rig.host.setAdminPassword("pw");
+    v.rig.say(v.a, v.peers, "/admin pw");
+    ASSERT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+    ASSERT_TRUE(v.rig.host.kickAgent(v.a.agent_id));
+    v.peers = {&v.b};
+    v.rig.pump(v.peers, 4);
+    EXPECT_FALSE(v.rig.host.isAdmin(v.a.agent_id));
+}
+
+TEST(GameHostAdminTest, TheEgoBotsAndUnknownIdsAreNeverAdmin) {
+    Rig rig(egoAndBotWorld());
+    rig.host.setAdminPassword("pw");
+    rig.host.postLocalChat(ChatScope::k_all, "/admin pw");
+    EXPECT_TRUE(serverLineIn(rig.host.takeLocalChat(), "you are the host"));
+    EXPECT_FALSE(rig.host.isAdmin(k_ego_agent_id));
+    EXPECT_FALSE(rig.host.isAdmin(k_bot_id));
+    EXPECT_FALSE(rig.host.isAdmin(424242));
+}
+
+TEST(GameHostAdminTest, TheHostGrantsAJoinerByNameAndCommandPlayersMirrorsIt) {
+    VoteRig v;
+    v.hostSays("/force admin alpha");
+    EXPECT_TRUE(v.rig.host.isAdmin(v.a.agent_id));
+    EXPECT_TRUE(heard(v.b, "alpha is admin"));
+    for (CommandPlayer const& p : v.rig.host.commandPlayers()) {
+        EXPECT_EQ(p.is_admin, v.rig.host.isAdmin(p.agent_id)) << p.name;
+    }
+    EXPECT_TRUE(v.rig.player(v.a.agent_id)->is_admin);
+    EXPECT_FALSE(v.rig.player(v.b.agent_id)->is_admin);
+    EXPECT_FALSE(v.rig.player(k_ego_agent_id)->is_admin);
+}
+
+TEST(GameHostAdminTest, AJoinersForceRunsOnlyAfterTheGrant) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/force restart");
+    EXPECT_TRUE(heard(v.a, k_force_needs_admin));
+    EXPECT_FALSE(heard(v.b, k_force_needs_admin));
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+
+    v.hostSays("/force admin " + std::to_string(v.a.agent_id));
+    v.sayLater(v.a, "/force restart");
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+}
+
+TEST(GameHostAdminTest, AJoinerTypingAChangeCommandBareIsToldToVoteOrForce) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/restart");
+    EXPECT_TRUE(heard(v.a, "use /vote restart or, as admin, /force restart"));
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+}
+
+TEST(GameHostAdminTest, TheHostTypesAChangeCommandBare) {
+    Rig rig(egoWorld());
+    rig.host.postLocalChat(ChatScope::k_all, "/restart");
+    std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+}
+
+TEST(GameHostVoteTest, PassedModeAndRestartVotesQueueTheirCommands) {
+    for (std::string const line : {"/vote mode ffa", "/vote restart"}) {
+        Rig rig(egoAndBotWorld());
+        rig.host.configureServerInfo("s", "flat", 8, /*local_player_is_playing=*/true);
+        rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+        rig.host.postLocalChat(ChatScope::k_all, line);
+        EXPECT_FALSE(rig.host.voteRunning()) << line;
+        runOutMapSwitchHold(rig.host);
+        std::vector<PendingCommand> const pending = rig.host.takePendingCommands();
+        ASSERT_EQ(pending.size(), 1u) << line;
+        EXPECT_EQ(pending[0].from_agent, k_ego_agent_id);
+        if (line == "/vote restart") {
+            EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+        } else {
+            ASSERT_TRUE(std::holds_alternative<SetModeCommand>(pending[0].command));
+            EXPECT_EQ(std::get<SetModeCommand>(pending[0].command).kind, ModeKind::k_ffa);
+        }
+    }
+}
+
+// The plan's scenario: a joiner's /force is refused until the host makes it admin, after which it
+// reaches the session thread; /list players shows the joiner's number.
+TEST(GameHostAdminTest, SmokeAHostGrantedAdminForcesARestartAndFindsItsNumber) {
+    VoteRig v;
+    v.rig.say(v.a, v.peers, "/force restart");
+    EXPECT_TRUE(heard(v.a, k_force_needs_admin));
+    EXPECT_TRUE(v.rig.host.takePendingCommands().empty());
+
+    std::string const name = v.name(v.a.agent_id);
+    v.hostSays("/force admin " + name);
+    for (Peer const* peer : v.peers) EXPECT_TRUE(heard(*peer, name + " is admin"));
+
+    v.sayLater(v.a, "/force restart");
+    std::vector<PendingCommand> const pending = v.rig.host.takePendingCommands();
+    ASSERT_EQ(pending.size(), 1u);
+    EXPECT_EQ(pending[0].from_agent, v.a.agent_id);
+    EXPECT_TRUE(std::holds_alternative<RestartCommand>(pending[0].command));
+
+    v.sayLater(v.a, "/list players");
+    std::string const entry = "#" + std::to_string(v.a.agent_id) + " " + name;
+    EXPECT_TRUE(std::any_of(v.a.chat.begin(), v.a.chat.end(), [&](ChatLine const& l) {
+        return l.from_agent == k_server_chat_agent_id && l.text.starts_with("players: ") &&
+               l.text.find(entry) != std::string::npos;
+    })) << entry;
+}
+
 }  // namespace
 }  // namespace unbound
