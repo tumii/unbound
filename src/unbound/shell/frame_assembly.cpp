@@ -501,7 +501,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         }
         overlays.show_flag_markers = context.tutorial->show_flags;
     }
-    overlays.show_scoreboard = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab];
+    overlays.show_scoreboard =
+        k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab] && !context.chat_input_open;
     bool const scoreboard_in_column =
         screen.app_mode == AppMode::k_birds_eye_select_spawn && panels.scoreboard_over_lower;
     if (overlays.show_scoreboard || scoreboard_in_column) {
