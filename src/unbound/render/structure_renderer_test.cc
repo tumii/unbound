@@ -1,6 +1,7 @@
 #include "src/unbound/render/structure_renderer.hpp"
 
 #include <array>
+#include <cstddef>
 
 #include "gtest/gtest.h"
 #include "src/unbound/render/distance_fog.hpp"
@@ -14,6 +15,49 @@ namespace {
 
 TEST(MakeStructureFragUniformsTest, StructSizeIsNineVec4PlusTheShadowBlock) {
     EXPECT_EQ(sizeof(StructureFragUniforms), 9 * 16 + sizeof(render::ShadowFragUniforms));
+}
+
+TEST(MakeStructureFragUniformsTest, TheBlockIs224BytesWithFeatureAtOffset208) {
+    EXPECT_EQ(sizeof(StructureFragUniforms), 224u);
+    EXPECT_EQ(offsetof(StructureFragUniforms, feature), 208u);
+}
+
+TEST(MakeStructureFragUniformsTest, DefaultsPackANonFeatureDraw) {
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow());
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(u.feature[i], 0.0f) << i;
+    }
+}
+
+TEST(MakeStructureFragUniformsTest, PacksFeatureEmissionAndLookInPlay) {
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow(), true, 2.5f, 2);
+    EXPECT_EQ(u.feature[0], 1.0f);
+    EXPECT_EQ(u.feature[1], 2.5f);
+    EXPECT_EQ(u.feature[2], 2.0f);
+    EXPECT_EQ(u.feature[3], 0.0f);
+}
+
+TEST(MakeStructureFragUniformsTest, OverviewZeroesTheFeatureEmissionOnly) {
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow(), true, 2.5f, 1);
+    EXPECT_EQ(u.feature[0], 1.0f);
+    EXPECT_EQ(u.feature[1], 0.0f);
+    EXPECT_EQ(u.feature[2], 1.0f);
+    EXPECT_EQ(u.feature[3], 0.0f);
+}
+
+TEST(MakeStructureFragUniformsTest, ANonFeatureDrawPassesItsEmissionAndLookThrough) {
+    StructureFragUniforms const u = makeStructureFragUniforms(
+        0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, StructureStyle{},
+        unbound::render::k_neutral_scene_light, unbound::render::noShadow(), false, 0.75f, 0);
+    EXPECT_EQ(u.feature[0], 0.0f);
+    EXPECT_EQ(u.feature[1], 0.75f);
+    EXPECT_EQ(u.feature[2], 0.0f);
 }
 
 TEST(MakeStructureFragUniformsTest, FogWeightLandsInCameraPosW) {
@@ -293,6 +337,45 @@ TEST(MergeStructureBatchesTest, TwoEqualStylesSeparatedByADifferentOneDoNotMerge
     EXPECT_EQ(merged[0].style.fill_color, style_a);
     EXPECT_EQ(merged[1].style.fill_color, style_b);
     EXPECT_EQ(merged[2].style.fill_color, style_a);
+}
+
+TEST(MergeStructureBatchesTest, EqualFeatureLookAndEmissiveMerge) {
+    LayerRgba const fill{0.5f, 0.5f, 0.5f, 1.0f};
+    StructureBatch a = batch(0, 6, fill);
+    a.feature = true;
+    a.look = 2;
+    a.emissive = 1.5f;
+    StructureBatch b = a;
+    b.first_index = 6;
+    b.index_count = 9;
+    std::vector<StructureBatch> const merged = mergeStructureBatches({a, b});
+    ASSERT_EQ(merged.size(), 1u);
+    EXPECT_EQ(merged[0].first_index, 0u);
+    EXPECT_EQ(merged[0].index_count, 15u);
+    EXPECT_TRUE(merged[0].feature);
+    EXPECT_EQ(merged[0].look, 2);
+    EXPECT_EQ(merged[0].emissive, 1.5f);
+}
+
+TEST(MergeStructureBatchesTest, DifferentFeatureLookOrEmissiveStayApart) {
+    LayerRgba const fill{0.5f, 0.5f, 0.5f, 1.0f};
+    StructureBatch const base = batch(0, 6, fill);
+    StructureBatch feature = base;
+    feature.feature = true;
+    StructureBatch look = base;
+    look.look = 1;
+    StructureBatch emissive = base;
+    emissive.emissive = 1.0f;
+    for (StructureBatch other : {feature, look, emissive}) {
+        other.first_index = 6;
+        std::vector<StructureBatch> const merged = mergeStructureBatches({base, other});
+        ASSERT_EQ(merged.size(), 2u);
+        EXPECT_EQ(merged[0].index_count, 6u);
+        EXPECT_EQ(merged[1].first_index, 6u);
+        EXPECT_EQ(merged[1].feature, other.feature);
+        EXPECT_EQ(merged[1].look, other.look);
+        EXPECT_EQ(merged[1].emissive, other.emissive);
+    }
 }
 
 }  // namespace
