@@ -5133,6 +5133,34 @@ TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOr
     }
 }
 
+// The checked rays' tasset exemption is used: on the medium some main ray reaches into some hip
+// tasset vertex (a single-ray carve above zero), a column the tasset clause does not check.
+TEST_P(BuildSuitMeshesTest, OnTheMediumSomeMainColumnPassesAHipTassetVertex) {
+    suit::SuitType const suit = GetParam();
+    if (suit != suit::SuitType::k_medium) GTEST_SKIP() << "the medium only";
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    bool found = false;
+    for (std::size_t i = 0; i < k_body_part_max && !found; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_pelvis) continue;
+        FrameOffsetMm const joint = jointOf(part);
+        std::size_t const tasset_begin =
+            armorLayout(suit).pelvis_chevrons * k_torso_chevron_vertices;
+        for (std::size_t v = tasset_begin; v < m_layers[i].armor.vertices.size() && !found; ++v) {
+            V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            for (ExhaustRay const& ray : m_rays) {
+                if (!isMainThruster(pods[ray.pod].role)) continue;
+                if (exhaustCarveMm(std::span<ExhaustRay const>{&ray, 1}, q) > 0.0) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
 // forearmRidgePoint's mesh relation: the ridge point at `-tip` (the hull's V behind the elbow) and
 // at `front_along` (the front edge) are outer vertices of that side's `k_forearm` armour mesh, in
 // the bone's rest frame (1e-3 mm).
