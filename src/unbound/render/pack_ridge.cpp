@@ -13,6 +13,7 @@
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
@@ -47,7 +48,9 @@ struct ChestCavity {
 
 /// \brief What the spine ridge and the pack panel's fall of one suit read from their rows, in mm.
 /// \detail `pedestal_half_width` is the socket boss's half width on the ridge, empty without a
-///   socket root on it; `panel_half_width` is the bottom half width of `packSpinePart(suit)`.
+///   socket root on it; `panel_half_width` is the bottom half width of `packSpinePart(suit)`;
+///   `anvil` is the anvil's half width `X`, top `U` and front `G`, empty without a socket off the
+///   ridge's top.
 struct SpineModel {
     double floor_up = 0.0;
     double top_up = 0.0;
@@ -60,6 +63,7 @@ struct SpineModel {
     std::vector<ExhaustRay> rays;
     double panel_half_width = 0.0;
     std::vector<ChestCavity> cavities;
+    std::optional<std::array<double, 3>> anvil;
 };
 
 /// \brief The double value of a millimetre quantity.
@@ -92,7 +96,17 @@ SpineModel buildSpineModel(suit::SuitType suit) {
             .radius = mmOf(pod.radius) + k_pack_orb_gap_mm});
     }
     for (ArmSocket const& socket : armSockets(suit)) {
-        if (std::fabs(socket.root[0]) >= model.top_half_width) continue;
+        double const j = socket.joint_radius_mm;
+        if (std::fabs(socket.root[0]) >= model.top_half_width) {
+            std::array<double, 3> const box{
+                std::fabs(socket.root[0]) + (k_arm_pad_radius_share * j) + (2.0 * k_pack_shell_mm),
+                socket.root[2] - (k_socket_depth_share[0] * j) + k_pack_shell_mm,
+                socket.root[1] + k_socket_sink_mm + (k_arm_pad_radius_share * j) + k_pack_shell_mm};
+            std::array<double, 3> kept = model.anvil.value_or(box);
+            for (std::size_t i = 0; i < 3; ++i) kept[i] = std::max(kept[i], box[i]);
+            model.anvil = kept;
+            continue;
+        }
         double const half_width = (k_socket_radius_share[2] * socket.joint_radius_mm) +
                                   k_socket_radius_extra_mm[2] + k_pack_shell_mm;
         model.pedestal_half_width = std::max(model.pedestal_half_width.value_or(0.0), half_width);
@@ -274,6 +288,45 @@ EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint
         chest_joint);
 }
 
+namespace {
+
+/// \brief Exact signed distance (mm) from `p` to the box `[lo, hi]` with its edges rounded by
+///   `rho`.
+/// \pre `0 <= rho <= (hi[i] - lo[i]) / 2` for every axis.
+double roundedBoxMm(std::array<double, 3> const& p, std::array<double, 3> const& lo,
+                    std::array<double, 3> const& hi, double rho) {
+    double outer = 0.0;
+    double inner = -std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const centre = (lo[i] + hi[i]) / 2.0;
+        double const half = (hi[i] - lo[i]) / 2.0;
+        double const q = std::fabs(p[i] - centre) - (half - rho);
+        outer += std::max(q, 0.0) * std::max(q, 0.0);
+        inner = std::max(inner, q);
+    }
+    return std::sqrt(outer) + std::min(inner, 0.0) - rho;
+}
+
+/// \brief Signed value of the anvil of `suit` at `(r, f, u)` (mm).
+/// \pre `model.anvil` holds a value.
+/// \detail The rounded box `|r| <= X`, `rear <= f <= G`, `top_up <= u <= U` (edges `2t`), carved
+///   near its surface by every firable column plus one `k_pack_cell_mm` and everywhere by the
+///   helmet's sweep with the neck fillets' gap and rounding.
+/// \todo ISSUE 26-11-25-06 DEEP's shoulder plate runs into the heavy's anvil
+double anvilOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u) {
+    double const t = k_pack_shell_mm;
+    auto const [x, top, front] = *model.anvil;
+    std::array<double, 3> const p{std::fabs(r), f, u};
+    double value = roundedBoxMm(p, {-x, model.rear, model.top_up}, {x, front, top}, 2.0 * t);
+    if (value >= (2.0 * k_pack_cell_mm) + 20.0) return value;
+    value = smoothMax(value, exhaustCarveMm(model.rays, Vec3<double>{p[0], f, u}) + k_pack_cell_mm,
+                      2.0 * t);
+    return smoothMax(value, k_neck_fillet_gap_mm - helmetSweepOutsideMm(suit, r, f, u),
+                     k_neck_fillet_cut_round_mm);
+}
+
+}  // namespace
+
 double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
@@ -282,8 +335,10 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
         sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
         fallOutsideMm(model, k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)], r, f, u),
         2.0 * t);
-    return std::max({value, (model.floor_up - model.fall_height) - u,
-                     std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
+    double const plain = std::max({value, (model.floor_up - model.fall_height) - u,
+                                   std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
+    if (!model.anvil.has_value()) return plain;
+    return smoothMin(plain, anvilOutsideMm(model, suit, r, f, u), 2.0 * t);
 }
 
 PackBounds spineRidgeBounds(suit::SuitType suit) {
@@ -294,6 +349,13 @@ PackBounds spineRidgeBounds(suit::SuitType suit) {
     bounds.high[0] = model.top_half_width + (2.0 * t);
     bounds.high[1] = std::max(bounds.high[1], model.back_at_floor + k_spine_ridge_sink_mm + t);
     bounds.low[2] = std::min(bounds.low[2], spineRidgeBottomMm(suit) - (2.0 * k_pack_shell_mm));
+    if (model.anvil.has_value()) {
+        auto const [x, top, front] = *model.anvil;
+        bounds.low[0] = std::min(bounds.low[0], -(x + (2.0 * t)));
+        bounds.high[0] = std::max(bounds.high[0], x + (2.0 * t));
+        bounds.high[1] = std::max(bounds.high[1], front + t);
+        bounds.high[2] = std::max(bounds.high[2], top + (2.0 * t));
+    }
     return bounds;
 }
 

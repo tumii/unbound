@@ -2305,6 +2305,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":mount_mesh",
+        ":neck_form",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
@@ -2366,6 +2367,28 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spine_anvil_test",
+    srcs = ["spine_anvil_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":mount_mesh",
+        ":neck_form",
+        ":pack_ridge",
+        ":suit_mesh",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

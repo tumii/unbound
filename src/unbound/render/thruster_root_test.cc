@@ -351,14 +351,28 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     });
 }
 
-// The first sample a trunk's centre must lie outside the spine ridge from: a main grows out of the
-// ridge's foot, every other trunk starts outside it.
-std::size_t spineExitSample(ThrusterGeometry const& pod) { return isMain(pod) ? 3U : 0U; }
+// The first sample a trunk's centre must lie outside the spine ridge from: a trunk rooted inside
+// the ridge (every main, the heavy's shoulders in the anvil) grows out of it, every other starts
+// outside.
+std::size_t spineExitSample(suit::SuitType suit, ThrusterRoot const& root) {
+    V const p = mmOf(root.point);
+    return render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z) < 0.0 ? 3U : 0U;
+}
 
-TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidge) {
+TEST(ThrusterRootsTest, EveryMainRootLiesInsideTheSpineRidge) {
+    int mains = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ++mains;
+        EXPECT_EQ(spineExitSample(suit, root), 3U);
+    });
+    EXPECT_GT(mains, 0);
+}
+
+TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidgePastItsExitSample) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         std::vector<TubeSample> const trunk = restTrunk(pod, root);
-        for (std::size_t j = spineExitSample(pod); j < trunk.size(); ++j) {
+        for (std::size_t j = spineExitSample(suit, root); j < trunk.size(); ++j) {
             V const& p = trunk[j].center_mm;
             EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "sample " << j;
         }
@@ -450,12 +464,12 @@ TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
     });
 }
 
-TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideTheSpineRidge) {
+TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideTheSpineRidgePastItsExitSample) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (std::size_t j = 0; j < trunk.size(); ++j) {
                 V const& p = trunk[j].center_mm;
-                if (j < spineExitSample(pod)) continue;
+                if (j < spineExitSample(suit, root)) continue;
                 EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
                     << "sample " << j;
             }

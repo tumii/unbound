@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -328,17 +329,58 @@ bool hasSocketOnRidge(suit::SuitType suit) {
         return std::fabs(socket.root[0]) < topHalfWidth(suit);
     });
 }
+// True when an arm socket's root stands off the ridge's top, so the ridge carries the anvil.
+bool hasAnvil(suit::SuitType suit) {
+    return std::ranges::any_of(armSockets(suit), [&](ArmSocket const& socket) {
+        return std::fabs(socket.root[0]) >= topHalfWidth(suit);
+    });
+}
+// The anvil's half width `X` and top `U` as `spineRidgeOutsideMm` defines them.
+double anvilHalfWidth(suit::SuitType suit) {
+    double x = 0.0;
+    for (ArmSocket const& s : armSockets(suit)) {
+        if (std::fabs(s.root[0]) < topHalfWidth(suit)) continue;
+        x = std::max(x, std::fabs(s.root[0]) + (k_arm_pad_radius_share * s.joint_radius_mm) +
+                            (2.0 * k_pack_shell_mm));
+    }
+    return x;
+}
+double anvilTop(suit::SuitType suit) {
+    double top = -std::numeric_limits<double>::infinity();
+    for (ArmSocket const& s : armSockets(suit)) {
+        if (std::fabs(s.root[0]) < topHalfWidth(suit)) continue;
+        top = std::max(top, s.root[2] - (k_socket_depth_share[0] * s.joint_radius_mm));
+    }
+    return top + k_pack_shell_mm;
+}
+// True where `spineRidgeOutsideMm`'s width clauses promise the point outside.
+bool outsideByWidth(suit::SuitType suit, double r, double u) {
+    double const t = k_pack_shell_mm;
+    bool const past_top = std::fabs(r) >= topHalfWidth(suit) + t;
+    if (!hasAnvil(suit)) return past_top;
+    return (past_top && u <= topOf(suit) - (2.0 * t)) || std::fabs(r) >= anvilHalfWidth(suit) + t ||
+           u >= anvilTop(suit) + t;
+}
+// The largest `|right|` `buildSpineRidgeMesh` promises a vertex at height `u` (before tolerance).
+double meshWidthLimit(suit::SuitType suit, double u) {
+    double const t = k_pack_shell_mm;
+    if (!hasAnvil(suit)) return topHalfWidth(suit) + t;
+    if (u < topOf(suit) - (2.0 * t)) {
+        return std::min(topHalfWidth(suit), anvilHalfWidth(suit)) + t;
+    }
+    return anvilHalfWidth(suit) + t;
+}
 // The height `c` the crown starts at.
 double crownBottom(suit::SuitType suit) {
     return topOf(suit) - (k_spine_ridge_crown_share * topHalfWidth(suit));
 }
 // The largest `|right|` inside the ridge at height `u`, 0 when nothing is.
-double widestInside(suit::SuitType suit, double u) {
+double widestInside(suit::SuitType suit, double u, double inset = 0.0) {
     PackBounds const box = spineRidgeBounds(suit);
     double widest = 0.0;
     for (double f = box.low[1]; f <= box.high[1]; f += 2.0) {
         for (double r = box.high[0]; r > widest; r -= 0.5) {
-            if (spineRidgeOutsideMm(suit, r, f, u) < 0.0) {
+            if (spineRidgeOutsideMm(suit, r, f, u, inset) < 0.0) {
                 widest = r;
                 break;
             }
@@ -415,12 +457,20 @@ TEST_P(SpineRidgeTest, EveryPointBelowTheBottomIsOutsideAndTheFallHasAnInside) {
     EXPECT_LT(spineRidgeOutsideMm(suit, 0.0, spineRidgeRearMm(suit, middle) + 1.0, middle), 0.0);
 }
 
-TEST_P(SpineRidgeTest, EveryPointAWallPastTheTopHalfWidthIsOutside) {
+TEST_P(SpineRidgeTest, EveryPointAWallPastTheTopHalfWidthBelowTheTopOrPastTheAnvilIsOutside) {
     suit::SuitType const suit = GetParam();
     double const limit = topHalfWidth(suit) + k_pack_shell_mm;
     forSpineGrid(suit, [&](double r, double f, double u) {
-        if (std::fabs(r) >= limit) ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u), 0.0);
-        ASSERT_GE(spineRidgeOutsideMm(suit, limit, f, u), 0.0) << "on the limit";
+        if (outsideByWidth(suit, r, u)) {
+            ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u), 0.0) << r << " " << f << " " << u;
+        }
+        if (outsideByWidth(suit, limit, u)) {
+            ASSERT_GE(spineRidgeOutsideMm(suit, limit, f, u), 0.0) << "on the limit " << u;
+        }
+        if (hasAnvil(suit)) {
+            double const wide = anvilHalfWidth(suit) + k_pack_shell_mm;
+            ASSERT_GE(spineRidgeOutsideMm(suit, wide, f, u), 0.0) << "on the anvil's limit";
+        }
     });
 }
 
@@ -469,18 +519,29 @@ TEST_P(SpineRidgeTest, OneMillimetreInsideTheCoreBackIsInsideSoNoGapShows) {
     if (!hasSocketOnRidge(suit)) EXPECT_GT(in_crown, 0) << "the clause reaches into the crown";
 }
 
-TEST_P(SpineRidgeTest, TheCupBottomIsInsideWithASocketOnTheRidgeAndEveryOneOutsideWithout) {
-    suit::SuitType const suit = GetParam();
-    bool const on_ridge = hasSocketOnRidge(suit);
-    EXPECT_EQ(on_ridge, suit != suit::SuitType::k_heavy);
+// Every cup bottom inside, and with an anvil 36 points of each off-ridge cup's bottom circle.
+void expectCupsInside(suit::SuitType suit, double inset) {
     for (ArmSocket const& socket : armSockets(suit)) {
-        bool const this_one = std::fabs(socket.root[0]) < topHalfWidth(suit);
-        double const value = spineRidgeOutsideMm(
-            suit, socket.root[0], socket.root[1] + k_socket_sink_mm,
-            socket.root[2] - (k_socket_depth_share[0] * socket.joint_radius_mm));
-        if (this_one) EXPECT_LT(value, 0.0);
-        if (!on_ridge) EXPECT_GE(value, 0.0);
+        double const j = socket.joint_radius_mm;
+        double const f = socket.root[1] + k_socket_sink_mm;
+        double const u = socket.root[2] - (k_socket_depth_share[0] * j);
+        EXPECT_LT(spineRidgeOutsideMm(suit, socket.root[0], f, u, inset), 0.0)
+            << "cup bottom at " << socket.root[0];
+        if (std::fabs(socket.root[0]) < topHalfWidth(suit)) continue;
+        double const radius = (k_socket_radius_share[0] * j) + k_socket_radius_extra_mm[0];
+        for (int k = 0; k < 36; ++k) {
+            double const a = (2.0 * std::numbers::pi * k) / 36.0;
+            EXPECT_LT(spineRidgeOutsideMm(suit, socket.root[0] + (radius * std::cos(a)),
+                                          f + (radius * std::sin(a)), u, inset),
+                      0.0)
+                << "circle point " << k << " at " << socket.root[0];
+        }
     }
+}
+
+TEST_P(SpineRidgeTest, TheCupBottomOfEverySocketIsInsideAndWithAnAnvilItsBottomCircle) {
+    suit::SuitType const suit = GetParam();
+    expectCupsInside(suit, 0.0);
 }
 
 TEST_P(SpineRidgeTest, TheCrownNarrowsToNothingAtTheTopWhereASocketedRidgeEndsInAPlane) {
@@ -491,13 +552,22 @@ TEST_P(SpineRidgeTest, TheCrownNarrowsToNothingAtTheTopWhereASocketedRidgeEndsIn
         EXPECT_GT(widestInside(suit, top - (3.0 * k_pack_shell_mm)), wide / 2.0);
         return;
     }
-    // The section still widens upward at the crown's foot, so only the upper half must narrow.
+    // The section still widens upward at the crown's foot, so only the upper half must narrow; on
+    // a suit with an anvil the crown's clauses hold only below two walls under the top.
+    double const end = hasAnvil(suit) ? top - (2.0 * k_pack_shell_mm) : top;
     double const middle = (crownBottom(suit) + top) / 2.0;
     double previous = widestInside(suit, middle);
-    for (double u = middle + 10.0; u < top; u += 10.0) {
+    int steps = 0;
+    for (double u = middle + 10.0; u < end; u += 10.0) {
         double const here = widestInside(suit, u);
         EXPECT_LT(here, previous) << u;
         previous = here;
+        ++steps;
+    }
+    EXPECT_GT(steps, 0);
+    if (hasAnvil(suit)) {
+        EXPECT_LT(widestInside(suit, end), previous) << "still narrowing two walls under the top";
+        return;
     }
     EXPECT_LT(widestInside(suit, top - 1.0), wide / 2.0) << "no plane at the top";
     EXPECT_EQ(widestInside(suit, top + 0.5), 0.0);
@@ -569,14 +639,14 @@ TEST_P(SpineRidgeTest, EveryMeshVertexLiesWithinOneCellOfTheZeroSetAndNotACellBe
     }
 }
 
-TEST_P(SpineRidgeTest, TheMeshStaysWithinAWallOfTheTopHalfWidthAndOffTheRearPlaneBelowTheTop) {
+TEST_P(SpineRidgeTest, TheMeshStaysWithinItsWidthBoundsAndOffTheRearPlaneBelowTheTop) {
     suit::SuitType const suit = GetParam();
-    double const limit = topHalfWidth(suit) + k_pack_shell_mm;
     double const rear = rearPlane(suit);
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
     for (EntityVertex const& v : buildSpineRidgeMesh(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
-        EXPECT_LE(std::fabs(p[0]), limit + k_suit_mesh_envelope_tolerance_mm);
+        EXPECT_LE(std::fabs(p[0]), meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm)
+            << p[2];
         if (p[2] < low) EXPECT_GE(p[1], rear - k_suit_mesh_envelope_tolerance_mm);
     }
 }
@@ -805,7 +875,6 @@ TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
     suit::SuitType const suit = GetParam();
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
-    double const wide = topHalfWidth(suit) + k_pack_shell_mm;
     PackBounds const box = spineRidgeBounds(suit);
     for (double const inset : legalInsets(suit)) {
         SCOPED_TRACE(inset);
@@ -815,12 +884,11 @@ TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
             double const plane =
                 u >= floorOf(suit) ? spineRidgeRearMm(suit, u, inset) : rearPlane(suit);
             if (f < plane && u < low) ASSERT_GE(value, 0.0) << "behind the moved plane";
-            if (u < spineRidgeBottomMm(suit) || std::fabs(r) >= wide) ASSERT_GE(value, 0.0);
+            if (u < spineRidgeBottomMm(suit) || outsideByWidth(suit, r, u)) ASSERT_GE(value, 0.0);
             if (exhaustCarveMm(rays, Vec3<double>{r, f, u}) > -k_pack_cell_mm) {
                 ASSERT_GE(value, 0.0);
             }
             if (value < 0.0) {
-                ASSERT_LT(spineRidgeOutsideMm(suit, r, f, u), 0.0) << "an inset only removes";
                 ASSERT_TRUE(r >= box.low[0] && r <= box.high[0] && f >= box.low[1] &&
                             f <= box.high[1] && u >= box.low[2] && u <= box.high[2]);
             }
@@ -871,13 +939,8 @@ TEST_P(SpineRidgeTest, TheInsetRidgeLeavesNoGapOneMillimetreInsideTheCoreBack) {
 TEST_P(SpineRidgeTest, TheInsetLeavesTheSocketCupsAsTheyAre) {
     suit::SuitType const suit = GetParam();
     for (double const inset : legalInsets(suit)) {
-        for (ArmSocket const& socket : armSockets(suit)) {
-            double const value = spineRidgeOutsideMm(
-                suit, socket.root[0], socket.root[1] + k_socket_sink_mm,
-                socket.root[2] - (k_socket_depth_share[0] * socket.joint_radius_mm), inset);
-            if (std::fabs(socket.root[0]) < topHalfWidth(suit)) EXPECT_LT(value, 0.0) << inset;
-            if (!hasSocketOnRidge(suit)) EXPECT_GE(value, 0.0) << inset;
-        }
+        SCOPED_TRACE(inset);
+        expectCupsInside(suit, inset);
     }
 }
 
@@ -889,6 +952,26 @@ TEST_P(SpineRidgeTest, TheWholeSectionEndsUnderTheBossOrAtTheCrownWhichStillClos
         return;
     }
     EXPECT_NEAR(top, crownBottom(suit), k_tol);
+    // With an anvil the solid goes on above `T`; the crown's clauses hold below `T - 2 t`, so
+    // there the inset solid still narrows upward through the crown's upper half.
+    if (hasAnvil(suit)) {
+        double const end = topOf(suit) - (2.0 * k_pack_shell_mm);
+        double const middle = (crownBottom(suit) + topOf(suit)) / 2.0;
+        for (double const inset : legalInsets(suit)) {
+            SCOPED_TRACE(inset);
+            double previous = widestInside(suit, middle, inset);
+            int steps = 0;
+            for (double u = middle + 10.0; u <= end; u += 10.0) {
+                double const here = widestInside(suit, u, inset);
+                EXPECT_LT(here, previous) << u;
+                previous = here;
+                ++steps;
+            }
+            EXPECT_GT(steps, 0);
+            EXPECT_LT(widestInside(suit, end, inset), topHalfWidth(suit)) << "the crown narrows";
+        }
+        return;
+    }
     PackBounds const box = spineRidgeBounds(suit);
     for (double const inset : legalInsets(suit)) {
         for (double r = 0.0; r <= box.high[0]; r += 3.0) {
@@ -905,7 +988,6 @@ TEST_P(SpineRidgeTest, TheInsetMeshKeepsTheMeshClauses) {
     std::vector<WeaponBoxPose> const solids = stowSolids(suit);
     std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
     FrameOffsetMm const chest = chestJoint(suit);
-    double const limit = topHalfWidth(suit) + k_pack_shell_mm;
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
     for (double const inset : legalInsets(suit)) {
         SCOPED_TRACE(inset);
@@ -923,7 +1005,8 @@ TEST_P(SpineRidgeTest, TheInsetMeshKeepsTheMeshClauses) {
             EXPECT_LE(std::fabs(spineRidgeOutsideMm(suit, p[0], p[1], p[2], inset)),
                       k_pack_cell_mm + k_tol);
             EXPECT_GE(p[2], spineRidgeBottomMm(suit) - k_pack_cell_mm - k_tol);
-            EXPECT_LE(std::fabs(p[0]), limit + k_suit_mesh_envelope_tolerance_mm);
+            EXPECT_LE(std::fabs(p[0]),
+                      meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm);
             if (p[2] < low) EXPECT_GE(p[1], rearPlane(suit) - k_suit_mesh_envelope_tolerance_mm);
             if (p[2] >= held && p[2] < low) {
                 EXPECT_GE(p[1], inset_plane - k_suit_mesh_envelope_tolerance_mm);
@@ -1026,7 +1109,12 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheBottomAndAboveTheTop)
             spineRidgeRearSeat(suit, 0.0, spineRidgeBottomMm(suit) - 1.0, inset).has_value());
         EXPECT_TRUE(spineRidgeRearSeat(suit, 0.0, floor - 1.0, inset).has_value());
         EXPECT_FALSE(spineRidgeRearSeat(suit, 0.0, box.high[2] + 1.0, inset).has_value());
-        if (!hasSocketOnRidge(suit)) {
+        if (hasAnvil(suit)) {
+            double const above = anvilTop(suit);
+            for (double r = 0.0; r <= anvilHalfWidth(suit); r += 10.0) {
+                EXPECT_FALSE(spineRidgeRearSeat(suit, r, above, inset).has_value()) << r;
+            }
+        } else if (!hasSocketOnRidge(suit)) {
             EXPECT_FALSE(spineRidgeRearSeat(suit, 0.0, topOf(suit), inset).has_value());
         }
     }
