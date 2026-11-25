@@ -8,6 +8,7 @@
 (function () {
   "use strict";
 
+  // ISSUE 26-11-25-05 Map editor tool shortcuts fire with Ctrl held, and a stale grabbed point redirects Delete
   var KEY_TOOL = {
     v: "select", r: "raise", l: "lower", s: "smooth", b: "box", w: "wedge", a: "arc",
     k: "rock", y: "crystal", c: "cliff",
