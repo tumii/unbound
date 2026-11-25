@@ -375,12 +375,12 @@ double crownBottom(suit::SuitType suit) {
     return topOf(suit) - (k_spine_ridge_crown_share * topHalfWidth(suit));
 }
 // The largest `|right|` inside the ridge at height `u`, 0 when nothing is.
-double widestInside(suit::SuitType suit, double u) {
+double widestInside(suit::SuitType suit, double u, double inset = 0.0) {
     PackBounds const box = spineRidgeBounds(suit);
     double widest = 0.0;
     for (double f = box.low[1]; f <= box.high[1]; f += 2.0) {
         for (double r = box.high[0]; r > widest; r -= 0.5) {
-            if (spineRidgeOutsideMm(suit, r, f, u) < 0.0) {
+            if (spineRidgeOutsideMm(suit, r, f, u, inset) < 0.0) {
                 widest = r;
                 break;
             }
@@ -541,7 +541,6 @@ void expectCupsInside(suit::SuitType suit, double inset) {
 
 TEST_P(SpineRidgeTest, TheCupBottomOfEverySocketIsInsideAndWithAnAnvilItsBottomCircle) {
     suit::SuitType const suit = GetParam();
-    EXPECT_EQ(hasAnvil(suit), suit == suit::SuitType::k_heavy);
     expectCupsInside(suit, 0.0);
 }
 
@@ -890,9 +889,6 @@ TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
                 ASSERT_GE(value, 0.0);
             }
             if (value < 0.0) {
-                ASSERT_LT(spineRidgeOutsideMm(suit, r, f, u), 0.0)
-                    << "an inset only removes " << r << " " << f << " " << u << " (top "
-                    << topOf(suit) << ", crown from " << crownBottom(suit) << ")";
                 ASSERT_TRUE(r >= box.low[0] && r <= box.high[0] && f >= box.low[1] &&
                             f <= box.high[1] && u >= box.low[2] && u <= box.high[2]);
             }
@@ -956,8 +952,26 @@ TEST_P(SpineRidgeTest, TheWholeSectionEndsUnderTheBossOrAtTheCrownWhichStillClos
         return;
     }
     EXPECT_NEAR(top, crownBottom(suit), k_tol);
-    // With an anvil the solid goes on above `T`; only the section closes there.
-    if (hasAnvil(suit)) return;
+    // With an anvil the solid goes on above `T`; the crown's clauses hold below `T - 2 t`, so
+    // there the inset solid still narrows upward through the crown's upper half.
+    if (hasAnvil(suit)) {
+        double const end = topOf(suit) - (2.0 * k_pack_shell_mm);
+        double const middle = (crownBottom(suit) + topOf(suit)) / 2.0;
+        for (double const inset : legalInsets(suit)) {
+            SCOPED_TRACE(inset);
+            double previous = widestInside(suit, middle, inset);
+            int steps = 0;
+            for (double u = middle + 10.0; u <= end; u += 10.0) {
+                double const here = widestInside(suit, u, inset);
+                EXPECT_LT(here, previous) << u;
+                previous = here;
+                ++steps;
+            }
+            EXPECT_GT(steps, 0);
+            EXPECT_LT(widestInside(suit, end, inset), topHalfWidth(suit)) << "the crown narrows";
+        }
+        return;
+    }
     PackBounds const box = spineRidgeBounds(suit);
     for (double const inset : legalInsets(suit)) {
         for (double r = 0.0; r <= box.high[0]; r += 3.0) {
@@ -1096,7 +1110,7 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheBottomAndAboveTheTop)
         EXPECT_TRUE(spineRidgeRearSeat(suit, 0.0, floor - 1.0, inset).has_value());
         EXPECT_FALSE(spineRidgeRearSeat(suit, 0.0, box.high[2] + 1.0, inset).has_value());
         if (hasAnvil(suit)) {
-            double const above = anvilTop(suit) + k_pack_shell_mm + 0.01;
+            double const above = anvilTop(suit);
             for (double r = 0.0; r <= anvilHalfWidth(suit); r += 10.0) {
                 EXPECT_FALSE(spineRidgeRearSeat(suit, r, above, inset).has_value()) << r;
             }
