@@ -45,3 +45,8 @@ Checklist: STATUS touched: maps editor bullet; issues touched: 26-11-25-05 filed
 The heavy's ridge top widens into an anvil, a rounded box both arm pads sit on, carved clear of the firable columns and the helmet's sweep. One contract-only fix round (inset and seat clauses narrowed to what the code does). Art critic: mergeable; DEEP's shoulder plate runs into the anvil's ends and the top carries no faction skin (filed).
 MERGED ab41770, 827 unit + 15 smoke.
 Checklist: STATUS touched: presentation ridge sentence; issues touched: 26-11-16-12 rewritten to the shoulder trunk through the pad, 26-11-25-06 and -07 filed with links; PLAYTEST touched: P-REN-126; KEYS unchanged; MAP unchanged (pack_ridge -> neck_form edge only, MAP lists modules); plan deleted; worktree removed; no journals.
+
+### frustum-cap-seams
+A box whose top or bottom is coplanar with a frustum cap no longer draws an outline line across the join; the cap's free rim keeps its outline. Stock maps draw no 3D crease outlines, so the art critic judged it on drop with an added box; the plan's raindance playtest was rewritten to drop (P-REN-127).
+MERGED 205a483, 827 unit + 15 smoke.
+Checklist: STATUS touched: presentation structure-outline bullet; issues touched: 26-11-25-08 (partial edges, linked) and 26-11-25-09 (raindance_t1 roof lune, for the raindance plans, no code link) filed; PLAYTEST touched: P-REN-127; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
