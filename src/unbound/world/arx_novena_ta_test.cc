@@ -59,6 +59,12 @@ class ArxNovenaTaTest : public ::testing::Test {
     static bool solidM(double x, double y, double z) { return solidWorld(Vec3<double>{-x, -y, z}); }
 
     static GameMap* map;
+
+   public:
+    /// Whether some structure contains the manifest point (metres).
+    static bool solidManifest(double x, double y, double z) {
+        return solidWorld(Vec3<double>{-x * 1000.0, -y * 1000.0, z * 1000.0});
+    }
 };
 
 GameMap* ArxNovenaTaTest::map = nullptr;
@@ -885,6 +891,195 @@ TEST_F(ArxNovenaTaTest, StripIsClearBetweenTheBlocks) {
         for (double y : {18000.0, -18000.0}) {
             EXPECT_FALSE(solidM(x, y, 60000)) << x << " " << y;
         }
+    }
+}
+
+// Scatter: houses, mini bridges, ruins and puddles. Values in the manifest frame, metres.
+
+/// Whether some structure contains the manifest point at (u, v) in the frame centred on (cx, cy)
+/// with u along `yaw_deg`, at height z (metres).
+bool solidLocal(double cx, double cy, double yaw_deg, double u, double v, double z) {
+    double const a = yaw_deg * std::numbers::pi / 180.0;
+    double const x = cx + u * std::cos(a) - v * std::sin(a);
+    double const y = cy + u * std::sin(a) + v * std::cos(a);
+    return ArxNovenaTaTest::solidManifest(x, y, z);
+}
+
+/// \brief One house: a box body under a gable roof, in the manifest frame (metres, degrees).
+struct House {
+    /// Body centre, yaw of its u axis, half extents and z range.
+    double bx, by, byaw, hu, hv, zlo, zhi;
+    /// Roof centre, yaw of its u axis (the ridge), half extent across the ridge and top; its bottom
+    /// is `zhi`.
+    double rx, ry, ryaw, rv, rtop;
+};
+
+constexpr House k_houses[] = {
+    {-345.600, 420.960, -90, 11.856, 11.817, 47.480, 69.240, -345.600, 420.960, -90, 10.656,
+     73.030},
+    {-225.280, 432.177, -90, 11.856, 11.817, 43.000, 64.760, -225.280, 432.017, 90, 10.656, 68.550},
+    {-209.920, 603.040, -90, 11.856, 11.817, 43.640, 59.960, -209.920, 603.200, 180, 11.248,
+     63.750},
+    {345.600, -420.960, 90, 11.856, 11.817, 47.480, 69.240, 345.600, -420.960, 90, 10.656, 73.030},
+    {225.280, -432.177, 90, 11.856, 11.817, 43.000, 64.760, 225.280, -432.017, -90, 10.656, 68.550},
+    {209.920, -603.040, 90, 11.856, 11.817, 43.640, 59.960, 209.920, -603.200, 0, 11.248, 63.750},
+};
+
+TEST_F(ArxNovenaTaTest, HouseBodiesAreBoxes) {
+    for (House const& h : k_houses) {
+        SCOPED_TRACE(::testing::Message() << h.bx << " " << h.by);
+        EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, 0, 0, (h.zlo + h.zhi) / 2));
+        double const z = h.zlo + 1;
+        for (double sgn : {-1.0, 1.0}) {
+            EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, sgn * (h.hu - 0.1), 0, z)) << sgn;
+            EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, 0, sgn * (h.hv - 0.1), z)) << sgn;
+            EXPECT_FALSE(solidLocal(h.bx, h.by, h.byaw, sgn * (h.hu + 0.1), 0, z)) << sgn;
+            EXPECT_FALSE(solidLocal(h.bx, h.by, h.byaw, 0, sgn * (h.hv + 0.1), z)) << sgn;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, HouseRoofsAreGablesWithANarrowRidge) {
+    for (House const& h : k_houses) {
+        SCOPED_TRACE(::testing::Message() << h.rx << " " << h.ry);
+        double const bottom = h.zhi;
+        double const height = h.rtop - bottom;
+        for (double sgn : {-1.0, 1.0}) {
+            for (double dz : {0.5, 3.0}) {
+                double const v = h.rv - (h.rv - 0.125) * dz / height - 0.1;
+                EXPECT_TRUE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * v, bottom + dz))
+                    << dz << " " << sgn;
+                EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * (v + 0.2), bottom + dz))
+                    << dz << " " << sgn;
+            }
+            EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * (h.rv - 0.5), h.rtop - 0.3))
+                << sgn;
+        }
+        EXPECT_TRUE(solidLocal(h.rx, h.ry, h.ryaw, 0, 0, h.rtop - 0.1));
+        EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, 0, h.rtop + 0.1));
+    }
+}
+
+/// The + mini bridge's deck centre and axis; the - bridge is its negative, its axis turned by 180
+/// degrees.
+constexpr double k_bridge_deck[] = {126.546, 683.285};
+constexpr double k_bridge_yaw = -34.14;
+/// Distance of the arch centre behind the deck centre, along the bridge's -u.
+constexpr double k_arch_back_of_deck = 1.83;
+constexpr double k_arch_radius = 21.0;
+constexpr double k_arch_centre_z = -4.21;
+
+TEST_F(ArxNovenaTaTest, MiniBridgeDecksAreFlat) {
+    for (double sgn : {1.0, -1.0}) {
+        SCOPED_TRACE(sgn);
+        double const yaw = k_bridge_yaw + (sgn < 0 ? 180.0 : 0.0);
+        for (double u : {-24.0, -10.0, 0.0, 10.0, 24.0}) {
+            for (double v : {0.0, -4.8, 4.8}) {
+                EXPECT_TRUE(
+                    solidLocal(sgn * k_bridge_deck[0], sgn * k_bridge_deck[1], yaw, u, v, 19.5))
+                    << u << " " << v;
+                EXPECT_FALSE(
+                    solidLocal(sgn * k_bridge_deck[0], sgn * k_bridge_deck[1], yaw, u, v, 20.2))
+                    << u << " " << v;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, MiniBridgeArchesAreOpenUnderneathWithASolidRing) {
+    for (double sgn : {1.0, -1.0}) {
+        SCOPED_TRACE(sgn);
+        double const yaw = k_bridge_yaw + (sgn < 0 ? 180.0 : 0.0);
+        double const a = yaw * std::numbers::pi / 180.0;
+        double const cx = sgn * k_bridge_deck[0] - k_arch_back_of_deck * std::cos(a);
+        double const cy = sgn * k_bridge_deck[1] - k_arch_back_of_deck * std::sin(a);
+        for (double s : {-12.0, -6.0, 0.0, 6.0, 12.0}) {
+            double const inside =
+                k_arch_centre_z + std::sqrt(k_arch_radius * k_arch_radius - s * s) - 0.1;
+            for (double z = 12.0; z <= inside; z += 0.5) {
+                EXPECT_FALSE(solidLocal(cx, cy, yaw, s, 0, z)) << s << " " << z;
+            }
+        }
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, 0, 0, 17.5));
+        double const ring =
+            k_arch_centre_z + std::sqrt(k_arch_radius * k_arch_radius - 144.0) + 1.0;
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, -12, 0, ring));
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, 12, 0, ring));
+    }
+}
+
+/// Centre (x, y, mid z) of every ruin piece that is not part of a mini bridge, from the scatter
+/// probe rows.
+constexpr double k_ruin_centres[][3] = {
+    {102.675, 699.404, 23.468},   {97.200, -684.760, 74.468},   {117.467, -683.914, 71.163},
+    {111.253, -682.178, 71.880},  {40.925, 79.281, 10.777},     {37.442, 77.799, 11.010},
+    {37.742, 82.337, 11.400},     {40.079, 84.864, 10.857},     {44.463, 80.566, 11.244},
+    {43.629, 83.731, 10.438},     {24.811, 78.323, 17.321},     {24.801, 78.335, 12.747},
+    {24.767, 81.079, 21.871},     {27.420, 81.012, 17.321},     {27.460, 80.993, 12.747},
+    {21.614, 81.592, 17.321},     {21.602, 81.583, 12.747},     {19.544, 83.591, 21.748},
+    {18.767, 84.734, 17.241},     {18.755, 84.725, 12.668},     {46.440, 99.205, 17.001},
+    {46.428, 99.196, 12.427},     {43.683, 99.162, 21.551},     {43.751, 101.815, 17.001},
+    {43.769, 101.855, 12.427},    {43.170, 96.009, 17.001},     {43.179, 95.997, 12.427},
+    {41.171, 93.939, 21.428},     {40.029, 93.162, 16.921},     {40.038, 93.150, 12.348},
+    {37.085, 90.134, 14.636},     {37.080, 90.140, 11.788},     {8.814, 94.392, 17.321},
+    {8.802, 94.383, 12.747},      {7.384, 96.071, 21.748},      {5.967, 97.534, 17.241},
+    {5.955, 97.525, 12.668},      {26.502, 115.466, 17.961},    {26.493, 115.478, 13.387},
+    {28.181, 116.896, 22.387},    {29.644, 118.313, 17.881},    {29.635, 118.325, 13.308},
+    {19.522, 112.999, 13.890},    {145.400, 236.200, 20.456},   {148.029, 244.703, 19.160},
+    {142.922, 242.531, 23.093},   {141.601, 242.545, 19.776},   {148.185, 248.921, 22.961},
+    {162.531, 243.718, 21.084},   {161.996, 232.000, 19.160},   {154.430, 232.283, 19.788},
+    {-40.925, -79.281, 10.777},   {-37.442, -77.799, 11.010},   {-37.742, -82.337, 11.400},
+    {-40.079, -84.864, 10.857},   {-44.463, -80.566, 11.244},   {-43.629, -83.731, 10.438},
+    {-24.811, -78.323, 17.321},   {-24.801, -78.335, 12.747},   {-24.767, -81.079, 21.871},
+    {-27.420, -81.012, 17.321},   {-27.460, -80.993, 12.747},   {-21.614, -81.592, 17.321},
+    {-21.602, -81.583, 12.747},   {-19.544, -83.591, 21.748},   {-18.767, -84.734, 17.241},
+    {-18.755, -84.725, 12.668},   {-102.675, -699.404, 23.468}, {-145.400, -236.200, 20.456},
+    {-148.029, -244.703, 19.160}, {-142.922, -242.531, 23.093}, {-141.601, -242.545, 19.776},
+    {-148.185, -248.921, 22.961}, {-162.531, -243.718, 21.084}, {-161.996, -232.000, 19.160},
+    {-154.430, -232.282, 19.788}, {-97.200, 684.760, 74.468},   {-117.467, 683.914, 71.163},
+    {-111.253, 682.178, 71.880},  {-491.440, 677.720, 61.667},  {-505.947, 676.874, 57.724},
+    {-499.732, 675.138, 58.770},  {-282.480, 474.840, 72.868},  {-300.827, 469.834, 69.883},
+    {-46.440, -99.205, 17.001},   {-46.428, -99.196, 12.427},   {-43.683, -99.162, 21.551},
+    {-43.751, -101.815, 17.001},  {-43.769, -101.855, 12.427},  {-43.170, -96.009, 17.001},
+    {-43.179, -95.997, 12.427},   {-41.171, -93.939, 21.428},   {-40.029, -93.162, 16.921},
+    {-40.038, -93.150, 12.348},   {-37.085, -90.133, 14.636},   {-37.080, -90.140, 11.788},
+    {169.360, 337.240, 54.388},   {180.783, 322.071, 51.084},   {491.440, -677.720, 61.667},
+    {505.947, -676.874, 57.724},  {499.732, -675.138, 58.769},  {-8.814, -94.392, 17.321},
+    {-8.802, -94.383, 12.747},    {-7.384, -96.071, 21.748},    {-5.967, -97.534, 17.241},
+    {-5.955, -97.525, 12.668},    {-26.502, -115.465, 17.961},  {-26.493, -115.478, 13.387},
+    {-28.181, -116.896, 22.387},  {-29.644, -118.313, 17.881},  {-29.635, -118.325, 13.308},
+    {-19.522, -112.999, 13.890},  {282.480, -474.840, 72.868},  {300.827, -469.834, 69.883},
+    {-169.360, -337.240, 54.388}, {-180.783, -322.071, 51.084},
+};
+
+TEST_F(ArxNovenaTaTest, EveryRuinPieceIsSolidAtItsCentre) {
+    for (auto const& r : k_ruin_centres) {
+        EXPECT_TRUE(solidLocal(r[0], r[1], 0, 0, 0, r[2])) << r[0] << " " << r[1] << " " << r[2];
+    }
+}
+
+/// Puddle patch centres more than 15 m from every aqueduct axis and away from the bases, at 0.5 m
+/// over the patch top. The patch at (423.069, -145.592) is left out: kept classic
+/// structures cover it from z 0 up to about 6 m, among them a box centred (427, -143, 2) with
+/// half extents (13, 3, 2), whose top is above the puddle deletion rule's limit.
+constexpr double k_puddle_tops[][3] = {
+    {74.609, 240.422, 12.140},    {-118.752, 392.066, 12.140},  {-35.129, 272.126, 12.140},
+    {142.555, 113.079, 1.900},    {99.874, 191.195, 12.833},    {115.712, 192.477, 11.582},
+    {105.499, 190.459, 11.981},   {113.952, 195.481, 12.879},   {104.924, 171.216, 2.220},
+    {125.569, 175.228, 2.220},    {-102.803, 568.468, 12.140},  {94.958, 663.483, 12.140},
+    {-159.119, 17.797, 1.900},    {-229.101, 134.889, 1.900},   {-258.346, 137.164, 1.900},
+    {-421.001, 164.453, 1.900},   {-423.070, 145.592, 1.900},   {-545.314, 300.409, 1.900},
+    {-74.609, -240.422, 12.140},  {118.752, -392.066, 12.140},  {35.129, -272.125, 12.140},
+    {-142.554, -113.079, 1.900},  {-99.874, -191.194, 12.839},  {-115.712, -192.476, 11.587},
+    {-105.499, -190.459, 11.986}, {-113.952, -195.481, 12.886}, {-104.924, -171.216, 2.220},
+    {-125.569, -175.228, 2.220},  {102.803, -568.467, 12.140},  {-94.958, -663.483, 12.140},
+    {159.119, -17.797, 1.900},    {229.101, -134.889, 1.900},   {258.346, -137.164, 1.900},
+    {421.001, -164.453, 1.900},   {545.314, -300.409, 1.900},
+};
+
+TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
+    for (auto const& p : k_puddle_tops) {
+        EXPECT_FALSE(solidLocal(p[0], p[1], 0, 0, 0, p[2])) << p[0] << " " << p[1] << " " << p[2];
     }
 }
 
