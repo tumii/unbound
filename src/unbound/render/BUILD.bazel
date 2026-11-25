@@ -2305,6 +2305,7 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":mount_mesh",
+        ":neck_form",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
