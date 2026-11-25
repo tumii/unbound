@@ -9,8 +9,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <set>
 #include <span>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
@@ -340,6 +344,28 @@ TEST(TubeStripeEdgeWeightTest, IsMonotoneOverTheWholeFacingRange) {
         EXPECT_LE(w, 1.0);
         previous = w;
     }
+}
+
+// The shader's `k_tube_stripe` branch reads its own copy of the fade's ends.
+TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeEnds) {
+    char const* const root = std::getenv("TEST_SRCDIR");
+    ASSERT_NE(root, nullptr);
+    std::ifstream file(std::string(root) + "/_main/src/unbound/render/shaders/entity.frag");
+    ASSERT_TRUE(file.good());
+    std::stringstream source;
+    source << file.rdbuf();
+    std::string const text = source.str();
+    auto const mirrored = [&](std::string const& name) {
+        std::string const declaration = "const float " + name + " = ";
+        std::size_t const at = text.find(declaration);
+        EXPECT_NE(at, std::string::npos) << name;
+        if (at == std::string::npos) return -1.0f;
+        return std::strtof(text.c_str() + at + declaration.size(), nullptr);
+    };
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_start"),
+                    static_cast<float>(k_tube_stripe_edge_fade_start));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_end"),
+                    static_cast<float>(k_tube_stripe_edge_fade_end));
 }
 
 }  // namespace

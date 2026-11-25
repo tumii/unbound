@@ -1633,6 +1633,7 @@ cc_test(
 cc_test(
     name = "tube_skin_test",
     srcs = ["tube_skin_test.cc"],
+    data = ["shaders/entity.frag"],
     deps = [
         ":camera3d",
         ":entity_vertex",
