@@ -40,4 +40,29 @@ struct SurfaceNetsGrid {
     std::function<double(std::array<double, 3>)> const& sdf, SurfaceNetsGrid const& grid,
     MeshTone tone);
 
+/// \brief The side of the cubic bricks buildSurfaceNetsBand groups a grid's cells into, in
+///   cells (the last brick along an axis may be shorter).
+inline constexpr int k_surface_nets_brick_cells = 8;
+
+/// \brief buildSurfaceNets that samples `sdf` only in the bricks its zero set can cross: the
+///   same triangles at a cost that grows with the surface's area instead of the grid's volume.
+/// \pre buildSurfaceNets's preconditions; `lipschitz > 0` and finite, and `sdf` changes by at
+///   most `lipschitz * |p - q|` between any two points p, q of the grid's box. A smaller
+///   `lipschitz` than the field's true bound may drop parts of the surface (undefined result,
+///   not an error).
+/// \detail The cells are grouped into bricks of k_surface_nets_brick_cells cells per axis from
+///   cell (0, 0, 0). A brick whose centre value has |sdf| > lipschitz * (half its diagonal) is
+///   skipped: all its corners share that value's sign, so it holds no vertex and no
+///   sign-changing edge. Every corner of a kept brick is sampled once; a corner only skipped
+///   bricks own is never sampled. Vertices and quads follow buildSurfaceNets' rules exactly, so
+///   the result holds the same triangles as buildSurfaceNets(sdf, grid, tone) -- each triangle
+///   the same three (position, normal, tone) vertices in the same cyclic order -- with vertex and
+///   index order unspecified. No sign change in any kept brick: empty mesh. Deterministic: the
+///   same arguments give the same vertices and indices in the same order. `sdf` is called once
+///   per brick centre, once per kept-brick corner and six times per vertex. Memory grows with the
+///   kept bricks, apart from one flag per brick.
+[[nodiscard]] EntityMeshData buildSurfaceNetsBand(
+    std::function<double(std::array<double, 3>)> const& sdf, SurfaceNetsGrid const& grid,
+    double lipschitz, MeshTone tone);
+
 }  // namespace unbound::render3d
