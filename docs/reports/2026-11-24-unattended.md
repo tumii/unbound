@@ -15,7 +15,7 @@ Next: D14, O6
 - D9: frustum-cap-seams' and backside-anvil's plans both claimed playtest IDs already taken or reserved; filed under the next free numbers.
 - D10: raindance_t2's fix round 1 moved kept roof structures 71 and 277 (the plan wanted them byte-equal) so the roofs rise with the raised pagoda bases; accepted.
 - D11: raindance_t2's base z-fighting was fixed by lowering each cylinder's top 50 mm (a 5 cm step on the top) rather than editing the kept wings; accepted.
-- D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE to follow on merge).
+- D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE 26-11-25-14).
 - D13: raindance_ta-2 merged with the plan's side-tower and ledge geometry although the critic found it contradicts the classic; filed as 26-11-25-13 and asked in P-MAP-95 rather than invented by the coder.
 
 ## Open points
@@ -76,3 +76,8 @@ Checklist: STATUS touched: maps hand-edited sources; issues unchanged; PLAYTEST 
 raindance_ta's mid-field becomes clean pieces: forward towers with sloped roof, antenna, side wedge and ledge, round heaps, and a symmetric bridge with rails, pillars and a barred roof. No fix round; the art critic found no artifacts but a side tower that reads as a ramp and a ledge that lost its stairs, both from the plan's own geometry (filed). The plan's prose count was wrong (83 structures, not 85).
 MERGED 02268cd, 830 unit + 15 smoke.
 Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-13 filed (map, no code link); PLAYTEST touched: P-MAP-95; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### backside-shoulder-waist-roots
+Shoulder trunks root in the ridge's top corners (a short arm on light and medium, the anvil's rear corner on the heavy) and the heavy's waist trunks leave the ridge's flanks between the stow rows; closes 26-11-16-12. Blocked once on three clearance breaks, unblocked by the planner's Amendment 1 (hard rear cut near the arm); then one round (two over-strong header clauses, the CORE shoulder lead-in hook). Art critic: no blockers; the light trunk bases sit close to the utility arm's root.
+MERGED 8c5a885, 831 unit + 15 smoke.
+Checklist: STATUS touched: presentation root sentence; issues touched: 26-11-16-12 closed by the coder, 26-11-25-14 filed with its code link in thruster_root.cpp; PLAYTEST touched: P-REN-128, P-REN-92 known-line rewritten; KEYS unchanged; MAP unchanged (two new deps of render:thruster_root, no module change); plan deleted; worktree removed; no journals.

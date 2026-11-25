@@ -70,6 +70,7 @@ V leanTangent(ThrusterGeometry const& pod, V const& normal, FrameOffsetMm const&
 
 /// \brief The root of shoulder pod `pod` of `suit` with right twin centre `center`, as
 ///   `thrusterRoots` documents: on the ridge's top corner, mirrored to `pod`'s side.
+// ISSUE 26-11-25-14 Shoulder trunks run close to the arm pads
 ThrusterRoot shoulderRoot(suit::SuitType suit, ThrusterGeometry const& pod, V const& center) {
     std::array<double, 3> const corner = render3d::spineShoulderArm(suit).corner;
     V const start{corner[0], corner[1], corner[2]};
