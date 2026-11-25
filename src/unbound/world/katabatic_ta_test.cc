@@ -156,13 +156,13 @@ TEST_F(KatabaticTaTest, CornerPylonsAreQuarterPyramids) {
 TEST_F(KatabaticTaTest, TowerFacesArePlanesTaperingUp) {
     for (Frame const& f : k_bases) {
         SCOPED_TRACE(f.yaw_deg);
-        for (double z = 21.5; z <= 44.5; z += 1.0) {
+        for (double z = 21.5; z <= 55.5; z += 1.0) {
             double const h = towerHalf(z);
             for (double s : {-1.0, 1.0}) {
-                EXPECT_TRUE(solid(f, k_ut + s * (h - 0.1), 8.0, z)) << "u in, z " << z;
-                EXPECT_FALSE(solid(f, k_ut + s * (h + 0.1), 8.0, z)) << "u out, z " << z;
-                EXPECT_TRUE(solid(f, k_ut + 8.0, s * (h - 0.1), z)) << "v in, z " << z;
-                EXPECT_FALSE(solid(f, k_ut + 8.0, s * (h + 0.1), z)) << "v out, z " << z;
+                EXPECT_TRUE(solid(f, k_ut + s * (h - 0.1), 7.0, z)) << "u in, z " << z;
+                EXPECT_FALSE(solid(f, k_ut + s * (h + 0.1), 7.0, z)) << "u out, z " << z;
+                EXPECT_TRUE(solid(f, k_ut + 7.0, s * (h - 0.1), z)) << "v in, z " << z;
+                EXPECT_FALSE(solid(f, k_ut + 7.0, s * (h + 0.1), z)) << "v out, z " << z;
             }
         }
     }
@@ -175,6 +175,12 @@ TEST_F(KatabaticTaTest, TowerArchesAreOpenOverASolidFloor) {
             for (double z : {38.5, 41.5, 44.5}) {
                 EXPECT_FALSE(solid(f, k_ut + s, 0.0, z)) << "s " << s << " z " << z;
                 EXPECT_FALSE(solid(f, k_ut, s, z)) << "s " << s << " z " << z;
+            }
+        }
+        for (double s : {-12.0, -9.0, -6.7, 6.7, 9.0, 12.0}) {
+            for (double z : {46.0, 50.5, 55.5}) {
+                EXPECT_FALSE(solid(f, k_ut + s, 0.0, z)) << "beside block s " << s << " z " << z;
+                EXPECT_FALSE(solid(f, k_ut, s, z)) << "beside block s " << s << " z " << z;
             }
         }
         for (double s = -10.0; s <= 10.0; s += 1.0) {
@@ -190,6 +196,39 @@ TEST_F(KatabaticTaTest, TowerCornerColumnsAreSolid) {
         for (double su : {-1.0, 1.0}) {
             for (double sv : {-1.0, 1.0}) {
                 EXPECT_TRUE(solid(f, k_ut + su * 8.0, sv * 8.0, 41.5)) << su << " " << sv;
+                EXPECT_TRUE(solid(f, k_ut + su * 7.0, sv * 7.0, 55.5)) << su << " " << sv;
+                EXPECT_FALSE(solid(f, k_ut + su * 8.1, sv * 8.1, 55.5)) << su << " " << sv;
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, TowerPillarsStandOutsideTheBlockUpToThePyramid) {
+    for (Frame const& f : k_bases) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z : {46.0, 50.5, 55.5}) {
+            double const h = towerHalf(z);
+            ASSERT_GT(h - 0.3, 6.5) << "pillar corner beyond the block, z " << z;
+            for (double su : {-1.0, 1.0}) {
+                for (double sv : {-1.0, 1.0}) {
+                    EXPECT_TRUE(solid(f, k_ut + su * (h - 0.3), sv * (h - 0.3), z))
+                        << su << " " << sv << " z " << z;
+                    EXPECT_FALSE(solid(f, k_ut + su * (h + 0.1), sv * (h + 0.1), z))
+                        << su << " " << sv << " z " << z;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, TowerBlockIsSolidBetweenThePillars) {
+    for (Frame const& f : k_bases) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z : {46.0, 50.5, 55.5}) {
+            for (double a = -6.0; a <= 6.0; a += 3.0) {
+                for (double b = -6.0; b <= 6.0; b += 3.0) {
+                    EXPECT_TRUE(solid(f, k_ut + a, b, z)) << a << " " << b << " z " << z;
+                }
             }
         }
     }
@@ -199,9 +238,11 @@ TEST_F(KatabaticTaTest, TowerBlockCarriesAPyramid) {
     for (Frame const& f : k_bases) {
         SCOPED_TRACE(f.yaw_deg);
         for (double s : {-1.0, 1.0}) {
-            EXPECT_TRUE(solid(f, k_ut + s * 9.5, 0.0, 50.0));
-            EXPECT_FALSE(solid(f, k_ut + s * 9.7, 0.0, 50.0));
-            EXPECT_FALSE(solid(f, k_ut + s * 8.0, 0.0, 56.1));
+            EXPECT_TRUE(solid(f, k_ut + s * 6.4, 0.0, 50.0));
+            EXPECT_FALSE(solid(f, k_ut + s * 6.6, 0.0, 50.0));
+            EXPECT_TRUE(solid(f, k_ut, s * 6.4, 55.9));
+            EXPECT_FALSE(solid(f, k_ut, s * 6.6, 55.9));
+            EXPECT_FALSE(solid(f, k_ut + s * 6.6, s * 6.6, 56.1));
         }
         for (double z = 56.5; z <= 65.5; z += 1.0) {
             double const p = pyramidHalf(z);
