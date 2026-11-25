@@ -24,6 +24,7 @@ std::string saveScreenshot(ScreenshotPixels const& pixels, std::string const& di
 ///   (e.g. a path component that is an existing plain file), or when the file cannot be opened
 ///   or written. Extra trailing bytes in `data` are ignored. Never throws. The written file
 ///   starts with the 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`.
+/// \todo ISSUE 26-11-25-22 saveScreenshotTo does not document its success print
 [[nodiscard]] bool saveScreenshotTo(ScreenshotPixels const& pixels, std::string const& path);
 
 }  // namespace unbound::app
