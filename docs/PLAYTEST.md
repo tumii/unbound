@@ -1860,6 +1860,16 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Correct: a flat round disc whose edge slopes 45° into the ground all round, no hole.
      - Wrong: a disc floating above the ground at its rim.
   5. Also: say whether the square flag tower and the front ramp ending in a blank wall read right (art critic's taste notes).
+- P-MAP-95 Raindance TA mid-field. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_ta`, `bots 0`, 3D at 1280x720. (stills `generated/sv/mapfixes-raindance-ta-2/`, `before_*` for the classic)
+  1. Each forward tower:
+     - Correct: one rectangular tower with a slanted top roof and one tapered antenna, a side tower whose roof slopes from the hill up to the main tower, and a flat ledge on the east side.
+     - Wrong: voxel steps, round arcs, a hollow frame.
+     - Judge whether the ledge should stay.
+  2. Each heap: one round, flat-topped mound about 5 m high.
+  3. Bridge:
+     - Correct: one flat deck with a low railing along both edges, eight identical pillars (four per side), a roof of two straight bars joined by four crossbars over the pillars, symmetric from every side, no lintels or girder clutter.
+     - Ski across both ways; the deck runs into the hillsides at both ends as before.
+  4. Decide (ISSUE 26-11-25-13): the side tower now reads as a ramp from the terrain to 172 m, 8 m under the tower top, where the original had walls to about 157 m and a sloped roof; the east ledge, a staircase in the original, is a 4 m block a walking suit cannot climb.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
