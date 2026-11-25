@@ -18,6 +18,7 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 
@@ -31,37 +32,56 @@ Vec3<double> pointOf(FrameOffsetMm const& o) {
     return {mmOf(o.right), mmOf(o.forward), mmOf(o.up)};
 }
 
+/// \brief The centre (mm) `pod` of `suit` fires along `exhaust` (bone axes, non-zero) from: its
+///   rest centre plus `thrusterSlideMm(suit, role, side, exhaust)`.
+Vec3<double> slidCenter(suit::SuitType suit, ThrusterGeometry const& pod,
+                        Vec3<double> const& exhaust) {
+    return pointOf(pod.center) + thrusterSlideMm(suit, pod.role, pod.side, exhaust);
+}
+
+/// \brief The pack test of `exhaustClearsPack` for an orb at `center` with ball `radius`.
+bool clearsPackFrom(suit::SuitType suit, Vec3<double> const& center, MilliMeterI32 radius,
+                    Vec3<double> const& exhaust, MilliMeterF64 length) {
+    PackBounds const shell = packShellBounds(suit);
+    return exhaustClearsSolid(
+        center, radius, exhaust, length, shell.low, shell.high,
+        [suit](Vec3<double> const& p) { return packBodyOutsideMm(suit, p.x, p.y, p.z); });
+}
+
 }  // namespace
 
 bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    return !flameObstaclePart(suitBody(suit), pointOf(pod.center), pod.radius, exhaust, length,
-                              pod.role)
+    return !flameObstaclePart(suitBody(suit), slidCenter(suit, pod, exhaust), pod.radius, exhaust,
+                              length, pod.role)
                 .has_value();
 }
 
 bool exhaustClearsPack(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    PackBounds const shell = packShellBounds(suit);
-    return exhaustClearsSolid(
-        pointOf(pod.center), pod.radius, exhaust, length, shell.low, shell.high,
-        [suit](Vec3<double> const& p) { return packBodyOutsideMm(suit, p.x, p.y, p.z); });
+    return clearsPackFrom(suit, slidCenter(suit, pod, exhaust), pod.radius, exhaust, length);
 }
 
 namespace {
 
-/// \brief The suit table over `parts` and `pods` (the rest or a tucked body), the pack test of
-///   `exhaustClearsPack`.
+/// \brief The suit table over `parts` and `pods` (the rest or a tucked body): per pod and cell the
+///   body test (role overload of `flameObstaclePart`) and then the pack test of
+///   `exhaustClearsPack`, both from the pod's slid centre for the cell's representative.
 ThrusterClearance suitClearance(suit::SuitType suit, std::span<BodyPart const> parts,
                                 std::span<ThrusterGeometry const> pods, MilliMeterF64 length) {
-    ThrusterClearance table = buildThrusterClearance(parts, pods, length);
+    ThrusterClearance table;
+    table.pods = pods.size();
     for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
         Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
         for (std::size_t i = 0; i < table.pods; ++i) {
-            if (table.clear[i].test(c) && !exhaustClearsPack(suit, i, representative, length)) {
-                table.clear[i].reset(c);
+            Vec3<double> const center = slidCenter(suit, pods[i], representative);
+            if (!flameObstaclePart(parts, center, pods[i].radius, representative, length,
+                                   pods[i].role)
+                     .has_value() &&
+                clearsPackFrom(suit, center, pods[i].radius, representative, length)) {
+                table.clear[i].set(c);
             }
         }
     }
@@ -100,7 +120,6 @@ std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
         }
         pair_start = rays.size();
         ThrusterGeometry const& pod = pods[i];
-        Vec3<double> const center = pointOf(pod.center);
         double const radius = mmOf(pod.radius);
         U32 const mask = thrusterForbiddenMask(suit, pod.role);
         std::vector<Vec3<double>> directions;
@@ -117,7 +136,7 @@ std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
         }
         for (Vec3<double> const& d : directions) {
             rays.push_back(ExhaustRay{
-                .origin = center + (d * (k_pod_outlet_depth_share * radius)),
+                .origin = slidCenter(suit, pod, d) + (d * (k_pod_outlet_depth_share * radius)),
                 .direction = d,
                 .length = mmOf(k_thruster_flame_length),
                 .radius_mm = (k_pod_outlet_radius_share * radius) +
@@ -172,10 +191,17 @@ bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
     Vec3<double> const b{dot(pod.right, v), dot(pod.forward, v), dot(pod.up, v)};
     if (thrusterForbidden(suit, specs[index].role, specs[index].side, b)) return false;
     if (!clearance.clear[index].test(thrusterClearanceCell(b))) return false;
+    auto const slid = [&](std::size_t j) {
+        ThrusterPodInput const& p = pods[j];
+        Vec3<double> const s =
+            thrusterSlideMm(suit, specs[j].role, specs[j].side,
+                            Vec3<double>{dot(p.right, v), dot(p.forward, v), dot(p.up, v)});
+        return p.center_mm + (p.right * s.x) + (p.forward * s.y) + (p.up * s.z);
+    };
+    Vec3<double> const center = slid(index);
     for (std::size_t j = 0; j < pods.size(); ++j) {
         if (j == index) continue;
-        if (!flameClearsOrb(pod.center_mm, specs[index].radius, v, length, pods[j].center_mm,
-                            specs[j].radius)) {
+        if (!flameClearsOrb(center, specs[index].radius, v, length, slid(j), specs[j].radius)) {
             return false;
         }
     }
@@ -250,10 +276,11 @@ std::vector<FieldViolation> thrusterFieldViolations(suit::SuitType suit,
     std::vector<FieldViolation> violations;
     for (std::size_t i = 0; i < pods.size(); ++i) {
         U32 const forbidden = thrusterForbiddenMask(suit, pods[i].role);
-        Vec3<double> const center = pointOf(pods[i].center);
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if ((forbidden & (U32{1} << k)) != 0) continue;
             Vec3<double> const d = thrusterJetDirection(k, pods[i].side);
+            Vec3<double> const center =
+                pointOf(pods[i].center) + thrusterJetSlideMm(suit, pods[i].role, pods[i].side, k);
             std::optional<std::size_t> const part =
                 flameObstaclePart(parts, center, pods[i].radius, d, length, pods[i].role);
             if (part.has_value()) {
@@ -264,7 +291,7 @@ std::vector<FieldViolation> thrusterFieldViolations(suit::SuitType suit,
             }
             for (std::size_t j = 0; j < pods.size(); ++j) {
                 if (j == i) continue;
-                if (!flameClearsOrb(center, pods[i].radius, d, length, pointOf(pods[j].center),
+                if (!flameClearsOrb(center, pods[i].radius, d, length, slidCenter(suit, pods[j], d),
                                     pods[j].radius)) {
                     violations.push_back({.pod = i,
                                           .direction = k,
