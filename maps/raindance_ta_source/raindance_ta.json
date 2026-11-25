@@ -4702,11 +4702,11 @@
       "center_mm": [
         -143360.0,
         511900.0,
-        73000.0
+        72975.0
       ],
       "bottom_radius_mm": 22000.0,
       "top_radius_mm": 22000.0,
-      "half_height_mm": 11000.0,
+      "half_height_mm": 10975.0,
       "ground_relative": false
     },
     {
@@ -4714,11 +4714,11 @@
       "center_mm": [
         143360.0,
         -511900.0,
-        73000.0
+        72975.0
       ],
       "bottom_radius_mm": 22000.0,
       "top_radius_mm": 22000.0,
-      "half_height_mm": 11000.0,
+      "half_height_mm": 10975.0,
       "ground_relative": false
     },
     {
