@@ -1,12 +1,13 @@
 # PLAN-backside-main-fields: the widened main fields of fire, fired from slid positions
 
-Status: ready
+Status: ready (Amendment 1, for the same coder on branch worktree-agent-abe140dc4463a5a33, after the first round's findings; probe mf-1)
+Order: the next backside plan. After it come the render, shoulder/waist-field and foot-art sub-plans of `PLAN-backside-thruster-fields`, and `PLAN-backside-handover` last.
 Pair: high (recommended: one rule threaded through every exhaust check of `animation`; a cell table, the pack carve and the runtime firing rule must agree; the draft asked for `high`)
 Backlog source: docs/backlog/final-backside-redesign.md (series step 8 of 9): "it is paramount that all thrusters fire at their directions (...) if there is a blocker, there are two solutions: (...) e.g., main to downward forward due to legs: legs shall be animated to point forward (out of scope, but flagged) (...) e.g., main to downward forward due to glutaeus: animate fireing position outwards; same for main thruster cluster hitting "itself"".
 Concept sources: `guidance/unbound - movement.csv` (the 26 jet directions: "'direction' is the linear combination of x,y and z-axis, meaning you can jet/dash in 26 different directions"). No deviation or under-playtest file touches thruster fields. Presentation only: no simulation code reads a field of fire.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
-Precondition: `PLAN-backside-main-slide-table` has landed (`//unbound/modelling:thruster_slide`, `isMainThruster` in `thruster_placement.hpp`). Runs after `PLAN-backside-shoulder-waist-roots` (both touch `thruster_root.hpp`).
+Precondition met: `PLAN-backside-main-slide-table` has landed at 812062b (`//unbound/modelling:thruster_slide`, `isMainThruster` in `thruster_placement.hpp`), and `PLAN-backside-shoulder-waist-roots` has landed at 8c5a885. Runs on `main` at or after 34af317.
 
 Second of three plans that split `PLAN-backside-thruster-fields`'s mains part. The third, the render plan, draws the slide.
 
@@ -53,9 +54,10 @@ With the developer (planning sessions for main-roots and thruster-fields):
 
 ## Current state
 
-Cited from the code at ab41770 and probes tf-1..tf-6.
+Cited from the code at 34af317 and probes tf-1..tf-6.
+Since ab41770, nothing under `src/unbound/animation/` has changed. Under `unbound/modelling/`, only the slide table (`thruster_slide.hpp`) and `isMainThruster` were added (`git diff --stat`). So every probe premise below holds as measured.
 
-- `unbound/modelling/suit/thruster_field.hpp` `thrusterForbiddenMask(suit, role)` (target `//unbound/modelling:thruster_field`, 76 rdeps). Mains today, out of 26 directions:
+- `unbound/modelling/suit/thruster_field.hpp` `thrusterForbiddenMask(suit, role)` (target `//unbound/modelling:thruster_field`, 80 rdeps). Mains today, out of 26 directions:
   - `k_main_lower` and `k_main_lower_outer`: forbidden iff `u == 1 || f == 1 || (f == 0 && u == 0 && (o == -1 || !outermost))`, so 10 allowed when outermost, 9 otherwise;
   - `k_main_rear`: 9 allowed;
   - `k_main_upper`: `u == 1 || f == 1 || o == -1`, 7 allowed.
@@ -77,9 +79,9 @@ Cited from the code at ab41770 and probes tf-1..tf-6.
   - `indexCuts`, and `carveOrb`, whose tier test `distance sin(tier) >= reach` relies on that;
   - `blockedOpenRays`: cell rays the body leaves clear and the pack blocks, body test through the role-less `flameObstaclePart`;
   - cavities at the rest centres.
-- `src/unbound/render/thruster_root.hpp:129-130`: "At rest, for every pod but a heel pod and every jet direction `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:", followed by the trunk clauses (ahead, body depth, ridge, stows, other orbs, pairs, bends).
+- `src/unbound/render/thruster_root.hpp:108-109` (in `thrusterRoots`' Doxygen): "At rest, for every pod but a heel pod and every jet direction `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:". The trunk clauses follow it: ahead, body depth, ridge, helmet, arm pad cones and root balls, tube arms, stows, other orbs, pairs, bends.
 - Tests reading allowed jets:
-  - `thruster_root_test.cc:329,387,412`;
+  - `thruster_root_test.cc:233,303,328`;
   - `entity_effects_test.cc:1091,1163`;
   - every render test of `suitExhaustRays` (`suit_mesh_test`, `mount_mesh_test`, `pack_ridge_test`).
 - `animation/thruster_housing.hpp` `thrusterHousing`'s `cup_axis` is the unit sum of the forbidden jets. It follows the new masks without a code change: still non-zero for every role.
@@ -160,7 +162,7 @@ For the four main roles, jet `(o, f, u)` is forbidden iff `!(u == -1 || f == -1 
 
 ### 5. Render Doxygen (`thruster_root.hpp`)
 
-Lines 129-130 become: "At rest, for every pod but a heel pod, every jet direction `e` allowed by `thrusterForbiddenMask` whose slide `thrusterJetSlideMm(suit, role, side, k)` is zero, and `k_thruster_idle_axis`:".
+Lines 108-109 (from "At rest" to the colon) become: "At rest, for every pod but a heel pod, every jet direction `e` allowed by `thrusterForbiddenMask` whose slide `thrusterJetSlideMm(suit, role, side, k)` is zero, and `k_thruster_idle_axis`:".
 
 The clauses after it are unchanged. Nothing else in render changes.
 
@@ -228,11 +230,11 @@ std::optional<std::size_t> flameObstaclePart(..., ThrusterRole role);   // signa
 
 | changed header | target | rdeps |
 |---|---|---|
-| `thruster_field.hpp` | `//unbound/modelling:thruster_field` | 76 of 1617 |
-| `thruster_exhaust.hpp` | `//src/unbound/animation:thruster_exhaust` | 73 |
-| `thruster_firing.hpp` | `//src/unbound/animation:thruster_firing` | 68 |
-| `pack_shell.hpp` | `//src/unbound/animation:pack_shell` | 71 |
-| `thruster_layout_check.hpp` | `//src/unbound/animation:thruster_layout_check` | 64 |
+| `thruster_field.hpp` | `//unbound/modelling:thruster_field` | 80 of 1623 |
+| `thruster_exhaust.hpp` | `//src/unbound/animation:thruster_exhaust` | 75 |
+| `thruster_firing.hpp` | `//src/unbound/animation:thruster_firing` | 70 |
+| `pack_shell.hpp` | `//src/unbound/animation:pack_shell` | 72 |
+| `thruster_layout_check.hpp` | `//src/unbound/animation:thruster_layout_check` | 65 |
 | `thruster_root.hpp` (Doxygen) | `//src/unbound/render:thruster_root` | 27 |
 
 No header most of the tree includes.
@@ -255,13 +257,68 @@ All built at start-up; no disk data, kernel hash or snapshot changes.
   - arm sockets: ≥ 377 mm from every new column.
 - Not re-measured with this plan's code: the shoulder arms' column clip (`spineShoulderArm`'s `s_clear`, from `PLAN-backside-shoulder-waist-roots`). The new columns rise far behind the ridge's top corners (back-up columns pass the top-corner height more than 400 mm behind the back), so `s_clear` should not move. `pack_ridge_test`'s arm clauses catch a change.
 
+## Amendment 1 (same coder, same branch, after the first round at f8fec46)
+
+Binding. Where it differs from the sections above, it overrides them.
+
+### Findings of the first round
+
+- **Trunk:** `thruster_root_test` `NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb` fails on the heavy `k_main_rear` (both twins) along the newly allowed zero-slide jet `(1,-1,1)`. Trunk sample 5 lies 63.52 mm from the same side's `k_main_lower` centre, and the clause needs 65 (stalk 25 + orb 40).
+- **Exhaust clearance:** `suit_mesh_test` fails its exhaust-clearance clauses (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0` and the bounded variants).
+  - Probe mf-1 split the failures (`generated/probe/mf-1/`, BASE f8fec46; sanity: the shin/foot armour depth reproduced the coder's 24–26 mm).
+  - Leg parts: every main-ray hit on a leg part's vertex (thigh, knee, shin, foot; armour, base, shell) comes from a ray with `direction.y > 0 && direction.z < 0`. That is the leg rule's own case.
+  - Hip tassets: the medium's and heavy's main rays pass up to 25.2 mm through them (the full column radius). These are the forward-and-down family, including cell rays and slid rays of 2–8 mm. Nothing else in pelvis armour is hit, and the light has no tasset hit.
+  - Arms and the backpack are hit too, but no clause covers them.
+
+### Decisions (developer)
+
+**A1. Keep heavy `k_main_rear` (1,-1,1); the trunk clause excepts it.**
+- No fourth field exception. The render plan, which redraws trunks for slid and new jets, owns the overlap.
+- In `thrusterRoots`' Doxygen (`src/unbound/render/thruster_root.hpp`), the clause "on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus the other pod's radius from every other pod's centre (no trunk through another orb)" gains, before its semicolon: ", except the heavy's `k_main_rear` trunk along jet `(1, -1, 1)`, whose samples may come up to 2 mm closer to the same side's `k_main_lower` centre (as found: 1.48 mm)".
+- No code change.
+
+**A2. The legs and the hip tassets are not checked against the mains' forward-and-down columns. Contracts only; nothing is carved.**
+- In `src/unbound/render/suit_mesh.hpp`, every clause that bounds `exhaustCarveMm(suitExhaustRays(suit), v)` for a vertex `v` of the suit mesh evaluates it over the checked rays of `v` only, instead of over all of `suitExhaustRays(suit)`. That covers every style, every layer (base, armour, shell, skin muscle), and at least the clauses near lines 284, 479, 616 and 706. Name these rays once, in the struct- or function-level Doxygen of `buildSuitMeshes`:
+
+  > The checked rays of a vertex `v` of part kind `K`: the rays `r` of `suitExhaustRays(suit)` with pod role `ρ = suitThrusters(suit)[r.pod].role` for which `isThrusterObstacle(K, ρ, r.direction)` (animation/thruster_exhaust.hpp) holds, and, when `v` is a hip tasset vertex, `ρ` is not a main role (`isMainThruster`). So a main's forward-and-down column may pass the legs, and any main column may pass the tassets: the legs and the tassets they carry are not a blocker for the mains (as the fields of fire are built).
+
+- Each clause then reads "every … vertex lies outside every checked column (`exhaustCarveMm(checked rays of v, v) <= 0`)". The existing exceptions and bounds stay unchanged: the tasset's `k_tasset_column_overlap_mm` (now against non-main rays, i.e. the heavy's waist) and the seat form's `k_seat_column_overlap_mm`.
+- `isThrusterObstacle(K, ρ, e)` is false for the arm kinds too, but no clause covers arm vertices, so nothing else loosens.
+- The predicate is the one the animation leg rule uses. Do not write a second one in render.
+- `//src/unbound/render:suit_mesh` needs no new dependency for Doxygen. The test target's deps are the tester's.
+- If any `suit_mesh_test` expectation that checks `exhaustCarveMm` still fails under the checked rays, the coder stops and reports it in the hand-off: suit, part kind, layer, pod role, ray direction, depth. In particular, the coder's "faceted plate, one sample per suit" may be on a part this rule does not cover. Do not narrow further without the planner.
+
+**A3. The coder's two deviations are accepted.**
+- `pack_wings.cpp` `carvePod` is widened by `slide_max_mm`, for the same reason as `carveOrb`: the columns no longer lie on lines through the orb centre. If `pack_wings.hpp`'s Doxygen states that shortcut, it now says the tier or column test is widened by the slide, as `pack_shell.hpp` does. This adds `pack_wings.cpp` (and `.hpp` if touched) to the file list, 12–13 files.
+- `suitClearance` tests the pack from the slid centre, as Design §3's rule for every column.
+
+### Coder steps (on the branch, in order)
+
+1. `thruster_root.hpp`: the A1 sentence. Builds.
+2. `suit_mesh.hpp`: the checked-rays definition and every exhaust clause reading it (A2). Builds (Doxygen only).
+3. `pack_wings.hpp` Doxygen if it states the through-centre shortcut (A3). Builds.
+4. Run the gate scripts; hand off with the list of `suit_mesh_test` and `thruster_root_test` expectations that still fail under A1/A2, if any (tests are the tester's).
+
+### Tester items
+
+- `thruster_root_test` `NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb`: the heavy `k_main_rear` along `(1,-1,1)` against the same side's `k_main_lower` is held to `k_thruster_stalk_radius_mm + R − 2 mm`, and every other (pod, jet, orb) to the full bound.
+- `suit_mesh_test` exhaust clauses: evaluate `exhaustCarveMm` over the checked rays of each vertex, as the A2 definition states.
+  - A hip tasset vertex is the index range the existing tests already use (`pelvis_chevrons * k_torso_chevron_vertices` onward in pelvis armour).
+  - Add one direct test of the definition: on the medium, some main ray and some hip tasset vertex have `exhaustCarveMm > 0` for that single ray. This pins that the exemption is used, as a relation, not a depth.
+- Not tested: the 1.48 mm or the probe depths as literals.
+
+### Landing (orchestrator)
+
+- The leg issue of "On landing" reads: "Legs and hip tassets do not move for the mains' down-forward jets; flames pass them" (area animation, render-3d).
+- The heavy `k_main_rear` trunk exception goes into the render sub-plan of `PLAN-backside-thruster-fields` (the planner adds it there), so no separate issue is needed.
+
 ## Acceptance criteria
 
 1. `thrusterForbiddenMask` follows the sketch. `k_main_field_exceptions` holds the three pairs. Every row of `k_main_jet_slides` is a jet its role allows on its suit.
 2. `isThrusterObstacle(kind, role, exhaust)` exists, and the role overload of `flameObstaclePart` uses it.
 3. No exhaust column in `thruster_firing.cpp`, `thruster_layout_check.cpp` or `pack_shell.cpp` starts at a pod's rest centre except through a zero slide. Each reads `thrusterSlideMm` or `thrusterJetSlideMm` as the Design states.
 4. `carveOrb` widens its tier test by `slide_max_mm`.
-5. The Doxygen of every changed function reads as the sketch. `thruster_root.hpp:129-130` is narrowed as Design §5.
+5. The Doxygen of every changed function reads as the sketch. The "At rest" sentence in `thrusterRoots`' Doxygen (`thruster_root.hpp`) is narrowed as Design §5.
 6. `suitThrusterFieldViolations` and `suitThrusterStowViolations` are empty on every suit. `armSocketFlameHits` is 0 on every shipped root. These are the existing tests, still green.
 7. `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check`, `python3 scripts/check_docs_refs.py --check` pass.
 
