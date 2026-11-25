@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D14, O6
+Next: D18, O6
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -17,14 +17,18 @@ Next: D14, O6
 - D11: raindance_t2's base z-fighting was fixed by lowering each cylinder's top 50 mm (a 5 cm step on the top) rather than editing the kept wings; accepted.
 - D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE 26-11-25-14).
 - D13: raindance_ta-2 merged with the plan's side-tower and ledge geometry although the critic found it contradicts the classic; filed as 26-11-25-13 and asked in P-MAP-95 rather than invented by the coder.
+- D14: main-fields came back with two plan gaps (heavy rear trunk 1.48 mm into the lower orb on (1,-1,1); suit_mesh smoke red, the mains' forward-down columns cut leg and pelvis armour). Sent to planner-11-24 for an addendum instead of having the coder narrow the render contracts.
+- D15: katabatic-ta-2's centre-tower hollow cut fails the bake (cut plane crosses the host's slope above the hollow); sent back to planner-11-25-aux for a geometry or compiler revision rather than letting coder_low pick one.
+- D16: main-fields Amendment 1 left one red case (medium seat form 0.99 mm into the opposite upper main's cell ray); sent to planner-11-24 for Amendment 2 instead of letting the coder widen the seat bound.
+- D17: main-fields gave pack_ridge_test the long timeout (about 5 min after the wider exhaust fields) instead of sharding it, as suit_mesh_test and structure_mesh_test already have.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
 
 - O2: The session sat idle about 6 h waiting for a tester's finish notice that never came; it now reads the branch and runs a watcher on every resume.
-- O3: unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
+- O3 (closed: accepted by the developer): unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
 - O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
-- O5: raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
+- O5 (closed: accepted by the developer): raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
 
 ## Plans
 ### unstructured-band-mesher
@@ -86,3 +90,24 @@ Checklist: STATUS touched: presentation root sentence; issues touched: 26-11-16-
 The main orbs' firing slides become a header-only data table (`modelling/suit/thruster_slide.hpp`) with per-jet and interpolated lookups; `isMainThruster` moves into `thruster_placement.hpp`. No behaviour change yet (main-fields reads it). No fix round.
 MERGED 812062b, 832 unit + 15 smoke.
 Checklist: STATUS unchanged (no behaviour change); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched: modelling thruster_slide; plan deleted; worktree removed; no journals.
+
+### PLAN-mapfixes-katabatic-ta-1
+Both katabatic_ta bases are authored pieces (plate, solid building with pylons, tapered arch tower, tilted bridge, bevelled pads), the voxel patch and artefact slab gone. Reviewer mergeable (2 nits: literal geometry pinned by the plan's contract, helpers without Doxygen); critic no blockers, three shots unusable, re-shot and judged by the orchestrator; taste items (team 2 deck in shadow, arches read as windows) in P-MAP-96.
+MERGED a63bb4f, 833 + 15 smoke.
+Checklist: STATUS unchanged (maps index bullet still holds); status/maps.md touched (seven exceptions, katabatic_ta entry); issues none filed; PLAYTEST P-MAP-96 added; KEYS unchanged (no bindings); MAP unchanged (no headers or targets moved); plan deleted; worktree and branch removed; no journals.
+
+### katabatic_ta side tower fix (developer's request, no plan)
+The side tower's block shrank to the pyramid's base and the tapered corner pillars now run up to the pyramid. Tester kept the four rewritten tower tests and added two; reviewer mergeable (nits: pillar inner edge unasserted, one probe 0.16 m from the taper); pictures judged by the orchestrator (generated/sv/kata-tower-fix/), no critic run.
+MERGED 9fb4fed, 833 + 15 smoke.
+Checklist: STATUS unchanged; status/maps.md touched (tower wording); issues none; PLAYTEST P-MAP-96 tower step rewritten; KEYS, MAP unchanged; no plan; worktree and branch removed.
+
+### PLAN-mapfixes-katabatic-ta-2
+Sniper and centre towers are authored tapered boxes with cut rooms; centre towers are two stacked hosts with a closed hall, four doors and a shaft (the revision after D15). Reviewer_low mergeable (nits: literal geometry, inline comments on test struct fields); critic mergeable, seam invisible, terrain no longer in the hall; interior flatness added to ISSUE 26-07-16-00 (e).
+MERGED 70dc4d0, 833 + 15 smoke.
+Checklist: STATUS unchanged; status/maps.md touched (towers); issues 26-07-16-00 extended; PLAYTEST P-MAP-97 added; KEYS, MAP unchanged; plan deleted; worktrees (this and the failed attempt) removed.
+
+
+### PLAN-mapfixes-katabatic-ta-3
+The voxel heaps in front of both katabatic_ta bases and the stepped pile beside team 2's pad are now rock features of 5, 5 and 2 stacked stones, and the carves under the heaps are gone. The tester added 8 cases, reviewer_low found no defects, and the art critic said mergeable with no blockers. Its taste points: the stones are boxy, and team 2's heap reads as a column from down its gully. I judged the re-shot side views myself and the stones are seated.
+MERGED cfc00fa, 833 unit + 15 smoke.
+Checklist: STATUS unchanged (summary still holds); touched: status/maps.md katabatic_ta entry; issues: filed 26-11-25-15 (loadMap region index doc), with its code link; touched: PLAYTEST P-MAP-98; KEYS unchanged (no bindings); MAP unchanged (no header or BUILD module change); plan deleted; worktree removed; no journals.
