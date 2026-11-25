@@ -27,7 +27,8 @@ namespace unbound::render3d {
 ///   `c` its signed centre `pod.center` and `R` its `pod.radius` (mm). The fall is the spine foot's
 ///   solid (`spineRidgeOutsideMm`'s foot: under the floor, rear on `spineRidgeRearMm(suit, u, 0)`,
 ///   front `k_spine_ridge_sink_mm` inside the core back, cut at `B`, carved by every firable column
-///   plus one `k_pack_cell_mm`) at half width `w_b`, also carved smoothly by every chest orb's
+///   plus one `k_pack_cell_mm`) at half width `w_b` at every height, neither flared nor rounded
+///   at its lower corners, also carved smoothly by every chest orb's
 ///   cavity `R + k_pack_orb_gap_mm`. So below the floor the panel's lower end turns down in a
 ///   steep, smooth fall into the back across its full width. The panel-and-fall union is united by
 ///   `smin_{2t}` with the ridge's top extension, the same as `spineRidgeOutsideMm`'s (the anvil on
@@ -92,6 +93,12 @@ inline constexpr double k_spine_ridge_fall_share = 0.5;
 ///   the corner roots (engineering, measured). Each lies strictly between
 ///   `spineRidgeHalfWidthMm(suit, F)` and `spineRidgeHalfWidthMm(suit, T)`.
 inline constexpr std::array<double, 3> k_spine_foot_half_width_mm{52.0, 67.0, 67.0};
+
+/// \brief How much wider (mm) the spine ridge's foot is at its bottom `B` than at the stow floor
+///   `F`, per suit (light, medium, heavy): the foot's half width grows linearly from
+///   `k_spine_foot_half_width_mm[suit]` at `F` to that plus this at `B`, so the main trunks
+///   leave a flared base (art, at least `k_thruster_stalk_radius_mm`, at most 45).
+inline constexpr std::array<double, 3> k_spine_foot_flare_mm{30.0, 30.0, 30.0};
 
 /// \brief The share of `T - F` (from `T` down) the DEEP spine chevrons cover and the rear inset
 ///   holds over: the chevron stack's lowest point and the top of the inset's return lie at `u_c =
@@ -167,13 +174,17 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - ((u - c) / h)^2)`, so the section closes by `T`; `T` is an upper bound, `smax_t` rounds the
 ///   tip a little short of it. Below `c` the section is unscaled. The back line under the section
 ///   is linear in `x` between the core back at `T` and at `F`, so the surface does not stair-step
-///   on the integer profile. The foot, with `W = k_spine_foot_half_width_mm[suit]`, `a = |r|`,
-///   `ρ(u) = spineRidgeRearMm(suit, u, 0)`, `ρ' = ρ(u + 0.5) - ρ(u - 0.5)`, `front = b_F +
-///   k_spine_ridge_sink_mm`: `smax_{2 t}(a - W, (ρ(u) - f) / sqrt(1 + ρ'²))`, then `smax_t(·, u -
-///   F)`, then `max(·, B - u, f - front)`, carved by every firable column plus one cell as the
-///   section. So the foot is the fall below the stow floor widened to `W`, its underside the fall's
-///   rear curve, its lower outer edges rounded, its top at `F` blended into the narrower stem
-///   above; it does not depend on the inset. The last clip keeps every point below `B` outside and
+///   on the integer profile. The foot, with `W = k_spine_foot_half_width_mm[suit]`, `D =
+///   k_spine_foot_flare_mm[suit]`, `a = |r|`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, `ρ' = ρ(u +
+///   0.5) - ρ(u - 0.5)`, `front = b_F + k_spine_ridge_sink_mm`, and the half width `w(u) = W + D
+///   clamp((F - u) / (F - B), 0, 1) - (2 t - sqrt((2 t)² - d²))`, `d = clamp(B + 2 t - u, 0, 2
+///   t)`: `smax_{2 t}(a - w(u), (ρ(u) - f) / sqrt(1 + ρ'²))`, then `smax_t(·, u - F)`, then
+///   `max(·, B - u, f - front)`, carved by every firable column plus one cell as the section. So
+///   the foot is the fall below the stow floor, `W` wide at `F` and flaring linearly to `W + D` at
+///   `B`, its lower outer corners rounded by a quarter circle of radius `2 t` (no tip: `w(B) = W
+///   + D - 2 t`, `w(u) <= W + D` everywhere), its underside the fall's rear curve, its top at `F`
+///   blended into the narrower stem above; it does not depend on the inset. The last clip keeps
+///   every point below `B` outside and
 ///   the region behind the rear plane below `F + 2 t`, which the blend would otherwise fill; above
 ///   `F + 2 t` its second term is negative wherever the first is. On a suit with an arm socket off
 ///   the ridge's top (`|root.right| >= W_t`, the heavy) the anvil is united with that by `smin_{2
@@ -197,7 +208,7 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - every point with `|r| >= W_t + t` and `u <= T - 2 t` outside the arm's capsule grown by
 ///     `2 t` is outside (the back shows either side), on a suit without an anvil or arm at every
 ///     height; with the anvil, every point with `|r| >= X + t` or `u >= U + t` is outside; for `u
-///     <= F` every point with `|r| >= W + t` is outside;
+///     <= F` every point with `|r| >= W + D + t` is outside;
 ///   - every point on the segment `corner`–`end` of `spineShoulderArm(suit)` is inside;
 ///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane;
 ///     near the arm by its rear cut), and no point within `2 t` of the arm's capsule lies behind
@@ -252,9 +263,11 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \brief The axis-aligned box the spine ridge of `suit` lies in: no point outside it is inside
 ///   `spineRidgeOutsideMm`, at any `rear_inset_mm`, and it is mirror
 ///   symmetric (`low[0] == -high[0]`); its low `up` is at most `spineRidgeBottomMm(suit) - 2
-///   k_pack_shell_mm`. On a suit with an anvil (`spineRidgeOutsideMm`'s `X`, `U`, `G`) it also
-///   covers `|right| <= X + 2 k_pack_shell_mm`, `forward <= G + k_pack_shell_mm` and `up <= U + 2
-///   k_pack_shell_mm`; on a suit with shoulder arms, the box of `corner` and `end`
+///   k_pack_shell_mm`; its `high[0]` is at least `k_spine_foot_half_width_mm[suit] +
+///   k_spine_foot_flare_mm[suit] + 2 k_pack_shell_mm` (the flared foot). On a suit with an anvil
+///   (`spineRidgeOutsideMm`'s `X`, `U`, `G`) it also covers `|right| <= X + 2 k_pack_shell_mm`,
+///   `forward <= G + k_pack_shell_mm` and `up <= U + 2 k_pack_shell_mm`; on a suit with shoulder
+///   arms, the box of `corner` and `end`
 ///   (`spineShoulderArm`) and their mirrors grown by `k_spine_arm_radius_mm + 2
 ///   k_pack_shell_mm`. Pure.
 /// \pre `suit` valid.
@@ -328,7 +341,8 @@ struct SpineRidgeSeat {
 ///   of half step 1 mm, so it points outward and `normal.forward < 0`. nullopt where the line
 ///   misses the ridge: below `T - 3 k_pack_shell_mm`, with `|r|` past the larger of
 ///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
-///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
+///   into the stem up to there), `k_spine_foot_half_width_mm[suit] +
+///   k_spine_foot_flare_mm[suit]`, plus `k_pack_shell_mm`; below
 ///   `spineRidgeBottomMm(suit)`; (the flank clause only below the shoulder arm's band, `u <
 ///   min(corner.up, end.up) - k_spine_arm_radius_mm - 2 k_pack_shell_mm` of `spineShoulderArm`, on
 ///   a suit with an arm); above its top: the crown's, closing just below `T`, on a suit with
