@@ -37,8 +37,9 @@
 // (render/entity_vertex.hpp mailTone). view.w selects the draw's pattern (render/mail_pattern.hpp
 // SkinPattern). With plate mail (1), a mail fragment takes the primary colour times
 // k_mail_primary_shade times the pattern's shade, its normal leaned by k_mail_tilt * tilt along the
-// world mail axis, the primary highlight and no emissive term; shade and tilt first fade to plain
-// (1 and 0) by the end-cap fade where the normal turns to the mail axis.
+// world mail axis, the primary highlight times the end-cap fade and no emissive term; shade and
+// tilt first fade to plain (1 and 0) by the end-cap fade where the normal turns to the mail axis,
+// so an end cap draws plain and matte: no highlight wider than a plate.
 // render/mail_pattern.hpp mailPatternAt is the written definition of the pattern, on the skin
 // plane of plate-wide cells; the footprint is the larger of the ring's and the row's, in plates
 // and rows per pixel, so a far suit draws flat.
@@ -398,6 +399,7 @@ void main() {
         float cap = 1.0 - smoothstep(k_skin_cap_fade_start, k_skin_cap_fade_end,
                                        abs(dot(n, normalize(v_mail_axis + vec3(1e-6)))));
         skin_sample.xy = vec2(mix(1.0, skin_sample.x, cap), cap * skin_sample.y);
+        skin_cap = cap;
     } else if (skin_pattern == k_skin_hex_lattice) {
         skin_sample = hexLattice();
     } else if (skin_pattern == k_skin_rough_skin) {
@@ -415,6 +417,7 @@ void main() {
         emissive_scale = 0.0;
         if (skin_pattern == k_skin_plate_mail) {
             color = vec4(u.palette[0].rgb * (k_mail_primary_shade * skin_sample.x), u.palette[0].a);
+            specular_scale = skin_cap;
             n = normalize(n + k_mail_tilt * skin_sample.y * v_mail_axis);
         } else {
             float seam = skin_sample.w;
