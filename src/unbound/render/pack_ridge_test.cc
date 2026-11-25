@@ -1252,7 +1252,8 @@ TEST_P(SpineRidgeTest, TheFootIsWiderThanTheStemAtTheFloorAndNarrowerThanTheTop)
 
 TEST_P(SpineRidgeTest, AtAndBelowTheFloorEveryPointAWallPastTheFootIsOutside) {
     suit::SuitType const suit = GetParam();
-    double const limit = footHalfWidth(suit) + k_pack_shell_mm;
+    double const limit = footHalfWidth(suit) +
+                         k_spine_foot_flare_mm[static_cast<std::size_t>(suit)] + k_pack_shell_mm;
     PackBounds const box = spineRidgeBounds(suit);
     for (double const inset : zeroAndLegalInsets(suit)) {
         SCOPED_TRACE(inset);
@@ -1326,7 +1327,8 @@ TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUnderside
     double const t = k_pack_shell_mm;
     double const bottom = spineRidgeBottomMm(suit);
     double const floor = floorOf(suit);
-    double const past = footHalfWidth(suit) + t + 1.0;
+    double const past =
+        footHalfWidth(suit) + k_spine_foot_flare_mm[static_cast<std::size_t>(suit)] + t + 1.0;
     double const across = footHalfWidth(suit) - (2.0 * t);
     for (double const inset : zeroAndLegalInsets(suit)) {
         SCOPED_TRACE(inset);

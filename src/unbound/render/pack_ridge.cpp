@@ -296,16 +296,42 @@ double sectionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, 
                      2.0 * t);
 }
 
-/// \brief The fall below the stow floor at half width `half_width` (mm): rear on the ridge's rear
-///   curve at inset 0, front `k_spine_ridge_sink_mm` inside the core back at the floor, its top
-///   blended at the floor, cut at the ridge's bottom, carved as the section.
-double fallOutsideMm(SpineModel const& model, double half_width, double r, double f, double u) {
+/// \brief How the fall below the stow floor is shaped beyond the plain fall: `flare_mm` is how much
+///   wider its half width is at the ridge's bottom than at the floor (linear between), and
+///   `corner_radius_mm` the radius of the quarter circle that rounds its lower outer edge (0: a
+///   square edge).
+struct FootShape {
+    double flare_mm;
+    double corner_radius_mm;
+};
+
+/// \brief The half width (mm) of a fall of half width `half_width` at the floor and shape `shape`
+///   at height `u`: `half_width + shape.flare_mm s`, `s = clamp((F - u) / H, 0, 1)` (`F` the
+///   floor, `H` the fall's height), less `R - sqrt(R^2 - d^2)` with `R = shape.corner_radius_mm`
+///   and `d = clamp(B + R - u, 0, R)` (`B = F - H`). Exactly `half_width` for the shape `{0, 0}`.
+double fallHalfWidthMm(SpineModel const& model, double half_width, FootShape shape, double u) {
+    double const below_floor = std::clamp((model.floor_up - u) / model.fall_height, 0.0, 1.0);
+    double const flared = half_width + (shape.flare_mm * below_floor);
+    double const radius = shape.corner_radius_mm;
+    if (radius <= 0.0) return flared;
+    double const bottom = model.floor_up - model.fall_height;
+    double const into_corner = std::clamp((bottom + radius) - u, 0.0, radius);
+    return flared - (radius - std::sqrt((radius * radius) - (into_corner * into_corner)));
+}
+
+/// \brief The fall below the stow floor at half width `fallHalfWidthMm(model, half_width, shape,
+///   u)` (mm): rear on the ridge's rear curve at inset 0, front `k_spine_ridge_sink_mm` inside the
+///   core back at the floor, its top blended at the floor, cut at the ridge's bottom, carved as
+///   the section.
+double fallOutsideMm(SpineModel const& model, double half_width, FootShape shape, double r,
+                     double f, double u) {
     double const t = k_pack_shell_mm;
     double const side = std::fabs(r);
     double const slope = spineRear(model, u + 0.5, 0.0) - spineRear(model, u - 0.5, 0.0);
     double const behind = (spineRear(model, u, 0.0) - f) / std::sqrt(1.0 + (slope * slope));
     double const front = model.back_at_floor + k_spine_ridge_sink_mm;
-    double foot = smoothMax(side - half_width, behind, 2.0 * t);
+    double const half = fallHalfWidthMm(model, half_width, shape, u);
+    double foot = smoothMax(side - half, behind, 2.0 * t);
     foot = smoothMax(foot, u - model.floor_up, t);
     foot = std::max({foot, (model.floor_up - model.fall_height) - u, f - front});
     if (foot >= 2.0 * k_pack_cell_mm) return foot;
@@ -328,7 +354,9 @@ double cavityDepthMm(SpineModel const& model, double r, double f, double u) {
 /// \brief The pack panel's fall: `fallOutsideMm` at the panel's bottom half width, also carved by
 ///   every chest orb's cavity where the fall's value is below two cells.
 double panelFallOutsideMm(SpineModel const& model, double r, double f, double u) {
-    double const value = fallOutsideMm(model, model.panel_half_width, r, f, u);
+    double const value =
+        fallOutsideMm(model, model.panel_half_width,
+                      FootShape{.flare_mm = 0.0, .corner_radius_mm = 0.0}, r, f, u);
     if (value >= 2.0 * k_pack_cell_mm || model.cavities.empty()) return value;
     return smoothMax(value, cavityDepthMm(model, r, f, u), 2.0 * k_pack_shell_mm);
 }
@@ -471,10 +499,13 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
-    double const value = smoothMin(
-        sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
-        fallOutsideMm(model, k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)], r, f, u),
-        2.0 * t);
+    auto const index = static_cast<std::size_t>(suit);
+    double const value = smoothMin(sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
+                                   fallOutsideMm(model, k_spine_foot_half_width_mm[index],
+                                                 FootShape{.flare_mm = k_spine_foot_flare_mm[index],
+                                                           .corner_radius_mm = 2.0 * t},
+                                                 r, f, u),
+                                   2.0 * t);
     double const plain = std::max({value, (model.floor_up - model.fall_height) - u,
                                    std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
     if (std::holds_alternative<std::monostate>(model.top.shape)) return plain;
@@ -486,8 +517,12 @@ PackBounds spineRidgeBounds(suit::SuitType suit) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
     PackBounds bounds = packShellBounds(suit);
-    bounds.low[0] = -(model.top_half_width + (2.0 * t));
-    bounds.high[0] = model.top_half_width + (2.0 * t);
+    auto const index = static_cast<std::size_t>(suit);
+    double const half_width = std::max(model.top_half_width, k_spine_foot_half_width_mm[index] +
+                                                                 k_spine_foot_flare_mm[index]) +
+                              (2.0 * t);
+    bounds.low[0] = -half_width;
+    bounds.high[0] = half_width;
     bounds.high[1] = std::max(bounds.high[1], model.back_at_floor + k_spine_ridge_sink_mm + t);
     bounds.low[2] = std::min(bounds.low[2], spineRidgeBottomMm(suit) - (2.0 * k_pack_shell_mm));
     if (std::optional<PackBounds> const box = topExtensionBounds(model)) coverBox(bounds, *box);
