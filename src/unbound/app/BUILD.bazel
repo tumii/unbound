@@ -961,6 +961,7 @@ cc_binary(
         "//src/unbound/shell:view_policy",
         "//src/unbound/shell:spawn_hold",
         ":window_mode_apply",
+        ":app_icon",
         "//src/unbound/animation:human_arm",
         "//src/unbound/audio:sound_player",
         "//src/unbound/audio:sound_queue",

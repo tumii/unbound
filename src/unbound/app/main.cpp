@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/app/app_icon.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/build_stamp.hpp"
@@ -756,6 +757,7 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    unbound::app::setAppWindowIcon(window);
 
     // Apply the configured window_mode BEFORE the first renderer is built, so
     // create2dRenderer/create3dRenderer see the real drawable size from the first frame -- never a
