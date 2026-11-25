@@ -36,9 +36,9 @@ inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
 /// \brief How far (mm) a hip tasset vertex may lie past `armorReach(A, k_pelvis)` of the pelvis
 ///   union at rest: the rigid tasset stands off the pelvis side above the hip.
 inline constexpr float k_tasset_overhang_mm = 50.0f;
-/// \brief How deep (mm) a hip tasset vertex may lie inside a firable rest exhaust column: an
-///   accepted overlap (the heavy's tassets beside its waist orbs, the medium's beside its
-///   mains).
+/// \brief How deep (mm) a hip tasset vertex may lie inside a firable rest exhaust column of one of
+///   its checked rays (`buildSuitMeshes`): an accepted overlap (the heavy's tassets beside its
+///   waist orbs).
 inline constexpr double k_tasset_column_overlap_mm = 8.0;
 
 /// \brief One chevron on the front (`+z`) of a virtual box centred on the origin with half
@@ -222,7 +222,18 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 /// \brief The mesh-mode layers of every part of `suitCoreBody(suit)` (the un-inflated
 ///   mannequin), in its order, each in the rest frame of the part's bone (`bodyPartBones(kind,
 ///   side).bone`): local `(x, y, z) = (right, up, forward)` of the body frame, origin on
-///   `suitSkeleton(suit).joint[bone]`, millimetres. Base: `buildUndersuitPartMesh(suit, i)`
+///   `suitSkeleton(suit).joint[bone]`, millimetres. The checked rays of a vertex `v` of part kind
+///   `K`: the rays `r` of `suitExhaustRays(suit)` (animation/thruster_firing.hpp) with pod role
+///   `ρ = suitThrusters(suit)[r.pod].role` for which `isThrusterObstacle(K, ρ, r.direction)`
+///   (animation/thruster_exhaust.hpp) holds, and, when `v` is a hip tasset vertex, `ρ` is not a
+///   main role (`isMainThruster`). So a main's forward-and-down column may pass the legs, and any
+///   main column may pass the tassets: the legs and the tassets they carry are not a blocker for
+///   the mains (as the fields of fire are built). Every clause below that bounds how deep a vertex
+///   or surface point `v` lies in the firable columns (exhaust columns) evaluates
+///   `exhaustCarveMm` over the checked rays of `v` only (their columns are the checked columns of
+///   `v`): "outside every firable column" reads
+///   `exhaustCarveMm(checked rays of v, v) <= 0`, and a bound `b` reads `exhaustCarveMm(checked
+///   rays of v, v) <= b`. Base: `buildUndersuitPartMesh(suit, i)`
 ///   (render/anatomy_mesh.hpp) for every `hasAnatomy` centre or right part (a left part's base is
 ///   its right twin's mirrored, as every left layer below; it equals the left part's own
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
@@ -281,9 +292,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     / 4`, so it reaches past the drawn pelvis behind the hips. A pelvis base vertex of the seat
 ///     form (one with `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest
 ///     exhaust column, by at most `k_seat_column_overlap_mm`
-///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= k_seat_column_overlap_mm`), on every style: an
-///     accepted overlap, measured on the light only; and `k_yoke`, whose base carries the neck
-///     fillets: every vertex of it lies within one cell of the drawn part or of the form
+///     (`exhaustCarveMm(checked rays of v, v) <= k_seat_column_overlap_mm`), on every style: an
+///     accepted overlap, measured on the light and the medium; and `k_yoke`, whose base carries the
+///     neck fillets: every vertex of it lies within one cell of the drawn part or of the form
 ///     (`neckFormOutsideMm`, render/neck_form.hpp) grown by `k_neck_fillet_blend_mm / 4`. A yoke
 ///     base vertex of the form (one with `neckFormOutsideMm <= k_neck_fillet_blend_mm / 4`) keeps
 ///     at least `k_neck_fillet_clear_mm` to the drawn helmet shell at every head pitch of the look
@@ -423,12 +434,12 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     c.z + 1000)` and runs along `-z`. Unless stated otherwise a plate is single layer,
 ///     `thickness t`, no standoff, every vertex `k_primary` (lip `k_primary`). A plate whose cast
 ///     misses is left out (no shipped suit has one). With `hy`, `hx` the part's top half height and
-///     width, `hx_b` its bottom half width (`taper_bottom_half_right`, or `hx` when 0), `ρ` its
+///     width, `hx_b` its bottom half width (`taper_bottom_half_right`, or `hx` when 0), `rho` its
 ///     rounding, `hx(y) = hx_b + (hx - hx_b)(y + hy) / (2 hy)`:
 ///   - `k_chest` (core chest `C`, casts onto `{C}`): base as every anatomy part (above). Armour:
-///     the breastplate, 6 rows x 7 columns, row `i` (0 the top, its lip edge) at `y_i = (hy - ρ /
-///     4) - ((hy - ρ / 4) - (-hy + ρ)) i / 5`, column `j` at `x = (-1 + j / 3) 0.85 hx(y_i)`, front
-///     casts at offset `g_s` (`36 * 5 * 6` vertices); then with `A.chest_chevrons > 0` the
+///     the breastplate, 6 rows x 7 columns, row `i` (0 the top, its lip edge) at `y_i = (hy - rho /
+///     4) - ((hy - rho / 4) - (-hy + rho)) i / 5`, column `j` at `x = (-1 + j / 3) 0.85 hx(y_i)`,
+///     front casts at offset `g_s` (`36 * 5 * 6` vertices); then with `A.chest_chevrons > 0` the
 ///     cascade: `n = A.chest_chevrons` chevron plates from `top = hy - t` (the first one's ends)
 ///     to `bottom = -hy + 3 t` (the last one's lower edge at its point), chevron `k` of span
 ///     `σ_k = 0.85 s_k` (every row of chevron `k` places its columns by the half width at its
@@ -454,10 +465,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     vertices, for `k > 0` `12 K` of them `k_emissive`); each lower chevron's top edge lies `2 t`
 ///     out over the upper one's lower edge; then with `A.chest_shell` the shell, one curved
 ///     chevron over the breast, 5 rows x 9 columns: column `j`, `c = |j - 4| / 4`, reach `0.9
-///     hx(y)`, the ends' height `y_e = hy - ρ / 4`, `D = 0.35` times the reach at `y_e`, `top(c) =
-///     y_e - D (1 - c)`, `bottom(c) = -0.85 hy + D c`, row `i` at `y = top(c) - (top(c) -
+///     hx(y)`, the ends' height `y_e = hy - rho / 4`, `D = 0.35` times the reach at `y_e`, `top(c)
+///     = y_e - D (1 - c)`, `bottom(c) = -0.85 hy + D c`, row `i` at `y = top(c) - (top(c) -
 ///     bottom(c)) i / 4`, `x = (-1 + j / 4)` times the reach at that `y`. Each inner point stands
-///     at exactly that `(x, y)`: a front cast at `min(y, hy - ρ)`, its own `x` solved so the hit
+///     at exactly that `(x, y)`: a front cast at `min(y, hy - rho)`, its own `x` solved so the hit
 ///     moved `g_s + 4 t + k_shell_gap` along its normal lands at `x`, that normal kept; so the
 ///     wing edges lie at the reach, the top edge at `top(c)`, and the plate curves with the chest
 ///     across and never over its top corner, and every chevron lies under the shell. Over every
@@ -475,10 +486,10 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `g_s`; lips as the chest's, the same lit-vertex rule;
 ///   - `k_yoke`: base as every anatomy part. Armour empty (no straps);
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
-///     armour vertex moved into the body frame lies outside every firable column
-///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`) except a hip tasset vertex, which lies
-///     at most `k_tasset_column_overlap_mm` inside one (the heavy's waist orbs and the medium's
-///     mains fire down beside the tassets), at least `k_stow_gap - 1 mm` from every stow solid of
+///     armour vertex moved into the body frame lies outside every checked column
+///     (`exhaustCarveMm(checked rays of v, v) <= 0`) except a hip tasset vertex, which lies at
+///     most `k_tasset_column_overlap_mm` inside one (the heavy's waist orbs fire down beside the
+///     tassets), at least `k_stow_gap - 1 mm` from every stow solid of
 ///     `armLayoutStows(suit)`
 ///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
@@ -580,10 +591,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     vertex moved into the body frame lies at least `k_stow_gap - 1 mm` from every stow solid and
 ///     outside every orb's cavity (`|v - c| >= R + k_pack_orb_gap_mm`, as the torso clause); its
 ///     column clearance is measured, not promised: the rest columns run through the arms' own
-///     core parts (the undersuit of the upper arm and forearm lies up to 25.2 mm inside a firable
-///     column on every suit; the heavy's upper-arm chevrons up to 22.7 mm), and the pauldron and
-///     shoulder shell lie up to 6.4 mm (light), 8.1 mm (medium) and 21.7 mm (heavy) inside a
-///     firable column;
+///     core parts, the pauldron and the shoulder shell (the arms move, so they are not a
+///     blocker);
 ///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
 ///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
 ///     `f` the frame's `+z` made orthogonal to `u`, `s = unit(cross(u, f))`, `n =
@@ -595,8 +604,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k 2l/3` below the stack's top, is `l` tall with its ends `l / 2` below its point (`drop =
 ///     -l / 2`), so it spans `3l/2` along the shin and two neighbours lap by `l / 3` at every `x`;
 ///     each a `buildChevron` of span 0.8, `thickness = t`, `lift = 2 t` in a virtual box centred on
-///     the stack's mid point, of half extents `(ρ_k, Sp / 2, ρ_k)`, `ρ_k = r(x_k) + t` with `x_k`
-///     the along-coordinate of its mid-height (`3l/4` below its point) clamped to `[0, L]`, whose
+///     the stack's mid point, of half extents `(rho_k, Sp / 2, rho_k)`, `rho_k = r(x_k) + t` with
+///     `x_k` the along-coordinate of its mid-height (`3l/4` below its point) clamped to `[0, L]`,
+///     whose
 ///     `+y` is `-u` and `+z` is `f` (each chevron seated on the greave's outer face at its height;
 ///     the lowest ends at `b`), each lower chevron outside the one above, the lips of all but the
 ///     topmost `k_emissive` (`12 K (n - 1)` vertices); then with `A.shin_shell` the shin shell
@@ -612,9 +622,9 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     so it shows from the front about as wide as the chest's rim. Every plate vertex lies at
 ///     least `4 t + k_shell_gap - 1.5 mm` off the cone: the cast points exactly that plus 1.5 mm,
 ///     the rim's points on chords sagging up to 1.5 mm; so the shell clears the chevrons;
-///     no `k_secondary` vertex. Thruster clearance: at rest, with
-///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
-///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
+///     no `k_secondary` vertex. Thruster clearance: at rest, with `rays` the checked rays of `v`
+///     and every orb of `suitThrusters(suit)` (centre `c`, radius `R`), every armour vertex `v`
+///     moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
 ///     distances, nothing is carved). Base the undersuit alone; no housing on any part of any
 ///     suit;
@@ -622,20 +632,20 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     flat heel and toe discs) of `S` points per ring, `S` being `loftSegments(rings, quality)`
 ///     rounded up to a multiple of 8,
 ///     through rings inscribed in the core foot box with half sizes
-///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
-///     (centre kept; `inflation` the suit row's, `ρ` the drawn foot's `rounding`: the second term
-///     keeps the rings' points on the grown box's edges inside the drawn foot's rounded edges),
-///     running along local `forward` from its rear face to its front face, its lowest vertices on
-///     its bottom face (the flat sole), so the boot's half sizes grow from the light to the medium
-///     to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, every ring vertex lies
-///     on its ring's ellipse and the two cap centres (the capped loft's end fans) are the centres
-///     of the rear and the front ring. When `bootCarved(box, section, joint, heel, quality)`
-///     (render/boot_form.hpp), the base is instead `buildCarvedBootMesh` with the same arguments
-///     and the style's tone: the boot less a round socket about each of its own heel orbs and less
-///     each orb's firing cone. Here `box` is the grown boot box above, `section` is `k_octagon`
-///     for the faceted boot, `k_nosed` for the skin boot and `k_round` otherwise (the round
-///     solids ease the taper across each inner profile ring, so near such a ring their surface
-///     lies off the loft's ring by the bound `bootEasedRingAt` states), and `heel` is the
+///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) rho⌋)`
+///     (mm) (centre kept; `inflation` the suit row's, `rho` the drawn foot's `rounding`: the second
+///     term keeps the rings' points on the grown box's edges inside the drawn foot's rounded
+///     edges), running along local `forward` from its rear face to its front face, its lowest
+///     vertices on its bottom face (the flat sole), so the boot's half sizes grow from the light to
+///     the medium to the heavy. So `S` is never lower at `k_ultra` than at `k_high`, every ring
+///     vertex lies on its ring's ellipse and the two cap centres (the capped loft's end fans) are
+///     the centres of the rear and the front ring. When `bootCarved(box, section, joint, heel,
+///     quality)` (render/boot_form.hpp), the base is instead `buildCarvedBootMesh` with the same
+///     arguments and the style's tone: the boot less a round socket about each of its own heel orbs
+///     and less each orb's firing cone. Here `box` is the grown boot box above, `section` is
+///     `k_octagon` for the faceted boot, `k_nosed` for the skin boot and `k_round` otherwise (the
+///     round solids ease the taper across each inner profile ring, so near such a ring their
+///     surface lies off the loft's ring by the bound `bootEasedRingAt` states), and `heel` is the
 ///     `k_right` entries of `suitThrusters(suit)` with role `k_heel_outer` or `k_heel_inner` (the
 ///     left boot is the mirrored right one). The ring-point, cap and sole clauses then do not apply
 ///     to that base. It is closed, with unit normals, within `k_suit_mesh_vertex_max`, and every
@@ -703,7 +713,7 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     so no pattern pinches on the domed wrist end;
 ///   - clearance at rest: every skin vertex with `U > 1 mm` (a muscle's, not plain skin) of
 ///     `k_chest`, `k_abdomen`, `k_pelvis`, `k_yoke`, `k_thigh` lies outside every
-///     firable column (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`), except a `k_pelvis`
+///     checked column (`exhaustCarveMm(checked rays of v, v) <= 0`), except a `k_pelvis`
 ///     vertex of the seat form (`seatFormOutsideMm <= k_seat_blend_mm / 4`, the anatomy-base
 ///     clause above), which lies at most `k_seat_column_overlap_mm` inside one; and every such
 ///     vertex of those kinds and `k_upper_arm`, `k_forearm`, `k_shin`, the seat form's included,
@@ -717,27 +727,27 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     `k_core_dome_rings` x `k_core_dome_segments`, `k_core_dome_thickness_mm`, every vertex
 ///     `k_emissive`, drawn translucent with `SkinPattern::k_milk_shell`, so a dome is a milky body
 ///     of the palette's player colour. No part has a band. A left part's layers are its right
-///     twin's mirrored (the mirror rule above). Each grid point `(ρ, θ)`, `ρ = ring /
+///     twin's mirrored (the mirror rule above). Each grid point `(rho, θ)`, `rho = ring /
 ///     k_core_dome_rings`, `θ = 2 π j / k_core_dome_segments`, has a spoke; its floor is where the
-///     spoke, cast inward, first stands `lift = g + H (1 - ρ²)` off the site's outside function `F`
-///     by the first-order distance `D = F / max(|∇F|, 0.05)` (central differences, half step 0.5
-///     mm), settled in at most 120 steps of 0.5 mm and never closer than `F = 0.5`; `g =
+///     spoke, cast inward, first stands `lift = g + H (1 - rho²)` off the site's outside function
+///     `F` by the first-order distance `D = F / max(|∇F|, 0.05)` (central differences, half step
+///     0.5 mm), settled in at most 120 steps of 0.5 mm and never closer than `F = 0.5`; `g =
 ///     k_core_dome_gap_mm`. Shipped
-///     sites (right side), in the bone frame: chest: spokes along `+z` through `c + (0.7 hx ρ cos
-///     θ, 0.15 hy + 0.55 hy ρ sin θ)`, outside `coreSkinOutsideMm(suit, chest)`, `H = 0.12 hz`;
+///     sites (right side), in the bone frame: chest: spokes along `+z` through `c + (0.7 hx rho cos
+///     θ, 0.15 hy + 0.55 hy rho sin θ)`, outside `coreSkinOutsideMm(suit, chest)`, `H = 0.12 hz`;
 ///     shoulder (`k_shoulder_joint`, which rides the upper-arm bone; `J`, the cap frame `n_c`,
-///     `e_x`, `e_y` as the shoulder armour's): spokes from `J` along `cos(0.22 π ρ) n_c + sin(0.22
-///     π ρ)(cos θ e_x + sin θ e_y)`, outside the least of the drawn ball and
+///     `e_x`, `e_y` as the shoulder armour's): spokes from `J` along `cos(0.22 π rho) n_c +
+///     sin(0.22 π rho)(cos θ e_x + sin θ e_y)`, outside the least of the drawn ball and
 ///     `coreSkinOutsideMm(suit, upper arm)`, `H = 0.1 r`; at rest every shell vertex stands at
 ///     least `k_core_dome_socket_clear_mm` off the `armSockets` roots' joint balls;
-///     shin (`a`, `u`, `L`, `f`, `s` as the `k_shin` clause): spokes from `a + L (0.45 + 0.3 ρ sin
-///     θ) u` along `cos φ f + sin φ s`, `φ = 0.3 π ρ cos θ`, outside `coreSkinOutsideMm(suit,
+///     shin (`a`, `u`, `L`, `f`, `s` as the `k_shin` clause): spokes from `a + L (0.45 + 0.3 rho
+///     sin θ) u` along `cos φ f + sin φ s`, `φ = 0.3 π rho cos θ`, outside `coreSkinOutsideMm(suit,
 ///     shin)`, `H = 0.25 r(0.45 L)`;
-///     boot: no cast: the floor is the point at along `α = 0.7 + 0.2 ρ sin θ`, across `σ = 0.5 ρ
-///     cos θ` of the boot box's interpolated profile ring (half width `A(α)`, half height `B(α)`)
-///     moved `lift` along the ellipse's normal, which lies in the ring's plane (`z` 0), the spoke
-///     from the sole under `α = 0.7` to it, `H = 0.2 B(0.7)`. So every shell vertex lies forward of
-///     the ankle joint's centre, every shell vertex within the half width `H.x` of the
+///     boot: no cast: the floor is the point at along `α = 0.7 + 0.2 rho sin θ`, across `σ = 0.5
+///     rho cos θ` of the boot box's interpolated profile ring (half width `A(α)`, half height
+///     `B(α)`) moved `lift` along the ellipse's normal, which lies in the ring's plane (`z` 0), the
+///     spoke from the sole under `α = 0.7` to it, `H = 0.2 B(0.7)`. So every shell vertex lies
+///     forward of the ankle joint's centre, every shell vertex within the half width `H.x` of the
 ///     boot's widest section of its centre across, and every inner grid point outside the boot's
 ///     cross-section through its own `z` by at least `g - 0.5 mm` (section, not surface);
 ///     Every dome stays on one bone's solids: it assumes no surface shared across a joint.
@@ -795,13 +805,13 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     the run, at least 0.14; `peak` is the lowest that keeps the planes `g_s` in front of the
 ///     core and of the base's front vertices inside the footprint, so no undersuit shows through.
 ///     A piece without a ridge row is two planes either side of the keel, tilted as the part's
-///     front. Chest, `σ = (-0.9, -0.45, 0, 0.45, 0.9)`, 5 rows from `hy - ρ / 4` to `-hy + ρ` with
-///     the ridge row `y_r = 0.1 hy` in the middle and one row halfway to each edge: one continuous
-///     plate, four flat facets, highest where the ridges cross. Abdomen, `σ = (-0.85, -0.45, 0,
-///     0.45, 0.85)`, 3 rows from `hy - ρ / 4` to `-hy + t`, keel only. Pelvis, the abdomen's `σ`, 3
-///     rows from `hy - t` to `-hy + 2 t`, keel only, the shares scaling linearly to `0.45 σ` at the
-///     bottom row, its casts onto the core pelvis and the seat form. The abdomen's and pelvis'
-///     outer `σ` of 0.85 are trimmed from 0.9;
+///     front. Chest, `σ = (-0.9, -0.45, 0, 0.45, 0.9)`, 5 rows from `hy - rho / 4` to `-hy + rho`
+///     with the ridge row `y_r = 0.1 hy` in the middle and one row halfway to each edge: one
+///     continuous plate, four flat facets, highest where the ridges cross. Abdomen, `σ = (-0.85,
+///     -0.45, 0, 0.45, 0.85)`, 3 rows from `hy - rho / 4` to `-hy + t`, keel only. Pelvis, the
+///     abdomen's `σ`, 3 rows from `hy - t` to `-hy + 2 t`, keel only, the shares scaling linearly
+///     to `0.45 σ` at the bottom row, its casts onto the core pelvis and the seat form. The
+///     abdomen's and pelvis' outer `σ` of 0.85 are trimmed from 0.9;
 ///   - every torso piece and the shoulder plate carry after their grid a closed wedge
 ///     (`plateSkirt`, `k_primary`): walls from the plate's rim straight back to the part's centre
 ///     plane, a back face and a lid, so no background shows between plate and body;

@@ -854,17 +854,6 @@ TEST(FlightTuckFiringTest, AtEveryForwardLeanEveryMainFiresStraightDown) {
     }
 }
 
-// With straight legs at a moderate lean some main is blocked: the tuck is what frees them.
-TEST(FlightTuckFiringTest, WithStraightLegsAtEightDegreesSomeMainIsBlocked) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        BodyMotion straight;
-        straight.root_pitch = 8.0 * std::numbers::pi / 180.0;
-        ThrusterClearance const rest =
-            buildThrusterClearance(suit, 0, k_thruster_flame_length_mm * mm);
-        EXPECT_FALSE(mainsBlockedDown(suit, straight, rest).empty()) << suit::name(suit);
-    }
-}
-
 // The firing rule over the posed pods agrees: jetting straight up seated, level and at the full
 // lean, every main fires.
 TEST(FlightTuckFiringTest, ThrusterPodPosesFiresEveryMainSeated) {

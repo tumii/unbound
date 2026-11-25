@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
@@ -372,6 +373,21 @@ V3 bodyFramePoint(EntityVertex const& v, FrameOffsetMm const& joint) {
     return {v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm)),
             v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm)),
             v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))};
+}
+
+// The checked rays of a vertex of part `kind` (a hip tasset vertex when `tasset`): the rays of
+// `rays` whose pod's role has `kind` as an obstacle along the ray, and no main for a tasset.
+std::vector<ExhaustRay> checkedRays(suit::SuitType suit, std::span<ExhaustRay const> rays,
+                                    BodyPartKind kind, bool tasset = false) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::vector<ExhaustRay> checked;
+    for (ExhaustRay const& ray : rays) {
+        ThrusterRole const role = pods[ray.pod].role;
+        if (!isThrusterObstacle(kind, role, ray.direction)) continue;
+        if (tasset && isMainThruster(role)) continue;
+        checked.push_back(ray);
+    }
+    return checked;
 }
 
 V3 rfu(FrameOffsetMm const& o) {
@@ -1573,7 +1589,7 @@ TEST_P(BuildSuitMeshesTest, NeitherThePackNorAShinHasASecondaryVertex) {
     EXPECT_EQ(checked, 3);
 }
 
-// No shin or foot armour vertex lies inside a rest exhaust column or an orb cavity.
+// No shin or foot armour vertex lies inside a checked rest exhaust column or an orb cavity.
 TEST_P(BuildSuitMeshesTest, NoShinOrFootArmourVertexLiesInAnExhaustColumnOrOrbCavity) {
     std::vector<ExhaustRay> const rays = suitExhaustRays(GetParam());
     std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
@@ -1582,9 +1598,10 @@ TEST_P(BuildSuitMeshesTest, NoShinOrFootArmourVertexLiesInAnExhaustColumnOrOrbCa
         if (part.kind != BodyPartKind::k_shin && part.kind != BodyPartKind::k_foot) continue;
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(part);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(GetParam(), rays, part.kind);
         for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
             V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
-            EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}), 0.0) << v;
+            EXPECT_LE(exhaustCarveMm(checked_rays, Vec3<double>{p[0], p[1], p[2]}), 0.0) << v;
             for (ThrusterGeometry const& pod : pods) {
                 EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
                     << v;
@@ -5076,7 +5093,7 @@ TEST_P(BuildSuitMeshesTest, TheThighChevronsLapByAThirdOfTheirHeightTwoPlatesOut
     expectCascadeLaps(chevrons, l / 3.0, t, 1.0);
 }
 
-// The torso clearance clause for the pelvis and thigh armour: at rest outside every firable
+// The torso clearance clause for the pelvis and thigh armour: at rest outside every checked
 // column (a hip tasset vertex at most `k_tasset_column_overlap_mm` inside one), clear of every
 // stow solid and every orb's cavity on every suit.
 TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOrb) {
@@ -5095,10 +5112,12 @@ TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOr
             part.kind == BodyPartKind::k_pelvis
                 ? armorLayout(suit).pelvis_chevrons * k_torso_chevron_vertices
                 : m_layers[i].armor.vertices.size();
+        std::vector<ExhaustRay> const part_rays = checkedRays(suit, m_rays, part.kind);
+        std::vector<ExhaustRay> const tasset_rays = checkedRays(suit, m_rays, part.kind, true);
         for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
             V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
             Vec3<double> const q{p[0], p[1], p[2]};
-            EXPECT_LE(exhaustCarveMm(m_rays, q),
+            EXPECT_LE(exhaustCarveMm(v >= tasset_begin ? tasset_rays : part_rays, q),
                       v >= tasset_begin ? k_tasset_column_overlap_mm : 0.0)
                 << v;
             for (ArmLayoutStow const& s : stows) {
@@ -5112,6 +5131,34 @@ TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOr
             }
         }
     }
+}
+
+// The checked rays' tasset exemption is used: on the medium some main ray reaches into some hip
+// tasset vertex (a single-ray carve above zero), a column the tasset clause does not check.
+TEST_P(BuildSuitMeshesTest, OnTheMediumSomeMainColumnPassesAHipTassetVertex) {
+    suit::SuitType const suit = GetParam();
+    if (suit != suit::SuitType::k_medium) GTEST_SKIP() << "the medium only";
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    bool found = false;
+    for (std::size_t i = 0; i < k_body_part_max && !found; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_pelvis) continue;
+        FrameOffsetMm const joint = jointOf(part);
+        std::size_t const tasset_begin =
+            armorLayout(suit).pelvis_chevrons * k_torso_chevron_vertices;
+        for (std::size_t v = tasset_begin; v < m_layers[i].armor.vertices.size() && !found; ++v) {
+            V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            for (ExhaustRay const& ray : m_rays) {
+                if (!isMainThruster(pods[ray.pod].role)) continue;
+                if (exhaustCarveMm(std::span<ExhaustRay const>{&ray, 1}, q) > 0.0) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(found);
 }
 
 // forearmRidgePoint's mesh relation: the ridge point at `-tip` (the hull's V behind the elbow) and
@@ -5400,6 +5447,7 @@ TEST_P(FacetedPlatesTest, TheArmourKeepsItsClearancesAtRest) {
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(body()[i]);
         EntityMeshData const& armour = layers()[i].armor;
+        std::vector<ExhaustRay> const checked_rays = checkedRays(suit, rays, kind);
         std::vector<V3> samples;
         for (std::size_t t = 0; t + 2 < armour.indices.size(); t += 3) {
             V3 const a = bodyFramePoint(armour.vertices[armour.indices[t]], joint);
@@ -5418,7 +5466,7 @@ TEST_P(FacetedPlatesTest, TheArmourKeepsItsClearancesAtRest) {
         }
         for (V3 const& p : samples) {
             Vec3<double> const q{p[0], p[1], p[2]};
-            if (torso || leg) ASSERT_LE(exhaustCarveMm(rays, q), 0.0);
+            if (torso || leg) ASSERT_LE(exhaustCarveMm(checked_rays, q), 0.0);
             if (torso || arm) {
                 for (ArmLayoutStow const& s : stows) {
                     for (std::size_t k = 0; k < s.solid_count; ++k) {
@@ -6433,6 +6481,7 @@ TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
         if (!torso && !limb) continue;
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = jointOf(body()[i]);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(suit, rays, kind);
         std::size_t const count = layers()[i].base.vertices.size();
         for (std::size_t v = 0; v < count; ++v) {
             V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
@@ -6443,7 +6492,8 @@ TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
             bool const seat = kind == BodyPartKind::k_pelvis &&
                               seatFormOutsideMm(suit, p[0], p[1], p[2]) <= k_seat_blend_mm / 4.0;
             if (torso) {
-                EXPECT_LE(exhaustCarveMm(rays, q), seat ? k_seat_column_overlap_mm : 0.0) << v;
+                EXPECT_LE(exhaustCarveMm(checked_rays, q), seat ? k_seat_column_overlap_mm : 0.0)
+                    << v;
             }
             for (ArmLayoutStow const& s : stows) {
                 for (std::size_t k = 0; k < s.solid_count; ++k) {
@@ -7037,11 +7087,12 @@ TEST(CoreDomeShellTest, EveryShellVertexKeepsItsClearancesAtRest) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
         FrameOffsetMm const joint = domeJoint(body[i]);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(k_dome_suit, rays, body[i].kind);
         for (EntityVertex const& v : domeLayers()[i].shell.vertices) {
             ++checked;
             V3 const p = bodyFramePoint(v, joint);
             Vec3<double> const q{p[0], p[1], p[2]};
-            EXPECT_LE(exhaustCarveMm(rays, q), 0.0);
+            EXPECT_LE(exhaustCarveMm(checked_rays, q), 0.0);
             for (ArmLayoutStow const& s : stows) {
                 for (std::size_t k = 0; k < s.solid_count; ++k) {
                     EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol);
@@ -7069,6 +7120,7 @@ TEST(CoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
         SCOPED_TRACE(i);
         EntityMeshData const& shell = domeLayers()[i].shell;
         FrameOffsetMm const joint = domeJoint(body[i]);
+        std::vector<ExhaustRay> const checked_rays = checkedRays(k_dome_suit, rays, body[i].kind);
         for (std::size_t t = 0; t < triangleCount(shell); ++t) {
             V3 const a = v3(shell.vertices[shell.indices[3 * t]].position);
             V3 const b = v3(shell.vertices[shell.indices[(3 * t) + 1]].position);
@@ -7083,7 +7135,7 @@ TEST(CoreDomeShellTest, EveryShellSurfaceKeepsItsClearancesBetweenItsVertices) {
                     V3 const p = bodyFramePoint(sample, joint);
                     Vec3<double> const q{p[0], p[1], p[2]};
                     ++checked;
-                    ASSERT_LE(exhaustCarveMm(rays, q), 0.0) << t;
+                    ASSERT_LE(exhaustCarveMm(checked_rays, q), 0.0) << t;
                     for (ArmLayoutStow const& s : stows) {
                         for (std::size_t k = 0; k < s.solid_count; ++k) {
                             ASSERT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << t;

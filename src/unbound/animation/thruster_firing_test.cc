@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -316,6 +317,24 @@ TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepr
     }
 }
 
+// Every main's allowed jets are clear in the rest table: the cell of each jet holds its bit.
+TEST(BuildThrusterClearanceTest, EveryMainsAllowedJetCellIsClear) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isMainThruster(pods[i].role)) continue;
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                EXPECT_TRUE(
+                    t.clear[i].test(thrusterClearanceCell(thrusterJetDirection(k, pods[i].side))))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+            }
+        }
+    }
+}
+
 TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
@@ -350,13 +369,27 @@ ThrusterClearance const& spanTableOf(suit::SuitType suit) {
     return k_tables[static_cast<std::size_t>(suit)];
 }
 
+bool slidesAlong(suit::SuitType suit, ThrusterGeometry const& pod, Vec3<double> const& e) {
+    Vec3<double> const s = thrusterSlideMm(suit, pod.role, pod.side, e);
+    return s.x != 0.0 || s.y != 0.0 || s.z != 0.0;
+}
+
+// On every cell whose representative does not slide the pod, the suit table's bit implies the span
+// table's (the pack is one more obstacle).
 TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = spanTableOf(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         EXPECT_EQ(t.pods, tableOf(suit).pods) << suit::name(suit);
-        for (std::size_t i = 0; i < k_max_thrusters; ++i) {
-            EXPECT_TRUE((tableOf(suit).clear[i] & ~t.clear[i]).none())
-                << suit::name(suit) << " pod " << i;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) continue;
+                EXPECT_TRUE(!tableOf(suit).clear[i].test(c) || t.clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        for (std::size_t i = pods.size(); i < k_max_thrusters; ++i) {
+            EXPECT_TRUE(tableOf(suit).clear[i].none()) << suit::name(suit) << " pod " << i;
         }
     }
 }
@@ -373,6 +406,7 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJe
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
                 if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
                 Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                if (slidesAlong(suit, pods[i], jet)) continue;
                 for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
                     Vec3<double> const& r = representatives[c];
                     if (r.x != jet.x || r.y != jet.y || r.z != jet.z) continue;
@@ -397,7 +431,10 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell)
                     suit, pods[i].role, pods[i].side, thrusterClearanceCellRepresentative(c));
                 bool const cell_open = thrusterCellOpen(suit, pods[i].role, pods[i].side, c);
                 EXPECT_TRUE(cell_open || !representative_allowed) << i << " cell " << c;
-                if (!cell_open) continue;
+                if (!cell_open ||
+                    slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) {
+                    continue;
+                }
                 ++open;
                 EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
                     << suit::name(suit) << " pod " << i << " cell " << c;
@@ -424,9 +461,10 @@ TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
                 static_cast<double>(pods[moved].center.right.numerical_value_in(mm)),
                 static_cast<double>(pods[moved].center.forward.numerical_value_in(mm)),
                 static_cast<double>(pods[moved].center.up.numerical_value_in(mm))};
-            bool const clear = !flameObstaclePart(suitBody(suit), centre, pods[moved].radius,
-                                                  thrusterClearanceCellRepresentative(c), k_long)
-                                    .has_value();
+            bool const clear =
+                !flameObstaclePart(suitBody(suit), centre, pods[moved].radius,
+                                   thrusterClearanceCellRepresentative(c), k_long, pods[moved].role)
+                     .has_value();
             EXPECT_EQ(t.clear[moved].test(c), clear) << suit::name(suit) << " cell " << c;
         }
     }
@@ -697,15 +735,16 @@ TEST(ThrusterForbiddenHeelTest, TheLeftSideMirrorsTheRightAndScaleDoesNotMatter)
     }
 }
 
-// Straight out for the inner bottom main: allowed on the light (it is outermost there), forbidden
-// on the heavy (the outer main is), on both sides.
-TEST(ThrusterForbiddenTest, StraightOutForTheLowerMainDiffersBetweenLightAndHeavyAsTheMaskDoes) {
-    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
-        Vec3<double> const out{side == ThrusterSide::k_right ? 1.0 : -1.0, 0.0, 0.0};
-        EXPECT_FALSE(
-            thrusterForbidden(suit::SuitType::k_light, ThrusterRole::k_main_lower, side, out));
-        EXPECT_TRUE(
-            thrusterForbidden(suit::SuitType::k_heavy, ThrusterRole::k_main_lower, side, out));
+// Straight out is in every main's field (the mask allows `(1, 0, 0)` for every main role), on both
+// sides, on every suit.
+TEST(ThrusterForbiddenTest, StraightOutIsAllowedForEveryMainOnBothSidesAsTheMaskDoes) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isMainThruster(role)) continue;
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            Vec3<double> const out{side == ThrusterSide::k_right ? 1.0 : -1.0, 0.0, 0.0};
+            EXPECT_FALSE(thrusterForbidden(suit, role, side, out))
+                << suit::name(suit) << " role " << static_cast<int>(role);
+        }
     }
 }
 
@@ -872,6 +911,31 @@ TEST(FlameObstaclePartRoleTest, AColumnThroughTheShinReturnsTheShinForAHeelAndAM
     }
 }
 
+bool isLeg(BodyPartKind kind) {
+    return kind == BodyPartKind::k_thigh || kind == BodyPartKind::k_knee_joint ||
+           kind == BodyPartKind::k_shin || kind == BodyPartKind::k_ankle_joint ||
+           kind == BodyPartKind::k_foot;
+}
+
+// On the light, a main's forward-and-down column from its rest centre is blocked on the role-less
+// overload, and the role overload reports no leg part for it.
+TEST(FlameObstaclePartRoleTest, ALightMainsForwardDownColumnReportsNoLegOnTheRoleOverload) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    std::span<BodyPart const> const parts = suitBody(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    Vec3<double> const d = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    std::size_t mains = 0;
+    for (ThrusterGeometry const& pod : pods) {
+        if (!isMainThruster(pod.role)) continue;
+        ++mains;
+        EXPECT_TRUE(flameObstaclePart(parts, centreOf(pod), pod.radius, d, k_long).has_value());
+        std::optional<std::size_t> const hit =
+            flameObstaclePart(parts, centreOf(pod), pod.radius, d, k_long, pod.role);
+        if (hit.has_value()) EXPECT_FALSE(isLeg(parts[*hit].kind)) << *hit;
+    }
+    EXPECT_GT(mains, 0U);
+}
+
 TEST(FlameObstaclePartRoleTest, AnEmptySpanClearsForEveryRole) {
     for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_main_lower}) {
         EXPECT_FALSE(
@@ -887,10 +951,13 @@ TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {
         for (std::size_t i = 0; i < pods.size(); ++i) {
             std::vector<Vec3<double>> const dirs = latticeDirections();
             for (std::size_t n = i % 3; n < dirs.size(); n += 3) {
-                EXPECT_EQ(exhaustClearsBody(suit, i, dirs[n], k_long),
-                          !flameObstaclePart(suitBody(suit), centreOf(pods[i]), pods[i].radius,
-                                             dirs[n], k_long, pods[i].role)
-                               .has_value())
+                EXPECT_EQ(
+                    exhaustClearsBody(suit, i, dirs[n], k_long),
+                    !flameObstaclePart(suitBody(suit),
+                                       centreOf(pods[i]) + thrusterSlideMm(suit, pods[i].role,
+                                                                           pods[i].side, dirs[n]),
+                                       pods[i].radius, dirs[n], k_long, pods[i].role)
+                         .has_value())
                     << suit::name(suit) << " pod " << i << " dir " << n;
             }
         }
@@ -1043,6 +1110,60 @@ TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic
     }
 }
 
+std::size_t podOf(suit::SuitType suit, ThrusterRole role, ThrusterSide side) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role == role && pods[i].side == side) return i;
+    }
+    ADD_FAILURE() << "no pod";
+    return 0;
+}
+
+// The strict field tests the heavy upper main's inward-back-down jet from the slid centres: no orb
+// blocks it there, while from the rest centres the same side's outer lower main does.
+TEST(ThrusterFieldViolationsTest, TheHeavyUpperMainsInwardBackDownJetMeetsNoOrbFromSlidCentres) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::size_t const k = jetIndex(-1, -1, -1);
+    ASSERT_FALSE(forbiddenBit(suit, ThrusterRole::k_main_upper, k));
+    std::vector<FieldViolation> const v =
+        thrusterFieldViolations(suit, suitBody(suit), pods, length);
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        SCOPED_TRACE(static_cast<int>(side));
+        std::size_t const upper = podOf(suit, ThrusterRole::k_main_upper, side);
+        std::size_t const outer = podOf(suit, ThrusterRole::k_main_lower_outer, side);
+        for (FieldViolation const& f : v) {
+            EXPECT_FALSE(f.pod == upper && f.direction == k && f.kind == FieldObstacleKind::k_orb)
+                << "orb " << f.obstacle;
+        }
+        Vec3<double> const d = thrusterJetDirection(k, side);
+        EXPECT_FALSE(flameClearsOrb(centreOf(pods[upper]), pods[upper].radius, d, length,
+                                    centreOf(pods[outer]), pods[outer].radius));
+    }
+}
+
+// The span table goes through the role overload: a thigh in a main's forward-and-down column
+// leaves that cell clear for a main and blocks it for a waist orb at the same place; a thigh
+// straight below blocks both.
+TEST(BuildThrusterClearanceOverloadTest, AMainsForwardDownColumnPassesALegAWaistsDoesNot) {
+    Vec3<double> const fd = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    std::size_t const cell = thrusterClearanceCell(fd);
+    std::size_t const down = thrusterClearanceCell(Vec3<double>{0.0, 0.0, -1.0});
+    ASSERT_NEAR(magnitude(thrusterClearanceCellRepresentative(cell) - fd), 0.0, 1e-12);
+    std::array<BodyPart, 1> const ahead{sphereAt(BodyPartKind::k_thigh, 0, 200, -200, 30)};
+    std::array<BodyPart, 1> const below{sphereAt(BodyPartKind::k_thigh, 0, 0, -250, 30)};
+    for (ThrusterRole const role : {ThrusterRole::k_main_lower, ThrusterRole::k_waist}) {
+        std::array<ThrusterGeometry, 1> pods{mainAt(0, 0)};
+        pods[0].role = role;
+        bool const main = isMainThruster(role);
+        EXPECT_EQ(buildThrusterClearance(ahead, pods, k_flame).clear[0].test(cell), main)
+            << static_cast<int>(role);
+        EXPECT_FALSE(buildThrusterClearance(below, pods, k_flame).clear[0].test(down))
+            << static_cast<int>(role);
+    }
+}
+
 // --- thrusterClearanceCellRepresentative ---
 
 TEST(ThrusterClearanceCellRepresentativeTest,
@@ -1093,11 +1214,14 @@ TEST(ThrusterPodAllowsTest, IsNotForbiddenClearOfTheBodyAndClearOfEveryOtherOrb)
                 Vec3<double> const v = jetUnit(k);
                 bool expected = !thrusterForbidden(suit, specs[i].role, specs[i].side, v) &&
                                 tableOf(suit).clear[i].test(thrusterClearanceCell(v));
+                auto const slid = [&](std::size_t n) {
+                    return pods[n].center_mm +
+                           thrusterSlideMm(suit, specs[n].role, specs[n].side, v);
+                };
                 for (std::size_t j = 0; j < pods.size(); ++j) {
                     if (j == i) continue;
-                    expected =
-                        expected && flameClearsOrb(pods[i].center_mm, specs[i].radius, v, k_long,
-                                                   pods[j].center_mm, specs[j].radius);
+                    expected = expected && flameClearsOrb(slid(i), specs[i].radius, v, k_long,
+                                                          slid(j), specs[j].radius);
                 }
                 EXPECT_EQ(thrusterPodAllows(suit, tableOf(suit), pods, i, v, k_long), expected)
                     << suit::name(suit) << " pod " << i << " k " << k;
@@ -1235,22 +1359,19 @@ TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightF
     EXPECT_GT(ties, 0);
 }
 
-TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
+// Jetting up and back on the light (exhaust forward and down): both mains allow the exhaust itself
+// (a jet of their field), so they fire along it, and the shoulders, whose field excludes
+// forward-and-down, follow it dark.
+TEST(ThrusterFiringTest, TheLightUpAndBackFiresBothMainsAlongTheExhaustShouldersFollowDark) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);
     std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-    ASSERT_EQ(specs.size(), 4u);
-    auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading,
-                                      normalized(Vec3<double>{0.0, 1.0, -1.0}), true, k_long);
+    Vec3<double> const exhaust = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading, exhaust, true, k_long);
     for (std::size_t i = 0; i < specs.size(); ++i) {
         SCOPED_TRACE(i);
-        EXPECT_TRUE(fires[i].firing);
-        if (specs[i].role == ThrusterRole::k_shoulder) {
-            expectDirNear({0.0, 1.0, 0.0}, fires[i].axis, 1e-12);
-        } else {
-            EXPECT_EQ(specs[i].role, ThrusterRole::k_main_lower);
-            expectDirNear({0.0, 0.0, -1.0}, fires[i].axis, 1e-12);
-        }
+        expectDirNear(exhaust, fires[i].axis, 1e-12);
+        EXPECT_EQ(fires[i].firing, isMainThruster(specs[i].role));
     }
 }
 
@@ -1548,8 +1669,9 @@ TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
     }
 }
 
-// The pack is carved for a chest orb's open cells whose flame clears the rest body or the body
-// with the legs seated at some tuck step (packBodyOutsideMm), so those cells clear the pack.
+// The pack is carved for a chest orb's open cells whose flame from the slid centre clears the rest
+// body or the body with the legs seated at some tuck step (the role overload, packBodyOutsideMm),
+// so those cells clear the pack.
 TEST(ExhaustClearsPackTest, EveryOpenRepresentativeAChestOrbClearsAtRestOrTuckedClearsThePack) {
     MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
     for (suit::SuitType const suit : k_suits) {
@@ -1564,11 +1686,15 @@ TEST(ExhaustClearsPackTest, EveryOpenRepresentativeAChestOrbClearsAtRestOrTucked
             for (std::size_t cell = 0; cell < k_thruster_clearance_cells; ++cell) {
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, cell)) continue;
                 Vec3<double> const e = thrusterClearanceCellRepresentative(cell);
-                bool const at_rest =
-                    !flameObstaclePart(suitBody(suit), c, pods[i].radius, e, length).has_value();
+                Vec3<double> const slid = c + thrusterSlideMm(suit, pods[i].role, pods[i].side, e);
+                bool const at_rest = !flameObstaclePart(suitBody(suit), slid, pods[i].radius, e,
+                                                        length, pods[i].role)
+                                          .has_value();
                 bool on_tucked = false;
                 for (ThrusterTuckedBody const& body : tucked) {
-                    if (!flameObstaclePart(body.parts, c, pods[i].radius, e, length).has_value()) {
+                    if (!flameObstaclePart(body.parts, slid, pods[i].radius, e, length,
+                                           pods[i].role)
+                             .has_value()) {
                         on_tucked = true;
                         break;
                     }

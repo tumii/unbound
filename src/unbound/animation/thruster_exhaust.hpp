@@ -65,6 +65,22 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
     return isThrusterObstacle(kind) && !(isHeelThruster(role) && kind == BodyPartKind::k_foot);
 }
 
+/// \brief Whether a part of `kind` blocks the exhaust of an orb of `role` along `exhaust` (the
+///   parts' frame): `isThrusterObstacle(kind, role)`, except that for a main role
+///   (`isMainThruster`) a leg part (`k_thigh`, `k_knee_joint`, `k_shin`, `k_ankle_joint`,
+///   `k_foot`) does not block an exhaust with `exhaust.y > 0` and `exhaust.z < 0` (forward and
+///   down: the legs are not a blocker for the mains' down-forward jets; the hip joint and the
+///   pelvis still block). Strict inequalities: `exhaust.y == 0` or `exhaust.z == 0` blocks.
+///   Scale-invariant in `exhaust`. Pure, constexpr.
+[[nodiscard]] constexpr bool isThrusterObstacle(BodyPartKind kind, ThrusterRole role,
+                                                Vec3<double> const& exhaust) {
+    bool const leg = kind == BodyPartKind::k_thigh || kind == BodyPartKind::k_knee_joint ||
+                     kind == BodyPartKind::k_shin || kind == BodyPartKind::k_ankle_joint ||
+                     kind == BodyPartKind::k_foot;
+    bool const down_forward = exhaust.y > 0.0 && exhaust.z < 0.0;
+    return isThrusterObstacle(kind, role) && !(isMainThruster(role) && leg && down_forward);
+}
+
 /// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the exhaust column
 ///   of an orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
 ///   length `length`, comes too close to; `nullopt` when it clears every obstacle (an empty span
@@ -87,8 +103,9 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
                                                            MilliMeterF64 length);
 
 /// \brief As `flameObstaclePart(parts, center, radius, exhaust, length)`, with a part an
-///   obstacle iff `isThrusterObstacle(part.kind, role)`. So for a non-heel `role` the two
-///   overloads return the same; for a heel role no `k_foot` index is ever returned.
+///   obstacle iff `isThrusterObstacle(part.kind, role, exhaust)`. So for a heel role no `k_foot`
+///   index is ever returned, and for a main role along a forward-and-down exhaust no leg index
+///   is; for a shoulder or waist role the two overloads return the same.
 /// \pre as the role-less overload.
 [[nodiscard]] std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
                                                            Vec3<double> const& center,

@@ -24,12 +24,14 @@ inline constexpr double k_seat_width_share = 0.85;
 inline constexpr double k_seat_blend_mm = 20.0;
 /// \brief The least rest distance (mm) from a glute to an orb or a stowed gun (engineering).
 inline constexpr double k_seat_clear_mm = 15.0;
-/// \brief How deep (mm) a pelvis base vertex of the seat form may lie inside a firable rest exhaust
-///   column (`exhaustCarveMm(suitExhaustRays(suit), v)`, animation/thruster_housing.hpp): an
-///   accepted overlap, a margin above the deepest measured (9.5 mm, the light, every faction, in
-///   the column of the opposite inner main; the medium and the heavy stay outside every column).
+/// \brief How deep (mm) a pelvis base or muscle vertex of the seat form may lie inside a firable
+///   rest exhaust column (the checked rays of `buildSuitMeshes`, render/suit_mesh.hpp;
+///   `exhaustCarveMm`, animation/thruster_housing.hpp): an accepted overlap, a margin above the
+///   deepest measured: 9.5 mm on the light (every faction, in the column of the opposite inner
+///   main) and 12.0 mm on the medium (in a cell column of the opposite upper main beside its
+///   inward-down jet); the heavy stays outside every column.
 /// \todo ISSUE 26-11-16-13 Thruster firing positions redone with the seat form and the final roots
-inline constexpr double k_seat_column_overlap_mm = 11.0;
+inline constexpr double k_seat_column_overlap_mm = 13.0;
 
 /// \brief The width (mm) of the fillet between a glute and the hip ball beside it (engineering):
 ///   wider than `k_seat_blend_mm`, the two meet at a shallow angle.

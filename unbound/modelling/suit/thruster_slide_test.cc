@@ -150,6 +150,24 @@ TEST(MainJetSlides, RowsAreOrderedBySuitRoleThenJetIndex) {
     }
 }
 
+// Every slide row is a jet its role fires on its suit, so no row is a field exception.
+TEST(MainJetSlides, EveryRowsJetIsAllowedForItsRoleOnItsSuit) {
+    for (MainJetSlide const& row : k_main_jet_slides) {
+        std::size_t const k = jetIndex(row.jet);
+        EXPECT_EQ((thrusterForbiddenMask(row.suit, row.role) >> k) & 1U, 0U)
+            << static_cast<int>(row.suit) << " role " << static_cast<int>(row.role) << " k " << k;
+    }
+}
+
+TEST(MainJetSlides, NoFieldExceptionHasARow) {
+    for (MainFieldException const& e : k_main_field_exceptions) {
+        for (MainJetSlide const& row : k_main_jet_slides) {
+            EXPECT_FALSE(row.suit == e.suit && row.role == e.role && row.jet == e.jet)
+                << static_cast<int>(e.suit) << " role " << static_cast<int>(e.role);
+        }
+    }
+}
+
 TEST(MainSlideAnchors, EverySlidRoleHasExactlyOneAnchor) {
     for (MainJetSlide const& row : k_main_jet_slides) {
         auto const n = std::count_if(

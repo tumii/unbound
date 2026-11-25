@@ -104,7 +104,6 @@ cc_library(
     hdrs = ["suit/thruster_field.hpp"],
     deps = [
         ":suit",
-        ":thruster_layout",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -340,6 +339,7 @@ cc_test(
     deps = [
         ":suit",
         ":thruster_field",
+        ":thruster_layout",
         "//unbound/common:fundamental_types",
         "//unbound/common:vec3",
         "@googletest//:gtest",
