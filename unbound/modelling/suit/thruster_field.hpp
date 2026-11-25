@@ -9,7 +9,6 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
-#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // The 26 jet directions of the movement CSV ("'direction' is the linear combination of
 // x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per suit and thruster
@@ -57,7 +56,9 @@ struct MainFieldException {
 /// \brief The three main (suit, role, jet) pairs outside the field even though the main rule
 ///   allows them (developer decision: measured slides of 107 to 202 mm against the hip joint and
 ///   the cluster's outer lower orb): medium `k_main_upper` (-1, 1, -1), heavy `k_main_rear`
-///   (-1, 1, -1) and (0, 1, -1), jets in the right-twin frame `(out, forward, up)`.
+///   (-1, 1, -1) and (0, 1, -1), jets in the right-twin frame `(out, forward, up)`. No entry has a
+///   slide row in `k_main_jet_slides` (modelling/suit/thruster_slide.hpp), whose rows are all
+///   allowed jets.
 inline constexpr std::array<MainFieldException, 3> k_main_field_exceptions{{
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {-1, 1, -1}},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_rear, {-1, 1, -1}},

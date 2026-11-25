@@ -224,8 +224,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///   side).bone`): local `(x, y, z) = (right, up, forward)` of the body frame, origin on
 ///   `suitSkeleton(suit).joint[bone]`, millimetres. The checked rays of a vertex `v` of part kind
 ///   `K`: the rays `r` of `suitExhaustRays(suit)` (animation/thruster_firing.hpp) with pod role
-///   `rho = suitThrusters(suit)[r.pod].role` for which `isThrusterObstacle(K, rho, r.direction)`
-///   (animation/thruster_exhaust.hpp) holds, and, when `v` is a hip tasset vertex, `rho` is not a
+///   `ρ = suitThrusters(suit)[r.pod].role` for which `isThrusterObstacle(K, ρ, r.direction)`
+///   (animation/thruster_exhaust.hpp) holds, and, when `v` is a hip tasset vertex, `ρ` is not a
 ///   main role (`isMainThruster`). So a main's forward-and-down column may pass the legs, and any
 ///   main column may pass the tassets: the legs and the tassets they carry are not a blocker for
 ///   the mains (as the fields of fire are built). Every clause below that bounds how deep a vertex
