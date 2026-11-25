@@ -2900,6 +2900,7 @@ cc_library(
         ":entity_renderer",
         ":entity_visual_tuning",
         ":faction_style",
+        ":feature_mesh",
         ":flag_mesh",
         ":fov",
         ":glow",
@@ -3085,6 +3086,75 @@ glsl_shader(
     visibility = ["//visibility:public"],
 )
 
+# Feature meshes: one weathered surface-nets solid per rock or cliff of GameMap::features, a
+# faceted prism per crystal capsule block, and the crystals' static lights. Pure.
+cc_library(
+    name = "feature_mesh",
+    srcs = ["feature_mesh.cpp"],
+    hdrs = ["feature_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":glow",
+        ":local_light",
+        ":local_lights",
+        ":structure_mesh",
+        ":surface_nets",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:types",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+# featureBlockDistanceMm, featureCollisionDistanceMm, appendFeatureMeshes and featureLights on
+# feature maps built in C++.
+cc_test(
+    name = "feature_mesh_test",
+    srcs = ["feature_mesh_test.cc"],
+    deps = [
+        ":feature_mesh",
+        ":glow",
+        ":local_light",
+        ":local_lights",
+        ":structure_mesh",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//src/unbound/world:structure_bounds",
+        "//src/unbound/world:structure_contains",
+        "//src/unbound/world:structure_frame",
+        "//unbound/common:types",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The shipped rock_garden map's structure and feature meshes and lights, end to end.
+cc_test(
+    name = "feature_mesh_smoke_test",
+    timeout = "long",
+    srcs = ["feature_mesh_smoke_test.cc"],
+    data = ["//maps:rock_garden_fpsmap"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":feature_mesh",
+        ":local_light",
+        ":structure_mesh",
+        "//src/unbound/world:map_data",
+        "//src/unbound/world:map_feature",
+        "//unbound/common:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Structure draw pass: uploads the structure mesh once, owns the pipeline
 # (structure vertex + fragment shaders), records one indexed draw per run of
 # equal style (mergeStructureBatches).
@@ -3096,6 +3166,7 @@ cc_library(
     deps = [
         ":depth_only_frag",
         ":distance_fog",
+        ":feature_mesh",
         ":gpu_context",
         ":local_light",
         ":rubber_patch_visual",
