@@ -1013,7 +1013,7 @@ EntityInstance EntityRenderer::tubeRecord(TubeDraw const& draw) const {
     frag.view[0] = draw.view[0];
     frag.view[1] = draw.view[1];
     frag.view[2] = draw.view[2];
-    frag.view[3] = skinPatternSwitch(SkinPattern::k_none);
+    frag.view[3] = skinPatternSwitch(SkinPattern::k_tube_stripe);
     applyMeshView(frag, m_mesh_view);
     return record;
 }

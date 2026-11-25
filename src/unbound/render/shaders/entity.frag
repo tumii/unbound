@@ -57,6 +57,13 @@
 // Milk shell (4) and glass orb (5) are not mail patterns: they shade every fragment of the draw,
 // whatever its tone bits, as render/entity_shader_uniforms.hpp states.
 //
+// Tube stripe (7) is not a mail pattern either: the draw is a striped tube skin, and a fragment
+// whose palette index is 3 (the stripe) takes palette[0] mixed to palette[3] by
+// smoothstep(k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_end, |dot(n, view.xyz)|) and
+// its emissive term times that weight (weight 1 for a zero view.xyz), so a stripe on the tube's
+// outline never draws as a thin bright line. render/tube_skin.hpp tubeStripeEdgeWeight is the
+// written definition.
+//
 // A vertex with tone bit 6 set glows faintly in its own colour: k_tone_self_glow_weight of the
 // draw's emissive peak, whatever tone_glow says for its tone.
 //
@@ -134,6 +141,10 @@ const int k_skin_rough_skin = 3;
 const int k_skin_milk_shell = 4;
 const int k_skin_glass_orb = 5;
 const int k_skin_view_ramp = 6;
+const int k_skin_tube_stripe = 7;
+// The stripe's edge fade; source: render/tube_skin.hpp. Keep the two in sync.
+const float k_tube_stripe_edge_fade_start = 0.17;
+const float k_tube_stripe_edge_fade_end = 0.5;
 // The k_milk_* and k_orb_* looks exist only in this shader; they have no CPU source.
 const float k_orb_base = 0.03;
 const float k_orb_shade = 0.1;
@@ -374,6 +385,12 @@ void main() {
         out_color = vec4(orb + orb_gloss, color.a);
         return;
     }
+    float stripe_edge = 1.0;
+    if (skin_pattern == k_skin_tube_stripe && tone == 3u && dot(u.view.xyz, u.view.xyz) > 0.0) {
+        stripe_edge = smoothstep(k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_end,
+                                 abs(dot(n, u.view.xyz)));
+        color = mix(u.palette[0], color, stripe_edge);
+    }
     vec4 skin_sample = vec4(1.0, 0.0, 0.0, 0.0);
     float skin_cap = 1.0;
     if (skin_pattern == k_skin_plate_mail) {
@@ -390,7 +407,7 @@ void main() {
         skin_sample = vec4(mix(1.0, skin_sample.x, cap), cap * skin_sample.yz, skin_sample.w);
         skin_cap = cap;
     }
-    float emissive_scale = ember;
+    float emissive_scale = ember * stripe_edge;
     float specular_scale = 1.0;
     vec3 seam_glow = vec3(0.0);
     if ((v_tone & 4u) != 0u && skin_pattern != k_skin_none) {
