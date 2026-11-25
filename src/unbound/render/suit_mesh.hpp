@@ -404,7 +404,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     and outside every orb's cavity. Armour empty otherwise (the pack part stays the landmark
 ///     the orbs, carrier roots and arm roots ride). No
 ///     vertex of the slot lies below `suitGeometry(suit).stow_floor_up` less `k_pack_cell_mm` in
-///     the body frame, except the spine ridge's (`k_scale_plates`), none of which lies below
+///     the body frame, except the ridge's (`k_scale_plates`: the spine ridge; `k_faceted_plates`:
+///     the pack ridge with its fall), none of which lies below
 ///     `spineRidgeBottomMm(suit)` less `k_pack_cell_mm`. At rest every vertex of either ridge lies
 ///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)` and from each
 ///     solid's mirror image in `x`, and outside every firable column;
