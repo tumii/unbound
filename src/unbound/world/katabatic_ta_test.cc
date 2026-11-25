@@ -203,6 +203,37 @@ TEST_F(KatabaticTaTest, TowerCornerColumnsAreSolid) {
     }
 }
 
+TEST_F(KatabaticTaTest, TowerPillarsStandOutsideTheBlockUpToThePyramid) {
+    for (Frame const& f : k_bases) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z : {46.0, 50.5, 55.5}) {
+            double const h = towerHalf(z);
+            ASSERT_GT(h - 0.3, 6.5) << "pillar corner beyond the block, z " << z;
+            for (double su : {-1.0, 1.0}) {
+                for (double sv : {-1.0, 1.0}) {
+                    EXPECT_TRUE(solid(f, k_ut + su * (h - 0.3), sv * (h - 0.3), z))
+                        << su << " " << sv << " z " << z;
+                    EXPECT_FALSE(solid(f, k_ut + su * (h + 0.1), sv * (h + 0.1), z))
+                        << su << " " << sv << " z " << z;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, TowerBlockIsSolidBetweenThePillars) {
+    for (Frame const& f : k_bases) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z : {46.0, 50.5, 55.5}) {
+            for (double a = -6.0; a <= 6.0; a += 3.0) {
+                for (double b = -6.0; b <= 6.0; b += 3.0) {
+                    EXPECT_TRUE(solid(f, k_ut + a, b, z)) << a << " " << b << " z " << z;
+                }
+            }
+        }
+    }
+}
+
 TEST_F(KatabaticTaTest, TowerBlockCarriesAPyramid) {
     for (Frame const& f : k_bases) {
         SCOPED_TRACE(f.yaw_deg);
