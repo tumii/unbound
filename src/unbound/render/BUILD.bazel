@@ -4243,6 +4243,7 @@ cc_library(
         "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
