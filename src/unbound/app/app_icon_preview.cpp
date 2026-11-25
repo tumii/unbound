@@ -21,14 +21,18 @@ struct PreviewShot {
     std::uint8_t backdrop_grey;
 };
 
-inline constexpr std::array<PreviewShot, 8> k_preview_shots{{
+constexpr std::array<PreviewShot, 12> k_preview_shots{{
     {16, "", false, 0},
+    {24, "", false, 0},
     {32, "", false, 0},
+    {48, "", false, 0},
     {64, "", false, 0},
     {128, "", false, 0},
     {256, "", false, 0},
     {32, "_on_dark", true, 0x20},
+    {64, "_on_dark", true, 0x20},
     {256, "_on_dark", true, 0x20},
+    {64, "_on_light", true, 0xe8},
     {256, "_on_light", true, 0xe8},
 }};
 
@@ -50,10 +54,11 @@ std::vector<std::uint8_t> overBackdrop(std::vector<std::uint8_t> pixels, std::ui
 
 /// \brief Writes the application icon's preview PNGs into the directory named by the one
 ///   argument; saveScreenshotTo prints each written path as `[screenshot] <path>`.
-/// \detail The images are app_icon_<size>.png for 16, 32, 64, 128 and 256 pixels with their
-///   alpha kept, app_icon_32_on_dark.png and app_icon_256_on_dark.png over opaque #202020, and
-///   app_icon_256_on_light.png over opaque #e8e8e8. Returns 0 when every image was written, 1 when
-///   one could not be written, and 2 with a usage line when the directory argument is missing.
+/// \detail The images are app_icon_<size>.png for 16, 24, 32, 48, 64, 128 and 256 pixels with
+///   their alpha kept, app_icon_<size>_on_dark.png for 32, 64 and 256 pixels over opaque
+///   #202020, and app_icon_<size>_on_light.png for 64 and 256 pixels over opaque #e8e8e8. Returns 0
+///   when every image was written, 1 when one could not be written, and 2 with a usage line when
+///   the directory argument is missing.
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::printf("usage: app_icon_preview <output directory>\n");

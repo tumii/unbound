@@ -362,8 +362,6 @@ class OutputsTest(unittest.TestCase):
             self.assertIn(body.strip(), text[positions[i]:end], name)
 
 
-
-
 def _inside(pt, poly):
     """Even-odd point-in-polygon test."""
     x, y = pt
