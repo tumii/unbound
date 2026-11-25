@@ -13,6 +13,7 @@
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_slew.hpp"
+#include "src/unbound/animation/thruster_tuck.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -28,6 +29,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -275,6 +277,103 @@ TEST(ThrusterSlewStepWorldTest, StartingToJetUpNoPodFiresEarlyAndAllFireWithin25
             }
         }
     }
+}
+
+/// \brief A mesh table with only the clearance tables filled, every suit and tuck step, as
+///   `drawnThrusterPodPoses` needs them.
+render::SuitMeshTable const& clearanceMeshTable() {
+    static render::SuitMeshTable const k_table = [] {
+        render::SuitMeshTable t;
+        for (suit::SuitType const suit : k_suits) {
+            for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+                t.clearance[static_cast<std::size_t>(suit)][n] =
+                    buildThrusterClearance(suit, n, k_flame);
+            }
+        }
+        return t;
+    }();
+    return k_table;
+}
+
+/// \brief Pod `i`'s slide (world, mm) for its world `axis`, in its bone's axes and mapped back.
+Vec3<double> drawnSlideMm(render::ThrusterPodPoses const& p, suit::SuitType suit, std::size_t i,
+                          Vec3<double> const& axis) {
+    ThrusterGeometry const& spec = suitThrusters(suit)[i];
+    Vec3<double> const s = thrusterSlideMm(suit, spec.role, spec.side, inBone(p, suit, i, axis));
+    auto const& f = p.torso.bones[static_cast<std::size_t>(thrusterBone(spec))];
+    return (f.right * s.x) + (f.forward * s.y) + (f.up * s.z);
+}
+
+/// \brief Smoke, through `drawnThrusterPodPoses`: a heavy agent stepped by `stepWorld` jets off the
+///   floor, then dives (`move_forward` with `thrust_z = -1`: the mains exhaust back and up). Once
+///   the slew has settled every firing main's drawn centre is its rest centre slid for its axis,
+///   and some firing main stands more than 1 mm off its rest centre; after the jet is released and
+///   the slew settles again every centre is back at rest.
+TEST(ThrusterSlewStepWorldTest, ADivingHeavysFiringMainsStandSlidAndReturnToRestAfterwards) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    render::SuitMeshTable const& meshes = clearanceMeshTable();
+    GameMap const map = flatFloor();
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    PlayerState agent;
+    agent.spawn.agent_id = 1;
+    agent.spawn.suit_type = suit;
+    agent.live.vitals.energy = suit::describe(suit).energy;
+    agent.live.vitals.armor = suit::describe(suit).armor;
+    agent.live.body.grounded = true;
+    world.agents.push_back(agent);
+    WorldPresentation folded;
+    ThrusterAimHold hold;
+    constexpr int k_dive_from = k_stand_frames + 40;  // after jetting up off the floor
+    constexpr int k_release_at = k_dive_from + 60;
+    constexpr int k_end = k_release_at + 60;
+    constexpr int k_settle = 25;  // 250 ms, past 180 degrees at the slew rate
+    int checked = 0;
+    int stood_off = 0;
+    for (int frame = 0; frame < k_end; ++frame) {
+        WorldInput input;
+        PlayerInputState in;
+        bool const diving = frame >= k_dive_from && frame < k_release_at;
+        in.controls.jet_held = frame >= k_stand_frames && frame < k_release_at;
+        in.controls.move_forward = diving;
+        in.controls.thrust_z = diving ? -1 : 0;
+        input.agent_inputs.push_back(in);
+        WorldState const before = world;
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events, nullptr);
+        folded = foldWorldPresentation(folded, before, world, events);
+        PlayerState const& s = world.agents.front();
+        WeaponAim const aim = aimOf(s, aimDirFromViewAngles(s));
+        BodyMotion const motion = bodyMotionTarget(s, aim);
+        AgentPresentation const presentation = presentationOf(folded, s.spawn.agent_id);
+        // The rest centres: thrusterPodPoses' centre does not depend on the clearance table.
+        render::ThrusterPodPoses const rest =
+            render::thrusterPodPoses(s, presentation, aim, motion, clearanceOf(suit));
+        render::ThrusterPodPoses const drawn = render::drawnThrusterPodPoses(
+            s, presentation, aim, motion, meshes, hold, (frame + 1) * k_frame_ns);
+        ASSERT_EQ(drawn.count, rest.count);
+        SCOPED_TRACE(::testing::Message() << "frame " << frame);
+        if (frame >= k_dive_from + k_settle && frame < k_release_at) {
+            for (std::size_t i = 0; i < drawn.count; ++i) {
+                if (!drawn.pods[i].firing || !isMainThruster(specs[i].role)) continue;
+                ++checked;
+                Vec3<double> const slide = drawnSlideMm(rest, suit, i, drawn.pods[i].axis);
+                Vec3<double> const want = rest.pods[i].center_mm + slide;
+                EXPECT_NEAR(drawn.pods[i].center_mm.x, want.x, 1e-9) << "pod " << i;
+                EXPECT_NEAR(drawn.pods[i].center_mm.y, want.y, 1e-9) << "pod " << i;
+                EXPECT_NEAR(drawn.pods[i].center_mm.z, want.z, 1e-9) << "pod " << i;
+                stood_off += magnitude(drawn.pods[i].center_mm - rest.pods[i].center_mm) > 1.0;
+            }
+        }
+        if (frame >= k_release_at + k_settle) {
+            for (std::size_t i = 0; i < drawn.count; ++i) {
+                EXPECT_TRUE(same(drawn.pods[i].center_mm, rest.pods[i].center_mm)) << "pod " << i;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0) << "no main fired while diving";
+    EXPECT_GT(stood_off, 0) << "no firing main stood more than 1 mm off its rest centre";
 }
 
 }  // namespace
