@@ -7,14 +7,23 @@
 // team 1's turned +90 degrees. The map turns two quarter turns, so world = (-x, -y, z) of the
 // manifest point.
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <numbers>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_feature.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_frame.hpp"
+#include "src/unbound/world/top_surface.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -532,6 +541,157 @@ TEST_F(KatabaticTaTest, SmokeCentreTowerRouteThroughDoorUpShaftIntoRoom) {
             EXPECT_FALSE(solid(t.axis, 0.0, 0.0, z)) << "up z " << z;
         }
     }
+}
+
+// The former voxel piles, as open boxes in manifest millimetres: team 1's heap, team 2's heap and
+// the pile at team 2's pad, in feature order.
+struct ManifestBox {
+    double x0;
+    double x1;
+    double y0;
+    double y1;
+};
+ManifestBox const k_piles[] = {{200000.0, 292000.0, 420000.0, 481000.0},
+                               {-128000.0, -54000.0, -290000.0, -183000.0},
+                               {-258000.0, -244000.0, -149000.0, -137000.0}};
+
+/// Whether the world point (mm) lies strictly inside the manifest box.
+bool insideManifestBox(ManifestBox const& b, double world_x, double world_y) {
+    double const x = -world_x;
+    double const y = -world_y;
+    return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+}
+
+double groundMm(GameMap const& m, double x_mm, double y_mm) {
+    return toMillimetersF64(sampleGround(m, milliMetersF64(x_mm), milliMetersF64(y_mm)).height_mm);
+}
+
+/// The corners of a box structure in world millimetres.
+std::vector<Vec3<double>> worldCorners(StructurePrimitive const& s) {
+    StructureCorners const c = structureCorners(s);
+    std::vector<Vec3<double>> out;
+    for (std::size_t i = 0; i < c.count; ++i) {
+        out.push_back(structureWorldPoint(s, c.points[i]));
+    }
+    return out;
+}
+
+TEST_F(KatabaticTaTest, NoVoxelIsLeftOfThePiles) {
+    for (StructurePrimitive const& s : map->structures) {
+        if (s.surface != StructureSurface::k_structured) {
+            continue;
+        }
+        for (ManifestBox const& b : k_piles) {
+            EXPECT_FALSE(insideManifestBox(b, s.center_x_mm, s.center_y_mm))
+                << "structured at " << s.center_x_mm << " " << s.center_y_mm;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, PilesAreThreeRockFeaturesInTheirBoxes) {
+    ASSERT_EQ(map->features.size(), 3u);
+    std::uint32_t const counts[] = {5, 5, 2};
+    for (std::size_t k = 0; k < 3; ++k) {
+        SCOPED_TRACE(k);
+        MapFeature const& f = map->features[k];
+        EXPECT_EQ(f.look, FeatureLook::k_rock);
+        ASSERT_EQ(f.structure_count, counts[k]);
+        ASSERT_LE(f.first_structure + f.structure_count, map->structures.size());
+        for (std::uint32_t i = f.first_structure; i < f.first_structure + f.structure_count; ++i) {
+            StructurePrimitive const& s = map->structures[i];
+            EXPECT_EQ(s.surface, StructureSurface::k_unstructured) << "block " << i;
+            EXPECT_TRUE(insideManifestBox(k_piles[k], s.center_x_mm, s.center_y_mm))
+                << "block " << i;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, UprightStonesAreSeatedInTheGround) {
+    for (MapFeature const& f : map->features) {
+        for (std::uint32_t i = f.first_structure; i < f.first_structure + f.structure_count; ++i) {
+            StructurePrimitive const& s = map->structures[i];
+            if (structureTilted(s)) {
+                continue;
+            }
+            double const bottom = s.center_z_mm - s.half_z_mm;
+            std::vector<Vec3<double>> const c = worldCorners(s);
+            ASSERT_EQ(c.size(), 8u) << "block " << i;
+            for (std::size_t j = 0; j < 4; ++j) {
+                EXPECT_GE(groundMm(*map, c[j].x, c[j].y), bottom)
+                    << "block " << i << " corner " << j;
+            }
+            EXPECT_GE(groundMm(*map, s.center_x_mm, s.center_y_mm), bottom) << "block " << i;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, TiltedStonesRestOnAnotherStoneOfTheirPile) {
+    int tilted = 0;
+    for (MapFeature const& f : map->features) {
+        std::uint32_t const end = f.first_structure + f.structure_count;
+        for (std::uint32_t i = f.first_structure; i < end; ++i) {
+            StructurePrimitive const& s = map->structures[i];
+            if (!structureTilted(s)) {
+                continue;
+            }
+            ++tilted;
+            std::vector<Vec3<double>> const c = worldCorners(s);
+            ASSERT_FALSE(c.empty()) << "block " << i;
+            Vec3<double> const low = *std::min_element(
+                c.begin(), c.end(), [](auto const& a, auto const& b) { return a.z < b.z; });
+            bool held = false;
+            for (std::uint32_t j = f.first_structure; j < end; ++j) {
+                held = held || (j != i && structureContainsPoint(map->structures[j], low));
+            }
+            EXPECT_TRUE(held) << "block " << i;
+        }
+    }
+    EXPECT_GT(tilted, 0);
+}
+
+TEST_F(KatabaticTaTest, EveryPileShowsAboveTheGround) {
+    for (MapFeature const& f : map->features) {
+        SCOPED_TRACE(f.first_structure);
+        bool visible = false;
+        for (std::uint32_t i = f.first_structure; i < f.first_structure + f.structure_count; ++i) {
+            StructurePrimitive const& s = map->structures[i];
+            double top = -1e300;
+            for (Vec3<double> const& p : worldCorners(s)) {
+                top = std::max(top, p.z);
+            }
+            visible = visible || top >= groundMm(*map, s.center_x_mm, s.center_y_mm) + 3000.0;
+        }
+        EXPECT_TRUE(visible);
+    }
+}
+
+TEST_F(KatabaticTaTest, FormerCarvesArePlainTerrain) {
+    GameMap m = *map;
+    buildRegionIndex(&m);
+    double const cells[][2] = {{253500.0, 442500.0}, {-99800.0, -253400.0}, {-89600.0, -238100.0}};
+    for (auto const& c : cells) {
+        SCOPED_TRACE(c[0]);
+        MilliMeterF64 const x = milliMetersF64(-c[0]);
+        MilliMeterF64 const y = milliMetersF64(-c[1]);
+        EXPECT_QUANTITY_NEAR(sampleGround(m, x, y).height_mm, topSurfaceHeight(m, x, y), 1.0 * mm);
+    }
+}
+
+TEST_F(KatabaticTaTest, PadRimIsClearOfThePadPile) {
+    Frame const& f = k_pads[1].frame;
+    for (int i = 0; i < 16; ++i) {
+        double const a = i * std::numbers::pi / 8.0;
+        for (double z : {9.5, 11.0, 12.5}) {
+            EXPECT_FALSE(solid(f, 18.5 * std::cos(a), 18.5 * std::sin(a), z))
+                << "i " << i << " z " << z;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, SmokeMapWithRockPilesLoads) {
+    GameMap const m = loadMap("maps/katabatic_ta.fpsmap");
+    EXPECT_FALSE(m.features.empty());
+    EXPECT_EQ(m.features, map->features);
 }
 
 }  // namespace
