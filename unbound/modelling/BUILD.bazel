@@ -348,6 +348,24 @@ cc_test(
 )
 
 cc_test(
+    name = "thruster_slide_test",
+    srcs = ["suit/thruster_slide_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        ":thruster_field",
+        ":thruster_layout",
+        ":thruster_slide",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
     deps = [
