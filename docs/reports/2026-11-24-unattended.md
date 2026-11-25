@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D19, O7
+Next: D20, O7
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -22,6 +22,7 @@ Next: D19, O7
 - D16: main-fields Amendment 1 left one red case (medium seat form 0.99 mm into the opposite upper main's cell ray); sent to planner-11-24 for Amendment 2 instead of letting the coder widen the seat bound.
 - D17: main-fields gave pack_ridge_test the long timeout (about 5 min after the wider exhaust fields) instead of sharding it, as suit_mesh_test and structure_mesh_test already have.
 - D18 PLAN-app-icon merged with the plan's glow constants although the critic found the U not hollow; the coder measured it impossible within those constants and probed alternatives; filed as Decide ISSUE 26-11-25-20 (see O6).
+- D19 PLAN-mapfixes-arx-2 merged with two rules added in its fix round (pier-detail stubs, pieces left unsupported by the deletions); the second also removed about 17 centre-line pieces the plan kept for part 3 (they would hover 0.55 m over the new rim), and removed N-line outer-face strips whose S twins stay (terrain-lookup frame unverified). Told the part-3 planner.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -155,3 +156,8 @@ Checklist: STATUS touched maps hand-edited exceptions (eight); issues -23 filed 
 Shoulders fire every way without an inward part and slide out for forward-down; the heavy's waist fires outward, back, down and forward; one contract-gap round (the shoulder's zero-slide region stated exactly), not counted.
 MERGED f9f5466, 835 unit + 15 smoke.
 Checklist: STATUS touched presentation thruster-field sentence; issues none; PLAYTEST P-REN-131; KEYS, MAP unchanged; plan deleted, umbrella item (b) left to the planner; worktree removed.
+
+### PLAN-mapfixes-arx-2
+The aqueduct is a 7.5 m half-pipe with ledges, block piers, tube arches, open bends, ends into the hill and four roofed gates; one fix round (C axis typo 54 mm, pier stubs, unsupported leftovers); 3475 structures, 372 regions (plan's counts were off).
+MERGED db9bea1, 835 unit + 15 smoke.
+Checklist: STATUS touched maps arx entry; issues none; PLAYTEST P-MAP-100; KEYS, MAP unchanged; plan deleted; worktree removed.
