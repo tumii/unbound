@@ -547,7 +547,8 @@ def cap_u_outline_points():
     round the inner bowl, over the left spike and up the left leg's inner side to its top.
     Consecutive samples, the last and the first included, are no more than SAMPLE_STEP apart.
     The bounding box is x [-STROKE/2, CAP_W + STROKE/2],
-    y [-CAP_LEFT - SHIELD_SLOPE * STROKE/2, CAP_W/2 + STROKE/2]."""
+    y [-CAP_LEFT - SHIELD_SLOPE * STROKE/2, STROKE/2]: both bowls are centred at
+    y = -CAP_W/2 and the outer one has radius CAP_W/2 + STROKE/2."""
     h = STROKE / 2
     cr = CAP_W / 2
     s = cap_u_spikes()
@@ -627,8 +628,9 @@ def icon_layout():
 
 def icon_u_points():
     r"""\brief cap_u_outline_points() placed in the shield by Icon rule 1: a closed walk in logo
-    units, inside the shield outline, its x extent centred on the shield's axis. Consecutive
-    samples are no more than SAMPLE_STEP * ICON_U_SCALE apart."""
+    units, inside the shield outline, its x extent centred on the shield's axis up to
+    floating-point rounding. Consecutive samples are no more than SAMPLE_STEP * ICON_U_SCALE
+    apart."""
     return place_icon_u(cap_u_outline_points(), icon_layout()["baseline_y"])
 
 
@@ -636,7 +638,7 @@ def icon_view_box():
     r"""\brief The icon's square view box as (x0, y0, side), in logo units.
     \detail side is the shield's height (tip - top_left) plus 2 * ICON_PAD; the square is
     centred on the centre of the shield's bounding box, so every shield and U point keeps at
-    least ICON_PAD from each of its edges."""
+    least ICON_PAD, up to floating-point rounding, from each of its edges."""
     g = shield_geometry()
     side = g["tip"] - g["top_left"] + 2 * ICON_PAD
     return ((g["left"] + g["right"]) / 2 - side / 2, (g["top_left"] + g["tip"]) / 2 - side / 2,
