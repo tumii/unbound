@@ -2346,6 +2346,30 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "spine_foot_test",
+    srcs = ["spine_foot_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":spine_foot",
+        ":thruster_root",
+        ":thruster_stalk",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Walks every suit's ridges along every rest exhaust column and runs past the default limit
 # (about 310 s). In the smoke stage for the same reason.
 cc_test(
