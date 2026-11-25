@@ -1,7 +1,7 @@
 // render/thruster_root.hpp against its Doxygen, on every suit, through the public body data: which
-// bone each role rides, the waist root's band and lane, the mirror, the sink under the drawn
-// surface, the tangent's angle relations and the trunk clauses. Relations only: the suits are
-// re-tuned by hand.
+// bone each role rides, the main, shoulder and waist rules recomputed from the public ridge, the
+// mirror, the trunk clauses and the MERC stilt clauses. Relations only: the suits are re-tuned by
+// hand.
 #include "src/unbound/render/thruster_root.hpp"
 
 #include <gtest/gtest.h>
@@ -19,6 +19,9 @@
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
+#include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
 #include "src/unbound/render/thruster_stalk.hpp"
@@ -29,11 +32,13 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 
@@ -45,10 +50,8 @@ using V = Vec3<double>;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr double k_cos_45 = std::numbers::sqrt2 / 2.0;
-// The header's tolerance on a root's depth.
-constexpr double k_sink_tol_mm = 1.0;
-// Below this `n · w` the numeric normal cannot tell the two tangent cases apart.
-constexpr double k_normal_doubt = 0.05;
+// How far a whole-millimetre point may lie from its unrounded rule: half a millimetre per axis.
+constexpr double k_rounding_mm = 0.87;
 
 double whole(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 V mmOf(FrameOffsetMm const& p) { return {whole(p.right), whole(p.forward), whole(p.up)}; }
@@ -64,40 +67,12 @@ BodySide bodySide(ThrusterGeometry const& pod) {
     return pod.side == ThrusterSide::k_left ? BodySide::k_left : BodySide::k_right;
 }
 
-// The drawn parts a pod's root is cast onto, by the rule of its role.
-std::vector<BodyPart> castParts(suit::SuitType suit, ThrusterGeometry const& pod) {
-    std::vector<BodyPart> parts;
-    for (BodyPart const& part : suitBody(suit)) {
-        bool named = false;
-        if (isShoulder(pod)) {
-            named = part.kind == BodyPartKind::k_yoke || part.kind == BodyPartKind::k_chest;
-        } else if (isFoot(pod)) {
-            named = part.kind == BodyPartKind::k_shin && part.side == bodySide(pod);
-        } else {
-            named = part.kind == BodyPartKind::k_chest || part.kind == BodyPartKind::k_abdomen ||
-                    part.kind == BodyPartKind::k_pelvis || part.kind == BodyPartKind::k_yoke ||
-                    part.kind == BodyPartKind::k_hip_joint;
-        }
-        if (named) parts.push_back(part);
-    }
-    return parts;
-}
-
 double outsideMm(std::span<BodyPart const> parts, V const& p) {
     double least = std::numeric_limits<double>::infinity();
     for (BodyPart const& part : parts) {
         least = std::min(least, bodyPartOutsideMm(part, p.x, p.y, p.z));
     }
     return least;
-}
-
-// The outward normal of the parts' surface nearest `p`, by central differences.
-V surfaceNormal(std::span<BodyPart const> parts, V const& p) {
-    double const h = 0.5;
-    V const gradient{outsideMm(parts, p + V{h, 0.0, 0.0}) - outsideMm(parts, p - V{h, 0.0, 0.0}),
-                     outsideMm(parts, p + V{0.0, h, 0.0}) - outsideMm(parts, p - V{0.0, h, 0.0}),
-                     outsideMm(parts, p + V{0.0, 0.0, h}) - outsideMm(parts, p - V{0.0, 0.0, h})};
-    return normalized(gradient);
 }
 
 V restNozzle(ThrusterGeometry const& pod) {
@@ -179,8 +154,6 @@ TEST(ThrusterRootsTest, LeftAndRightTwinsMirrorExactly) {
 // The seat form's surface samples and the depth read from them (defined below).
 std::vector<V> seatSurface(suit::SuitType suit);
 double seatDepthMm(suit::SuitType suit, std::span<V const> surface, V const& p);
-// How far a depth read from the seat form's surface samples may overstate the true depth.
-constexpr double k_seat_sample_slack_mm = 0.5;
 
 // A heel pod roots at the core foot box's centre on its side, inside that side's drawn foot, on
 // its foot bone, with the tangent pointing from the point to the pod's centre.
@@ -224,18 +197,6 @@ TEST(ThrusterRootsTest, MainTangentsHeadDown) {
     forEveryRoot([](suit::SuitType, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         if (!isMain(pod)) return;
         EXPECT_LT(root.tangent.z, 0.0);
-    });
-}
-
-TEST(ThrusterRootsTest,
-     TangentsWithoutAKneeStayWithinFortyFiveDegreesOfTheNozzleUnlessTheNormalPointsAway) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        if (isMain(pod)) return;
-        std::vector<BodyPart> const parts = castParts(suit, pod);
-        V const point = mmOf(root.point);
-        V const w = normalized(restNozzle(pod) - point);
-        if (dot(surfaceNormal(parts, point), w) < k_normal_doubt) return;
-        EXPECT_GE(dot(root.tangent, w), k_cos_45 - 1e-9);
     });
 }
 
@@ -293,28 +254,26 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     });
 }
 
-// The first sample a trunk's centre must lie outside the spine ridge from: a trunk rooted inside
-// the ridge (every main, the heavy's shoulders in the anvil) grows out of it, every other starts
-// outside.
-std::size_t spineExitSample(suit::SuitType suit, ThrusterRoot const& root) {
-    V const p = mmOf(root.point);
-    return render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z) < 0.0 ? 3U : 0U;
-}
+// The first sample a trunk's centre must lie outside the spine ridge from: every pod but a heel pod
+// roots inside the ridge and leaves it by sample 3; a heel pod's trunk is not drawn and roots in
+// the foot, far from the ridge.
+std::size_t spineExitSample(ThrusterGeometry const& pod) { return isFoot(pod) ? 0U : 3U; }
 
-TEST(ThrusterRootsTest, EveryMainRootLiesInsideTheSpineRidge) {
-    int mains = 0;
+TEST(ThrusterRootsTest, EveryRootButAHeelRootLiesInsideTheSpineRidge) {
+    int roots = 0;
     forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        if (!isMain(pod)) return;
-        ++mains;
-        EXPECT_EQ(spineExitSample(suit, root), 3U);
+        if (isFoot(pod)) return;
+        ++roots;
+        V const p = mmOf(root.point);
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0);
     });
-    EXPECT_GT(mains, 0);
+    EXPECT_GT(roots, 0);
 }
 
 TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidgePastItsExitSample) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         std::vector<TubeSample> const trunk = restTrunk(pod, root);
-        for (std::size_t j = spineExitSample(suit, root); j < trunk.size(); ++j) {
+        for (std::size_t j = spineExitSample(pod); j < trunk.size(); ++j) {
             V const& p = trunk[j].center_mm;
             EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "sample " << j;
         }
@@ -411,7 +370,7 @@ TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideTheSpineRidgePastI
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (std::size_t j = 0; j < trunk.size(); ++j) {
                 V const& p = trunk[j].center_mm;
-                if (j < spineExitSample(suit, root)) continue;
+                if (j < spineExitSample(pod)) continue;
                 EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
                     << "sample " << j;
             }
@@ -434,9 +393,9 @@ double boxDistanceMm(WeaponBoxPose const& box, V const& p) {
     return std::sqrt((ex * ex) + (ey * ey) + (ez * ez));
 }
 
-TEST(ThrusterRootsTest, NoRidgeTrunkOfAnyAllowedJetEntersAStowSolid) {
+TEST(ThrusterRootsTest, NoRidgeOrShoulderTrunkOfAnyAllowedJetEntersAStowSolid) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        if (!isRidge(pod)) return;
+        if (!isRidge(pod) && !isShoulder(pod)) return;
         std::vector<ArmLayoutStow> const stows =
             armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
@@ -712,9 +671,9 @@ TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb) {
         });
 }
 
-// --- the MERC stilt of a main pod ---
+// --- the MERC stilt of every pod but a heel pod ---
 
-// One point of a stilt's axis: its parameter `s`, centre `S(s)` and radius `ρ(s)`.
+// One point of a stilt's axis: its parameter `s`, centre `S(s)` and radius `q(s)`.
 struct StiltSample {
     double s;
     V at;
@@ -742,33 +701,53 @@ double drawnPack(suit::SuitType suit, V const& p) {
     return render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z);
 }
 
-TEST(ThrusterRootsTest, EveryMainStiltStartsInsideTheDrawnPack) {
-    forEveryMainRoot([](suit::SuitType suit, ThrusterGeometry const&, ThrusterRoot const& root) {
+// Calls `check(suit, pod, root)` for every pod but a heel pod of every suit, and checks that
+// mains, shoulders and a waist are among them.
+template <typename Check>
+void forEveryStiltRoot(Check const& check) {
+    int mains = 0;
+    int shoulders = 0;
+    int waists = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
+        mains += isMain(pod) ? 1 : 0;
+        shoulders += isShoulder(pod) ? 1 : 0;
+        waists += pod.role == ThrusterRole::k_waist ? 1 : 0;
+        check(suit, pod, root);
+    });
+    EXPECT_GT(mains, 0);
+    EXPECT_GT(shoulders, 0);
+    EXPECT_GT(waists, 0);
+}
+
+TEST(ThrusterRootsTest, EveryStiltStartsInsideTheDrawnPack) {
+    forEveryStiltRoot([](suit::SuitType suit, ThrusterGeometry const&, ThrusterRoot const& root) {
         EXPECT_LT(drawnPack(suit, mmOf(root.point)), 0.0);
     });
 }
 
-TEST(ThrusterRootsTest, EveryMainStiltLeavesThePackByItsMidpointAndItsAxisStaysOutside) {
-    forEveryMainRoot(
+TEST(ThrusterRootsTest, EveryStiltLeavesThePackByItsRolesShareAndItsAxisStaysOutside) {
+    forEveryStiltRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            double const by = pod.role == ThrusterRole::k_waist ? 0.75 : 0.5;
             std::vector<StiltSample> const stilt = restStilt(pod, root);
             std::size_t exit = stilt.size();
-            for (std::size_t i = 0; i < stilt.size() && stilt[i].s <= 0.5; ++i) {
+            for (std::size_t i = 0; i < stilt.size() && stilt[i].s <= by; ++i) {
                 if (drawnPack(suit, stilt[i].at) >= stilt[i].radius) {
                     exit = i;
                     break;
                 }
             }
-            ASSERT_LT(exit, stilt.size()) << "the surface never clears the pack by the midpoint";
+            ASSERT_LT(exit, stilt.size()) << "the surface never clears the pack by " << by;
             for (std::size_t i = exit; i < stilt.size(); ++i) {
                 EXPECT_GE(drawnPack(suit, stilt[i].at), 0.0) << "s " << stilt[i].s;
             }
         });
 }
 
-TEST(ThrusterRootsTest, EveryMainStiltClearsEverySmallCarrierStowSolid) {
+TEST(ThrusterRootsTest, EveryStiltClearsEverySmallCarrierStowSolid) {
     int checked = 0;
-    forEveryMainRoot(
+    forEveryStiltRoot(
         [&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
             std::vector<ArmLayoutStow> const stows =
                 armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
@@ -787,8 +766,8 @@ TEST(ThrusterRootsTest, EveryMainStiltClearsEverySmallCarrierStowSolid) {
     EXPECT_GT(checked, 0);
 }
 
-TEST(ThrusterRootsTest, EveryMainStiltClearsEveryOtherOrb) {
-    forEveryMainRoot(
+TEST(ThrusterRootsTest, EveryStiltClearsEveryOtherOrb) {
+    forEveryStiltRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
             std::vector<StiltSample> const stilt = restStilt(pod, root);
             for (ThrusterGeometry const& other : suitThrusters(suit)) {
@@ -800,6 +779,17 @@ TEST(ThrusterRootsTest, EveryMainStiltClearsEveryOtherOrb) {
                 }
             }
         });
+}
+
+TEST(ThrusterRootsTest, EveryStiltClearsTheHelmetsSweep) {
+    forEveryStiltRoot([](suit::SuitType suit, ThrusterGeometry const& pod,
+                         ThrusterRoot const& root) {
+        for (StiltSample const& sample : restStilt(pod, root)) {
+            EXPECT_GE(render3d::helmetSweepOutsideMm(suit, sample.at.x, sample.at.y, sample.at.z),
+                      sample.radius)
+                << "s " << sample.s;
+        }
+    });
 }
 
 // The least radius of curvature of a cubic Bézier, densely sampled from its derivatives.
@@ -850,6 +840,202 @@ TEST(ThrusterRootsTest, AMainLeadInStartsDeeperInTheRidgesFootThanItsRootBelowTh
         EXPECT_LT(at_root, 0.0);
         EXPECT_LT(s.z, floorUp(suit));
     });
+}
+
+// --- shoulder and waist roots ---
+
+// The right twin's unrounded root: from `from` along unit `step` in steps of 0.25 mm to the first
+// point on the asked side of `spineRidgeOutsideMm`'s zero, then `k_root_sink_mm` back along
+// `sink`.
+V walkedRoot(suit::SuitType suit, V const& from, V const& step, bool to_outside, V const& sink) {
+    for (int i = 0; i < 4000; ++i) {
+        V const x = from + (step * (0.25 * i));
+        double const value = render3d::spineRidgeOutsideMm(suit, x.x, x.y, x.z, 0.0);
+        if (to_outside ? value >= 0.0 : value < 0.0) return x - (sink * k_root_sink_mm);
+    }
+    ADD_FAILURE() << "the walk never met the ridge's surface";
+    return from;
+}
+
+TEST(ThrusterRootsTest, ARightShoulderRootLeavesTheRidgesTopCornerStraightTowardItsOrb) {
+    int shoulders = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isShoulder(pod) || pod.side != ThrusterSide::k_right) return;
+        ++shoulders;
+        render3d::SpineShoulderArm const arm = render3d::spineShoulderArm(suit);
+        V const corner{arm.corner[0], arm.corner[1], arm.corner[2]};
+        V const a = normalized(mmOf(pod.center) - corner);
+        V const want = walkedRoot(suit, corner, a, true, a);
+        EXPECT_LE(magnitude(mmOf(root.point) - want), k_rounding_mm);
+        EXPECT_NEAR(root.tangent.x, a.x, 1e-9);
+        EXPECT_NEAR(root.tangent.y, a.y, 1e-9);
+        EXPECT_NEAR(root.tangent.z, a.z, 1e-9);
+    });
+    EXPECT_GT(shoulders, 0);
+}
+
+// `u_w`: midway between the highest box corner of the small-carrier stows' solids and the lowest
+// box corner of the other stows' solids.
+double waistHeight(suit::SuitType suit) {
+    double small_top = -std::numeric_limits<double>::infinity();
+    double other_bottom = std::numeric_limits<double>::infinity();
+    for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
+        for (std::size_t k = 0; k < stow.solid_count; ++k) {
+            WeaponBoxPose const& box = stow.solids[k];
+            double const centre = box.center.z.numerical_value_in(mm);
+            double const reach =
+                (std::abs(box.right.z) * box.half_extents.x.numerical_value_in(mm)) +
+                (std::abs(box.up.z) * box.half_extents.y.numerical_value_in(mm)) +
+                (std::abs(box.forward.z) * box.half_extents.z.numerical_value_in(mm));
+            if (stow.carrier == weapon::WeaponCategoryType::k_small) {
+                small_top = std::max(small_top, centre + reach);
+            } else {
+                other_bottom = std::min(other_bottom, centre - reach);
+            }
+        }
+    }
+    return (small_top + other_bottom) / 2.0;
+}
+
+TEST(ThrusterRootsTest, ARightWaistRootIsTheRuleRecomputedFromTheStowRowsAndTheRidge) {
+    int waists = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (pod.role != ThrusterRole::k_waist || pod.side != ThrusterSide::k_right) return;
+        ++waists;
+        V const c = mmOf(pod.center);
+        double const u_w = waistHeight(suit);
+        V const from{std::abs(c.x), c.y + k_thruster_stalk_radius_mm, u_w};
+        V const want = walkedRoot(suit, from, V{-1.0, 0.0, 0.0}, false, V{1.0, 0.0, 0.0});
+        V const p = mmOf(root.point);
+        EXPECT_LE(magnitude(p - want), k_rounding_mm);
+        EXPECT_NEAR(p.z, u_w, 1.0) << "between the two stow rows";
+        EXPECT_EQ(root.tangent.x, 1.0);
+        EXPECT_EQ(root.tangent.y, 0.0);
+        EXPECT_EQ(root.tangent.z, 0.0);
+    });
+    EXPECT_GT(waists, 0);
+}
+
+TEST(ThrusterRootsTest, AWaistRootLiesInFrontOfThePacksRearPlane) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (pod.role != ThrusterRole::k_waist) return;
+        double const rear = whole(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_rear);
+        EXPECT_GT(whole(root.point.forward), rear);
+    });
+}
+
+// Smoke: every shoulder and waist root lies inside both the spine ridge and the drawn pack, so
+// each trunk and each stilt grows from a solid.
+TEST(ThrusterRootsTest, EveryShoulderAndWaistRootLiesInsideBothRidges) {
+    int checked = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isShoulder(pod) && pod.role != ThrusterRole::k_waist) return;
+        ++checked;
+        V const p = mmOf(root.point);
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0);
+        EXPECT_LT(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0);
+    });
+    EXPECT_GT(checked, 0);
+}
+
+// --- trunk clearances ---
+
+TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetComesNearerTheHelmetsSweepThanItsRadius) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (std::size_t j = 0; j < trunk.size(); ++j) {
+                V const& p = trunk[j].center_mm;
+                EXPECT_GE(render3d::helmetSweepOutsideMm(suit, p.x, p.y, p.z),
+                          k_thruster_stalk_radius_mm)
+                    << "sample " << j;
+            }
+        });
+    });
+}
+
+// Distance from `p` to the solid pad cone under `socket` (from the cup's bottom circle to the top
+// band's lower circle of `buildArmPadMesh`'s profile, about the cup's vertical axis), 0 inside.
+double padConeDistanceMm(ArmSocket const& socket, V const& p) {
+    double const j = socket.joint_radius_mm;
+    double const low_up = socket.root[2] - (k_socket_depth_share[0] * j);
+    double const low_radius = (k_socket_radius_share[0] * j) + k_socket_radius_extra_mm[0];
+    double const high_up =
+        socket.root[2] - ((render3d::k_arm_pad_top_share * j) + render3d::k_arm_pad_bevel_mm);
+    double const high_radius = render3d::k_arm_pad_radius_share * j;
+    double const rho = std::hypot(p.x - socket.root[0], p.y - (socket.root[1] + k_socket_sink_mm));
+    double const share = (p.z - low_up) / (high_up - low_up);
+    if (share >= 0.0 && share <= 1.0 && rho <= low_radius + ((high_radius - low_radius) * share)) {
+        return 0.0;
+    }
+    // The profile in the half plane `(rho, up)`: a trapezoid.
+    std::array<std::array<double, 2>, 4> const poly{
+        {{0.0, low_up}, {low_radius, low_up}, {high_radius, high_up}, {0.0, high_up}}};
+    double nearest = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < poly.size(); ++k) {
+        std::array<double, 2> const& a = poly[k];
+        std::array<double, 2> const& b = poly[(k + 1) % poly.size()];
+        double const ex = b[0] - a[0];
+        double const ez = b[1] - a[1];
+        double const t = std::clamp(
+            (((rho - a[0]) * ex) + ((p.z - a[1]) * ez)) / ((ex * ex) + (ez * ez)), 0.0, 1.0);
+        nearest = std::min(nearest, std::hypot(rho - (a[0] + (t * ex)), p.z - (a[1] + (t * ez))));
+    }
+    return nearest;
+}
+
+TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetTouchesAnArmSocketsPadConeOrRootBall) {
+    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (isFoot(pod)) return;
+        std::vector<ArmSocket> const sockets = armSockets(suit);
+        ASSERT_FALSE(sockets.empty());
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (ArmSocket const& socket : sockets) {
+                V const ball{socket.root[0], socket.root[1], socket.root[2]};
+                for (std::size_t j = 0; j < trunk.size(); ++j) {
+                    V const& p = trunk[j].center_mm;
+                    EXPECT_GE(padConeDistanceMm(socket, p), trunk[j].radius_mm)
+                        << "pad cone of " << socket.root[0] << " sample " << j;
+                    EXPECT_GE(magnitude(p - ball), socket.joint_radius_mm + trunk[j].radius_mm)
+                        << "root ball of " << socket.root[0] << " sample " << j;
+                }
+            }
+        });
+    });
+}
+
+// Distance from `p` to the segment `a`–`b`.
+double segmentDistanceMm(V const& p, V const& a, V const& b) {
+    V const ab = b - a;
+    double const len2 = dot(ab, ab);
+    double const t = len2 > 0.0 ? std::clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
+    return magnitude(p - (a + (ab * t)));
+}
+
+TEST(ThrusterRootsTest, NoRidgeOrShoulderTrunkOfAnyAllowedJetTouchesARestingTubeArm) {
+    int tubes = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isRidge(pod) && !isShoulder(pod)) return;
+        std::vector<TubeArmGeometry> arms;
+        for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
+            for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+                std::optional<TubeArmGeometry> const arm = tubeArm(suit, slot, side);
+                if (arm.has_value()) arms.push_back(*arm);
+            }
+        }
+        tubes += static_cast<int>(arms.size());
+        forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            for (TubeArmGeometry const& arm : arms) {
+                for (std::size_t j = 0; j < trunk.size(); ++j) {
+                    EXPECT_GE(
+                        segmentDistanceMm(trunk[j].center_mm, mmOf(arm.base), mmOf(arm.rest_end)),
+                        whole(arm.radius) + trunk[j].radius_mm)
+                        << "sample " << j;
+                }
+            }
+        });
+    });
+    EXPECT_GT(tubes, 0);
 }
 
 }  // namespace
