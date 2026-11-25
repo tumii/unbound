@@ -8,6 +8,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // Where each thruster of a suit grows from the drawn body: built once per suit on the rest body.
 namespace unbound::render {
@@ -48,12 +49,7 @@ struct ThrusterRoot {
     double arrival_reach_mm = std::numeric_limits<double>::infinity();
 };
 
-/// \brief Whether `role` is a main thruster: `k_main_lower`, `k_main_upper`,
-///   `k_main_lower_outer` or `k_main_rear`.
-[[nodiscard]] constexpr bool isMainThruster(ThrusterRole role) {
-    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
-           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
-}
+using unbound::isMainThruster;
 
 /// \brief Whether `role` roots beside the ridge: a main thruster or `k_waist`.
 [[nodiscard]] constexpr bool isRidgeThruster(ThrusterRole role) {
