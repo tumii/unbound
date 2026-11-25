@@ -1681,7 +1681,7 @@
         heightmapName: "layer0.png", width: width, height: height, samples: samples,
         zZeroMm: 0, zStepMm: 1, bounded: false, fillColor: null, gridColor: null, heightLineColor: null,
       }],
-      structures: [], regions: [], zones: [], spawnZones: [], objectives: [],
+      structures: [], features: [], regions: [], zones: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,
       structureFillColor: null, structureGridColor: null, structureOutlineColor: null,
       extra: {}, otherFiles: {},
