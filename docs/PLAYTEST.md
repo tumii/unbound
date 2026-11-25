@@ -1883,10 +1883,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Ski across both ways; the deck runs into the hillsides at both ends as before.
 - P-MAP-96 Katabatic TA bases. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map katabatic_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-katabatic-ta-1/`, `before_*` for the classic)
   1. Each base:
-     - Correct: one flat plate with a 45° edge into the snow, running into the hill behind the tower; a solid square building with the flag on its roof and a slim sloped pylon at each corner rising 4 m above the roof; the side tower as one tapered shape whose top band opens into four corner columns under a block and a pyramid; a straight sloped bridge from the tower's arches down to the roof, with a short post at each corner.
+     - Correct: one flat plate with a 45° edge into the snow, running into the hill behind the tower; a solid square building with the flag on its roof and a slim sloped pylon at each corner rising 4 m above the roof; the side tower as one tapered shape whose four corner pillars rise past the arches up to the pyramid's bottom, with a block as wide as the pyramid held between them and open lanes beside it; a straight sloped bridge from the tower's arches down to the roof, with a short post at each corner.
      - Run from the roof up the bridge, through the tower's arches both ways, and under the bridge on the plate.
      - Wrong: voxel steps, a hollow building, the old patch in front, a gap where the deck meets the tower or the roof.
-     - Judge (art critic, taste): team 2's deck and tower are one flat shadowed grey from its roof; the arch band reads as a window on each face rather than four columns.
+     - Judge (art critic, taste): team 2's deck and tower are one flat shadowed grey from its roof;
   2. Vehicle pads: a flat round disc whose edge slopes into the ground all round, no hole. Team 2's pad has a kept voxel pile touching its rim (unchanged from the classic).
   3. Look for the old thin slab east of each heap: gone.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
