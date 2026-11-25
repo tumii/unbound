@@ -357,6 +357,18 @@ std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, Pack
     return added;
 }
 
+/// \brief Sets every orb's `slide_max_mm` of `model` to the largest slide of its current rays, so
+///   `carveOrb`'s tier test is exact for the rays the model holds when it is evaluated.
+void widenBySlides(suit::SuitType suit, PackModel& model) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        for (JetRay const& ray : model.cuts[i].rays) {
+            V const s = thrusterSlideMm(suit, pods[i].role, pods[i].side, ray.direction);
+            model.cuts[i].slide_max_mm = std::max(model.cuts[i].slide_max_mm, magnitude(s));
+        }
+    }
+}
+
 /// \brief The model of `suit`.
 PackModel buildModel(suit::SuitType suit) {
     PackModel model;
@@ -430,6 +442,7 @@ PackModel buildModel(suit::SuitType suit) {
     model.bounds.low[0] = -half_right;
     model.bounds.high[0] = half_right;
     for (OrbCuts& orb : model.cuts) indexCuts(orb);
+    widenBySlides(suit, model);
     std::vector<std::vector<BodyPart>> tucked;
     for (std::size_t n = 1; n < k_thruster_tuck_steps; ++n) {
         tucked.push_back(
@@ -444,12 +457,7 @@ PackModel buildModel(suit::SuitType suit) {
         model.cuts[i].rays.insert(model.cuts[i].rays.end(), added[i].begin(), added[i].end());
         indexCuts(model.cuts[i]);
     }
-    for (std::size_t i = 0; i < pods.size(); ++i) {
-        for (JetRay const& ray : model.cuts[i].rays) {
-            V const s = thrusterSlideMm(suit, pods[i].role, pods[i].side, ray.direction);
-            model.cuts[i].slide_max_mm = std::max(model.cuts[i].slide_max_mm, magnitude(s));
-        }
-    }
+    widenBySlides(suit, model);
     return model;
 }
 
