@@ -996,6 +996,23 @@ cc_test(
     ],
 )
 
+# The hand-edited default arx_novena_ta: chamfered podiums under solid main buildings with a passage
+# under the flag; inner buildings with a corridor and frustum roofs; turrets, towers, annex, house,
+# kiosk; pagoda roofs over bevelled bases; flat vehicle pads with a bevelled edge.
+cc_test(
+    name = "arx_novena_ta_test",
+    srcs = ["arx_novena_ta_test.cc"],
+    data = ["//maps:arx_novena_ta_fpsmap"],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "dangerous_crossing_t1_test",
     srcs = ["dangerous_crossing_t1_test.cc"],

@@ -100,8 +100,8 @@ is a second genrule on its classic source that runs `map_compile --refine N`,
 so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
 `katabatic_t2`, `dangerous_crossing_t2` and `raindance_t2` bake their
 `t1_`/`t2_` source with `--refine 8` (1 m cells); `katabatic_ta`,
-`raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` bake their `ta_`
-source with `--refine 2` (2.56 m cells). `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
+`raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` have hand-edited
+sources of their own ("Hand-edited content") baked at 2.56 m cells. `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
 default variant. `:all` is the default set plus the three packs.
 
 Behaviour worth knowing:
@@ -203,6 +203,7 @@ These live only in the checked-in classic sources (the default variants inherit 
 - `dangerous_crossing_t2` has its own source, `maps/dangerous_crossing_t2_source/`: the `t2_dangerous_crossing` conversion with a roof tunnel cut through each base's roof, each bridge as one straight deck with two railings over its round head discs, and the pagodas as a roof over a 45° bevelled base. A re-conversion of `t2_dangerous_crossing` does not reach it.
 - `dangerous_crossing_ta` has its own source, `maps/dangerous_crossing_ta_source/`: the `ta_dangerous_crossing` conversion's bridge deck with each base as a lower frustum, a box and a roof frustum with corner buttresses, a plus-shaped tunnel, two wedge balconies and a roof tunnel to the flag, each pier as one box, and the pagodas as a square roof over a 45° bevelled base. A re-conversion of `ta_dangerous_crossing` does not reach it.
 - `katabatic_ta` has its own source, `maps/katabatic_ta_source/`: the `ta_katabatic` conversion with each base as one plate bevelled into the ground, a solid flag building with four quarter-pyramid corner pylons, a side tower as one tapered box whose top band is cut into four corner columns under a block and a pyramid, a tilted bridge deck from the tower's arch floor to the roof with four quarter-pyramid posts, and the vehicle pads as flat discs bevelled into the ground; the low slab east of each heap is gone. The sniper towers are one tapered box each with a room cut out of its top band and a pyramid on top; the centre towers are the same, larger, with a hollow behind four doors at the bottom and a shaft from the hollow up to the room. The heaps in front of the bases and the stepped pile at team 2's pad are rock features of a few stacked stones; the gullies under the heaps are plain terrain. A re-conversion of `ta_katabatic` does not reach it.
+- `arx_novena_ta` has its own source, `maps/arx_novena_ta_source/`: the `ta_arx_novena` conversion with each base as one podium with a chamfered top edge, a solid main building with a passage under the flag, two inner buildings with frustum roofs and a corridor through both at flag level, four corner turrets, the three slim towers and the two kiosks off the plaza as a box with a frustum roof, the annex with a frustum roof and its link, a back entrance block, the plaza kiosks as pagoda roofs over bevelled bases, and the vehicle pads as flat discs with a bevelled edge. A re-conversion of `ta_arx_novena` does not reach it.
 - `rolling_hills` spawn zones: north zone team 2, south zone team 1. `cave` spawn triangles are south and north (`gen_cave.py`).
 - `"stars": false` on the day and overcast skies.
 
