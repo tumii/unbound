@@ -55,9 +55,9 @@ bool documentedForbidden(suit::SuitType suit, ThrusterRole role, JetDirection d)
             return !(u == -1 || f == -1 || (o == 1 && f == 0 && u == 0)) ||
                    isException(suit, role, d);
         case ThrusterRole::k_shoulder:
-            return o == -1 || (f == 1 && u == -1);
+            return o == -1 && f != -1;
         case ThrusterRole::k_waist:
-            return o == -1 || u == 1 || (f == 1 && u == -1);
+            return !(o == 1 || (o >= 0 && (f == -1 || u == -1)) || (o == 0 && f == 1 && u == 0));
         case ThrusterRole::k_heel_outer:
             return f >= 0 && u >= 0 && o <= 0;
         case ThrusterRole::k_heel_inner:
@@ -240,10 +240,10 @@ TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
                     expected = 16 - static_cast<int>(exceptionCount(suit, role));
                     break;
                 case ThrusterRole::k_waist:
-                    expected = 9;
+                    expected = 15;
                     break;
                 case ThrusterRole::k_shoulder:
-                    expected = 15;
+                    expected = 20;
                     break;
                 case ThrusterRole::k_heel_outer:
                     expected = 19;
@@ -255,6 +255,43 @@ TEST(ThrusterForbiddenMaskTest, EachRoleAllowsItsDocumentedCount) {
             EXPECT_EQ(allowedCount(thrusterForbiddenMask(suit, role)), expected)
                 << static_cast<int>(role) << " on " << static_cast<int>(suit);
         }
+    }
+}
+
+// Every suit, also one without the role: the shoulder fires along no direction with an inward
+// part unless it also points back.
+TEST(ThrusterForbiddenMaskTest, TheShoulderAllowsNoInwardJetExceptInwardBack) {
+    for (suit::SuitType const suit : k_suits) {
+        U32 const mask = thrusterForbiddenMask(suit, ThrusterRole::k_shoulder);
+        for (int f = -1; f <= 1; ++f) {
+            for (int u = -1; u <= 1; ++u) {
+                EXPECT_EQ(bit(mask, indexOf(-1, f, u)), f != -1) << f << " " << u;
+            }
+        }
+        EXPECT_EQ(allowedCount(mask), 20);
+    }
+}
+
+TEST(ThrusterForbiddenMaskTest, TheShoulderAllowsForwardDownAndEveryOutwardJet) {
+    for (suit::SuitType const suit : k_suits) {
+        U32 const mask = thrusterForbiddenMask(suit, ThrusterRole::k_shoulder);
+        EXPECT_FALSE(bit(mask, indexOf(0, 1, -1)));
+        for (int f = -1; f <= 1; ++f) {
+            for (int u = -1; u <= 1; ++u) EXPECT_FALSE(bit(mask, indexOf(1, f, u)));
+        }
+    }
+}
+
+TEST(ThrusterForbiddenMaskTest, TheWaistForbidsForwardUpAndInwardBackButAllowsStraightForward) {
+    for (suit::SuitType const suit : k_suits) {
+        U32 const mask = thrusterForbiddenMask(suit, ThrusterRole::k_waist);
+        EXPECT_TRUE(bit(mask, indexOf(0, 1, 1)));
+        for (int u = -1; u <= 1; ++u) EXPECT_TRUE(bit(mask, indexOf(-1, -1, u))) << u;
+        EXPECT_FALSE(bit(mask, indexOf(0, 1, 0)));
+        for (int f = -1; f <= 1; ++f) {
+            for (int u = -1; u <= 1; ++u) EXPECT_FALSE(bit(mask, indexOf(1, f, u)));
+        }
+        EXPECT_EQ(allowedCount(mask), 15);
     }
 }
 

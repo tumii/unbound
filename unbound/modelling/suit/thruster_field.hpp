@@ -72,8 +72,11 @@ inline constexpr std::array<MainFieldException, 3> k_main_field_exceptions{{
 ///     `role`, `(o, f, u)`) in `k_main_field_exceptions`. So 16 allowed: every downward
 ///     direction, every backward one and straight out; 15 for the medium's `k_main_upper`, 14 for
 ///     the heavy's `k_main_rear`.
-///   - `k_shoulder`: `o == -1 || (f == 1 && u == -1)` (15 allowed).
-///   - `k_waist`: `o == -1 || u == 1 || (f == 1 && u == -1)` (9 allowed).
+///   - `k_shoulder`: `o == -1 && f != -1` (20 allowed: every direction without an inward part,
+///     and inward-back `(-1, -1, u)`).
+///   - `k_waist`: `!(o == 1 || (o >= 0 && (f == -1 || u == -1)) || (o, f, u) == (0, 1, 0))` (15
+///     allowed: every outward direction, the backward and the downward ones without an inward
+///     part, and straight forward).
 ///   - `k_heel_outer`: `f >= 0 && u >= 0 && o <= 0` (19 allowed: every direction with a backward,
 ///     downward or outward part).
 ///   - `k_heel_inner`: `f >= 0 && u >= 0` (15 allowed: every direction with a downward or
@@ -94,9 +97,10 @@ inline constexpr std::array<MainFieldException, 3> k_main_field_exceptions{{
                                return e.suit == suit && e.role == role && e.jet == d;
                            });
             case ThrusterRole::k_shoulder:
-                return d.out == -1 || (d.forward == 1 && d.up == -1);
+                return d.out == -1 && d.forward != -1;
             case ThrusterRole::k_waist:
-                return d.out == -1 || d.up == 1 || (d.forward == 1 && d.up == -1);
+                return !(d.out == 1 || (d.out >= 0 && (d.forward == -1 || d.up == -1)) ||
+                         (d.out == 0 && d.forward == 1 && d.up == 0));
             case ThrusterRole::k_heel_outer:
                 return d.forward >= 0 && d.up >= 0 && d.out <= 0;
             case ThrusterRole::k_heel_inner:
