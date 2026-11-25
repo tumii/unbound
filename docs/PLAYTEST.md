@@ -758,6 +758,19 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: no outline line across the top where the box meets the round back; the round back's free rim keeps its outline and runs into the box's side edges.
   - Wrong: a straight line across the join; the free rim missing its outline.
   - Over-corrected: outlines gone from edges that are not continued by a coplanar face.
+- P-REN-128 Shoulder and waist roots. (stills `generated/sv/backside-shoulder-waist-roots/`, `r2_*` after the lead-in fix) `./play`, teams CORE, DEEP and MERC, each suit, full loadout, third person at 1280x720 and 1920x1080: from behind and the exact side at 3 m, from above-behind at 2 m; idle, then jet in every direction; look up and down through the full pitch; switch through every gun.
+  - Correct:
+    - each shoulder trunk grows out of the ridge's top corner (light, medium: through a short horn; heavy: from the anvil's rear corner) and runs up and out to its orb;
+    - the heavy's waist trunks leave the ridge's flanks between the stow rows and run straight out to the sides in front of the stowed guns;
+    - on MERC, the stilts start in the pack;
+    - no trunk through a gun, a tube, a pad or the helmet.
+  - Wrong:
+    - a trunk standing off the ridge;
+    - a horn floating;
+    - the helmet cutting a horn or trunk;
+    - an arm or gun passing through a horn while drawing or switching.
+  - Over-corrected: horns that read as spikes or as a yoke.
+  - Also: on CORE light the shoulder trunk bases sit close against the utility arm's root from above, and on the heavy the shoulder lead-in grazes its pad by 0.12 mm (ISSUE 26-11-25-14); say whether either shows.
 - P-REN-125 MERC pack fall. `./play` (stills `generated/sv/backside-merc-fall/`), team MERC, each suit, full loadout (both stows filled), third person at 1280x720 and 1920x1080: from behind at 3 m, from the exact side at 3 m, a quarter view from below at 2 m; idle, then jet down, back and to each side.
   - Correct: the panel's lower edge turns down in a short steep curve into the back across its whole width, with no hanging end; every main stilt starts inside that curve; no stilt passes through a stowed gun or another orb.
   - Accepted: a recess between the panel's front and the back above the curve (side view); the heavy's outer upper stilt running close under the panel's corner; the heavy's lower stilt nearly touching the lowest stowed gun.
@@ -803,7 +816,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Correct: on CORE and DEEP the utility arm (and the heavy's large arm) rises from a low flat round pad, soft-rimmed on CORE, crisp-edged on DEEP; no cup. CORE's gun-carrier tubes leave the back as flattened round tubes, also with guns stowed. MERC still has its cups.
   - Wrong: a gap between pad and arm, box edges on a CORE tube.
   - Over-corrected: the pad reads as a second cup (too tall) or as a plate bigger than the ridge.
-  - Known: on the heavy the pad's cone ends in the air over the yoke and the shoulder thruster trunk crosses its rim; on light and medium the pad's top reaches past the ridge's rear edge (ISSUE 26-11-16-12).
+  - Known: on the light the shoulder trunk bases sit 3.29 mm from the utility arm's pad cone (ISSUE 26-11-25-14).
 - P-REN-93 Seat form. `./play` or `tools/scene_viewer/scenes/seat_form_a_views.sh` (stills `generated/sv/seat-form/{before,after2}/`), each faction and suit, 720p, chase view from behind and from the side; then run, crouch, ski and look fully up and down. Re-check P-REN-124 on the heavy afterwards (main roots now sit on the cheeks).
   - Correct at rest: the lower back curves out into two cheeks and into the thighs; the stowed gun lies above them on the trunks; nothing floats or cuts.
   - Wrong: a box edge still shows at the pelvis's back; a trunk or plate sunk into a cheek; a cheek touching an orb.
