@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-r"""Generates the unbound logo, its wordmark and the navigation icons as SVG from
-their construction rules.
+r"""Generates the unbound logo, its wordmark and the navigation icons as SVG, and the
+application icon's shape as C++ data, from their construction rules.
 
 The logo is a black shield whose top edge falls from left to right and
 curves inwards. Inside it the letters of "unbound" sit along a U: the
@@ -41,6 +41,23 @@ the axis crosses the leg's outer side. The gap between the two apexes, as a
 fraction of the axis length between the legs' inner sides, equals the gap
 between the stem tips of `b` and `d` as a fraction of their centre distance.
 
+Icon rule: the application icon is the shield carrying only the capital U,
+enlarged and drawn as an outline. (1) A letter-space point (x, y) of the U's
+outline lands at (cx + ICON_U_SCALE * (x - CAP_W / 2),
+Y + ICON_U_SCALE * y), cx the shield's axis; CAP_W / 2 is the centre of the
+outline's x extent, so the U is centred on the axis. Y is found by bisection
+(tolerance 0.05) so that the U's smallest distance to the shield's top edge
+equals its smallest distance to the bottom curves; those two clearances and
+the smaller distance from the U's x extent to a straight side are each at
+least 2 * ICON_OUTLINE. (2) The U's outline is walked through the corners of
+cap_u_outline() with samples no more than SAMPLE_STEP apart in letter space:
+the outer bowl as an arc of radius CAP_W / 2 + STROKE / 2, the inner bowl as
+an arc of radius CAP_W / 2 - STROKE / 2, both about (CAP_W / 2, -CAP_W / 2),
+everything else as lines. (3) The view box is a square whose side is the
+shield's height plus 2 * ICON_PAD, centred on the centre of the shield's
+bounding box. The shield edge and the U's outline each glow with a band
+ICON_OUTLINE wide inside the shape, blurred with ICON_GLOW_SIGMA.
+
 The word and the icons are standalone SVGs for the browser panel's top bar,
 drawn with a thicker outline (SMALL_OUTLINE) so it stays visible at small
 sizes. The icons are filled with currentColor, except the record icon's centre dot, which
@@ -51,6 +68,7 @@ Outputs:
   docs/art/logo/unbound_logo.svg   the full logo (shield and word)
   docs/art/logo/unbound_mark.svg   the shield alone
   src/unbound/serve/logo_svg.hpp   logo, mark, word and icons as C++ strings, for the panel
+  src/unbound/app/app_icon_shape.hpp   the application icon's outlines and constants
 
 Usage: python3 tools/logo/make_logo.py [--check]
 --check exits 1 when a committed output differs from what this script writes.
@@ -94,6 +112,14 @@ PATH_STEP_ARM = 56.0
 PATH_STEP_TOP = 50.0
 
 SAMPLE_STEP = 0.5
+
+# The application icon: the capital U's enlargement, the width of the glow
+# bands inside the shield edge and inside the U's outline, the glow blur's
+# standard deviation and the margin round the shield in the view box.
+ICON_U_SCALE = 3.3
+ICON_OUTLINE = 9.0
+ICON_GLOW_SIGMA = 6.0
+ICON_PAD = 3 * ICON_GLOW_SIGMA
 
 GLOW = "#8fd6a0"
 SHIELD_FILL = "#000000"
@@ -511,6 +537,170 @@ def shield_path():
     )
 
 
+# --- the application icon -------------------------------------------------
+
+
+def cap_u_outline_points():
+    r"""\brief Samples of the capital U's outline as one closed walk, in letter space.
+    \detail The walk passes the corners of cap_u_outline() in its order: down the left leg's
+    outer side, round the outer bowl, up the right leg to the spike, back down its inner side,
+    round the inner bowl, over the left spike and up the left leg's inner side to its top.
+    Consecutive samples, the last and the first included, are no more than SAMPLE_STEP apart.
+    The bounding box is x [-STROKE/2, CAP_W + STROKE/2],
+    y [-CAP_LEFT - SHIELD_SLOPE * STROKE/2, STROKE/2]: both bowls are centred at
+    y = -CAP_W/2 and the outer one has radius CAP_W/2 + STROKE/2."""
+    h = STROKE / 2
+    cr = CAP_W / 2
+    s = cap_u_spikes()
+    lt_out = (-h, -CAP_LEFT - SHIELD_SLOPE * h)
+    lt_in = (h, -CAP_LEFT + SHIELD_SLOPE * h)
+    pieces = [
+        ("line", lt_out, (-h, -cr)),
+        ("arc", (cr, -cr), cr + h, math.pi, 0.0),
+        ("line", (CAP_W + h, -cr), s["corner"]),
+        ("line", s["corner"], s["apex_r"]),
+        ("line", s["apex_r"], s["base_r"]),
+        ("line", s["base_r"], (CAP_W - h, -cr)),
+        ("arc", (cr, -cr), cr - h, 0.0, math.pi),
+        ("line", s["base_l_low"], s["apex_l"]),
+        ("line", s["apex_l"], s["base_l_high"]),
+        ("line", s["base_l_high"], lt_in),
+        ("line", lt_in, lt_out),
+    ]
+    points = []
+    for piece in pieces:
+        points += sample_piece(piece)[:-1]
+    return points
+
+
+def place_icon_u(points, baseline_y):
+    r"""\brief Letter-space points of the capital U placed in the shield by Icon rule 1, with
+    the baseline at baseline_y."""
+    cx = shield_geometry()["cx"]
+    return [(cx + ICON_U_SCALE * (x - CAP_W / 2), baseline_y + ICON_U_SCALE * y)
+            for x, y in points]
+
+
+@functools.lru_cache(maxsize=None)
+def _icon_layout():
+    if STROKE * ICON_U_SCALE <= 2 * ICON_OUTLINE:
+        sys.exit("make_logo: the icon's U stroke is not wider than its two glow bands")
+    g = shield_geometry()
+    outline = shield_outline_points()
+    top = [(x, y) for x, y, tag in outline if tag == "top"]
+    bottom = [(x, y) for x, y, tag in outline if tag == "bottom"]
+    letter = cap_u_outline_points()
+
+    def clearances(baseline_y):
+        placed = place_icon_u(letter, baseline_y)
+        return min_distance(placed, top), min_distance(placed, bottom)
+
+    lo = g["top_left"] - ICON_U_SCALE * min(y for _, y in letter)
+    hi = g["tip"] - ICON_U_SCALE * max(y for _, y in letter)
+    while hi - lo > 0.05:
+        mid = (lo + hi) / 2
+        top_clear, bottom_clear = clearances(mid)
+        if top_clear < bottom_clear:
+            lo = mid
+        else:
+            hi = mid
+    baseline_y = (lo + hi) / 2
+    top_clear, bottom_clear = clearances(baseline_y)
+    xs = [x for x, _ in place_icon_u(letter, baseline_y)]
+    side_clear = min(min(xs) - g["left"], g["right"] - max(xs))
+    if min(top_clear, bottom_clear, side_clear) < 2 * ICON_OUTLINE:
+        sys.exit("make_logo: the icon's U comes closer to the shield edge than two glow bands")
+    return (("scale", ICON_U_SCALE), ("baseline_y", baseline_y), ("top_clear", top_clear),
+            ("bottom_clear", bottom_clear), ("side_clear", side_clear))
+
+
+def icon_layout():
+    r"""\brief The capital U fitted into the icon's shield: "scale" (ICON_U_SCALE),
+    "baseline_y" (the Y of Icon rule 1), "top_clear", "bottom_clear", "side_clear".
+    \detail top_clear is the smallest distance from the placed U's outline samples to the
+    shield outline's "top" samples, bottom_clear the same against the "bottom" samples;
+    side_clear is the smaller of the distances from the U's x extent to the two straight sides.
+    baseline_y is found by bisection, so |top_clear - bottom_clear| <= 0.2. All three
+    clearances are at least 2 * ICON_OUTLINE. Exits (SystemExit) when a clearance falls below
+    2 * ICON_OUTLINE or when STROKE * ICON_U_SCALE <= 2 * ICON_OUTLINE."""
+    return dict(_icon_layout())
+
+
+def icon_u_points():
+    r"""\brief cap_u_outline_points() placed in the shield by Icon rule 1: a closed walk in logo
+    units, inside the shield outline, its x extent centred on the shield's axis up to
+    floating-point rounding. Consecutive samples are no more than SAMPLE_STEP * ICON_U_SCALE
+    apart."""
+    return place_icon_u(cap_u_outline_points(), icon_layout()["baseline_y"])
+
+
+def icon_view_box():
+    r"""\brief The icon's square view box as (x0, y0, side), in logo units.
+    \detail side is the shield's height (tip - top_left) plus 2 * ICON_PAD; the square is
+    centred on the centre of the shield's bounding box, so every shield and U point keeps at
+    least ICON_PAD, up to floating-point rounding, from each of its edges."""
+    g = shield_geometry()
+    side = g["tip"] - g["top_left"] + 2 * ICON_PAD
+    return ((g["left"] + g["right"]) / 2 - side / 2, (g["top_left"] + g["tip"]) / 2 - side / 2,
+            side)
+
+
+def icon_point_array(brief, name, points):
+    r"""\brief One documented C++ array of IconPoint, eight points to a line, kept out of
+    clang-format's reach.
+    \detail The declared length is the number of points; each point is written as
+    `{x, y}` with f()."""
+    rows = [", ".join(f"{{{f(x)}, {f(y)}}}" for x, y in points[i:i + 8])
+            for i in range(0, len(points), 8)]
+    return (f"/// \\brief {brief}\n"
+            "// clang-format off\n"
+            f"inline constexpr std::array<IconPoint, {len(points)}> {name}{{{{\n    "
+            + ",\n    ".join(rows) + ",\n}};\n"
+            "// clang-format on\n\n")
+
+
+def icon_header():
+    r"""\brief The text of app_icon_shape.hpp: the application icon's shape as C++ data.
+    \detail Declares, in namespace unbound::app, the struct IconPoint and the constants
+    k_icon_view_x0, k_icon_view_y0, k_icon_view_side (icon_view_box()), k_icon_outline
+    (ICON_OUTLINE), k_icon_glow_sigma (ICON_GLOW_SIGMA), k_icon_glow_rgb (GLOW),
+    k_icon_shield_outline (shield_outline_points() without the tags) and k_icon_u_outline
+    (icon_u_points()). Each outline is a `std::array<IconPoint, N>` whose N equals the number
+    of `{x, y}` points it lists; numbers are written with f()."""
+    x0, y0, side = icon_view_box()
+    r, g, b = (GLOW[i:i + 2] for i in (1, 3, 5))
+    u_step = f(SAMPLE_STEP * ICON_U_SCALE)
+
+    def scalar(brief, name, value):
+        return f"/// \\brief {brief}\ninline constexpr float {name} = {f(value)};\n"
+
+    return (
+        "// Generated by tools/logo/make_logo.py -- do not edit by hand.\n"
+        "#pragma once\n\n"
+        "#include <array>\n"
+        "#include <cstdint>\n\n"
+        "namespace unbound::app {\n\n"
+        "/// \\brief A point of the icon outlines, in logo units (x right, y down).\n"
+        "struct IconPoint {\n    float x;\n    float y;\n};\n\n"
+        + scalar("Left edge of the icon's square view box, in logo units.", "k_icon_view_x0", x0)
+        + scalar("Top edge of the icon's square view box, in logo units.", "k_icon_view_y0", y0)
+        + scalar("Side length of the icon's square view box, in logo units.",
+                 "k_icon_view_side", side)
+        + scalar("Width of the glow band inside the shield edge and inside the U outline, in "
+                 "logo units.", "k_icon_outline", ICON_OUTLINE)
+        + scalar("Standard deviation of the glow blur, in logo units.", "k_icon_glow_sigma",
+                 ICON_GLOW_SIGMA)
+        + f"/// \\brief The glow colour (the logo's {GLOW}) as R, G, B.\n"
+        f"inline constexpr std::array<std::uint8_t, 3> k_icon_glow_rgb{{0x{r}, 0x{g}, 0x{b}}};\n\n"
+        + icon_point_array("The shield outline as one closed walk (last point near the first), "
+                           f"samples <= {f(SAMPLE_STEP)} apart.", "k_icon_shield_outline",
+                           [(x, y) for x, y, _ in shield_outline_points()])
+        + icon_point_array("The capital U's outline, placed in the shield, as one closed walk, "
+                           f"samples <= {u_step} apart.", "k_icon_u_outline", icon_u_points())
+        + "}  // namespace unbound::app\n"
+    )
+
+
 # --- rendering -----------------------------------------------------------
 
 MASK_BOX = 'x="-400" y="-400" width="1200" height="1200"'
@@ -731,13 +921,14 @@ def header(full, mark):
 
 
 def outputs():
-    r"""\brief The three generated files and their contents."""
+    r"""\brief The four generated files and their contents."""
     full = svg(True)
     mark = svg(False)
     return {
         ROOT / "docs/art/logo/unbound_logo.svg": full,
         ROOT / "docs/art/logo/unbound_mark.svg": mark,
         ROOT / "src/unbound/serve/logo_svg.hpp": header(full, mark),
+        ROOT / "src/unbound/app/app_icon_shape.hpp": icon_header(),
     }
 
 

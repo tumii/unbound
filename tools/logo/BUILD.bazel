@@ -1,7 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_test")
 
-# The logo generator: the committed SVGs and logo_svg.hpp are exactly what
-# make_logo.py writes.
+# The logo generator: the committed SVGs, logo_svg.hpp and app_icon_shape.hpp are
+# exactly what make_logo.py writes.
 py_test(
     name = "make_logo_check_test",
     srcs = ["make_logo.py"],
@@ -9,6 +9,7 @@ py_test(
     data = [
         "//docs/art/logo:unbound_logo.svg",
         "//docs/art/logo:unbound_mark.svg",
+        "//src/unbound/app:app_icon_shape.hpp",
         "//src/unbound/serve:logo_svg.hpp",
     ],
     legacy_create_init = False,
@@ -28,6 +29,7 @@ py_test(
     data = [
         "//docs/art/logo:unbound_logo.svg",
         "//docs/art/logo:unbound_mark.svg",
+        "//src/unbound/app:app_icon_shape.hpp",
         "//src/unbound/serve:logo_svg.hpp",
     ],
     legacy_create_init = False,
