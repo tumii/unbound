@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D15, O6
+Next: D16, O6
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -18,6 +18,7 @@ Next: D15, O6
 - D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE 26-11-25-14).
 - D13: raindance_ta-2 merged with the plan's side-tower and ledge geometry although the critic found it contradicts the classic; filed as 26-11-25-13 and asked in P-MAP-95 rather than invented by the coder.
 - D14: main-fields came back with two plan gaps (heavy rear trunk 1.48 mm into the lower orb on (1,-1,1); suit_mesh smoke red, the mains' forward-down columns cut leg and pelvis armour). Sent to planner-11-24 for an addendum instead of having the coder narrow the render contracts.
+- D15: katabatic-ta-2's centre-tower hollow cut fails the bake (cut plane crosses the host's slope above the hollow); sent back to planner-11-25-aux for a geometry or compiler revision rather than letting coder_low pick one.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
