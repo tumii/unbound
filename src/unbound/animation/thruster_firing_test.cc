@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -350,13 +351,27 @@ ThrusterClearance const& spanTableOf(suit::SuitType suit) {
     return k_tables[static_cast<std::size_t>(suit)];
 }
 
+bool slidesAlong(suit::SuitType suit, ThrusterGeometry const& pod, Vec3<double> const& e) {
+    Vec3<double> const s = thrusterSlideMm(suit, pod.role, pod.side, e);
+    return s.x != 0.0 || s.y != 0.0 || s.z != 0.0;
+}
+
+// On every cell whose representative does not slide the pod, the suit table's bit implies the span
+// table's (the pack is one more obstacle).
 TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = spanTableOf(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         EXPECT_EQ(t.pods, tableOf(suit).pods) << suit::name(suit);
-        for (std::size_t i = 0; i < k_max_thrusters; ++i) {
-            EXPECT_TRUE((tableOf(suit).clear[i] & ~t.clear[i]).none())
-                << suit::name(suit) << " pod " << i;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) continue;
+                EXPECT_TRUE(!tableOf(suit).clear[i].test(c) || t.clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        for (std::size_t i = pods.size(); i < k_max_thrusters; ++i) {
+            EXPECT_TRUE(tableOf(suit).clear[i].none()) << suit::name(suit) << " pod " << i;
         }
     }
 }
@@ -397,7 +412,10 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell)
                     suit, pods[i].role, pods[i].side, thrusterClearanceCellRepresentative(c));
                 bool const cell_open = thrusterCellOpen(suit, pods[i].role, pods[i].side, c);
                 EXPECT_TRUE(cell_open || !representative_allowed) << i << " cell " << c;
-                if (!cell_open) continue;
+                if (!cell_open ||
+                    slidesAlong(suit, pods[i], thrusterClearanceCellRepresentative(c))) {
+                    continue;
+                }
                 ++open;
                 EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
                     << suit::name(suit) << " pod " << i << " cell " << c;
@@ -424,9 +442,10 @@ TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
                 static_cast<double>(pods[moved].center.right.numerical_value_in(mm)),
                 static_cast<double>(pods[moved].center.forward.numerical_value_in(mm)),
                 static_cast<double>(pods[moved].center.up.numerical_value_in(mm))};
-            bool const clear = !flameObstaclePart(suitBody(suit), centre, pods[moved].radius,
-                                                  thrusterClearanceCellRepresentative(c), k_long)
-                                    .has_value();
+            bool const clear =
+                !flameObstaclePart(suitBody(suit), centre, pods[moved].radius,
+                                   thrusterClearanceCellRepresentative(c), k_long, pods[moved].role)
+                     .has_value();
             EXPECT_EQ(t.clear[moved].test(c), clear) << suit::name(suit) << " cell " << c;
         }
     }
@@ -887,10 +906,13 @@ TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {
         for (std::size_t i = 0; i < pods.size(); ++i) {
             std::vector<Vec3<double>> const dirs = latticeDirections();
             for (std::size_t n = i % 3; n < dirs.size(); n += 3) {
-                EXPECT_EQ(exhaustClearsBody(suit, i, dirs[n], k_long),
-                          !flameObstaclePart(suitBody(suit), centreOf(pods[i]), pods[i].radius,
-                                             dirs[n], k_long, pods[i].role)
-                               .has_value())
+                EXPECT_EQ(
+                    exhaustClearsBody(suit, i, dirs[n], k_long),
+                    !flameObstaclePart(suitBody(suit),
+                                       centreOf(pods[i]) + thrusterSlideMm(suit, pods[i].role,
+                                                                           pods[i].side, dirs[n]),
+                                       pods[i].radius, dirs[n], k_long, pods[i].role)
+                         .has_value())
                     << suit::name(suit) << " pod " << i << " dir " << n;
             }
         }

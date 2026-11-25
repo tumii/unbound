@@ -25,6 +25,7 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 namespace {
@@ -148,8 +149,9 @@ TEST(PackShellSmokeTest, ThePackBodyClearanceSkipsNoSampleThatMatters) {
             }
             for (std::size_t cell = 0; cell < k_thruster_clearance_cells; ++cell) {
                 V const d = thrusterClearanceCellRepresentative(cell);
+                V const slid = c + thrusterSlideMm(suit, pods[i].role, pods[i].side, d);
                 EXPECT_EQ(exhaustClearsPack(suit, i, d, length),
-                          exhaustClearsSolid(c, pods[i].radius, d, length, low, high, body))
+                          exhaustClearsSolid(slid, pods[i].radius, d, length, low, high, body))
                     << static_cast<int>(suit) << " pod " << i << " cell " << cell;
             }
         }

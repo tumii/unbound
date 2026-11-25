@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 namespace {
@@ -144,7 +145,9 @@ TEST(SuitExhaustRaysTest, EveryRayHasAUnitDirectionAndTheDocumentedOriginLengthA
             double const radius = radiusOf(pods[r.pod]);
             EXPECT_NEAR(len(r.direction), 1.0, 1e-12);
             expectNear(r.origin,
-                       centreOf(pods[r.pod]) + (r.direction * (k_pod_outlet_depth_share * radius)));
+                       centreOf(pods[r.pod]) +
+                           thrusterSlideMm(suit, pods[r.pod].role, pods[r.pod].side, r.direction) +
+                           (r.direction * (k_pod_outlet_depth_share * radius)));
             EXPECT_DOUBLE_EQ(r.length,
                              static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
             EXPECT_DOUBLE_EQ(r.radius_mm, expectedRayRadius(radius));
