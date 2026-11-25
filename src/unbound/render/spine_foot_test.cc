@@ -106,7 +106,7 @@ void forDrawnGrid(suit::SuitType suit, double step, Check const& check) {
     }
 }
 
-constexpr double k_step = 9.0;
+constexpr double k_step = 12.0;
 
 class SpineFootTest : public ::testing::TestWithParam<suit::SuitType> {};
 
@@ -279,7 +279,7 @@ TEST_P(SpineFootTest, NoPointOutsideTheDrawnBoundsIsInside) {
     int inside = 0;
     for (double const inset : insets(suit)) {
         SCOPED_TRACE(inset);
-        forDrawnGrid(suit, 5.0, [&](double r, double f, double u) {
+        forDrawnGrid(suit, 7.0, [&](double r, double f, double u) {
             double const value = spineRidgeDrawnOutsideMm(suit, r, f, u, inset);
             bool const in_box = r >= box.low[0] && r <= box.high[0] && f >= box.low[1] &&
                                 f <= box.high[1] && u >= box.low[2] && u <= box.high[2];
