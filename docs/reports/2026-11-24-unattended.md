@@ -140,3 +140,13 @@ Checklist: STATUS touched presentation main-field sentence; issues -16 extended,
 The client window carries the unbound shield icon; one contract-gap round (docstring) plus preview sizes; critic mergeable, should-fix on hollowness (D18) and small-size legibility filed.
 MERGED d40e0af, 834 unit + 15 smoke.
 Checklist: STATUS touched presentation window-icon bullet; issues -20, -21, -22 filed with links; PLAYTEST P-SHELL-08, P-WIN-16; MAP app and tools/logo; KEYS unchanged; plan deleted; worktree removed.
+
+### PLAN-backside-slid-orbs
+Drawn orbs, trunks, stilts and flames now start from the slid centre; one tester fix round (the smoke and the 26-direction test now steer down with thrust_z instead of overwriting the sim's thrust); critic mergeable after a second batch showing the heavy back-down-out case.
+MERGED a905f9c, 834 unit + 15 smoke.
+Checklist: STATUS touched presentation slid-orb clause; issues -18 closed by coder, none filed; PLAYTEST P-REN-130; KEYS, MAP unchanged; plan deleted, umbrella item (a) left to the planner's uncommitted file; worktree removed.
+
+### PLAN-mapfixes-arx-1
+arx_novena_ta's bases are authored pieces (podium, main building, inner buildings, towers, annex, kiosks, pagodas, pad); no fix round; critic mergeable after a second batch for the house.
+MERGED bc1b19b, 835 unit + 15 smoke.
+Checklist: STATUS touched maps hand-edited exceptions (eight); issues -23 filed (openings in shadow); PLAYTEST P-MAP-99 with the podium-skirt question; KEYS, MAP unchanged; plan deleted; worktree removed.
