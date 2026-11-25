@@ -283,18 +283,27 @@ TEST(ThrusterJetSlideMm, TheShoulderSlidesStraightOutOnlyAlongForwardDown) {
     }
 }
 
-// The shoulder slides only toward forward-and-down (bone axes), along the bone's right axis.
-TEST(ThrusterSlideMm, TheShoulderSlidesOnlyWhenTheAxisIsForwardAndDown) {
-    std::array<V, 8> const outside = {{{0.3, 0.0, -0.8},
-                                       {0.2, -0.5, -0.6},
-                                       {-0.4, 0.7, 0.0},
-                                       {0.1, 0.9, 0.3},
-                                       {0.0, -1.0, 0.0},
-                                       {0.5, 0.0, 1.0},
-                                       {-1.0, 0.2, -0.1},
-                                       {0.0, 0.0, -1.0}}};
-    std::array<V, 4> const inside = {
-        {{0.0, 1.0, -1.0}, {0.2, 0.7, -0.9}, {-0.3, 1.0, -0.4}, {0.5, 0.6, -1.0}}};
+// The shoulder slides, along the bone's right axis, exactly when the axis is forward and down
+// (bone axes) and its out component is not the largest.
+TEST(ThrusterSlideMm, TheShoulderSlidesOnlyWhenForwardAndDownWithoutADominantOutComponent) {
+    std::array<V, 12> const outside = {{{1.0, 0.5, -0.5},
+                                        {-1.0, 0.5, -0.5},
+                                        {0.9, 0.9, -0.3},
+                                        {-0.8, 0.2, -0.8},
+                                        {0.3, 0.0, -0.8},
+                                        {0.2, -0.5, -0.6},
+                                        {-0.4, 0.7, 0.0},
+                                        {0.1, 0.9, 0.3},
+                                        {0.0, -1.0, 0.0},
+                                        {0.5, 0.0, 1.0},
+                                        {-1.0, 0.2, -0.1},
+                                        {0.0, 0.0, -1.0}}};
+    std::array<V, 6> const inside = {{{0.0, 1.0, -1.0},
+                                      {0.2, 0.7, -0.9},
+                                      {-0.3, 1.0, -0.4},
+                                      {0.5, 0.6, -1.0},
+                                      {0.99, 1.0, -0.5},
+                                      {-0.99, 0.5, -1.0}}};
     for (suit::SuitType const suit : k_suits) {
         if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
         bool const has_row = rowDistance(suit, ThrusterRole::k_shoulder, {0, 1, -1}).has_value();

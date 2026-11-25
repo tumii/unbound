@@ -1100,10 +1100,14 @@ TEST(SlewedThrusterPodPosesTest, NotJettingAndSettledEveryCentreIsTheInputsExact
 }
 
 TEST(SlewedThrusterPodPosesTest, HeelAndWaistCentresNeverSlide) {
-    int checked = 0;
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        bool const has_heel_or_waist =
+            std::any_of(specs.begin(), specs.end(), [](ThrusterGeometry const& g) {
+                return !isMainThruster(g.role) && g.role != ThrusterRole::k_shoulder;
+            });
+        int checked = 0;
         std::vector<SlewFrame> const frames = slewRun(suit);
         for (std::size_t n = 0; n < frames.size(); ++n) {
             for (std::size_t i = 0; i < frames[n].in.count; ++i) {
@@ -1117,11 +1121,12 @@ TEST(SlewedThrusterPodPosesTest, HeelAndWaistCentresNeverSlide) {
                 EXPECT_EQ(frames[n].out.pods[i].center_mm.z, frames[n].in.pods[i].center_mm.z);
             }
         }
+        if (has_heel_or_waist) EXPECT_GT(checked, 0);
     }
-    EXPECT_GT(checked, 0);
 }
 
-// A shoulder slides only while its drawn axis is both forward and downward in its bone's axes.
+// A shoulder slides only while its drawn axis is forward and downward in its bone's axes with an
+// out component that is not the largest.
 TEST(SlewedThrusterPodPosesTest, AShoulderCentreStaysUnlessItsAxisIsForwardAndDown) {
     int checked = 0;
     for (suit::SuitType const suit : k_pod_suits) {
@@ -1132,7 +1137,10 @@ TEST(SlewedThrusterPodPosesTest, AShoulderCentreStaysUnlessItsAxisIsForwardAndDo
             for (std::size_t i = 0; i < frames[n].in.count; ++i) {
                 if (specs[i].role != ThrusterRole::k_shoulder) continue;
                 Vec3<double> const a = inPodBone(frames[n].in, suit, i, frames[n].out.pods[i].axis);
-                if (a.y > 1e-9 && a.z < -1e-9) continue;
+                if (a.y > 1e-9 && a.z < -1e-9 &&
+                    std::abs(a.x) < std::max(std::abs(a.y), std::abs(a.z))) {
+                    continue;
+                }
                 ++checked;
                 SCOPED_TRACE(::testing::Message() << "frame " << n << " pod " << i);
                 EXPECT_EQ(frames[n].out.pods[i].center_mm.x, frames[n].in.pods[i].center_mm.x);
