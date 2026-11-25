@@ -335,6 +335,9 @@ class TaToSourceEndToEndTest(TaToSourceMainTest):
     def tearDown(self):
         pass
 
+    def test_manifest_outlines_every_structure_in_opaque_black(self):
+        self.assertEqual(self.manifest["structure_outline_color"], [0.0, 0.0, 0.0, 1.0])
+
     def boxes(self):
         return [s for s in self.manifest["structures"] if s["kind"] == "box"]
 

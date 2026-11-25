@@ -980,5 +980,11 @@ class TwinFlagsTest(unittest.TestCase):
                 self.assertEqual(cp.twin_flags(flags, copies), flags)
 
 
+
+class StructureOutlineTest(unittest.TestCase):
+    def test_outline_is_opaque_black(self):
+        self.assertEqual(cp.STRUCTURE_OUTLINE_RGBA, (0.0, 0.0, 0.0, 1.0))
+
+
 if __name__ == "__main__":
     unittest.main()
