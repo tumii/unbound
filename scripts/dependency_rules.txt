@@ -938,6 +938,8 @@ render:pack_ridge -> animation
 render:pack_ridge -> modelling
 render:pack_ridge -> render:entity_vertex
 render:pack_ridge -> render:mount_mesh
+# The heavy's anvil on the ridge top is carved by the helmet's sweep (render/neck_form.hpp).
+render:pack_ridge -> render:neck_form
 render:suit_mesh -> render:surface_nets
 render:suit_mesh -> render:entity_visual_tuning
 render:backend_3d -> render:mount_mesh
