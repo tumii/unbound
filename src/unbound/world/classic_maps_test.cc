@@ -214,6 +214,16 @@ TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
     EXPECT_GT(map.structures.size(), 2u);
 }
 
+TEST_P(ClassicMapsTest, EveryStructureDrawsABlackOutline) {
+    GameMap const map = loadMap(mapPath(GetParam()));
+    LayerRgba const black{0.0f, 0.0f, 0.0f, 1.0f};
+    EXPECT_EQ(map.structure_style.outline_color, black);
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        EXPECT_EQ(map.structures[i].style.outline_color, map.structure_style.outline_color)
+            << "structure " << i;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(ClassicMaps, ClassicMapsTest,
                          ::testing::Values("katabatic_t2", "dangerous_crossing_t2", "raindance_t2",
                                            "raindance_t1", "dangerous_crossing_t1", "katabatic_ta",

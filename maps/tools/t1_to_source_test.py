@@ -312,6 +312,7 @@ class MainSmokeTest(unittest.TestCase):
         self.assertTrue(stdout.strip())
         self.assertEqual((self.out / "t1_test_layer0.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         doc = json.loads((self.out / "t1_test.json").read_text())
+        self.assertEqual(doc["structure_outline_color"], [0.0, 0.0, 0.0, 1.0])
 
         mis = m.parse_t1_mission(mission_text(flags=SMOKE_FLAGS, interiors=INTERIORS))
         block = TerrainBlock(size=SIZE, heights_m=(FLAT_M,) * ((SIZE + 1) ** 2))
