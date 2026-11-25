@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D18, O6
+Next: D19, O7
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -21,6 +21,7 @@ Next: D18, O6
 - D15: katabatic-ta-2's centre-tower hollow cut fails the bake (cut plane crosses the host's slope above the hollow); sent back to planner-11-25-aux for a geometry or compiler revision rather than letting coder_low pick one.
 - D16: main-fields Amendment 1 left one red case (medium seat form 0.99 mm into the opposite upper main's cell ray); sent to planner-11-24 for Amendment 2 instead of letting the coder widen the seat bound.
 - D17: main-fields gave pack_ridge_test the long timeout (about 5 min after the wider exhaust fields) instead of sharding it, as suit_mesh_test and structure_mesh_test already have.
+- D18 PLAN-app-icon merged with the plan's glow constants although the critic found the U not hollow; the coder measured it impossible within those constants and probed alternatives; filed as Decide ISSUE 26-11-25-20 (see O6).
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -29,6 +30,7 @@ Next: D18, O6
 - O3 (closed: accepted by the developer): unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
 - O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
 - O5 (closed: accepted by the developer): raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
+- O6 Icon glow: 7/3 (hollow, thinner band), 8/3, or keep 9/6 and drop "hollow" (ISSUE 26-11-25-20; small sizes ISSUE 26-11-25-21).
 
 ## Plans
 ### unstructured-band-mesher
@@ -128,3 +130,13 @@ Checklist:
 - KEYS: unchanged.
 - MAP: unchanged (headers modified, none added or moved).
 - Plan deleted, worktree removed, journal folded.
+
+### PLAN-backside-heel-orb-rule
+Heel orbs no longer block a main's forward-and-down exhaust, closing the medium's dark band; no fix round.
+MERGED 2189f03, 833 unit + 15 smoke.
+Checklist: STATUS touched presentation main-field sentence; issues -16 extended, -19 filed, -17 closed by coder; PLAYTEST P-REN-129; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-app-icon
+The client window carries the unbound shield icon; one contract-gap round (docstring) plus preview sizes; critic mergeable, should-fix on hollowness (D18) and small-size legibility filed.
+MERGED d40e0af, 834 unit + 15 smoke.
+Checklist: STATUS touched presentation window-icon bullet; issues -20, -21, -22 filed with links; PLAYTEST P-SHELL-08, P-WIN-16; MAP app and tools/logo; KEYS unchanged; plan deleted; worktree removed.

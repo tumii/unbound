@@ -117,6 +117,7 @@ SAMPLE_STEP = 0.5
 # bands inside the shield edge and inside the U's outline, the glow blur's
 # standard deviation and the margin round the shield in the view box.
 ICON_U_SCALE = 3.3
+# ISSUE 26-11-25-20 Decide: the window icon's U reads filled, not hollow
 ICON_OUTLINE = 9.0
 ICON_GLOW_SIGMA = 6.0
 ICON_PAD = 3 * ICON_GLOW_SIGMA

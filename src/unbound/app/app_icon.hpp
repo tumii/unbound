@@ -13,6 +13,7 @@ namespace unbound::app {
 inline constexpr int k_app_icon_min_size = 16;
 /// \brief Largest icon edge renderAppIcon accepts, in pixels.
 inline constexpr int k_app_icon_max_size = 1024;
+/// \todo ISSUE 26-11-25-21 The window icon's U merges with the rim at 32 px and below
 /// \brief Edges of the images handed to SDL: the base first, then its alternates.
 inline constexpr std::array<int, 3> k_app_icon_sizes{64, 128, 256};
 
