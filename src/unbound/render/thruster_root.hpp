@@ -131,9 +131,10 @@ struct ThrusterRoot {
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///     radius plus `k_root_sink_mm`; on a ridge pod's trunk nor deeper inside the seat form;
-///   - on every trunk but a main's no sample's centre lies inside the spine ridge
-///     (`spineRidgeOutsideMm`), and on a main's every sample from index 3 on lies outside it (its
-///     root lies inside);
+///   - on a trunk whose root lies outside the spine ridge (`spineRidgeOutsideMm`) no sample's
+///     centre lies inside it; on one whose root lies inside it (every main; the heavy's
+///     shoulders, rooted in the anvil until their roots move) every sample from index 3 on lies
+///     outside it;
 ///   - on a ridge pod's trunk no sample's surface (centre less radius) lies inside a stow solid of
 ///     `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp), small or medium slot;
 ///   - on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus
