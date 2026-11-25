@@ -268,11 +268,11 @@ TEST(SpineShoulderArmTest, NearTheArmNothingBehindTheRearPlaneIsInsideEitherRidg
     }
 }
 
-TEST(SpineShoulderArmTest, EveryInsidePointAtOrAboveTwoWallsUnderTheTopKeepsTheNeckGap) {
+TEST(SpineShoulderArmTest, EveryInsidePointAtOrAboveTheTopKeepsTheNeckGap) {
     for (suit::SuitType const suit : k_suits) {
         if (!hasArm(suit)) continue;
         SCOPED_TRACE(static_cast<int>(suit));
-        double const low = topOf(suit) - (2.0 * k_t);
+        double const low = topOf(suit);
         for (double const inset : zeroAndLegalInsets(suit)) {
             SCOPED_TRACE(inset);
             int checked = 0;

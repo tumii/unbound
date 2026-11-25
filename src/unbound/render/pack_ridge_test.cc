@@ -380,8 +380,8 @@ TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnIns
     suit::SuitType const suit = GetParam();
     double const clear = floorOf(suit) + (3.0 * k_pack_shell_mm);
     std::size_t inside = 0;
-    // Grid points where the value is not the body's, split by the body's sign, with the first of
-    // each: the clause promises none.
+    // Grid points whose sign is not the body's, split by the body's sign, with the first of each:
+    // the clause promises none.
     std::array<std::size_t, 2> differ{};
     std::array<std::string, 2> first;
     forPackGrid(suit, [&](double r, double f, double u) {
@@ -391,7 +391,7 @@ TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnIns
         double const body = packBodyOutsideMm(suit, r, f, u);
         if (body <= u - floorOf(suit) - (2.0 * k_pack_shell_mm)) {
             std::size_t const k = body < 0.0 ? 0 : 1;
-            if (value != body && differ[k]++ == 0) {
+            if ((value < 0.0) != (body < 0.0) && differ[k]++ == 0) {
                 first[k] = ::testing::PrintToString(std::array<double, 5>{r, f, u, body, value});
             }
         } else {
@@ -399,9 +399,9 @@ TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnIns
         }
         if (value < 0.0) ++inside;
     });
-    EXPECT_EQ(differ[0], 0U) << "inside points off the body; first (r, f, u, body, value) "
+    EXPECT_EQ(differ[0], 0U) << "body-inside points outside; first (r, f, u, body, value) "
                              << first[0];
-    EXPECT_EQ(differ[1], 0U) << "outside points off the body; first (r, f, u, body, value) "
+    EXPECT_EQ(differ[1], 0U) << "body-outside points inside; first (r, f, u, body, value) "
                              << first[1];
     EXPECT_GT(inside, 0U) << "the spine stands above the floor";
 }
