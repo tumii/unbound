@@ -2178,6 +2178,7 @@ cc_library(
         ":neck_form",
         ":pack_ridge",
         ":seat_form",
+        ":spine_foot",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
@@ -2319,6 +2320,29 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+cc_library(
+    name = "spine_foot",
+    srcs = ["spine_foot.cpp"],
+    hdrs = ["spine_foot.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":thruster_root",
+        ":thruster_stalk",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
     ],
 )
 
@@ -2503,6 +2527,7 @@ cc_library(
         ":rigid_plate",
         ":seat_form",
         ":plate_mesh",
+        ":spine_foot",
         ":surface_hit",
         ":surface_nets",
         "//src/unbound/animation:thruster_mount",
@@ -2546,6 +2571,7 @@ cc_test(
         ":rigid_plate",
         ":neck_form",
         ":seat_form",
+        ":spine_foot",
         ":suit_mesh",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
