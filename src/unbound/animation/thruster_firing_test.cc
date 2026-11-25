@@ -1360,10 +1360,9 @@ TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightF
     EXPECT_GT(ties, 0);
 }
 
-// Jetting up and back on the light (exhaust forward and down): both mains allow the exhaust itself
-// (a jet of their field), so they fire along it, and the shoulders, whose field excludes
-// forward-and-down, follow it dark.
-TEST(ThrusterFiringTest, TheLightUpAndBackFiresBothMainsAlongTheExhaustShouldersFollowDark) {
+// Jetting up and back on the light (exhaust forward and down): the mains and the shoulders all
+// allow the exhaust itself (a jet of their field), so every orb fires along it.
+TEST(ThrusterFiringTest, TheLightUpAndBackFiresMainsAndShouldersAlongTheExhaust) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);
     std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
@@ -1372,7 +1371,8 @@ TEST(ThrusterFiringTest, TheLightUpAndBackFiresBothMainsAlongTheExhaustShoulders
     for (std::size_t i = 0; i < specs.size(); ++i) {
         SCOPED_TRACE(i);
         expectDirNear(exhaust, fires[i].axis, 1e-12);
-        EXPECT_EQ(fires[i].firing, isMainThruster(specs[i].role));
+        EXPECT_TRUE(isMainThruster(specs[i].role) || specs[i].role == ThrusterRole::k_shoulder);
+        EXPECT_TRUE(fires[i].firing);
     }
 }
 
