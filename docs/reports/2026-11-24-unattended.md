@@ -105,3 +105,8 @@ Sniper and centre towers are authored tapered boxes with cut rooms; centre tower
 MERGED 70dc4d0, 833 + 15 smoke.
 Checklist: STATUS unchanged; status/maps.md touched (towers); issues 26-07-16-00 extended; PLAYTEST P-MAP-97 added; KEYS, MAP unchanged; plan deleted; worktrees (this and the failed attempt) removed.
 
+
+### PLAN-mapfixes-katabatic-ta-3
+The voxel heaps in front of both katabatic_ta bases and the stepped pile beside team 2's pad are now rock features of 5, 5 and 2 stacked stones, and the carves under the heaps are gone. The tester added 8 cases, reviewer_low found no defects, and the art critic said mergeable with no blockers. Its taste points: the stones are boxy, and team 2's heap reads as a column from down its gully. I judged the re-shot side views myself and the stones are seated.
+MERGED cfc00fa, 833 unit + 15 smoke.
+Checklist: STATUS unchanged (summary still holds); touched: status/maps.md katabatic_ta entry; issues: filed 26-11-25-15 (loadMap region index doc), with its code link; touched: PLAYTEST P-MAP-98; KEYS unchanged (no bindings); MAP unchanged (no header or BUILD module change); plan deleted; worktree removed; no journals.
