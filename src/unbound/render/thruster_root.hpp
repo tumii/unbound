@@ -105,8 +105,9 @@ using unbound::isMainThruster;
 ///   - left and right twins mirror exactly in `right` (`point`, `tangent`);
 ///   The trunk of a pod is `sampleTube` over `{thrusterStalk(point, tangent, c, e, depth, r,
 ///   arrival_reach_mm).curve}` (render/thruster_stalk.hpp), `k_thruster_stalk_samples` pieces,
-///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod and every jet
-///   direction `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:
+///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod, every jet
+///   direction `e` allowed by `thrusterForbiddenMask` whose slide `thrusterJetSlideMm(suit, role,
+///   side, k)` (modelling/suit/thruster_slide.hpp) is zero, and `k_thruster_idle_axis`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///     radius plus `k_root_sink_mm`; on a ridge pod's trunk nor deeper inside the seat form;

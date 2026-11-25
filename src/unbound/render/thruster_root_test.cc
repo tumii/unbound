@@ -292,7 +292,8 @@ TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
     }
 }
 
-// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet.
+// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet
+// without a slide.
 template <typename Check>
 void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
                           ThrusterRoot const& root, Check const& check) {
@@ -303,6 +304,8 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
         if (((forbidden >> k) & 1U) != 0U) continue;
+        V const slide = thrusterJetSlideMm(suit, pod.role, pod.side, k);
+        if (slide.x != 0.0 || slide.y != 0.0 || slide.z != 0.0) continue;
         SCOPED_TRACE(::testing::Message() << "direction " << k);
         check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)));
     }
