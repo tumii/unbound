@@ -1898,6 +1898,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Walk in through each door; jet up the shaft into the room; drop back down.
      - Wrong: terrain inside the hall, a step at a door you cannot walk over, the shaft blocked.
      - Judge whether the 0.3–0.6 m door sill on centre tower B is acceptable.
+- P-MAP-98 Katabatic TA rock piles. Same setup as P-MAP-97. (stills `generated/sv/mapfixes-katabatic-ta-3/`)
+  1. The heap in front of each base: a pile of five stacked stones in the gully, the gully floor smooth snow with no pit or step left over.
+     - Wrong: a stone floating, a voxel slab left, a hole in the gully.
+     - Judge whether team 2's heap, which lines up into one column seen from down its gully, reads as a pile.
+  2. Beside team 2's vehicle pad: two stones, clear of the pad's bevelled edge; drive a vehicle onto the pad from that side.
+  3. Judge the stones' boxy look (near-cubes); a more irregular stone shape would be a backlog item.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.

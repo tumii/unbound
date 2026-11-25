@@ -235,6 +235,7 @@ void buildRegionIndex(GameMap* map);
 ///   - mapFeaturesError(map) set once the features are read: "bad feature", followed by that
 ///     message.
 /// \todo ISSUE 26-09-06-00 Stale .fpsmap files fail with bad_alloc / read error
+/// \todo ISSUE 26-11-25-15 loadMap does not say whether the region index comes back built
 GameMap loadMap(std::string const& path);
 
 /// \brief Why `map.features` and the structures' surfaces disagree; std::nullopt when they agree.
