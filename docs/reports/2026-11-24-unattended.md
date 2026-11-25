@@ -161,3 +161,8 @@ Checklist: STATUS touched presentation thruster-field sentence; issues none; PLA
 The aqueduct is a 7.5 m half-pipe with ledges, block piers, tube arches, open bends, ends into the hill and four roofed gates; one fix round (C axis typo 54 mm, pier stubs, unsupported leftovers); 3475 structures, 372 regions (plan's counts were off).
 MERGED db9bea1, 835 unit + 15 smoke.
 Checklist: STATUS touched maps arx entry; issues none; PLAYTEST P-MAP-100; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-classic-map-outlines
+All 23 classic and default map sources and the three converters set black structure outlines; no fix round; critic mergeable, closer coverage of three maps and motion left to the playtest.
+MERGED 6dcd0bf, 835 unit + 15 smoke.
+Checklist: STATUS touched maps (outline sentence); issues 26-09-13-02 (c) extended with the arch strokes; PLAYTEST P-MAP-101; KEYS, MAP unchanged; plan deleted; worktree removed.
