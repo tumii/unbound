@@ -310,7 +310,10 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `E.radius_mm cos(π / k_tube_skin_sides) d / hypot(d, N.radius_mm - E.radius_mm)` (the last
 ///   factor 1 for `d <= 1e-9`): the first factor is the flat sides' distance from the axis, the
 ///   second the taper's. So on a straight end piece the sphere touches the skin from inside and
-///   never shows through a side or over a stripe. Lighting unchanged.
+///   never shows through a side or over a stripe. A stripe fades into the body colour, glow
+///   included, where the skin turns edge-on to the camera (`EntityRenderer::addSkinnedTube`,
+///   `tubeStripeEdgeWeight`), so none draws as a thin line along the tube's outline. Lighting
+///   unchanged.
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow);
@@ -464,7 +467,6 @@ struct ThrusterPodPoses {
     unbound::WeaponAim const& aim, unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
     unbound::ThrusterAimHold& aim_hold, std::int64_t pose_ns);
 
-/// \todo ISSUE 26-11-24-19 thin cyan slivers along trunk outlines at grazing angles
 /// \brief The thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = slewedThrusterPodPoses(aim_hold, state,
 ///   thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit][n]), pose_ns)` with

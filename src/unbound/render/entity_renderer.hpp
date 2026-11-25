@@ -547,7 +547,12 @@ class EntityRenderer {
     /// \detail Each fragment takes `palette[tone]` (alpha ignored): `palette[MeshTone::k_primary]`
     ///   on the body sides, `palette[MeshTone::k_emissive]` on the `k_tube_skin_stripe_count`
     ///   stripes of `k_tube_skin_stripe_sides` sides each (`buildTubeSkinMesh`), which also add the
-    ///   emissive term at `emissive_glow`; the other tones are unused. Lit with the lighting
+    ///   emissive term at `emissive_glow`; the other tones are unused. Drawn with
+    ///   `SkinPattern::k_tube_stripe`: with `w = tubeStripeEdgeWeight(|n · v|)` (`n` the
+    ///   fragment's normal, `v` the unit direction from the piece's mean ring centre to the camera;
+    ///   `w = 1` when the camera sits on that centre), a stripe fragment takes the body colour
+    ///   mixed to the stripe colour by `w` and its emissive term times `w`, so no stripe shows as
+    ///   a thin line along the tube's outline. Lit with the lighting
     ///   current at the call. Fewer than two rings draw nothing. More than `k_tube_skin_max_rings`
     ///   rings are drawn as consecutive pieces that share their boundary ring. A piece whose
     ///   bounding sphere is outside the view volume of `begin()` is not recorded. The ends are

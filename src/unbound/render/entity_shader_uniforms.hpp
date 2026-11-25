@@ -131,7 +131,12 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   seam}`. Their
 ///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
 ///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
-///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment whose vertex tone has
+///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment of a draw whose
+///   `view.w` is `skinPatternSwitch(SkinPattern::k_tube_stripe)` and whose palette index is
+///   `MeshTone::k_emissive` takes, with `w = tubeStripeEdgeWeight(|n · view.xyz|)`
+///   (render/tube_skin.hpp; `w = 1` for a zero `view.xyz`), the colour `mix(palette[k_primary],
+///   palette[k_emissive], w)` and its emissive term times `w`; every other fragment of that draw
+///   is unchanged. A fragment whose vertex tone has
 ///   `k_tone_self_glow_bit` (render/entity_vertex.hpp) adds `hue(palette[tone]) * glow.x *
 ///   k_tone_self_glow_weight * rim_weight` to its emissive term, whatever `tone_glow[tone]`; a mail
 ///   fragment drawn as a skin pattern adds nothing.
