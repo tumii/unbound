@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <numbers>
 #include <span>
 #include <utility>
 #include <vector>
@@ -119,6 +120,11 @@ TEST(SpineFootConstantsTest, EachFilletConstantLiesInItsDocumentedRange) {
     EXPECT_LE(k_spine_foot_fillet_length_mm, 60.0);
     EXPECT_GT(k_spine_foot_fillet_radius_mm, 0.0);
     EXPECT_LE(k_spine_foot_fillet_radius_mm, render::k_thruster_stalk_radius_mm - 2.0);
+    EXPECT_GE(k_spine_foot_neck_radius_mm, render::k_thruster_stalk_radius_mm + k_pack_cell_mm);
+    EXPECT_GE(k_spine_foot_fillet_reach_mm,
+              render::k_thruster_lead_in_mm + k_spine_foot_neck_radius_mm);
+    EXPECT_GE(k_spine_foot_fillet_reach_mm,
+              k_spine_foot_fillet_length_mm + k_spine_foot_fillet_radius_mm);
     EXPECT_GE(k_spine_foot_fillet_blend_mm, 10.0);
     EXPECT_LE(k_spine_foot_fillet_blend_mm, 30.0);
 }
@@ -233,6 +239,50 @@ TEST_P(SpineFootTest, HalfwayAlongEveryMainRootsFilletIsInside) {
                 << p[0] << " " << p[1] << " " << p[2];
         }
     }
+}
+
+// A unit vector perpendicular to the unit `d`.
+V3 perpendicular(V3 const& d) {
+    V3 const a = std::fabs(d[2]) < 0.9 ? V3{0.0, 0.0, 1.0} : V3{1.0, 0.0, 0.0};
+    V3 const c{(d[1] * a[2]) - (d[2] * a[1]), (d[2] * a[0]) - (d[0] * a[2]),
+               (d[0] * a[1]) - (d[1] * a[0])};
+    double const n = std::hypot(c[0], c[1], c[2]);
+    return {c[0] / n, c[1] / n, c[2] / n};
+}
+
+// Round every main root, one trunk radius and a millimetre off its tangent's line, the neck holds
+// the point: it is inside wherever the carve, the rear plane and the bottom leave the neck alone
+// (`c` at least one shell blend below the neck's own value there).
+TEST_P(SpineFootTest, AtEveryMainRootTheNeckIsWiderThanTheTrunk) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+    double const radius = render::k_thruster_stalk_radius_mm + 1.0;
+    double const neck_value = radius - k_spine_foot_neck_radius_mm;
+    double const plane = rearPlane(suit);
+    double const bottom = spineRidgeBottomMm(suit);
+    int checked = 0;
+    for (auto const& [point, tangent] : mainRoots(suit)) {
+        V3 const e1 = perpendicular(tangent);
+        V3 const e2{(tangent[1] * e1[2]) - (tangent[2] * e1[1]),
+                    (tangent[2] * e1[0]) - (tangent[0] * e1[2]),
+                    (tangent[0] * e1[1]) - (tangent[1] * e1[0])};
+        for (int k = 0; k < 16; ++k) {
+            double const a = 2.0 * std::numbers::pi * static_cast<double>(k) / 16.0;
+            V3 p{};
+            for (std::size_t j = 0; j < 3; ++j) {
+                p[j] = point[j] + (radius * ((std::cos(a) * e1[j]) + (std::sin(a) * e2[j])));
+            }
+            double const c =
+                exhaustCarveMm(rays, Vec3<double>{std::fabs(p[0]), p[1], p[2]}) + k_pack_cell_mm;
+            if (c > neck_value - (2.0 * k_pack_shell_mm) || p[1] < plane || p[2] < bottom) {
+                continue;
+            }
+            ++checked;
+            EXPECT_LT(spineRidgeDrawnOutsideMm(suit, p[0], p[1], p[2]), 0.0)
+                << p[0] << " " << p[1] << " " << p[2];
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 TEST_P(SpineFootTest, TheDrawnRidgeMirrorsExactlyAndIsDeterministic) {
