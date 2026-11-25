@@ -20,6 +20,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -156,8 +157,9 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
 ///   down). In every frame no firing orb's flame (`flameClearsOrb` over the drawn flame length,
 ///   from the orb's posed centre slid for its axis) passes within `R + R/2 +
 ///   k_thruster_clearance_margin_mm` of another orb's posed centre slid for the same axis (each
-///   slide `thrusterSlideMm` of the axis in the chest bone's frame, as `thrusterPodAllows`), and
-///   over the 30 frames at least one orb fires.
+///   slide `thrusterSlideMm` of the axis in the chest bone's frame, as `thrusterPodAllows`), except
+///   the pairs `isThrusterOrbObstacle` exempts (a heel orb in a main's forward-and-down exhaust),
+///   and over the 30 frames at least one orb fires.
 TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFires) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : k_suits) {
@@ -209,6 +211,9 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                     Vec3<double> const v = poses.pods[i].axis;
                     for (std::size_t j = 0; j < poses.count; ++j) {
                         if (j == i) continue;
+                        Vec3<double> const b{dot(chest.right, v), dot(chest.forward, v),
+                                             dot(chest.up, v)};
+                        if (!isThrusterOrbObstacle(specs[i].role, specs[j].role, b)) continue;
                         EXPECT_TRUE(flameClearsOrb(slid(i, v), specs[i].radius, v, k_flame,
                                                    slid(j, v), specs[j].radius))
                             << suit::name(suit) << " dir " << k << " tick " << tick << " pod " << i

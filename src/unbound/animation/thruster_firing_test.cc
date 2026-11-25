@@ -1220,6 +1220,7 @@ TEST(ThrusterPodAllowsTest, IsNotForbiddenClearOfTheBodyAndClearOfEveryOtherOrb)
                 };
                 for (std::size_t j = 0; j < pods.size(); ++j) {
                     if (j == i) continue;
+                    if (!isThrusterOrbObstacle(specs[i].role, specs[j].role, v)) continue;
                     expected = expected && flameClearsOrb(slid(i), specs[i].radius, v, k_long,
                                                           slid(j), specs[j].radius);
                 }
@@ -1808,6 +1809,182 @@ TEST(HeavyShoulderFlameTest, SmokeTheClearanceTableKeepsTheShoulderDownAndLeaned
     EXPECT_TRUE(table.clear[s].test(thrusterClearanceCell(tiltedDown(0.0))));
     double const lean_deg = k_air_lean_max / k_body_motion_degree;
     EXPECT_TRUE(table.clear[s].test(thrusterClearanceCell(tiltedDown(lean_deg))));
+}
+
+// --- the heel-orb rule in thrusterPodAllows / thrusterFieldViolations ---
+
+Vec3<double> downTiltedForward(double degrees) {
+    return {0.0, std::sin(degrees * k_degree), -std::cos(degrees * k_degree)};
+}
+
+bool isMainPod(ThrusterRole role) {
+    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
+           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
+}
+
+bool isHeelPod(ThrusterRole role) {
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+}
+
+std::optional<std::size_t> firstPodOf(std::span<ThrusterGeometry const> specs,
+                                      bool (*pred)(ThrusterRole), std::size_t skip = SIZE_MAX) {
+    for (std::size_t n = 0; n < specs.size(); ++n) {
+        if (n != skip && pred(specs[n].role)) return n;
+    }
+    return std::nullopt;
+}
+
+// Straight down and tilted forward up to 30 degrees, every main fires wherever its field and its
+// table cell allow: no orb of the suit blocks it there.
+TEST(ThrusterPodAllowsHeelRuleTest, EveryMainFiresDownTiltedForwardWhereFieldAndCellAllow) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isMainPod(specs[i].role)) continue;
+            for (int a = 0; a <= 30; ++a) {
+                Vec3<double> const v = downTiltedForward(a);
+                if (thrusterForbidden(suit, specs[i].role, specs[i].side, v)) continue;
+                if (!tableOf(suit).clear[i].test(thrusterClearanceCell(v))) continue;
+                EXPECT_TRUE(thrusterPodAllows(suit, tableOf(suit), pods, i, v, k_long))
+                    << suit::name(suit) << " pod " << i << " a " << a;
+            }
+        }
+    }
+}
+
+/// \brief `pods` at rest with pod `j` moved so that, slid for `v`, it sits `along` mm down pod
+///   `i`'s slid column along `v` (identity frames).
+std::vector<ThrusterPodInput> withPodInColumn(suit::SuitType suit, std::size_t i, std::size_t j,
+                                              Vec3<double> const& v, double along) {
+    std::vector<ThrusterPodInput> pods = restInputs(suit);
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    Vec3<double> const slid_i =
+        pods[i].center_mm + thrusterSlideMm(suit, specs[i].role, specs[i].side, v);
+    pods[j].center_mm =
+        slid_i + (v * along) - thrusterSlideMm(suit, specs[j].role, specs[j].side, v);
+    return pods;
+}
+
+/// \brief The first forward-and-down tilt (1..30 degrees) along which main pod `i` fires at rest.
+std::optional<Vec3<double>> allowedForwardDown(suit::SuitType suit, std::size_t i) {
+    std::vector<ThrusterPodInput> const pods = restInputs(suit);
+    for (int a = 1; a <= 30; ++a) {
+        Vec3<double> const v = downTiltedForward(a);
+        if (thrusterPodAllows(suit, tableOf(suit), pods, i, v, k_long)) return v;
+    }
+    return std::nullopt;
+}
+
+TEST(ThrusterPodAllowsHeelRuleTest, ANonHeelOrbInAMainsForwardDownColumnStillBlocks) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        std::optional<std::size_t> const i = firstPodOf(specs, isMainPod);
+        ASSERT_TRUE(i.has_value()) << suit::name(suit);
+        std::optional<std::size_t> const j = firstPodOf(specs, isMainPod, *i);
+        ASSERT_TRUE(j.has_value()) << suit::name(suit);
+        std::optional<Vec3<double>> const v = allowedForwardDown(suit, *i);
+        ASSERT_TRUE(v.has_value()) << suit::name(suit);
+        std::vector<ThrusterPodInput> const pods = withPodInColumn(suit, *i, *j, *v, 500.0);
+        EXPECT_FALSE(thrusterPodAllows(suit, tableOf(suit), pods, *i, *v, k_long))
+            << suit::name(suit);
+    }
+}
+
+TEST(ThrusterPodAllowsHeelRuleTest, AHeelOrbInAMainsForwardDownColumnDoesNotBlock) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        std::optional<std::size_t> const i = firstPodOf(specs, isMainPod);
+        std::optional<std::size_t> const j = firstPodOf(specs, isHeelPod);
+        if (!j.has_value()) continue;  // a suit without heel orbs
+        ASSERT_TRUE(i.has_value()) << suit::name(suit);
+        std::optional<Vec3<double>> const v = allowedForwardDown(suit, *i);
+        ASSERT_TRUE(v.has_value()) << suit::name(suit);
+        std::vector<ThrusterPodInput> const pods = withPodInColumn(suit, *i, *j, *v, 500.0);
+        EXPECT_TRUE(thrusterPodAllows(suit, tableOf(suit), pods, *i, *v, k_long))
+            << suit::name(suit);
+    }
+}
+
+TEST(ThrusterPodAllowsHeelRuleTest, AHeelOrbStraightBelowAMainBlocksItsStraightDownExhaust) {
+    Vec3<double> const down{0.0, 0.0, -1.0};
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        std::optional<std::size_t> const j = firstPodOf(specs, isHeelPod);
+        if (!j.has_value()) continue;  // a suit without heel orbs
+        bool checked = false;
+        for (std::size_t i = 0; i < specs.size(); ++i) {
+            if (!isMainPod(specs[i].role)) continue;
+            if (!thrusterPodAllows(suit, tableOf(suit), restInputs(suit), i, down, k_long)) {
+                continue;
+            }
+            checked = true;
+            std::vector<ThrusterPodInput> const pods = withPodInColumn(suit, i, *j, down, 500.0);
+            EXPECT_FALSE(thrusterPodAllows(suit, tableOf(suit), pods, i, down, k_long))
+                << suit::name(suit) << " pod " << i;
+        }
+        EXPECT_TRUE(checked) << suit::name(suit);
+    }
+}
+
+ThrusterGeometry podAt(Vec3<double> const& c, ThrusterRole role) {
+    return ThrusterGeometry{.center = {.right = static_cast<int>(std::lround(c.x)) * mm,
+                                       .forward = static_cast<int>(std::lround(c.y)) * mm,
+                                       .up = static_cast<int>(std::lround(c.z)) * mm},
+                            .radius = k_orb_r * mm,
+                            .side = ThrusterSide::k_right,
+                            .role = role};
+}
+
+bool hasOrbEntry(std::vector<FieldViolation> const& v, std::size_t pod, std::size_t k,
+                 std::size_t obstacle) {
+    FieldViolation const want{
+        .pod = pod, .direction = k, .kind = FieldObstacleKind::k_orb, .obstacle = obstacle};
+    return std::find(v.begin(), v.end(), want) != v.end();
+}
+
+// A main's allowed forward-and-down jet with a second orb in its column: a heel orb there is no
+// orb violation, a main orb there is.
+TEST(ThrusterFieldViolationsTest, AHeelOrbInAMainsForwardDownJetIsNoOrbViolationAMainIs) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    ThrusterRole const main = ThrusterRole::k_main_lower;
+    std::optional<std::size_t> jet;
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        JetDirection const g = k_jet_directions[k];
+        if (g.forward > 0 && g.up < 0 && !forbiddenBit(suit, main, k)) {
+            jet = k;
+            break;
+        }
+    }
+    ASSERT_TRUE(jet.has_value());
+    Vec3<double> const d = thrusterJetDirection(*jet, ThrusterSide::k_right);
+    Vec3<double> const c_main{100.0, 0.0, 1000.0};
+    Vec3<double> const target =
+        c_main + thrusterJetSlideMm(suit, main, ThrusterSide::k_right, *jet) + (d * 500.0);
+    for (ThrusterRole const other : {ThrusterRole::k_heel_outer, ThrusterRole::k_main_upper}) {
+        std::array<ThrusterGeometry, 2> const pods{
+            podAt(c_main, main),
+            podAt(target - thrusterSlideMm(suit, other, ThrusterSide::k_right, d), other)};
+        std::vector<FieldViolation> const v = thrusterFieldViolations(suit, {}, pods, k_long);
+        EXPECT_EQ(hasOrbEntry(v, 0, *jet, 1), !isHeelPod(other)) << static_cast<int>(other);
+    }
+}
+
+// Smoke: the medium at rest, lit along straight down tilted 8 degrees forward: both upper mains
+// fire.
+TEST(ThrusterFiringTest, TheMediumsUpperMainsFireDownTiltedEightDegreesForward) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    std::vector<ThrusterPodInput> const pods = restInputs(suit);
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    auto const fires =
+        thrusterFiring(suit, tableOf(suit), pods, k_heading, downTiltedForward(8.0), true, k_long);
+    int uppers = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (specs[i].role != ThrusterRole::k_main_upper) continue;
+        ++uppers;
+        EXPECT_TRUE(fires[i].firing) << "pod " << i;
+    }
+    EXPECT_EQ(uppers, 2);
 }
 
 }  // namespace

@@ -214,13 +214,14 @@ struct ThrusterFire {
 /// \brief Whether orb `index` may fire along world direction `v`: `!thrusterForbidden(suit, role,
 ///   side, b)`, `clearance.clear[index].test(thrusterClearanceCell(b))` with `b = (dot(right, v),
 ///   dot(forward, v), dot(up, v))` of `pods[index]`, and `flameClearsOrb(center_index +
-///   F_index(s_index), r, v, length, center_j + F_j(s_j), r_j)` for every `j != index`, where
+///   F_index(s_index), r, v, length, center_j + F_j(s_j), r_j)` for every `j != index` with
+///   `isThrusterOrbObstacle(role_index, role_j, b)` (thruster_exhaust.hpp; a heel orb does not
+///   block a main's forward-and-down exhaust), where
 ///   `center_j = pods[j].center_mm`, `s_j = thrusterSlideMm(suit, role_j, side_j, b_j)`, `b_j` the
 ///   components of `v` in pod `j`'s axes and `F_j(x) = x.x right_j + x.y forward_j + x.z up_j`
 ///   maps bone components back to world: every orb stands where the wanted exhaust `v` slides it
 ///   (role, side, radii from `suitThrusters(suit)`). \pre as `thrusterFiring`; `index <
 ///   pods.size()`; `v` unit.
-/// \todo ISSUE 26-11-25-17 Medium upper mains go dark 5-10 degrees forward of straight down
 [[nodiscard]] bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
                                      std::span<ThrusterPodInput const> pods, std::size_t index,
                                      Vec3<double> const& v, MilliMeterF64 length);
@@ -260,7 +261,9 @@ struct ThrusterFire {
 ///   with `d = thrusterJetDirection(k, side_i)`, `c'_i = c_i + thrusterJetSlideMm(suit, role_i,
 ///   side_i, k)` and `c'_j = c_j + thrusterSlideMm(suit, role_j, side_j, d)`: `{i, k,
 ///   k_body_part, j}` for `j = flameObstaclePart(parts, c'_i, r_i, d, length, role_i)` when it has
-///   a value, and `{i, k, k_orb, j}` for every `j != i` with `!flameClearsOrb(c'_i, r_i, d, length,
+///   a value, and `{i, k, k_orb, j}` for every `j != i` with `isThrusterOrbObstacle(role_i, role_j,
+///   d)` and
+///   `!flameClearsOrb(c'_i, r_i, d, length,
 ///   c'_j, r_j)` (`c` the pod's centre in mm, `r` its radius; slides from `suit`'s table by role
 ///   and side, also for candidate pods). Sorted by `(pod, direction, kind, obstacle)`. Empty means
 ///   every orb can fire along every jet direction its role allows. Pure, deterministic.
