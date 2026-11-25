@@ -147,7 +147,8 @@ TEST(SuitExhaustRaysTest, EveryRayHasAUnitDirectionAndTheDocumentedOriginLengthA
             expectNear(r.origin,
                        centreOf(pods[r.pod]) +
                            thrusterSlideMm(suit, pods[r.pod].role, pods[r.pod].side, r.direction) +
-                           (r.direction * (k_pod_outlet_depth_share * radius)));
+                           (r.direction * (k_pod_outlet_depth_share * radius)),
+                       k_tol);
             EXPECT_DOUBLE_EQ(r.length,
                              static_cast<double>(k_thruster_flame_length.numerical_value_in(mm)));
             EXPECT_DOUBLE_EQ(r.radius_mm, expectedRayRadius(radius));
@@ -330,6 +331,30 @@ TEST(SuitExhaustRaysTest, AMirrorPairsRaysAreMirroredInTheSameOrder) {
             }
         }
         EXPECT_GT(pairs, 0u);
+    }
+}
+
+// A main with a row in the slide table has at least one ray whose origin is slid off the rest
+// outlet (a non-zero `thrusterSlideMm` along the ray).
+TEST(SuitExhaustRaysTest, EveryMainWithASlideRowHasASlidRay) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            bool const has_row = std::any_of(
+                k_main_jet_slides.begin(), k_main_jet_slides.end(), [&](MainJetSlide const& row) {
+                    return row.suit == suit && row.role == pods[i].role;
+                });
+            if (!has_row) continue;
+            std::size_t slid = 0;
+            for (ExhaustRay const& r : raysOf(rays, i)) {
+                V const rest = centreOf(pods[i]) +
+                               (r.direction * (k_pod_outlet_depth_share * radiusOf(pods[i])));
+                if (len(r.origin - rest) > 1e-6) ++slid;
+            }
+            EXPECT_GT(slid, 0u) << "pod " << i;
+        }
     }
 }
 
