@@ -221,13 +221,16 @@
       Math.round(c[2] * 255) + ")";
   }
 
-  /** \brief Strokes the plan outline of a capsule: the projection of its axis segment
-   *   (capsulePlanEnds) grown by `radius` -- a circle of the radius at each projected end and
-   *   the two lines offset +-radius from the projected axis; a single circle when the projection
-   *   is shorter than 1 mm. Uses the context's current stroke style. */
-  function strokeCapsuleOutline(ctx, view, center, radius, halfLength, tiltDeg, towardDeg) {
+  /** \brief Strokes the plan outline of `record`, a capsule structure or capsule-form feature:
+   *   the projection of its axis segment (Editor.geometry.capsulePlanEnds) grown by radius_mm --
+   *   a circle of the radius at each projected end and the two lines offset +-radius from the
+   *   projected axis; a single circle at the centre when the projection is shorter than 1 mm.
+   *   Uses the context's current stroke style. */
+  function strokeCapsuleOutline(ctx, view, record) {
     var pxPerMm = view.zoom / view.cellMm;
-    var ends = Editor.geometry.capsulePlanEnds(center, halfLength, tiltDeg, towardDeg);
+    var radius = record.radius_mm;
+    var center = record.center_mm;
+    var ends = Editor.geometry.capsulePlanEnds(record);
     var dx = ends[1][0] - ends[0][0];
     var dy = ends[1][1] - ends[0][1];
     var len = Math.hypot(dx, dy);
@@ -289,8 +292,7 @@
         strokePolygon(ctx, view, f.points_mm, false);
         ctx.stroke();
       } else {
-        strokeCapsuleOutline(ctx, view, f.center_mm, f.radius_mm, f.half_length_mm, f.tilt_deg,
-                             f.tilt_toward_deg);
+        strokeCapsuleOutline(ctx, view, f);
       }
       ctx.restore();
     });
@@ -310,8 +312,7 @@
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      strokeCapsuleOutline(ctx, view, s.center_mm, s.radius_mm, s.half_length_mm || 0,
-                           s.tilt_deg || 0, s.tilt_toward_deg || 0);
+      strokeCapsuleOutline(ctx, view, s);
       ctx.restore();
       return;
     }
@@ -870,5 +871,6 @@
     drawSection: drawSection,
     tracePlanShape: tracePlanShape,
     selectionHandles: selectionHandles,
+    LOOK_COLORS: LOOK_COLORS,
   };
 })();
