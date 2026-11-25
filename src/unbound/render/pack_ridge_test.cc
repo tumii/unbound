@@ -14,6 +14,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -151,31 +152,6 @@ class PackRidgeTest : public ::testing::TestWithParam<suit::SuitType> {};
 INSTANTIATE_TEST_SUITE_P(EverySuit, PackRidgeTest, ::testing::ValuesIn(k_suits));
 
 // --- packRidgeOutsideMm ---
-
-TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnInside) {
-    suit::SuitType const suit = GetParam();
-    double const clear = floorOf(suit) + (3.0 * k_pack_shell_mm);
-    double const extension_low =
-        whole(bodyLandmarks(suitGeometry(suit).body_proportions).backpack_top) -
-        k_spine_arm_radius_mm - (4.0 * k_pack_shell_mm);
-    std::size_t inside = 0;
-    forPackGrid(suit, [&](double r, double f, double u) {
-        if (u < clear) return;
-        double const value = packRidgeOutsideMm(suit, r, f, u);
-        double const body = packBodyOutsideMm(suit, r, f, u);
-        if (u >= extension_low) {
-            if (value < 0.0) ++inside;
-            return;
-        }
-        if (body <= std::min(0.0, u - floorOf(suit) - (2.0 * k_pack_shell_mm))) {
-            ASSERT_EQ(value, body);
-        } else {
-            ASSERT_GT(value, 0.0);
-        }
-        if (value < 0.0) ++inside;
-    });
-    EXPECT_GT(inside, 0U) << "the spine stands above the floor";
-}
 
 TEST_P(PackRidgeTest, EveryPointBelowTheRidgeBottomIsOutside) {
     suit::SuitType const suit = GetParam();
@@ -379,6 +355,57 @@ double anvilTop(suit::SuitType suit) {
     }
     return top + k_pack_shell_mm;
 }
+// The anvil's rear-to-front reach `G` as `spineRidgeOutsideMm` defines it.
+double anvilFront(suit::SuitType suit) {
+    double front = -std::numeric_limits<double>::infinity();
+    for (ArmSocket const& s : armSockets(suit)) {
+        if (std::fabs(s.root[0]) < topHalfWidth(suit)) continue;
+        front = std::max(
+            front, s.root[1] + k_socket_sink_mm + (k_arm_pad_radius_share * s.joint_radius_mm));
+    }
+    return front + k_pack_shell_mm;
+}
+// True within the ridge's top extension's box grown by `grow`: the anvil's box, or the arm's
+// capsule (either side).
+bool nearTopExtension(suit::SuitType suit, double r, double f, double u, double grow) {
+    if (hasAnvil(suit)) {
+        return std::fabs(r) <= anvilHalfWidth(suit) + grow && f >= rearPlane(suit) - grow &&
+               f <= anvilFront(suit) + grow && u >= topOf(suit) - grow &&
+               u <= anvilTop(suit) + grow;
+    }
+    return nearArm(suit, r, f, u, grow);
+}
+
+TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnInside) {
+    suit::SuitType const suit = GetParam();
+    double const clear = floorOf(suit) + (3.0 * k_pack_shell_mm);
+    std::size_t inside = 0;
+    // Grid points where the value is not the body's, split by the body's sign, with the first of
+    // each: the clause promises none.
+    std::array<std::size_t, 2> differ{};
+    std::array<std::string, 2> first;
+    forPackGrid(suit, [&](double r, double f, double u) {
+        if (u < clear) return;
+        if (nearTopExtension(suit, r, f, u, 2.0 * k_pack_shell_mm)) return;
+        double const value = packRidgeOutsideMm(suit, r, f, u);
+        double const body = packBodyOutsideMm(suit, r, f, u);
+        if (body <= u - floorOf(suit) - (2.0 * k_pack_shell_mm)) {
+            std::size_t const k = body < 0.0 ? 0 : 1;
+            if (value != body && differ[k]++ == 0) {
+                first[k] = ::testing::PrintToString(std::array<double, 5>{r, f, u, body, value});
+            }
+        } else {
+            ASSERT_GT(value, 0.0) << r << " " << f << " " << u;
+        }
+        if (value < 0.0) ++inside;
+    });
+    EXPECT_EQ(differ[0], 0U) << "inside points off the body; first (r, f, u, body, value) "
+                             << first[0];
+    EXPECT_EQ(differ[1], 0U) << "outside points off the body; first (r, f, u, body, value) "
+                             << first[1];
+    EXPECT_GT(inside, 0U) << "the spine stands above the floor";
+}
+
 // True where `spineRidgeOutsideMm`'s width clauses promise the point outside.
 bool outsideByWidth(suit::SuitType suit, double r, double u) {
     double const t = k_pack_shell_mm;
@@ -980,11 +1007,13 @@ TEST_P(SpineRidgeTest, TheInsetLeavesTheSocketCupsAsTheyAre) {
 TEST_P(SpineRidgeTest, TheWholeSectionEndsUnderTheBossOrAtTheCrownWhichStillClosesWhenInset) {
     suit::SuitType const suit = GetParam();
     double const top = spineRidgeWholeSectionTopMm(suit);
+    // On a suit with a shoulder arm, no higher than under the arm's blend.
+    double const under_arm = armBandLow(suit);
     if (hasSocketOnRidge(suit)) {
-        EXPECT_NEAR(top, topOf(suit) - (3.0 * k_pack_shell_mm), k_tol);
+        EXPECT_NEAR(top, std::min(topOf(suit) - (3.0 * k_pack_shell_mm), under_arm), k_tol);
         return;
     }
-    EXPECT_NEAR(top, crownBottom(suit), k_tol);
+    EXPECT_NEAR(top, std::min(crownBottom(suit), under_arm), k_tol);
     // With an anvil the solid goes on above `T`; the crown's clauses hold below `T - 2 t`, so
     // there the inset solid still narrows upward through the crown's upper half.
     if (hasAnvil(suit)) {
