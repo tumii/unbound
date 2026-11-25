@@ -974,6 +974,23 @@ cc_test(
     ],
 )
 
+# The hand-edited default katabatic_ta: bevelled base plates under solid flag buildings with corner
+# pylons; one tapered side tower with arches, block and pyramid; a tilted bridge deck on four posts;
+# flat vehicle pads bevelled into the ground.
+cc_test(
+    name = "katabatic_ta_test",
+    srcs = ["katabatic_ta_test.cc"],
+    data = ["//maps:katabatic_ta_fpsmap"],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "dangerous_crossing_t1_test",
     srcs = ["dangerous_crossing_t1_test.cc"],
