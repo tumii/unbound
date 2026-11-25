@@ -33,3 +33,8 @@ Checklist: STATUS touched: presentation pack sentence; issues touched: 26-11-02-
 rock_garden's rocks, cliff and crystal draw as weathered surface-nets solids and a faceted, self-lit crystal that throws a static cyan light; feature blocks emit no planar geometry. Two fix rounds (seated block bottoms, crystal/wall light balance, bound documentation); art critic: mergeable after round 2.
 MERGED 86cdfb1, 826 unit + 15 smoke.
 Checklist: STATUS touched: presentation feature-mesh bullet; issues touched: 26-11-25-01 to -04 filed with code links; PLAYTEST touched: P-MAP-90; KEYS unchanged; MAP touched: render feature_mesh; plan deleted; worktree removed; no journals.
+
+### unstructured-editor
+The browser map editor draws, selects, moves and edits capsule structures and rocks, cliffs (with vertex editing) and crystals, and keeps each feature's authored form on save. No tester (the plan has no test contract), no picture (browser tool); the JavaScript was only read, never run. Reviewer: mergeable, two low defects filed.
+MERGED b0a57b7, 826 unit + 15 smoke.
+Checklist: STATUS touched: maps editor bullet; issues touched: 26-11-25-05 filed with link, 26-09-13-12 gains (d); PLAYTEST touched: P-MAP-91; KEYS unchanged (editor keys live in maps/tools/README.md); MAP unchanged (no C++ module); plan deleted; worktree removed; no journals.
