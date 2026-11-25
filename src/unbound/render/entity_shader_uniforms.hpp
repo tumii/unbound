@@ -110,7 +110,8 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   the only term that may reach 1. Alpha the palette's. A mail fragment of a draw whose `view.w`
 ///   is `skinPatternSwitch(SkinPattern::k_plate_mail)` takes `palette[k_primary].rgb *
 ///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail axis,
-///   the `k_primary` highlight and no emissive term, with `{shade, tilt} = mailPatternAt(arc, t,
+///   the `k_primary` highlight times `cap` (so an end cap, where the pattern has faded, is matte)
+///   and no emissive term, with `{shade, tilt} = mailPatternAt(arc, t,
 ///   footprint)` (render/mail_pattern.hpp; arc and t as the lattices' below with `H =
 ///   k_mail_scale_width_mm`, the footprint the larger of the ring's derivative in plates per pixel
 ///   and `fwidth(t / P)`) times the end-cap fade: `{mix(1, shade, cap), cap tilt}`, `cap` as the
@@ -131,7 +132,12 @@ inline constexpr EntityLighting k_lit_entity_lighting{0.65f,        0.65f, 0.35f
 ///   seam}`. Their
 ///   arc is `n H phi / (2 pi)` and their t `skin_t_mm n H / girth`, `n = skinRingCells(girth, H)`;
 ///   the arc's footprint comes from the ring's derivative, the t's from `fwidth(t / H)`.
-///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment whose vertex tone has
+///   With `view.w` 0 a mail fragment draws as its palette tone. A fragment of a draw whose
+///   `view.w` is `skinPatternSwitch(SkinPattern::k_tube_stripe)` and whose palette index is
+///   `MeshTone::k_emissive` takes, with `w = tubeStripeEdgeWeight(|n · view.xyz|)`
+///   (render/tube_skin.hpp; `w = 1` for a zero `view.xyz`), the colour `mix(palette[k_primary],
+///   palette[k_emissive], w)` and its emissive term times `w`; every other fragment of that draw
+///   is unchanged. A fragment whose vertex tone has
 ///   `k_tone_self_glow_bit` (render/entity_vertex.hpp) adds `hue(palette[tone]) * glow.x *
 ///   k_tone_self_glow_weight * rim_weight` to its emissive term, whatever `tone_glow[tone]`; a mail
 ///   fragment drawn as a skin pattern adds nothing.

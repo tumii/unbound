@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 
@@ -19,6 +20,29 @@ inline constexpr std::size_t k_tube_skin_max_rings = 24;
 inline constexpr std::size_t k_tube_skin_stripe_count = 3;
 /// \brief Adjacent sides one stripe covers (engineering): 30 degrees of arc.
 inline constexpr std::size_t k_tube_skin_stripe_sides = 2;
+
+/// \brief The facing (`|n · v|`, `n` the skin's unit normal, `v` the unit direction to the
+///   camera) at and below which a stripe draws as the tube's body (engineering: within about 10
+///   degrees of the outline a stripe of a trunk-sized tube is narrower than a pixel at play
+///   distance, and unlit it would draw as a broken bright line along the outline).
+inline constexpr double k_tube_stripe_edge_fade_start = 0.17;
+/// \brief The facing at and above which a stripe draws in full (engineering: 30 degrees from the
+///   outline, one stripe's width, so of three stripes one always shows in full).
+inline constexpr double k_tube_stripe_edge_fade_end = 0.5;
+
+/// \brief How much of a stripe shows on a tube skin fragment of facing `facing` (`|n · v|`): 0 at
+///   and below `k_tube_stripe_edge_fade_start`, 1 at and above `k_tube_stripe_edge_fade_end`,
+///   the smoothstep `t² (3 - 2 t)` of the linear share `t` between; monotone. The fragment's
+///   colour is the body colour mixed to the stripe colour by this weight, and its emissive term
+///   is multiplied by it, so a stripe never draws as a sliver along the tube's outline. The CPU
+///   statement of the `k_tube_stripe` branch of `shaders/entity.frag`. Pure.
+[[nodiscard]] constexpr double tubeStripeEdgeWeight(double facing) {
+    double const share =
+        std::clamp((facing - k_tube_stripe_edge_fade_start) /
+                       (k_tube_stripe_edge_fade_end - k_tube_stripe_edge_fade_start),
+                   0.0, 1.0);
+    return share * share * (3.0 - (2.0 * share));
+}
 
 /// \brief One cross-section of a tube: its centre (world mm) and its two half axes, each a
 ///   direction scaled by the section's half extent along it. A round section of radius `r` on a

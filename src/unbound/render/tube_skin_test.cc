@@ -9,8 +9,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <set>
 #include <span>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
@@ -297,6 +301,71 @@ TEST(TubeSkinSmoke, StalkPathFormsAnOutwardSurfaceHuggingItsAxis) {
         ASSERT_LE(best, max_r + 1e-6) << "index " << i;
     }
     expectOutward(mesh, rings);
+}
+
+TEST(TubeStripeEdgeWeightTest, TheFadeLiesInsideTheRangeOfACosine) {
+    EXPECT_GT(k_tube_stripe_edge_fade_start, 0.0);
+    EXPECT_LT(k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_end);
+    EXPECT_LE(k_tube_stripe_edge_fade_end, 1.0);
+}
+
+TEST(TubeStripeEdgeWeightTest, AtAndBelowTheFadeStartNoStripeShows) {
+    static_assert(tubeStripeEdgeWeight(0.0) == 0.0);
+    for (double const facing :
+         {0.0, 0.5 * k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_start}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(facing), 0.0) << facing;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, AtAndAboveTheFadeEndTheStripeShowsInFull) {
+    for (double const facing :
+         {k_tube_stripe_edge_fade_end, 0.5 * (k_tube_stripe_edge_fade_end + 1.0), 1.0}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(facing), 1.0) << facing;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, BetweenItIsTheSmoothstepOfTheLinearShare) {
+    for (double const share : {0.1, 0.25, 0.5, 0.75, 0.9}) {
+        double const facing =
+            k_tube_stripe_edge_fade_start +
+            (share * (k_tube_stripe_edge_fade_end - k_tube_stripe_edge_fade_start));
+        EXPECT_NEAR(tubeStripeEdgeWeight(facing), share * share * (3.0 - (2.0 * share)), 1e-12)
+            << share;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, IsMonotoneOverTheWholeFacingRange) {
+    constexpr int k_steps = 400;
+    double previous = tubeStripeEdgeWeight(0.0);
+    for (int i = 1; i <= k_steps; ++i) {
+        double const w = tubeStripeEdgeWeight(static_cast<double>(i) / k_steps);
+        EXPECT_GE(w, previous) << i;
+        EXPECT_GE(w, 0.0);
+        EXPECT_LE(w, 1.0);
+        previous = w;
+    }
+}
+
+// The shader's `k_tube_stripe` branch reads its own copy of the fade's ends.
+TEST(TubeStripeEdgeWeightTest, TheShaderMirrorsTheFadeEnds) {
+    char const* const root = std::getenv("TEST_SRCDIR");
+    ASSERT_NE(root, nullptr);
+    std::ifstream file(std::string(root) + "/_main/src/unbound/render/shaders/entity.frag");
+    ASSERT_TRUE(file.good());
+    std::stringstream source;
+    source << file.rdbuf();
+    std::string const text = source.str();
+    auto const mirrored = [&](std::string const& name) {
+        std::string const declaration = "const float " + name + " = ";
+        std::size_t const at = text.find(declaration);
+        EXPECT_NE(at, std::string::npos) << name;
+        if (at == std::string::npos) return -1.0f;
+        return std::strtof(text.c_str() + at + declaration.size(), nullptr);
+    };
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_start"),
+                    static_cast<float>(k_tube_stripe_edge_fade_start));
+    EXPECT_FLOAT_EQ(mirrored("k_tube_stripe_edge_fade_end"),
+                    static_cast<float>(k_tube_stripe_edge_fade_end));
 }
 
 }  // namespace

@@ -1633,6 +1633,7 @@ cc_test(
 cc_test(
     name = "tube_skin_test",
     srcs = ["tube_skin_test.cc"],
+    data = ["shaders/entity.frag"],
     deps = [
         ":camera3d",
         ":entity_vertex",
@@ -2178,6 +2179,7 @@ cc_library(
         ":neck_form",
         ":pack_ridge",
         ":seat_form",
+        ":spine_foot",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
         "//unbound/common:enum",
@@ -2322,6 +2324,53 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "spine_foot",
+    srcs = ["spine_foot.cpp"],
+    hdrs = ["spine_foot.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":thruster_root",
+        ":thruster_stalk",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+    ],
+)
+
+cc_test(
+    name = "spine_foot_test",
+    srcs = ["spine_foot_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        ":pack_ridge",
+        ":spine_foot",
+        ":thruster_root",
+        ":thruster_stalk",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Walks every suit's ridges along every rest exhaust column and runs past the default limit
 # (about 310 s). In the smoke stage for the same reason.
 cc_test(
@@ -2339,8 +2388,10 @@ cc_test(
         ":faction_style",
         ":mount_mesh",
         ":pack_ridge",
+        ":spine_foot",
         ":suit_mesh",
         ":thruster_root",
+        ":thruster_stalk",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
@@ -2503,6 +2554,7 @@ cc_library(
         ":rigid_plate",
         ":seat_form",
         ":plate_mesh",
+        ":spine_foot",
         ":surface_hit",
         ":surface_nets",
         "//src/unbound/animation:thruster_mount",
@@ -2546,6 +2598,7 @@ cc_test(
         ":rigid_plate",
         ":neck_form",
         ":seat_form",
+        ":spine_foot",
         ":suit_mesh",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",

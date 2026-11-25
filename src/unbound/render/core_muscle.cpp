@@ -10,6 +10,7 @@
 #include "src/unbound/render/neck_form.hpp"
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -203,7 +204,7 @@ SkinSolid skinSolid(suit::SuitType suit, std::size_t part_index) {
 double musclesOutsideMm(SkinSolid const& solid, Point const& p) {
     double plain = bodyPartOutsideMm(solid.host, p[0], p[1], p[2]);
     if (solid.carries_ridge) {
-        plain = smoothMin(plain, spineRidgeOutsideMm(solid.suit, p[0], p[1], p[2]),
+        plain = smoothMin(plain, spineRidgeDrawnOutsideMm(solid.suit, p[0], p[1], p[2]),
                           k_core_muscle_union_mm);
     }
     if (solid.muscles.empty()) return plain;
@@ -381,8 +382,9 @@ EntityMeshData buildCoreSkinPartMesh(suit::SuitType suit, std::size_t part_index
         }
     }
     if (solid.carries_ridge) {
-        PackBounds const ridge = spineRidgeBounds(suit);
-        Point const ridge_low{ridge.low[0], ridge.low[1], spineRidgeBottomMm(suit) - (2.0 * cell)};
+        PackBounds const ridge = spineRidgeDrawnBounds(suit);
+        Point const ridge_low{ridge.low[0], ridge.low[1],
+                              std::min(ridge.low[2], spineRidgeBottomMm(suit) - (2.0 * cell))};
         for (std::size_t axis = 0; axis < 3; ++axis) {
             bounds[0][axis] = std::min(bounds[0][axis], ridge_low[axis]);
             bounds[1][axis] = std::max(bounds[1][axis], ridge.high[axis]);

@@ -30,8 +30,10 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/thruster_root.hpp"
+#include "src/unbound/render/thruster_stalk.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -1252,7 +1254,8 @@ TEST_P(SpineRidgeTest, TheFootIsWiderThanTheStemAtTheFloorAndNarrowerThanTheTop)
 
 TEST_P(SpineRidgeTest, AtAndBelowTheFloorEveryPointAWallPastTheFootIsOutside) {
     suit::SuitType const suit = GetParam();
-    double const limit = footHalfWidth(suit) + k_pack_shell_mm;
+    double const limit = footHalfWidth(suit) +
+                         k_spine_foot_flare_mm[static_cast<std::size_t>(suit)] + k_pack_shell_mm;
     PackBounds const box = spineRidgeBounds(suit);
     for (double const inset : zeroAndLegalInsets(suit)) {
         SCOPED_TRACE(inset);
@@ -1326,7 +1329,8 @@ TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUnderside
     double const t = k_pack_shell_mm;
     double const bottom = spineRidgeBottomMm(suit);
     double const floor = floorOf(suit);
-    double const past = footHalfWidth(suit) + t + 1.0;
+    double const past =
+        footHalfWidth(suit) + k_spine_foot_flare_mm[static_cast<std::size_t>(suit)] + t + 1.0;
     double const across = footHalfWidth(suit) - (2.0 * t);
     for (double const inset : zeroAndLegalInsets(suit)) {
         SCOPED_TRACE(inset);
@@ -1351,6 +1355,77 @@ TEST_P(SpineRidgeTest, BelowTheFloorTheSeatMissesPastTheFootAndMeetsTheUnderside
         }
         EXPECT_GT(hits, 0);
     }
+}
+
+// --- the flare ---
+
+double footFlare(suit::SuitType suit) {
+    return k_spine_foot_flare_mm[static_cast<std::size_t>(suit)];
+}
+
+// The largest `|r|` inside the ridge at height `u`, over the foot's depth from the fall's rear
+// curve to its flat front: the drawn half width of the foot there.
+double footReach(suit::SuitType suit, double u) {
+    double const rear = spineRidgeRearMm(suit, u, 0.0);
+    double const front = coreBack(suit, floorOf(suit)) + k_spine_ridge_sink_mm;
+    double reach = 0.0;
+    for (double r = 0.0; r <= footHalfWidth(suit) + footFlare(suit) + (2.0 * k_pack_shell_mm);
+         r += 0.25) {
+        for (double f = rear; f <= std::max(rear, front); f += 1.0) {
+            if (spineRidgeOutsideMm(suit, r, f, u) < 0.0) {
+                reach = r;
+                break;
+            }
+        }
+    }
+    return reach;
+}
+
+TEST(SpineFootFlareTest, EveryFlareIsAtLeastATrunkRadiusAndAtMost45) {
+    for (double const flare : k_spine_foot_flare_mm) {
+        EXPECT_GE(flare, render::k_thruster_stalk_radius_mm);
+        EXPECT_LE(flare, 45.0);
+    }
+}
+
+TEST_P(SpineRidgeTest, TheFootIsWiderNearItsBottomThanNearTheFloor) {
+    suit::SuitType const suit = GetParam();
+    double const t = k_pack_shell_mm;
+    double const low = footReach(suit, spineRidgeBottomMm(suit) + t);
+    double const high = footReach(suit, floorOf(suit) - t);
+    EXPECT_GT(low, high);
+    EXPECT_GE(low, footHalfWidth(suit) + render::k_thruster_stalk_radius_mm - (2.0 * t));
+    EXPECT_LT(low, footHalfWidth(suit) + footFlare(suit) + t);
+}
+
+// Along the diagonal from the square corner `(W + D, B)` inward, the first millimetre is outside:
+// the corner is rounded, not a tip.
+TEST_P(SpineRidgeTest, TheFootsLowerOuterCornerIsRounded) {
+    suit::SuitType const suit = GetParam();
+    double const corner_r = footHalfWidth(suit) + footFlare(suit);
+    double const bottom = spineRidgeBottomMm(suit);
+    double const rear = spineRidgeRearMm(suit, bottom, 0.0);
+    int checked = 0;
+    for (double const inset : zeroAndLegalInsets(suit)) {
+        SCOPED_TRACE(inset);
+        for (double f = rear; f <= rear + k_spine_ridge_sink_mm; f += 2.0) {
+            for (double s = 0.25; s <= 1.0; s += 0.25) {
+                for (double const r : {corner_r - s, -(corner_r - s)}) {
+                    ++checked;
+                    EXPECT_GT(spineRidgeOutsideMm(suit, r, f, bottom + s, inset), 0.0)
+                        << r << " " << f << " " << s;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST_P(SpineRidgeTest, TheBoundsHoldTheFlaredFoot) {
+    suit::SuitType const suit = GetParam();
+    PackBounds const box = spineRidgeBounds(suit);
+    EXPECT_GE(box.high[0], footHalfWidth(suit) + footFlare(suit) + (2.0 * k_pack_shell_mm));
+    EXPECT_EQ(box.low[0], -box.high[0]);
 }
 
 // --- the tube roots inside the ridge ---
@@ -1413,7 +1488,7 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
                 ? static_cast<double>(
                       (k_plate_seat_gap + (3 * layout.plate_thickness)).numerical_value_in(mm))
                 : 0.0;
-        expected = buildSpineRidgeMesh(suit, chest, inset);
+        expected = buildDrawnSpineRidgeMesh(suit, chest, inset);
     }
     bool const cup = style().armour == render::ArmourStyle::k_faceted_plates;
     for (ArmSocket const& s : armSockets(suit)) {
