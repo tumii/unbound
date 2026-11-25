@@ -739,6 +739,21 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
   - Wrong: a trunk standing off the ridge or the back; a gap between trunk and foot; a kink or crease on a light or medium trunk; the foot touching an orb or a stowed gun; a step at DEEP's chevron end that shows from the side; thin cyan lines along trunk outlines (ISSUE 26-11-24-19).
   - Over-corrected: a foot that reads as a separate block or backpack, or one that reaches down between the orbs.
   - Judge (art critic): CORE's foot is narrower than the root pair, so the trunks read as pressed onto the glutes rather than grown from the spine (ISSUE 26-11-24-16); DEEP's foot is a smooth glossy wedge with horn tips (ISSUE 26-11-24-17); the heavy's corner trunks cross the inner ones and the eight read as one bundle (ISSUE 26-11-24-18); say whether the heavy's corner and rear trunks read as too tightly bent (ISSUE 26-11-16-01 (d)); taste: the medium's corner trunks hook sharply down; the heavy's trunks stand back like a rake in profile; DEEP's eight bell collars are busy from behind.
+- P-REN-126 Heavy anvil. (stills `generated/sv/backside-anvil/`) `./play`, team CORE then DEEP, heavy suit, full loadout, third person at 1280x720 and 1920x1080: from behind at 3 m, from the exact side at 3 m, from above-behind at 2 m. Then look up and down through the whole pitch range, draw each weapon, and switch through every gun so both arms move.
+  - Correct:
+    - the ridge widens at the top into a bar across the upper back that both arm pads sit on;
+    - no pad hangs in the air;
+    - the bar stays clear of the helmet at every look pitch;
+    - no stowed gun touches it;
+    - no arm passes through it while drawing or switching.
+  - Known and accepted until the next plan: the shoulder trunks start inside the bar and pass by the pads.
+  - Wrong:
+    - a pad floating over the yoke;
+    - the helmet cutting into the bar;
+    - an arm or gun passing through it;
+    - a gap between bar and back.
+  - Over-corrected: the bar reads as a backpack or a yoke on top of the shoulders, or it stands above the shoulder line.
+  - Also: say whether DEEP's shoulder plate cutting into the anvil's outer ends (ISSUE 26-11-25-06) and the anvil's bare top face (ISSUE 26-11-25-07) bother you; and whether the anvil reads as a backpack lid from behind (art critic's taste note).
 - P-REN-125 MERC pack fall. `./play` (stills `generated/sv/backside-merc-fall/`), team MERC, each suit, full loadout (both stows filled), third person at 1280x720 and 1920x1080: from behind at 3 m, from the exact side at 3 m, a quarter view from below at 2 m; idle, then jet down, back and to each side.
   - Correct: the panel's lower edge turns down in a short steep curve into the back across its whole width, with no hanging end; every main stilt starts inside that curve; no stilt passes through a stowed gun or another orb.
   - Accepted: a recess between the panel's front and the back above the curve (side view); the heavy's outer upper stilt running close under the panel's corner; the heavy's lower stilt nearly touching the lowest stowed gun.
