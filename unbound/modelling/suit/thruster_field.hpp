@@ -13,9 +13,8 @@
 
 // The 26 jet directions of the movement CSV ("'direction' is the linear combination of
 // x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per suit and thruster
-// role, which of them lie outside the role's field of fire (whether a bottom-row role is the
-// outermost pair reads the suit's role set, thruster_placement.hpp). Constexpr. The
-// firing rule over them is animation/thruster_firing.hpp.
+// role, which of them lie outside the role's field of fire (the main roles' few exceptions are
+// per suit). Constexpr. The firing rule over them is animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
 
@@ -47,39 +46,52 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
     return directions;
 }();
 
+/// \brief One main (suit, role, jet) pair outside the field even though the main rule allows it;
+///   `jet` in the right-twin frame `(out, forward, up)`.
+struct MainFieldException {
+    suit::SuitType suit;
+    ThrusterRole role;
+    JetDirection jet;
+};
+
+/// \brief The three main (suit, role, jet) pairs outside the field even though the main rule
+///   allows them (developer decision: measured slides of 107 to 202 mm against the hip joint and
+///   the cluster's outer lower orb): medium `k_main_upper` (-1, 1, -1), heavy `k_main_rear`
+///   (-1, 1, -1) and (0, 1, -1), jets in the right-twin frame `(out, forward, up)`.
+inline constexpr std::array<MainFieldException, 3> k_main_field_exceptions{{
+    {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {-1, 1, -1}},
+    {suit::SuitType::k_heavy, ThrusterRole::k_main_rear, {-1, 1, -1}},
+    {suit::SuitType::k_heavy, ThrusterRole::k_main_rear, {0, 1, -1}},
+}};
+
 /// \brief Bit `k` set iff `k_jet_directions[k] = (o, f, u)` is outside the field of fire of `role`
-///   on `suit`. `outermost` is true for `k_main_lower_outer`, and for `k_main_lower` when
-///   `thrusterRoles(suit)` has no `k_main_lower_outer`. `k_main_lower`, `k_main_lower_outer`:
-///   `u == 1 || f == 1 || (f == 0 && u == 0 && (o == -1 || !outermost))` (10 allowed when
-///   outermost: back and down, 45° to either side and straight out; 9 otherwise);
-///   `k_main_rear`: `u == 1 || f == 1 || (f == 0 && u == 0)` (9 allowed); `k_main_upper`:
-///   `u == 1 || f == 1 || o == -1` (7 allowed: down, back, outward, never inward);
-///   `k_shoulder`: `o == -1 || (f == 1 && u == -1)` (15 allowed); `k_waist`: `o == -1 || u == 1 ||
-///   (f == 1 && u == -1)` (9 allowed); `k_heel_outer`: `f >= 0 && u >= 0 && o <= 0` (19
-///   allowed: every direction with a backward, downward or outward part); `k_heel_inner`: `f >= 0
-///   && u >= 0` (15 allowed: every direction with a downward or backward part). The bottom-row
-///   roles depend on `suit`; the heel rules do not. Bits 26..31 are zero. Pure.
-/// \pre `suit` valid. For a role outside `thrusterRoles(suit)` the result is still the role's rule
-///   above with `outermost` as defined (always true for `k_main_lower_outer`), though no orb of
-///   `suit` uses it.
+///   on `suit`.
+///   - The main roles (`isMainThruster`: `k_main_lower`, `k_main_upper`, `k_main_lower_outer`,
+///     `k_main_rear`): `!(u == -1 || f == -1 || (o == 1 && f == 0 && u == 0))`, or (`suit`,
+///     `role`, `(o, f, u)`) in `k_main_field_exceptions`. So 16 allowed: every downward
+///     direction, every backward one and straight out; 15 for the medium's `k_main_upper`, 14 for
+///     the heavy's `k_main_rear`.
+///   - `k_shoulder`: `o == -1 || (f == 1 && u == -1)` (15 allowed).
+///   - `k_waist`: `o == -1 || u == 1 || (f == 1 && u == -1)` (9 allowed).
+///   - `k_heel_outer`: `f >= 0 && u >= 0 && o <= 0` (19 allowed: every direction with a backward,
+///     downward or outward part).
+///   - `k_heel_inner`: `f >= 0 && u >= 0` (15 allowed: every direction with a downward or
+///     backward part).
+///   Only the main roles depend on `suit`. Bits 26..31 are zero. Pure, constexpr.
+/// \pre `suit` valid. For a role outside `thrusterRoles(suit)` the result is the role's rule.
 [[nodiscard]] constexpr U32 thrusterForbiddenMask(suit::SuitType suit, ThrusterRole role) {
-    auto const [roles, count] = thrusterRoles(suit);
-    bool has_outer = false;
-    for (std::size_t q = 0; q < count; ++q) {
-        has_outer = has_outer || roles[q] == ThrusterRole::k_main_lower_outer;
-    }
-    bool const outermost = role == ThrusterRole::k_main_lower_outer ||
-                           (role == ThrusterRole::k_main_lower && !has_outer);
-    auto const forbidden = [role, outermost](JetDirection d) {
-        bool const level = d.forward == 0 && d.up == 0;
+    auto const forbidden = [suit, role](JetDirection d) {
         switch (role) {
             case ThrusterRole::k_main_lower:
             case ThrusterRole::k_main_lower_outer:
-                return d.up == 1 || d.forward == 1 || (level && (d.out == -1 || !outermost));
             case ThrusterRole::k_main_rear:
-                return d.up == 1 || d.forward == 1 || level;
             case ThrusterRole::k_main_upper:
-                return d.up == 1 || d.forward == 1 || d.out == -1;
+                return !(d.up == -1 || d.forward == -1 ||
+                         (d.out == 1 && d.forward == 0 && d.up == 0)) ||
+                       std::ranges::any_of(
+                           k_main_field_exceptions, [&](MainFieldException const& e) {
+                               return e.suit == suit && e.role == role && e.jet == d;
+                           });
             case ThrusterRole::k_shoulder:
                 return d.out == -1 || (d.forward == 1 && d.up == -1);
             case ThrusterRole::k_waist:
