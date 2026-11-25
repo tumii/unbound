@@ -10,6 +10,7 @@
 
   var KEY_TOOL = {
     v: "select", r: "raise", l: "lower", s: "smooth", b: "box", w: "wedge", a: "arc",
+    k: "rock", y: "crystal", c: "cliff",
     1: "regionCircle", 2: "regionWall", 3: "regionPolygon",
     4: "zoneCircle", 5: "zoneRectangle", 6: "zonePolygon", 7: "captureZone",
     f: "objective", o: "bounds", x: "observer",
@@ -103,13 +104,14 @@
     if (state.selection.kind === "spawnZone") return m.spawnZones[state.selection.index];
     if (state.selection.kind === "zone") return m.zones[state.selection.index];
     if (state.selection.kind === "objective") return m.objectives[state.selection.index];
+    if (state.selection.kind === "feature") return m.features[state.selection.index];
     return null;
   }
 
   function arrayNameForKind(kind) {
     return {
       structure: "structures", region: "regions", spawnZone: "spawnZones", zone: "zones",
-      objective: "objectives",
+      objective: "objectives", feature: "features",
     }[kind];
   }
 
@@ -176,6 +178,7 @@
     if (kind === "region") return Editor.geometry.regionAabb(record, terrainAtLayer);
     if (kind === "spawnZone" || kind === "zone") return Editor.geometry.zoneAabb(record, terrainAt);
     if (kind === "objective") return Editor.geometry.objectiveAabb(record);
+    if (kind === "feature") return Editor.geometry.featureAabb(record, terrainAt);
     return null;
   }
 
@@ -192,6 +195,9 @@
     });
     model.structures.forEach(function (s, i) {
       out.push({ kind: "structure", index: i, record: s, aabb: computeAabbForRecord("structure", s, model) });
+    });
+    model.features.forEach(function (f, i) {
+      out.push({ kind: "feature", index: i, record: f, aabb: computeAabbForRecord("feature", f, model) });
     });
     model.objectives.forEach(function (o, i) {
       out.push({ kind: "objective", index: i, record: o, aabb: computeAabbForRecord("objective", o, model) });
@@ -231,7 +237,10 @@
       }
     }
     var toleranceMm = HANDLE_TOLERANCE_PX * millimetersPerScreenPixel();
-    var objects = selectableObjects(state.model);
+    var objects = selectableObjects(state.model).filter(function (o) {
+      return o.kind !== "feature" ||
+        Editor.geometry.featurePlanHit(o.record, world[0], world[1], toleranceMm, terrainZAt);
+    });
     var index = Editor.geometry.hitTest(objects.map(function (o) { return o.aabb; }), world[0], world[1], toleranceMm);
     state.selectedVertexIndex = null;
     if (index === null) {
@@ -260,6 +269,8 @@
       moved = Object.assign({}, record, { center_mm: [record.center_mm[0] + dx, record.center_mm[1] + dy, record.center_mm[2]] });
     } else if (kind === "objective") {
       moved = Object.assign({}, record, { position_mm: [record.position_mm[0] + dx, record.position_mm[1] + dy, record.position_mm[2]] });
+    } else if (kind === "feature") {
+      moved = Editor.geometry.moveRecordBy(record, "feature", dx, dy, 0);
     } else {
       moved = Editor.geometry.translatePlanShape(record, dx, dy);
     }
@@ -505,6 +516,8 @@
         p[1] += dy;
         p[2] += zDelta;
         record.position_mm = p;
+      } else if (kind === "feature") {
+        record = Editor.geometry.moveRecordBy(beforeRecord, "feature", dx, dy, zDelta);
       } else {
         record = Editor.geometry.translatePlanShape(beforeRecord, dx, dy);
       }
@@ -625,6 +638,39 @@
     setTool("select");
   }
 
+  /** \brief Appends feature record `record` to the model as one undo step, selects it and returns
+   *   to the select tool. */
+  function placeFeature(record) {
+    commitChange(function (model) { return Object.assign({}, model, { features: model.features.concat([record]) }); });
+    state.selection = { kind: "feature", index: state.model.features.length - 1 };
+    setTool("select");
+  }
+
+  /** \brief The Rock and Crystal tools' click: a rock is an upright capsule (radius 1500 mm, half
+   *   length 1000 mm) centred 2000 mm above the ground at `world`; a crystal a capsule of radius
+   *   400 mm and half length 1500 mm centred 1500 mm above the ground, tilted 30 degrees toward
+   *   +x, filled (0.35, 0.85, 1.0, 1.0). Both ground_relative, seed default, mirrored. */
+  function placeCapsuleFeature(look, world) {
+    var base = look === "crystal"
+      ? { look: "crystal", center_mm: [world[0], world[1], 1500], radius_mm: 400, half_length_mm: 1500,
+          tilt_deg: 30, tilt_toward_deg: 0, fill_color: [0.35, 0.85, 1.0, 1.0] }
+      : { look: "rock", center_mm: [world[0], world[1], 2000], radius_mm: 1500, half_length_mm: 1000 };
+    base.ground_relative = true;
+    placeFeature(Editor.model.featureRecordFromManifest(base));
+  }
+
+  /** \brief Places a cliff feature along `pointsMm` (at least 2 plan points): half width 2500 mm,
+   *   z from the lowest layer-0 terrain height at the points minus 1000 mm to the highest plus
+   *   10000 mm. */
+  function placeCliff(pointsMm) {
+    var heights = pointsMm.map(function (p) { return terrainZAt(p[0], p[1]); });
+    var base = {
+      look: "cliff", points_mm: pointsMm, half_width_mm: 2500,
+      z_mm: [Math.min.apply(null, heights) - 1000, Math.max.apply(null, heights) + 10000],
+    };
+    placeFeature(Editor.model.featureRecordFromManifest(base));
+  }
+
   function setObserver(world) {
     commitChange(function (model) {
       return Object.assign({}, model, { editor: Object.assign({}, model.editor, { observerMm: world }) });
@@ -640,8 +686,20 @@
 
   /** \brief Closes the in-progress polygon draft (regionPolygon or zonePolygon tool) into a
    *   record; below 3 points, sets the status line and keeps the draft so Ctrl+Z/Esc still apply
-   *   to it rather than silently discarding the player's clicks. */
+   *   to it rather than silently discarding the player's clicks. A cliff draft (Cliff tool)
+   *   places a cliff from 2 points up; below 2 the status reads "cliff needs 2 points" and the
+   *   draft stays. */
   function finishPolygon() {
+    if (state.polygonDraft && state.polygonDraft.kind === "cliff") {
+      if (state.polygonDraft.points.length < 2) {
+        setStatus("cliff needs 2 points");
+        return;
+      }
+      var cliffPoints = state.polygonDraft.points;
+      state.polygonDraft = null;
+      placeCliff(cliffPoints);
+      return;
+    }
     if (!state.polygonDraft || state.polygonDraft.points.length < 3) {
       setStatus("polygon needs 3 points");
       return;
@@ -669,20 +727,25 @@
     return Math.hypot(p[0] - projX, p[1] - projY);
   }
 
-  /** \brief Double-click on a selected polygon region/zone's edge inserts a new vertex there, at
-   *   the click's world position, between the two vertices bounding the nearest edge.
-   *  \pre state.tool is "select" and the selection is a polygon region/zone; a no-op otherwise or
-   *   when the click is not within `10` screen px of any edge. */
+  /** \brief Double-click on a selected polygon region/zone's edge, or on a selected cliff
+   *   feature's segment, inserts a new vertex there, at the click's world position, between the
+   *   two vertices bounding the nearest edge. A cliff is an open polyline: its n-1 segments are
+   *   candidates, never one from the last point back to the first.
+   *  \pre state.tool is "select" and the selection is a polygon region/zone or a cliff feature; a
+   *   no-op otherwise or when the click is not within `10` screen px of any edge. */
   function onPlanDoubleClick(evt) {
     if (state.tool !== "select" || !state.selection) return;
     var record = currentRecord();
-    if (!record || record.shape !== "polygon") return;
+    if (!record) return;
+    var isCliff = state.selection.kind === "feature" && record.form === "cliff";
+    if (record.shape !== "polygon" && !isCliff) return;
     var point = canvasPointerPosition(dom.planCanvas, evt);
     var world = Editor.views.screenToWorld(state.view, point[0], point[1]);
     var points = record.points_mm;
     var bestIndex = -1;
     var bestDist = Infinity;
-    for (var i = 0; i < points.length; i += 1) {
+    var segmentCount = isCliff ? points.length - 1 : points.length;
+    for (var i = 0; i < segmentCount; i += 1) {
       var a = points[i];
       var b = points[(i + 1) % points.length];
       var d = pointToSegmentDistanceMm(world, a, b);
@@ -702,11 +765,31 @@
   }
 
   /** \brief Delete: with a polygon region/zone selected and one of its vertices last grabbed
-   *   (state.selectedVertexIndex), removes just that vertex (refused below 3 points); otherwise
-   *   deletes the whole selected record. */
+   *   (state.selectedVertexIndex), removes just that vertex (refused below 3 points); with a cliff
+   *   feature selected and one of its points last grabbed, removes that point while more than 2
+   *   remain (the point now at that index, or the new last one, stays grabbed, so repeated Deletes
+   *   walk the cliff down to 2 points), else sets the status "cliff needs 2 points" and removes
+   *   nothing; otherwise deletes
+   *   the whole selected record. */
   function deleteSelectionOrVertex() {
     if (!state.selection) return;
     var record = currentRecord();
+    if (record && state.selection.kind === "feature" && record.form === "cliff" &&
+        state.selectedVertexIndex !== null) {
+      if (record.points_mm.length <= 2) {
+        setStatus("cliff needs 2 points");
+        return;
+      }
+      var pointIndex = state.selectedVertexIndex;
+      updateSelectedRecord(function (r) {
+        var pts = r.points_mm.slice();
+        pts.splice(pointIndex, 1);
+        r.points_mm = pts;
+        return r;
+      });
+      state.selectedVertexIndex = Math.min(pointIndex, record.points_mm.length - 2);
+      return;
+    }
     if (record &&
         (state.selection.kind === "region" || state.selection.kind === "spawnZone" ||
          state.selection.kind === "zone") &&
@@ -778,6 +861,13 @@
         break;
       case "objective":
         placeObjective(world);
+        break;
+      case "rock":
+      case "crystal":
+        placeCapsuleFeature(state.tool, world);
+        break;
+      case "cliff":
+        polygonStep("cliff", world);
         break;
       case "bounds":
         state.rectDraft = { start: world, current: world, kind: "bounds" };
@@ -951,6 +1041,8 @@
     return null;
   }
 
+  /** \brief Adds a labelled select of `options` with `value` selected; a change commits the chosen
+   *   option. Returns the select element. */
   function addSelectField(labelText, options, value, onCommit) {
     var select = document.createElement("select");
     options.forEach(function (opt) {
@@ -962,6 +1054,7 @@
     });
     select.addEventListener("change", function () { onCommit(select.value); });
     addField(labelText, select);
+    return select;
   }
 
   function addCheckboxField(labelText, value, onCommit) {
@@ -1085,7 +1178,11 @@
     addNumberField("center z", record.center_mm[2], function (v) {
       updateSelectedRecord(function (r) { r.center_mm = [r.center_mm[0], r.center_mm[1], v]; return r; });
     });
-    addNumberField("yaw_deg", record.yaw_deg, function (v) { updateSelectedRecord(function (r) { r.yaw_deg = v; return r; }); });
+    if (record.kind === "capsule") {
+      renderCapsuleShapeFields(record);
+    } else {
+      addNumberField("yaw_deg", record.yaw_deg, function (v) { updateSelectedRecord(function (r) { r.yaw_deg = v; return r; }); });
+    }
     if (record.kind === "box" || record.kind === "wedge") {
       addNumberField("pitch_deg", record.pitch_deg || 0, function (v) {
         updateSelectedRecord(function (r) { r.pitch_deg = v; return r; });
@@ -1204,6 +1301,101 @@
       state.model.structureOutlineColor || Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
         updateSelectedRecord(function (r) { r.outline_color = v; return r; });
       });
+  }
+
+  /** \brief The capsule shape fields of a capsule structure or capsule-form feature: radius_mm,
+   *   half_length_mm, tilt_deg and tilt_toward_deg. */
+  function renderCapsuleShapeFields(record) {
+    ["radius_mm", "half_length_mm", "tilt_deg", "tilt_toward_deg"].forEach(function (key) {
+      addNumberField(key, record[key], function (v) {
+        updateSelectedRecord(function (r) { r[key] = v; return r; });
+      });
+    });
+  }
+
+  /** \brief The feature panel. Common rows: look (capsule form: rock or crystal; cliff form:
+   *   cliff, disabled; blocks form: all three), seed (empty = the bake's default, the feature's
+   *   index, shown as the placeholder "index"; any other text is stored as a number and a
+   *   non-integer is reported by Check), mirror and the three colours (shown in the look colour
+   *   while unset; unset stays null until a colour is picked). Then by form: capsule -- centre
+   *   x, y, z, the capsule shape fields and ground_relative; cliff -- half_width_mm, z bottom,
+   *   z top and an x/y pair per point; blocks -- a line "<n> blocks; edit them in the
+   *   manifest". */
+  function renderFeaturePanel(record) {
+    var looks = record.form === "capsule" ? ["rock", "crystal"]
+      : record.form === "cliff" ? ["cliff"] : ["rock", "cliff", "crystal"];
+    var lookSelect = addSelectField("look", looks, record.look, function (v) {
+      updateSelectedRecord(function (r) { r.look = v; return r; });
+    });
+    if (record.form === "cliff") lookSelect.disabled = true;
+
+    var seedInput = document.createElement("input");
+    seedInput.type = "number";
+    seedInput.step = "1";
+    seedInput.placeholder = "index";
+    seedInput.value = record.seed === null || record.seed === undefined ? "" : String(record.seed);
+    seedInput.addEventListener("change", function () {
+      var text = seedInput.value.trim();
+      var seed = text === "" ? null : Number(text);
+      updateSelectedRecord(function (r) { r.seed = seed; return r; });
+    });
+    addField("seed", seedInput);
+
+    addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
+    var lookRgb = Editor.views.LOOK_COLORS[record.look] || Editor.views.LOOK_COLORS.rock;
+    var lookColor = [lookRgb[0], lookRgb[1], lookRgb[2], 1];
+    ["fill_color", "grid_color", "outline_color"].forEach(function (key) {
+      addColorField(key, record[key], lookColor, function (v) {
+        updateSelectedRecord(function (r) { r[key] = v; return r; });
+      });
+    });
+
+    if (record.form === "capsule") {
+      ["center x", "center y", "center z"].forEach(function (label, i) {
+        addNumberField(label, record.center_mm[i], function (v) {
+          updateSelectedRecord(function (r) {
+            var c = r.center_mm.slice();
+            c[i] = v;
+            r.center_mm = c;
+            return r;
+          });
+        });
+      });
+      renderCapsuleShapeFields(record);
+      addCheckboxField("ground_relative", record.ground_relative, function (v) {
+        updateSelectedRecord(function (r) { r.ground_relative = v; return r; });
+      });
+    } else if (record.form === "cliff") {
+      addNumberField("half_width_mm", record.half_width_mm, function (v) {
+        updateSelectedRecord(function (r) { r.half_width_mm = v; return r; });
+      });
+      ["z bottom", "z top"].forEach(function (label, i) {
+        addNumberField(label, record.z_mm[i], function (v) {
+          updateSelectedRecord(function (r) {
+            var z = r.z_mm.slice();
+            z[i] = v;
+            r.z_mm = z;
+            return r;
+          });
+        });
+      });
+      record.points_mm.forEach(function (p, i) {
+        [0, 1].forEach(function (axis) {
+          addNumberField("vertex " + i + (axis === 0 ? " x" : " y"), p[axis], function (v) {
+            updateSelectedRecord(function (r) {
+              var pts = r.points_mm.map(function (q) { return q.slice(); });
+              pts[i][axis] = v;
+              r.points_mm = pts;
+              return r;
+            });
+          });
+        });
+      });
+    } else {
+      var note = document.createElement("div");
+      note.textContent = record.blocks.length + " blocks; edit them in the manifest";
+      dom.propertyPanel.appendChild(note);
+    }
   }
 
   function renderRegionPanel(record) {
@@ -1510,6 +1702,7 @@
     else if (state.selection.kind === "spawnZone") renderZonePanel(record);
     else if (state.selection.kind === "zone") renderCaptureZonePanel(record);
     else if (state.selection.kind === "objective") renderObjectivePanel(record);
+    else if (state.selection.kind === "feature") renderFeaturePanel(record);
   }
 
   /** \brief Rebuilds the property panel from current state. The one place that does -- render()
@@ -1681,7 +1874,7 @@
         heightmapName: "layer0.png", width: width, height: height, samples: samples,
         zZeroMm: 0, zStepMm: 1, bounded: false, fillColor: null, gridColor: null, heightLineColor: null,
       }],
-      structures: [], regions: [], zones: [], spawnZones: [], objectives: [],
+      structures: [], features: [], regions: [], zones: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,
       structureFillColor: null, structureGridColor: null, structureOutlineColor: null,
       extra: {}, otherFiles: {},
