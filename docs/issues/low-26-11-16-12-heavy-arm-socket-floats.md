@@ -1,6 +1,7 @@
-# The heavy's arm socket floats over the yoke and the shoulder trunk roots inside it
+# The heavy's shoulder trunk roots inside the arm pad
 
 Area: render-3d, suits
-Where: `src/unbound/render/mount_mesh.hpp` (`buildArmSocketMesh`, `buildArmPadMesh`), `src/unbound/render/thruster_root.hpp` (`k_shoulder` roots)
+Where: `src/unbound/render/mount_mesh.hpp` (`buildArmPadMesh`), `src/unbound/render/thruster_root.hpp` (`k_shoulder` roots)
 
-On the heavy (CORE and DEEP pad, MERC cup alike) the arm socket's lowest face sits about 34 mm above the first drawn surface below it, so the pad's cone ends in the air over the yoke; and the shoulder thruster trunk roots inside the socket's footprint, so the pad's rim (the cup's bottom corner before it) is drawn through the trunk and its stripe breaks there. Evidence: `generated/sv/arm-pad-round-tube-base/before2/core/heavy/level/400.png` (cup, main) and `after2/{core,deep}/heavy/level/400.png` (pad). A corrected picture shows the pad's cone running into the shoulder, and the shoulder trunk leaving the shoulder beside the pad. On light and medium the pad's top band still reaches past the ridge's rear edge by about half its width (`after2/*/{light,medium}/low`); the ridge boss reshaping would finish it.
+The heavy's arm pads now sit on the ridge's anvil, but the shoulder thruster trunk still roots inside the anvil right beside each pad and is drawn through the pad's rim, so the rim's stripe breaks there (`generated/sv/backside-anvil/t{1,2}_empty_quarter`, `_top`). A corrected picture shows the shoulder trunk leaving the ridge's top corner beside the pad. PLAN-backside-shoulder-waist-roots moves these roots. On light and medium the pad's top band still reaches past the ridge's rear edge by about half its width.
+Done when no trunk is drawn through a pad.

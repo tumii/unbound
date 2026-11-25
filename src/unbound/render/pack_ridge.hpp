@@ -248,6 +248,7 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there `forward >= L.backpack_rear +
 ///   rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
+/// \todo ISSUE 26-11-25-07 The heavy's anvil top carries no faction skin
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
 

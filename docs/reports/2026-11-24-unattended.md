@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D8, O4
+Next: D10, O4
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -11,6 +11,8 @@ Next: D8, O4
 - D5: unstructured-meshes' crystal draws are self-lit (no scene or local light), a departure from the plan's "lighting unchanged"; accepted.
 - D6: unstructured-meshes' highlight shoulder on rocks and cliffs, another departure that also dims gameplay lights on them; accepted for now, filed as 26-11-25-02 and asked in P-MAP-90.
 - D7: unstructured-meshes ran no tester after round 2 (constants, shader and Doxygen wording only, no new testable claim); suite green.
+- D8: backside-anvil's fix round changed only Doxygen (narrowed the inset and seat clauses instead of changing the code, as the reviewer recommended); the orchestrator read that diff instead of a second review.
+- D9: frustum-cap-seams' and backside-anvil's plans both claimed playtest IDs already taken or reserved; filed under the next free numbers.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -38,3 +40,8 @@ Checklist: STATUS touched: presentation feature-mesh bullet; issues touched: 26-
 The browser map editor draws, selects, moves and edits capsule structures and rocks, cliffs (with vertex editing) and crystals, and keeps each feature's authored form on save. No tester (the plan has no test contract), no picture (browser tool); the JavaScript was only read, never run. Reviewer: mergeable, two low defects filed.
 MERGED b0a57b7, 826 unit + 15 smoke.
 Checklist: STATUS touched: maps editor bullet; issues touched: 26-11-25-05 filed with link, 26-09-13-12 gains (d); PLAYTEST touched: P-MAP-91; KEYS unchanged (editor keys live in maps/tools/README.md); MAP unchanged (no C++ module); plan deleted; worktree removed; no journals.
+
+### backside-anvil
+The heavy's ridge top widens into an anvil, a rounded box both arm pads sit on, carved clear of the firable columns and the helmet's sweep. One contract-only fix round (inset and seat clauses narrowed to what the code does). Art critic: mergeable; DEEP's shoulder plate runs into the anvil's ends and the top carries no faction skin (filed).
+MERGED ab41770, 827 unit + 15 smoke.
+Checklist: STATUS touched: presentation ridge sentence; issues touched: 26-11-16-12 rewritten to the shoulder trunk through the pad, 26-11-25-06 and -07 filed with links; PLAYTEST touched: P-REN-126; KEYS unchanged; MAP unchanged (pack_ridge -> neck_form edge only, MAP lists modules); plan deleted; worktree removed; no journals.
