@@ -40,6 +40,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 namespace {
@@ -242,11 +243,12 @@ std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if (((mask >> k) & 1U) != 0) continue;
             Vec3<double> const d = thrusterJetDirection(k, pod.side);
+            Vec3<double> const slid = c + thrusterJetSlideMm(suit, pod.role, pod.side, k);
             for (std::size_t j = 0; j < solids.size(); ++j) {
                 bool hit = false;
                 double a = 0.0;
                 while (true) {
-                    Vec3<double> const pm = c + (d * ((k_pod_outlet_depth_share * r) + a));
+                    Vec3<double> const pm = slid + (d * ((k_pod_outlet_depth_share * r) + a));
                     if (weaponBoxOutsideMm(solids[j], pm) < limit) hit = true;
                     if (hit || a >= length) break;
                     a = std::min(a + 10.0, length);

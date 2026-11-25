@@ -38,6 +38,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -192,14 +193,22 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                 render::ThrusterPodPoses const poses =
                     render::thrusterPodPoses(state, presentationOf(folded, state.spawn.agent_id),
                                              aim, motion, clearanceOf(suit));
+                BoneFrame const& chest = poses.torso.bones[static_cast<std::size_t>(Bone::k_chest)];
+                auto const slid = [&](std::size_t n, Vec3<double> const& v) {
+                    Vec3<double> const s = thrusterSlideMm(
+                        suit, specs[n].role, specs[n].side,
+                        Vec3<double>{dot(chest.right, v), dot(chest.forward, v), dot(chest.up, v)});
+                    return poses.pods[n].center_mm + (chest.right * s.x) + (chest.forward * s.y) +
+                           (chest.up * s.z);
+                };
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     if (!poses.pods[i].firing) continue;
                     ++fired;
+                    Vec3<double> const v = poses.pods[i].axis;
                     for (std::size_t j = 0; j < poses.count; ++j) {
                         if (j == i) continue;
-                        EXPECT_TRUE(flameClearsOrb(poses.pods[i].center_mm, specs[i].radius,
-                                                   poses.pods[i].axis, k_flame,
-                                                   poses.pods[j].center_mm, specs[j].radius))
+                        EXPECT_TRUE(flameClearsOrb(slid(i, v), specs[i].radius, v, k_flame,
+                                                   slid(j, v), specs[j].radius))
                             << suit::name(suit) << " dir " << k << " tick " << tick << " pod " << i
                             << " crosses orb " << j;
                     }

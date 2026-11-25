@@ -36,6 +36,7 @@ cc_test(
         "//unbound/state:events",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:thruster_slide",
     ],
 )
 

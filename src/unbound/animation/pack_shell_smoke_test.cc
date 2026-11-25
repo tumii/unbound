@@ -115,7 +115,8 @@ TEST(PackShellSmokeTest, EveryAllowedJetOfAChestOrbRunsThroughACut) {
                 JetDirection const& g = k_jet_directions[k];
                 V const d = normalized(
                     V{sigma * g.out, static_cast<double>(g.forward), static_cast<double>(g.up)});
-                V const outlet = centerOf(pod) + (d * (k_pod_outlet_depth_share * radius));
+                V const outlet = centerOf(pod) + thrusterJetSlideMm(suit, pod.role, pod.side, k) +
+                                 (d * (k_pod_outlet_depth_share * radius));
                 for (double along = 0.0; along <= 3000.0; along += 10.0) {
                     V const p = outlet + (d * along);
                     EXPECT_GE(packBodyOutsideMm(suit, p.x, p.y, p.z), column - 1e-9)
