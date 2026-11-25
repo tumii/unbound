@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D10, O4
+Next: D14, O6
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -13,12 +13,18 @@ Next: D10, O4
 - D7: unstructured-meshes ran no tester after round 2 (constants, shader and Doxygen wording only, no new testable claim); suite green.
 - D8: backside-anvil's fix round changed only Doxygen (narrowed the inset and seat clauses instead of changing the code, as the reviewer recommended); the orchestrator read that diff instead of a second review.
 - D9: frustum-cap-seams' and backside-anvil's plans both claimed playtest IDs already taken or reserved; filed under the next free numbers.
+- D10: raindance_t2's fix round 1 moved kept roof structures 71 and 277 (the plan wanted them byte-equal) so the roofs rise with the raised pagoda bases; accepted.
+- D11: raindance_t2's base z-fighting was fixed by lowering each cylinder's top 50 mm (a 5 cm step on the top) rather than editing the kept wings; accepted.
+- D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE to follow on merge).
+- D13: raindance_ta-2 merged with the plan's side-tower and ledge geometry although the critic found it contradicts the classic; filed as 26-11-25-13 and asked in P-MAP-95 rather than invented by the coder.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
 
 - O2: The session sat idle about 6 h waiting for a tester's finish notice that never came; it now reads the branch and runs a watcher on every resume.
 - O3: unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
+- O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
+- O5: raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
 
 ## Plans
 ### unstructured-band-mesher
@@ -45,3 +51,28 @@ Checklist: STATUS touched: maps editor bullet; issues touched: 26-11-25-05 filed
 The heavy's ridge top widens into an anvil, a rounded box both arm pads sit on, carved clear of the firable columns and the helmet's sweep. One contract-only fix round (inset and seat clauses narrowed to what the code does). Art critic: mergeable; DEEP's shoulder plate runs into the anvil's ends and the top carries no faction skin (filed).
 MERGED ab41770, 827 unit + 15 smoke.
 Checklist: STATUS touched: presentation ridge sentence; issues touched: 26-11-16-12 rewritten to the shoulder trunk through the pad, 26-11-25-06 and -07 filed with links; PLAYTEST touched: P-REN-126; KEYS unchanged; MAP unchanged (pack_ridge -> neck_form edge only, MAP lists modules); plan deleted; worktree removed; no journals.
+
+### frustum-cap-seams
+A box whose top or bottom is coplanar with a frustum cap no longer draws an outline line across the join; the cap's free rim keeps its outline. Stock maps draw no 3D crease outlines, so the art critic judged it on drop with an added box; the plan's raindance playtest was rewritten to drop (P-REN-127).
+MERGED 205a483, 827 unit + 15 smoke.
+Checklist: STATUS touched: presentation structure-outline bullet; issues touched: 26-11-25-08 (partial edges, linked) and 26-11-25-09 (raindance_t1 roof lune, for the raindance plans, no code link) filed; PLAYTEST touched: P-REN-127; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-t1
+raindance_t1 gets its own hand-edited source: one-piece round-backed bases (closing the roof lune), one-frustum flag towers with a room and balcony, floating-roof pagodas 2 and 3, one-piece slanted bridge pillars. Reviewer and art critic: mergeable, no round.
+MERGED b04fb66, 828 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-09 closed by the coder, 26-11-25-10 filed (map, no code link); PLAYTEST touched: P-MAP-92; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-t2
+raindance_t2 gets its own hand-edited source: closed round-backed bases, one-frustum flag towers with room, door and railed deck, floating-roof pagodas on skirted bevelled bases, a bar-free side tower and single bridge pillars. Two fix rounds (base-top z-fighting, buried then floating pagoda bases, roof B 1 m low); art critic: mergeable after round 2.
+MERGED 8bd3fb1, 829 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-11 filed (stale README, no code link); PLAYTEST touched: P-MAP-93; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-ta-1
+raindance_ta's team areas get a hand-edited source: closed round-backed bases with ramps and antennas, a square tapered flag tower with room, door and railed deck, floating-roof pagodas and bevelled pads. One fix round (base-roof z-fighting, round back lowered 50 mm as on t2), judged by the orchestrator from a reshoot.
+MERGED c878209, 830 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues unchanged; PLAYTEST touched: P-MAP-94; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-ta-2
+raindance_ta's mid-field becomes clean pieces: forward towers with sloped roof, antenna, side wedge and ledge, round heaps, and a symmetric bridge with rails, pillars and a barred roof. No fix round; the art critic found no artifacts but a side tower that reads as a ramp and a ledge that lost its stairs, both from the plan's own geometry (filed). The plan's prose count was wrong (83 structures, not 85).
+MERGED 02268cd, 830 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-13 filed (map, no code link); PLAYTEST touched: P-MAP-95; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
