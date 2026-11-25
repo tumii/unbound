@@ -1473,5 +1473,188 @@ TEST(StructureMeshShippedMapsTest, EveryShippedMapBuildsInRuleModeWithOneBatchPe
     EXPECT_GT(maps, 0);
 }
 
+// --- frustum cap triangles in the crease suppression (box-into-cylinder join) ---
+
+// Scene J: frustum F (straight cylinder, z 0..3000, radius 2000 at the origin) and box B from F's
+// centre line to 1 m past F's front, with the same top and bottom.
+StructurePrimitive joinFrustum() {
+    StructurePrimitive f;
+    f.kind = StructureKind::k_frustum;
+    f.center_z_mm = 1500.0;
+    f.half_z_mm = 1500.0;
+    f.radius_mm = 2000.0;
+    f.top_radius_mm = 2000.0;
+    return f;
+}
+
+StructurePrimitive joinBox() {
+    StructurePrimitive b;
+    b.kind = StructureKind::k_box;
+    b.center_y_mm = -1500.0;
+    b.center_z_mm = 1500.0;
+    b.half_x_mm = 2000.0;
+    b.half_y_mm = 1500.0;
+    b.half_z_mm = 1500.0;
+    return b;
+}
+
+constexpr double k_join_tol_mm = 0.5;
+
+// Whether the edge between face vertices `a` and `b` is a crease: some edge slot is finite and 0 at
+// both ends (the slot of the edge they share), slot-order agnostic.
+bool edgeIsCrease(StructureVertex const& a, StructureVertex const& b) {
+    for (std::size_t c = 0; c < 4; ++c) {
+        if (a.edge_mm[c] == k_no_edge_mm || b.edge_mm[c] == k_no_edge_mm) continue;
+        if (std::abs(a.edge_mm[c]) <= k_join_tol_mm && std::abs(b.edge_mm[c]) <= k_join_tol_mm)
+            return true;
+    }
+    return false;
+}
+
+// The triangles of batch `batch` whose stored normal's z is `nz` (+1 or -1).
+std::vector<std::array<StructureVertex, 3>> batchTris(StructureMesh const& mesh, std::size_t batch,
+                                                      float nz) {
+    std::vector<std::array<StructureVertex, 3>> out;
+    StructureBatch const& bt = mesh.batches.at(batch);
+    for (std::uint32_t t = bt.first_index; t < bt.first_index + bt.index_count; t += 3) {
+        std::array<StructureVertex, 3> tri{mesh.vertices[mesh.indices[t]],
+                                           mesh.vertices[mesh.indices[t + 1]],
+                                           mesh.vertices[mesh.indices[t + 2]]};
+        if (std::abs(tri[0].normal[2] - nz) < 1e-4f) out.push_back(tri);
+    }
+    return out;
+}
+
+// Whether box face `nz` (top +1, bottom -1) of batch `batch` creases its edge along the line where
+// `on_edge` holds, found as two vertices of one triangle both satisfying `on_edge`. Fails the test
+// when no triangle has such a pair.
+template <typename Pred>
+bool boxEdgeCrease(StructureMesh const& mesh, std::size_t batch, float nz, Pred on_edge) {
+    bool found = false;
+    bool crease = false;
+    for (auto const& tri : batchTris(mesh, batch, nz)) {
+        for (int i = 0; i < 3; ++i) {
+            StructureVertex const& a = tri[i];
+            StructureVertex const& b = tri[(i + 1) % 3];
+            if (!on_edge(a) || !on_edge(b)) continue;
+            found = true;
+            crease = crease || edgeIsCrease(a, b);
+        }
+    }
+    EXPECT_TRUE(found) << "no edge of the face lies on the line";
+    return crease;
+}
+
+bool atY(StructureVertex const& v, double y) {
+    return std::abs(v.position[1] - y) <= k_join_tol_mm;
+}
+bool atX(StructureVertex const& v, double x) {
+    return std::abs(v.position[0] - x) <= k_join_tol_mm;
+}
+
+struct RimCounts {
+    int front = 0, front_creased = 0, back = 0, back_creased = 0;
+};
+
+// For each cap triangle (normal z `nz`) of frustum batch `batch`: its rim segment is the edge
+// between its two vertices off the cap's centre; classed front (both ends y <= -20) or back (both
+// ends y >= +20) and counted with whether the segment is a crease.
+RimCounts capRims(StructureMesh const& mesh, std::size_t batch, float nz, double cx, double cy) {
+    RimCounts r;
+    for (auto const& tri : batchTris(mesh, batch, nz)) {
+        std::vector<StructureVertex> rim;
+        for (StructureVertex const& v : tri) {
+            if (std::hypot(v.position[0] - cx, v.position[1] - cy) > 1.0) rim.push_back(v);
+        }
+        if (rim.size() != 2) {
+            ADD_FAILURE() << "cap triangle without exactly two rim vertices";
+            continue;
+        }
+        bool const crease = edgeIsCrease(rim[0], rim[1]);
+        if (rim[0].position[1] <= -20.0f && rim[1].position[1] <= -20.0f) {
+            ++r.front;
+            r.front_creased += crease ? 1 : 0;
+        } else if (rim[0].position[1] >= 20.0f && rim[1].position[1] >= 20.0f) {
+            ++r.back;
+            r.back_creased += crease ? 1 : 0;
+        }
+    }
+    return r;
+}
+
+constexpr std::size_t k_f = 0;  // frustum batch
+constexpr std::size_t k_b = 1;  // box batch
+
+TEST(StructureMeshFrustumJoinTest, BoxTopEdgeOnTheCapLosesItsCreaseOthersKeepIt) {
+    StructureMesh const mesh = buildStructureMesh(mapWith({joinFrustum(), joinBox()}), 16);
+    ASSERT_EQ(mesh.batches.size(), 2u);
+    for (float nz : {1.0f, -1.0f}) {
+        EXPECT_FALSE(boxEdgeCrease(mesh, k_b, nz, [](auto const& v) { return atY(v, 0.0); }))
+            << "nz " << nz;
+        EXPECT_TRUE(boxEdgeCrease(mesh, k_b, nz, [](auto const& v) { return atY(v, -3000.0); }))
+            << "nz " << nz;
+        EXPECT_TRUE(boxEdgeCrease(mesh, k_b, nz, [](auto const& v) { return atX(v, 2000.0); }))
+            << "nz " << nz;
+        EXPECT_TRUE(boxEdgeCrease(mesh, k_b, nz, [](auto const& v) { return atX(v, -2000.0); }))
+            << "nz " << nz;
+    }
+}
+
+TEST(StructureMeshFrustumJoinTest, TopCapRimLosesItsCreaseOnlyWhereTheBoxTopContinuesIt) {
+    StructureMesh const mesh = buildStructureMesh(mapWith({joinFrustum(), joinBox()}), 16);
+    RimCounts const r = capRims(mesh, k_f, 1.0f, 0.0, 0.0);
+    ASSERT_GT(r.front, 0);
+    ASSERT_GT(r.back, 0);
+    EXPECT_EQ(r.front_creased, 0);
+    EXPECT_EQ(r.back_creased, r.back);
+}
+
+TEST(StructureMeshFrustumJoinTest, BottomCapRimLosesItsCreaseOnlyWhereTheBoxBottomContinuesIt) {
+    StructureMesh const mesh = buildStructureMesh(mapWith({joinFrustum(), joinBox()}), 16);
+    RimCounts const r = capRims(mesh, k_f, -1.0f, 0.0, 0.0);
+    ASSERT_GT(r.front, 0);
+    ASSERT_GT(r.back, 0);
+    EXPECT_EQ(r.front_creased, 0);
+    EXPECT_EQ(r.back_creased, r.back);
+}
+
+TEST(StructureMeshFrustumJoinTest, RaisedCapIsNotCoplanarSoTopCreasesStayAndBottomsStillJoin) {
+    StructurePrimitive f = joinFrustum();
+    f.half_z_mm = 1501.0;
+    f.center_z_mm = 1501.0;
+    StructureMesh const mesh = buildStructureMesh(mapWith({f, joinBox()}), 16);
+    EXPECT_TRUE(boxEdgeCrease(mesh, k_b, 1.0f, [](auto const& v) { return atY(v, 0.0); }));
+    int top_rims = 0;
+    int top_creased = 0;
+    for (auto const& tri : batchTris(mesh, k_f, 1.0f)) {
+        std::vector<StructureVertex> rim;
+        for (StructureVertex const& v : tri) {
+            if (std::hypot(v.position[0], v.position[1]) > 1.0) rim.push_back(v);
+        }
+        ASSERT_EQ(rim.size(), 2u);
+        ++top_rims;
+        top_creased += edgeIsCrease(rim[0], rim[1]) ? 1 : 0;
+    }
+    ASSERT_GT(top_rims, 0);
+    EXPECT_EQ(top_creased, top_rims);
+    EXPECT_FALSE(boxEdgeCrease(mesh, k_b, -1.0f, [](auto const& v) { return atY(v, 0.0); }));
+    RimCounts const bottom = capRims(mesh, k_f, -1.0f, 0.0, 0.0);
+    ASSERT_GT(bottom.front, 0);
+    EXPECT_EQ(bottom.front_creased, 0);
+    EXPECT_EQ(bottom.back_creased, bottom.back);
+}
+
+TEST(StructureMeshFrustumJoinTest, BuriedCapDoesNotSuppressTheBoxTopEdge) {
+    StructurePrimitive c;
+    c.kind = StructureKind::k_box;
+    c.center_z_mm = 3500.0;
+    c.half_x_mm = 2500.0;
+    c.half_y_mm = 2500.0;
+    c.half_z_mm = 500.0;
+    StructureMesh const mesh = buildStructureMesh(mapWith({joinFrustum(), joinBox(), c}), 16);
+    ASSERT_EQ(mesh.batches.size(), 3u);
+    EXPECT_TRUE(boxEdgeCrease(mesh, k_b, 1.0f, [](auto const& v) { return atY(v, 0.0); }));
+}
+
 }  // namespace
 }  // namespace unbound::render3d
