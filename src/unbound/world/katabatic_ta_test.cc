@@ -341,5 +341,198 @@ TEST_F(KatabaticTaTest, NothingIsLeftOfTheOldShellsOrTheArtefact) {
     }
 }
 
+// Sniper and centre towers: axis in manifest millimetres, heights in metres.
+struct SniperTower {
+    Frame axis;
+    double z_r;  // room floor
+    double z_b;  // bottom
+};
+struct CentreTower {
+    Frame axis;
+    double z_f;  // hall floor
+    double z_b;  // bottom
+};
+
+SniperTower const k_snipers[] = {{{455950.0, 478300.0, 0.0}, 86.0, 40.0},
+                                 {{-281000.0, -102750.0, 0.0}, 58.0, 28.0}};
+CentreTower const k_centres[] = {{{199550.0, -23150.0, 0.0}, 126.5, 125.0},
+                                 {{-81900.0, 289400.0, 0.0}, 125.9, 124.0}};
+
+double sniperHalf(SniperTower const& t, double z) { return 11.5 + 0.2 * (t.z_r - z); }
+double sniperPyramidHalf(SniperTower const& t, double z) {
+    return 10.1 - 0.4925 * (z - t.z_r - 7.0);
+}
+double centreHalf(double z) { return 10.5 + 0.22 * (180.0 - z); }
+double centrePyramidHalf(double z) { return 8.96 - 0.4355 * (z - 187.0); }
+
+TEST_F(KatabaticTaTest, SniperTowerFacesArePlanesTaperingUp) {
+    for (SniperTower const& t : k_snipers) {
+        SCOPED_TRACE(t.z_r);
+        for (double z = t.z_b + 0.5; z <= t.z_r + 6.5; z += 1.0) {
+            double const h = sniperHalf(t, z);
+            for (double s : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t.axis, s * (h - 0.1), 8.0, z)) << "u in, z " << z;
+                EXPECT_FALSE(solid(t.axis, s * (h + 0.1), 8.0, z)) << "u out, z " << z;
+                EXPECT_TRUE(solid(t.axis, 8.0, s * (h - 0.1), z)) << "v in, z " << z;
+                EXPECT_FALSE(solid(t.axis, 8.0, s * (h + 0.1), z)) << "v out, z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, SniperRoomIsOpenBetweenPillarsOverASolidFloor) {
+    for (SniperTower const& t : k_snipers) {
+        SCOPED_TRACE(t.z_r);
+        for (double s = -12.0; s <= 12.0; s += 1.0) {
+            for (double z : {t.z_r + 0.5, t.z_r + 3.5, t.z_r + 6.5}) {
+                EXPECT_FALSE(solid(t.axis, s, 0.0, z)) << "s " << s << " z " << z;
+                EXPECT_FALSE(solid(t.axis, 0.0, s, z)) << "s " << s << " z " << z;
+            }
+        }
+        for (double s = -10.0; s <= 10.0; s += 1.0) {
+            EXPECT_TRUE(solid(t.axis, s, 0.0, t.z_r - 0.1)) << "floor s " << s;
+        }
+        for (double su : {-1.0, 1.0}) {
+            for (double sv : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t.axis, su * 8.0, sv * 8.0, t.z_r + 3.5)) << su << " " << sv;
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, SniperTowerCarriesAPyramid) {
+    for (SniperTower const& t : k_snipers) {
+        SCOPED_TRACE(t.z_r);
+        for (double z = t.z_r + 7.5; z <= t.z_r + 26.5; z += 1.0) {
+            double const q = sniperPyramidHalf(t, z);
+            EXPECT_TRUE(solid(t.axis, q - 0.1, 0.0, z)) << "z " << z;
+            EXPECT_FALSE(solid(t.axis, q + 0.1, 0.0, z)) << "z " << z;
+        }
+        EXPECT_FALSE(solid(t.axis, 0.0, 0.0, t.z_r + 27.1));
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreTowerFacesArePlanesTaperingUp) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double z = t.z_b + 0.5; z <= 186.5; z += 1.0) {
+            double const h = centreHalf(z);
+            for (double s : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t.axis, s * (h - 0.1), 8.0, z)) << "u in, z " << z;
+                EXPECT_FALSE(solid(t.axis, s * (h + 0.1), 8.0, z)) << "u out, z " << z;
+                EXPECT_TRUE(solid(t.axis, 8.0, s * (h - 0.1), z)) << "v in, z " << z;
+                EXPECT_FALSE(solid(t.axis, 8.0, s * (h + 0.1), z)) << "v out, z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreHallHasAFlatFloorAndIsHollow) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double u = -12.0; u <= 12.0; u += 6.0) {
+            for (double v = -12.0; v <= 12.0; v += 6.0) {
+                EXPECT_TRUE(solid(t.axis, u, v, t.z_f - 0.1)) << "u " << u << " v " << v;
+                EXPECT_FALSE(solid(t.axis, u, v, t.z_f + 0.1)) << "u " << u << " v " << v;
+                for (double z = t.z_f + 0.5; z <= 152.5; z += 2.0) {
+                    EXPECT_FALSE(solid(t.axis, u, v, z)) << "u " << u << " v " << v << " z " << z;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreHallHasACeilingRoundTheShaft) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double u : {-12.0, -6.0, 6.0, 12.0}) {
+            for (double v : {-12.0, -6.0, 6.0, 12.0}) {
+                EXPECT_TRUE(solid(t.axis, u, v, 153.1)) << "u " << u << " v " << v;
+            }
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreDoorsAreOpenBetweenJambsUnderLintels) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double s = -24.0; s <= 24.0; s += 1.0) {
+            for (double z : {t.z_f + 0.5, t.z_f + 5.5}) {
+                EXPECT_FALSE(solid(t.axis, s, 0.0, z)) << "s " << s << " z " << z;
+                EXPECT_FALSE(solid(t.axis, 0.0, s, z)) << "s " << s << " z " << z;
+            }
+        }
+        for (double a : {-1.0, 1.0}) {
+            for (double b : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t.axis, a * 3.5, b * 16.0, t.z_f + 3.0)) << "jamb " << a << b;
+                EXPECT_TRUE(solid(t.axis, b * 16.0, a * 3.5, t.z_f + 3.0)) << "jamb " << a << b;
+            }
+            EXPECT_TRUE(solid(t.axis, 0.0, a * 16.0, t.z_f + 6.5)) << "lintel " << a;
+            EXPECT_TRUE(solid(t.axis, a * 16.0, 0.0, t.z_f + 6.5)) << "lintel " << a;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreShaftIsOpenThroughSolidWalls) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double z = 153.5; z <= 179.5; z += 1.0) {
+            EXPECT_FALSE(solid(t.axis, 0.0, 0.0, z)) << "z " << z;
+            for (double a : {-1.0, 1.0}) {
+                for (double b : {-1.0, 1.0}) {
+                    EXPECT_FALSE(solid(t.axis, a * 2.5, b * 2.5, z)) << "z " << z;
+                }
+            }
+        }
+        for (double a : {-1.0, 1.0}) {
+            EXPECT_TRUE(solid(t.axis, a * 3.5, 0.0, 166.0)) << a;
+            EXPECT_TRUE(solid(t.axis, 0.0, a * 3.5, 166.0)) << a;
+        }
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreRoomIsOpenBetweenPillarsOverTheShaft) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double s = -12.0; s <= 12.0; s += 1.0) {
+            for (double z : {180.5, 183.5, 186.5}) {
+                EXPECT_FALSE(solid(t.axis, s, 0.0, z)) << "s " << s << " z " << z;
+                EXPECT_FALSE(solid(t.axis, 0.0, s, z)) << "s " << s << " z " << z;
+            }
+        }
+        for (double a : {-1.0, 1.0}) {
+            for (double b : {-1.0, 1.0}) {
+                EXPECT_TRUE(solid(t.axis, a * 4.5, b * 4.5, 179.9)) << "floor " << a << b;
+                EXPECT_TRUE(solid(t.axis, a * 7.0, b * 7.0, 183.5)) << "pillar " << a << b;
+            }
+        }
+        EXPECT_FALSE(solid(t.axis, 0.0, 0.0, 179.9));
+    }
+}
+
+TEST_F(KatabaticTaTest, CentreTowerCarriesAPyramid) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double z = 187.5; z <= 206.5; z += 1.0) {
+            double const q = centrePyramidHalf(z);
+            EXPECT_TRUE(solid(t.axis, q - 0.1, 0.0, z)) << "z " << z;
+            EXPECT_FALSE(solid(t.axis, q + 0.1, 0.0, z)) << "z " << z;
+        }
+        EXPECT_FALSE(solid(t.axis, 0.0, 0.0, 207.1));
+    }
+}
+
+TEST_F(KatabaticTaTest, SmokeCentreTowerRouteThroughDoorUpShaftIntoRoom) {
+    for (CentreTower const& t : k_centres) {
+        SCOPED_TRACE(t.z_f);
+        for (double s = -24.0; s <= 0.0; s += 0.25) {
+            EXPECT_FALSE(solid(t.axis, 0.0, s, t.z_f + 1.0)) << "door s " << s;
+        }
+        for (double z = t.z_f + 1.0; z <= 186.5; z += 0.25) {
+            EXPECT_FALSE(solid(t.axis, 0.0, 0.0, z)) << "up z " << z;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
