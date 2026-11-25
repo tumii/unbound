@@ -311,13 +311,16 @@
     };
   }
 
-  /** \brief The two plan ends [[x, y], [x, y]] of a capsule's axis segment projected onto the
-   *   plan: center -+ halfLength * (a.x, a.y). Pure. */
-  function capsulePlanEnds(center, halfLength, tiltDeg, towardDeg) {
-    var a = capsuleAxis(tiltDeg, towardDeg);
+  /** \brief The two plan ends [[x, y], [x, y]] of the axis segment of `record` (a capsule
+   *   structure or a capsule-form feature) projected onto the plan: center_mm -+ half_length_mm *
+   *   (a.x, a.y) with a = capsuleAxis(tilt_deg, tilt_toward_deg); absent fields count as 0. Pure. */
+  function capsulePlanEnds(record) {
+    var a = capsuleAxis(record.tilt_deg || 0, record.tilt_toward_deg || 0);
+    var halfLength = record.half_length_mm || 0;
     var ex = halfLength * a[0];
     var ey = halfLength * a[1];
-    return [[center[0] - ex, center[1] - ey], [center[0] + ex, center[1] + ey]];
+    var c = record.center_mm;
+    return [[c[0] - ex, c[1] - ey], [c[0] + ex, c[1] + ey]];
   }
 
   /** \brief The plan distance from (x, y) to the segment from `a` to `b` ([x, y] each); the
@@ -385,8 +388,7 @@
                y >= box.minY - toleranceMm && y <= box.maxY + toleranceMm;
       });
     }
-    var ends = capsulePlanEnds(record.center_mm, record.half_length_mm, record.tilt_deg,
-                               record.tilt_toward_deg);
+    var ends = capsulePlanEnds(record);
     return distanceToSegment(x, y, ends[0], ends[1]) <= record.radius_mm + toleranceMm;
   }
 
