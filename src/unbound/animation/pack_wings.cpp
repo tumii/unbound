@@ -131,8 +131,9 @@ std::array<double, k_tier_deg.size()> tierSines() {
     return sines;
 }
 
-/// \brief The rest columns of one orb (every column's axis is a line through `center`), all of
-///   radius `radius_mm`; `near_bounds` whether one of them meets `packShellBounds` grown by twice
+/// \brief The rest columns of one orb (every column's axis is a line through `center` shifted by
+///   at most `slide_max_mm`, the largest slide of its columns, 0 when none slides), all of radius
+///   `radius_mm`; `near_bounds` whether one of them meets `packShellBounds` grown by twice
 ///   `k_column_box_margin_mm`; and, when `indexed`, per grid cell `c`: `clear_sin[c]`, the sine
 ///   of a lower bound of the angle any direction of the cell makes with any column's direction
 ///   (`+infinity` when that bound is at least 90 degrees), and per tier `t` the indices of the
@@ -141,6 +142,7 @@ std::array<double, k_tier_deg.size()> tierSines() {
 struct PodColumns {
     V center;
     double radius_mm = 0.0;
+    double slide_max_mm = 0.0;
     std::vector<ExhaustRay> rays;
     bool near_bounds = false;
     bool indexed = false;
@@ -182,14 +184,16 @@ void indexColumns(PodColumns& pod) {
 ///   `k_column_box_margin_mm`.
 /// \detail A column can raise `value` only where `cyl < reach = radius_mm - value`, so not at an
 ///   `in_bounds` point of a pod that is not `near_bounds` while `reach <= radius_mm +
-///   k_column_box_margin_mm`. Every column's axis passes through
-///   `pod.center` and starts `k_pod_outlet_depth_share R > 0` in front of it, so with `w = p -
-///   center` and `θ` the angle between `w` and its direction, `cyl` is `+infinity` for `θ > 90`
-///   degrees and at least `|w| sin θ` otherwise. No column comes closer than `|w| clear_sin[c]`
-///   to a point of cell `c`, so none can raise `value` when that is at least `reach`. When `|w|
-///   sin(k_tier_deg[t]) >= reach` only the columns within that angle of `w` can raise `value`,
-///   and those are in `lists[t]` of `w`'s cell. The narrowest such tier is read; with none, or
-///   for an unindexed pod, every column. Exact.
+///   k_column_box_margin_mm`. Every column's axis passes through `pod.center` shifted by at most
+///   `s = pod.slide_max_mm` and starts `k_pod_outlet_depth_share R > 0` in front of it, so with
+///   `w = p - center` and `θ` the angle between `w` and its direction, `cyl` is at least `|w| sin
+///   θ - s` for `θ <= 90` degrees and at least `|w| - s` otherwise (`+infinity` when `s == 0`;
+///   moving a line by `s` changes a point's distance by at most `s`). No column comes closer than
+///   `|w| clear_sin[c] - s` to a point of cell `c` (`clear_sin` read as at most 1 when `s > 0`),
+///   so none can raise `value` when that is at least `reach`. When `|w| sin(k_tier_deg[t]) >=
+///   reach + s` only the columns within that angle of `w` can raise `value`, and those are in
+///   `lists[t]` of `w`'s cell. The narrowest such tier is read; with none, or for an unindexed
+///   pod, every column. Exact.
 double carvePod(PodColumns const& pod, V const& p, bool in_bounds, double value) {
     double const reach = pod.radius_mm - value;
     if (reach <= 0.0) return value;
@@ -208,9 +212,11 @@ double carvePod(PodColumns const& pod, V const& p, bool in_bounds, double value)
     double const distance = std::sqrt(dot(w, w));
     if (pod.indexed && distance > 0.0) {
         std::size_t const cell = thrusterClearanceCell(w);
-        if (distance * pod.clear_sin[cell] >= reach) return value;
+        double const clear =
+            pod.slide_max_mm > 0.0 ? std::min(pod.clear_sin[cell], 1.0) : pod.clear_sin[cell];
+        if (distance * clear >= reach + pod.slide_max_mm) return value;
         for (std::size_t t = k_tier_deg.size(); t-- > 0;) {
-            if (distance * k_sines[t] >= reach) {
+            if (distance * k_sines[t] >= reach + pod.slide_max_mm) {
                 for (std::uint16_t const r : pod.lists[t][cell]) carve(pod.rays[r]);
                 return value;
             }
@@ -433,8 +439,12 @@ WingsModel buildModel(suit::SuitType suit) {
                                    mmOf(pods[i].center.up)};
     }
     for (ExhaustRay const& ray : suitExhaustRays(suit)) {
-        model.columns[ray.pod].radius_mm = ray.radius_mm;
-        model.columns[ray.pod].rays.push_back(ray);
+        PodColumns& pod = model.columns[ray.pod];
+        pod.radius_mm = ray.radius_mm;
+        pod.rays.push_back(ray);
+        V const slide = ray.origin - pod.center -
+                        (ray.direction * (k_pod_outlet_depth_share * mmOf(pods[ray.pod].radius)));
+        pod.slide_max_mm = std::max(pod.slide_max_mm, std::sqrt(dot(slide, slide)));
     }
     model.column_bounds = packShellBounds(suit);
     for (std::size_t k = 0; k < 3; ++k) {
