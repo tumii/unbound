@@ -172,12 +172,12 @@ constexpr std::int64_t k_frame_ns = 10'000'000;  // one 10 ms frame per stepWorl
 
 /// \brief Smoke: for each suit and each of the 26 jet directions `(o, f, u)` an agent spawned
 ///   standing jets for 30 ticks of `stepWorld` with `move_right`/`move_left` for `o = +-1`,
-///   `move_forward`/`move_back` for `f = +-1`, `jet_held` always and `ski_held` for `u = -1` (jet
-///   down). In every frame of the drawn pods (`drawnThrusterPodPoses`, 10 ms frames) no firing
-///   orb's flame (`flameClearsOrb` over the drawn flame length, from its drawn centre) passes
-///   within `R + R/2 + k_thruster_clearance_margin_mm` of another orb's drawn centre, except the
-///   pairs `isThrusterOrbObstacle` exempts (a heel orb in a main's forward-and-down exhaust), and
-///   over the 30 frames at least one orb fires.
+///   `move_forward`/`move_back` for `f = +-1`, `jet_held` always and `thrust_z = u`. In every frame
+///   of the drawn pods (`drawnThrusterPodPoses`, 10 ms frames) no firing orb's flame
+///   (`flameClearsOrb` over the drawn flame length, from its drawn centre) passes within `R + R/2 +
+///   k_thruster_clearance_margin_mm` of another orb's drawn centre, except the pairs
+///   `isThrusterOrbObstacle` exempts (a heel orb in a main's forward-and-down exhaust), and over
+///   the 30 frames at least one orb fires.
 TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFires) {
     GameMap const map = flatFloor();
     render::SuitMeshTable const& meshes = clearanceMeshTable();
@@ -201,7 +201,7 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                 WorldInput input;
                 PlayerInputState in;
                 in.controls.jet_held = true;
-                in.controls.ski_held = g.up == -1;
+                in.controls.thrust_z = static_cast<std::int8_t>(g.up);
                 in.controls.move_right = g.out == 1;
                 in.controls.move_left = g.out == -1;
                 in.controls.move_forward = g.forward == 1;
