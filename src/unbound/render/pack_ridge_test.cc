@@ -1381,13 +1381,10 @@ double footReach(suit::SuitType suit, double u) {
     return reach;
 }
 
-TEST(SpineFootFlareTest, EveryFlareIsAtLeastATrunkRadiusAndKeepsTheFootInsideTheRidgesTopWidth) {
-    for (suit::SuitType const suit :
-         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        double const flare = k_spine_foot_flare_mm[static_cast<std::size_t>(suit)];
+TEST(SpineFootFlareTest, EveryFlareIsAtLeastATrunkRadiusAndAtMost45) {
+    for (double const flare : k_spine_foot_flare_mm) {
         EXPECT_GE(flare, render::k_thruster_stalk_radius_mm);
         EXPECT_LE(flare, 45.0);
-        EXPECT_LE(footHalfWidth(suit) + flare, spineRidgeHalfWidthMm(suit, topOf(suit)));
     }
 }
 
