@@ -925,15 +925,11 @@ double spineInset(suit::SuitType suit) {
 }
 
 // The k_backpack base: the mailed, ringed drawn spine ridge, then the arm pads with their own
-// tones, all in the chest bone's frame. The ridge's foot (below the stow floor) is mailed across
-// the body with a ring of its own; above the floor the ridge keeps the whole mesh's ring.
+// tones, all in the chest bone's frame.
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData expected = buildDrawnSpineRidgeMesh(suit, chest, spineInset(suit));
-    std::size_t const ridge = expected.vertices.size();
-    float const floor_y =
-        static_cast<float>(mmOf(suitGeometry(suit).stow_floor_up) - mmOf(chest.up));
     for (EntityVertex& v : expected.vertices)
         v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
     bakeSkinRing(expected, MeshAxis::k_neg_y);
@@ -951,13 +947,6 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
             EXPECT_EQ(got.base.vertices[v].position, expected.vertices[v].position) << v;
             EXPECT_EQ(got.base.vertices[v].normal, expected.vertices[v].normal) << v;
             EXPECT_NE(got.base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
-            if (v < ridge && expected.vertices[v].position[1] < floor_y) {
-                EXPECT_EQ(got.base.vertices[v].tone,
-                          mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_x))
-                    << v;
-                EXPECT_GT(got.base.vertices[v].skin_girth_mm, 0.0f) << v;
-                continue;
-            }
             EXPECT_EQ(got.base.vertices[v].tone, expected.vertices[v].tone) << v;
             EXPECT_EQ(got.base.vertices[v].skin_ring, expected.vertices[v].skin_ring) << v;
             EXPECT_EQ(got.base.vertices[v].skin_girth_mm, expected.vertices[v].skin_girth_mm) << v;
@@ -2996,9 +2985,7 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
             for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
                 std::uint32_t const tone = layers[i].base.vertices[v].tone;
                 if (v < ridge) {
-                    EXPECT_TRUE(tone == mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y) ||
-                                tone == mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_x))
-                        << v;
+                    EXPECT_EQ(tone, mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y)) << v;
                 } else {
                     EXPECT_FALSE(mailAxisOf(tone).has_value()) << v;
                 }

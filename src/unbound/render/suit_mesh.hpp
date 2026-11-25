@@ -395,13 +395,11 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     (render/pack_ridge.hpp, the pack body cut off at the stow floor) with `style.armour ==
 ///     k_faceted_plates`; with `k_scale_plates`, `I = g_s + 3 t` with `A.abdomen_chevrons > 0`,
 ///     else 0, `buildDrawnSpineRidgeMesh(suit, chest_joint, I)` (render/spine_foot.hpp: the
-///     ridge with a fillet at every main trunk's root), every vertex `mailTone(k_undersuit,
-///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, except the foot: every vertex below the stow
-///     floor (local `y < F - chest_joint.up`, `F = suitGeometry(suit).stow_floor_up`) carries
-///     `mailTone(k_undersuit, k_pos_x)` and the `skin_ring`, `skin_girth_mm` and `skin_t_mm` of
-///     `bakeSkinRing(·, k_pos_x)` over those vertices alone, so the foot's rows run across the
-///     body and its down-facing underside is no end cap; on every suit, joining no skin chain;
-///     then,
+///     ridge with a neck at every main trunk's root), every vertex `mailTone(k_undersuit,
+///     k_neg_y)` with `bakeSkinRing(·, k_neg_y)`, foot and necks included, so the rows of the
+///     ridge's rear run on down the foot's rear band, flanks and necks without a seam (the
+///     foot's underside faces along the mail axis and draws as an end cap: plain and without a
+///     highlight), on every suit, joining no skin chain; then,
 ///     in `armSockets(suit)` order, `buildArmSocketMesh` (render/mount_mesh.hpp, the cup) of every
 ///     entry with `k_faceted_plates` and `buildArmPadMesh(·, chest_joint, quality,
 ///     ArmPadShading::k_faceted)` (the pad, hard-edged) of every entry with `k_scale_plates`,
