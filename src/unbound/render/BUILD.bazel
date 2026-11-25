@@ -1762,6 +1762,7 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "//unbound/modelling:tube_arms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

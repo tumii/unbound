@@ -77,6 +77,13 @@ struct ThrusterLayout {
     return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
 }
 
+/// \brief Whether `role` is a main thruster: `k_main_lower`, `k_main_upper`,
+///   `k_main_lower_outer` or `k_main_rear`. Pure, constexpr.
+[[nodiscard]] constexpr bool isMainThruster(ThrusterRole role) {
+    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
+           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
+}
+
 /// \brief The bone that carries `g`: `k_left_foot`/`k_right_foot` (by `g.side`) for the heel roles
 ///   (`isHeelThruster`), so a heel orb stays in its boot; `k_chest` otherwise (the mains,
 ///   `k_shoulder`, `k_waist`, which ride the chest with the pack).
