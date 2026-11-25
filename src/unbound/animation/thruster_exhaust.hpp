@@ -83,6 +83,22 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
     return isThrusterObstacle(kind, role) && !(isMainThruster(role) && leg && down_forward);
 }
 
+/// \brief Whether the orb of role `other` blocks the exhaust of an orb of role `role` along
+///   `exhaust` (`role`'s bone axes): true, except that for a main role (`isMainThruster(role)`) a
+///   heel orb (`isHeelThruster(other)`) does not block an exhaust with `exhaust.y > 0` and
+///   `exhaust.z < 0`. The heel orbs ride the feet, and the legs are not a blocker for the mains'
+///   forward-and-down jets (`isThrusterObstacle(kind, role, exhaust)`, the same sign test).
+///   Strict inequalities: `exhaust.y == 0` or `exhaust.z == 0` blocks. Every other pair (a heel or
+///   shoulder or waist `role`, any non-heel `other`) blocks. Scale-invariant in `exhaust`. Pure,
+///   constexpr.
+/// \todo ISSUE 26-11-25-16 Legs do not move forward for the mains' down-forward jets; flames pass
+/// the legs
+[[nodiscard]] constexpr bool isThrusterOrbObstacle(ThrusterRole role, ThrusterRole other,
+                                                   Vec3<double> const& exhaust) {
+    bool const down_forward = exhaust.y > 0.0 && exhaust.z < 0.0;
+    return !(isMainThruster(role) && isHeelThruster(other) && down_forward);
+}
+
 /// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the exhaust column
 ///   of an orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
 ///   length `length`, comes too close to; `nullopt` when it clears every obstacle (an empty span

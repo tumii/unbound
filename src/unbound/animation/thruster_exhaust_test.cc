@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -266,6 +267,109 @@ TEST(IsThrusterObstacleExhaustTest, IsScaleInvariantAndConstexpr) {
     }
     static_assert(
         !isThrusterObstacle(BodyPartKind::k_shin, ThrusterRole::k_main_lower, V{0.0, 1.0, -1.0}));
+    SUCCEED();
+}
+
+// --- isThrusterOrbObstacle ---
+
+constexpr std::array<ThrusterRole, 2> k_heel_role_list = {ThrusterRole::k_heel_outer,
+                                                          ThrusterRole::k_heel_inner};
+
+bool isHeelRole(ThrusterRole role) {
+    return role == ThrusterRole::k_heel_outer || role == ThrusterRole::k_heel_inner;
+}
+
+bool isMainRole(ThrusterRole role) {
+    return std::find(k_main_role_list.begin(), k_main_role_list.end(), role) !=
+           k_main_role_list.end();
+}
+
+TEST(IsThrusterOrbObstacleTest, AHeelOrbDoesNotBlockAMainsForwardAndDownExhaust) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (ThrusterRole const other : k_heel_role_list) {
+            for (V const& e : {V{0.0, 1.0, -1.0}, V{1.0, 0.2, -3.0}}) {
+                for (double const scale : {1.0, 0.01, 100.0}) {
+                    EXPECT_FALSE(isThrusterOrbObstacle(role, other, e * scale))
+                        << static_cast<int>(role) << " other " << static_cast<int>(other)
+                        << " scale " << scale;
+                }
+            }
+        }
+    }
+}
+
+TEST(IsThrusterOrbObstacleTest, AHeelOrbBlocksAMainsExhaustOnOrPastTheBoundary) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (ThrusterRole const other : k_heel_role_list) {
+            for (V const& e :
+                 {V{0.0, 0.0, -1.0}, V{0.0, 1.0, 0.0}, V{0.0, -1.0, -1.0}, V{0.0, 1.0, 1.0}}) {
+                EXPECT_TRUE(isThrusterOrbObstacle(role, other, e))
+                    << static_cast<int>(role) << " other " << static_cast<int>(other) << " e "
+                    << e.x << " " << e.y << " " << e.z;
+            }
+        }
+    }
+}
+
+// One step inside each side of the forward boundary.
+TEST(IsThrusterOrbObstacleTest, TheForwardBoundaryIsStrict) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (ThrusterRole const other : k_heel_role_list) {
+            EXPECT_FALSE(isThrusterOrbObstacle(role, other, V{0.0, 1e-9, -1.0}));
+            EXPECT_TRUE(isThrusterOrbObstacle(role, other, V{0.0, -1e-9, -1.0}));
+            EXPECT_FALSE(isThrusterOrbObstacle(role, other, V{0.0, 1.0, -1e-9}));
+            EXPECT_TRUE(isThrusterOrbObstacle(role, other, V{0.0, 1.0, 1e-9}));
+        }
+    }
+}
+
+TEST(IsThrusterOrbObstacleTest, EveryNonHeelOrbBlocksAMainAlongEveryExhaust) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (ThrusterRole const other : k_all_roles) {
+            if (isHeelRole(other)) continue;
+            for (V const& e : exhaustSamples()) {
+                EXPECT_TRUE(isThrusterOrbObstacle(role, other, e))
+                    << static_cast<int>(role) << " other " << static_cast<int>(other);
+            }
+        }
+    }
+}
+
+TEST(IsThrusterOrbObstacleTest, EveryOrbBlocksANonMainRoleAlongEveryExhaust) {
+    for (ThrusterRole const role : k_all_roles) {
+        if (isMainRole(role)) continue;
+        for (ThrusterRole const other : k_all_roles) {
+            for (V const& e : exhaustSamples()) {
+                EXPECT_TRUE(isThrusterOrbObstacle(role, other, e))
+                    << static_cast<int>(role) << " other " << static_cast<int>(other);
+            }
+        }
+    }
+}
+
+// Over every pair and every sample: exempt exactly for a main role, a heel other and a
+// forward-and-down exhaust, at any positive scale.
+TEST(IsThrusterOrbObstacleTest, IsExactlyTheMainHeelForwardDownExemptionAndScaleInvariant) {
+    for (ThrusterRole const role : k_all_roles) {
+        for (ThrusterRole const other : k_all_roles) {
+            for (V const& e : exhaustSamples()) {
+                bool const exempt = isMainRole(role) && isHeelRole(other) && e.y > 0.0 && e.z < 0.0;
+                EXPECT_EQ(isThrusterOrbObstacle(role, other, e), !exempt)
+                    << static_cast<int>(role) << " other " << static_cast<int>(other);
+                EXPECT_EQ(isThrusterOrbObstacle(role, other, e * 7.5),
+                          isThrusterOrbObstacle(role, other, e));
+            }
+        }
+    }
+}
+
+TEST(IsThrusterOrbObstacleTest, IsConstexpr) {
+    static_assert(!isThrusterOrbObstacle(ThrusterRole::k_main_upper, ThrusterRole::k_heel_outer,
+                                         V{0.0, 1.0, -1.0}));
+    static_assert(isThrusterOrbObstacle(ThrusterRole::k_main_upper, ThrusterRole::k_main_lower,
+                                        V{0.0, 1.0, -1.0}));
+    static_assert(isThrusterOrbObstacle(ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner,
+                                        V{0.0, 1.0, -1.0}));
     SUCCEED();
 }
 
