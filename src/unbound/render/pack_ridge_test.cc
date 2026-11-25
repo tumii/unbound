@@ -327,11 +327,11 @@ bool nearArm(suit::SuitType suit, double r, double f, double u, double grow) {
     return std::hypot(ap[0] - (s * ab[0]), ap[1] - (s * ab[1]), ap[2] - (s * ab[2])) <=
            k_spine_arm_radius_mm + grow;
 }
-// The lowest `up` of a shoulder arm's capsule grown by one wall; +infinity without an arm.
+// The lowest `up` of a shoulder arm's capsule grown by two walls; +infinity without an arm.
 double armBandLow(suit::SuitType suit) {
     SpineShoulderArm const arm = spineShoulderArm(suit);
     if (arm.end == arm.corner) return std::numeric_limits<double>::infinity();
-    return std::min(arm.corner[2], arm.end[2]) - k_spine_arm_radius_mm - k_pack_shell_mm;
+    return std::min(arm.corner[2], arm.end[2]) - k_spine_arm_radius_mm - (2.0 * k_pack_shell_mm);
 }
 
 // Calls `check(r, f, u)` on a grid over the spine ridge's bounds grown by a margin.
@@ -487,10 +487,10 @@ TEST_P(SpineRidgeTest, EveryPointAWallPastTheTopHalfWidthBelowTheTopOrPastTheAnv
     suit::SuitType const suit = GetParam();
     double const limit = topHalfWidth(suit) + k_pack_shell_mm;
     forSpineGrid(suit, [&](double r, double f, double u) {
-        if (outsideByWidth(suit, r, u) && !nearArm(suit, r, f, u, k_pack_shell_mm)) {
+        if (outsideByWidth(suit, r, u) && !nearArm(suit, r, f, u, 2.0 * k_pack_shell_mm)) {
             ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u), 0.0) << r << " " << f << " " << u;
         }
-        if (outsideByWidth(suit, limit, u) && !nearArm(suit, limit, f, u, k_pack_shell_mm)) {
+        if (outsideByWidth(suit, limit, u) && !nearArm(suit, limit, f, u, 2.0 * k_pack_shell_mm)) {
             ASSERT_GE(spineRidgeOutsideMm(suit, limit, f, u), 0.0) << "on the limit " << u;
         }
         if (hasAnvil(suit)) {
@@ -671,11 +671,12 @@ TEST_P(SpineRidgeTest, TheMeshStaysWithinItsWidthBoundsAndOffTheRearPlaneBelowTh
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
     for (EntityVertex const& v : buildSpineRidgeMesh(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
-        if (nearArm(suit, p[0], p[1], p[2], k_pack_shell_mm + k_suit_mesh_envelope_tolerance_mm)) {
-            continue;
+        if (!nearArm(suit, p[0], p[1], p[2],
+                     (2.0 * k_pack_shell_mm) + k_suit_mesh_envelope_tolerance_mm)) {
+            EXPECT_LE(std::fabs(p[0]),
+                      meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm)
+                << p[2];
         }
-        EXPECT_LE(std::fabs(p[0]), meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm)
-            << p[2];
         if (p[2] < low) EXPECT_GE(p[1], rear - k_suit_mesh_envelope_tolerance_mm);
     }
 }
@@ -912,7 +913,7 @@ TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
             ASSERT_EQ(value, spineRidgeOutsideMm(suit, -r, f, u, inset));
             double const plane =
                 u >= floorOf(suit) ? spineRidgeRearMm(suit, u, inset) : rearPlane(suit);
-            bool const arm = nearArm(suit, r, f, u, k_pack_shell_mm);
+            bool const arm = nearArm(suit, r, f, u, 2.0 * k_pack_shell_mm);
             if (f < plane && u < low && !arm) ASSERT_GE(value, 0.0) << "behind the moved plane";
             if (u < spineRidgeBottomMm(suit) || (outsideByWidth(suit, r, u) && !arm)) {
                 ASSERT_GE(value, 0.0);
@@ -1038,14 +1039,12 @@ TEST_P(SpineRidgeTest, TheInsetMeshKeepsTheMeshClauses) {
                       k_pack_cell_mm + k_tol);
             EXPECT_GE(p[2], spineRidgeBottomMm(suit) - k_pack_cell_mm - k_tol);
             bool const arm = nearArm(suit, p[0], p[1], p[2],
-                                     k_pack_shell_mm + k_suit_mesh_envelope_tolerance_mm);
+                                     (2.0 * k_pack_shell_mm) + k_suit_mesh_envelope_tolerance_mm);
             if (!arm) {
                 EXPECT_LE(std::fabs(p[0]),
                           meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm);
             }
-            if (p[2] < low && !arm) {
-                EXPECT_GE(p[1], rearPlane(suit) - k_suit_mesh_envelope_tolerance_mm);
-            }
+            if (p[2] < low) EXPECT_GE(p[1], rearPlane(suit) - k_suit_mesh_envelope_tolerance_mm);
             if (p[2] >= held && p[2] < low && !arm) {
                 EXPECT_GE(p[1], inset_plane - k_suit_mesh_envelope_tolerance_mm);
             }

@@ -244,7 +244,12 @@ double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
 
 double spineRidgeWholeSectionTopMm(suit::SuitType suit) {
     SpineModel const& model = cachedSpineModel(suit);
-    return crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
+    double top = crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
+    if (ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape)) {
+        top = std::min(top, std::min(model.top.corner[2], arm->end[2]) - k_spine_arm_radius_mm -
+                                (2.0 * k_pack_shell_mm));
+    }
+    return top;
 }
 
 double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm) {
@@ -405,6 +410,18 @@ std::optional<PackBounds> topExtensionBounds(SpineModel const& model) {
                       .high = {x, std::max(a[1], b[1]) + grow, std::max(a[2], b[2]) + grow}};
 }
 
+/// \brief The hard rear cut near a shoulder arm at `(r, f, u)` (mm): `min(rear - f, 2t - (D -
+///   k_spine_arm_radius_mm))`, `D` the distance from `(|r|, f, u)` to the arm's segment;
+///   `-infinity` without an arm. So no point within `2t` of the arm's capsule lies behind the
+///   pack's rear plane.
+double armRearCutMm(SpineModel const& model, double r, double f, double u) {
+    ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape);
+    if (arm == nullptr) return -std::numeric_limits<double>::infinity();
+    std::array<double, 3> const p{std::fabs(r), f, u};
+    double const shell = segmentDistanceMm(p, model.top.corner, arm->end) - k_spine_arm_radius_mm;
+    return std::min(model.rear - f, (2.0 * k_pack_shell_mm) - shell);
+}
+
 /// \brief Grows `bounds` to cover `box`.
 void coverBox(PackBounds& bounds, PackBounds const& box) {
     for (std::size_t i = 0; i < 3; ++i) {
@@ -422,6 +439,7 @@ double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     double value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
     if (!std::holds_alternative<std::monostate>(model.top.shape)) {
         value = smoothMin(value, topExtensionOutsideMm(model, suit, r, f, u), 2.0 * t);
+        value = std::max(value, armRearCutMm(model, r, f, u));
     }
     double const cut = std::max(value, (model.floor_up - model.fall_height) - u);
     double const cap = model.floor_up + (2.0 * t) - u;
@@ -460,7 +478,8 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
     double const plain = std::max({value, (model.floor_up - model.fall_height) - u,
                                    std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
     if (std::holds_alternative<std::monostate>(model.top.shape)) return plain;
-    return smoothMin(plain, topExtensionOutsideMm(model, suit, r, f, u), 2.0 * t);
+    double const united = smoothMin(plain, topExtensionOutsideMm(model, suit, r, f, u), 2.0 * t);
+    return std::max(united, armRearCutMm(model, r, f, u));
 }
 
 PackBounds spineRidgeBounds(suit::SuitType suit) {
