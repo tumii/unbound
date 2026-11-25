@@ -359,6 +359,16 @@ std::size_t spineExitSample(suit::SuitType suit, ThrusterRoot const& root) {
     return render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z) < 0.0 ? 3U : 0U;
 }
 
+TEST(ThrusterRootsTest, EveryMainRootLiesInsideTheSpineRidge) {
+    int mains = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isMain(pod)) return;
+        ++mains;
+        EXPECT_EQ(spineExitSample(suit, root), 3U);
+    });
+    EXPECT_GT(mains, 0);
+}
+
 TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheSpineRidgePastItsExitSample) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         std::vector<TubeSample> const trunk = restTrunk(pod, root);

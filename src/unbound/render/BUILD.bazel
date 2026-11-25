@@ -2372,6 +2372,29 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "spine_anvil_test",
+    srcs = ["spine_anvil_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":faction_style",
+        ":mount_mesh",
+        ":neck_form",
+        ":pack_ridge",
+        ":suit_mesh",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
