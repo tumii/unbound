@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D14, O6
+Next: D15, O6
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -17,14 +17,15 @@ Next: D14, O6
 - D11: raindance_t2's base z-fighting was fixed by lowering each cylinder's top 50 mm (a 5 cm step on the top) rather than editing the kept wings; accepted.
 - D12: shoulder-waist-roots keeps a 3.29 mm strip between the CORE light shoulder trunk base and the utility arm's pad cone and a 0.12 mm graze of the heavy shoulder lead-in on its pad (both measured); widening them needs a root change, left for the planner (ISSUE 26-11-25-14).
 - D13: raindance_ta-2 merged with the plan's side-tower and ledge geometry although the critic found it contradicts the classic; filed as 26-11-25-13 and asked in P-MAP-95 rather than invented by the coder.
+- D14: main-fields came back with two plan gaps (heavy rear trunk 1.48 mm into the lower orb on (1,-1,1); suit_mesh smoke red, the mains' forward-down columns cut leg and pelvis armour). Sent to planner-11-24 for an addendum instead of having the coder narrow the render contracts.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
 
 - O2: The session sat idle about 6 h waiting for a tester's finish notice that never came; it now reads the branch and runs a watcher on every resume.
-- O3: unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
+- O3 (closed: accepted by the developer): unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
 - O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
-- O5: raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
+- O5 (closed: accepted by the developer): raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
 
 ## Plans
 ### unstructured-band-mesher
