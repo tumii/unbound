@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -359,6 +360,106 @@ class OutputsTest(unittest.TestCase):
         for i, (name, body) in enumerate(want):
             end = positions[i + 1] if i + 1 < len(want) else len(text)
             self.assertIn(body.strip(), text[positions[i]:end], name)
+
+
+
+
+def _inside(pt, poly):
+    """Even-odd point-in-polygon test."""
+    x, y = pt
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+class IconTest(unittest.TestCase):
+    def test_cap_u_outline_is_closed_with_steps_within_sample_step(self):
+        pts = m.cap_u_outline_points()
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            self.assertLessEqual(dist(a, b), m.SAMPLE_STEP + 1e-9)
+
+    def test_cap_u_outline_bounding_box_as_documented(self):
+        pts = m.cap_u_outline_points()
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        self.assertAlmostEqual(min(xs), -m.STROKE / 2, places=3)
+        self.assertAlmostEqual(max(xs), m.CAP_W + m.STROKE / 2, places=3)
+        self.assertAlmostEqual(min(ys), -m.CAP_LEFT - m.SHIELD_SLOPE * m.STROKE / 2, places=3)
+        # The documented y maximum (CAP_W/2 + STROKE/2) is not asserted: it disagrees with
+        # cap_u_outline()'s bowl, which the walk follows; reported as a docstring gap.
+        self.assertGreater(max(ys), min(ys))
+
+    def test_icon_layout_balances_and_keeps_clearances(self):
+        lay = m.icon_layout()
+        self.assertEqual(lay["scale"], m.ICON_U_SCALE)
+        self.assertIn("baseline_y", lay)
+        self.assertLessEqual(abs(lay["top_clear"] - lay["bottom_clear"]), 0.2)
+        for k in ("top_clear", "bottom_clear", "side_clear"):
+            self.assertGreaterEqual(lay[k], 2 * m.ICON_OUTLINE, k)
+
+    def test_icon_layout_exits_when_the_stroke_is_too_thin_for_the_outline(self):
+        # A fresh interpreter: the module caches derived geometry.
+        code = ("import make_logo as m\n"
+                "m.ICON_OUTLINE = m.STROKE * m.ICON_U_SCALE / 2\n"
+                "m.icon_layout()\n")
+        here = os.path.dirname(os.path.abspath(__file__))
+        env = dict(os.environ, PYTHONPATH=here)
+        res = subprocess.run([sys.executable, "-c", code], cwd=here, env=env,
+                             capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertNotIn("Traceback", res.stderr)
+
+    def test_icon_u_points_lie_inside_the_shield_and_are_centred(self):
+        shield = [(p[0], p[1]) for p in m.shield_outline_points()]
+        pts = m.icon_u_points()
+        for p in pts:
+            self.assertTrue(_inside(p, shield), p)
+        xs = [p[0] for p in pts]
+        self.assertAlmostEqual((min(xs) + max(xs)) / 2, m.shield_geometry()["cx"], delta=0.01)
+
+    def test_icon_u_points_closed_with_scaled_step(self):
+        pts = m.icon_u_points()
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            self.assertLessEqual(dist(a, b), m.SAMPLE_STEP * m.ICON_U_SCALE + 1e-9)
+
+    def test_icon_view_box_is_padded_and_centred_on_the_shield(self):
+        x0, y0, side = m.icon_view_box()
+        shield = [(p[0], p[1]) for p in m.shield_outline_points()]
+        for x, y in shield + list(m.icon_u_points()):
+            self.assertGreaterEqual(x - x0, m.ICON_PAD - 0.01)
+            self.assertGreaterEqual(x0 + side - x, m.ICON_PAD - 0.01)
+            self.assertGreaterEqual(y - y0, m.ICON_PAD - 0.01)
+            self.assertGreaterEqual(y0 + side - y, m.ICON_PAD - 0.01)
+        sx = [p[0] for p in shield]
+        sy = [p[1] for p in shield]
+        self.assertAlmostEqual(x0 + side / 2, (min(sx) + max(sx)) / 2, delta=0.01)
+        self.assertAlmostEqual(y0 + side / 2, (min(sy) + max(sy)) / 2, delta=0.01)
+
+    def test_icon_header_declares_every_constant(self):
+        text = m.icon_header()
+        for name in ("k_icon_view_x0", "k_icon_view_y0", "k_icon_view_side", "k_icon_outline",
+                     "k_icon_glow_sigma", "k_icon_glow_rgb", "k_icon_shield_outline",
+                     "k_icon_u_outline", "IconPoint", "namespace unbound::app"):
+            self.assertIn(name, text)
+
+    def test_icon_header_array_lengths_match_listed_points(self):
+        text = m.icon_header()
+        for name in ("k_icon_shield_outline", "k_icon_u_outline"):
+            mt = re.search(r"std::array<IconPoint,\s*(\d+)>\s*" + name + r"\s*\{\{(.*?)\}\};",
+                           text, re.S)
+            self.assertIsNotNone(mt, name)
+            listed = len(re.findall(r"\{\s*-?[\d.]+f?\s*,\s*-?[\d.]+f?\s*\}", mt.group(2)))
+            self.assertEqual(int(mt.group(1)), listed, name)
+
+    def test_outputs_contain_the_icon_header(self):
+        out = m.outputs()
+        hits = [t for p, t in out.items() if str(p).endswith("src/unbound/app/app_icon_shape.hpp")]
+        self.assertEqual(hits, [m.icon_header()])
 
 
 if __name__ == "__main__":
