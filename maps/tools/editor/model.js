@@ -21,7 +21,7 @@
   var TOP_LEVEL_KEYS = [
     "name", "cell_size_mm", "mirror", "layers", "structures", "regions", "zones",
     "spawn_zones", "objectives", "skybox", "flip_x", "rotate_quarter_turns", "play_bounds",
-    "structure_fill_color", "structure_grid_color", "structure_outline_color",
+    "structure_fill_color", "structure_grid_color", "structure_outline_color", "features",
   ];
 
   /** \brief The bundle's manifest entry name, map_pack.py's manifest_entry_name rule: the one
@@ -237,15 +237,13 @@
    *   record carries `slope` (default 0) and `bowl_ends` (default "none"); a bend record the
    *   arc's cross-section keys plus `bend_radius_mm` and `bend_deg`. A box, wedge, frustum or
    *   sphere record carries `carve_terrain` (default false), `carve_bottom_mm` and
-   *   `carve_inset_mm` (default 0). Pure. */
+   *   `carve_inset_mm` (default 0). A capsule record carries `radius_mm`, `half_length_mm`,
+   *   `tilt_deg` and `tilt_toward_deg` (each default 0 but the radius) and no `yaw_deg`. Pure. */
   function structureRecordFromManifest(s) {
-    var out = {
-      kind: s.kind,
-      center_mm: s.center_mm.slice(),
-      yaw_deg: s.yaw_deg || 0,
-      ground_relative: !!s.ground_relative,
-      mirror: s.mirror === undefined ? true : !!s.mirror,
-    };
+    var out = { kind: s.kind, center_mm: s.center_mm.slice() };
+    if (s.kind !== "capsule") out.yaw_deg = s.yaw_deg || 0;
+    out.ground_relative = !!s.ground_relative;
+    out.mirror = s.mirror === undefined ? true : !!s.mirror;
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
       out.pitch_deg = s.pitch_deg || 0;
@@ -281,6 +279,11 @@
       out.half_height_mm = s.half_height_mm;
     } else if (s.kind === "sphere") {
       out.radius_mm = s.radius_mm;
+    } else if (s.kind === "capsule") {
+      out.radius_mm = s.radius_mm;
+      out.half_length_mm = s.half_length_mm || 0;
+      out.tilt_deg = s.tilt_deg || 0;
+      out.tilt_toward_deg = s.tilt_toward_deg || 0;
     }
     if (canCarve(s.kind)) {
       out.carve_terrain = !!s.carve_terrain;
@@ -297,10 +300,12 @@
    *   exactly as serializeManifest's structureToJson; a box or wedge writes "pitch_deg" and "roll_deg" each only when non-zero; a box writes "top_inset_mm" only when one
    *   of its insets is non-zero and "cuts" only when it has at least one; a record with
    *   `carve_terrain` writes "carve_terrain": true and "carve_bottom_mm" / "carve_inset_mm" when
-   *   non-zero (neither without carve_terrain). Pure. */
+   *   non-zero (neither without carve_terrain); a capsule writes "radius_mm" and
+   *   "half_length_mm" always, "tilt_deg" and "tilt_toward_deg" only when non-zero, and never
+   *   "yaw_deg". Pure. */
   function structureRecordToManifest(s) {
     var out = { kind: s.kind, center_mm: s.center_mm.slice() };
-    if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
+    if (s.yaw_deg && s.kind !== "capsule") out.yaw_deg = s.yaw_deg;
     if (s.kind === "box" || s.kind === "wedge") {
       out.half_mm = s.half_mm.slice();
       if (s.pitch_deg) out.pitch_deg = s.pitch_deg;
@@ -338,6 +343,8 @@
       out.half_height_mm = s.half_height_mm;
     } else if (s.kind === "sphere") {
       out.radius_mm = s.radius_mm;
+    } else if (s.kind === "capsule") {
+      writeCapsuleShape(out, s);
     }
     if (s.ground_relative) out.ground_relative = true;
     if (s.mirror === false) out.mirror = false;
@@ -349,6 +356,77 @@
     if (s.fill_color) out.fill_color = s.fill_color.slice();
     if (s.grid_color) out.grid_color = s.grid_color.slice();
     if (s.outline_color) out.outline_color = s.outline_color.slice();
+    return out;
+  }
+
+  /** \brief Writes a capsule's shape keys onto `out`: "radius_mm" and "half_length_mm" always,
+   *   "tilt_deg" and "tilt_toward_deg" only when non-zero, as serializeManifest's capsule. */
+  function writeCapsuleShape(out, s) {
+    out.radius_mm = s.radius_mm;
+    out.half_length_mm = s.half_length_mm || 0;
+    if (s.tilt_deg) out.tilt_deg = s.tilt_deg;
+    if (s.tilt_toward_deg) out.tilt_toward_deg = s.tilt_toward_deg;
+  }
+
+  /** \brief A feature record from a parsed manifest "features" entry. `form` is "blocks" when the
+   *   entry has "blocks", else "cliff" for look cliff, else "capsule". Common fields: `look`,
+   *   `seed` (null when absent; the bake's default is the entry's index), `mirror` (default
+   *   true), the three colours (null when absent). The capsule form adds `center_mm`,
+   *   `radius_mm`, `half_length_mm`, `tilt_deg`, `tilt_toward_deg` (defaults 0) and
+   *   `ground_relative` (default false); the cliff form `points_mm`, `half_width_mm`, `z_mm`;
+   *   the blocks form `blocks`, each through structureRecordFromManifest. Pure. */
+  function featureRecordFromManifest(f) {
+    var out = {
+      look: f.look,
+      seed: f.seed === undefined ? null : f.seed,
+      mirror: f.mirror === undefined ? true : !!f.mirror,
+      fill_color: f.fill_color ? f.fill_color.slice() : null,
+      grid_color: f.grid_color ? f.grid_color.slice() : null,
+      outline_color: f.outline_color ? f.outline_color.slice() : null,
+    };
+    if (f.blocks) {
+      out.form = "blocks";
+      out.blocks = f.blocks.map(structureRecordFromManifest);
+    } else if (f.look === "cliff") {
+      out.form = "cliff";
+      out.points_mm = (f.points_mm || []).map(function (p) { return p.slice(); });
+      out.half_width_mm = f.half_width_mm;
+      out.z_mm = f.z_mm ? f.z_mm.slice() : [0, 0];
+    } else {
+      out.form = "capsule";
+      out.center_mm = f.center_mm ? f.center_mm.slice() : [0, 0, 0];
+      out.radius_mm = f.radius_mm;
+      out.half_length_mm = f.half_length_mm || 0;
+      out.tilt_deg = f.tilt_deg || 0;
+      out.tilt_toward_deg = f.tilt_toward_deg || 0;
+      out.ground_relative = !!f.ground_relative;
+    }
+    return out;
+  }
+
+  /** \brief The inverse of featureRecordFromManifest: "look"; "seed" only when not null;
+   *   "mirror": false only when false; each colour only when set; then the form's keys (capsule:
+   *   writeCapsuleShape's keys after "center_mm", "ground_relative" only when true; cliff:
+   *   "points_mm", "half_width_mm", "z_mm" always; blocks: each through
+   *   structureRecordToManifest). Pure. */
+  function featureRecordToManifest(r) {
+    var out = { look: r.look };
+    if (r.seed !== null && r.seed !== undefined) out.seed = r.seed;
+    if (r.mirror === false) out.mirror = false;
+    if (r.fill_color) out.fill_color = r.fill_color.slice();
+    if (r.grid_color) out.grid_color = r.grid_color.slice();
+    if (r.outline_color) out.outline_color = r.outline_color.slice();
+    if (r.form === "blocks") {
+      out.blocks = r.blocks.map(structureRecordToManifest);
+    } else if (r.form === "cliff") {
+      out.points_mm = r.points_mm.map(function (p) { return p.slice(); });
+      out.half_width_mm = r.half_width_mm;
+      out.z_mm = r.z_mm.slice();
+    } else {
+      out.center_mm = r.center_mm.slice();
+      writeCapsuleShape(out, r);
+      if (r.ground_relative) out.ground_relative = true;
+    }
     return out;
   }
 
@@ -415,6 +493,7 @@
       rotateQuarterTurns: manifest.rotate_quarter_turns || 0,
       layers: [],
       structures: (manifest.structures || []).map(structureRecordFromManifest),
+      features: (manifest.features || []).map(featureRecordFromManifest),
       regions: (manifest.regions || []).map(regionRecordFromManifest),
       zones: (manifest.zones || []).map(captureZoneRecordFromManifest),
       spawnZones: (manifest.spawn_zones || []).map(zoneRecordFromManifest),
@@ -521,6 +600,9 @@
     if (model.mirror && model.mirror !== "none") out.mirror = model.mirror;
     out.layers = model.layers.map(layerRecordToManifest);
     if (model.structures.length) out.structures = model.structures.map(structureRecordToManifest);
+    if (model.features && model.features.length) {
+      out.features = model.features.map(featureRecordToManifest);
+    }
     if (model.regions.length) out.regions = model.regions.map(regionRecordToManifest);
     if (model.zones.length) out.zones = model.zones.map(captureZoneRecordToManifest);
     if (model.spawnZones.length) out.spawn_zones = model.spawnZones.map(zoneRecordToManifest);
@@ -669,8 +751,13 @@
       if (o.team < 0 || o.team > 4) findings.push("objective " + i + ": team must be in [0, 4]");
     });
 
-    model.structures.forEach(function (s, i) {
-      var where = "structure " + i;
+    function checkCapsule(r, where) {
+      if (!(r.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
+      if (!(r.half_length_mm >= 0)) findings.push(where + ": half_length_mm must be >= 0");
+      if (!(r.tilt_deg >= 0 && r.tilt_deg <= 90)) findings.push(where + ": tilt_deg must be in [0, 90]");
+    }
+
+    function checkStructure(s, where) {
       if (s.kind === "box" || s.kind === "wedge") {
         s.half_mm.forEach(function (h) {
           if (!(h > 0)) findings.push(where + ": half_mm must be > 0");
@@ -711,6 +798,42 @@
         if (!(s.half_height_mm > 0)) findings.push(where + ": half_height_mm must be > 0");
       } else if (s.kind === "sphere") {
         if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
+      } else if (s.kind === "capsule") {
+        checkCapsule(s, where);
+      }
+    }
+
+    model.structures.forEach(function (s, i) { checkStructure(s, "structure " + i); });
+
+    (model.features || []).forEach(function (f, i) {
+      var where = "features[" + i + "]";
+      if (f.look !== "rock" && f.look !== "cliff" && f.look !== "crystal") {
+        findings.push(where + ": look must be rock, cliff or crystal");
+      }
+      if (f.seed !== null && f.seed !== undefined &&
+          !(Number.isInteger(f.seed) && f.seed >= 0 && f.seed <= 4294967295)) {
+        findings.push(where + ": seed must be an integer in [0, 4294967295]");
+      }
+      if (f.form === "capsule") {
+        checkCapsule(f, where);
+      } else if (f.form === "cliff") {
+        var pts = f.points_mm || [];
+        if (pts.length < 2 || pts.length > 64) findings.push(where + ": cliff needs 2 to 64 points");
+        if (!(f.half_width_mm > 0)) findings.push(where + ": half_width_mm must be > 0");
+        if (!(f.z_mm && f.z_mm[0] < f.z_mm[1])) {
+          findings.push(where + ": z_mm must be [bottom, top] with bottom < top");
+        }
+        for (var k = 0; k + 1 < pts.length; k += 1) {
+          if (pts[k][0] === pts[k + 1][0] && pts[k][1] === pts[k + 1][1]) {
+            findings.push(where + ": cliff points " + k + " and " + (k + 1) + " coincide");
+          }
+        }
+      } else if (f.form === "blocks") {
+        if (!Array.isArray(f.blocks) || f.blocks.length === 0) {
+          findings.push(where + ": blocks must be a non-empty array");
+        } else {
+          f.blocks.forEach(function (b, j) { checkStructure(b, where + ".blocks[" + j + "]"); });
+        }
       }
     });
 
@@ -782,6 +905,8 @@
     planShapeAnchor: planShapeAnchor,
     effectiveSpawnZoneTeam: effectiveSpawnZoneTeam,
     structureRecordFromManifest: structureRecordFromManifest,
+    featureRecordFromManifest: featureRecordFromManifest,
+    featureRecordToManifest: featureRecordToManifest,
     regionRecordFromManifest: regionRecordFromManifest,
     zoneRecordFromManifest: zoneRecordFromManifest,
     captureZoneRecordFromManifest: captureZoneRecordFromManifest,
