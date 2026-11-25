@@ -1038,5 +1038,21 @@ TEST(ThrusterRootsTest, NoRidgeOrShoulderTrunkOfAnyAllowedJetTouchesARestingTube
     EXPECT_GT(tubes, 0);
 }
 
+// On a shoulder pod the CORE lead-in continues the trunk's own line into the ridge: it starts at
+// `point - k_thruster_lead_in_mm tangent`, inside the spine ridge and deeper than the root.
+TEST(ThrusterRootsTest, AShoulderLeadInStartsDeeperInTheSpineRidgeThanItsRoot) {
+    int shoulders = 0;
+    forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+        if (!isShoulder(pod)) return;
+        ++shoulders;
+        V const p = mmOf(root.point);
+        V const s = p - (root.tangent * k_thruster_lead_in_mm);
+        double const at_root = render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z);
+        EXPECT_LT(at_root, 0.0);
+        EXPECT_LT(render3d::spineRidgeOutsideMm(suit, s.x, s.y, s.z), at_root);
+    });
+    EXPECT_GT(shoulders, 0);
+}
+
 }  // namespace
 }  // namespace unbound::render
