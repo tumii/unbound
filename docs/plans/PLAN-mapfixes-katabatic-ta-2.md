@@ -1,7 +1,7 @@
 # PLAN-mapfixes-katabatic-ta-2: katabatic_ta part 2 (sniper towers and centre towers)
 
 Status: ready
-Pair: low (edits the source PLAN-mapfixes-katabatic-ta-1 creates; four deletion boxes and 8 new structures given verbatim; no C++, no sim, wire or threading change)
+Pair: low (edits the source PLAN-mapfixes-katabatic-ta-1 creates; four deletion boxes and 10 new structures given verbatim; no C++, no sim, wire or threading change)
 Backlog source: docs/backlog/mapfixes-kata_ta.md (sniper towers, centre towers)
 Concept sources: none (map content)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
@@ -24,9 +24,10 @@ Draft, verbatim:
 
 ## Current state
 
-- After PLAN-mapfixes-katabatic-ta-1, `maps/katabatic_ta_source/katabatic_ta.json` holds 1565 structures:
+- After PLAN-mapfixes-katabatic-ta-1, `maps/katabatic_ta_source/katabatic_ta.json` held 1565 structures:
   - 1535 kept classic structures in classic order;
   - then 30 new base pieces.
+  - The side-tower rework (merged at 9fb4fed) changed only base pieces #7 and #8 of both teams and kept the count. Call the count the coder finds N; it is 1565 at 9fb4fed. None of the base pieces lies in a deletion box below; they stand within manifest x 247..342 m and y 515..637 m (team 1, plate with bevel and pad), and x -255..-160 m and y -275..-142 m (team 2).
   - `rotate_quarter_turns` 2: world = manifest (-x, -y).
 - All coordinates below are in the manifest frame. Measured for this plan from slices, top-height maps and index runs of the classic manifest:
   - Sniper tower 1, axis (455950, 478300):
@@ -52,7 +53,7 @@ Draft, verbatim:
   - sniper 2 from about 32 m to 24–28 m;
   - centre tower A on a flat top at 125.6–126.3 m (maximum within 22 m of the axis 126281);
   - centre tower B at 124.2–125.6 m (maximum 125625).
-- Grammar (`world/map_compile_lib.hpp` `expandBoxCuts`): cuts apply in order. Each cut plane lies strictly inside a sloped host side at both ends of its band, or on or beyond it at both; a plane on or beyond the host's extent is unused.
+- Grammar (`world/map_compile_lib.hpp` `expandBoxCuts`): cuts apply in order. Each cut plane is checked in every z band of the host, whether or not the cut reaches that band (`map_compile_lib.cpp` `bandPlanes`, seen in the coder's failed bake): it must lie strictly inside a sloped host side at both ends of the band, or on or beyond it at both. A plane on or beyond the host's extent is unused.
 - The geometry test `src/unbound/world/katabatic_ta_test.cc` and the README bullet come from PLAN-mapfixes-katabatic-ta-1.
 
 ## Design
@@ -70,7 +71,7 @@ Delete every structure whose `center_mm` (x, y) lies strictly inside one of thes
 
 - In the classic array these are the 0-based indices 493, 507, 1719–1934 (sniper 1); 13, 546–704 (sniper 2); 1122–1533 (centre A); 843–906, 928–1121 (centre B).
 - Checked by script: the boxes catch exactly these and nothing else, and none of PLAN-mapfixes-katabatic-ta-1's pieces.
-- The remaining 517 structures keep their order; the 8 new ones follow them in the listed order.
+- The remaining N - 1048 structures keep their order; the 10 new ones follow them in the listed order.
 
 ### New structures
 
@@ -82,14 +83,22 @@ Every one is a box with `"ground_relative": false` and `yaw_deg` 0.
 | 2 | sniper 1 pyramid | [455950, 478300, 103000] | [10100, 10100, 10000] | 9850 | — |
 | 3 | sniper 2 | [-281000, -102750, 46500] | [17500, 17500, 18500] | 7400 | [0, 0, 15000] / [6000, 30000, 3500]; [0, 0, 15000] / [30000, 6000, 3500] |
 | 4 | sniper 2 pyramid | [-281000, -102750, 75000] | [10100, 10100, 10000] | 9850 | — |
-| 5 | centre A | [199550, -23150, 156000] | [22600, 22600, 31000] | 13640 | hollow [0, 0, -16250] / [13000, 13000, 13250]; doors [0, 0, -26500] / [3000, 30000, 3000] and [0, 0, -26500] / [30000, 3000, 3000]; shaft [0, 0, 10500] / [3000, 3000, 13500]; room [0, 0, 27500] / [5500, 30000, 3500] and [0, 0, 27500] / [30000, 5500, 3500] |
-| 6 | centre A pyramid | [199550, -23150, 197000] | [8960, 8960, 10000] | 8710 | — |
-| 7 | centre B | [-81900, 289400, 155500] | [22820, 22820, 31500] | 13860 | hollow [0, 0, -16050] / [13000, 13000, 13550]; doors [0, 0, -26600] / [3000, 30000, 3000] and [0, 0, -26600] / [30000, 3000, 3000]; shaft [0, 0, 11000] / [3000, 3000, 13500]; room [0, 0, 28000] / [5500, 30000, 3500] and [0, 0, 28000] / [30000, 5500, 3500] |
-| 8 | centre B pyramid | [-81900, 289400, 197000] | [8960, 8960, 10000] | 8710 | — |
+| 5 | centre A lower | [199550, -23150, 139000] | [22600, 22600, 14000] | 6160 | hollow [0, 0, 750] / [13000, 13000, 13250]; doors [0, 0, -9500] / [3000, 30000, 3000] and [0, 0, -9500] / [30000, 3000, 3000] |
+| 6 | centre A upper | [199550, -23150, 170000] | [16440, 16440, 17000] | 7480 | shaft [0, 0, -3500] / [3000, 3000, 13500]; room [0, 0, 13500] / [5500, 30000, 3500] and [0, 0, 13500] / [30000, 5500, 3500] |
+| 7 | centre A pyramid | [199550, -23150, 197000] | [8960, 8960, 10000] | 8710 | — |
+| 8 | centre B lower | [-81900, 289400, 138500] | [22820, 22820, 14500] | 6380 | hollow [0, 0, 950] / [13000, 13000, 13550]; doors [0, 0, -9600] / [3000, 30000, 3000] and [0, 0, -9600] / [30000, 3000, 3000] |
+| 9 | centre B upper | [-81900, 289400, 170000] | [16440, 16440, 17000] | 7480 | shaft [0, 0, -3500] / [3000, 3000, 13500]; room [0, 0, 13500] / [5500, 30000, 3500] and [0, 0, 13500] / [30000, 5500, 3500] |
+| 10 | centre B pyramid | [-81900, 289400, 197000] | [8960, 8960, 10000] | 8710 | — |
 
-Cuts are written in the order listed: for a centre tower, hollow, door along y, door along x, shaft, room along y, room along x.
+Cuts are written in the order listed: on a lower host, hollow, door along y, door along x; on an upper host, shaft, room along y, room along x.
 
-Structure count: 1565 - 1048 + 8 = 525.
+- Each centre tower is two stacked tapered boxes split at z 153000, the hollow's ceiling. The lower host runs from z_b to 153000, the upper from 153000 to 187000. Together they are one frustum: the halves are H_c at both ends of each, and the faces are continuous.
+- Why two hosts: `expandBoxCuts` (`map_compile_lib.cpp`, `bandPlanes`) checks every cut plane in every z band of its host, including bands the cut does not reach. In a single host the hollow's ±13000 planes cross the sloped side above the hollow, at z ≈ 168636 where H_c = 13000, and the bake fails ("plane x = -13000 mm crosses the host's sloped side"). Split at 153000:
+  - In the lower host, the hollow planes ±13000 lie inside the half at both ends of both bands: 22600 or 22820 at the bottom, 16440 at the top.
+  - The upper host carries only the ±3000 and ±5500 planes, inside H_c ≥ 8960 in every band.
+  - The hollow's top and the shaft's bottom lie on the host faces at 153000, so those planes are unused.
+
+Structure count: N - 1048 + 10 (527 when N = 1565).
 
 ### Geometry (mm, tower-local u = x - axis x, v = y - axis y, z absolute)
 
@@ -119,7 +128,7 @@ Structure count: 1565 - 1048 + 8 = 525.
   - Bottom z_b by the sniper rule:
     - centre A: 125000 (half 22600, margin 262);
     - centre B: 124000 (half 22820, margin 437).
-  - Cut check: the hollow planes ±13000 lie inside H_c ≥ 16440 over their band; the door, shaft and room planes ±3000 and ±5500 lie inside every piece they cross or outside it at both band ends; the ±30000 planes and the top plane are unused.
+  - Cut check: every plane is checked in every band of its host (two hosts, above). The ±30000 planes and the planes on a host's top or bottom face are unused.
 
 ### Files
 
@@ -155,7 +164,7 @@ Only the baked `katabatic_ta.fpsmap`. `ClassicPairTest` already skips its struct
 
 ## Acceptance criteria
 
-- The manifest has 525 structures: the 517 kept ones, byte-equal and in order, then the 8 new ones exactly as in the table, cuts in the listed order.
+- The manifest has N - 1048 + 10 structures: the N - 1048 kept ones, byte-equal and in order, then the 10 new ones exactly as in the table, cuts in the listed order.
 - No structure with its centre inside the four deletion boxes remains, except the new ones.
 - The README bullet carries the tower sentence.
 - `bazel build //maps:all` succeeds; the bake prints no cut error.
@@ -199,7 +208,7 @@ P-MAP-97 Katabatic TA towers.
 
 ## Sequencing
 
-1. After PLAN-mapfixes-katabatic-ta-1 has landed: edit the JSON (the deletion boxes and the 8 new structures). Run `bazel build //maps:all`.
+1. After PLAN-mapfixes-katabatic-ta-1 has landed: edit the JSON (the deletion boxes and the 10 new structures). Run `bazel build //maps:all`.
 2. Extend the README bullet.
 3. Tester: extend `katabatic_ta_test.cc`.
 
@@ -211,7 +220,7 @@ None.
 
 - [x] No code API; the map contract is stated.
 - [x] Every number has a source: slices, top-height maps and index runs of the classic manifest (cited), the backlog, and probe kata-ta-1 (`generated/probe/kata-ta-1/`, BASE 26bdf2d54f733f8e8bd8ca1c6249f1e6a587d00a; sanity passed; no fixes).
-  - Recomputed: H_s and H_c at bottom, room and top; the insets (10600, 7400, 13640, 13860); the cut centres relative to each host centre; every cut plane against its band; the floor margins; and the count 525.
+  - Recomputed: H_s and H_c at bottom, room and top; the insets (10600, 7400; lower hosts 6160 and 6380, upper hosts 7480); the cut centres relative to each host centre; every cut plane against every band of its host (the bake checks all bands, so a single centre host failed); the floor margins; and the count 527.
 - [x] Current-state claims are cited from the manifest and from PLAN-mapfixes-katabatic-ta-1.
 - [x] Terrain premises (bottoms, floors, door sills) carry probe kata-ta-1.
 - [x] P-MAP-97 is free. No scene shots. No "with tests" in coder steps.
