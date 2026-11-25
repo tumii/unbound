@@ -27,6 +27,17 @@ cc_library(
     ],
 )
 
+# Writes the application icon's preview PNGs (plain, on dark, on light) into a directory.
+cc_binary(
+    name = "app_icon_preview",
+    srcs = ["app_icon_preview.cpp"],
+    deps = [
+        ":app_icon",
+        ":screenshot_writer",
+        "//src/unbound/render:api",
+    ],
+)
+
 # The build note, a string compiled into the HUD stamp's second line ("" by default).
 string_flag(
     name = "build_note",
