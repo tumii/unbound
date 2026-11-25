@@ -9,19 +9,29 @@ Part 1 (data, `.fpsmap`, `world/structure_frame.hpp`, containment, footprint, bo
 
 The series, each part its own plan, each leaving `main` green:
 
-- **Part 2, PLAN-structure-tilt-collision** (physics only, Pair high).
-  - One segment-capsule vs convex-polyhedron test for tilted box and wedge (penetration, outward normal, contact point), called from `capsuleBoxOverlap`/`capsuleWedgeOverlap` only when `structureTilted`. Upright shapes keep today's path.
-  - Starting point: `capsuleTaperedBoxLocal` (`physics/collision.cpp`) already solves against face planes (`taperedBoxFaces`, `insideFaceQuad`, `closestSegmentPair`). Its outside branch already works with general segments. Its inside branch clips a vertical axis against the planes and needs a parametric clip of the tilted axis. A wedge needs a 5-face set with two triangular sides.
-  - The collision frame comment in `collision.hpp` ("single yaw rotation") is rewritten there.
-  - A probe compares the new test against today's at zero tilt (identical results) and measures the cost on a tilted-wedge bench map (today about 1180 Ir per `capsuleBoxOverlap`, `generated/probe/broadphase-2/`).
-  - `boundingSphere`, `classifyLedgeContact`, `ledgeAwareNormal`, `wallSeparation` and `faceSupportsBody` need no change. They go through containment, nearest surface and the face normal. Decided: walk support on tilted faces keeps the `k_walk_support_cos` rule unchanged.
-- **Part 3, authoring, render and consumers** (to be split when planned; likely 3a bake and render mesh, 3b 2D view and editor).
-  - Manifest keys `pitch_deg`, `roll_deg` (`map_compile_lib.cpp` `parseStructure`, `structureToJson` export). The bake rejects pitch outside [-90, 90] and roll outside [-180, 180]; tilt on arc, bend, frustum and sphere; tilt on a `carve_terrain` host; and `cuts` on a tilted host (`pieceToBox` is yaw-only).
+- **Parts 1 and 2** are on `main` (data and world geometry; collision).
+- **Part 3a** is on `main` (spawn tops, 3D mesh, 2D slice).
+- **Part 3b:** planned as `docs/plans/PLAN-structure-tilt-authoring.md` (ready): manifest keys, bake rules, export, docs, the `tilt_park` map and its playtest steps.
+- **Part 3c:** planned as `docs/plans/PLAN-structure-tilt-editor.md` (ready, JS only, merged after 3b): the editor round trip, fields, footprint and bounding box; a tilted shape is edited through its fields only.
+- The original part 3 list, now split between 3b and 3c:
+  - Manifest keys `pitch_deg`, `roll_deg` (`map_compile_lib.cpp` `parseStructure`, at the end after every existing check; `structureToJson` export writes them when non-zero), documented in `map_compile_lib.hpp` (201 dependents) and `maps/tools/README.md` "structures".
+  - The bake fails, in this order:
+    - either key on arc, bend, frustum or sphere;
+    - pitch outside [-90, 90] or roll outside [-180, 180];
+    - a tilt with `carve_terrain`;
+    - a tilt with `cuts` (`pieceToBox` is yaw-only);
+    - a tilted wedge with a half extent <= 0 (the tilted collision's and `structureColumnSpan`'s precondition; the bake checks half extents today for boxes only).
   - The `transformMapOrientation` Doxygen's "centre + yaw" wording.
-  - Render: `structure_mesh.cpp` local-to-world (line 1018), and the 2D slices in `renderer.cpp` (`sliceRectSpan` with yaw).
-  - World consumers with their own yaw maths: `spawn_surface.cpp`, `top_surface`, `floor_under`. Plus `camera_arm` and `spawn_zone_renderer` checks.
-  - The map editor: `pitch_deg`/`roll_deg` number fields like `yaw_deg` (`maps/tools/editor/editor.js`), and a tilt-aware AABB in `geometry.js`.
-  - ISSUE 26-07-20-01 (a) is reworded there to the pipe items that remain.
+  - A showcase dev map `tilt_park` (generator plus checked-in json/png like `carve_slope`: genrule, `_gen_check_test`, the `_fpsmap` filegroup, `all_fpsmaps`). It holds:
+    - a box pitched 10° (walkable);
+    - a box pitched 70° (too steep);
+    - a wedge rolled 180° raised as an overhang;
+    - a rolled tapered box;
+    - a fully tumbled box;
+    - a mirrored copy, to check reflection.
+  - The playtest steps (3D faces and grid, 2D slice, standing, sliding, spawning on a tilted top) go with the map.
+  - The map editor: `pitch_deg`/`roll_deg` number fields like `yaw_deg` (`maps/tools/editor/editor.js`), and a tilt-aware AABB and plan footprint in `geometry.js`/`views.js` (structureFootprint's rule).
+  - ISSUE 26-07-20-01 (a) is reworded to the pipe items that remain.
 - **Then PLAN-classic-interior-shapes:** voxel boxes, upright wedges on sloped-up planes, tilted wedges and boxes on sloped-down planes.
 
 ## Open questions
