@@ -952,6 +952,7 @@ cc_test(
     deps = [
         ":map_data",
         ":structure_contains",
+        "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
