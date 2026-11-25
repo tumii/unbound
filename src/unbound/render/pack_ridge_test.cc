@@ -30,6 +30,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/faction_style.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/thruster_root.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -1415,7 +1416,7 @@ TEST_P(DrawnPackTest, ThePackSlotHoldsItsStylesRidgeThenTheSocketsAndNothingBelo
                 ? static_cast<double>(
                       (k_plate_seat_gap + (3 * layout.plate_thickness)).numerical_value_in(mm))
                 : 0.0;
-        expected = buildSpineRidgeMesh(suit, chest, inset);
+        expected = buildDrawnSpineRidgeMesh(suit, chest, inset);
     }
     bool const cup = style().armour == render::ArmourStyle::k_faceted_plates;
     for (ArmSocket const& s : armSockets(suit)) {
