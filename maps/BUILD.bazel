@@ -732,6 +732,27 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The reduced playtest set, a subset of :default_fpsmaps, shipped instead of it by the client and
+# server packages under `--config=playtest` (//dist:map_set). Holds the maps the shipped configs
+# name (`drop`, `rabbit_hole`) and the tutorial.
+filegroup(
+    name = "playtest_fpsmaps",
+    srcs = [
+        ":arx_novena_ta.fpsmap",
+        ":dangerous_crossing_t1.fpsmap",
+        ":dangerous_crossing_t2.fpsmap",
+        ":dangerous_crossing_ta.fpsmap",
+        ":drop.fpsmap",
+        ":katabatic_ta.fpsmap",
+        ":rabbit_hole.fpsmap",
+        ":raindance_t1.fpsmap",
+        ":raindance_t2.fpsmap",
+        ":raindance_ta.fpsmap",
+        ":tutorial.fpsmap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # The classic packs: the classic ports at their original terrain density, one per generation.
 filegroup(
     name = "classic_t1",
