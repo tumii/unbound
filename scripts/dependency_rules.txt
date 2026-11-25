@@ -938,6 +938,17 @@ render:pack_ridge -> animation
 render:pack_ridge -> modelling
 render:pack_ridge -> render:entity_vertex
 render:pack_ridge -> render:mount_mesh
+# The drawn spine ridge: the ridge with a fillet at every main trunk's root
+# (render/spine_foot.hpp), meshed like the ridge, carved by the exhaust columns.
+render:spine_foot -> animation
+render:spine_foot -> modelling
+render:spine_foot -> render:entity_vertex
+render:spine_foot -> render:mount_mesh
+render:spine_foot -> render:pack_ridge
+render:spine_foot -> render:thruster_root
+render:spine_foot -> render:thruster_stalk
+render:core_muscle -> render:spine_foot
+render:suit_mesh -> render:spine_foot
 # The heavy's anvil on the ridge top is carved by the helmet's sweep (render/neck_form.hpp).
 render:pack_ridge -> render:neck_form
 render:suit_mesh -> render:surface_nets

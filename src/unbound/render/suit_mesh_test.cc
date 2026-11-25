@@ -41,6 +41,7 @@
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_hit.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -923,12 +924,12 @@ double spineInset(suit::SuitType suit) {
                                        : 0.0;
 }
 
-// The k_backpack base: the mailed, ringed spine ridge, then the arm pads with their own tones,
-// all in the chest bone's frame.
+// The k_backpack base: the mailed, ringed drawn spine ridge, then the arm pads with their own
+// tones, all in the chest bone's frame.
 TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    EntityMeshData expected = buildSpineRidgeMesh(suit, chest, spineInset(suit));
+    EntityMeshData expected = buildDrawnSpineRidgeMesh(suit, chest, spineInset(suit));
     for (EntityVertex& v : expected.vertices)
         v.tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
     bakeSkinRing(expected, MeshAxis::k_neg_y);
@@ -945,14 +946,33 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
         for (std::size_t v = 0; v < expected.vertices.size(); ++v) {
             EXPECT_EQ(got.base.vertices[v].position, expected.vertices[v].position) << v;
             EXPECT_EQ(got.base.vertices[v].normal, expected.vertices[v].normal) << v;
+            EXPECT_NE(got.base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
             EXPECT_EQ(got.base.vertices[v].tone, expected.vertices[v].tone) << v;
             EXPECT_EQ(got.base.vertices[v].skin_ring, expected.vertices[v].skin_ring) << v;
             EXPECT_EQ(got.base.vertices[v].skin_girth_mm, expected.vertices[v].skin_girth_mm) << v;
             EXPECT_EQ(got.base.vertices[v].skin_t_mm, expected.vertices[v].skin_t_mm) << v;
-            EXPECT_NE(got.base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }
         EXPECT_EQ(got.base.indices, expected.indices);
     }
+}
+
+// The flared foot drawn through `buildSuitMeshes`: below the stow floor the pack slot's ridge
+// reaches past the foot's half width at the floor.
+TEST_P(BuildSuitMeshesTest, ThePackSlotDrawsTheFlaredFootBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const foot = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    int packs = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_backpack) continue;
+        ++packs;
+        EXPECT_TRUE(std::ranges::any_of(m_layers[i].base.vertices, [&](EntityVertex const& v) {
+            V3 const p = bodyFramePoint(v, chest);
+            return p[2] < floor && std::fabs(p[0]) > foot;
+        }));
+    }
+    EXPECT_EQ(packs, 1);
 }
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
@@ -2960,7 +2980,7 @@ TEST_P(SuitSkinTest, CoveredPartsCarryTheMailToneOnExactlyTheirUndersuit) {
             FrameOffsetMm const chest =
                 suitSkeleton(type).joint[static_cast<std::size_t>(Bone::k_chest)];
             std::size_t const ridge =
-                buildSpineRidgeMesh(type, chest, spineInset(type)).vertices.size();
+                buildDrawnSpineRidgeMesh(type, chest, spineInset(type)).vertices.size();
             ASSERT_LT(ridge, layers[i].base.vertices.size());
             for (std::size_t v = 0; v < layers[i].base.vertices.size(); ++v) {
                 std::uint32_t const tone = layers[i].base.vertices[v].tone;
@@ -6314,7 +6334,8 @@ TEST_P(BuildSuitMeshesTest, EverySpineChevronVertexKeepsTheColumnsTheStowsAndThe
 TEST_P(BuildSuitMeshesTest, OnlyTheScalePlateRidgeOfThePackSlotWearsMail) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
-    std::size_t const ridge = buildSpineRidgeMesh(suit, chest, spineInset(suit)).vertices.size();
+    std::size_t const ridge =
+        buildDrawnSpineRidgeMesh(suit, chest, spineInset(suit)).vertices.size();
     std::size_t const pack = packPart(suit);
     for (render::Faction const faction :
          {render::Faction::k_merc, render::Faction::k_core, render::Faction::k_deep}) {
@@ -6457,10 +6478,29 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
             V3 const p = bodyFramePoint(layers()[i].base.vertices[v], joint);
             bool const on_ridge =
                 kind == BodyPartKind::k_chest &&
-                std::fabs(spineRidgeOutsideMm(GetParam(), p[0], p[1], p[2])) <= cell;
+                std::fabs(spineRidgeDrawnOutsideMm(GetParam(), p[0], p[1], p[2])) <= cell;
             if (!on_ridge) ASSERT_LE(outside(drawn[i], p), limit);
         }
     }
+}
+
+// The flared foot drawn through the CORE chest skin: below the stow floor it reaches past the
+// foot's half width at the floor.
+TEST_P(GrownMuscleTest, TheChestSkinDrawsTheFlaredFootBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const foot = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    int chests = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_chest) continue;
+        ++chests;
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        EXPECT_TRUE(std::ranges::any_of(layers()[i].base.vertices, [&](EntityVertex const& v) {
+            V3 const p = bodyFramePoint(v, joint);
+            return p[2] < floor && std::fabs(p[0]) > foot;
+        }));
+    }
+    EXPECT_EQ(chests, 1);
 }
 
 TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {

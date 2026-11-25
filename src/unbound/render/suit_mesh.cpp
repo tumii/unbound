@@ -25,6 +25,7 @@
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -2875,7 +2876,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             slot = buildPackRidgeMesh(suit, chest_joint);
         } else if (!grown) {
             double const inset = spineRidgeInsetMm(layout);
-            slot = buildSpineRidgeMesh(suit, chest_joint, inset);
+            slot = buildDrawnSpineRidgeMesh(suit, chest_joint, inset);
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
             for (EntityVertex& vertex : slot.vertices) vertex.tone = tone;
             bakeSkinRing(slot, MeshAxis::k_neg_y);
