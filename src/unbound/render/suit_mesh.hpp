@@ -293,8 +293,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     form (one with `seatFormOutsideMm <= k_seat_blend_mm / 4`) may lie inside a firable rest
 ///     exhaust column, by at most `k_seat_column_overlap_mm`
 ///     (`exhaustCarveMm(checked rays of v, v) <= k_seat_column_overlap_mm`), on every style: an
-///     accepted overlap, measured on the light only; and `k_yoke`, whose base carries the neck
-///     fillets: every vertex of it lies within one cell of the drawn part or of the form
+///     accepted overlap, measured on the light and the medium; and `k_yoke`, whose base carries the
+///     neck fillets: every vertex of it lies within one cell of the drawn part or of the form
 ///     (`neckFormOutsideMm`, render/neck_form.hpp) grown by `k_neck_fillet_blend_mm / 4`. A yoke
 ///     base vertex of the form (one with `neckFormOutsideMm <= k_neck_fillet_blend_mm / 4`) keeps
 ///     at least `k_neck_fillet_clear_mm` to the drawn helmet shell at every head pitch of the look
@@ -591,10 +591,8 @@ void bakeSkinRing(EntityMeshData& mesh, MeshAxis along);
 ///     vertex moved into the body frame lies at least `k_stow_gap - 1 mm` from every stow solid and
 ///     outside every orb's cavity (`|v - c| >= R + k_pack_orb_gap_mm`, as the torso clause); its
 ///     column clearance is measured, not promised: the rest columns run through the arms' own
-///     core parts (the undersuit of the upper arm and forearm lies up to 25.2 mm inside a firable
-///     column on every suit; the heavy's upper-arm chevrons up to 22.7 mm), and the pauldron and
-///     shoulder shell lie up to 6.4 mm (light), 8.1 mm (medium) and 21.7 mm (heavy) inside a
-///     firable column;
+///     core parts, the pauldron and the shoulder shell (the arms move, so they are not a
+///     blocker);
 ///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
 ///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
 ///     `f` the frame's `+z` made orthogonal to `u`, `s = unit(cross(u, f))`, `n =
