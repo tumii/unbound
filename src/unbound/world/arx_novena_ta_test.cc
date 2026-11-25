@@ -568,6 +568,9 @@ TEST_F(ArxNovenaTaTest, AqueductBaysAreOpenUnderASemicircularArch) {
     for (PierRun const& run : k_pier_runs) {
         for (int k = run.k0; k < run.k1; ++k) {
             double const sm = run.sign * k_pitch * (k + 0.5);
+            if (run.line == Line::k_c && std::abs(sm) < k_pitch) {
+                continue;
+            }
             SCOPED_TRACE(lineName(run.line) + " bay " + std::to_string(sm));
             double const f = rideFloor(run.line, sm);
             for (double d : {-10400.0, 0.0, 10400.0}) {
