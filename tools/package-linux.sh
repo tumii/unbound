@@ -9,9 +9,17 @@
 #                            #    dist-out/unbound-server-linux-x64.tar.gz
 #                            #    dist-out/unbound-classic-{t1,t2,ta}.zip
 #
+#   tools/package-linux.sh --config=playtest   # the same, built with a .bazelrc config
+#
 # Needs docker. Bazel's convenience symlinks in the checkout are left alone, so the host's
 # bazel-bin and ./play keep pointing at the host build.
 set -euo pipefail
+config=""
+case "${1:-}" in
+    --config=?*) config="$1" ;;
+    "") ;;
+    *) echo "usage: $0 [--config=NAME]" >&2; exit 2 ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tars=(unbound-linux-x64.tar.gz unbound-server-linux-x64.tar.gz)
 zips=(unbound-classic-t1.zip unbound-classic-t2.zip unbound-classic-ta.zip)
@@ -19,12 +27,14 @@ names=("${tars[@]}" "${zips[@]}")
 stock_image="$(sed -n 's/^FROM //p' "$root/tools/docker/Dockerfile" | head -n 1)"
 
 "$root/tools/docker/run.sh" bash -euo pipefail -c '
-    symlinks=--experimental_convenience_symlinks=ignore
-    bazel build "$symlinks" //dist:unbound_linux_tar //dist:unbound_server_linux_tar //dist:classic_t1_zip //dist:classic_t2_zip //dist:classic_ta_zip
-    bin="$(bazel info "$symlinks" bazel-bin)"
+    flags=(--experimental_convenience_symlinks=ignore)
+    if [ -n "$1" ]; then flags+=("$1"); fi
+    shift
+    bazel build "${flags[@]}" //dist:unbound_linux_tar //dist:unbound_server_linux_tar //dist:classic_t1_zip //dist:classic_t2_zip //dist:classic_ta_zip
+    bin="$(bazel info "${flags[@]}" bazel-bin)"
     mkdir -p dist-out
     for name in "$@"; do cp -f "$bin/dist/$name" dist-out/; done
-    sdl="$(bazel info "$symlinks" execution_root)/$(bazel cquery "$symlinks" --output=files //third_party/sdl3:runtime_so)"
+    sdl="$(bazel info "${flags[@]}" execution_root)/$(bazel cquery "${flags[@]}" --output=files //third_party/sdl3:runtime_so)"
     for lib in libwayland-client.so.0 libpipewire-0.3.so.0 libpulse.so.0 libasound.so.2 libX11.so.6; do
         if strings -a "$sdl" | grep -cx "$lib" >/dev/null; then
             echo "SDL backend: $lib"
@@ -36,7 +46,7 @@ stock_image="$(sed -n 's/^FROM //p' "$root/tools/docker/Dockerfile" | head -n 1)
     for exe in main server_main; do
         printf "glibc floor (%s): %s\n" "$exe" "$(objdump -T "$bin/src/unbound/app/$exe" | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -n 1)"
     done
-' package "${names[@]}"
+' package "$config" "${names[@]}"
 
 docker run --rm -v "$root/dist-out:/pkg:ro" "$stock_image" bash -euo pipefail -c '
     cd /tmp
