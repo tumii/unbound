@@ -388,9 +388,7 @@ class IconTest(unittest.TestCase):
         self.assertAlmostEqual(min(xs), -m.STROKE / 2, places=3)
         self.assertAlmostEqual(max(xs), m.CAP_W + m.STROKE / 2, places=3)
         self.assertAlmostEqual(min(ys), -m.CAP_LEFT - m.SHIELD_SLOPE * m.STROKE / 2, places=3)
-        # The documented y maximum (CAP_W/2 + STROKE/2) is not asserted: it disagrees with
-        # cap_u_outline()'s bowl, which the walk follows; reported as a docstring gap.
-        self.assertGreater(max(ys), min(ys))
+        self.assertAlmostEqual(max(ys), m.STROKE / 2, places=3)
 
     def test_icon_layout_balances_and_keeps_clearances(self):
         lay = m.icon_layout()
