@@ -25,6 +25,7 @@
 #include "src/unbound/render/pack_ridge.hpp"
 #include "src/unbound/render/rigid_plate.hpp"
 #include "src/unbound/render/seat_form.hpp"
+#include "src/unbound/render/spine_foot.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -2744,6 +2745,31 @@ DomeShellShape coreDomeShape(suit::SuitType suit, std::span<BodyPart const> body
     }
 }
 
+/// \brief Mails the foot of a scale-plate spine ridge across the body: every vertex of `ridge`
+///   whose local `y` is below `floor_y` (the stow floor in the mesh's frame) takes
+///   `mailTone(k_undersuit, k_pos_x)` and the `skin_ring`, `skin_girth_mm` and `skin_t_mm` of
+///   `bakeSkinRing(·, k_pos_x)` over those vertices alone; every other vertex and field is kept.
+/// \detail The ridge's own axis points down, so the foot's underside, which faces down and back,
+///   would draw as an unpatterned end cap; around `k_pos_x` its rows run across the body.
+void mailRidgeFoot(EntityMeshData& ridge, float floor_y) {
+    EntityMeshData foot;
+    std::vector<std::size_t> owners;
+    for (std::size_t v = 0; v < ridge.vertices.size(); ++v) {
+        if (ridge.vertices[v].position[1] >= floor_y) continue;
+        foot.vertices.push_back(ridge.vertices[v]);
+        owners.push_back(v);
+    }
+    bakeSkinRing(foot, MeshAxis::k_pos_x);
+    std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_pos_x);
+    for (std::size_t i = 0; i < owners.size(); ++i) {
+        EntityVertex& vertex = ridge.vertices[owners[i]];
+        vertex.tone = tone;
+        vertex.skin_ring = foot.vertices[i].skin_ring;
+        vertex.skin_girth_mm = foot.vertices[i].skin_girth_mm;
+        vertex.skin_t_mm = foot.vertices[i].skin_t_mm;
+    }
+}
+
 }  // namespace
 
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
@@ -2875,10 +2901,12 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit,
             slot = buildPackRidgeMesh(suit, chest_joint);
         } else if (!grown) {
             double const inset = spineRidgeInsetMm(layout);
-            slot = buildSpineRidgeMesh(suit, chest_joint, inset);
+            slot = buildDrawnSpineRidgeMesh(suit, chest_joint, inset);
             std::uint32_t const tone = mailTone(MeshTone::k_undersuit, MeshAxis::k_neg_y);
             for (EntityVertex& vertex : slot.vertices) vertex.tone = tone;
             bakeSkinRing(slot, MeshAxis::k_neg_y);
+            mailRidgeFoot(slot, static_cast<float>(mmD(suitGeometry(suit).stow_floor_up) -
+                                                   mmD(chest_joint.up)));
             if (layout.abdomen_chevrons > 0) {
                 plates = spineChevrons(suit, layout, chest_joint, inset);
             }
