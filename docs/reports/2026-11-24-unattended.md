@@ -87,3 +87,9 @@ Checklist: STATUS touched: presentation root sentence; issues touched: 26-11-16-
 The main orbs' firing slides become a header-only data table (`modelling/suit/thruster_slide.hpp`) with per-jet and interpolated lookups; `isMainThruster` moves into `thruster_placement.hpp`. No behaviour change yet (main-fields reads it). No fix round.
 MERGED 812062b, 832 unit + 15 smoke.
 Checklist: STATUS unchanged (no behaviour change); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched: modelling thruster_slide; plan deleted; worktree removed; no journals.
+
+### PLAN-mapfixes-katabatic-ta-1
+Both katabatic_ta bases are authored pieces (plate, solid building with pylons, tapered arch tower, tilted bridge, bevelled pads), the voxel patch and artefact slab gone. Reviewer mergeable (2 nits: literal geometry pinned by the plan's contract, helpers without Doxygen); critic no blockers, three shots unusable, re-shot and judged by the orchestrator; taste items (team 2 deck in shadow, arches read as windows) in P-MAP-96.
+MERGED a63bb4f, 833 + 15 smoke.
+Checklist: STATUS unchanged (maps index bullet still holds); status/maps.md touched (seven exceptions, katabatic_ta entry); issues none filed; PLAYTEST P-MAP-96 added; KEYS unchanged (no bindings); MAP unchanged (no headers or targets moved); plan deleted; worktree and branch removed; no journals.
+
