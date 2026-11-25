@@ -20,6 +20,7 @@ import re
 import struct
 import sys
 
+from classic_placement import STRUCTURE_OUTLINE_RGBA
 from classic_placement import (FLAG_FLOOR_ABOVE_MM, FLAG_FLOOR_BELOW_MM, MIN_CLEARED_HEIGHT_MM,
                                _footprint_holds, clear_flag_headroom, drop_buried, flag_floor,
                                flag_objectives, interior_local_m, is_tilted, place_fitted,
@@ -405,6 +406,7 @@ def _convert(args):
         "name": args.name,
         "cell_size_mm": int(round(cell_m * 1000.0)),
         "mirror": "none",
+        "structure_outline_color": list(STRUCTURE_OUTLINE_RGBA),
         "layers": [layer],
         "structures": cleared,
         "spawn_zones": spawn_zones,

@@ -8,6 +8,9 @@ pure."""
 import copy
 import math
 
+# Map-default structure outline colour of every classic port: opaque black crease lines, so the
+# pieces of a building read apart.
+STRUCTURE_OUTLINE_RGBA = (0.0, 0.0, 0.0, 1.0)
 FLAG_HEADROOM_MM = 3000.0
 FOOTPRINT_TOLERANCE_MM = 1.0
 MIN_CLEARED_HEIGHT_MM = 500.0

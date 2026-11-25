@@ -180,6 +180,7 @@ class MainSmokeTest(unittest.TestCase):
         self.assertTrue(stdout.strip())
         self.assertEqual((self.out / "t2_test_layer0.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         doc = self.doc()
+        self.assertEqual(doc["structure_outline_color"], [0.0, 0.0, 0.0, 1.0])
         self.assertEqual(doc["skybox"]["equirect"], "skybox/t2_test_sky.png")
 
         # MissionArea is centred on the world origin; the converter shifts it by less than half a
