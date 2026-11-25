@@ -15,6 +15,18 @@ cc_library(
     hdrs = ["app_icon_shape.hpp"],
 )
 
+# The application icon: its rasteriser and the hand-over to SDL as the window icon.
+cc_library(
+    name = "app_icon",
+    srcs = ["app_icon.cpp"],
+    hdrs = ["app_icon.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":app_icon_shape",
+        "//third_party/sdl3",
+    ],
+)
+
 # The build note, a string compiled into the HUD stamp's second line ("" by default).
 string_flag(
     name = "build_note",
