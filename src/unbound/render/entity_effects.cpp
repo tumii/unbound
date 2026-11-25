@@ -597,11 +597,13 @@ ThrusterPodPoses addThrusters(unbound::render3d::EntityRenderer& entity_renderer
                 ThrusterStalk const stalk = pod_stalk();
                 unbound::BoneFrame const& root_frame = poses.torso.bones[unbound::toUnderlying(
                     thrusterRoots(state.spawn.suit_type)[index].bone)];
+                unbound::Vec3<double> const lead =
+                    spec.role == unbound::ThrusterRole::k_shoulder
+                        ? pod.root_tangent * -1.0
+                        : thrusterLeadDirection(pod.root_tangent, root_frame.up,
+                                                root_frame.forward);
                 std::array<CubicSpan, 2> const spans{
-                    thrusterLeadIn(
-                        pod.root_mm, pod.root_tangent,
-                        thrusterLeadDirection(pod.root_tangent, root_frame.up, root_frame.forward)),
-                    stalk.curve};
+                    thrusterLeadIn(pod.root_mm, pod.root_tangent, lead), stalk.curve};
                 std::vector<TubeSample> const path =
                     sampleTube(spans, k_thruster_stalk_samples, stalk.radius_mm, stalk.radius_mm);
                 addStripedTube(entity_renderer, path, armor_color, eyeOrbColor(effect_color),

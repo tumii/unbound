@@ -77,7 +77,6 @@ enum class ArmPadShading : std::uint8_t { k_smooth, k_faceted };
 ///   the cup's rim circle and strictly above the root ball's lowest point; the pad's lowest face
 ///   is the cup's.
 /// \pre `socket.joint_radius_mm > 0`; `quality` and `shading` declared enumerators.
-/// \todo ISSUE 26-11-16-12 The heavy's shoulder trunk roots inside the arm pad
 [[nodiscard]] EntityMeshData buildArmPadMesh(
     ArmSocket const& socket, FrameOffsetMm chest_joint,
     render::MeshQuality quality = render::MeshQuality::k_high,
