@@ -317,6 +317,24 @@ TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepr
     }
 }
 
+// Every main's allowed jets are clear in the rest table: the cell of each jet holds its bit.
+TEST(BuildThrusterClearanceTest, EveryMainsAllowedJetCellIsClear) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isMainThruster(pods[i].role)) continue;
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                EXPECT_TRUE(
+                    t.clear[i].test(thrusterClearanceCell(thrusterJetDirection(k, pods[i].side))))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+            }
+        }
+    }
+}
+
 TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
@@ -717,15 +735,16 @@ TEST(ThrusterForbiddenHeelTest, TheLeftSideMirrorsTheRightAndScaleDoesNotMatter)
     }
 }
 
-// Straight out for the inner bottom main: allowed on the light (it is outermost there), forbidden
-// on the heavy (the outer main is), on both sides.
-TEST(ThrusterForbiddenTest, StraightOutForTheLowerMainDiffersBetweenLightAndHeavyAsTheMaskDoes) {
-    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
-        Vec3<double> const out{side == ThrusterSide::k_right ? 1.0 : -1.0, 0.0, 0.0};
-        EXPECT_FALSE(
-            thrusterForbidden(suit::SuitType::k_light, ThrusterRole::k_main_lower, side, out));
-        EXPECT_TRUE(
-            thrusterForbidden(suit::SuitType::k_heavy, ThrusterRole::k_main_lower, side, out));
+// Straight out is in every main's field (the mask allows `(1, 0, 0)` for every main role), on both
+// sides, on every suit.
+TEST(ThrusterForbiddenTest, StraightOutIsAllowedForEveryMainOnBothSidesAsTheMaskDoes) {
+    for (auto const& [suit, role] : suitRoles()) {
+        if (!isMainThruster(role)) continue;
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            Vec3<double> const out{side == ThrusterSide::k_right ? 1.0 : -1.0, 0.0, 0.0};
+            EXPECT_FALSE(thrusterForbidden(suit, role, side, out))
+                << suit::name(suit) << " role " << static_cast<int>(role);
+        }
     }
 }
 
@@ -890,6 +909,31 @@ TEST(FlameObstaclePartRoleTest, AColumnThroughTheShinReturnsTheShinForAHeelAndAM
                   std::optional<std::size_t>{1})
             << static_cast<int>(role);
     }
+}
+
+bool isLeg(BodyPartKind kind) {
+    return kind == BodyPartKind::k_thigh || kind == BodyPartKind::k_knee_joint ||
+           kind == BodyPartKind::k_shin || kind == BodyPartKind::k_ankle_joint ||
+           kind == BodyPartKind::k_foot;
+}
+
+// On the light, a main's forward-and-down column from its rest centre is blocked on the role-less
+// overload, and the role overload reports no leg part for it.
+TEST(FlameObstaclePartRoleTest, ALightMainsForwardDownColumnReportsNoLegOnTheRoleOverload) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    std::span<BodyPart const> const parts = suitBody(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    Vec3<double> const d = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    std::size_t mains = 0;
+    for (ThrusterGeometry const& pod : pods) {
+        if (!isMainThruster(pod.role)) continue;
+        ++mains;
+        EXPECT_TRUE(flameObstaclePart(parts, centreOf(pod), pod.radius, d, k_long).has_value());
+        std::optional<std::size_t> const hit =
+            flameObstaclePart(parts, centreOf(pod), pod.radius, d, k_long, pod.role);
+        if (hit.has_value()) EXPECT_FALSE(isLeg(parts[*hit].kind)) << *hit;
+    }
+    EXPECT_GT(mains, 0U);
 }
 
 TEST(FlameObstaclePartRoleTest, AnEmptySpanClearsForEveryRole) {
@@ -1063,6 +1107,39 @@ TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic
         for (FieldViolation const& f : v) {
             EXPECT_FALSE(forbiddenBit(suit, suitThrusters(suit)[f.pod].role, f.direction));
         }
+    }
+}
+
+std::size_t podOf(suit::SuitType suit, ThrusterRole role, ThrusterSide side) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role == role && pods[i].side == side) return i;
+    }
+    ADD_FAILURE() << "no pod";
+    return 0;
+}
+
+// The strict field tests the heavy upper main's inward-back-down jet from the slid centres: no orb
+// blocks it there, while from the rest centres the same side's outer lower main does.
+TEST(ThrusterFieldViolationsTest, TheHeavyUpperMainsInwardBackDownJetMeetsNoOrbFromSlidCentres) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::size_t const k = jetIndex(-1, -1, -1);
+    ASSERT_FALSE(forbiddenBit(suit, ThrusterRole::k_main_upper, k));
+    std::vector<FieldViolation> const v =
+        thrusterFieldViolations(suit, suitBody(suit), pods, length);
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        SCOPED_TRACE(static_cast<int>(side));
+        std::size_t const upper = podOf(suit, ThrusterRole::k_main_upper, side);
+        std::size_t const outer = podOf(suit, ThrusterRole::k_main_lower_outer, side);
+        for (FieldViolation const& f : v) {
+            EXPECT_FALSE(f.pod == upper && f.direction == k && f.kind == FieldObstacleKind::k_orb)
+                << "orb " << f.obstacle;
+        }
+        Vec3<double> const d = thrusterJetDirection(k, side);
+        EXPECT_FALSE(flameClearsOrb(centreOf(pods[upper]), pods[upper].radius, d, length,
+                                    centreOf(pods[outer]), pods[outer].radius));
     }
 }
 
@@ -1261,22 +1338,19 @@ TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightF
     EXPECT_GT(ties, 0);
 }
 
-TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
+// Jetting up and back on the light (exhaust forward and down): both mains allow the exhaust itself
+// (a jet of their field), so they fire along it, and the shoulders, whose field excludes
+// forward-and-down, follow it dark.
+TEST(ThrusterFiringTest, TheLightUpAndBackFiresBothMainsAlongTheExhaustShouldersFollowDark) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);
     std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-    ASSERT_EQ(specs.size(), 4u);
-    auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading,
-                                      normalized(Vec3<double>{0.0, 1.0, -1.0}), true, k_long);
+    Vec3<double> const exhaust = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading, exhaust, true, k_long);
     for (std::size_t i = 0; i < specs.size(); ++i) {
         SCOPED_TRACE(i);
-        EXPECT_TRUE(fires[i].firing);
-        if (specs[i].role == ThrusterRole::k_shoulder) {
-            expectDirNear({0.0, 1.0, 0.0}, fires[i].axis, 1e-12);
-        } else {
-            EXPECT_EQ(specs[i].role, ThrusterRole::k_main_lower);
-            expectDirNear({0.0, 0.0, -1.0}, fires[i].axis, 1e-12);
-        }
+        expectDirNear(exhaust, fires[i].axis, 1e-12);
+        EXPECT_EQ(fires[i].firing, isMainThruster(specs[i].role));
     }
 }
 
