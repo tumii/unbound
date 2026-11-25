@@ -27,27 +27,36 @@ namespace {
 
 using mp_units::si::unit_symbols::mm;
 
-/// \brief A fillet capsule's axis: from a main root's point `from` to `to`, body frame, mm.
-struct FilletAxis {
-    Vec3<double> from{};
-    Vec3<double> to{};
+/// \brief One main trunk's neck, body frame, mm: `lead` where the trunk's drawn tube starts
+///   beside its root, `root` the root's point, `tip` the point `k_spine_foot_fillet_length_mm`
+///   along the root's tangent.
+struct FootNeck {
+    Vec3<double> lead{};
+    Vec3<double> root{};
+    Vec3<double> tip{};
 };
 
-/// \brief What the drawn ridge of one suit adds to the ridge: the fillet axes of its main pods in
+/// \brief What the drawn ridge of one suit adds to the ridge: the necks of its main pods in
 ///   the order of `suitThrusters` (left twin, then right twin, pair by pair), its rest exhaust
 ///   columns, the pack's rear plane `rear` (body-frame `forward`, mm), which the stows lie
 ///   behind, and the ridge's bottom `bottom` (`spineRidgeBottomMm`).
 struct FootFillets {
-    std::vector<FilletAxis> axes;
+    std::vector<FootNeck> necks;
     std::vector<ExhaustRay> rays;
     double rear;
     double bottom;
 };
 
-/// \brief The fillets of `suit`: one axis per main pod of `thrusterRoots(suit)`.
+/// \brief `from` moved `distance` along `direction`.
+Vec3<double> movedAlong(Vec3<double> const& from, Vec3<double> const& direction, double distance) {
+    return Vec3<double>{from.x + (distance * direction.x), from.y + (distance * direction.y),
+                        from.z + (distance * direction.z)};
+}
+
+/// \brief The fillets of `suit`: one neck per main pod of `thrusterRoots(suit)`.
 FootFillets buildFootFillets(suit::SuitType suit) {
     FootFillets fillets{
-        .axes = {},
+        .necks = {},
         .rays = suitExhaustRays(suit),
         .rear = static_cast<double>(bodyLandmarks(suitGeometry(suit).body_proportions)
                                         .backpack_rear.numerical_value_in(mm)),
@@ -57,14 +66,15 @@ FootFillets buildFootFillets(suit::SuitType suit) {
     for (std::size_t i = 0; i < pods.size() && i < roots.size(); ++i) {
         if (!isMainThruster(pods[i].role)) continue;
         render::ThrusterRoot const& root = roots[i];
-        Vec3<double> const from{static_cast<double>(root.point.right.numerical_value_in(mm)),
-                                static_cast<double>(root.point.forward.numerical_value_in(mm)),
-                                static_cast<double>(root.point.up.numerical_value_in(mm))};
-        fillets.axes.push_back(FilletAxis{
-            .from = from,
-            .to = Vec3<double>{from.x + (k_spine_foot_fillet_length_mm * root.tangent.x),
-                               from.y + (k_spine_foot_fillet_length_mm * root.tangent.y),
-                               from.z + (k_spine_foot_fillet_length_mm * root.tangent.z)}});
+        Vec3<double> const point{static_cast<double>(root.point.right.numerical_value_in(mm)),
+                                 static_cast<double>(root.point.forward.numerical_value_in(mm)),
+                                 static_cast<double>(root.point.up.numerical_value_in(mm))};
+        Vec3<double> const lead_direction = render::thrusterLeadDirection(
+            root.tangent, Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, 1.0, 0.0});
+        fillets.necks.push_back(
+            FootNeck{.lead = movedAlong(point, lead_direction, render::k_thruster_lead_in_mm),
+                     .root = point,
+                     .tip = movedAlong(point, root.tangent, k_spine_foot_fillet_length_mm)});
     }
     return fillets;
 }
@@ -87,37 +97,60 @@ double smoothMin(double a, double b, double k) {
 /// \brief `smax_k(a, b) = -smin_k(-a, -b)`; `k > 0`.
 double smoothMax(double a, double b, double k) { return -smoothMin(-a, -b, k); }
 
-/// \brief The exact signed distance (mm) from `(r, f, u)` to the capsule of radius
-///   `k_spine_foot_fillet_radius_mm` about `axis`.
-double capsuleOutsideMm(FilletAxis const& axis, double r, double f, double u) {
-    double const along_r = axis.to.x - axis.from.x;
-    double const along_f = axis.to.y - axis.from.y;
-    double const along_u = axis.to.z - axis.from.z;
-    double const from_r = r - axis.from.x;
-    double const from_f = f - axis.from.y;
-    double const from_u = u - axis.from.z;
-    double const length_squared = (along_r * along_r) + (along_f * along_f) + (along_u * along_u);
-    double const share = std::clamp(
-        ((from_r * along_r) + (from_f * along_f) + (from_u * along_u)) / length_squared, 0.0, 1.0);
-    return std::hypot(from_r - (share * along_r), from_f - (share * along_f),
-                      from_u - (share * along_u)) -
-           k_spine_foot_fillet_radius_mm;
+/// \brief The exact signed distance (mm) from `p` to the round cone about the segment `from`-`to`:
+///   the hull of the sphere of `from_radius` on `from` and the sphere of `to_radius` on `to`.
+/// \pre `|to - from| > |from_radius - to_radius|` (neither sphere holds the other).
+double roundConeOutsideMm(Vec3<double> const& p, Vec3<double> const& from, Vec3<double> const& to,
+                          double from_radius, double to_radius) {
+    Vec3<double> const along{to.x - from.x, to.y - from.y, to.z - from.z};
+    Vec3<double> const offset{p.x - from.x, p.y - from.y, p.z - from.z};
+    double const length_squared = (along.x * along.x) + (along.y * along.y) + (along.z * along.z);
+    double const taper = from_radius - to_radius;
+    double const slant_squared = length_squared - (taper * taper);
+    double const forward = (offset.x * along.x) + (offset.y * along.y) + (offset.z * along.z);
+    double const past = forward - length_squared;
+    Vec3<double> const across{(offset.x * length_squared) - (along.x * forward),
+                              (offset.y * length_squared) - (along.y * forward),
+                              (offset.z * length_squared) - (along.z * forward)};
+    double const across_squared =
+        (across.x * across.x) + (across.y * across.y) + (across.z * across.z);
+    double const forward_squared = forward * forward * length_squared;
+    double const past_squared = past * past * length_squared;
+    double const edge = std::copysign(taper * taper * across_squared, taper);
+    if (std::copysign(slant_squared * past_squared, past) > edge) {
+        return (std::sqrt(across_squared + past_squared) / length_squared) - to_radius;
+    }
+    if (std::copysign(slant_squared * forward_squared, forward) < edge) {
+        return (std::sqrt(across_squared + forward_squared) / length_squared) - from_radius;
+    }
+    return ((std::sqrt(across_squared * slant_squared / length_squared) + (forward * taper)) /
+            length_squared) -
+           from_radius;
 }
 
-/// \brief The fillet capsules' union at `(r, f, u)`: each mirror pair by `smin_k`, the pairs
-///   folded by `smin_k` in order, `k = k_spine_foot_fillet_blend_mm`.
-/// \pre `axes` non-empty, of even size, twins adjacent.
-double capsulesOutsideMm(std::span<FilletAxis const> axes, double r, double f, double u) {
+/// \brief One neck's exact signed distance (mm) at `p`: the nearer of the capsule of
+///   `k_spine_foot_neck_radius_mm` about `lead`-`root` and the round cone from that radius on
+///   `root` to `k_spine_foot_fillet_radius_mm` on `tip`.
+double neckOutsideMm(FootNeck const& neck, Vec3<double> const& p) {
+    return std::min(roundConeOutsideMm(p, neck.lead, neck.root, k_spine_foot_neck_radius_mm,
+                                       k_spine_foot_neck_radius_mm),
+                    roundConeOutsideMm(p, neck.root, neck.tip, k_spine_foot_neck_radius_mm,
+                                       k_spine_foot_fillet_radius_mm));
+}
+
+/// \brief The necks' union at `p`: each mirror pair by `smin_k`, the pairs folded by `smin_k` in
+///   order, `k = k_spine_foot_fillet_blend_mm`.
+/// \pre `necks` non-empty, of even size, twins adjacent.
+double necksOutsideMm(std::span<FootNeck const> necks, Vec3<double> const& p) {
     double const k = k_spine_foot_fillet_blend_mm;
     auto const pair = [&](std::size_t first) {
-        return smoothMin(capsuleOutsideMm(axes[first], r, f, u),
-                         capsuleOutsideMm(axes[first + 1], r, f, u), k);
+        return smoothMin(neckOutsideMm(necks[first], p), neckOutsideMm(necks[first + 1], p), k);
     };
-    double capsules = pair(0);
-    for (std::size_t first = 2; first + 1 < axes.size(); first += 2) {
-        capsules = smoothMin(capsules, pair(first), k);
+    double united = pair(0);
+    for (std::size_t first = 2; first + 1 < necks.size(); first += 2) {
+        united = smoothMin(united, pair(first), k);
     }
-    return capsules;
+    return united;
 }
 
 }  // namespace
@@ -126,22 +159,22 @@ double spineRidgeDrawnOutsideMm(suit::SuitType suit, double r, double f, double 
                                 double rear_inset_mm) {
     double const ridge = spineRidgeOutsideMm(suit, r, f, u, rear_inset_mm);
     FootFillets const& fillets = cachedFootFillets(suit);
-    if (fillets.axes.empty()) return ridge;
+    if (fillets.necks.empty()) return ridge;
     double const k = k_spine_foot_fillet_blend_mm;
-    double const capsules = capsulesOutsideMm(fillets.axes, r, f, u);
-    if (capsules >= ridge + k) return ridge;
+    double const necks = necksOutsideMm(fillets.necks, Vec3<double>{r, f, u});
+    if (necks >= ridge + k) return ridge;
     double const carve =
         exhaustCarveMm(fillets.rays, Vec3<double>{std::fabs(r), f, u}) + k_pack_cell_mm;
-    double const carved = smoothMax(capsules, carve, 2.0 * k_pack_shell_mm);
+    double const carved = smoothMax(necks, carve, 2.0 * k_pack_shell_mm);
     return std::max(smoothMin(ridge, carved, k),
                     std::min(ridge, std::max({carve, fillets.rear - f, fillets.bottom - u})));
 }
 
 PackBounds spineRidgeDrawnBounds(suit::SuitType suit) {
     PackBounds bounds = spineRidgeBounds(suit);
-    double const reach = k_spine_foot_fillet_radius_mm + (2.0 * k_spine_foot_fillet_blend_mm);
-    for (FilletAxis const& axis : cachedFootFillets(suit).axes) {
-        for (Vec3<double> const& end : {axis.from, axis.to}) {
+    double const reach = k_spine_foot_neck_radius_mm + (2.0 * k_spine_foot_fillet_blend_mm);
+    for (FootNeck const& neck : cachedFootFillets(suit).necks) {
+        for (Vec3<double> const& end : {neck.lead, neck.root, neck.tip}) {
             std::array<double, 3> const point{end.x, end.y, end.z};
             for (std::size_t i = 0; i < 3; ++i) {
                 bounds.low[i] = std::min(bounds.low[i], point[i] - reach);

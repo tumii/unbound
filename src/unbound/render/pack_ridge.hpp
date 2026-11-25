@@ -94,7 +94,10 @@ inline constexpr std::array<double, 3> k_spine_foot_half_width_mm{52.0, 67.0, 67
 /// \brief How much wider (mm) the spine ridge's foot is at its bottom `B` than at the stow floor
 ///   `F`, per suit (light, medium, heavy): the foot's half width grows linearly from
 ///   `k_spine_foot_half_width_mm[suit]` at `F` to that plus this at `B`, so the main trunks
-///   leave a flared base (art, at least `k_thruster_stalk_radius_mm`, at most 45).
+///   leave a flared base (art, at least `k_thruster_stalk_radius_mm`; at most 45 and at most
+///   `spineRidgeHalfWidthMm(suit, T) - k_spine_foot_half_width_mm[suit]`, `T = L.backpack_top`,
+///   so the foot is nowhere wider than the ridge's top and `buildSpineRidgeMesh`'s `|right| <=
+///   W_t + k_pack_shell_mm` clause holds on the foot).
 inline constexpr std::array<double, 3> k_spine_foot_flare_mm{30.0, 30.0, 30.0};
 
 /// \brief The share of `T - F` (from `T` down) the DEEP spine chevrons cover and the rear inset

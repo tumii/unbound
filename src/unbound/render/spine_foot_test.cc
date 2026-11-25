@@ -141,8 +141,7 @@ TEST_P(SpineFootTest, FarFromEveryMainRootTheDrawnZeroSetIsTheRidges) {
     suit::SuitType const suit = GetParam();
     std::vector<std::pair<V3, V3>> const roots = mainRoots(suit);
     ASSERT_FALSE(roots.empty());
-    double const far = k_spine_foot_fillet_length_mm + k_spine_foot_fillet_radius_mm +
-                       (2.0 * k_spine_foot_fillet_blend_mm);
+    double const far = k_spine_foot_fillet_reach_mm + (2.0 * k_spine_foot_fillet_blend_mm);
     int checked = 0;
     for (double const inset : insets(suit)) {
         SCOPED_TRACE(inset);
