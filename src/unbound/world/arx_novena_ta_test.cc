@@ -1052,6 +1052,7 @@ constexpr double k_ruin_centres[][3] = {
     {-169.360, -337.240, 54.388}, {-180.783, -322.071, 51.084},
 };
 
+// ISSUE 26-11-25-24 Arx Novena TA ruins lose their arch openings
 TEST_F(ArxNovenaTaTest, EveryRuinPieceIsSolidAtItsCentre) {
     for (auto const& r : k_ruin_centres) {
         EXPECT_TRUE(solidLocal(r[0], r[1], 0, 0, 0, r[2])) << r[0] << " " << r[1] << " " << r[2];
@@ -1077,6 +1078,7 @@ constexpr double k_puddle_tops[][3] = {
     {421.001, -164.453, 1.900},   {545.314, -300.409, 1.900},
 };
 
+// ISSUE 26-11-25-25 Arx Novena TA aqueduct outer-face strips differ between N and S
 TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
     for (auto const& p : k_puddle_tops) {
         EXPECT_FALSE(solidLocal(p[0], p[1], 0, 0, 0, p[2])) << p[0] << " " << p[1] << " " << p[2];
