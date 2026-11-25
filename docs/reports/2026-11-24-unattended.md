@@ -150,3 +150,8 @@ Checklist: STATUS touched presentation slid-orb clause; issues -18 closed by cod
 arx_novena_ta's bases are authored pieces (podium, main building, inner buildings, towers, annex, kiosks, pagodas, pad); no fix round; critic mergeable after a second batch for the house.
 MERGED bc1b19b, 835 unit + 15 smoke.
 Checklist: STATUS touched maps hand-edited exceptions (eight); issues -23 filed (openings in shadow); PLAYTEST P-MAP-99 with the podium-skirt question; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-backside-shoulder-waist-fields
+Shoulders fire every way without an inward part and slide out for forward-down; the heavy's waist fires outward, back, down and forward; one contract-gap round (the shoulder's zero-slide region stated exactly), not counted.
+MERGED f9f5466, 835 unit + 15 smoke.
+Checklist: STATUS touched presentation thruster-field sentence; issues none; PLAYTEST P-REN-131; KEYS, MAP unchanged; plan deleted, umbrella item (b) left to the planner; worktree removed.
