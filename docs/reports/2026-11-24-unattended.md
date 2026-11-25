@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D17, O6
+Next: D18, O6
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -20,6 +20,7 @@ Next: D17, O6
 - D14: main-fields came back with two plan gaps (heavy rear trunk 1.48 mm into the lower orb on (1,-1,1); suit_mesh smoke red, the mains' forward-down columns cut leg and pelvis armour). Sent to planner-11-24 for an addendum instead of having the coder narrow the render contracts.
 - D15: katabatic-ta-2's centre-tower hollow cut fails the bake (cut plane crosses the host's slope above the hollow); sent back to planner-11-25-aux for a geometry or compiler revision rather than letting coder_low pick one.
 - D16: main-fields Amendment 1 left one red case (medium seat form 0.99 mm into the opposite upper main's cell ray); sent to planner-11-24 for Amendment 2 instead of letting the coder widen the seat bound.
+- D17: main-fields gave pack_ridge_test the long timeout (about 5 min after the wider exhaust fields) instead of sharding it, as suit_mesh_test and structure_mesh_test already have.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
