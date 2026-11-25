@@ -220,6 +220,7 @@ struct ThrusterFire {
 ///   maps bone components back to world: every orb stands where the wanted exhaust `v` slides it
 ///   (role, side, radii from `suitThrusters(suit)`). \pre as `thrusterFiring`; `index <
 ///   pods.size()`; `v` unit.
+/// \todo ISSUE 26-11-25-17 Medium upper mains go dark 5-10 degrees forward of straight down
 [[nodiscard]] bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
                                      std::span<ThrusterPodInput const> pods, std::size_t index,
                                      Vec3<double> const& v, MilliMeterF64 length);

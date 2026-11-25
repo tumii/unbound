@@ -10,7 +10,7 @@ Measured at bulge share 0.5, width share 0.85 (deepest pelvis base vertex inside
 | Suit | MERC | CORE | DEEP |
 |---|---|---|---|
 | Light | 9.43 mm (42) | 9.45 mm (46) | 9.43 mm (42) |
-| Medium | clear by 45.8 mm | clear by 46.2 mm | clear by 45.8 mm |
+| Medium | 12.0 mm in the opposite upper main's cell column (default style; factions not measured separately) | | |
 | Heavy | clear by 4.9 mm | clear by 4.8 mm | clear by 4.9 mm |
 
 On the light the column is the opposite inner main's (pod 0, `k_main_lower`, jet `(0.95, 0.29, 0.15)`), crossing the cheek near `(±101..108, -100..-113, 965)`; the 20 mm flame itself cuts about 3.4 mm into the cheek at that jet. Done when the firing positions keep every pelvis vertex outside every firable column and the exception is gone.

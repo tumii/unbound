@@ -111,3 +111,20 @@ Checklist: STATUS unchanged; status/maps.md touched (towers); issues 26-07-16-00
 The voxel heaps in front of both katabatic_ta bases and the stepped pile beside team 2's pad are now rock features of 5, 5 and 2 stacked stones, and the carves under the heaps are gone. The tester added 8 cases, reviewer_low found no defects, and the art critic said mergeable with no blockers. Its taste points: the stones are boxy, and team 2's heap reads as a column from down its gully. I judged the re-shot side views myself and the stones are seated.
 MERGED cfc00fa, 833 unit + 15 smoke.
 Checklist: STATUS unchanged (summary still holds); touched: status/maps.md katabatic_ta entry; issues: filed 26-11-25-15 (loadMap region index doc), with its code link; touched: PLAYTEST P-MAP-98; KEYS unchanged (no bindings); MAP unchanged (no header or BUILD module change); plan deleted; worktree removed; no journals.
+
+### PLAN-backside-main-fields (Amendments 1 and 2)
+Main thrusters now fire along every downward and backward direction and straight out, except three decided pairs. A jet's orb slides where the rest position is blocked, legs no longer block a main's forward-down jet, and the armour checks read only the rays that can actually hit. One fix round:
+- the pack carve was made exact during ray selection;
+- the smoke test now checks the firing axis;
+- Doxygen fixes.
+
+The critic's "upper mains dark" blocker was a misreading (the dark orbs were the shoulder orbs); I settled it from a back shot rather than a second critic run. Flames pass through the thighs until the legs move, as the plan accepts (ISSUE 26-11-25-16).
+MERGED aac802a, 833 unit + 15 smoke.
+Checklist:
+- STATUS: unchanged (summary holds).
+- status/presentation.md: touched (thruster firing sentence, seat-form clause).
+- Issues: filed 26-11-25-16, -17 and -18 with code links; 26-11-16-13 medium row updated.
+- PLAYTEST: unchanged (the plan has no step; the render plan carries it).
+- KEYS: unchanged.
+- MAP: unchanged (headers modified, none added or moved).
+- Plan deleted, worktree removed, journal folded.
