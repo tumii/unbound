@@ -2,6 +2,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <map>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -43,6 +46,29 @@ TEST(FeatureMeshSmokeTest, RockGardenBuildsBoundedFeatureMeshesAndOneCrystalLigh
             double const d = featureCollisionDistanceMm(map, f, Vec3d{p[0], p[1], p[2]});
             ASSERT_LE(std::abs(d), k_feature_mesh_bound_mm + 1e-2) << "feature " << k;
         }
+        // Closed: every edge (by position) in exactly two triangles. ISSUE 26-11-02-16:
+        // ambiguous surface-nets faces can open a mesh; counted, printed, held under 1%.
+        using Key = std::tuple<float, float, float>;
+        std::map<std::pair<Key, Key>, int> uses;
+        for (std::uint32_t t = b.first_index; t < b.first_index + b.index_count; t += 3) {
+            for (int e = 0; e < 3; ++e) {
+                auto const& p = mesh.vertices[mesh.indices[t + e]].position;
+                auto const& q = mesh.vertices[mesh.indices[t + ((e + 1) % 3)]].position;
+                Key a{p[0], p[1], p[2]};
+                Key c{q[0], q[1], q[2]};
+                if (c < a) {
+                    std::swap(a, c);
+                }
+                ++uses[{a, c}];
+            }
+        }
+        int open = 0;
+        for (auto const& [edge, n] : uses) {
+            open += (n == 2) ? 0 : 1;
+        }
+        std::printf("feature %zu: %d of %zu edges not in exactly two triangles\n", k, open,
+                    uses.size());
+        EXPECT_LE(open * 100, static_cast<int>(uses.size())) << "feature " << k;
     }
     EXPECT_EQ(featureLights(map).size(), 1u);
 }
