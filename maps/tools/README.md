@@ -103,6 +103,7 @@ so the pair can never drift apart. `raindance_t1`, `dangerous_crossing_t1`,
 `raindance_ta`, `dangerous_crossing_ta` and `arx_novena_ta` have hand-edited
 sources of their own ("Hand-edited content") baked at 2.56 m cells. `t2_riverdance`, `t2_scarabrae` and `ta_drydock` have no
 default variant. `:all` is the default set plus the three packs.
+Every classic and default source sets `structure_outline_color` to opaque black (the three converters write it), so every structure's crease edges draw as black lines.
 
 Behaviour worth knowing:
 
