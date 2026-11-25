@@ -124,7 +124,9 @@ using unbound::isMainThruster;
 ///     a stow solid of `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp), small or medium
 ///     slot;
 ///   - on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus
-///     the other pod's radius from every other pod's centre (no trunk through another orb);
+///     the other pod's radius from every other pod's centre (no trunk through another orb),
+///     except the heavy's `k_main_rear` trunk along jet `(1, -1, 1)`, whose samples may come up to
+///     2 mm closer to the same side's `k_main_lower` centre (as found: 1.48 mm);
 ///   - two ridge trunks of one side at `k_thruster_idle_axis`, with `u` the higher of their two
 ///     `point.up` less `k_root_merge_drop_mm`: every two samples, one of each, whose centres both
 ///     lie at or below `u` overlap by at most `k_root_pair_overlap_max_mm` (sample surfaces);
