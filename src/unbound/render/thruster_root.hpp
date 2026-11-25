@@ -77,10 +77,11 @@ struct ThrusterRoot {
 
 /// \brief One root per pod of `suitThrusters(suit)`, in that order.
 /// \pre `suit` valid.
-/// \detail Built once per suit, whatever the faction. `c` the pod's centre (right twin
-///   `|c.right|`), `F = suitGeometry(suit).stow_floor_up`, `B = spineRidgeBottomMm(suit)`, `ρ(u) =
-///   spineRidgeRearMm(suit, u, 0)`, `W = k_spine_foot_half_width_mm[suit]` (render/pack_ridge.hpp),
-///   `nozzle = c + k_pod_outlet_depth_share radius k_thruster_idle_axis`, `T` the right tube of
+/// \detail Built once per suit, whatever the faction. `c` the pod's signed centre (a
+///   left twin's `c.right` is negative), `F = suitGeometry(suit).stow_floor_up`, `B =
+///   spineRidgeBottomMm(suit)`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, `W =
+///   k_spine_foot_half_width_mm[suit]` (render/pack_ridge.hpp), `nozzle = c +
+///   k_pod_outlet_depth_share radius k_thruster_idle_axis`, `T` the right tube of
 ///   `k_tube_rows[suit].slots[StowSlot::k_small]`. Rules:
 ///   - main pods (`isMainThruster(role)`): no cast; `bone == k_chest`, `arrival_reach_mm ==
 ///     k_root_arrival_reach_mm`. Built on the right, mirrored to the pod's side. Rows: a side with
@@ -130,8 +131,7 @@ struct ThrusterRoot {
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///     radius plus `k_root_sink_mm`; on a ridge pod's trunk nor deeper inside the seat form;
-///   - no sample's centre lies inside the pack panel (`packRidgeOutsideMm`, render/pack_ridge.hpp);
-///     on every trunk but a main's no sample's centre lies inside the spine ridge
+///   - on every trunk but a main's no sample's centre lies inside the spine ridge
 ///     (`spineRidgeOutsideMm`), and on a main's every sample from index 3 on lies outside it (its
 ///     root lies inside);
 ///   - on a ridge pod's trunk no sample's surface (centre less radius) lies inside a stow solid of
@@ -144,6 +144,18 @@ struct ThrusterRoot {
 ///     samples above `u` may merge;
 ///   - on the light and the medium every main trunk at `k_thruster_idle_axis` has a least radius
 ///     of curvature of at least `k_thruster_stalk_radius_mm` (as found; not on the heavy).
+///   The stilt of a main pod (MERC's drawing, `addThrusters` with `k_orb`) is the frustum from
+///   `point` to `c`, radius `k_thruster_stilt_root_radius_mm` at `point` falling linearly to
+///   `k_thruster_stilt_tip_radius_mm` at `c` (render/thruster_stalk.hpp); with `S(s) = point + s (c
+///   - point)`, `q(s)` its radius and `v(s) = packRidgeOutsideMm(suit, S(s))`
+///   (render/pack_ridge.hpp), at rest on every suit:
+///   - `point` lies inside the drawn pack: `v(0) < 0`;
+///   - the stilt leaves it by its midpoint: some `s_e <= 1/2` has `v(s_e) >= q(s_e)`, and for
+///     every `s >= s_e` the axis stays outside, `v(s) >= 0` (the surface may touch the pack's
+///     underside again: as found, by up to 2 mm on the heavy's `k_main_upper`);
+///   - its surface clears every solid of every `k_small`-carrier stow of `armLayoutStowsAt(suit,
+///     F)`: box distance of `S(s)` at least `q(s)`;
+///   - its surface clears every other pod's orb: `|S(s) - c_j| >= R_j + q(s)`.
 ///   The rest pose only; trunks on a posed body are not covered. A cast that misses is a
 ///   programming error on a shipped suit: the first call throws `std::bad_optional_access`.
 ///   Thread safe, deterministic.

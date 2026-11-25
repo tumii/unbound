@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -16,7 +17,9 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound::render3d {
 
@@ -36,9 +39,15 @@ double smoothMax(double a, double b, double k) {
 /// \brief `smin_k(a, b)` as animation/pack_shell.hpp; `k > 0`.
 double smoothMin(double a, double b, double k) { return -smoothMax(-a, -b, k); }
 
-/// \brief What the spine ridge of one suit reads from its rows, in mm.
+/// \brief A chest orb's cavity in the body frame: its centre and `R + k_pack_orb_gap_mm` (mm).
+struct ChestCavity {
+    Vec3<double> center;
+    double radius = 0.0;
+};
+
+/// \brief What the spine ridge and the pack panel's fall of one suit read from their rows, in mm.
 /// \detail `pedestal_half_width` is the socket boss's half width on the ridge, empty without a
-///   socket root on it.
+///   socket root on it; `panel_half_width` is the bottom half width of `packSpinePart(suit)`.
 struct SpineModel {
     double floor_up = 0.0;
     double top_up = 0.0;
@@ -49,6 +58,8 @@ struct SpineModel {
     double fall_height = 0.0;
     std::optional<double> pedestal_half_width;
     std::vector<ExhaustRay> rays;
+    double panel_half_width = 0.0;
+    std::vector<ChestCavity> cavities;
 };
 
 /// \brief The double value of a millimetre quantity.
@@ -70,6 +81,16 @@ SpineModel buildSpineModel(suit::SuitType suit) {
         .rays = suitExhaustRays(suit),
     };
     model.fall_height = k_spine_ridge_fall_share * (model.back_at_floor - model.rear);
+    BodyPart const spine = packSpinePart(suit);
+    model.panel_half_width = spine.taper_bottom_half_right > 0 * mm
+                                 ? mmOf(spine.taper_bottom_half_right)
+                                 : mmOf(spine.half_extents.right);
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != Bone::k_chest) continue;
+        model.cavities.push_back(ChestCavity{
+            .center = {mmOf(pod.center.right), mmOf(pod.center.forward), mmOf(pod.center.up)},
+            .radius = mmOf(pod.radius) + k_pack_orb_gap_mm});
+    }
     for (ArmSocket const& socket : armSockets(suit)) {
         if (std::fabs(socket.root[0]) >= model.top_half_width) continue;
         double const half_width = (k_socket_radius_share[2] * socket.joint_radius_mm) +
@@ -130,19 +151,6 @@ std::optional<double> crownFootMm(SpineModel const& model) {
 
 }  // namespace
 
-double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
-    return smoothMax(packBodyOutsideMm(suit, r, f, u), ridgeFloorMm(suit) - u,
-                     2.0 * k_pack_shell_mm);
-}
-
-EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
-    PackBounds bounds = packShellBounds(suit);
-    bounds.low[2] = ridgeFloorMm(suit) - (2.0 * k_pack_cell_mm);
-    return buildPackSurfaceMesh(
-        bounds, [suit](double r, double f, double u) { return packRidgeOutsideMm(suit, r, f, u); },
-        chest_joint);
-}
-
 double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
     SpineModel const& model = cachedSpineModel(suit);
     return spineHalfWidth(model, spineShare(model, up));
@@ -197,12 +205,12 @@ double sectionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, 
                      2.0 * t);
 }
 
-/// \brief The foot of `spineRidgeOutsideMm`: the fall below the stow floor widened to
-///   `k_spine_foot_half_width_mm[suit]`, its top blended at the floor, carved as the section.
-double footOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u) {
+/// \brief The fall below the stow floor at half width `half_width` (mm): rear on the ridge's rear
+///   curve at inset 0, front `k_spine_ridge_sink_mm` inside the core back at the floor, its top
+///   blended at the floor, cut at the ridge's bottom, carved as the section.
+double fallOutsideMm(SpineModel const& model, double half_width, double r, double f, double u) {
     double const t = k_pack_shell_mm;
     double const side = std::fabs(r);
-    double const half_width = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
     double const slope = spineRear(model, u + 0.5, 0.0) - spineRear(model, u - 0.5, 0.0);
     double const behind = (spineRear(model, u, 0.0) - f) / std::sqrt(1.0 + (slope * slope));
     double const front = model.back_at_floor + k_spine_ridge_sink_mm;
@@ -214,14 +222,66 @@ double footOutsideMm(SpineModel const& model, suit::SuitType suit, double r, dou
                      2.0 * t);
 }
 
+/// \brief How deep `(r, f, u)` lies inside the nearest chest orb's cavity: the largest `radius -
+///   distance` over every cavity, `-infinity` when there is none.
+double cavityDepthMm(SpineModel const& model, double r, double f, double u) {
+    double hole = -std::numeric_limits<double>::infinity();
+    for (ChestCavity const& cavity : model.cavities) {
+        double const distance =
+            std::hypot(r - cavity.center.x, f - cavity.center.y, u - cavity.center.z);
+        hole = std::max(hole, cavity.radius - distance);
+    }
+    return hole;
+}
+
+/// \brief The pack panel's fall: `fallOutsideMm` at the panel's bottom half width, also carved by
+///   every chest orb's cavity where the fall's value is below two cells.
+double panelFallOutsideMm(SpineModel const& model, double r, double f, double u) {
+    double const value = fallOutsideMm(model, model.panel_half_width, r, f, u);
+    if (value >= 2.0 * k_pack_cell_mm || model.cavities.empty()) return value;
+    return smoothMax(value, cavityDepthMm(model, r, f, u), 2.0 * k_pack_shell_mm);
+}
+
 }  // namespace
+
+double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
+    SpineModel const& model = cachedSpineModel(suit);
+    double const t = k_pack_shell_mm;
+    double const panel = smoothMax(packBodyOutsideMm(suit, r, f, u), model.floor_up - u, 2.0 * t);
+    double const value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
+    double const cut = std::max(value, (model.floor_up - model.fall_height) - u);
+    double const cap = model.floor_up + (2.0 * t) - u;
+    double const cavity = std::max(cut, cavityDepthMm(model, r, f, u));
+    if (cap <= cavity) return cavity;
+    double kept = model.rear - f;
+    if (kept < cap) {
+        kept = std::max(kept, exhaustCarveMm(model.rays, Vec3<double>{std::fabs(r), f, u}));
+    }
+    return std::max(cavity, std::min(kept, cap));
+}
+
+EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+    SpineModel const& model = cachedSpineModel(suit);
+    double const t = k_pack_shell_mm;
+    PackBounds bounds = packShellBounds(suit);
+    bounds.low[2] = spineRidgeBottomMm(suit) - (2.0 * k_pack_cell_mm);
+    bounds.high[1] = std::max(bounds.high[1], model.back_at_floor + k_spine_ridge_sink_mm + t);
+    double const half_width = model.panel_half_width + (2.0 * t);
+    bounds.low[0] = std::min(bounds.low[0], -half_width);
+    bounds.high[0] = std::max(bounds.high[0], half_width);
+    return buildPackSurfaceMesh(
+        bounds, [suit](double r, double f, double u) { return packRidgeOutsideMm(suit, r, f, u); },
+        chest_joint);
+}
 
 double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
-    double const value = smoothMin(sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
-                                   footOutsideMm(model, suit, r, f, u), 2.0 * t);
+    double const value = smoothMin(
+        sectionOutsideMm(model, suit, r, f, u, rear_inset_mm),
+        fallOutsideMm(model, k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)], r, f, u),
+        2.0 * t);
     return std::max({value, (model.floor_up - model.fall_height) - u,
                      std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
 }
