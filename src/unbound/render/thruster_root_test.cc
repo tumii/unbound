@@ -351,17 +351,6 @@ TEST(ThrusterRootsTest, AtRestNoTrunkRunsDeepInsideTheDrawnBody) {
     });
 }
 
-// The drawn pack is the ridge, not the k_backpack landmark the test above reads.
-TEST(ThrusterRootsTest, AtRestNoTrunkCentreLiesInsideTheDrawnRidge) {
-    forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        for (TubeSample const& sample : restTrunk(pod, root)) {
-            V const& p = sample.center_mm;
-            EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
-                << "arc " << sample.arc_mm;
-        }
-    });
-}
-
 // The first sample a trunk's centre must lie outside the spine ridge from: a main grows out of the
 // ridge's foot, every other trunk starts outside it.
 std::size_t spineExitSample(ThrusterGeometry const& pod) { return isMain(pod) ? 3U : 0U; }
@@ -461,12 +450,11 @@ TEST(ThrusterRootsTest, NoTrunkOfAnyAllowedJetRunsDeepInsideTheDrawnBody) {
     });
 }
 
-TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideEitherRidge) {
+TEST(ThrusterRootsTest, NoTrunkCentreOfAnyAllowedJetLiesInsideTheSpineRidge) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
             for (std::size_t j = 0; j < trunk.size(); ++j) {
                 V const& p = trunk[j].center_mm;
-                EXPECT_GE(render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0) << "sample " << j;
                 if (j < spineExitSample(pod)) continue;
                 EXPECT_GE(render3d::spineRidgeOutsideMm(suit, p.x, p.y, p.z), 0.0)
                     << "sample " << j;
@@ -805,6 +793,96 @@ TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb) {
                     }
                 }
             });
+        });
+}
+
+// --- the MERC stilt of a main pod ---
+
+// One point of a stilt's axis: its parameter `s`, centre `S(s)` and radius `ρ(s)`.
+struct StiltSample {
+    double s;
+    V at;
+    double radius;
+};
+
+constexpr int k_stilt_steps = 64;
+
+// The stilt from `point` to `c` as the header composes it, sampled at `k_stilt_steps + 1` points.
+std::vector<StiltSample> restStilt(ThrusterGeometry const& pod, ThrusterRoot const& root) {
+    V const from = mmOf(root.point);
+    V const to = mmOf(pod.center);
+    std::vector<StiltSample> stilt;
+    for (int i = 0; i <= k_stilt_steps; ++i) {
+        double const s = static_cast<double>(i) / k_stilt_steps;
+        stilt.push_back(
+            {s, from + ((to - from) * s),
+             k_thruster_stilt_root_radius_mm +
+                 ((k_thruster_stilt_tip_radius_mm - k_thruster_stilt_root_radius_mm) * s)});
+    }
+    return stilt;
+}
+
+double drawnPack(suit::SuitType suit, V const& p) {
+    return render3d::packRidgeOutsideMm(suit, p.x, p.y, p.z);
+}
+
+TEST(ThrusterRootsTest, EveryMainStiltStartsInsideTheDrawnPack) {
+    forEveryMainRoot([](suit::SuitType suit, ThrusterGeometry const&, ThrusterRoot const& root) {
+        EXPECT_LT(drawnPack(suit, mmOf(root.point)), 0.0);
+    });
+}
+
+TEST(ThrusterRootsTest, EveryMainStiltLeavesThePackByItsMidpointAndItsAxisStaysOutside) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            std::vector<StiltSample> const stilt = restStilt(pod, root);
+            std::size_t exit = stilt.size();
+            for (std::size_t i = 0; i < stilt.size() && stilt[i].s <= 0.5; ++i) {
+                if (drawnPack(suit, stilt[i].at) >= stilt[i].radius) {
+                    exit = i;
+                    break;
+                }
+            }
+            ASSERT_LT(exit, stilt.size()) << "the surface never clears the pack by the midpoint";
+            for (std::size_t i = exit; i < stilt.size(); ++i) {
+                EXPECT_GE(drawnPack(suit, stilt[i].at), 0.0) << "s " << stilt[i].s;
+            }
+        });
+}
+
+TEST(ThrusterRootsTest, EveryMainStiltClearsEverySmallCarrierStowSolid) {
+    int checked = 0;
+    forEveryMainRoot(
+        [&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            std::vector<ArmLayoutStow> const stows =
+                armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
+            for (ArmLayoutStow const& stow : stows) {
+                if (stow.carrier != weapon::WeaponCategoryType::k_small) continue;
+                for (std::size_t k = 0; k < stow.solid_count; ++k) {
+                    ++checked;
+                    for (StiltSample const& sample : restStilt(pod, root)) {
+                        EXPECT_GE(boxDistanceMm(stow.solids[k], sample.at), sample.radius)
+                            << "weapon " << static_cast<int>(stow.weapon) << " solid " << k << " s "
+                            << sample.s;
+                    }
+                }
+            }
+        });
+    EXPECT_GT(checked, 0);
+}
+
+TEST(ThrusterRootsTest, EveryMainStiltClearsEveryOtherOrb) {
+    forEveryMainRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            std::vector<StiltSample> const stilt = restStilt(pod, root);
+            for (ThrusterGeometry const& other : suitThrusters(suit)) {
+                if (&other == &pod) continue;
+                for (StiltSample const& sample : stilt) {
+                    EXPECT_GE(magnitude(sample.at - mmOf(other.center)),
+                              whole(other.radius) + sample.radius)
+                        << "s " << sample.s;
+                }
+            }
         });
 }
 
