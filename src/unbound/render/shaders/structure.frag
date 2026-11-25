@@ -1,5 +1,6 @@
 #version 450
 
+// ISSUE 26-11-25-23 Openings in a wall in shadow do not read as holes
 // Structure fragment shader. Height-palette + slope key light + distance fog
 // (weighted by the camera's height above the map, render/distance_fog.hpp),
 // matching terrain.frag so structures sit in the same light and palette as the
