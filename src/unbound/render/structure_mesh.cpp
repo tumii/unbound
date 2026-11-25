@@ -567,6 +567,7 @@ bool sampleCoveredByAnyOtherFace(Vec3d const& p, std::size_t own_structure_index
 
 // Suppresses (sets to k_no_edge_mm) every collected face's edge for which creaseContinues holds,
 // on that edge's component across every vertex of that face.
+// ISSUE 26-11-25-08 An edge lying partly on a frustum cap keeps its whole crease outline
 void suppressContinuedCreases(std::vector<StructurePlanarFace> const& faces,
                               std::span<StructurePrimitive const> solids,
                               std::vector<FaceEdgeSlots> const& slots,

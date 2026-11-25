@@ -754,6 +754,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
     - a gap between bar and back.
   - Over-corrected: the bar reads as a backpack or a yoke on top of the shoulders, or it stands above the shoulder line.
   - Also: say whether DEEP's shoulder plate cutting into the anvil's outer ends (ISSUE 26-11-25-06) and the anvil's bare top face (ISSUE 26-11-25-07) bother you; and whether the anvil reads as a backpack lid from behind (art critic's taste note).
+- P-REN-127 Box-into-frustum joins (stills `generated/sv/frustum-cap-seams/`, the `drop_*` shots against `before_drop_*`). Stock maps draw no crease outlines in 3D, so check on `drop` (red outlines): `./play --host`, `/force map drop`, `bots 0`, 3D at 1280x720, fly over the frustum at (140714, -140714) whose cap is at z 25000.5; if a box can be added in play, use the scene viewer line in the stills folder instead (`--structure box:140714,-134714,23000.5,5000,6000,2000`).
+  - Correct: no outline line across the top where the box meets the round back; the round back's free rim keeps its outline and runs into the box's side edges.
+  - Wrong: a straight line across the join; the free rim missing its outline.
+  - Over-corrected: outlines gone from edges that are not continued by a coplanar face.
 - P-REN-125 MERC pack fall. `./play` (stills `generated/sv/backside-merc-fall/`), team MERC, each suit, full loadout (both stows filled), third person at 1280x720 and 1920x1080: from behind at 3 m, from the exact side at 3 m, a quarter view from below at 2 m; idle, then jet down, back and to each side.
   - Correct: the panel's lower edge turns down in a short steep curve into the back across its whole width, with no hanging end; every main stilt starts inside that curve; no stilt passes through a stowed gun or another orb.
   - Accepted: a recess between the panel's front and the back above the curve (side view); the heavy's outer upper stilt running close under the panel's corner; the heavy's lower stilt nearly touching the lowest stowed gun.
