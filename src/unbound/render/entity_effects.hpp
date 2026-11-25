@@ -441,11 +441,12 @@ struct ThrusterPodPoses {
 ///   `firing = poses.pods[i].firing && aims[i].on_target`; `center_mm = poses.pods[i].center_mm
 ///   + F.right s.x + F.forward s.y + F.up s.z` with `s = thrusterSlideMm(suit, role_i, side_i,
 ///   aims[i].axis_in_bone)` (modelling/suit/thruster_slide.hpp): the orb slides with its drawn
-///   axis, by zero for a role without a row (heel, waist), for a shoulder whenever
-///   its axis is not both forward and downward, and on `k_thruster_idle_axis`. `torso`, `count` and
-///   every other pod field are those of `poses`. So a firing pod's axis is exactly the one
-///   `thrusterPodPoses` gave it, and its centre is the slid centre `thrusterPodAllows` checked its
-///   flame from.
+///   axis, by zero for a role without a row (heel, waist), for a shoulder when
+///   `e.y <= 0 || e.z >= 0 || |e.x| >= max(|e.y|, |e.z|)` in its bone axes (non-zero exactly when
+///   `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`), and on `k_thruster_idle_axis`. `torso`,
+///   `count` and every other pod field are those of `poses`. So a firing pod's axis is exactly the
+///   one `thrusterPodPoses` gave it, and its centre is the slid centre `thrusterPodAllows` checked
+///   its flame from.
 [[nodiscard]] ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
                                                       unbound::PlayerState const& state,
                                                       ThrusterPodPoses const& poses,

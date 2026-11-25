@@ -152,7 +152,9 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
 ///   - the weights are non-negative and sum to 1, so the result is a convex combination of at
 ///     most four jet slides of one cube face; midway between two jets on a face edge (`q` with
 ///     one coordinate `±1/2` between them) it is their mean;
-///   - zero for every role without a row.
+///   - zero for every role without a row; a shoulder's only row is jet `(0, 1, -1)`, so its slide
+///     is zero when `e.y <= 0 || e.z >= 0 || |e.x| >= max(|e.y|, |e.z|)` and non-zero exactly
+///     when `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`.
 ///   Pure.
 [[nodiscard]] inline Vec3<double> thrusterSlideMm(suit::SuitType suit, ThrusterRole role,
                                                   ThrusterSide side, Vec3<double> const& e) {
