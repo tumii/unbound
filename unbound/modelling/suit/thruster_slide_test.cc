@@ -122,9 +122,9 @@ TEST(IsMainThruster, TrueForTheFourMainRolesOnly) {
     for (ThrusterRole const role : k_other_roles) EXPECT_FALSE(isMainThruster(role));
 }
 
-TEST(MainJetSlides, EveryRowIsAMainRoleOfItsSuitWithAPositiveDistance) {
+TEST(MainJetSlides, EveryRowIsAMainOrShoulderRoleOfItsSuitWithAPositiveDistance) {
     for (MainJetSlide const& row : k_main_jet_slides) {
-        EXPECT_TRUE(isMainThruster(row.role));
+        EXPECT_TRUE(isMainThruster(row.role) || row.role == ThrusterRole::k_shoulder);
         EXPECT_TRUE(hasRole(row.suit, row.role));
         EXPECT_GT(row.distance_mm, 0);
         EXPECT_LT(jetIndex(row.jet), k_jet_direction_count);
@@ -168,8 +168,15 @@ TEST(MainJetSlides, NoFieldExceptionHasARow) {
     }
 }
 
-TEST(MainSlideAnchors, EverySlidRoleHasExactlyOneAnchor) {
+TEST(MainJetSlides, EveryShoulderRowIsDownForward) {
     for (MainJetSlide const& row : k_main_jet_slides) {
+        if (row.role == ThrusterRole::k_shoulder) EXPECT_TRUE(isDownForward(row.jet));
+    }
+}
+
+TEST(MainSlideAnchors, EveryRowThatIsNotDownForwardHasExactlyOneAnchor) {
+    for (MainJetSlide const& row : k_main_jet_slides) {
+        if (isDownForward(row.jet)) continue;
         auto const n = std::count_if(
             k_main_slide_anchors.begin(), k_main_slide_anchors.end(),
             [&](MainSlideAnchor const& a) { return a.suit == row.suit && a.role == row.role; });
@@ -249,13 +256,61 @@ TEST(ThrusterJetSlideMm, LeftTwinMirrorsTheRightTwin) {
     }
 }
 
-TEST(ThrusterJetSlideMm, ShoulderWaistAndHeelRolesNeverSlide) {
+TEST(ThrusterJetSlideMm, WaistAndHeelRolesNeverSlide) {
     forEveryOrb([](suit::SuitType suit, ThrusterRole role, ThrusterSide side) {
-        if (isMainThruster(role)) return;
+        if (isMainThruster(role) || role == ThrusterRole::k_shoulder) return;
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             expectNear(thrusterJetSlideMm(suit, role, side, k), V{0.0, 0.0, 0.0}, 0.0);
         }
     });
+}
+
+// Every suit, with or without a shoulder row: straight out by the row's distance along the
+// forward-down jet, nothing along every other jet.
+TEST(ThrusterJetSlideMm, TheShoulderSlidesStraightOutOnlyAlongForwardDown) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const d = rowDistance(suit, ThrusterRole::k_shoulder, {0, 1, -1});
+        for (ThrusterSide const side : k_sides) {
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                V const s = thrusterJetSlideMm(suit, ThrusterRole::k_shoulder, side, k);
+                if (k == jetIndex({0, 1, -1}) && d) {
+                    expectNear(s, V{sigmaOf(side) * *d, 0.0, 0.0}, k_eps);
+                } else {
+                    expectNear(s, V{0.0, 0.0, 0.0}, 0.0);
+                }
+            }
+        }
+    }
+}
+
+// The shoulder slides only toward forward-and-down (bone axes), along the bone's right axis.
+TEST(ThrusterSlideMm, TheShoulderSlidesOnlyWhenTheAxisIsForwardAndDown) {
+    std::array<V, 8> const outside = {{{0.3, 0.0, -0.8},
+                                       {0.2, -0.5, -0.6},
+                                       {-0.4, 0.7, 0.0},
+                                       {0.1, 0.9, 0.3},
+                                       {0.0, -1.0, 0.0},
+                                       {0.5, 0.0, 1.0},
+                                       {-1.0, 0.2, -0.1},
+                                       {0.0, 0.0, -1.0}}};
+    std::array<V, 4> const inside = {
+        {{0.0, 1.0, -1.0}, {0.2, 0.7, -0.9}, {-0.3, 1.0, -0.4}, {0.5, 0.6, -1.0}}};
+    for (suit::SuitType const suit : k_suits) {
+        if (!hasRole(suit, ThrusterRole::k_shoulder)) continue;
+        bool const has_row = rowDistance(suit, ThrusterRole::k_shoulder, {0, 1, -1}).has_value();
+        for (ThrusterSide const side : k_sides) {
+            for (V const& e : outside) {
+                expectNear(thrusterSlideMm(suit, ThrusterRole::k_shoulder, side, e),
+                           V{0.0, 0.0, 0.0}, 0.0);
+            }
+            for (V const& e : inside) {
+                V const s = thrusterSlideMm(suit, ThrusterRole::k_shoulder, side, e);
+                EXPECT_EQ(s.y, 0.0);
+                EXPECT_EQ(s.z, 0.0);
+                if (has_row) EXPECT_GT(sigmaOf(side) * s.x, 0.0) << suit::name(suit);
+            }
+        }
+    }
 }
 
 TEST(ThrusterSlideMm, EqualsTheJetSlideAtEveryPositiveMultipleOfAJet) {
