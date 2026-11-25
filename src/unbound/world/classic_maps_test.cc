@@ -315,8 +315,8 @@ INSTANTIATE_TEST_SUITE_P(
 // by the pair's factor (the pack table). Extents, objectives' plan positions, structures' plan
 // geometry and spawn zones are the same; the default's grid is the classic grid refined, and
 // every classic sample keeps its height at its place. `raindance_t1`, `dangerous_crossing_t1`,
-// `raindance_t2`, `dangerous_crossing_t2`, `katabatic_ta`, `raindance_ta` and
-// `dangerous_crossing_ta` have their own hand-edited sources, so only their structures differ
+// `raindance_t2`, `dangerous_crossing_t2`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`
+// and `arx_novena_ta` have their own hand-edited sources, so only their structures differ
 // (`same_structures` is false).
 struct ClassicPair {
     char const* default_stem;
@@ -421,7 +421,7 @@ INSTANTIATE_TEST_SUITE_P(
                       ClassicPair{"katabatic_ta", "ta_katabatic", 2, false},
                       ClassicPair{"raindance_ta", "ta_raindance", 2, false},
                       ClassicPair{"dangerous_crossing_ta", "ta_dangerous_crossing", 2, false},
-                      ClassicPair{"arx_novena_ta", "ta_arx_novena", 2}),
+                      ClassicPair{"arx_novena_ta", "ta_arx_novena", 2, false}),
     [](::testing::TestParamInfo<ClassicPair> const& info) {
         return std::string(info.param.default_stem);
     });
