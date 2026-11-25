@@ -63,3 +63,8 @@ Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-09
 raindance_t2 gets its own hand-edited source: closed round-backed bases, one-frustum flag towers with room, door and railed deck, floating-roof pagodas on skirted bevelled bases, a bar-free side tower and single bridge pillars. Two fix rounds (base-top z-fighting, buried then floating pagoda bases, roof B 1 m low); art critic: mergeable after round 2.
 MERGED 8bd3fb1, 829 unit + 15 smoke.
 Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-11 filed (stale README, no code link); PLAYTEST touched: P-MAP-93; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-ta-1
+raindance_ta's team areas get a hand-edited source: closed round-backed bases with ramps and antennas, a square tapered flag tower with room, door and railed deck, floating-roof pagodas and bevelled pads. One fix round (base-roof z-fighting, round back lowered 50 mm as on t2), judged by the orchestrator from a reshoot.
+MERGED c878209, 830 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues unchanged; PLAYTEST touched: P-MAP-94; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
