@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D21, O8
+Next: D22, O9
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -24,6 +24,7 @@ Next: D21, O8
 - D18 PLAN-app-icon merged with the plan's glow constants although the critic found the U not hollow; the coder measured it impossible within those constants and probed alternatives; filed as Decide ISSUE 26-11-25-20 (see O6).
 - D19 PLAN-mapfixes-arx-2 merged with two rules added in its fix round (pier-detail stubs, pieces left unsupported by the deletions); the second also removed about 17 centre-line pieces the plan kept for part 3 (they would hover 0.55 m over the new rim), and removed N-line outer-face strips whose S twins stay (terrain-lookup frame unverified). Told the part-3 planner.
 - D20 PLAN-mapfixes-arx-4: the plan's houses 3107/3687 reached 1.74 m into an aqueduct bay; moved them 1.94 m outward (200 mm clear) instead of changing the arcade test; bridge-row radius 26 m (one buttress at 25.55 m).
+- D21 PLAN-backside-foot-art merged with two departures from the plan on the critic's recommendation: DEEP's ridge mailed on one ring (not a cross-body foot axis; the underside draws plain) and a shader change fading plate-mail highlights on every DEEP end cap; ISSUE 26-11-24-17 closed, -19 reopened (the coder closed it on an unseen fix).
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -34,6 +35,7 @@ Next: D21, O8
 - O5 (closed: accepted by the developer): raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
 - O6 Icon glow: 7/3 (hollow, thinner band), 8/3, or keep 9/6 and drop "hollow" (ISSUE 26-11-25-20; small sizes ISSUE 26-11-25-21).
 - O7 Arx ruins: accept the solid blocks where arches were, or ask for arch openings (ISSUE 26-11-25-24).
+- O8 DEEP end caps: accept the matte end caps on all DEEP mail, or limit the highlight fade to the ridge (P-REN-132 step 2).
 
 ## Plans
 ### unstructured-band-mesher
@@ -178,3 +180,8 @@ Checklist: STATUS touched maps arx entry; issues none (arch strokes already in 2
 Puddles removed, field houses as body plus gable roof, mini bridges as deck on arch, ruins simplified; one house pair moved off the aqueduct (D20); critic mergeable after a second batch; 1645 structures.
 MERGED 9ad2b18, 835 unit + 15 smoke.
 Checklist: STATUS touched maps arx entry; issues -24 (ruin arches), -25 (N/S face strips) filed; PLAYTEST P-MAP-103; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-backside-foot-art
+The spine foot flares to rounded corners, main trunks leave it through necks, DEEP's ridge keeps its rows on one ring with a matte underside, tube stripes fade at the outline; one fix round (ragged trunk/fillet crossings replaced by necks, D21).
+MERGED 53c0d02, 836 unit + 15 smoke.
+Checklist: STATUS touched presentation ridge sentence; issues -16/-17 closed, -19 restored with cause, 26-11-26-01 filed; PLAYTEST P-REN-132, P-REN-124 judge note; MAP render spine_foot; KEYS unchanged; plan deleted, umbrella item (c) left to the planner; worktree removed.

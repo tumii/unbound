@@ -89,6 +89,8 @@ inline constexpr double k_spine_ridge_fall_share = 0.5;
 ///   (`k_root_inner_x_mm + k_thruster_stalk_radius_mm`), the medium's and heavy's 15 mm more for
 ///   the corner roots (engineering, measured). Each lies strictly between
 ///   `spineRidgeHalfWidthMm(suit, F)` and `spineRidgeHalfWidthMm(suit, T)`.
+/// \todo ISSUE 26-11-26-01 DEEP heavy foot: scales compressed into comb streaks under the lower
+/// launcher
 inline constexpr std::array<double, 3> k_spine_foot_half_width_mm{52.0, 67.0, 67.0};
 
 /// \brief How much wider (mm) the spine ridge's foot is at its bottom `B` than at the stow floor
