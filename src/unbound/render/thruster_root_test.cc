@@ -228,6 +228,7 @@ TEST(ThrusterRootsTest, AtRestATrunkStaysAheadOfItsRoot) {
     });
 }
 
+// ISSUE 26-11-25-18 Drawn flames and trunks still start at the rest orbs
 TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         U32 const forbidden = thrusterForbiddenMask(suit, pod.role);

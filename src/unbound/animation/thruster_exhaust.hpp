@@ -72,6 +72,8 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   down: the legs are not a blocker for the mains' down-forward jets; the hip joint and the
 ///   pelvis still block). Strict inequalities: `exhaust.y == 0` or `exhaust.z == 0` blocks.
 ///   Scale-invariant in `exhaust`. Pure, constexpr.
+/// \todo ISSUE 26-11-25-16 Legs do not move forward for the mains' down-forward jets; flames pass
+/// the legs
 [[nodiscard]] constexpr bool isThrusterObstacle(BodyPartKind kind, ThrusterRole role,
                                                 Vec3<double> const& exhaust) {
     bool const leg = kind == BodyPartKind::k_thigh || kind == BodyPartKind::k_knee_joint ||
