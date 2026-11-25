@@ -105,9 +105,11 @@ using unbound::isMainThruster;
 ///   - left and right twins mirror exactly in `right` (`point`, `tangent`);
 ///   The trunk of a pod is `sampleTube` over `{thrusterStalk(point, tangent, c, e, depth, r,
 ///   arrival_reach_mm).curve}` (render/thruster_stalk.hpp), `k_thruster_stalk_samples` pieces,
-///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod, every jet
-///   direction `e` allowed by `thrusterForbiddenMask` whose slide `thrusterJetSlideMm(suit, role,
-///   side, k)` (modelling/suit/thruster_slide.hpp) is zero, and `k_thruster_idle_axis`:
+///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod, for
+///   `k_thruster_idle_axis` with the trunk to `c`, and for every jet `k` allowed by
+///   `thrusterForbiddenMask`, with `e = thrusterJetDirection(k, side)` and the trunk drawn to the
+///   slid centre `c' = c + thrusterJetSlideMm(suit, role, side, k)`
+///   (modelling/suit/thruster_slide.hpp; `c' = c` where the slide is zero), in place of `c`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///     radius plus `k_root_sink_mm`; on a ridge pod's trunk nor deeper inside the seat form;
@@ -124,7 +126,8 @@ using unbound::isMainThruster;
 ///     a stow solid of `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp), small or medium
 ///     slot;
 ///   - on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus
-///     the other pod's radius from every other pod's centre (no trunk through another orb),
+///     the other pod's radius from every other pod's slid centre `c_j + thrusterSlideMm(suit,
+///     role_j, side_j, e)` (`c_j` at `k_thruster_idle_axis`) (no trunk through another orb),
 ///     except the heavy's `k_main_rear` trunk along jet `(1, -1, 1)`, whose samples may come up to
 ///     2 mm closer to the same side's `k_main_lower` centre (as found: 1.48 mm);
 ///   - two ridge trunks of one side at `k_thruster_idle_axis`, with `u` the higher of their two
@@ -138,7 +141,9 @@ using unbound::isMainThruster;
 ///   `point` to `c`, radius `k_thruster_stilt_root_radius_mm` at `point` falling linearly to
 ///   `k_thruster_stilt_tip_radius_mm` at `c` (render/thruster_stalk.hpp); with `S(s) = point + s (c
 ///   - point)`, `q(s)` its radius and `v(s) = packRidgeOutsideMm(suit, S(s))`
-///   (render/pack_ridge.hpp), at rest on every suit:
+///   (render/pack_ridge.hpp), at rest on every suit: the same holds for the stilt to every
+///   allowed jet's slid centre `c'` in place of `c` (`S(s) = point + s (c' - point)`), with the
+///   other orbs at their slid centres for that jet's `e`;
 ///   - `point` lies inside the drawn pack: `v(0) < 0`;
 ///   - the stilt leaves it: some `s_e` has `v(s_e) >= q(s_e)`, `s_e <= 1/2` on a main or
 ///     shoulder pod and `s_e <= 3/4` on the waist (as found: 43/64), and for
