@@ -40,6 +40,7 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace unbound::render {
@@ -1052,6 +1053,24 @@ TEST(ThrusterRootsTest, AShoulderLeadInStartsDeeperInTheSpineRidgeThanItsRoot) {
         EXPECT_LT(render3d::spineRidgeOutsideMm(suit, s.x, s.y, s.z), at_root);
     });
     EXPECT_GT(shoulders, 0);
+}
+
+// thruster_slide.hpp promises each main slide anchor equals the right twin's root point here.
+TEST(ThrusterRoot, MainSlideAnchorsEqualTheRightTwinRoots) {
+    for (MainSlideAnchor const& anchor : k_main_slide_anchors) {
+        auto const pods = suitThrusters(anchor.suit);
+        auto const roots = thrusterRoots(anchor.suit);
+        ASSERT_EQ(roots.size(), pods.size());
+        int matched = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != anchor.role || pods[i].side != ThrusterSide::k_right) continue;
+            ++matched;
+            EXPECT_EQ(roots[i].point.right, anchor.root.right);
+            EXPECT_EQ(roots[i].point.forward, anchor.root.forward);
+            EXPECT_EQ(roots[i].point.up, anchor.root.up);
+        }
+        EXPECT_EQ(matched, 1);
+    }
 }
 
 }  // namespace
