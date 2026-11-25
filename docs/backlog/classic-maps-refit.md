@@ -10,6 +10,15 @@ Handover from a research session, written with the developer's permission; the p
 
 The classic maps play close enough to their originals that early playtesters can compare how our physics feels against T1, T2 and TA on familiar ground. They are not target maps and need not be exact: right scale, right height, flags and bases where players remember them, spawns behind their own flag.
 
+"New" classic maps shall be organized as follows:
+- preambled with their version, e.g., {t1,t2,ta}_dangerous_crossing
+- in separate classic maps target (one per classic iteration, target is to port most maps into them, for now stay at the ones we have
+  -> add t1 variants of those as starting point and add scarabrae and rollercoster)
+- in the classic packs, do not additionally smoothen the terrain 
+- the classic maps will be downloadable separately (to not blow up the normal playtest distribution size)
+- in the default, however, we keep dangerous crossing and katabatic, with the smoothing run, for all iterations, and ta's arx novena ; all still with the postfix (for instance, there is t2_katabatic in its original densitiy and katabatic_t2 with the smoothing)
+
+
 ## What we have
 
 - Heightmaps are already in the repo, shared with us; no new terrain extraction is needed:
