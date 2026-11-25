@@ -2321,8 +2321,11 @@ cc_library(
     ],
 )
 
+# Walks every suit's ridges along every rest exhaust column and runs past the default limit
+# (about 310 s). In the smoke stage for the same reason.
 cc_test(
     name = "pack_ridge_test",
+    timeout = "long",
     srcs = ["pack_ridge_test.cc"],
     tags = [
         "manual",
@@ -2545,6 +2548,7 @@ cc_test(
         ":suit_mesh",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_layout_check",

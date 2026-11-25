@@ -13,6 +13,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
@@ -132,6 +133,140 @@ TEST(ExhaustClearsSolidTest, AZeroLengthSamplesOnlyTheOutlet) {
     Sphere const sphere{{0.0, 0.0, outletUp() + 200.0}, 50.0};
     EXPECT_TRUE(clears(sphere, 0.0));
     EXPECT_FALSE(clears(sphere, 300.0));
+}
+
+// --- isThrusterObstacle(kind, role, exhaust) ---
+
+constexpr std::array<ThrusterRole, 8> k_all_roles = {
+    ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+    ThrusterRole::k_main_rear,  ThrusterRole::k_shoulder,   ThrusterRole::k_waist,
+    ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner};
+constexpr std::array<ThrusterRole, 4> k_main_role_list = {
+    ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+    ThrusterRole::k_main_rear};
+constexpr std::array<BodyPartKind, 5> k_leg_kinds = {
+    BodyPartKind::k_thigh, BodyPartKind::k_knee_joint, BodyPartKind::k_shin,
+    BodyPartKind::k_ankle_joint, BodyPartKind::k_foot};
+
+bool isArm(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+}
+
+std::array<BodyPartKind, 19> allKinds() {
+    std::array<BodyPartKind, 19> kinds{};
+    for (int k = 0; k <= static_cast<int>(BodyPartKind::k_foot); ++k) {
+        kinds[static_cast<std::size_t>(k)] = static_cast<BodyPartKind>(k);
+    }
+    return kinds;
+}
+
+/// \brief Exhausts over every octant and the axis planes, forward-and-down ones included.
+std::vector<V> exhaustSamples() {
+    std::vector<V> out;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int z = -1; z <= 1; ++z) {
+                if (x == 0 && y == 0 && z == 0) continue;
+                out.push_back(V{0.3 * x, 0.7 * y, 0.9 * z});
+            }
+        }
+    }
+    return out;
+}
+
+TEST(IsThrusterObstacleExhaustTest, ArmKindsNeverBlock) {
+    for (BodyPartKind const kind : allKinds()) {
+        if (!isArm(kind)) continue;
+        for (ThrusterRole const role : k_all_roles) {
+            for (V const& e : exhaustSamples()) {
+                EXPECT_FALSE(isThrusterObstacle(kind, role, e))
+                    << static_cast<int>(kind) << " role " << static_cast<int>(role);
+            }
+        }
+    }
+}
+
+TEST(IsThrusterObstacleExhaustTest, LegsDoNotBlockAMainsForwardAndDownExhaust) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (BodyPartKind const kind : k_leg_kinds) {
+            for (V const& e : {V{0.0, 1.0, -1.0}, V{0.2, 0.5, -1.0}, V{-1.0, 1.0, -1.0}}) {
+                EXPECT_FALSE(isThrusterObstacle(kind, role, e))
+                    << static_cast<int>(kind) << " role " << static_cast<int>(role);
+            }
+        }
+    }
+}
+
+TEST(IsThrusterObstacleExhaustTest, LegsBlockAMainsExhaustThatIsNotForwardAndDown) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (BodyPartKind const kind : k_leg_kinds) {
+            for (V const& e :
+                 {V{0.0, 0.0, -1.0}, V{0.0, 1.0, 0.0}, V{0.0, -1.0, -1.0}, V{0.0, 1e-9, 1.0}}) {
+                EXPECT_TRUE(isThrusterObstacle(kind, role, e))
+                    << static_cast<int>(kind) << " role " << static_cast<int>(role);
+            }
+        }
+    }
+}
+
+// The inequalities are strict: a zero forward or zero up component blocks.
+TEST(IsThrusterObstacleExhaustTest, AZeroForwardOrUpComponentBlocks) {
+    for (ThrusterRole const role : k_main_role_list) {
+        for (BodyPartKind const kind : k_leg_kinds) {
+            EXPECT_TRUE(isThrusterObstacle(kind, role, V{0.5, 0.0, -1.0}));
+            EXPECT_TRUE(isThrusterObstacle(kind, role, V{0.5, 1.0, 0.0}));
+            EXPECT_TRUE(isThrusterObstacle(kind, role, V{0.0, 0.0, -1.0}));
+            EXPECT_FALSE(isThrusterObstacle(kind, role, V{0.5, 1e-9, -1e-9}));
+        }
+    }
+}
+
+TEST(IsThrusterObstacleExhaustTest, HipJointAndPelvisBlockEveryRoleAlongEveryExhaust) {
+    for (ThrusterRole const role : k_all_roles) {
+        for (V const& e : exhaustSamples()) {
+            EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_hip_joint, role, e));
+            EXPECT_TRUE(isThrusterObstacle(BodyPartKind::k_pelvis, role, e));
+        }
+    }
+}
+
+TEST(IsThrusterObstacleExhaustTest, ShoulderAndWaistAreBlockedByEveryNonArmKind) {
+    for (ThrusterRole const role : {ThrusterRole::k_shoulder, ThrusterRole::k_waist}) {
+        for (BodyPartKind const kind : allKinds()) {
+            for (V const& e : exhaustSamples()) {
+                EXPECT_EQ(isThrusterObstacle(kind, role, e), !isArm(kind))
+                    << static_cast<int>(kind) << " role " << static_cast<int>(role);
+            }
+        }
+    }
+}
+
+// A heel role keeps the boot rule at every exhaust: the role form without the exhaust.
+TEST(IsThrusterObstacleExhaustTest, AHeelRoleKeepsTheBootRule) {
+    for (ThrusterRole const role : {ThrusterRole::k_heel_outer, ThrusterRole::k_heel_inner}) {
+        for (BodyPartKind const kind : allKinds()) {
+            for (V const& e : exhaustSamples()) {
+                EXPECT_EQ(isThrusterObstacle(kind, role, e), isThrusterObstacle(kind, role))
+                    << static_cast<int>(kind) << " role " << static_cast<int>(role);
+            }
+            EXPECT_EQ(isThrusterObstacle(BodyPartKind::k_foot, role, V{0.0, 0.0, -1.0}), false);
+        }
+    }
+}
+
+TEST(IsThrusterObstacleExhaustTest, IsScaleInvariantAndConstexpr) {
+    for (ThrusterRole const role : k_all_roles) {
+        for (BodyPartKind const kind : allKinds()) {
+            for (V const& e : exhaustSamples()) {
+                EXPECT_EQ(isThrusterObstacle(kind, role, e * 7.5),
+                          isThrusterObstacle(kind, role, e));
+            }
+        }
+    }
+    static_assert(
+        !isThrusterObstacle(BodyPartKind::k_shin, ThrusterRole::k_main_lower, V{0.0, 1.0, -1.0}));
+    SUCCEED();
 }
 
 }  // namespace

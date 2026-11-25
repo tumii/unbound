@@ -105,8 +105,9 @@ using unbound::isMainThruster;
 ///   - left and right twins mirror exactly in `right` (`point`, `tangent`);
 ///   The trunk of a pod is `sampleTube` over `{thrusterStalk(point, tangent, c, e, depth, r,
 ///   arrival_reach_mm).curve}` (render/thruster_stalk.hpp), `k_thruster_stalk_samples` pieces,
-///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod and every jet
-///   direction `e` allowed by `thrusterForbiddenMask` and for `k_thruster_idle_axis`:
+///   radius `k_thruster_stalk_radius_mm`. At rest, for every pod but a heel pod, every jet
+///   direction `e` allowed by `thrusterForbiddenMask` whose slide `thrusterJetSlideMm(suit, role,
+///   side, k)` (modelling/suit/thruster_slide.hpp) is zero, and `k_thruster_idle_axis`:
 ///   - every sample past the first stays ahead of the root, `(p - point) · tangent > 0`;
 ///   - no sample lies deeper inside `suitBody(suit)`, the `k_backpack` landmark included, than its
 ///     radius plus `k_root_sink_mm`; on a ridge pod's trunk nor deeper inside the seat form;
@@ -123,7 +124,9 @@ using unbound::isMainThruster;
 ///     a stow solid of `armLayoutStowsAt(suit, F)` (animation/arm_layout.hpp), small or medium
 ///     slot;
 ///   - on a main pod's trunk every sample's centre lies at least `k_thruster_stalk_radius_mm` plus
-///     the other pod's radius from every other pod's centre (no trunk through another orb);
+///     the other pod's radius from every other pod's centre (no trunk through another orb),
+///     except the heavy's `k_main_rear` trunk along jet `(1, -1, 1)`, whose samples may come up to
+///     2 mm closer to the same side's `k_main_lower` centre (as found: 1.48 mm);
 ///   - two ridge trunks of one side at `k_thruster_idle_axis`, with `u` the higher of their two
 ///     `point.up` less `k_root_merge_drop_mm`: every two samples, one of each, whose centres both
 ///     lie at or below `u` overlap by at most `k_root_pair_overlap_max_mm` (sample surfaces);

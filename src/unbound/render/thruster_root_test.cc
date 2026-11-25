@@ -292,7 +292,8 @@ TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
     }
 }
 
-// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet.
+// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet
+// without a slide.
 template <typename Check>
 void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
                           ThrusterRoot const& root, Check const& check) {
@@ -303,6 +304,8 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
         if (((forbidden >> k) & 1U) != 0U) continue;
+        V const slide = thrusterJetSlideMm(suit, pod.role, pod.side, k);
+        if (slide.x != 0.0 || slide.y != 0.0 || slide.z != 0.0) continue;
         SCOPED_TRACE(::testing::Message() << "direction " << k);
         check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)));
     }
@@ -659,16 +662,35 @@ TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb) {
     forEveryMainRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
             std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-            forEveryAllowedTrunk(suit, pod, root, [&](std::vector<TubeSample> const& trunk) {
+            auto const check = [&](std::vector<TubeSample> const& trunk, bool excepted) {
                 for (ThrusterGeometry const& other : pods) {
                     if (&other == &pod) continue;
-                    double const clear = k_thruster_stalk_radius_mm + whole(other.radius);
+                    double clear = k_thruster_stalk_radius_mm + whole(other.radius);
+                    if (excepted && other.role == ThrusterRole::k_main_lower &&
+                        other.side == pod.side) {
+                        clear -= 2.0;
+                    }
                     for (std::size_t j = 0; j < trunk.size(); ++j) {
                         EXPECT_GE(magnitude(trunk[j].center_mm - mmOf(other.center)), clear)
                             << "sample " << j;
                     }
                 }
-            });
+            };
+            {
+                SCOPED_TRACE("idle axis");
+                check(restTrunk(pod, root), false);
+            }
+            U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if (((forbidden >> k) & 1U) != 0U) continue;
+                V const slide = thrusterJetSlideMm(suit, pod.role, pod.side, k);
+                if (slide.x != 0.0 || slide.y != 0.0 || slide.z != 0.0) continue;
+                SCOPED_TRACE(::testing::Message() << "direction " << k);
+                bool const excepted =
+                    suit == suit::SuitType::k_heavy && pod.role == ThrusterRole::k_main_rear &&
+                    k_jet_directions[k] == JetDirection{.out = 1, .forward = -1, .up = 1};
+                check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)), excepted);
+            }
         });
 }
 

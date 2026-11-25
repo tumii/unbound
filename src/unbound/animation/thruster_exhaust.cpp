@@ -216,8 +216,9 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
                                              Vec3<double> const& center, MilliMeterI32 radius,
                                              Vec3<double> const& exhaust, MilliMeterF64 length,
                                              ThrusterRole role) {
-    return firstObstacle(parts, center, radius, exhaust, length,
-                         [role](BodyPartKind kind) { return isThrusterObstacle(kind, role); });
+    return firstObstacle(
+        parts, center, radius, exhaust, length,
+        [role, &exhaust](BodyPartKind kind) { return isThrusterObstacle(kind, role, exhaust); });
 }
 
 Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {

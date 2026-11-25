@@ -40,6 +40,8 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 namespace {
@@ -47,6 +49,7 @@ namespace {
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 MilliMeterF64 const k_len = 3000.0 * mm;
+MilliMeterF64 const k_flame_len = MilliMeterF64{k_thruster_flame_length};
 
 double toMm(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
@@ -242,11 +245,12 @@ std::vector<FieldViolation> recomputedStowViolations(suit::SuitType suit, double
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if (((mask >> k) & 1U) != 0) continue;
             Vec3<double> const d = thrusterJetDirection(k, pod.side);
+            Vec3<double> const slid = c + thrusterJetSlideMm(suit, pod.role, pod.side, k);
             for (std::size_t j = 0; j < solids.size(); ++j) {
                 bool hit = false;
                 double a = 0.0;
                 while (true) {
-                    Vec3<double> const pm = c + (d * ((k_pod_outlet_depth_share * r) + a));
+                    Vec3<double> const pm = slid + (d * ((k_pod_outlet_depth_share * r) + a));
                     if (weaponBoxOutsideMm(solids[j], pm) < limit) hit = true;
                     if (hit || a >= length) break;
                     a = std::min(a + 10.0, length);
@@ -329,6 +333,80 @@ TEST(ArmSocketFlameHitsTest, IsZeroOnEveryRowsRootAndDeterministic) {
         FrameOffsetMm moved = root;
         moved.up = moved.up + 400 * mm;
         EXPECT_EQ(armSocketFlameHits(suit, moved), armSocketFlameHits(suit, moved));
+    }
+}
+
+// --- the slid firing rule at the rest check pose ---
+
+ThrusterClearance const& clearanceOf(suit::SuitType suit) {
+    static std::array<ThrusterClearance, 3> const k_tables = {
+        buildThrusterClearance(suit::SuitType::k_light, k_flame_len),
+        buildThrusterClearance(suit::SuitType::k_medium, k_flame_len),
+        buildThrusterClearance(suit::SuitType::k_heavy, k_flame_len)};
+    return k_tables[static_cast<std::size_t>(suit)];
+}
+
+ThrusterCheckScene restScene(suit::SuitType suit) {
+    std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
+    return thrusterCheckScene(suit, poses.front());
+}
+
+// The heavy upper main may fire its inward-back-down jet at the rest pose: every orb stands where
+// that exhaust slides it, so the outer lower orb no longer blocks it.
+TEST(ThrusterPodAllowsRestTest, TheHeavyUpperMainAllowsItsInwardBackDownJet) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ThrusterCheckScene const scene = restScene(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    ThrusterCheckFiring const posed =
+        thrusterCheckFiring(suit, clearanceOf(suit), scene, 0, k_flame_len);
+    std::vector<ThrusterPodInput> inputs;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        BoneFrame const& b = scene.torso.bones[static_cast<std::size_t>(thrusterBone(pods[i]))];
+        inputs.push_back(
+            {.center_mm = posed.centers[i], .right = b.right, .forward = b.forward, .up = b.up});
+    }
+    std::size_t const k = jetIndex(-1, -1, -1);
+    std::size_t uppers = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role != ThrusterRole::k_main_upper) continue;
+        ++uppers;
+        Vec3<double> const d = thrusterJetDirection(k, pods[i].side);
+        Vec3<double> const v =
+            (inputs[i].right * d.x) + (inputs[i].forward * d.y) + (inputs[i].up * d.z);
+        EXPECT_TRUE(thrusterPodAllows(suit, clearanceOf(suit), inputs, i, v, k_flame_len))
+            << "pod " << i;
+    }
+    EXPECT_EQ(uppers, 2u);
+}
+
+// Smoke: at the rest check pose on every suit, every main fires along the back-and-up exhaust
+// itself (not a split member), and along the down-forward exhaust every main but the heavy's rear
+// one (a field exception there).
+TEST(ThrusterCheckFiringSmokeTest, EveryMainFiresBackUpAndDownForwardButTheExceptions) {
+    std::size_t const back_up = jetIndex(0, -1, 1);
+    std::size_t const down_forward = jetIndex(0, 1, -1);
+    Vec3<double> const back_up_dir = normalized(Vec3<double>{0.0, -1.0, 1.0});
+    Vec3<double> const down_forward_dir = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterCheckScene const scene = restScene(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        ThrusterCheckFiring const a =
+            thrusterCheckFiring(suit, clearanceOf(suit), scene, back_up, k_flame_len);
+        ThrusterCheckFiring const b =
+            thrusterCheckFiring(suit, clearanceOf(suit), scene, down_forward, k_flame_len);
+        ASSERT_EQ(a.count, pods.size());
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isMainThruster(pods[i].role)) continue;
+            EXPECT_TRUE(a.fires[i].firing) << "back-up pod " << i;
+            EXPECT_NEAR(magnitude(a.fires[i].axis - back_up_dir), 0.0, 1e-9) << "back-up pod " << i;
+            bool const excepted =
+                suit == suit::SuitType::k_heavy && pods[i].role == ThrusterRole::k_main_rear;
+            if (excepted) continue;
+            EXPECT_TRUE(b.fires[i].firing) << "down-forward pod " << i;
+            EXPECT_NEAR(magnitude(b.fires[i].axis - down_forward_dir), 0.0, 1e-9)
+                << "down-forward pod " << i;
+        }
     }
 }
 

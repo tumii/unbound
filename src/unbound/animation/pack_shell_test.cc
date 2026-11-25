@@ -28,6 +28,7 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 namespace {
@@ -70,7 +71,8 @@ std::vector<JetRay> chestJetRays(suit::SuitType suit) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if ((forbidden & (U32{1} << k)) != 0) continue;
             V const d = thrusterJetDirection(k, pod.side);
-            rays.push_back({centerOf(pod) + (d * (k_pod_outlet_depth_share * r)), d, r});
+            V const slid = centerOf(pod) + thrusterJetSlideMm(suit, pod.role, pod.side, k);
+            rays.push_back({slid + (d * (k_pod_outlet_depth_share * r)), d, r});
         }
     }
     return rays;
