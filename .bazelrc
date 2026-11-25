@@ -86,5 +86,6 @@ test:quiet --test_output=errors --test_summary=terse
 # client and server ship only //maps:playtest_fpsmaps. A playtest branch adds its HUD build note
 # here as `build:playtest --//src/unbound/app:build_note=...`.
 build:playtest --//dist:map_set=playtest
+build:playtest --//src/unbound/app:build_note="SNEAK PEEK 2648A"
 
 try-import %workspace%/.bazelrc.local
