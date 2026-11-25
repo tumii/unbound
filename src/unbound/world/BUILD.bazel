@@ -1006,8 +1006,10 @@ cc_test(
     deps = [
         ":map_data",
         ":structure_contains",
+        ":top_surface",
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
