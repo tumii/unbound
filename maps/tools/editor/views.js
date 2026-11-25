@@ -203,103 +203,212 @@
     });
   }
 
-  function drawStructures(ctx, view, model) {
-    model.structures.forEach(function (s) {
-      if (Editor.geometry.structureTilted(s)) {
-        var quad = Editor.geometry.tiltedFootprint(s, s.center_mm[0], s.center_mm[1], 0).corners;
-        ctx.save();
-        ctx.strokeStyle = "rgb(200,200,220)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        quad.forEach(function (p, i) {
-          var q = worldToScreen(view, p[0], p[1]);
-          if (i === 0) ctx.moveTo(q[0], q[1]);
-          else ctx.lineTo(q[0], q[1]);
-        });
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
+  var STRUCTURE_STROKE = "rgb(200,200,220)";
+
+  /** \brief The plan colour of each feature look when the feature has no fill_color: the
+   *   rock_garden map's fills, as [r, g, b] in [0, 1]. */
+  var LOOK_COLORS = {
+    rock: [0.50, 0.48, 0.45],
+    cliff: [0.45, 0.36, 0.28],
+    crystal: [0.35, 0.85, 1.0],
+  };
+
+  /** \brief The CSS colour ("rgb(...)") a feature record draws in: its fill_color's rgb when set,
+   *   else LOOK_COLORS of its look (rock's for an unknown look). Pure. */
+  function featureColor(record) {
+    var c = record.fill_color || LOOK_COLORS[record.look] || LOOK_COLORS.rock;
+    return "rgb(" + Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," +
+      Math.round(c[2] * 255) + ")";
+  }
+
+  /** \brief Strokes the plan outline of a capsule: the projection of its axis segment
+   *   (capsulePlanEnds) grown by `radius` -- a circle of the radius at each projected end and
+   *   the two lines offset +-radius from the projected axis; a single circle when the projection
+   *   is shorter than 1 mm. Uses the context's current stroke style. */
+  function strokeCapsuleOutline(ctx, view, center, radius, halfLength, tiltDeg, towardDeg) {
+    var pxPerMm = view.zoom / view.cellMm;
+    var ends = Editor.geometry.capsulePlanEnds(center, halfLength, tiltDeg, towardDeg);
+    var dx = ends[1][0] - ends[0][0];
+    var dy = ends[1][1] - ends[0][1];
+    var len = Math.hypot(dx, dy);
+    var circles = len < 1 ? [center] : ends;
+    circles.forEach(function (p) {
+      var q = worldToScreen(view, p[0], p[1]);
+      ctx.beginPath();
+      ctx.arc(q[0], q[1], radius * pxPerMm, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    if (len >= 1) strokeOffsetLines(ctx, view, ends[0], ends[1], radius);
+  }
+
+  /** \brief Strokes the two lines offset +-`offsetMm` from the plan segment `a`-`b` (world [x, y]
+   *   each). \pre a != b. */
+  function strokeOffsetLines(ctx, view, a, b, offsetMm) {
+    var dx = b[0] - a[0];
+    var dy = b[1] - a[1];
+    var len = Math.hypot(dx, dy);
+    var nx = (-dy / len) * offsetMm;
+    var ny = (dx / len) * offsetMm;
+    [1, -1].forEach(function (sign) {
+      var p = worldToScreen(view, a[0] + sign * nx, a[1] + sign * ny);
+      var q = worldToScreen(view, b[0] + sign * nx, b[1] + sign * ny);
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      ctx.lineTo(q[0], q[1]);
+      ctx.stroke();
+    });
+  }
+
+  /** \brief Draws every feature in the plan view in featureColor: a capsule form as
+   *   strokeCapsuleOutline; a cliff as a circle of half_width_mm at each point, the two lines
+   *   offset +-half_width_mm from each segment and the centre polyline dashed; a blocks form as
+   *   each block through drawStructureRecord. */
+  function drawFeatures(ctx, view, model) {
+    (model.features || []).forEach(function (f) {
+      var color = featureColor(f);
+      if (f.form === "blocks") {
+        f.blocks.forEach(function (b) { drawStructureRecord(ctx, view, b, color); });
         return;
       }
-      var center = worldToScreen(view, s.center_mm[0], s.center_mm[1]);
-      var pxPerMm = view.zoom / view.cellMm;
       ctx.save();
-      ctx.translate(center[0], center[1]);
-      ctx.rotate((-(s.yaw_deg || 0) * Math.PI) / 180);
-      ctx.strokeStyle = "rgb(200,200,220)";
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      if (s.kind === "frustum" || s.kind === "sphere") {
-        var reachMm = s.kind === "frustum" ? Math.max(s.bottom_radius_mm, s.top_radius_mm) : s.radius_mm;
-        ctx.beginPath();
-        ctx.arc(0, 0, reachMm * pxPerMm, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (s.kind === "arc") {
-        var thickness = s.concave === false ? 0 : s.thickness_mm;
-        var outerR = (s.radius_mm + thickness) * pxPerMm;
-        var halfLen = (s.length_mm / 2) * pxPerMm;
-        ctx.strokeRect(-outerR, -halfLen, outerR * 2, halfLen * 2);
-        ctx.beginPath();
-        ctx.arc(0, 0, outerR, 0, Math.PI * ((s.sweep_deg || 180) / 180));
-        ctx.stroke();
-      } else if (s.kind === "bend") {
-        var tubeR = (s.radius_mm + (s.concave === false ? 0 : s.thickness_mm)) * pxPerMm;
-        var bendR = s.bend_radius_mm * pxPerMm;
-        var midDeg = (s.sweep_start_deg || 0) + s.sweep_deg / 2;
-        var startRad = s.bend_radius_mm === 0 && Math.sin(midDeg * Math.PI / 180) < 0 ? Math.PI : 0;
-        var endRad = startRad + s.bend_deg * Math.PI / 180;
-        var innerR = Math.max(0, bendR - tubeR);
-        ctx.beginPath();
-        ctx.arc(0, 0, bendR + tubeR, -endRad, -startRad);
-        ctx.lineTo(innerR * Math.cos(startRad), -innerR * Math.sin(startRad));
-        if (innerR > 0) ctx.arc(0, 0, innerR, -startRad, -endRad, true);
-        ctx.closePath();
-        ctx.stroke();
-        if (bendR > 0) {
-          ctx.save();
-          ctx.setLineDash([6, 4]);
+      if (f.form === "cliff") {
+        var pxPerMm = view.zoom / view.cellMm;
+        f.points_mm.forEach(function (p, i) {
+          var q = worldToScreen(view, p[0], p[1]);
           ctx.beginPath();
-          ctx.arc(0, 0, bendR, -endRad, -startRad);
+          ctx.arc(q[0], q[1], f.half_width_mm * pxPerMm, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.restore();
-        }
+          var next = f.points_mm[i + 1];
+          if (next && (next[0] !== p[0] || next[1] !== p[1])) {
+            strokeOffsetLines(ctx, view, p, next, f.half_width_mm);
+          }
+        });
+        ctx.setLineDash([6, 4]);
+        strokePolygon(ctx, view, f.points_mm, false);
+        ctx.stroke();
       } else {
-        var hx = s.half_mm[0] * pxPerMm;
-        var hy = s.half_mm[1] * pxPerMm;
-        ctx.strokeRect(-hx, -hy, hx * 2, hy * 2);
-        var inset = s.kind === "box" ? s.top_inset_mm : null;
-        if (inset && inset.some(function (v) { return v !== 0; })) {
-          var topMinX = (-s.half_mm[0] + inset[0]) * pxPerMm;
-          var topMaxX = (s.half_mm[0] - inset[1]) * pxPerMm;
-          var topMinY = (-s.half_mm[1] + inset[2]) * pxPerMm;
-          var topMaxY = (s.half_mm[1] - inset[3]) * pxPerMm;
-          ctx.save();
-          ctx.setLineDash([6, 4]);
-          ctx.strokeRect(topMinX, -topMaxY, topMaxX - topMinX, topMaxY - topMinY);
-          ctx.restore();
-        }
-        if (s.kind === "box" && s.cuts && s.cuts.length > 0) {
-          ctx.save();
-          ctx.strokeStyle = "rgb(240,170,90)";
-          ctx.setLineDash([3, 3]);
-          s.cuts.forEach(function (c) {
-            var cutMinX = (c.center_mm[0] - c.half_mm[0]) * pxPerMm;
-            var cutMaxY = (c.center_mm[1] + c.half_mm[1]) * pxPerMm;
-            ctx.strokeRect(cutMinX, -cutMaxY, 2 * c.half_mm[0] * pxPerMm, 2 * c.half_mm[1] * pxPerMm);
-          });
-          ctx.restore();
-        }
-        if (s.kind === "wedge") {
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(hx, 0);
-          ctx.lineTo(hx - 6, -4);
-          ctx.moveTo(hx, 0);
-          ctx.lineTo(hx - 6, 4);
-          ctx.stroke();
-        }
+        strokeCapsuleOutline(ctx, view, f.center_mm, f.radius_mm, f.half_length_mm, f.tilt_deg,
+                             f.tilt_toward_deg);
       }
       ctx.restore();
     });
+  }
+
+  /** \brief Draws every structure in the plan view through drawStructureRecord in the structure
+   *   stroke colour. */
+  function drawStructures(ctx, view, model) {
+    model.structures.forEach(function (s) { drawStructureRecord(ctx, view, s, STRUCTURE_STROKE); });
+  }
+
+  /** \brief Draws one structure record's plan outline in the CSS colour `color`: a tilted box or
+   *   wedge as its footprint quad; a capsule as strokeCapsuleOutline; a frustum or sphere as a
+   *   circle; an arc, bend, box or wedge by its yawed footprint. */
+  function drawStructureRecord(ctx, view, s, color) {
+    if (s.kind === "capsule") {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      strokeCapsuleOutline(ctx, view, s.center_mm, s.radius_mm, s.half_length_mm || 0,
+                           s.tilt_deg || 0, s.tilt_toward_deg || 0);
+      ctx.restore();
+      return;
+    }
+    if (Editor.geometry.structureTilted(s)) {
+      var quad = Editor.geometry.tiltedFootprint(s, s.center_mm[0], s.center_mm[1], 0).corners;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      quad.forEach(function (p, i) {
+        var q = worldToScreen(view, p[0], p[1]);
+        if (i === 0) ctx.moveTo(q[0], q[1]);
+        else ctx.lineTo(q[0], q[1]);
+      });
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    var center = worldToScreen(view, s.center_mm[0], s.center_mm[1]);
+    var pxPerMm = view.zoom / view.cellMm;
+    ctx.save();
+    ctx.translate(center[0], center[1]);
+    ctx.rotate((-(s.yaw_deg || 0) * Math.PI) / 180);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    if (s.kind === "frustum" || s.kind === "sphere") {
+      var reachMm = s.kind === "frustum" ? Math.max(s.bottom_radius_mm, s.top_radius_mm) : s.radius_mm;
+      ctx.beginPath();
+      ctx.arc(0, 0, reachMm * pxPerMm, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (s.kind === "arc") {
+      var thickness = s.concave === false ? 0 : s.thickness_mm;
+      var outerR = (s.radius_mm + thickness) * pxPerMm;
+      var halfLen = (s.length_mm / 2) * pxPerMm;
+      ctx.strokeRect(-outerR, -halfLen, outerR * 2, halfLen * 2);
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * ((s.sweep_deg || 180) / 180));
+      ctx.stroke();
+    } else if (s.kind === "bend") {
+      var tubeR = (s.radius_mm + (s.concave === false ? 0 : s.thickness_mm)) * pxPerMm;
+      var bendR = s.bend_radius_mm * pxPerMm;
+      var midDeg = (s.sweep_start_deg || 0) + s.sweep_deg / 2;
+      var startRad = s.bend_radius_mm === 0 && Math.sin(midDeg * Math.PI / 180) < 0 ? Math.PI : 0;
+      var endRad = startRad + s.bend_deg * Math.PI / 180;
+      var innerR = Math.max(0, bendR - tubeR);
+      ctx.beginPath();
+      ctx.arc(0, 0, bendR + tubeR, -endRad, -startRad);
+      ctx.lineTo(innerR * Math.cos(startRad), -innerR * Math.sin(startRad));
+      if (innerR > 0) ctx.arc(0, 0, innerR, -startRad, -endRad, true);
+      ctx.closePath();
+      ctx.stroke();
+      if (bendR > 0) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, bendR, -endRad, -startRad);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      var hx = s.half_mm[0] * pxPerMm;
+      var hy = s.half_mm[1] * pxPerMm;
+      ctx.strokeRect(-hx, -hy, hx * 2, hy * 2);
+      var inset = s.kind === "box" ? s.top_inset_mm : null;
+      if (inset && inset.some(function (v) { return v !== 0; })) {
+        var topMinX = (-s.half_mm[0] + inset[0]) * pxPerMm;
+        var topMaxX = (s.half_mm[0] - inset[1]) * pxPerMm;
+        var topMinY = (-s.half_mm[1] + inset[2]) * pxPerMm;
+        var topMaxY = (s.half_mm[1] - inset[3]) * pxPerMm;
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(topMinX, -topMaxY, topMaxX - topMinX, topMaxY - topMinY);
+        ctx.restore();
+      }
+      if (s.kind === "box" && s.cuts && s.cuts.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgb(240,170,90)";
+        ctx.setLineDash([3, 3]);
+        s.cuts.forEach(function (c) {
+          var cutMinX = (c.center_mm[0] - c.half_mm[0]) * pxPerMm;
+          var cutMaxY = (c.center_mm[1] + c.half_mm[1]) * pxPerMm;
+          ctx.strokeRect(cutMinX, -cutMaxY, 2 * c.half_mm[0] * pxPerMm, 2 * c.half_mm[1] * pxPerMm);
+        });
+        ctx.restore();
+      }
+      if (s.kind === "wedge") {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(hx, 0);
+        ctx.lineTo(hx - 6, -4);
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx - 6, 4);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   function drawObjectives(ctx, view, model) {
@@ -356,6 +465,9 @@
       return Editor.geometry.zoneAabb(record, function () { return 0; });
     }
     if (selection.kind === "objective") return Editor.geometry.objectiveAabb(record);
+    if (selection.kind === "feature") {
+      return Editor.geometry.featureAabb(record, function () { return 0; });
+    }
     return null;
   }
 
@@ -366,6 +478,7 @@
     if (selection.kind === "spawnZone") return model.spawnZones[selection.index];
     if (selection.kind === "zone") return model.zones[selection.index];
     if (selection.kind === "objective") return model.objectives[selection.index];
+    if (selection.kind === "feature") return (model.features || [])[selection.index];
     return null;
   }
 
@@ -386,7 +499,8 @@
    *   structures get only a rotate handle (a tilted box or wedge too), except frustum and sphere (rotationally symmetric),
    *   which get none (only the move drag applies); circle regions/zones get a radius handle; walls
    *   get their two endpoints plus a half_width_mm handle offset perpendicular to the segment;
-   *   polygons get one vertex handle per point. Pure. */
+   *   polygons get one vertex handle per point. A capsule structure gets none; a cliff feature
+   *   gets one vertex handle per point, as a polygon; every other feature gets none. Pure. */
   function selectionHandles(model, selection) {
     if (!selection) return [];
     var record = selectionRecord(model, selection);
@@ -411,8 +525,15 @@
       handles.push({ role: "edgeTop", world: rot(0, hy) });
       handles.push({ role: "edgeBottom", world: rot(0, -hy) });
       handles.push({ role: "rotate", world: rot(0, hy + 2000) });
-    } else if (kind === "structure" && (record.kind === "frustum" || record.kind === "sphere")) {
+    } else if (kind === "structure" &&
+               (record.kind === "frustum" || record.kind === "sphere" || record.kind === "capsule")) {
       return handles;
+    } else if (kind === "feature") {
+      if (record.form === "cliff") {
+        record.points_mm.forEach(function (p, i) {
+          handles.push({ role: "vertex", index: i, world: p.slice() });
+        });
+      }
     } else if (kind === "structure") {
       handles.push({
         role: "rotate",
@@ -477,7 +598,8 @@
   /** \brief The in-progress polygon draft (regionPolygon/zonePolygon/captureZone-via-rectangle
    *   tools use rectangle instead): a solid polyline through the placed points, a dashed rubber
    *   band from the last point to the pointer, a dashed closing segment from the pointer back to
-   *   the first point once >= 3 points are placed, and a small square at each vertex. */
+   *   the first point once >= 3 points are placed (never for a cliff draft, `draft.kind` "cliff",
+   *   which is an open polyline), and a small square at each vertex. */
   function drawPolygonDraft(ctx, view, draft, pointerWorldMm) {
     if (!draft || !draft.points.length) return;
     ctx.save();
@@ -499,7 +621,7 @@
       ctx.moveTo(last[0], last[1]);
       ctx.lineTo(cursor[0], cursor[1]);
       ctx.stroke();
-      if (draft.points.length >= 3) {
+      if (draft.points.length >= 3 && draft.kind !== "cliff") {
         var first = worldToScreen(view, draft.points[0][0], draft.points[0][1]);
         ctx.beginPath();
         ctx.moveTo(cursor[0], cursor[1]);
@@ -549,7 +671,7 @@
   }
 
   /** \brief Renders the plan view: terrain shading of the active layer, play bounds, regions,
-   *   capture zones, spawn zones, structures, objectives, the observer crosshair, the current
+   *   capture zones, spawn zones, structures, features, objectives, the observer crosshair, the current
    *   selection, the in-progress draft (polygon/rectangle/wall) and the brush cursor, in that draw
    *   order. `ui` carries {selection, pointerWorldMm, brushRadiusCells, brushActive, polygonDraft,
    *   rectDraft, wallDraft}. */
@@ -563,6 +685,7 @@
     drawZones(ctx, view, model);
     drawSpawnZones(ctx, view, model);
     drawStructures(ctx, view, model);
+    drawFeatures(ctx, view, model);
     drawObjectives(ctx, view, model);
     drawObserver(ctx, view, model);
     drawSelection(ctx, view, model, ui.selection);
@@ -682,6 +805,10 @@
       var aabb = Editor.geometry.structureAabb(s, terrainAt);
       drawAabb(aabb, terrainSamplerFor(aabb));
     });
+    (model.features || []).forEach(function (f) {
+      var aabb = Editor.geometry.featureAabb(f, terrainAt);
+      drawAabb(aabb, terrainSamplerFor(aabb));
+    });
     model.regions.forEach(function (r) {
       var aabb = Editor.geometry.regionAabb(r, terrainAtLayer);
       drawAabb(aabb, terrainSamplerFor(aabb));
@@ -719,7 +846,8 @@
   }
 
   /** \brief Renders one section view (axis "x" or "y"): every layer's terrain profile (active
-   *   layer bold), then every structure/region/spawn-zone/capture-zone/objective AABB intersected
+   *   layer bold), then every structure/feature/region/spawn-zone/capture-zone/objective AABB
+   *   intersected
    *   with the section plane (tinted by clipState, drawn at 30% alpha when their footprint does
    *   not cross the plane), then the current selection's rect and drag handles on top. */
   function drawSection(ctx, view, model, axis, selection) {
