@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D10, O4
+Next: D10, O5
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -19,6 +19,7 @@ Next: D10, O4
 
 - O2: The session sat idle about 6 h waiting for a tester's finish notice that never came; it now reads the branch and runs a watcher on every resume.
 - O3: unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
+- O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
 
 ## Plans
 ### unstructured-band-mesher
@@ -50,3 +51,8 @@ Checklist: STATUS touched: presentation ridge sentence; issues touched: 26-11-16
 A box whose top or bottom is coplanar with a frustum cap no longer draws an outline line across the join; the cap's free rim keeps its outline. Stock maps draw no 3D crease outlines, so the art critic judged it on drop with an added box; the plan's raindance playtest was rewritten to drop (P-REN-127).
 MERGED 205a483, 827 unit + 15 smoke.
 Checklist: STATUS touched: presentation structure-outline bullet; issues touched: 26-11-25-08 (partial edges, linked) and 26-11-25-09 (raindance_t1 roof lune, for the raindance plans, no code link) filed; PLAYTEST touched: P-REN-127; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-t1
+raindance_t1 gets its own hand-edited source: one-piece round-backed bases (closing the roof lune), one-frustum flag towers with a room and balcony, floating-roof pagodas 2 and 3, one-piece slanted bridge pillars. Reviewer and art critic: mergeable, no round.
+MERGED b04fb66, 828 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-09 closed by the coder, 26-11-25-10 filed (map, no code link); PLAYTEST touched: P-MAP-92; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
