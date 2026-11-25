@@ -72,10 +72,11 @@ BlockFrame blockFrame(StructurePrimitive const& block) {
 }
 
 /// \brief The frames of the blocks of `feature`'s run, in run order, each marked `seated` or not.
-/// \detail A block is seated when it is a box, wedge or frustum whose local z axis is within
-///   k_seated_upright of world up and whose bottom face lies at most k_feature_cell_mm above the
-///   lowest point of the feature's blocks (the least structureBounds z): it stands at the
-///   feature's base, as an upright or an altar does and a lintel does not.
+/// \detail A feature is assumed to rest on the ground with its lowest blocks. A block is seated
+///   when it is a box, wedge or frustum, the cosine between its local z axis and world up is at
+///   least k_seated_upright, and its bottom face lies at most k_feature_cell_mm above the lowest
+///   point of the feature's blocks (the least structureBounds z): it stands at the feature's
+///   base, as an upright or an altar does and a lintel does not.
 std::vector<BlockFrame> featureFrames(GameMap const& map, MapFeature const& feature) {
     constexpr double k_seated_upright = 0.99;
     std::vector<BlockFrame> frames;
