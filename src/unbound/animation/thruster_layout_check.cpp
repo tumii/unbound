@@ -17,6 +17,7 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 
@@ -205,7 +206,8 @@ std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, Mill
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if ((forbidden & (U32{1} << k)) != 0) continue;
             V const d = thrusterJetDirection(k, pods[i].side);
-            V const outlet = center + (d * (k_pod_outlet_depth_share * r));
+            V const outlet = center + thrusterJetSlideMm(suit, pods[i].role, pods[i].side, k) +
+                             (d * (k_pod_outlet_depth_share * r));
             for (std::size_t j = 0; j < solids.size(); ++j) {
                 for (std::int64_t m = 0; m <= last; ++m) {
                     double const along = std::min(
@@ -253,7 +255,8 @@ std::size_t armSocketFlameHits(suit::SuitType suit, FrameOffsetMm root) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if ((forbidden & (U32{1} << k)) != 0) continue;
             V const d = thrusterJetDirection(k, pod.side);
-            V const outlet = center + (d * (k_pod_outlet_depth_share * r));
+            V const outlet = center + thrusterJetSlideMm(suit, pod.role, pod.side, k) +
+                             (d * (k_pod_outlet_depth_share * r));
             bool met = false;
             for (std::int64_t m = 0; m <= last && !met; ++m) {
                 double const along = std::min(

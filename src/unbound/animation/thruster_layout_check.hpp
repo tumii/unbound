@@ -119,8 +119,9 @@ struct ThrusterCheckFiring {
 ///   `suitThrusters(suit)` (centre `c_i` in mm, radius `r`, side `s_i`) and every jet direction `k`
 ///   allowed for its role (bit clear in `thrusterForbiddenMask(suit, role_i)`), with `d =
 ///   thrusterJetDirection(k, s_i)`, samples `a_m = min(10 m, length)` for `m = 0, 1, ...` up to and
-///   including `length`, points `p_m = c_i + d (k_pod_outlet_depth_share r + a_m)`: `{i, k,
-///   k_stow, j}` once per solid `j` (index into the concatenation, in order, of the first
+///   including `length`, points `p_m = c_i + thrusterJetSlideMm(suit, role_i, s_i, k) + d
+///   (k_pod_outlet_depth_share r + a_m)` (the slid outlet, modelling/suit/thruster_slide.hpp): `{i,
+///   k, k_stow, j}` once per solid `j` (index into the concatenation, in order, of the first
 ///   `solid_count` `solids` of every entry of `armLayoutStowsAt(suit,
 ///   suitGeometry(suit).stow_floor_up)`) for which some sample has `weaponBoxOutsideMm(solid_j,
 ///   p_m) < k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm` (equality clears).
@@ -137,7 +138,8 @@ struct ThrusterCheckFiring {
 ///   side `s_i`; `k` allowed when its bit is clear in `thrusterForbiddenMask(suit, role_i)`) for
 ///   which, with `d = thrusterJetDirection(k, s_i)` and the exhaust column's samples `a_m =
 ///   min(k_exhaust_sample_step_mm * m, k_thruster_flame_length)` for `m = 0, 1, ...` up to and
-///   including the flame length, some point `p_m = c_i + d (k_pod_outlet_depth_share r + a_m)` has
+///   including the flame length, some point `p_m = c_i + thrusterJetSlideMm(suit, role_i, s_i, k) +
+///   d (k_pod_outlet_depth_share r + a_m)` (the slid outlet) has
 ///   `armSocketOutsideMm(S, p_m) < k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm`
 ///   for the socket `S = ArmSocket{root, j}` (`j` the joint radius `armSockets` gives the utility
 ///   arm, `segment_radius * k_arm_elbow_joint_radius_scale`) or, on a suit with a large carrier
