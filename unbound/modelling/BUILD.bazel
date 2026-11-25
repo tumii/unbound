@@ -112,6 +112,21 @@ cc_library(
     ],
 )
 
+# The main orbs' firing slides (presentation only; read by animation and render).
+cc_library(
+    name = "thruster_slide",
+    hdrs = ["suit/thruster_slide.hpp"],
+    deps = [
+        ":frame_offset",
+        ":thruster_field",
+        ":thruster_layout",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
 # Where every gun is held at every aim (hold curves per suit and carrier class), read by the
 # simulation's fire points and by every pose that draws a held gun or its holder.
 cc_library(
