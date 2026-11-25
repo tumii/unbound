@@ -16,6 +16,7 @@
 #include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
