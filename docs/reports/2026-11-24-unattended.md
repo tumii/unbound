@@ -99,3 +99,8 @@ The side tower's block shrank to the pyramid's base and the tapered corner pilla
 MERGED 9fb4fed, 833 + 15 smoke.
 Checklist: STATUS unchanged; status/maps.md touched (tower wording); issues none; PLAYTEST P-MAP-96 tower step rewritten; KEYS, MAP unchanged; no plan; worktree and branch removed.
 
+### PLAN-mapfixes-katabatic-ta-2
+Sniper and centre towers are authored tapered boxes with cut rooms; centre towers are two stacked hosts with a closed hall, four doors and a shaft (the revision after D15). Reviewer_low mergeable (nits: literal geometry, inline comments on test struct fields); critic mergeable, seam invisible, terrain no longer in the hall; interior flatness added to ISSUE 26-07-16-00 (e).
+MERGED 70dc4d0, 833 + 15 smoke.
+Checklist: STATUS unchanged; status/maps.md touched (towers); issues 26-07-16-00 extended; PLAYTEST P-MAP-97 added; KEYS, MAP unchanged; plan deleted; worktrees (this and the failed attempt) removed.
+
