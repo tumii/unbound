@@ -25,6 +25,7 @@ import struct
 import sys
 
 import mesh_fit
+from classic_placement import STRUCTURE_OUTLINE_RGBA
 from classic_placement import (MIN_CLEARED_HEIGHT_MM, clear_flag_headroom, drop_buried,
                                flag_floor, flag_objectives, place_fitted, quarter_turns)
 from mesh_solid import fit_cylinder, fit_trough, surface_cells, tiled_shell_boxes
@@ -1173,6 +1174,7 @@ def _convert(args):
         "name": args.name,
         "cell_size_mm": int(round(cell * 1000.0)),
         "mirror": "none",
+        "structure_outline_color": list(STRUCTURE_OUTLINE_RGBA),
         "layers": [layer],
         "structures": cleared + arcs + troughs + bends + [a for a, _f in ramp_fits],
         "spawn_zones": spawn_zones,

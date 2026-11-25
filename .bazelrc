@@ -82,4 +82,9 @@ build:profile --copt=-g --copt=-fno-omit-frame-pointer --strip=never
 common:quiet --noshow_progress --ui_event_filters=-info --curses=no --color=no
 test:quiet --test_output=errors --test_summary=terse
 
+# Playtest packages (tools/package-linux.sh --config=playtest, build.ps1 -Config playtest): the
+# client and server ship only //maps:playtest_fpsmaps. A playtest branch adds its HUD build note
+# here as `build:playtest --//src/unbound/app:build_note=...`.
+build:playtest --//dist:map_set=playtest
+
 try-import %workspace%/.bazelrc.local

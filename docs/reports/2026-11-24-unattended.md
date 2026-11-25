@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D19, O7
+Next: D21, O8
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -22,6 +22,8 @@ Next: D19, O7
 - D16: main-fields Amendment 1 left one red case (medium seat form 0.99 mm into the opposite upper main's cell ray); sent to planner-11-24 for Amendment 2 instead of letting the coder widen the seat bound.
 - D17: main-fields gave pack_ridge_test the long timeout (about 5 min after the wider exhaust fields) instead of sharding it, as suit_mesh_test and structure_mesh_test already have.
 - D18 PLAN-app-icon merged with the plan's glow constants although the critic found the U not hollow; the coder measured it impossible within those constants and probed alternatives; filed as Decide ISSUE 26-11-25-20 (see O6).
+- D19 PLAN-mapfixes-arx-2 merged with two rules added in its fix round (pier-detail stubs, pieces left unsupported by the deletions); the second also removed about 17 centre-line pieces the plan kept for part 3 (they would hover 0.55 m over the new rim), and removed N-line outer-face strips whose S twins stay (terrain-lookup frame unverified). Told the part-3 planner.
+- D20 PLAN-mapfixes-arx-4: the plan's houses 3107/3687 reached 1.74 m into an aqueduct bay; moved them 1.94 m outward (200 mm clear) instead of changing the arcade test; bridge-row radius 26 m (one buttress at 25.55 m).
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -31,6 +33,7 @@ Next: D19, O7
 - O4: PLAN-backside-shoulder-waist-roots is implemented but blocked: the light/medium shoulder arm breaks three landed mesh clearances (DEEP medium chevrons 0.41 mm from a stow, MERC medium panel blend 3.43 mm, light inset mesh 0.35 mm past its plane). Sent to planner-11-24 for an amendment; branch worktree-agent-a429779528da2e8f9 waits, unmerged.
 - O5 (closed: accepted by the developer): raindance_ta forward towers: side tower plays as a ramp, ledge as an unclimbable block (ISSUE 26-11-25-13, P-MAP-95); the plan's premise was wrong. Your call or the planner's.
 - O6 Icon glow: 7/3 (hollow, thinner band), 8/3, or keep 9/6 and drop "hollow" (ISSUE 26-11-25-20; small sizes ISSUE 26-11-25-21).
+- O7 Arx ruins: accept the solid blocks where arches were, or ask for arch openings (ISSUE 26-11-25-24).
 
 ## Plans
 ### unstructured-band-mesher
@@ -155,3 +158,23 @@ Checklist: STATUS touched maps hand-edited exceptions (eight); issues -23 filed 
 Shoulders fire every way without an inward part and slide out for forward-down; the heavy's waist fires outward, back, down and forward; one contract-gap round (the shoulder's zero-slide region stated exactly), not counted.
 MERGED f9f5466, 835 unit + 15 smoke.
 Checklist: STATUS touched presentation thruster-field sentence; issues none; PLAYTEST P-REN-131; KEYS, MAP unchanged; plan deleted, umbrella item (b) left to the planner; worktree removed.
+
+### PLAN-mapfixes-arx-2
+The aqueduct is a 7.5 m half-pipe with ledges, block piers, tube arches, open bends, ends into the hill and four roofed gates; one fix round (C axis typo 54 mm, pier stubs, unsupported leftovers); 3475 structures, 372 regions (plan's counts were off).
+MERGED db9bea1, 835 unit + 15 smoke.
+Checklist: STATUS touched maps arx entry; issues none; PLAYTEST P-MAP-100; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-classic-map-outlines
+All 23 classic and default map sources and the three converters set black structure outlines; no fix round; critic mergeable, closer coverage of three maps and motion left to the playtest.
+MERGED 6dcd0bf, 835 unit + 15 smoke.
+Checklist: STATUS touched maps (outline sentence); issues 26-09-13-02 (c) extended with the arch strokes; PLAYTEST P-MAP-101; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-mapfixes-arx-3
+The three jumps are ramp, flat, ramp over an open trough, and the centre strip is block rows on side arcades with bridges, towers and a central block; no fix round; critic mergeable after a second batch; 2938 structures.
+MERGED bc38084, 835 unit + 15 smoke.
+Checklist: STATUS touched maps arx entry; issues none (arch strokes already in 26-09-13-02 (c)); PLAYTEST P-MAP-102; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-mapfixes-arx-4
+Puddles removed, field houses as body plus gable roof, mini bridges as deck on arch, ruins simplified; one house pair moved off the aqueduct (D20); critic mergeable after a second batch; 1645 structures.
+MERGED 9ad2b18, 835 unit + 15 smoke.
+Checklist: STATUS touched maps arx entry; issues -24 (ruin arches), -25 (N/S face strips) filed; PLAYTEST P-MAP-103; KEYS, MAP unchanged; plan deleted; worktree removed.

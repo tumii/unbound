@@ -6,22 +6,31 @@
 // Points are team-1 manifest metres. The map turns two quarter turns, so team 1's world point is
 // (-x, -y, z); team 2's piece is team 1's under P(x, y) = (19.766 - x, 101.172 - y) mm, so its
 // twin of the same point lies at world (x - 19.766, y - 101.172, z) mm.
+// The aqueduct tests take whole-map manifest millimetres, world (-x, -y, z): a 7.5 m half pipe
+// with flat ledges and vertical walls on block piers with one tube arch per bay, four bends with
+// chord walls, both ends running into the hill, and four gates of block towers and a bridge.
 
 #include <cmath>
 #include <numbers>
+#include <string>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/top_surface.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
 
 class ArxNovenaTaTest : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { map = new GameMap(loadMap("maps/arx_novena_ta.fpsmap")); }
+    static void SetUpTestSuite() {
+        map = new GameMap(loadMap("maps/arx_novena_ta.fpsmap"));
+        buildRegionIndex(map);
+    }
     static void TearDownTestSuite() {
         delete map;
         map = nullptr;
@@ -46,10 +55,19 @@ class ArxNovenaTaTest : public ::testing::Test {
         return solidWorld(Vec3<double>{xm - 19.766, ym - 101.172, z * 1000.0});
     }
 
-    static GameMap const* map;
+    /// Whether some structure contains the manifest point (mm).
+    static bool solidM(double x, double y, double z) { return solidWorld(Vec3<double>{-x, -y, z}); }
+
+    static GameMap* map;
+
+   public:
+    /// Whether some structure contains the manifest point (metres).
+    static bool solidManifest(double x, double y, double z) {
+        return solidWorld(Vec3<double>{-x * 1000.0, -y * 1000.0, z * 1000.0});
+    }
 };
 
-GameMap const* ArxNovenaTaTest::map = nullptr;
+GameMap* ArxNovenaTaTest::map = nullptr;
 
 constexpr int k_teams[] = {1, 2};
 
@@ -333,7 +351,9 @@ TEST_F(ArxNovenaTaTest, PadIsAFlatDiscWithABevelledEdge) {
                 double const r = 15.0 + d;
                 double const z = 56.5 - d;
                 EXPECT_TRUE(solid(t, k_px + r * c, k_py + r * sn, z - 0.05)) << "edge d " << d;
-                EXPECT_FALSE(solid(t, k_px + r * c, k_py + r * sn, z + 0.05)) << "edge d " << d;
+                if (std::abs(k_py + r * sn - 409.6) > 10.56) {
+                    EXPECT_FALSE(solid(t, k_px + r * c, k_py + r * sn, z + 0.05)) << "edge d " << d;
+                }
             }
             EXPECT_FALSE(solid(t, k_px + 16.5 * c, k_py + 16.5 * sn, 57.0)) << "old ring i " << i;
         }
@@ -345,6 +365,723 @@ TEST_F(ArxNovenaTaTest, NothingIsLeftOfTheVoxelShells) {
         SCOPED_TRACE(t);
         EXPECT_FALSE(solid(t, -169, 284.0, 44));
         EXPECT_FALSE(solid(t, -169, 330.4, 44));
+    }
+}
+
+// ---- Aqueduct (manifest mm, whole map) ----
+
+enum class Line { k_c, k_n, k_s, k_w, k_e };
+
+/// One arc piece of the ride: along range [a0, a1], floor f(s) = f0 + g (s - s0).
+struct RidePiece {
+    Line line;
+    double a0;
+    double a1;
+    double f0;
+    double g;
+    double s0;
+};
+
+constexpr RidePiece k_ride[] = {
+    {Line::k_c, -307200.012, 307199.890, 49951.569, 0, 0},
+    {Line::k_n, -307200.012, -224950.012, 48681.850, 0, 0},
+    {Line::k_n, -224950.012, 31049.988, 56676.709, 0.06246, -96950.012},
+    {Line::k_n, 31049.988, 40000, 64671.569, 0, 0},
+    {Line::k_s, -40000, -29949.932, 64647.790, 0, 0},
+    {Line::k_s, -29949.932, 226050.068, 56659.680, -0.062407, 98050.068},
+    {Line::k_s, 226050.068, 307199.799, 48671.570, 0, 0},
+    {Line::k_w, 20480.007, 205230.007, 44198.584, -0.062278, 112855.007},
+    {Line::k_w, 205230.007, 225730.007, 38445.634, 0, 0},
+    {Line::k_w, 225730.007, 389119.999, 43558.603, 0.062586, 307425.003},
+    {Line::k_e, -389119.922, -224869.922, 43558.268, -0.062262, -306994.922},
+    {Line::k_e, -224869.922, -204369.922, 38445.003, 0, 0},
+    {Line::k_e, -204369.922, -20479.962, 44198.287, 0.062573, -112424.942},
+};
+
+double lineAxis(Line l) {
+    switch (l) {
+        case Line::k_c:
+            return 0.054;
+        case Line::k_n:
+            return 409600.067;
+        case Line::k_s:
+            return -409599.976;
+        case Line::k_w:
+            return -327680.42;
+        case Line::k_e:
+            return 327679.871;
+    }
+    return 0;
+}
+
+std::string lineName(Line l) {
+    constexpr char const* k_names[] = {"C", "N", "S", "W", "E"};
+    return k_names[static_cast<int>(l)];
+}
+
+double pieceFloor(RidePiece const& p, double s) { return p.f0 + p.g * (s - p.s0); }
+
+/// The ride floor of line `l` at along `s` (first piece whose range, grown by 1 mm, holds it).
+double rideFloor(Line l, double s) {
+    for (RidePiece const& p : k_ride) {
+        if (p.line == l && s >= p.a0 - 1 && s <= p.a1 + 1) {
+            return pieceFloor(p, s);
+        }
+    }
+    ADD_FAILURE() << "no piece on " << lineName(l) << " at " << s;
+    return 0;
+}
+
+constexpr double k_pipe_r = 7500;
+
+/// Trough surface height across d (|d| <= 7500) under rim `rim`.
+double troughSurface(double rim, double d) { return rim - std::sqrt(k_pipe_r * k_pipe_r - d * d); }
+
+struct Plan {
+    double x;
+    double y;
+};
+
+/// Manifest plan point at along `s`, across `d` from line `l`'s axis.
+Plan onLine(Line l, double s, double d) {
+    if (l == Line::k_w || l == Line::k_e) {
+        return {lineAxis(l) + d, s};
+    }
+    return {s, lineAxis(l) + d};
+}
+
+struct Station {
+    Line line;
+    double s;
+};
+
+constexpr Station k_stations[] = {
+    {Line::k_c, -150000}, {Line::k_c, -60000},  {Line::k_c, 70000},   {Line::k_c, 150000},
+    {Line::k_n, -290000}, {Line::k_n, -150000}, {Line::k_n, -50000},  {Line::k_n, 10000},
+    {Line::k_s, 290000},  {Line::k_s, 150000},  {Line::k_s, 50000},   {Line::k_s, -10000},
+    {Line::k_w, 60000},   {Line::k_w, 150000},  {Line::k_w, 260000},  {Line::k_w, 350000},
+    {Line::k_e, -60000},  {Line::k_e, -150000}, {Line::k_e, -260000}, {Line::k_e, -350000},
+};
+
+TEST_F(ArxNovenaTaTest, AqueductTroughIsAHalfPipeOpenUpToTheRim) {
+    for (Station const& st : k_stations) {
+        SCOPED_TRACE(lineName(st.line) + " " + std::to_string(st.s));
+        double const rim = rideFloor(st.line, st.s) + k_pipe_r;
+        for (double d : {0.0, 4000.0, -4000.0, 7300.0, -7300.0}) {
+            Plan const p = onLine(st.line, st.s, d);
+            double const surf = troughSurface(rim, d);
+            EXPECT_TRUE(solidM(p.x, p.y, surf - 100)) << "d " << d;
+            for (double z = surf + 100; z <= rim + 200; z += 500) {
+                EXPECT_FALSE(solidM(p.x, p.y, z)) << "d " << d << " z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, AqueductLedgeIsFlatAtTheRim) {
+    for (Station const& st : k_stations) {
+        SCOPED_TRACE(lineName(st.line) + " " + std::to_string(st.s));
+        double const rim = rideFloor(st.line, st.s) + k_pipe_r;
+        for (double d : {9000.0, -9000.0}) {
+            Plan const p = onLine(st.line, st.s, d);
+            EXPECT_TRUE(solidM(p.x, p.y, rim - 100)) << "d " << d;
+            EXPECT_FALSE(solidM(p.x, p.y, rim + 100)) << "d " << d;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, AqueductWallsRunStraightDownFromTheLedge) {
+    for (Station const& st : k_stations) {
+        SCOPED_TRACE(lineName(st.line) + " " + std::to_string(st.s));
+        double const f = rideFloor(st.line, st.s);
+        double const rim = f + k_pipe_r;
+        for (double d : {10460.0, -10460.0}) {
+            Plan const p = onLine(st.line, st.s, d);
+            for (double z : {rim - 1000, f - 1000, f - 4500}) {
+                EXPECT_TRUE(solidM(p.x, p.y, z)) << "d " << d << " z " << z;
+            }
+        }
+    }
+}
+
+/// Whether along `s` on line `l` lies on a kept ramp (C within 17 m of x 0, N and S ramp spans).
+bool onKeptRamp(Line l, double s) {
+    switch (l) {
+        case Line::k_c:
+            return std::abs(s) <= 17000;
+        case Line::k_n:
+            return s >= -277400 && s <= -243500;
+        case Line::k_s:
+            return s >= 243500 && s <= 277400;
+        default:
+            return false;
+    }
+}
+
+TEST_F(ArxNovenaTaTest, AqueductTroughIsClearAlongTheWholeRide) {
+    for (RidePiece const& p : k_ride) {
+        SCOPED_TRACE(lineName(p.line) + " from " + std::to_string(p.a0));
+        for (double s = p.a0; s <= p.a1; s += 2000) {
+            if (onKeptRamp(p.line, s)) {
+                continue;
+            }
+            double const f = pieceFloor(p, s);
+            Plan const c = onLine(p.line, s, 0);
+            EXPECT_FALSE(solidM(c.x, c.y, f + 1000)) << "s " << s;
+            for (double d : {6000.0, -6000.0}) {
+                Plan const q = onLine(p.line, s, d);
+                EXPECT_FALSE(solidM(q.x, q.y, troughSurface(f + k_pipe_r, d) + 300))
+                    << "s " << s << " d " << d;
+            }
+        }
+    }
+}
+
+/// A pier run: piers at along sign * 20480 k for k in [k0, k1].
+struct PierRun {
+    Line line;
+    int k0;
+    int k1;
+    double sign;
+};
+
+constexpr PierRun k_pier_runs[] = {
+    {Line::k_c, -12, 12, 1}, {Line::k_n, -11, 1, 1}, {Line::k_s, -1, 11, 1},  {Line::k_w, 1, 9, 1},
+    {Line::k_w, 11, 19, 1},  {Line::k_e, 1, 9, -1},  {Line::k_e, 11, 19, -1},
+};
+
+constexpr double k_pitch = 20480;
+
+TEST_F(ArxNovenaTaTest, AqueductStandsOnFullWidthBlockPiers) {
+    for (PierRun const& run : k_pier_runs) {
+        for (int k = run.k0; k <= run.k1; ++k) {
+            double const s = run.sign * k_pitch * k;
+            SCOPED_TRACE(lineName(run.line) + " k " + std::to_string(k));
+            double const z = rideFloor(run.line, s) - 6000;
+            Plan const c = onLine(run.line, s, 0);
+            EXPECT_TRUE(solidM(c.x, c.y, z));
+            for (double ds : {-2100.0, 2100.0}) {
+                for (double d : {-10400.0, 10400.0}) {
+                    Plan const q = onLine(run.line, s + ds, d);
+                    EXPECT_TRUE(solidM(q.x, q.y, z)) << ds << " " << d;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, AqueductBaysAreOpenUnderASemicircularArch) {
+    for (PierRun const& run : k_pier_runs) {
+        for (int k = run.k0; k < run.k1; ++k) {
+            double const sm = run.sign * k_pitch * (k + 0.5);
+            SCOPED_TRACE(lineName(run.line) + " bay " + std::to_string(sm));
+            double const f = rideFloor(run.line, sm);
+            for (double d : {-10400.0, 0.0, 10400.0}) {
+                for (double t : {-7800.0, 0.0, 7800.0}) {
+                    Plan const q = onLine(run.line, sm + t, d);
+                    // The central block fills the C line within |x| 11820 below the deck.
+                    if (run.line == Line::k_c && std::abs(q.x) <= 11920) {
+                        continue;
+                    }
+                    double const top = f - 12660 + std::sqrt(8000.0 * 8000.0 - t * t) - 100;
+                    for (double z = f - 12460; z < top; z += 1000) {
+                        EXPECT_FALSE(solidM(q.x, q.y, z)) << "t " << t << " d " << d << " z " << z;
+                    }
+                    EXPECT_FALSE(solidM(q.x, q.y, top)) << "t " << t << " d " << d << " top";
+                }
+                Plan const c = onLine(run.line, sm, d);
+                EXPECT_TRUE(solidM(c.x, c.y, f - 4500)) << "deck d " << d;
+            }
+        }
+    }
+}
+
+/// A bend: centre, rim, and unit vectors toward its first and second line.
+struct Bend {
+    double cx;
+    double cy;
+    double rim;
+    double e1x;
+    double e1y;
+    double e2x;
+    double e2y;
+};
+
+constexpr Bend k_bends[] = {
+    {307199.808, -389119.913, 56171.552, 1, 0, 0, -1},
+    {-307200.24, 20480.234, 57451.552, -1, 0, 0, -1},
+    {307199.872, -20479.945, 57451.570, 1, 0, 0, 1},
+    {-307200.182, 389119.829, 56176.711, -1, 0, 0, 1},
+};
+
+TEST_F(ArxNovenaTaTest, AqueductBendsAreOpenTroughsBetweenSolidWalls) {
+    for (Bend const& b : k_bends) {
+        SCOPED_TRACE(std::to_string(b.cx) + " " + std::to_string(b.cy));
+        for (double phi_deg : {10.0, 45.0, 80.0}) {
+            double const phi = phi_deg * std::numbers::pi / 180.0;
+            double const ux = std::cos(phi) * b.e1x + std::sin(phi) * b.e2x;
+            double const uy = std::cos(phi) * b.e1y + std::sin(phi) * b.e2y;
+            for (double r : {-7300.0, 0.0, 7300.0}) {
+                double const rad = 20480 + r;
+                double const bottom = b.rim - std::sqrt(k_pipe_r * k_pipe_r - r * r) + 100;
+                for (double z = bottom; z <= b.rim + 200; z += 500) {
+                    EXPECT_FALSE(solidM(b.cx + rad * ux, b.cy + rad * uy, z))
+                        << "phi " << phi_deg << " r " << r << " z " << z;
+                }
+            }
+            for (double rad : {29510.0, 11387.5}) {
+                for (double z : {0.0, b.rim - 500}) {
+                    EXPECT_TRUE(solidM(b.cx + rad * ux, b.cy + rad * uy, z))
+                        << "phi " << phi_deg << " wall " << rad << " z " << z;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, AqueductEndsRunIntoTheHill) {
+    for (double sg : {1.0, -1.0}) {
+        SCOPED_TRACE(sg);
+        Line const l = sg > 0 ? Line::k_n : Line::k_s;
+        double const y = sg * 409600;
+        for (double z = 60000; z <= 80000; z += 1000) {
+            EXPECT_FALSE(solidM(sg * 45000, y, z)) << "beyond the end z " << z;
+        }
+        EXPECT_TRUE(solidM(sg * 39800, y, rideFloor(l, sg * 39800) - 100)) << "shell at the end";
+        EXPECT_FALSE(solidM(sg * 35660, y, 69000)) << "old floating end piece";
+
+        // World is manifest (-x, -y).
+        auto const top = [&](double x) { return topSurfaceHeight(*map, -x * mm, -y * mm); };
+        auto const ground = [&](double x) {
+            return sampleGround(*map, -x * mm, -y * mm).height_mm;
+        };
+        EXPECT_QUANTITY_EQ(ground(sg * 45000), top(sg * 45000)) << "no carve beyond the end";
+        EXPECT_LT(top(sg * 38000) + 1000.0 * mm, ground(sg * 38000)) << "trough carve inside";
+    }
+}
+
+/// A W gate (E gates are its negation): tower y and mid z, roof bottom, bridge, floor under it.
+struct Gate {
+    double y;
+    double tower_z;
+    double roof_bottom;
+    double bridge_y;
+    double bridge_z;
+    double floor;
+    double bridge_bottom;
+};
+
+constexpr Gate k_gates[] = {
+    {33280, 58730, 68700, 33280, 64760, 49154, 62200},
+    {220160, 48490, 58460, 220800, 54520, 38446, 51960},
+};
+
+TEST_F(ArxNovenaTaTest, GatesAreRoofedTowersWithABridgeOverAnOpenPipe) {
+    for (double sg : {1.0, -1.0}) {
+        for (Gate const& g : k_gates) {
+            SCOPED_TRACE(std::to_string(sg) + " gate " + std::to_string(g.y));
+            for (double tx : {-342560.0, -312320.0}) {
+                EXPECT_TRUE(solidM(sg * tx, sg * g.y, g.tower_z)) << "tower " << tx;
+                for (double h : {500.0, 3200.0}) {
+                    double const e = tx + 6030 - 0.81081 * h;
+                    double const z = g.roof_bottom + h;
+                    EXPECT_TRUE(solidM(sg * (e - 100), sg * g.y, z)) << "roof " << tx << " h " << h;
+                    EXPECT_FALSE(solidM(sg * (e + 100), sg * g.y, z))
+                        << "roof " << tx << " h " << h;
+                }
+            }
+            EXPECT_TRUE(solidM(sg * -327440, sg * g.bridge_y, g.bridge_z)) << "bridge";
+            for (double z = g.floor + 200; z < g.bridge_bottom - 100; z += 500) {
+                EXPECT_FALSE(solidM(sg * -327680, sg * g.bridge_y, z))
+                    << "under the bridge z " << z;
+            }
+            EXPECT_FALSE(solidM(sg * -327680, sg * g.bridge_y, g.bridge_bottom - 100));
+        }
+    }
+}
+
+// The jumps, bridges, blocks, towers and side arcades of the centre strip (manifest mm).
+
+/// A jump: its line, rim, centre along the line and the up-wedge's low end.
+struct Jump {
+    Line line;
+    double rim;
+    double centre;
+    double low_end;
+};
+
+constexpr Jump k_jumps[] = {
+    {Line::k_n, 56181.850, -260480, -276070},
+    {Line::k_s, 56171.570, 260480, 244890},
+    {Line::k_c, 57451.569, 0, -15590},
+};
+
+TEST_F(ArxNovenaTaTest, JumpFlatPartIsLevelBelowTheRim) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        for (double t : {-7800.0, 0.0, 7800.0}) {
+            EXPECT_TRUE(solidM(j.centre + t, y, j.rim - 430)) << "t " << t;
+            EXPECT_FALSE(solidM(j.centre + t, y, j.rim - 230)) << "t " << t;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpRampsSlopeUpToTheFlatFromBothSides) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        double const high_end = 2 * j.centre - j.low_end;
+        for (double u : {500.0, 3800.0, 7100.0}) {
+            double const z = j.rim - 4690 + 0.5714 * u;
+            for (double x : {j.low_end + u, high_end - u}) {
+                EXPECT_TRUE(solidM(x, y, z - 100)) << "x " << x << " u " << u;
+                EXPECT_FALSE(solidM(x, y, z + 100)) << "x " << x << " u " << u;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpLeavesTheTroughOpenBelowIt) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        double const floor = j.rim - k_pipe_r;
+        for (double t : {-15000.0, 0.0, 15000.0}) {
+            for (double z = floor + 300; z <= j.rim - 4800; z += 500) {
+                EXPECT_FALSE(solidM(j.centre + t, y, z)) << "t " << t << " z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpOldArcsAreGone) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        for (double t : {-17000.0, 17000.0}) {
+            EXPECT_FALSE(solidM(j.centre + t, lineAxis(j.line), j.rim - 230)) << "t " << t;
+        }
+    }
+}
+
+/// Whether |x| lies in one of the bridge spans over the C trough (grown by 100).
+bool overCBridge(double x) {
+    double const a = std::abs(x);
+    return (a >= 197620 && a <= 213260) || (a >= 260340 && a <= 275980);
+}
+
+TEST_F(ArxNovenaTaTest, NothingStandsOverTheCentreTroughButTheBridges) {
+    for (double x = -306000; x <= 306000; x += 4000) {
+        if (overCBridge(x)) {
+            EXPECT_TRUE(solidM(x, 0, 61000)) << "bridge x " << x;
+            continue;
+        }
+        for (double z = 57751.569 + 1000; z <= 100000; z += 2000) {
+            EXPECT_FALSE(solidM(x, 0, z)) << "x " << x << " z " << z;
+        }
+    }
+}
+
+/// A box in manifest mm, [lo, hi] per axis.
+struct Box {
+    double x0, x1, y0, y1, z0, z1;
+};
+
+/// The west strip blocks; the east ones are their negation in x and y.
+constexpr Box k_west_blocks[] = {
+    {-298910, -290090, 7500, 16470, 53480, 76520},
+    {-298910, -290090, -16470, -7500, 53480, 76520},
+    {-293940, -285900, 11340, 21150, 53550, 89320},
+    {-293940, -285900, -21150, -11340, 53550, 89320},
+    {-286080, -280960, 10790, 19930, 53620, 71160},
+    {-286080, -280960, -19930, -10790, 53620, 71160},
+    {-280960, -275840, 11440, 19440, 54060, 81400},
+    {-280960, -275840, -19440, -11440, 54060, 77560},
+    {-275920, -268240, 11200, 19040, 54600, 77720},
+    {-275920, -268240, -19200, -11360, 54600, 77720},
+    {-268240, -260560, 11200, 19040, 54570, 77720},
+    {-268240, -260560, -19200, -11360, 54570, 77720},
+    {-260480, -243200, 11490, 15390, 52010, 63480},
+    {-260480, -243200, -15390, -11490, 52010, 63480},
+    {-243360, -237920, 10850, 19870, 55160, 75000},
+    {-243200, -238080, -19930, -10790, 55160, 71160},
+    {-238080, -232960, -19930, -10790, 55160, 71160},
+    {-238080, -232960, 10790, 19930, 55160, 71160},
+    {-233120, -227680, 10850, 19870, 55160, 75000},
+    {-232960, -227840, -19440, -11440, 55160, 78840},
+    {-226080, -220640, -19870, -10850, 55160, 77560},
+    {-225920, -220800, 11440, 19440, 55160, 81400},
+    {-220880, -213200, -19520, -11680, 55160, 75160},
+    {-220880, -213200, 11520, 19360, 55160, 75160},
+    {-213120, -208000, -19930, -10790, 55160, 73720},
+    {-213120, -208000, 10790, 19930, 55160, 73720},
+    {-208000, -202880, -19930, -10790, 55160, 71160},
+    {-208000, -202880, 10790, 19930, 55160, 71160},
+    {-202880, -197760, -19930, -10790, 55160, 70520},
+    {-202880, -197760, 10790, 19930, 55160, 70520},
+    {-197920, -192480, -19870, -10850, 55160, 71160},
+    {-197920, -192480, 10850, 19870, 55160, 71160},
+    {-192800, -187360, -19870, -10850, 55160, 69110},
+    {-192800, -187360, 10850, 19870, 55160, 69110},
+    {-188630, -178530, -17310, -8490, 55160, 74380},
+    {-188630, -178530, 8490, 17310, 55160, 74380},
+};
+
+TEST_F(ArxNovenaTaTest, StripBlocksAreSolidUpToTheirTop) {
+    for (Box const& b : k_west_blocks) {
+        for (double sg : {1.0, -1.0}) {
+            double const x = sg * (b.x0 + b.x1) / 2;
+            double const y = sg * (b.y0 + b.y1) / 2;
+            SCOPED_TRACE(std::to_string(x) + " " + std::to_string(y));
+            EXPECT_TRUE(solidM(x, y, (b.z0 + b.z1) / 2));
+            EXPECT_FALSE(solidM(x, y, b.z1 + 100));
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, CentralBlockAndTowersAreSolid) {
+    for (double sx : {1.0, -1.0}) {
+        for (double sy : {1.0, -1.0}) {
+            EXPECT_TRUE(solidM(sx * 16320, sy * 16640, 34140)) << "tower " << sx << " " << sy;
+        }
+    }
+    for (double y : {13750.0, -13750.0}) {
+        EXPECT_TRUE(solidM(0, y, (5850 + 51080) / 2.0)) << "central side piece " << y;
+    }
+    EXPECT_TRUE(solidM(0, 0, (5850 + 45341.569) / 2)) << "central middle piece";
+}
+
+TEST_F(ArxNovenaTaTest, TowerRoofsTaperUp) {
+    for (double sx : {1.0, -1.0}) {
+        for (double sy : {1.0, -1.0}) {
+            double const xc = sx * 16320;
+            double const yc = sy * 16640;
+            SCOPED_TRACE(std::to_string(xc) + " " + std::to_string(yc));
+            for (double h : {500.0, 3200.0}) {
+                double const e = xc + 6030 - 0.81301 * h;
+                EXPECT_TRUE(solidM(e - 100, yc, 64860 + h)) << "h " << h;
+                EXPECT_FALSE(solidM(e + 100, yc, 64860 + h)) << "h " << h;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, SideArcadesArePiersWithOpenArchesUnderADeck) {
+    for (double sg : {1.0, -1.0}) {
+        for (double side : {13040.0, -13040.0}) {
+            SCOPED_TRACE(std::to_string(sg) + " " + std::to_string(side));
+            for (double xk : {-245760.0, -225280.0, -204800.0, -183440.0}) {
+                EXPECT_TRUE(solidM(sg * xk, sg * side, 20000)) << "pier " << xk;
+            }
+            for (double xm : {-235520.0, -215040.0, -194560.0}) {
+                for (double z = 29391.569; z <= 45191.569; z += 1000) {
+                    EXPECT_FALSE(solidM(sg * xm, sg * side, z)) << "arch " << xm << " z " << z;
+                }
+                EXPECT_TRUE(solidM(sg * xm, sg * side, 50000)) << "deck " << xm;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, StripIsClearBetweenTheBlocks) {
+    for (double y : {17500.0, -17500.0}) {
+        EXPECT_FALSE(solidM(-252000, y, 66000)) << y;
+    }
+    for (double x : {-150000.0, 150000.0}) {
+        for (double y : {18000.0, -18000.0}) {
+            EXPECT_FALSE(solidM(x, y, 60000)) << x << " " << y;
+        }
+    }
+}
+
+// Scatter: houses, mini bridges, ruins and puddles. Values in the manifest frame, metres.
+
+/// Whether some structure contains the manifest point at (u, v) in the frame centred on (cx, cy)
+/// with u along `yaw_deg`, at height z (metres).
+bool solidLocal(double cx, double cy, double yaw_deg, double u, double v, double z) {
+    double const a = yaw_deg * std::numbers::pi / 180.0;
+    double const x = cx + u * std::cos(a) - v * std::sin(a);
+    double const y = cy + u * std::sin(a) + v * std::cos(a);
+    return ArxNovenaTaTest::solidManifest(x, y, z);
+}
+
+/// \brief One house: a box body under a gable roof, in the manifest frame (metres, degrees).
+struct House {
+    /// Body centre, yaw of its u axis, half extents and z range.
+    double bx, by, byaw, hu, hv, zlo, zhi;
+    /// Roof centre, yaw of its u axis (the ridge), half extent across the ridge and top; its bottom
+    /// is `zhi`.
+    double rx, ry, ryaw, rv, rtop;
+};
+
+constexpr House k_houses[] = {
+    {-345.600, 420.960, -90, 11.856, 11.817, 47.480, 69.240, -345.600, 420.960, -90, 10.656,
+     73.030},
+    {-225.280, 432.177, -90, 11.856, 11.817, 43.000, 64.760, -225.280, 432.017, 90, 10.656, 68.550},
+    {-209.920, 603.040, -90, 11.856, 11.817, 43.640, 59.960, -209.920, 603.200, 180, 11.248,
+     63.750},
+    {345.600, -420.960, 90, 11.856, 11.817, 47.480, 69.240, 345.600, -420.960, 90, 10.656, 73.030},
+    {225.280, -432.177, 90, 11.856, 11.817, 43.000, 64.760, 225.280, -432.017, -90, 10.656, 68.550},
+    {209.920, -603.040, 90, 11.856, 11.817, 43.640, 59.960, 209.920, -603.200, 0, 11.248, 63.750},
+};
+
+TEST_F(ArxNovenaTaTest, HouseBodiesAreBoxes) {
+    for (House const& h : k_houses) {
+        SCOPED_TRACE(::testing::Message() << h.bx << " " << h.by);
+        EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, 0, 0, (h.zlo + h.zhi) / 2));
+        double const z = h.zlo + 1;
+        for (double sgn : {-1.0, 1.0}) {
+            EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, sgn * (h.hu - 0.1), 0, z)) << sgn;
+            EXPECT_TRUE(solidLocal(h.bx, h.by, h.byaw, 0, sgn * (h.hv - 0.1), z)) << sgn;
+            EXPECT_FALSE(solidLocal(h.bx, h.by, h.byaw, sgn * (h.hu + 0.1), 0, z)) << sgn;
+            EXPECT_FALSE(solidLocal(h.bx, h.by, h.byaw, 0, sgn * (h.hv + 0.1), z)) << sgn;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, HouseRoofsAreGablesWithANarrowRidge) {
+    for (House const& h : k_houses) {
+        SCOPED_TRACE(::testing::Message() << h.rx << " " << h.ry);
+        double const bottom = h.zhi;
+        double const height = h.rtop - bottom;
+        for (double sgn : {-1.0, 1.0}) {
+            for (double dz : {0.5, 3.0}) {
+                double const v = h.rv - (h.rv - 0.125) * dz / height - 0.1;
+                EXPECT_TRUE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * v, bottom + dz))
+                    << dz << " " << sgn;
+                EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * (v + 0.2), bottom + dz))
+                    << dz << " " << sgn;
+            }
+            EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, sgn * (h.rv - 0.5), h.rtop - 0.3))
+                << sgn;
+        }
+        EXPECT_TRUE(solidLocal(h.rx, h.ry, h.ryaw, 0, 0, h.rtop - 0.1));
+        EXPECT_FALSE(solidLocal(h.rx, h.ry, h.ryaw, 0, 0, h.rtop + 0.1));
+    }
+}
+
+/// The + mini bridge's deck centre and axis; the - bridge is its negative, its axis turned by 180
+/// degrees.
+constexpr double k_bridge_deck[] = {126.546, 683.285};
+constexpr double k_bridge_yaw = -34.14;
+/// Distance of the arch centre behind the deck centre, along the bridge's -u.
+constexpr double k_arch_back_of_deck = 1.83;
+constexpr double k_arch_radius = 21.0;
+constexpr double k_arch_centre_z = -4.21;
+
+TEST_F(ArxNovenaTaTest, MiniBridgeDecksAreFlat) {
+    for (double sgn : {1.0, -1.0}) {
+        SCOPED_TRACE(sgn);
+        double const yaw = k_bridge_yaw + (sgn < 0 ? 180.0 : 0.0);
+        for (double u : {-24.0, -10.0, 0.0, 10.0, 24.0}) {
+            for (double v : {0.0, -4.8, 4.8}) {
+                EXPECT_TRUE(
+                    solidLocal(sgn * k_bridge_deck[0], sgn * k_bridge_deck[1], yaw, u, v, 19.5))
+                    << u << " " << v;
+                EXPECT_FALSE(
+                    solidLocal(sgn * k_bridge_deck[0], sgn * k_bridge_deck[1], yaw, u, v, 20.2))
+                    << u << " " << v;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, MiniBridgeArchesAreOpenUnderneathWithASolidRing) {
+    for (double sgn : {1.0, -1.0}) {
+        SCOPED_TRACE(sgn);
+        double const yaw = k_bridge_yaw + (sgn < 0 ? 180.0 : 0.0);
+        double const a = yaw * std::numbers::pi / 180.0;
+        double const cx = sgn * k_bridge_deck[0] - k_arch_back_of_deck * std::cos(a);
+        double const cy = sgn * k_bridge_deck[1] - k_arch_back_of_deck * std::sin(a);
+        for (double s : {-12.0, -6.0, 0.0, 6.0, 12.0}) {
+            double const inside =
+                k_arch_centre_z + std::sqrt(k_arch_radius * k_arch_radius - s * s) - 0.1;
+            for (double z = 12.0; z <= inside; z += 0.5) {
+                EXPECT_FALSE(solidLocal(cx, cy, yaw, s, 0, z)) << s << " " << z;
+            }
+        }
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, 0, 0, 17.5));
+        double const ring =
+            k_arch_centre_z + std::sqrt(k_arch_radius * k_arch_radius - 144.0) + 1.0;
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, -12, 0, ring));
+        EXPECT_TRUE(solidLocal(cx, cy, yaw, 12, 0, ring));
+    }
+}
+
+/// Centre (x, y, mid z) of every ruin piece that is not part of a mini bridge, from the scatter
+/// probe rows.
+constexpr double k_ruin_centres[][3] = {
+    {102.675, 699.404, 23.468},   {97.200, -684.760, 74.468},   {117.467, -683.914, 71.163},
+    {111.253, -682.178, 71.880},  {40.925, 79.281, 10.777},     {37.442, 77.799, 11.010},
+    {37.742, 82.337, 11.400},     {40.079, 84.864, 10.857},     {44.463, 80.566, 11.244},
+    {43.629, 83.731, 10.438},     {24.811, 78.323, 17.321},     {24.801, 78.335, 12.747},
+    {24.767, 81.079, 21.871},     {27.420, 81.012, 17.321},     {27.460, 80.993, 12.747},
+    {21.614, 81.592, 17.321},     {21.602, 81.583, 12.747},     {19.544, 83.591, 21.748},
+    {18.767, 84.734, 17.241},     {18.755, 84.725, 12.668},     {46.440, 99.205, 17.001},
+    {46.428, 99.196, 12.427},     {43.683, 99.162, 21.551},     {43.751, 101.815, 17.001},
+    {43.769, 101.855, 12.427},    {43.170, 96.009, 17.001},     {43.179, 95.997, 12.427},
+    {41.171, 93.939, 21.428},     {40.029, 93.162, 16.921},     {40.038, 93.150, 12.348},
+    {37.085, 90.134, 14.636},     {37.080, 90.140, 11.788},     {8.814, 94.392, 17.321},
+    {8.802, 94.383, 12.747},      {7.384, 96.071, 21.748},      {5.967, 97.534, 17.241},
+    {5.955, 97.525, 12.668},      {26.502, 115.466, 17.961},    {26.493, 115.478, 13.387},
+    {28.181, 116.896, 22.387},    {29.644, 118.313, 17.881},    {29.635, 118.325, 13.308},
+    {19.522, 112.999, 13.890},    {145.400, 236.200, 20.456},   {148.029, 244.703, 19.160},
+    {142.922, 242.531, 23.093},   {141.601, 242.545, 19.776},   {148.185, 248.921, 22.961},
+    {162.531, 243.718, 21.084},   {161.996, 232.000, 19.160},   {154.430, 232.283, 19.788},
+    {-40.925, -79.281, 10.777},   {-37.442, -77.799, 11.010},   {-37.742, -82.337, 11.400},
+    {-40.079, -84.864, 10.857},   {-44.463, -80.566, 11.244},   {-43.629, -83.731, 10.438},
+    {-24.811, -78.323, 17.321},   {-24.801, -78.335, 12.747},   {-24.767, -81.079, 21.871},
+    {-27.420, -81.012, 17.321},   {-27.460, -80.993, 12.747},   {-21.614, -81.592, 17.321},
+    {-21.602, -81.583, 12.747},   {-19.544, -83.591, 21.748},   {-18.767, -84.734, 17.241},
+    {-18.755, -84.725, 12.668},   {-102.675, -699.404, 23.468}, {-145.400, -236.200, 20.456},
+    {-148.029, -244.703, 19.160}, {-142.922, -242.531, 23.093}, {-141.601, -242.545, 19.776},
+    {-148.185, -248.921, 22.961}, {-162.531, -243.718, 21.084}, {-161.996, -232.000, 19.160},
+    {-154.430, -232.282, 19.788}, {-97.200, 684.760, 74.468},   {-117.467, 683.914, 71.163},
+    {-111.253, 682.178, 71.880},  {-491.440, 677.720, 61.667},  {-505.947, 676.874, 57.724},
+    {-499.732, 675.138, 58.770},  {-282.480, 474.840, 72.868},  {-300.827, 469.834, 69.883},
+    {-46.440, -99.205, 17.001},   {-46.428, -99.196, 12.427},   {-43.683, -99.162, 21.551},
+    {-43.751, -101.815, 17.001},  {-43.769, -101.855, 12.427},  {-43.170, -96.009, 17.001},
+    {-43.179, -95.997, 12.427},   {-41.171, -93.939, 21.428},   {-40.029, -93.162, 16.921},
+    {-40.038, -93.150, 12.348},   {-37.085, -90.133, 14.636},   {-37.080, -90.140, 11.788},
+    {169.360, 337.240, 54.388},   {180.783, 322.071, 51.084},   {491.440, -677.720, 61.667},
+    {505.947, -676.874, 57.724},  {499.732, -675.138, 58.769},  {-8.814, -94.392, 17.321},
+    {-8.802, -94.383, 12.747},    {-7.384, -96.071, 21.748},    {-5.967, -97.534, 17.241},
+    {-5.955, -97.525, 12.668},    {-26.502, -115.465, 17.961},  {-26.493, -115.478, 13.387},
+    {-28.181, -116.896, 22.387},  {-29.644, -118.313, 17.881},  {-29.635, -118.325, 13.308},
+    {-19.522, -112.999, 13.890},  {282.480, -474.840, 72.868},  {300.827, -469.834, 69.883},
+    {-169.360, -337.240, 54.388}, {-180.783, -322.071, 51.084},
+};
+
+// ISSUE 26-11-25-24 Arx Novena TA ruins lose their arch openings
+TEST_F(ArxNovenaTaTest, EveryRuinPieceIsSolidAtItsCentre) {
+    for (auto const& r : k_ruin_centres) {
+        EXPECT_TRUE(solidLocal(r[0], r[1], 0, 0, 0, r[2])) << r[0] << " " << r[1] << " " << r[2];
+    }
+}
+
+/// Puddle patch centres more than 15 m from every aqueduct axis and away from the bases, at 0.5 m
+/// over the patch top. The patch at (423.069, -145.592) is left out: kept classic
+/// structures cover it from z 0 up to about 6 m, among them a box centred (427, -143, 2) with
+/// half extents (13, 3, 2), whose top is above the puddle deletion rule's limit.
+constexpr double k_puddle_tops[][3] = {
+    {74.609, 240.422, 12.140},    {-118.752, 392.066, 12.140},  {-35.129, 272.126, 12.140},
+    {142.555, 113.079, 1.900},    {99.874, 191.195, 12.833},    {115.712, 192.477, 11.582},
+    {105.499, 190.459, 11.981},   {113.952, 195.481, 12.879},   {104.924, 171.216, 2.220},
+    {125.569, 175.228, 2.220},    {-102.803, 568.468, 12.140},  {94.958, 663.483, 12.140},
+    {-159.119, 17.797, 1.900},    {-229.101, 134.889, 1.900},   {-258.346, 137.164, 1.900},
+    {-421.001, 164.453, 1.900},   {-423.070, 145.592, 1.900},   {-545.314, 300.409, 1.900},
+    {-74.609, -240.422, 12.140},  {118.752, -392.066, 12.140},  {35.129, -272.125, 12.140},
+    {-142.554, -113.079, 1.900},  {-99.874, -191.194, 12.839},  {-115.712, -192.476, 11.587},
+    {-105.499, -190.459, 11.986}, {-113.952, -195.481, 12.886}, {-104.924, -171.216, 2.220},
+    {-125.569, -175.228, 2.220},  {102.803, -568.467, 12.140},  {-94.958, -663.483, 12.140},
+    {159.119, -17.797, 1.900},    {229.101, -134.889, 1.900},   {258.346, -137.164, 1.900},
+    {421.001, -164.453, 1.900},   {545.314, -300.409, 1.900},
+};
+
+// ISSUE 26-11-25-25 Arx Novena TA aqueduct outer-face strips differ between N and S
+TEST_F(ArxNovenaTaTest, PuddlePatchesAreGone) {
+    for (auto const& p : k_puddle_tops) {
+        EXPECT_FALSE(solidLocal(p[0], p[1], 0, 0, 0, p[2])) << p[0] << " " << p[1] << " " << p[2];
     }
 }
 

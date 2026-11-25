@@ -2,6 +2,12 @@
   "name": "t2_raindance",
   "cell_size_mm": 8000,
   "mirror": "none",
+  "structure_outline_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
   "layers": [
     {
       "heightmap": "t2_raindance_layer0.png",
