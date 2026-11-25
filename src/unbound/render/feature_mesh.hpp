@@ -27,6 +27,8 @@ inline constexpr double k_feature_cliff_bed_stretch = 3.0;
 inline constexpr double k_feature_blend_mm = 150.0;
 /// \brief The width over which a box's, wedge's or frustum's faces round into each other in a
 ///   feature mesh, in mm: an edge of two faces recedes at most a quarter of it into the block.
+/// \todo ISSUE 26-11-25-01 Feature edge rounding removes the lip of acute wedges and cone tips
+/// \todo ISSUE 26-11-25-04 Rounded feature corners are faceted at close range
 inline constexpr double k_feature_edge_round_mm = 150.0;
 /// \brief How far below its collision bottom the drawn bottom face of a block standing on the
 ///   ground lies, in mm, so the mesh's bottom edge is under the ground and the block's sides reach
@@ -151,6 +153,7 @@ inline constexpr float k_crystal_light_intensity = 2.5f;
 ///   whose run is not empty and whose first block's fill has a hue (render::lightHue of its rgb),
 ///   at the mean of its blocks' centres, radius k_crystal_light_radius_mm, colour lightHue(fill
 ///   rgb) * k_crystal_light_intensity. Rocks and cliffs give none. Pure.
+/// \todo ISSUE 26-11-25-03 A crystal's light shines through the cliff
 [[nodiscard]] std::vector<render::LocalLight> featureLights(GameMap const& map);
 
 }  // namespace unbound::render3d

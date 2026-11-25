@@ -41,10 +41,11 @@
 // A feature draw (FragParams.feature.x = 1: a rock, cliff or crystal mesh of
 // render/feature_mesh.hpp) has no grid and no outline. Its unlit colour is the fill times
 // (1 + k_feature_tone_depth * tone), tone a zero-mean stone noise of the world position in
+// ISSUE 26-11-25-02 Rocks and cliffs dim every local light, not only a crystal's
 // [-1, 1] (featureTone): patches, mottling and grain, each octave faded out before its lattice
 // shrinks to a few pixels, and on a cliff's steep faces horizontal beds with a dark seam between
 // them. Where local lights would raise a rock's or cliff's brightest channel past
-// k_feature_shoulder_knee (beside a crystal), that channel is eased towards
+// k_feature_shoulder_knee (any local light, beside a crystal or not), that channel is eased towards
 // k_feature_shoulder_ceiling with the channel ratios kept, so the stone there takes the light's
 // colour and keeps its beds instead of clipping, and stays dimmer than the crystal; a fragment
 // the scene light alone already lights that brightly keeps that brightness. A draw with an

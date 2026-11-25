@@ -1760,6 +1760,13 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-88 Standing, spawning and no wall lock. Same setup as P-MAP-87.
   - Team 1 spawns standing on the dome; walk off it, ski down it. Jet onto the cliff top: stand and ski along it. Light, then heavy: run at a trilithon gap; the suit passes between the uprights and under the lintel (unphotographed: the viewer spawns the heavy on the lintel). At the cliff's west face, hold ski and forward looking along it: no attach arrow, no lock; the same at a trilithon upright and at the dome's side. Then `/dev_test_map tilt_park` and the same at the slab: the lock opens there.
   - Wrong: spawning inside the dome; a lock on any rock or the cliff; the heavy stuck in a trilithon gap.
+- P-MAP-90 Feature meshes. First `bazel build //... && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/dev_test_map rock_garden`, `bots 0`, at 1280x720 and 1920x1080, `glow_percent` default (stills `generated/sv/unstructured-meshes/r2/`).
+  - Walk round every feature and stand on the dome, the cliff top and a lintel: boots touch the rock, neither floating nor sunk by more than a few cm; trilithon feet and the altar meet the ground with a straight side.
+  - The crystal is the brightest thing near it, glows, and tints the cliff and the ground; the tint fades with distance (it reaches roughly 10 to 12 m along the wall, on brown rock it reads sage-mint, not pure cyan).
+  - In the 2D view features still draw their primitive outlines; in the map-select overview features draw without the crystal's light.
+  - Fire a disc or jet beside a rock: say whether the rock looks oddly dim next to the lit ground (ISSUE 26-11-25-02).
+  - Wrong: gaps between a boot and the rock; the crystal's light reaching across the map; the crystal darker than the wall it lights; a frame-rate drop on entering `rock_garden` compared with `tilt_park`.
+  - Over-corrected: the wall around the crystal washed out to white with its beds gone.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
