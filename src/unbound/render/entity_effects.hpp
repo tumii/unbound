@@ -489,15 +489,17 @@ struct ThrusterPodPoses {
 ///     - `k_tentacle_stalk`: `addStripedTube(P)` with stripes `eyeOrbColor(effect_color)` at
 ///       `k_glow_peak_tentacle_stripe`, `P = sampleTube({thrusterLeadIn(root_mm, root_tangent,
 ///       d), T.curve}, k_thruster_stalk_samples, T.radius_mm, T.radius_mm)`, `d =
-///       thrusterLeadDirection(root_tangent, G.up, G.forward)`, `G = torso.bones[R.bone]` the
-///       root's bone frame (`R` its `thrusterRoots` entry): `Q` led in from `s = root_mm +
-///       k_thruster_lead_in_mm d`, level with the root along `G.up` (`(s - root_mm) · G.up == 0`
-///       within 1e-9), the socket sphere on `P`'s first centre `s`. At rest on every shipped suit
-///       (body frame, measured): on a main pod `spineRidgeOutsideMm(suit, s) <
-///       spineRidgeOutsideMm(suit, root) < 0` and `s.up < stow_floor_up`, so the lead-in starts
-///       deeper in the ridge's foot than the root; on the waist and a shoulder pod `s` lies inside
-///       `suitBody(suit)`, deeper than the root. Its end sphere lies on `T.bell_mm`, just inside
-///       the skin, so every stripe runs unbroken to the bell's back;
+///       -root_tangent` on a shoulder pod (the lead-in continues the trunk's own line into the
+///       ridge's top corner), else `d = thrusterLeadDirection(root_tangent, G.up, G.forward)`,
+///       `G = torso.bones[R.bone]` the root's bone frame (`R` its `thrusterRoots` entry): `Q`
+///       led in from `s = root_mm + k_thruster_lead_in_mm d`, on every pod but a shoulder level
+///       with the root along `G.up` (`(s - root_mm) · G.up == 0` within 1e-9), the socket sphere on
+///       `P`'s first centre `s`. At rest on every shipped suit (body frame, measured): on a main
+///       pod `spineRidgeOutsideMm(suit, s) < spineRidgeOutsideMm(suit, root) < 0` and `s.up <
+///       stow_floor_up`, so the lead-in starts deeper in the ridge's foot than the root; on the
+///       waist `s` lies inside `suitBody(suit)`, deeper than the root; on a shoulder pod `s` lies
+///       inside `spineRidgeOutsideMm`, deeper than the root. Its end sphere lies on `T.bell_mm`,
+///       just inside the skin, so every stripe runs unbroken to the bell's back;
 ///     - `k_antenna_stalk`: the socket sphere on `root_mm`; `addTelescopingTube(
 ///       thrusterAntennaFrom(Q, c))` with rings `eyeOrbColor(effect_color)` at
 ///       `k_glow_peak_telescope_ring`, a dark shade so lit colour plus glow keeps the hue, `c =

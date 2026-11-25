@@ -41,11 +41,11 @@ namespace unbound::render3d {
 ///   - every point below `F + 2t` behind `P`, and every point below `F + 2t` with
 ///     `exhaustCarveMm(...) > 0`, is outside;
 ///   - for `u >= F + 3t` and outside the top extension's box grown by `2t` (the anvil's box, or
-///     the arm's capsule `corner`–`end` of radius `k_spine_arm_radius_mm`, both sides), the value
-///     equals `packBodyOutsideMm` wherever that is at most `u - F - 2t` (every inside point among
-///     them) and is positive elsewhere: above three walls over the floor the drawn solid is
-///     exactly the pack body's, and each of the body's cuts and exhaust clearances holds there;
-///     the ridge has an inside there on every suit;
+///     the arm's capsule `corner`–`end` of radius `k_spine_arm_radius_mm`, both sides), wherever
+///     `packBodyOutsideMm` is at most `u - F - 2t` the point is inside exactly where the body is
+///     (same sign; the values may differ), and it is positive elsewhere: above three walls over
+///     the floor the drawn solid is exactly the pack body's, and each of the body's cuts and
+///     exhaust clearances holds there; the ridge has an inside there on every suit;
 ///   - `spineShoulderArm(suit).corner` is inside on every suit, so every shoulder root has a
 ///     solid to grow from (MERC's pack);
 ///   - for `u <= F - t`, every point with `|r| >= w_b + t` is outside (at the floor itself the
@@ -230,7 +230,7 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///     bottom circle to the top band's lower circle) the ridge or the drawn torso
 ///     (`suitBody(suit)`'s yoke, chest, neck and shoulder joints) starts within `k_pack_shell_mm /
 ///     2` straight below;
-///   - every inside point at or above `T - 2 t` has `helmetSweepOutsideMm(suit, r, f, u) >=
+///   - every inside point at or above `T` has `helmetSweepOutsideMm(suit, r, f, u) >=
 ///     k_neck_fillet_gap_mm`;
 ///   - the crown's clauses hold below `T - 2 t` on a suit with an anvil (above it the anvil's
 ///     bottom blends in); there, unlike the crown, some point on the mirror plane just above `T`
@@ -290,9 +290,10 @@ struct SpineShoulderArm {
 ///     point's `exhaustCarveMm(suitExhaustRays(suit), (|right|, forward, up))` is at most
 ///     `-(k_pack_cell_mm + k_spine_arm_radius_mm)` (0 when `corner` itself fails).
 ///   Consequences: `corner` lies inside `spineRidgeOutsideMm` and `packRidgeOutsideMm`; `end` lies
-///   on the segment from `corner` toward `c`, its `right` at most `k_spine_arm_reach_share
-///   |J.right|`; every point within `k_spine_arm_radius_mm` of the segment `corner`–`end` keeps
-///   `exhaustCarveMm <= -k_pack_cell_mm`. Pure, deterministic, built once per suit.
+///   on the segment from `corner` toward `c`, on a suit without the anvil its `right` at most
+///   `k_spine_arm_reach_share |J.right|`; every point within `k_spine_arm_radius_mm` of the segment
+///   `corner`–`end` keeps `exhaustCarveMm <= -k_pack_cell_mm`. Pure, deterministic, built once per
+///   suit.
 [[nodiscard]] SpineShoulderArm spineShoulderArm(suit::SuitType suit);
 
 /// \brief The spine ridge of `suit` in the chest bone's frame (rest joint `chest_joint`):
