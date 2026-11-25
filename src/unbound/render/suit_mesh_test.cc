@@ -967,6 +967,25 @@ TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheRidgeThenTheSockets) {
     }
 }
 
+// The flared foot drawn through `buildSuitMeshes`: below the stow floor the pack slot's ridge
+// reaches past the foot's half width at the floor.
+TEST_P(BuildSuitMeshesTest, ThePackSlotDrawsTheFlaredFootBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const foot = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    int packs = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_backpack) continue;
+        ++packs;
+        EXPECT_TRUE(std::ranges::any_of(m_layers[i].base.vertices, [&](EntityVertex const& v) {
+            V3 const p = bodyFramePoint(v, chest);
+            return p[2] < floor && std::fabs(p[0]) > foot;
+        }));
+    }
+    EXPECT_EQ(packs, 1);
+}
+
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
     std::array<EntityMeshData, k_body_part_max> const again =
         combinedLayers(buildSuitMeshes(GetParam(), render::SuitMeshStyle{}));
@@ -6476,6 +6495,25 @@ TEST_P(GrownMuscleTest, EverySkinVertexLiesWithinTheReachAndACellOfTheDrawnPart)
             if (!on_ridge) ASSERT_LE(outside(drawn[i], p), limit);
         }
     }
+}
+
+// The flared foot drawn through the CORE chest skin: below the stow floor it reaches past the
+// foot's half width at the floor.
+TEST_P(GrownMuscleTest, TheChestSkinDrawsTheFlaredFootBelowTheFloor) {
+    suit::SuitType const suit = GetParam();
+    double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const foot = k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)];
+    int chests = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_chest) continue;
+        ++chests;
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        EXPECT_TRUE(std::ranges::any_of(layers()[i].base.vertices, [&](EntityVertex const& v) {
+            V3 const p = bodyFramePoint(v, joint);
+            return p[2] < floor && std::fabs(p[0]) > foot;
+        }));
+    }
+    EXPECT_EQ(chests, 1);
 }
 
 TEST_P(GrownMuscleTest, EveryMuscleVertexKeepsItsClearancesAtRest) {
