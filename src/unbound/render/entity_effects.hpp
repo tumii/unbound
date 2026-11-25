@@ -312,8 +312,10 @@ void addTelescopingTube(unbound::render3d::EntityRenderer& entity_renderer,
 ///   second the taper's. So on a straight end piece the sphere touches the skin from inside and
 ///   never shows through a side or over a stripe. A stripe fades into the body colour, glow
 ///   included, where the skin turns edge-on to the camera (`EntityRenderer::addSkinnedTube`,
-///   `tubeStripeEdgeWeight`), so none draws as a thin line along the tube's outline. Lighting
+///   `tubeStripeEdgeWeight`), which dims a stripe seen edge-on along the tube's outline. Lighting
 ///   unchanged.
+/// \todo ISSUE 26-11-24-19 thin cyan slivers along striped tube outlines: the edge fade dims them,
+/// does not remove them
 void addStripedTube(unbound::render3d::EntityRenderer& entity_renderer,
                     std::span<TubeSample const> path, SDL_FColor body_color,
                     SDL_FColor stripe_color, float stripe_glow);
