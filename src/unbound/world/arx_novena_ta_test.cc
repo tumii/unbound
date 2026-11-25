@@ -905,24 +905,24 @@ bool solidLocal(double cx, double cy, double yaw_deg, double u, double v, double
     return ArxNovenaTaTest::solidManifest(x, y, z);
 }
 
+/// \brief One house: a box body under a gable roof, in the manifest frame (metres, degrees).
 struct House {
-    double bx, by, byaw, hu, hv, zlo, zhi;  // body
-    double rx, ry, ryaw, ru, rv, rtop;      // roof; its bottom is the body top
+    /// Body centre, yaw of its u axis, half extents and z range.
+    double bx, by, byaw, hu, hv, zlo, zhi;
+    /// Roof centre, yaw of its u axis (the ridge), half extent across the ridge and top; its bottom
+    /// is `zhi`.
+    double rx, ry, ryaw, rv, rtop;
 };
 
 constexpr House k_houses[] = {
-    {-345.600, 420.960, -90, 11.856, 11.817, 47.480, 69.240, -345.600, 420.960, -90, 10.880, 10.656,
+    {-345.600, 420.960, -90, 11.856, 11.817, 47.480, 69.240, -345.600, 420.960, -90, 10.656,
      73.030},
-    {-225.280, 432.177, -90, 11.856, 11.817, 43.000, 64.760, -225.280, 432.017, 90, 10.880, 10.656,
-     68.550},
-    {-209.920, 603.040, -90, 11.856, 11.817, 43.640, 59.960, -209.920, 603.200, 180, 10.880, 11.248,
+    {-225.280, 432.177, -90, 11.856, 11.817, 43.000, 64.760, -225.280, 432.017, 90, 10.656, 68.550},
+    {-209.920, 603.040, -90, 11.856, 11.817, 43.640, 59.960, -209.920, 603.200, 180, 11.248,
      63.750},
-    {345.600, -420.960, 90, 11.856, 11.817, 47.480, 69.240, 345.600, -420.960, 90, 10.880, 10.656,
-     73.030},
-    {225.280, -432.177, 90, 11.856, 11.817, 43.000, 64.760, 225.280, -432.017, -90, 10.880, 10.656,
-     68.550},
-    {209.920, -603.040, 90, 11.856, 11.817, 43.640, 59.960, 209.920, -603.200, 0, 10.880, 11.248,
-     63.750},
+    {345.600, -420.960, 90, 11.856, 11.817, 47.480, 69.240, 345.600, -420.960, 90, 10.656, 73.030},
+    {225.280, -432.177, 90, 11.856, 11.817, 43.000, 64.760, 225.280, -432.017, -90, 10.656, 68.550},
+    {209.920, -603.040, 90, 11.856, 11.817, 43.640, 59.960, 209.920, -603.200, 0, 11.248, 63.750},
 };
 
 TEST_F(ArxNovenaTaTest, HouseBodiesAreBoxes) {
@@ -964,8 +964,8 @@ TEST_F(ArxNovenaTaTest, HouseRoofsAreGablesWithANarrowRidge) {
 /// degrees.
 constexpr double k_bridge_deck[] = {126.546, 683.285};
 constexpr double k_bridge_yaw = -34.14;
-constexpr double k_arch_back_of_deck =
-    1.83;  // arch centre behind the deck centre along the bridge's -u
+/// Distance of the arch centre behind the deck centre, along the bridge's -u.
+constexpr double k_arch_back_of_deck = 1.83;
 constexpr double k_arch_radius = 21.0;
 constexpr double k_arch_centre_z = -4.21;
 
@@ -1059,8 +1059,9 @@ TEST_F(ArxNovenaTaTest, EveryRuinPieceIsSolidAtItsCentre) {
 }
 
 /// Puddle patch centres more than 15 m from every aqueduct axis and away from the bases, at 0.5 m
-/// over the patch top. The patch at (423.069, -145.592) is left out: a 6.4 m tall piece by the east
-/// town stands over it.
+/// over the patch top. The patch at (423.069, -145.592) is left out: kept classic
+/// structures cover it from z 0 up to about 6 m, among them a box centred (427, -143, 2) with
+/// half extents (13, 3, 2), whose top is above the puddle deletion rule's limit.
 constexpr double k_puddle_tops[][3] = {
     {74.609, 240.422, 12.140},    {-118.752, 392.066, 12.140},  {-35.129, 272.126, 12.140},
     {142.555, 113.079, 1.900},    {99.874, 191.195, 12.833},    {115.712, 192.477, 11.582},
