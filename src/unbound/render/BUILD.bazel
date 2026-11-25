@@ -2389,7 +2389,6 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
-        "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
