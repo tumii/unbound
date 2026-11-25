@@ -82,8 +82,15 @@ TEST(PackShellContractTest, ThePackAwareTableFiresTheSameOrbsAsTheBodyTableOverT
     ASSERT_GE(poses.size(), 7u);
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const pack = buildThrusterClearance(suit, k_flame);
-        ThrusterClearance const body =
-            buildThrusterClearance(suitBody(suit), suitThrusters(suit), k_flame);
+        ThrusterClearance body;
+        body.pods = suitThrusters(suit).size();
+        for (std::size_t i = 0; i < body.pods; ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), k_flame)) {
+                    body.clear[i].set(c);
+                }
+            }
+        }
         int differing = 0;
         for (std::size_t p = 0; p < 7; ++p) {
             ThrusterCheckScene const scene = thrusterCheckScene(suit, poses[p]);

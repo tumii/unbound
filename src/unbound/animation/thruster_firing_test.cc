@@ -388,6 +388,7 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJe
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
                 if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
                 Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                if (slidesAlong(suit, pods[i], jet)) continue;
                 for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
                     Vec3<double> const& r = representatives[c];
                     if (r.x != jet.x || r.y != jet.y || r.z != jet.z) continue;
@@ -1115,11 +1116,14 @@ TEST(ThrusterPodAllowsTest, IsNotForbiddenClearOfTheBodyAndClearOfEveryOtherOrb)
                 Vec3<double> const v = jetUnit(k);
                 bool expected = !thrusterForbidden(suit, specs[i].role, specs[i].side, v) &&
                                 tableOf(suit).clear[i].test(thrusterClearanceCell(v));
+                auto const slid = [&](std::size_t n) {
+                    return pods[n].center_mm +
+                           thrusterSlideMm(suit, specs[n].role, specs[n].side, v);
+                };
                 for (std::size_t j = 0; j < pods.size(); ++j) {
                     if (j == i) continue;
-                    expected =
-                        expected && flameClearsOrb(pods[i].center_mm, specs[i].radius, v, k_long,
-                                                   pods[j].center_mm, specs[j].radius);
+                    expected = expected && flameClearsOrb(slid(i), specs[i].radius, v, k_long,
+                                                          slid(j), specs[j].radius);
                 }
                 EXPECT_EQ(thrusterPodAllows(suit, tableOf(suit), pods, i, v, k_long), expected)
                     << suit::name(suit) << " pod " << i << " k " << k;

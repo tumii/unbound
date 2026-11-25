@@ -1121,6 +1121,7 @@ cc_test(
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:thruster_slide",
     ],
 )
 
@@ -1251,6 +1252,7 @@ cc_test(
         "//unbound/modelling:thruster_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:thruster_slide",
     ],
 )
 
