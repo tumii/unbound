@@ -1889,6 +1889,15 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
      - Judge (art critic, taste): team 2's deck and tower are one flat shadowed grey from its roof;
   2. Vehicle pads: a flat round disc whose edge slopes into the ground all round, no hole. Team 2's pad has a kept voxel pile touching its rim (unchanged from the classic).
   3. Look for the old thin slab east of each heap: gone.
+- P-MAP-97 Katabatic TA towers. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map katabatic_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-katabatic-ta-2/`, `before_*` for the voxel towers)
+  1. Each sniper tower:
+     - Correct: one clean square tapered tower, a room near the top open on all four sides between four corner pillars, a pyramid on top.
+     - Jet into the room and out the other side.
+  2. Each centre tower:
+     - Correct: the same shape, larger, with a 6 m door in the middle of each face at the bottom, a tall empty hall inside with a flat floor (no snow showing through, screenshot 101227), a square hole in the hall's ceiling, and the room near the top.
+     - Walk in through each door; jet up the shaft into the room; drop back down.
+     - Wrong: terrain inside the hall, a step at a door you cannot walk over, the shaft blocked.
+     - Judge whether the 0.3–0.6 m door sill on centre tower B is acceptable.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
