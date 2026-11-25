@@ -43,7 +43,12 @@
 // (1 + k_feature_tone_depth * tone), tone a zero-mean stone noise of the world position in
 // [-1, 1] (featureTone): patches, mottling and grain, each octave faded out before its lattice
 // shrinks to a few pixels, and on a cliff's steep faces horizontal beds with a dark seam between
-// them. A draw with an emission peak (a crystal) takes no tone and lights itself: neither the
+// them. Where local lights would raise a rock's or cliff's brightest channel past
+// k_feature_shoulder_knee (beside a crystal), that channel is eased towards
+// k_feature_shoulder_ceiling with the channel ratios kept, so the stone there takes the light's
+// colour and keeps its beds instead of clipping, and stays dimmer than the crystal; a fragment
+// the scene light alone already lights that brightly keeps that brightness. A draw with an
+// emission peak (a crystal) takes no tone and lights itself: neither the
 // scene light nor the local lights (its own sits inside it) shade it. Each facet shows the fill
 // times a level that rises with how squarely it faces the camera (k_crystal_body_edge_on to
 // k_crystal_body_facing), so every facet is its own step of the fill's colour, and the facets
@@ -184,13 +189,17 @@ const float k_cliff_stone_weight = 0.6;  // of the stone noise beside them
 // Beds show on faces steeper than this |normal z| and are gone on faces flatter than the second.
 const float k_cliff_bed_steep = 0.5;
 const float k_cliff_bed_flat = 0.9;
+// Local lights raise a rock's or cliff's brightest channel freely up to the knee and ease it
+// towards the ceiling above it.
+const float k_feature_shoulder_knee = 0.6;
+const float k_feature_shoulder_ceiling = 0.82;
 // A crystal facet shows the fill times a level between these two, linear in the cosine between
 // its normal and the direction to the camera.
-const float k_crystal_body_edge_on = 0.35;
-const float k_crystal_body_facing = 0.9;
+const float k_crystal_body_edge_on = 0.85;
+const float k_crystal_body_facing = 1.25;
 // The emission peak is weighted by that cosine to this power, so only facets turned towards the
 // camera glow, and coloured by the fill's hue with each channel raised to the saturation power.
-const float k_crystal_emission_power = 5.0;
+const float k_crystal_emission_power = 3.0;
 const float k_crystal_emission_saturation = 2.5;
 
 // A hash of a lattice point in [0, 1).
@@ -374,7 +383,18 @@ void main() {
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
     bool self_lit = is_feature && u.feature.y > 0.0;
     float facing = abs(dot(n, normalize(u.camera_pos_mm.xyz - v_world_pos)));
-    if (self_lit) lit = base * mix(k_crystal_body_edge_on, k_crystal_body_facing, facing);
+    if (self_lit) {
+        lit = base * mix(k_crystal_body_edge_on, k_crystal_body_facing, facing);
+    } else if (is_feature) {
+        vec3 key_lit = base * light;
+        float key_peak = max(key_lit.r, max(key_lit.g, key_lit.b));
+        float knee = max(k_feature_shoulder_knee, key_peak);
+        float peak = max(lit.r, max(lit.g, lit.b));
+        if (peak > knee) {
+            float room = max(max(k_feature_shoulder_ceiling, key_peak) - knee, 1.0e-3);
+            lit *= (knee + room * (1.0 - exp(-(peak - knee) / room))) / peak;
+        }
+    }
 
     // Crease-edge outline: deliberately unlit (see header comment), read on
     // top of the lit result. Each edge_mm component contributes its own mask
