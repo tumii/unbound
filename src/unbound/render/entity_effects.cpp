@@ -67,6 +67,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 namespace unbound::render {
@@ -459,6 +460,10 @@ ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
             result.pods[i].axis = frame.right * a.x + frame.forward * a.y + frame.up * a.z;
         }
         result.pods[i].firing = poses.pods[i].firing && pod_aim.on_target;
+        unbound::Vec3<double> const s = unbound::thrusterSlideMm(
+            state.spawn.suit_type, thrusters[i].role, thrusters[i].side, pod_aim.axis_in_bone);
+        result.pods[i].center_mm =
+            poses.pods[i].center_mm + frame.right * s.x + frame.forward * s.y + frame.up * s.z;
     }
     return result;
 }
