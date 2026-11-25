@@ -1143,6 +1143,27 @@ TEST(ThrusterFieldViolationsTest, TheHeavyUpperMainsInwardBackDownJetMeetsNoOrbF
     }
 }
 
+// The span table goes through the role overload: a thigh in a main's forward-and-down column
+// leaves that cell clear for a main and blocks it for a waist orb at the same place; a thigh
+// straight below blocks both.
+TEST(BuildThrusterClearanceOverloadTest, AMainsForwardDownColumnPassesALegAWaistsDoesNot) {
+    Vec3<double> const fd = normalized(Vec3<double>{0.0, 1.0, -1.0});
+    std::size_t const cell = thrusterClearanceCell(fd);
+    std::size_t const down = thrusterClearanceCell(Vec3<double>{0.0, 0.0, -1.0});
+    ASSERT_NEAR(magnitude(thrusterClearanceCellRepresentative(cell) - fd), 0.0, 1e-12);
+    std::array<BodyPart, 1> const ahead{sphereAt(BodyPartKind::k_thigh, 0, 200, -200, 30)};
+    std::array<BodyPart, 1> const below{sphereAt(BodyPartKind::k_thigh, 0, 0, -250, 30)};
+    for (ThrusterRole const role : {ThrusterRole::k_main_lower, ThrusterRole::k_waist}) {
+        std::array<ThrusterGeometry, 1> pods{mainAt(0, 0)};
+        pods[0].role = role;
+        bool const main = isMainThruster(role);
+        EXPECT_EQ(buildThrusterClearance(ahead, pods, k_flame).clear[0].test(cell), main)
+            << static_cast<int>(role);
+        EXPECT_FALSE(buildThrusterClearance(below, pods, k_flame).clear[0].test(down))
+            << static_cast<int>(role);
+    }
+}
+
 // --- thrusterClearanceCellRepresentative ---
 
 TEST(ThrusterClearanceCellRepresentativeTest,
@@ -1648,8 +1669,9 @@ TEST(BuildThrusterClearanceTuckTest, IsDeterministic) {
     }
 }
 
-// The pack is carved for a chest orb's open cells whose flame clears the rest body or the body
-// with the legs seated at some tuck step (packBodyOutsideMm), so those cells clear the pack.
+// The pack is carved for a chest orb's open cells whose flame from the slid centre clears the rest
+// body or the body with the legs seated at some tuck step (the role overload, packBodyOutsideMm),
+// so those cells clear the pack.
 TEST(ExhaustClearsPackTest, EveryOpenRepresentativeAChestOrbClearsAtRestOrTuckedClearsThePack) {
     MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
     for (suit::SuitType const suit : k_suits) {
@@ -1664,11 +1686,15 @@ TEST(ExhaustClearsPackTest, EveryOpenRepresentativeAChestOrbClearsAtRestOrTucked
             for (std::size_t cell = 0; cell < k_thruster_clearance_cells; ++cell) {
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, cell)) continue;
                 Vec3<double> const e = thrusterClearanceCellRepresentative(cell);
-                bool const at_rest =
-                    !flameObstaclePart(suitBody(suit), c, pods[i].radius, e, length).has_value();
+                Vec3<double> const slid = c + thrusterSlideMm(suit, pods[i].role, pods[i].side, e);
+                bool const at_rest = !flameObstaclePart(suitBody(suit), slid, pods[i].radius, e,
+                                                        length, pods[i].role)
+                                          .has_value();
                 bool on_tucked = false;
                 for (ThrusterTuckedBody const& body : tucked) {
-                    if (!flameObstaclePart(body.parts, c, pods[i].radius, e, length).has_value()) {
+                    if (!flameObstaclePart(body.parts, slid, pods[i].radius, e, length,
+                                           pods[i].role)
+                             .has_value()) {
                         on_tucked = true;
                         break;
                     }
