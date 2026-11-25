@@ -118,15 +118,20 @@ struct StructureVertex {
 };
 static_assert(sizeof(StructureVertex) == 52);
 
-/// \brief The index range of one map structure inside StructureMesh and its effective style.
+/// \brief The index range of one map structure or one feature mesh (render/feature_mesh.hpp)
+///   inside StructureMesh, and its effective style.
 struct StructureBatch {
     std::uint32_t first_index = 0;
     std::uint32_t index_count = 0;
     StructureStyle style;
+    bool feature = false;   ///< a feature mesh (appendFeatureMeshes), not a map structure
+    std::uint8_t look = 0;  ///< FeatureLook of a feature batch, 0 otherwise
+    float emissive = 0.0f;  ///< emission peak of a feature batch (crystal), 0 otherwise
 };
 
 /// \brief A standalone mesh: interleaved StructureVertex buffer, triangle-list indices, and one
-///   batch per map structure (map order, contiguous, covering every index).
+///   batch per map structure (map order, contiguous, covering every index), followed by one batch
+///   per feature once appendFeatureMeshes (render/feature_mesh.hpp) has run.
 struct StructureMesh {
     std::vector<StructureVertex> vertices;
     std::vector<std::uint32_t> indices;  // triangle list, 3 indices per triangle
@@ -184,9 +189,12 @@ struct StructurePlanarFace {
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
 /// \detail One StructureBatch per structure in `map.structures` order, `style` copied from the
-///   primitive. A box emits its six planar faces (four sides, top, bottom) from the eight corners
-///   of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is a
-///   StructurePlanarFace, each face normal is that face's outward unit normal, and
+///   primitive. A structure inside a run of `map.features` emits no geometry: its batch has
+///   `index_count` 0 and keeps its place in the batch list; it still counts as a solid for crease
+///   suppression, and it contributes no StructurePlanarFace (the feature meshes of
+///   render/feature_mesh.hpp draw it). A box emits its six planar faces (four sides, top, bottom)
+///   from the eight corners of `boxSectionAt(±half_z)`, so a tapered box's sides lean; every one is
+///   a StructurePlanarFace, each face normal is that face's outward unit normal, and
 ///   `local_position` is the corner's local (x, y, z) (structureLocalPoint's frame: the yaw-local
 ///   frame for an untilted structure) plus (grid_offset_x_mm, grid_offset_y_mm,
 ///   grid_offset_z_mm) -- a box's or wedge's `local_position` includes its `grid_offset_*`; an

@@ -226,6 +226,7 @@
    *   center_z +- R. Frustum: the
    *   square of half extent max(bottom_radius_mm, top_radius_mm), z = center_z +- half_height_mm.
    *   Sphere: the square of half extent radius_mm, z = center_z +- radius_mm. Both ignore yaw.
+   *   Capsule: capsuleAabb of its radius, half length and tilt.
    *  \detail `terrainZAt(x, y)` supplies layer-0 terrain height; added to center_z when
    *   `ground_relative`. Pure. */
   function structureAabb(s, terrainZAt) {
@@ -254,6 +255,11 @@
       };
     }
 
+    if (s.kind === "capsule") {
+      return capsuleAabb([cx, cy, cz], s.radius_mm, s.half_length_mm || 0, s.tilt_deg || 0,
+                         s.tilt_toward_deg || 0);
+    }
+
     if (s.kind === "frustum" || s.kind === "sphere") {
       var reach = s.kind === "frustum" ? Math.max(s.bottom_radius_mm, s.top_radius_mm) : s.radius_mm;
       var halfHeight = s.kind === "frustum" ? s.half_height_mm : s.radius_mm;
@@ -280,6 +286,110 @@
       minY: arcFootprint.minY, maxY: arcFootprint.maxY,
       minZ: cz - radiusOuter - rise, maxZ: cz + radiusOuter + rise,
     };
+  }
+
+  /** \brief The unit axis of a capsule tilted `tiltDeg` from vertical toward the plan heading
+   *   `towardDeg` (degrees from +x toward +y): (cos t sin p, sin t sin p, cos p). Pure. */
+  function capsuleAxis(tiltDeg, towardDeg) {
+    var p = tiltDeg * Math.PI / 180;
+    var t = towardDeg * Math.PI / 180;
+    return [Math.cos(t) * Math.sin(p), Math.sin(t) * Math.sin(p), Math.cos(p)];
+  }
+
+  /** \brief The exact AABB of a capsule: every point within `radius` of the segment
+   *   `center` +- `halfLength` * capsuleAxis(tiltDeg, towardDeg), so `center` +-
+   *   (halfLength * |a| + radius) per axis. `center` is world [x, y, z] mm. Pure. */
+  function capsuleAabb(center, radius, halfLength, tiltDeg, towardDeg) {
+    var a = capsuleAxis(tiltDeg, towardDeg);
+    var hx = halfLength * Math.abs(a[0]) + radius;
+    var hy = halfLength * Math.abs(a[1]) + radius;
+    var hz = halfLength * Math.abs(a[2]) + radius;
+    return {
+      minX: center[0] - hx, maxX: center[0] + hx,
+      minY: center[1] - hy, maxY: center[1] + hy,
+      minZ: center[2] - hz, maxZ: center[2] + hz,
+    };
+  }
+
+  /** \brief The two plan ends [[x, y], [x, y]] of the axis segment of `record` (a capsule
+   *   structure or a capsule-form feature) projected onto the plan: center_mm -+ half_length_mm *
+   *   (a.x, a.y) with a = capsuleAxis(tilt_deg, tilt_toward_deg); absent fields count as 0. Pure. */
+  function capsulePlanEnds(record) {
+    var a = capsuleAxis(record.tilt_deg || 0, record.tilt_toward_deg || 0);
+    var halfLength = record.half_length_mm || 0;
+    var ex = halfLength * a[0];
+    var ey = halfLength * a[1];
+    var c = record.center_mm;
+    return [[c[0] - ex, c[1] - ey], [c[0] + ex, c[1] + ey]];
+  }
+
+  /** \brief The plan distance from (x, y) to the segment from `a` to `b` ([x, y] each); the
+   *   distance to `a` when the two coincide. Pure. */
+  function distanceToSegment(x, y, a, b) {
+    var dx = b[0] - a[0];
+    var dy = b[1] - a[1];
+    var lenSq = dx * dx + dy * dy;
+    var u = lenSq > 0 ? ((x - a[0]) * dx + (y - a[1]) * dy) / lenSq : 0;
+    u = Math.max(0, Math.min(1, u));
+    return Math.hypot(x - (a[0] + u * dx), y - (a[1] + u * dy));
+  }
+
+  /** \brief The AABB of a feature record. Capsule form: capsuleAabb, with terrainZAt(x, y) at the
+   *   centre added to its z when `ground_relative`. Cliff form: x and y from the points' least
+   *   and greatest +- half_width_mm, z = z_mm. Blocks form: the union of structureAabb over the
+   *   blocks.
+   *  \pre a cliff has at least one point and a blocks feature at least one block. Pure given a
+   *   pure sampler. */
+  function featureAabb(record, terrainZAt) {
+    if (record.form === "cliff") {
+      var xs = record.points_mm.map(function (p) { return p[0]; });
+      var ys = record.points_mm.map(function (p) { return p[1]; });
+      var w = record.half_width_mm;
+      return {
+        minX: Math.min.apply(null, xs) - w, maxX: Math.max.apply(null, xs) + w,
+        minY: Math.min.apply(null, ys) - w, maxY: Math.max.apply(null, ys) + w,
+        minZ: record.z_mm[0], maxZ: record.z_mm[1],
+      };
+    }
+    if (record.form === "blocks") {
+      return record.blocks.map(function (b) { return structureAabb(b, terrainZAt); })
+        .reduce(function (u, b) {
+          return {
+            minX: Math.min(u.minX, b.minX), maxX: Math.max(u.maxX, b.maxX),
+            minY: Math.min(u.minY, b.minY), maxY: Math.max(u.maxY, b.maxY),
+            minZ: Math.min(u.minZ, b.minZ), maxZ: Math.max(u.maxZ, b.maxZ),
+          };
+        });
+    }
+    var c = record.center_mm;
+    var cz = c[2] + (record.ground_relative ? terrainZAt(c[0], c[1]) : 0);
+    return capsuleAabb([c[0], c[1], cz], record.radius_mm, record.half_length_mm,
+                       record.tilt_deg, record.tilt_toward_deg);
+  }
+
+  /** \brief Whether plan point (x, y) lies on a feature, within `toleranceMm`. Cliff: the
+   *   distance to the centre polyline is at most half_width_mm + tolerance. Capsule: the distance
+   *   to the plan projection of the axis segment is at most radius_mm + tolerance. Blocks: inside
+   *   some block's structureAabb grown by the tolerance (`terrainZAt` only feeds that AABB). Pure
+   *   given a pure sampler. */
+  function featurePlanHit(record, x, y, toleranceMm, terrainZAt) {
+    if (record.form === "cliff") {
+      var pts = record.points_mm;
+      for (var k = 0; k < pts.length; k += 1) {
+        var b = pts[Math.min(k + 1, pts.length - 1)];
+        if (distanceToSegment(x, y, pts[k], b) <= record.half_width_mm + toleranceMm) return true;
+      }
+      return false;
+    }
+    if (record.form === "blocks") {
+      return record.blocks.some(function (blk) {
+        var box = structureAabb(blk, terrainZAt);
+        return x >= box.minX - toleranceMm && x <= box.maxX + toleranceMm &&
+               y >= box.minY - toleranceMm && y <= box.maxY + toleranceMm;
+      });
+    }
+    var ends = capsulePlanEnds(record);
+    return distanceToSegment(x, y, ends[0], ends[1]) <= record.radius_mm + toleranceMm;
   }
 
   /** \brief The footprint + z-span AABB of a region record. `terrainZAtLayer(layerIndex, x, y)`
@@ -436,10 +546,12 @@
    *   axis-aligned rectangle
    *   polygon grows its width ("x") or height ("y") by deltaMm about its centre; a wall or any
    *   other polygon is a no-op. A tilted box or wedge (structureTilted) returns null on every
-   *   axis (it resizes through its fields only). */
+   *   axis (it resizes through its fields only), and so does a feature record (`record.form`
+   *   set) or a capsule structure. */
   function resizeRecordBy(record, axis, deltaMm) {
     function floor1(v) { return Math.max(1, v); }
     if (structureTilted(record)) return null;
+    if (record.form !== undefined || record.kind === "capsule") return null;
 
     if (axis === "z") {
       if (record.kind === "box" || record.kind === "wedge") {
@@ -484,8 +596,25 @@
   }
 
   /** \brief A copy of `record` moved by (dx, dy, dz) mm; dz applies to structures and objectives'
-   *   z and to regions' z_min/z_max together, and is ignored by every other kind. Pure. */
+   *   z and to regions' z_min/z_max together, and is ignored by every other plan-shape kind.
+   *   Kind "feature": a capsule form moves `center_mm` by (dx, dy, dz); a cliff moves every
+   *   point by (dx, dy) and both `z_mm` ends by dz; a blocks form moves every block's
+   *   `center_mm` by (dx, dy, dz). Pure. */
   function moveRecordBy(record, kind, dx, dy, dz) {
+    if (kind === "feature") {
+      if (record.form === "cliff") {
+        return Object.assign({}, record, {
+          points_mm: record.points_mm.map(function (p) { return [p[0] + dx, p[1] + dy]; }),
+          z_mm: [record.z_mm[0] + dz, record.z_mm[1] + dz],
+        });
+      }
+      if (record.form === "blocks") {
+        return Object.assign({}, record, {
+          blocks: record.blocks.map(function (b) { return moveRecordBy(b, "structure", dx, dy, dz); }),
+        });
+      }
+      return moveRecordBy(record, "structure", dx, dy, dz);
+    }
     if (kind === "structure") {
       var center = record.center_mm.slice();
       center[0] += dx;
@@ -535,6 +664,11 @@
   window.Editor = window.Editor || {};
   window.Editor.geometry = {
     structureAabb: structureAabb,
+    capsuleAabb: capsuleAabb,
+    capsulePlanEnds: capsulePlanEnds,
+    distanceToSegment: distanceToSegment,
+    featureAabb: featureAabb,
+    featurePlanHit: featurePlanHit,
     structureTilted: structureTilted,
     structureAxes: structureAxes,
     structureLocalCorners: structureLocalCorners,

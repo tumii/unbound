@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/depth_only_frag.spv.h"
 #include "src/unbound/render/distance_fog.hpp"
+#include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/structure_frag.spv.h"
 #include "src/unbound/render/structure_vert.spv.h"
@@ -61,12 +62,10 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 }  // namespace
 
-StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
-                                                float camera_z_mm, bool overview,
-                                                HeightRangeMm const& range,
-                                                StructureStyle const& style,
-                                                render::SceneLight const& light,
-                                                render::ShadowFragUniforms const& shadow) {
+StructureFragUniforms makeStructureFragUniforms(
+    float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
+    HeightRangeMm const& range, StructureStyle const& style, render::SceneLight const& light,
+    render::ShadowFragUniforms const& shadow, bool feature, float emissive, std::uint8_t look) {
     StructureFragUniforms u = {};
     u.camera_pos_mm[0] = camera_x_mm;
     u.camera_pos_mm[1] = camera_y_mm;
@@ -95,6 +94,9 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
         u.light_ambient[c] = light.ambient[c];
     }
     u.shadow = shadow;
+    u.feature[0] = feature ? 1.0f : 0.0f;
+    u.feature[1] = overview ? 0.0f : emissive;
+    u.feature[2] = static_cast<float>(look);
     return u;
 }
 
@@ -102,7 +104,8 @@ std::vector<StructureBatch> mergeStructureBatches(std::vector<StructureBatch> co
     std::vector<StructureBatch> out;
     for (StructureBatch const& b : batches) {
         if (b.index_count == 0) continue;
-        if (!out.empty() && out.back().style == b.style &&
+        if (!out.empty() && out.back().style == b.style && out.back().feature == b.feature &&
+            out.back().look == b.look && out.back().emissive == b.emissive &&
             out.back().first_index + out.back().index_count == b.first_index) {
             out.back().index_count += b.index_count;
         } else {
@@ -121,6 +124,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     m_max_height_mm = range.max_mm;
 
     StructureMesh mesh = buildStructureMesh(map);
+    appendFeatureMeshes(map, &mesh);
     StructureMesh const walls = buildStyledRegionWallMesh(map);
     std::uint32_t const vertex_offset = static_cast<std::uint32_t>(mesh.vertices.size());
     std::uint32_t const index_offset = static_cast<std::uint32_t>(mesh.indices.size());
@@ -356,9 +360,9 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
         SDL_PushGPUFragmentUniformData(cmd, 2, &lights, sizeof(lights));
         for (StructureBatch const& draw : draws) {
-            StructureFragUniforms const frag_uniforms =
-                makeStructureFragUniforms(camera_x_mm, camera_y_mm, camera_z_mm, overview, range,
-                                          draw.style, light, shadow.uniforms);
+            StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
+                camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style, light,
+                shadow.uniforms, draw.feature, draw.emissive, draw.look);
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
         }
