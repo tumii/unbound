@@ -210,7 +210,8 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - every inside point at or above `T` has `helmetSweepOutsideMm(suit, r, f, u) >=
 ///     k_neck_fillet_gap_mm`;
 ///   - the crown's clauses hold below `T - 2 t` on a suit with an anvil (above it the anvil's
-///     bottom blends in).
+///     bottom blends in); there, unlike the crown, some point on the mirror plane just above `T`
+///     is inside (measured on the heavy: `(0, -200, T + 0.5)` at -0.21).
 ///   With `rear_inset_mm` every consequence but the core-back one holds with
 ///   `spineRidgeRearMm(suit, u, rear_inset_mm)` for the rear and `L.backpack_rear + I(u)`
 ///   (`spineRidgeRearMm`'s `I`) for the rear plane. The core-back point, with its stated exception,
@@ -224,7 +225,7 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
                                          double rear_inset_mm = 0.0);
 
 /// \brief The axis-aligned box the spine ridge of `suit` lies in: no point outside it is inside
-///   `spineRidgeOutsideMm`, at any `rear_inset_mm` (an inset only removes solid), and it is mirror
+///   `spineRidgeOutsideMm`, at any `rear_inset_mm`, and it is mirror
 ///   symmetric (`low[0] == -high[0]`); its low `up` is at most `spineRidgeBottomMm(suit) - 2
 ///   k_pack_shell_mm`. On a suit with an anvil (`spineRidgeOutsideMm`'s `X`, `U`, `G`) it also
 ///   covers `|right| <= X + 2 k_pack_shell_mm`, `forward <= G + k_pack_shell_mm` and `up <= U + 2
@@ -241,12 +242,11 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   `k_suit_mesh_vertex_max` vertices; at rest every vertex at least `k_stow_gap - 1 mm` from
 ///   every stow solid of `armLayoutStows(suit)` and each solid's mirror image in `x`, and outside
 ///   every firable column; within `k_suit_mesh_envelope_tolerance_mm` (surface-net rounding) every
-///   vertex has `|right| <= W_t + k_pack_shell_mm` below `T - 2 k_pack_shell_mm`, and on a suit
-///   with an anvil (`spineRidgeOutsideMm`'s `X`) `|right| <= X + k_pack_shell_mm` everywhere, on
-///   a suit without one `|right| <= W_t + k_pack_shell_mm` everywhere; below `T - 3
-///   k_pack_shell_mm` `forward >=
-///   L.backpack_rear`, and from `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there
-///   `forward >= L.backpack_rear + rear_inset_mm`.
+///   vertex has `|right| <= W_t + k_pack_shell_mm` (on a suit with an anvil only below `T - 2
+///   k_pack_shell_mm`, and `|right| <= X + k_pack_shell_mm` everywhere, `X` as
+///   `spineRidgeOutsideMm`); below `T - 3 k_pack_shell_mm` `forward >= L.backpack_rear`, and from
+///   `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there `forward >= L.backpack_rear +
+///   rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
 [[nodiscard]] EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,
                                                  double rear_inset_mm = 0.0);
@@ -265,9 +265,14 @@ struct SpineRidgeSeat {
 ///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
 ///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
 ///   `spineRidgeBottomMm(suit)`; above its top: the crown's, closing just below `T`, on a suit with
-///   neither a socket on the ridge nor an anvil; the anvil's top `U` (`spineRidgeOutsideMm`) on a
-///   suit with one, where between `T` and `U` and within `|r| <= X - 2 k_pack_shell_mm` the line
-///   meets the anvil's rear face on `L.backpack_rear` (within one shell wall). Across the foot's
+///   neither a socket on the ridge nor an anvil; on a suit with an anvil every `u >= U`
+///   (`spineRidgeOutsideMm`'s `U`; the top edge is rounded, so the line already misses at `U`).
+///   On a suit with an anvil, for `T + 2 k_pack_shell_mm <= u <= U - 2 k_pack_shell_mm` and `|r|
+///   <= X - 2 k_pack_shell_mm` at every legal inset, the seat exists and `point[1] -
+///   L.backpack_rear` lies in `[-0.01, k_pack_shell_mm]`: the anvil's rear face on the rear
+///   plane (measured on the heavy: at most 4 mm forward, the firable columns carving none of that
+///   face); nearer `T` or `U` the box's rear edges, rounded by `2 k_pack_shell_mm`, move the seat
+///   forward. Across the foot's
 ///   underside the line hits near the fall's rear: for every `u` in `[B + k_pack_shell_mm, F -
 ///   k_pack_shell_mm]` and `|r| <= k_spine_foot_half_width_mm[suit] - 2 k_pack_shell_mm` with `(r,
 ///   ρ(u), u)` outside every firable column's rounded rim (`exhaustCarveMm > -(k_pack_cell_mm + 2
