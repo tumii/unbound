@@ -15,17 +15,18 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
 
-// How far a main orb slides before it fires along a jet of its field, and between jets: the
-// firing position moves clear of the stowed guns, the pelvis and the cluster's own orbs.
+// How far a main or shoulder orb slides before it fires along a jet of its field, and between
+// jets: the firing position moves clear of the stowed guns, the pelvis, the shoulder joint and
+// the cluster's own orbs.
 // Presentation only (never read by the simulation). Pure.
 namespace unbound {
 inline namespace modelling {
 
 /// \brief One non-zero slide: the orb of `role` on `suit` firing along jet `jet` (right-twin
 ///   frame `(out, forward, up)`) slides `distance_mm` (measured: the least whole millimetre at
-///   which its exhaust column clears the body, legs excepted on down-forward jets, the glutes,
-///   the stows, the other orbs and their trunks, with the whole cluster slid for the same world
-///   exhaust).
+///   which its exhaust column clears the body, legs excepted on a main's down-forward jets, the
+///   glutes, the shoulder joint, the stows, the arm sockets, the other orbs and their trunks,
+///   with the whole cluster slid for the same world exhaust).
 struct MainJetSlide {
     suit::SuitType suit;
     ThrusterRole role;
@@ -33,15 +34,16 @@ struct MainJetSlide {
     I32 distance_mm;
 };
 
-/// \brief Every non-zero slide, by suit, role, then jet index. A (suit, role, jet) without a row
-///   slides 0. Every row's jet is one its role allows on its suit (bit clear in
-///   `thrusterForbiddenMask(suit, role)`, modelling/suit/thruster_field.hpp), so no entry of
-///   `k_main_field_exceptions` has a row.
-inline constexpr std::array<MainJetSlide, 28> k_main_jet_slides{{
+/// \brief Every non-zero slide, by suit, role, then jet index: the mains' rows and the shoulders'
+///   forward-down rows. A (suit, role, jet) without a row slides 0. Every row's jet is one its role
+///   allows on its suit (bit clear in `thrusterForbiddenMask(suit, role)`,
+///   modelling/suit/thruster_field.hpp), so no entry of `k_main_field_exceptions` has a row.
+inline constexpr std::array<MainJetSlide, 31> k_main_jet_slides{{
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, -1, 1}, 68},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, 1, -1}, 85},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {0, -1, 1}, 51},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {1, -1, 1}, 51},
+    {suit::SuitType::k_light, ThrusterRole::k_shoulder, {0, 1, -1}, 1},
     {suit::SuitType::k_medium, ThrusterRole::k_main_lower, {-1, -1, 1}, 42},
     {suit::SuitType::k_medium, ThrusterRole::k_main_lower, {0, -1, 1}, 23},
     {suit::SuitType::k_medium, ThrusterRole::k_main_lower, {1, -1, 1}, 63},
@@ -51,6 +53,7 @@ inline constexpr std::array<MainJetSlide, 28> k_main_jet_slides{{
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {0, -1, 1}, 100},
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {0, 1, -1}, 15},
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {1, -1, 1}, 77},
+    {suit::SuitType::k_medium, ThrusterRole::k_shoulder, {0, 1, -1}, 28},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_lower, {-1, -1, 1}, 45},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_lower, {0, -1, 1}, 98},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_lower, {1, -1, 1}, 90},
@@ -66,6 +69,7 @@ inline constexpr std::array<MainJetSlide, 28> k_main_jet_slides{{
     {suit::SuitType::k_heavy, ThrusterRole::k_main_lower_outer, {1, -1, 1}, 14},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_rear, {0, -1, 1}, 10},
     {suit::SuitType::k_heavy, ThrusterRole::k_main_rear, {1, 1, -1}, 37},
+    {suit::SuitType::k_heavy, ThrusterRole::k_shoulder, {0, 1, -1}, 5},
 }};
 
 /// \brief Where a main role's trunk leaves the ridge at rest: the right twin's root (body frame,
@@ -100,8 +104,9 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
 ///     (`suitThrusters(suit)`), `a` the anchor of `role` (`k_main_slide_anchors`) with `right`
 ///     multiplied by `σ`: back along its trunk.
 ///   So the left twin's slide is the right twin's with `right` negated; `|slide| == d`; every
-///   role without a row (`k_shoulder`, `k_waist`, the heel roles) slides 0 at every jet. A main
-///   role of `suit` with a row has an anchor.
+///   role without a row (`k_waist`, the heel roles) slides 0 at every jet, and `k_shoulder` slides
+///   only along its down-forward jet. Every row that is not down-forward is a main role's and has
+///   an anchor (a down-forward row reads none).
 [[nodiscard]] inline Vec3<double> thrusterJetSlideMm(suit::SuitType suit, ThrusterRole role,
                                                      ThrusterSide side, std::size_t k) {
     JetDirection const g = k_jet_directions[k];
@@ -147,7 +152,9 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
 ///   - the weights are non-negative and sum to 1, so the result is a convex combination of at
 ///     most four jet slides of one cube face; midway between two jets on a face edge (`q` with
 ///     one coordinate `±1/2` between them) it is their mean;
-///   - zero for every role without a row.
+///   - zero for every role without a row; a shoulder's only row is jet `(0, 1, -1)`, so its slide
+///     is zero when `e.y <= 0 || e.z >= 0 || |e.x| >= max(|e.y|, |e.z|)` and non-zero exactly
+///     when `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`.
 ///   Pure.
 [[nodiscard]] inline Vec3<double> thrusterSlideMm(suit::SuitType suit, ThrusterRole role,
                                                   ThrusterSide side, Vec3<double> const& e) {

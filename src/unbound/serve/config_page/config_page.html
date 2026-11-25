@@ -26,7 +26,9 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 .page { display:none; padding:1em 0; }
 .page.active { display:block; }
 #page-connect, #page-tutorial, #page-host, #page-replays, #page-recording, #page-game,
-#page-graphics, #page-sound, #page-input, #page-model { max-width:760px; }
+#page-graphics, #page-sound, #page-input, #page-model, #page-gist { max-width:760px; }
+#page-gist li { margin:0.5em 0; line-height:1.4; }
+#page-gist li b { color:#8fd6a0; font-weight:normal; }
 #page-info { padding:0; }
 #home-mark { width:260px; margin:3em auto 0 auto; }
 #home-mark svg { display:block; width:100%; height:auto; }
@@ -163,14 +165,14 @@ jets down, right mouse jets, Space skis and holds an attach.</p>
 <button class="action" id="setup-keys-manual" onclick="setupKeysManual()">Manual</button>
 </div>
 <div class="setup-step" id="setup-step-tutorial">
-<p>Play the tutorial now, or skip it?</p>
+<p>Play the tutorial now, or skip it and read what sets unbound apart from other jetpack shooters?</p>
 <button class="action" id="setup-tutorial-start" onclick="setupFinish('tutorial')">Tutorial</button>
-<button class="action" id="setup-tutorial-skip" onclick="setupFinish('skip')">Skip</button>
+<button class="action" id="setup-tutorial-skip" onclick="setupFinish('skip')">I am a veteran, give me the gist</button>
 </div>
 <pre id="setup-status"></pre>
 </div></div>
 <div id="subnav">
-<div class="subtabs" data-section="play"><button data-page="connect">connect</button><button data-page="tutorial">tutorial</button><button data-page="host">host</button></div>
+<div class="subtabs" data-section="play"><button data-page="connect">connect</button><button data-page="tutorial">tutorial</button><button data-page="gist">gist</button><button data-page="host">host</button></div>
 <div class="subtabs" data-section="record"><button data-page="replays">replays</button><button data-page="recording">recording</button></div>
 <div class="subtabs" data-section="settings"><button data-page="game">game</button><button data-page="graphics">graphics</button><button data-page="sound">sound</button><button data-page="hud">hud</button><button data-page="input">input</button></div>
 <div class="subtabs" data-section="loadouts"><button data-page="loadouts">loadouts</button><button data-page="model">model</button></div>
@@ -414,6 +416,20 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <p class="dim">Replay the tutorial course from the start.</p>
 <button class="action" id="btn-tutorial" onclick="start('tutorial')">Start tutorial</button>
 <div id="form-tutorial"></div>
+</div>
+<div class="page" id="page-gist">
+<p class="dim">What sets unbound apart from other jetpack shooters, on one page.</p>
+<ul>
+<li><b>Movement:</b> zero air control, but full thrust vectoring (26 directions) and dashing (double tap jet).</li>
+<li><b>Blast back:</b> jetting is more powerful close to the ground and to walls.</li>
+<li><b>Skiing:</b> ski without a direction and there is almost no friction; ski plus a direction actively carves into that direction.</li>
+<li><b>Wall riding:</b> press ski while moving towards a wall to ride it; the jets support you if you are not fast enough; steer up and down with the key into the wall or away from it.</li>
+<li><b>Health:</b> split into a regenerating shield (the same for all suits) and a non-regenerating armor part.</li>
+<li><b>Suits:</b> light, medium and heavy, with 3, 4 and 5 weapon slots, plus melee and an arm weapon slot.</li>
+<li><b>Weapons:</b> most guns come as side-arm, small, medium and large; there are some uniques, often with "honor" and splash versions.</li>
+<li><b>Arm slot:</b> the advanced movement tools sit in the arm slot (impulse grenades, bounce grenades, grappling hook), so they are not available while you hold the flag.</li>
+<li><b>Information:</b> enemies are detected by view and vicinity, and their health bar shows only once fully detected; the wrist laser pings for instant detection and movement prediction.</li>
+</ul>
 </div>
 <div class="page" id="page-host">
 <div class="cfgbar" id="cfg-server"></div>
@@ -2665,7 +2681,7 @@ async function quitPanel() {
   document.body.innerHTML = '<h1>Panel closed.</h1><p>You can close this tab.</p>';
 }
 // Pages per top-bar section; the first one opens when the section has no remembered page.
-const sectionPages = { play: ['connect', 'tutorial', 'host'], record: ['replays', 'recording'],
+const sectionPages = { play: ['connect', 'tutorial', 'gist', 'host'], record: ['replays', 'recording'],
                        settings: ['game', 'graphics', 'sound', 'hud', 'input'],
                        loadouts: ['loadouts', 'model'], info: ['info'], home: ['home'] };
 const lastPage = {};
@@ -2983,12 +2999,15 @@ async function setupKeysManual() {
   showPage('settings', 'input');
   document.getElementById('setup-resume').style.display = 'inline-block';
 }
+// "tutorial" launches the course; "skip" (the veteran option) marks the tutorial done and opens
+// the gist page.
 async function setupFinish(choice) {
   const text = await setupPost('/setup/finish', choice);
   if (text === null) return;
   closeSetupWizard();
   document.getElementById('status').textContent = text;
   await load();
+  if (choice === 'skip') showPage('play', 'gist');
 }
 async function loadPlayers() {
   playersState = await (await fetch('/players')).json();
