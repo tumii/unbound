@@ -961,6 +961,20 @@ cc_test(
 )
 
 cc_test(
+    name = "raindance_ta_test",
+    srcs = ["raindance_ta_test.cc"],
+    data = ["//maps:raindance_ta_fpsmap"],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "dangerous_crossing_t1_test",
     srcs = ["dangerous_crossing_t1_test.cc"],
     data = ["//maps:dangerous_crossing_t1_fpsmap"],
