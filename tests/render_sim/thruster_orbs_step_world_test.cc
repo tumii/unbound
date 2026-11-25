@@ -153,8 +153,10 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
 /// \brief Smoke: for each suit and each of the 26 jet directions `(o, f, u)` an agent spawned
 ///   standing jets for 30 ticks of `stepWorld` with `move_right`/`move_left` for `o = +-1`,
 ///   `move_forward`/`move_back` for `f = +-1`, `jet_held` always and `ski_held` for `u = -1` (jet
-///   down). In every frame no firing orb's flame (`flameClearsOrb` over the drawn flame length)
-///   passes within `R + R/2 + k_thruster_clearance_margin_mm` of another orb's posed centre, and
+///   down). In every frame no firing orb's flame (`flameClearsOrb` over the drawn flame length,
+///   from the orb's posed centre slid for its axis) passes within `R + R/2 +
+///   k_thruster_clearance_margin_mm` of another orb's posed centre slid for the same axis (each
+///   slide `thrusterSlideMm` of the axis in the chest bone's frame, as `thrusterPodAllows`), and
 ///   over the 30 frames at least one orb fires.
 TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFires) {
     GameMap const map = flatFloor();

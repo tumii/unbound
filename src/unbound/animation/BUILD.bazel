@@ -1119,9 +1119,9 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/modelling:thruster_slide",
     ],
 )
 
@@ -1141,9 +1141,9 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/modelling:thruster_slide",
     ],
 )
 
@@ -1250,9 +1250,9 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/modelling:thruster_slide",
     ],
 )
 
@@ -1775,9 +1775,9 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/modelling:thruster_slide",
     ],
 )
 
@@ -1800,10 +1800,10 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:thruster_slide",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-        "//unbound/modelling:thruster_slide",
     ],
 )
 
