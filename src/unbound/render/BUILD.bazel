@@ -2545,6 +2545,7 @@ cc_test(
         ":suit_mesh",
         ":surface_hit",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_exhaust",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_layout_check",
