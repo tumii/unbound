@@ -754,6 +754,10 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (C); `suit_model
     - a gap between bar and back.
   - Over-corrected: the bar reads as a backpack or a yoke on top of the shoulders, or it stands above the shoulder line.
   - Also: say whether DEEP's shoulder plate cutting into the anvil's outer ends (ISSUE 26-11-25-06) and the anvil's bare top face (ISSUE 26-11-25-07) bother you; and whether the anvil reads as a backpack lid from behind (art critic's taste note).
+- P-REN-127 Box-into-frustum joins (stills `generated/sv/frustum-cap-seams/`, the `drop_*` shots against `before_drop_*`). Stock maps draw no crease outlines in 3D, so check on `drop` (red outlines): `./play --host`, `/force map drop`, `bots 0`, 3D at 1280x720, fly over the frustum at (140714, -140714) whose cap is at z 25000.5; if a box can be added in play, use the scene viewer line in the stills folder instead (`--structure box:140714,-134714,23000.5,5000,6000,2000`).
+  - Correct: no outline line across the top where the box meets the round back; the round back's free rim keeps its outline and runs into the box's side edges.
+  - Wrong: a straight line across the join; the free rim missing its outline.
+  - Over-corrected: outlines gone from edges that are not continued by a coplanar face.
 - P-REN-125 MERC pack fall. `./play` (stills `generated/sv/backside-merc-fall/`), team MERC, each suit, full loadout (both stows filled), third person at 1280x720 and 1920x1080: from behind at 3 m, from the exact side at 3 m, a quarter view from below at 2 m; idle, then jet down, back and to each side.
   - Correct: the panel's lower edge turns down in a short steep curve into the back across its whole width, with no hanging end; every main stilt starts inside that curve; no stilt passes through a stowed gun or another orb.
   - Accepted: a recess between the panel's front and the back above the curve (side view); the heavy's outer upper stilt running close under the panel's corner; the heavy's lower stilt nearly touching the lowest stowed gun.
@@ -1815,6 +1819,57 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
     - a cliff point removable below 2;
     - a capsule structure losing its radius on save.
   - Also: press Ctrl+C on the canvas and say whether the tool switching to Cliff gets in the way (ISSUE 26-11-25-05).
+- P-MAP-92 Raindance T1 bases, flag towers, pagodas and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_t1`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t1/`)
+  1. Fly round each base:
+     - Correct: one block whose back is a half cylinder as wide as the block, standing straight in the ground, no slab under the round part, nothing poking out of the top.
+     - A line across the top where block and round back meet would be a defect (stock maps draw no 3D crease outline).
+  2. Each flag tower:
+     - Correct: one smooth tapered tower from the ground to the top, no step at the foot, the 20 × 20 m balcony flat with a 1 m railing round all four edges, the flag on it in front of a door.
+     - Walk through the door: one empty rectangular room. Grab the flag and leave in both directions, light and heavy.
+     - Wrong: clutter on the balcony, a step in the tower, a door too low for the heavy suit.
+  3. Visit pagodas 2 and 3 (near base 1 to the west, near base 2 to the east):
+     - Correct: roof floating over an open bevelled platform whose 45° edges meet the ground.
+     - Pagoda 1 (north of pagoda 2) shows only its roof tip in the terrain, as before.
+  4. Walk and ski the bridge both ways:
+     - Correct: eight single pillars, each one piece whose outer face continues the roof's slant, inner face straight up, no lintel across the deck.
+  5. Say whether pagoda 1's roof tip reads as stray debris and whether base 2's ragged tapered boxes round its back bother you (art critic, ISSUE 26-11-25-10).
+- P-MAP-93 Raindance T2 bases, flag towers, pagodas, side tower and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_t2`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t2/`, `*_r2` for the final bases and pagodas)
+  1. Each base:
+     - Correct: closed front wall between the two wing ramps, no entry, flat top, the back one clean half cylinder as wide as the base, no stepped corners.
+     - Ski up a wing ramp onto the top and off the round back.
+  2. Each flag tower:
+     - Correct: one smooth tapered tower from the ground to the top, no step at the foot, one flat 24 × 24 m deck with a low railing all round.
+     - Walk from the flag through the door into one empty rectangular room and back, light and heavy.
+     - Wrong: clutter on the deck, fins or a separate upper tower, a door too low for the heavy suit.
+  3. Both pagodas: a roof floating over an open bevelled base, the same style as `raindance_t1`'s and `dangerous_crossing_t2`'s.
+  4. Side tower: four straight legs from the base slab to the top block, no bulges, no bars between them.
+  5. Bridge: eight single pillars (straight inside, slanted outside up to the roof bars), no lintels; walk and ski the deck both ways.
+  6. Also: the flag disc stands on the deck in front of the door (the viewer cannot draw map flags); say whether the 5 cm lip from the round back onto the block top is felt when skiing.
+- P-MAP-94 Raindance TA bases, flag towers, pagodas and pads. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_ta`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-ta-1/`)
+  1. Each base:
+     - Correct: one closed block whose back is a clean half cylinder, a flat roof with six slim tapered antennas, two steep ramps left and right up to the roof, and a flatter ramp in the middle up to a closed front wall.
+     - Ski up a side ramp onto the roof and off the round back.
+     - Wrong: voxel stairs, clutter, or a ramp that ends below the roof.
+  2. Each flag tower:
+     - Correct: one square tapered tower from the ground to the top, one flat deck with a flat railing at the edge, the flag in front of a door into one empty room.
+     - Take the flag and leave both ways, light and heavy.
+     - Wrong: the old round shaft or caps, clutter on the deck.
+  3. Pagodas:
+     - Correct: a square roof floating 6 m over a square bevelled base whose edges meet the ground, the same style as `dangerous_crossing_ta`'s.
+  4. Vehicle pads:
+     - Correct: a flat round disc whose edge slopes 45° into the ground all round, no hole.
+     - Wrong: a disc floating above the ground at its rim.
+  5. Also: say whether the square flag tower and the front ramp ending in a blank wall read right (art critic's taste notes).
+- P-MAP-95 Raindance TA mid-field. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_ta`, `bots 0`, 3D at 1280x720. (stills `generated/sv/mapfixes-raindance-ta-2/`, `before_*` for the classic)
+  1. Each forward tower:
+     - Correct: one rectangular tower with a slanted top roof and one tapered antenna, a side tower whose roof slopes from the hill up to the main tower, and a flat ledge on the east side.
+     - Wrong: voxel steps, round arcs, a hollow frame.
+     - Judge whether the ledge should stay.
+  2. Each heap: one round, flat-topped mound about 5 m high.
+  3. Bridge:
+     - Correct: one flat deck with a low railing along both edges, eight identical pillars (four per side), a roof of two straight bars joined by four crossbars over the pillars, symmetric from every side, no lintels or girder clutter.
+     - Ski across both ways; the deck runs into the hillsides at both ends as before.
+  4. Decide (ISSUE 26-11-25-13): the side tower now reads as a ramp from the terrain to 172 m, 8 m under the tower top, where the original had walls to about 157 m and a sloped roof; the east ledge, a staircase in the original, is a 4 m block a walking suit cannot climb.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.

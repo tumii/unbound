@@ -1,6 +1,6 @@
 # PLAN-backside-shoulder-waist-roots: shoulder roots in the ridge's top corners, the heavy's waist between the stows
 
-Status: ready
+Status: ready (Amendment 1, for the same coder on its branch, after the first round's smoke findings)
 Pair: normal (recommended: the rules are fixed by probe and quoted; thin margins on two relations, all measured)
 Backlog source: docs/backlog/final-backside-redesign.md (series step 7 of 9): "the heavy's waist thrusters originate from between the stows, closer to the front (towards the player model)"; "all thruster, utility and aux arm roots shall be embedded into the back ridge, nothing shall float. The shoulder thrusters get an extended ridge where they can originate from"; the sketches (shoulder trunks leaving the ridge's top corners up and outward; the heavy's waist trunks leaving the ridge's flanks between the two stow rows, straight out to the side).
 Concept sources: `guidance/unbound - armors - public summary.csv` row "general,build into armor, no big backpack jetpack; main parts in legs and left/right back of the upper body, smaller thrusters distributed elsewhere". No deviation or under-playtest file touches these roots.
@@ -56,8 +56,17 @@ Cited from the code at eba8daf and probes sw-1..4, re-read at 443f0d0 (`PLAN-bac
   - Constants `k_root_shoulder_share` 0.75, `k_ridge_root_up_mm`, `k_root_flank_gap_mm`, `k_root_pitch_mm`.
   - `ThrusterRoot::arrival_reach_mm` (`k_root_arrival_reach_mm` 35 on mains, `+inf` otherwise) is passed by `addThrusters` (`render/entity_effects`).
   - Trunk clauses (ahead, body, seat, ridge, stows, other orbs, pairs, light and medium bend). merc-fall dropped the trunk-against-pack-panel clause and added MERC stilt clauses for main pods only (the stilt from `point` to `c`, radius `q(s)`). MERC draws every non-heel pod as a stilt (`entity_effects.cpp` `addThrusters`, `ThrusterStyle::k_orb`), so its shoulder and waist stilts have no clause against the pack today; this plan's MERC stilt clauses cover them.
-- `src/unbound/render/pack_ridge.cpp` (after `PLAN-backside-anvil`):
-  - `SpineModel::anvil` (`X`, `U`, `G`), `roundedBoxMm`, `anvilOutsideMm` (box rounded `2t`, carved by columns plus a cell and by the helmet sweep), united by `smin_{2t}`.
+- `src/unbound/render/pack_ridge.cpp`, as landed at ab41770 (`PLAN-backside-anvil`):
+  - `SpineModel::anvil`, a `std::optional<std::array<double, 3>>` (`X`, `U`, `G`);
+  - `roundedBoxMm`;
+  - `anvilOutsideMm`: the box `(-X, rear, top_up)`–`(X, G, U)` rounded `2t`, carved below `2 k_pack_cell_mm + 20` by columns plus a cell, and cut by the helmet sweep;
+  - united by `smin_{2t}` after the plain ridge's clips.
+  - The anvil's smoke check lives in `spine_anvil_test`.
+- `src/unbound/render/pack_ridge.hpp` (ab41770), the landed clauses this plan's deltas below build on:
+  - "every point with `|r| >= W_t + t` and `u <= T - 2 t` is outside", and on the anvil suit "`|r| >= X + t` or `u >= U + t`";
+  - "every point behind `L.backpack_rear` and below `T - 3 t` is outside";
+  - "every inside point at or above `T` has `helmetSweepOutsideMm >= k_neck_fillet_gap_mm`";
+  - `spineRidgeRearSeat`'s anvil band `T + 2t <= u <= U - 2t`.
   - `packRidgeOutsideMm` (443f0d0): the panel `smax_{2t}(packBodyOutsideMm, F - u)` united by `smin_{2t}` with the fall (`panelFallOutsideMm`), then the hard clips `max(·, B - u, h, min(max(P - f, carve), F + 2t - u))`. Here `h = cavityDepthMm` is the largest `R + k_pack_orb_gap_mm - |p - c|` over the chest orbs, which are every pod with `thrusterBone == k_chest`: the mains, the shoulders and the waist. Above `F + 3t` the zero set equals `packBodyOutsideMm`'s outside the cavities.
 - Geometry (sw-1):
 
@@ -68,7 +77,7 @@ Cited from the code at eba8daf and probes sw-1..4, re-read at 443f0d0 (`PLAN-bac
   | heavy | 1720 | 101.5 | -213 | (360, -270, 1905) | 260 | (anvil `X` 288.35 already beyond) |
 
   Heavy waist orb `(290, -190, 1411)`. Heavy stows: small top 1429.8, medium bottom 1443.0.
-- Issues: ISSUE 26-11-16-12's remaining half (the heavy shoulder trunk drawn through the pad) closes here; the coder deletes the file and its two `\todo` links (`mount_mesh.hpp` `buildArmPadMesh`, `thruster_root.hpp`).
+- Issues: ISSUE 26-11-16-12's remaining half (the heavy shoulder trunk drawn through the pad) closes here; the coder deletes the file and its one remaining `\todo` link (`mount_mesh.hpp:80`, `buildArmPadMesh`; ab41770 has no link in `thruster_root.hpp`). Afterwards `grep -rn "26-11-16-12" src` prints nothing.
 
 ## Design
 
@@ -198,8 +207,10 @@ struct SpineShoulderArm {
 
 `spineRidgeOutsideMm` Doxygen, added consequences:
 - On a suit without the anvil whose arm has `end != corner`, the arm (the capsule of `corner`–`end`, radius `k_spine_arm_radius_mm`, both sides) is united by `smin_{2t}`, carved like the anvil: every point on the segment `corner end` is inside.
-- Every inside point at or above `T - 2t` has `helmetSweepOutsideMm >= k_neck_fillet_gap_mm`.
-- The `|r| >= W_t + t` clause becomes: for `u <= T - 2t`, and outside the arm's capsule grown by `t`.
+- The landed helmet clause (every inside point at or above `T`) holds with the arms. The arm is cut by the sweep wherever it is evaluated (measured: the points the arm adds keep at least 76.7 mm from the sweep, sw-3 `ARM_SOLID`).
+- The landed `|r| >= W_t + t` and `u <= T - 2t` clause holds outside the arm's capsule grown by `2t`. The arm reaches `|r| = W_t - 2t + 25` there, beyond `W_t + t`.
+- The landed "behind `L.backpack_rear` and below `T - 3t`" clause holds everywhere, with no exception, through Amendment 1's hard rear cut. Without the cut, the light's capsule reaches 0.19 mm behind the rear plane at `T - 3t` (`K.forward - P = 23.5 < 25`, from `K = (48.8, -115.5, 1404.0)`, `P = -139`, `T = 1420`) and the blend fills up to `t/2` further.
+- Why `2t`: `smin_{2t}` lowers a value by at most `(2t - |a - b|)² / (8t)`. With the arm term at least `2t` and the plain term `a >= 0`, that is at most `a² / (8t) <= a` for `a <= 8t`, so the point stays outside.
 
 `packRidgeOutsideMm` Doxygen, added: the panel-and-fall union is united by `smin_{2t}` with the same top extension (anvil or arms) as `spineRidgeOutsideMm`, before the hard clips. Its consequences above `F + 3t` (equal to `packBodyOutsideMm`'s zero set) hold outside the extension's box grown by `2t`. Every other landed consequence stays: the cavity clause, below `B`, below `F + 2t` behind `P` or in a column, the fall's width and solidity.
 
@@ -260,6 +271,73 @@ All in `render`. Size:
   - medium shoulder stow 7.91, arm solid stow 8.21;
   - MERC stilts ≥ 12.08 after exit, ≥ 15.74 clearances.
 
+## Amendment 1 (after the first coder round)
+
+For the same coder on branch `worktree-agent-a429779528da2e8f9`, on top of its commits ea64a68, 1736289 and f28efdc. Where this section and the sections above disagree, this one holds.
+
+### Findings (orchestrator's smoke run on f28efdc)
+
+1. `suit_mesh_test`, DEEP medium:
+   - `EverySpineChevronVertexKeepsTheColumnsTheStowsAndTheOrbs`: chevron vertices 0.41 mm from a stow solid (promise 4 mm), and up to +0.97 inside a firable column;
+   - `EverySpineChevronCellEnclosesAPositiveVolumeSeenFromOutside`: 4 open edges.
+2. `pack_ridge_test`, MERC medium, `EveryRidgeVertexKeepsTheStowGap...`: a vertex 3.43 mm from a stow, at (-69, -170.6, 1551.5), behind `P`.
+3. `pack_ridge_test`, `TheInsetMeshKeepsTheMeshClauses/0` (light, test inset): 2 vertices 0.35 mm past the moved rear plane.
+
+### Cause
+
+- The arm does not follow the rear plane:
+  - DEEP's medium ridge is inset by `k_plate_seat_gap + 3 plate_thickness = 1 + 27 = 28` mm near the top, so its rear plane there is at `forward = -141`. The arm (`K.forward = -138`, radius 25), the shoulder root (`forward = -149.2`) and the trunk's exit (-151.9) all lie behind it, where the chevron grid's top seats ride onto the arm.
+  - On MERC the `smin_{2t}` blend of the panel with the arm fills up to `t/2` behind the arm's surface, past `P` toward a stow.
+- The tests excluded the arm's capsule grown by `t`. The blend reaches `2t`, the number this plan's Doxygen deltas use.
+
+Moving the arm forward of DEEP's inset plane is impossible: the medium's flat front at the top lies at -107, so the capsule cannot sit 25 mm in front of -141.
+
+### Decisions (probe sw-5: BASE f28efdc; the three changes below turned all four failures green and kept `suit_mesh_test`, `pack_ridge_fall_test`, `spine_anvil_test`, `thruster_root_test` and `core_muscle_test` green; the only new failure was the test pinning the old `spineRidgeWholeSectionTopMm`, which this amendment changes; `generated/probe/sw-5/`)
+
+A1. **Hard rear cut near the arm** (`pack_ridge.cpp`). With `D(p)` the distance from `(|r|, f, u)` to the arm's segment `corner–end` and `P = L.backpack_rear` (`model.rear`, inset 0, for both functions):
+- `armRearCut(p) = min(P - f, 2t - (D(p) - k_spine_arm_radius_mm))`, `-infinity` without an arm (anvil or none).
+- `spineRidgeOutsideMm = max(smin_{2t}(plain, topExtension), armRearCut)`.
+- `packRidgeOutsideMm`: right after its `smin_{2t}` with the top extension, `value = max(value, armRearCut)`, then the landed clips.
+- So no point within `2t` of the arm's capsule lies behind `P` on any suit or faction. The cut only removes solid.
+- Roots are unchanged: the shoulder exits lie in front of `P` (light -127.5 against -139, medium -151.9 against -169), so the root rule's walk never meets the cut.
+
+A2. **The plain section ends below the arm's blend** (`spineRidgeWholeSectionTopMm`). On a suit with an arm the result is `min(old, min(corner.up, end.up) - k_spine_arm_radius_mm - 2t)`:
+- light: 1396 → 1363;
+- medium: 1546 → 1513;
+- heavy: unchanged, 1618.5.
+
+Effects:
+- DEEP's medium chevron stack (`spineChevrons`, top `spineRidgeWholeSectionTopMm`) ends 33 mm lower, below the horn;
+- the light has no chevrons;
+- `core_muscle.hpp`'s mirror-plane clause checks a shorter range.
+
+New `\brief`: "The highest height (mm, body frame) at which `suit`'s spine ridge is its plain section, so a seat's normal turns with the section alone: `T - 3 k_pack_shell_mm` on a suit with a socket on the ridge, under the boss's blend; on one without, the foot of the crown, `c = T - h` as `spineRidgeOutsideMm` defines it; on a suit with a shoulder arm (`spineShoulderArm(suit).end != .corner`) no higher than the arm's lowest point less `k_spine_arm_radius_mm + 2 k_pack_shell_mm`, under the arm's blend."
+
+A3. **Doxygen deltas and test exclusions use `2t`** (`pack_ridge.hpp`, the tester's tests):
+- the `|r| >= W_t + t` clause holds outside the arm's capsule grown by `2t`;
+- the rear-plane clause (behind `P`, below `T - 3t`) now holds with no exception (A1);
+- with `rear_inset_mm > 0`, every consequence stated with `spineRidgeRearMm(suit, u, rear_inset_mm)` for the rear and the moved rear plane holds outside the arm's capsule grown by `2t`. The arm does not follow the inset: on DEEP's medium it stands up to 28 mm behind the inset plane, down to `P` where A1 cuts it, above the chevrons (A2). The arm end's capsule reaches `forward = -169.8`, from `E.forward = -144.8`.
+- `spineRidgeOutsideMm`'s `\detail` names the cut. `packRidgeOutsideMm`'s `\detail` names it too, among its clips.
+
+A4. **Deviations accepted:**
+- the new edges `render:thruster_root -> //unbound/kinematics:weapon_pose` (the stow solids' type for `u_w`) and `-> render:thruster_stalk` (`k_thruster_stalk_radius_mm`), with their `scripts/dependency_rules.txt` lines;
+- the `TopExtension` variant (anvil | arm | none) and `topExtensionOutsideMm` in place of `anvilOutsideMm`.
+
+### Coder steps (same branch)
+
+1. `pack_ridge.cpp`: `armRearCut` as A1 (the probe's `armRearCutMm`, patch in `generated/probe/sw-5/probe.patch`, without its print test), applied in both functions; `spineRidgeWholeSectionTopMm` as A2. Builds.
+2. `pack_ridge.hpp`: the `\brief` of A2 and the Doxygen of A1 and A3. Builds.
+3. Hand off; no coder step touches tests.
+
+### Tester (same branch)
+
+- Arm exclusions in `pack_ridge_test` grow by `2 k_pack_shell_mm` (`nearArm`, `armBandLow`).
+- `TheWholeSectionEndsUnderTheBossOrAtTheCrownWhichStillClosesWhenInset` follows A2's `\brief`. On the light and medium the top equals `min(T - 3t, armLowest - r_a - 2t)`, read from `spineShoulderArm`, not as literals.
+- New: on every suit and both factions' functions, for points within `2t` of the arm's capsule and behind `L.backpack_rear`, `spineRidgeOutsideMm` (every legal inset) and `packRidgeOutsideMm` are `>= 0`.
+- New: every shoulder root still lies inside both functions. That is the existing smoke; keep it.
+
+Playtest addition to P-REN-127 (DEEP medium): the chevron stack ends below the shoulder horns; the horns stand behind the inset plate without a gap to it. Wrong: a chevron riding over a horn, or a horn cut flat with a visible slot.
+
 ## Acceptance criteria
 
 1. `pack_ridge` holds `k_spine_arm_reach_share`, `k_spine_arm_radius_mm`, `SpineShoulderArm`, `spineShoulderArm` and the top extension as Design states. `spineRidgeOutsideMm` and `packRidgeOutsideMm` unite it; the bounds cover it.
@@ -281,7 +359,8 @@ All in `render`. Size:
 
 `spineRidgeOutsideMm` and `packRidgeOutsideMm`:
 - The anvil plan's clauses with the arms added.
-- The helmet clause for inside points at or above `T - 2t` (grid over the extension's bounds).
+- The helmet clause for inside points at or above `T` (grid over the extension's bounds).
+- The `|r| >= W_t + t` and rear-plane clauses on a grid that skips the arm's capsule grown by `2t`. Every suit keeps `spine_anvil_test` green.
 - On every suit, `spineShoulderArm(suit).corner` is inside `packRidgeOutsideMm` too (MERC's extension).
 - `packRidgeOutsideMm`'s landed clauses (`pack_ridge_test`, `pack_ridge_fall_test`) still pass. The cavity clause especially: every point within `R + k_pack_orb_gap_mm` of a chest orb's centre is outside, now including grid points sampled over the extension's bounds.
 
@@ -313,7 +392,7 @@ P-REN-127 `./play`, teams CORE, DEEP and MERC, each suit, full loadout, third pe
 
 1. `pack_ridge.{hpp,cpp}`: constants, `SpineShoulderArm`, `spineShoulderArm`, the top extension (rename the anvil term, add the arm), both unions, bounds, Doxygen. Builds. `thruster_root_test`'s shoulder clauses fail until step 2 lands.
 2. `thruster_root.{hpp,cpp}` and `BUILD.bazel`: the rules, removals, deps, Doxygen. Builds.
-3. Delete ISSUE 26-11-16-12's file and its links (`mount_mesh.hpp`, `thruster_root.hpp`). Run `scripts/dependency-graph.sh --check` and adjust `scripts/dependency_rules.txt` only if it asks. Builds.
+3. Delete ISSUE 26-11-16-12's file and its link (`mount_mesh.hpp`; `grep -rn "26-11-16-12" src` prints nothing afterwards). Run `scripts/dependency-graph.sh --check` and adjust `scripts/dependency_rules.txt` only if it asks. Builds.
 4. Look at all three factions and suits in `./play`; hand off.
 
 No coder step touches tests or merges. This plan runs after `PLAN-backside-anvil` lands (it needs the anvil term), never in parallel with another `pack_ridge` plan.
@@ -332,7 +411,7 @@ None.
 - [x] Every number has a source, and every criterion and Design sentence was recomputed from those numbers.
 - [x] Every "Current state" claim and every relied-on library behaviour is cited from code read for this plan.
 - [x] Geometric premises carry probe results (sw-1, sw-3, sw-4, BASE eba8daf on anvil-4's rule, sanity passed; carried over to 443f0d0 by the argument under Design step 6); derived data listed.
-- [x] Playtest ID P-REN-127 is free (after P-REN-125/126); issue IDs exist; no scene shot times; no "with tests" in coder steps.
+- [x] Playtest step named P-REN-127; the orchestrator gives it the next free ID on filing (P-REN-125 and -126 are taken). Issue IDs exist; no scene shot times; no "with tests" in coder steps.
 - [x] No new dependency edge beyond an already allowed one; no cycle.
 - [x] Blast radius filled in; one module.
 - [x] Simulation invariants untouched (render only).
