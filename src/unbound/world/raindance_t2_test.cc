@@ -11,10 +11,12 @@
 #include <cstddef>
 #include <iterator>
 #include <numbers>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -66,11 +68,12 @@ struct Base {
     double z_bottom;
     double z_top;
     double z_c;
+    double z_c_top;  // round back's top, just under the block top
 };
 
 Base const k_bases[] = {
-    {"baseA", {-159936.056075, 349165.754590, -89.9544}, 71628.7, 93628.7, 70628.7},
-    {"baseB", {91206.641391, -390051.121550, 89.9544}, 63829.2, 85829.2, 63829.2},
+    {"baseA", {-159936.056075, 349165.754590, -89.9544}, 71628.7, 93628.7, 70628.7, 93578.7},
+    {"baseB", {91206.641391, -390051.121550, 89.9544}, 63829.2, 85829.2, 63829.2, 85779.2},
 };
 
 struct Tower {
@@ -94,8 +97,8 @@ struct Pagoda {
 };
 
 Pagoda const k_pagodas[] = {
-    {"pagodaA", {-95434.944, 392245.302, 141.13}, 72454.7, 78454.7, 1000.0},
-    {"pagodaB", {18733.445, -437082.110, -30.3668}, 66410.5, 72410.5, 2000.0},
+    {"pagodaA", {-95434.944, 392245.302, 141.13}, 74900.0, 80900.0, 1000.0},
+    {"pagodaB", {18733.445, -437082.110, -30.3668}, 70000.0, 76000.0, 2000.0},
 };
 
 Frame const k_side{152150.4, 376697.0, 0.0};
@@ -133,7 +136,7 @@ TEST_F(RaindanceT2Test, BaseRoundBackIsOneCylinder) {
         SCOPED_TRACE(b.name);
         for (double a_deg = 90.0; a_deg <= 270.0; a_deg += 15.0) {
             double const a = a_deg * std::numbers::pi / 180.0;
-            for (double z = b.z_c + 500.0; z <= b.z_top - 500.0; z += 1000.0) {
+            for (double z = b.z_c + 500.0; z <= b.z_c_top - 500.0; z += 1000.0) {
                 EXPECT_TRUE(solid(b.frame, k_uc + 19650.0 * std::cos(a), 19650.0 * std::sin(a), z))
                     << "a " << a_deg << " z " << z;
                 EXPECT_FALSE(solid(b.frame, k_uc + 19850.0 * std::cos(a), 19850.0 * std::sin(a), z))
@@ -143,10 +146,30 @@ TEST_F(RaindanceT2Test, BaseRoundBackIsOneCylinder) {
     }
 }
 
+TEST_F(RaindanceT2Test, BaseRoundBackTopsOutBelowTheBlockTop) {
+    for (Base const& b : k_bases) {
+        SCOPED_TRACE(b.name);
+        ASSERT_LT(b.z_c_top, b.z_top);
+        double const mid = 0.5 * (b.z_c_top + b.z_top);
+        for (double a_deg = 120.0; a_deg <= 240.0; a_deg += 15.0) {
+            double const a = a_deg * std::numbers::pi / 180.0;
+            double const u = k_uc + 15000.0 * std::cos(a);
+            double const v = 15000.0 * std::sin(a);
+            if (u <= k_uc && std::abs(v) > 10000.0) {
+                continue;  // over the wings, which keep their own top
+            }
+            if (u < k_uc - 1.0) {
+                EXPECT_TRUE(solid(b.frame, u, v, b.z_c_top - 10.0)) << "a " << a_deg;
+                EXPECT_FALSE(solid(b.frame, u, v, mid)) << "a " << a_deg;
+            }
+        }
+    }
+}
+
 TEST_F(RaindanceT2Test, BaseTopIsFlat) {
     for (Base const& b : k_bases) {
         SCOPED_TRACE(b.name);
-        for (double u : {-60000.0, -50000.0, -40000.0, -20000.0, 0.0}) {
+        for (double u : {-40000.0, -20000.0, 0.0}) {
             for (double v = -9000.0; v <= 9000.0; v += 3000.0) {
                 EXPECT_TRUE(solid(b.frame, u, v, b.z_top - 100.0)) << "u " << u << " v " << v;
                 EXPECT_FALSE(solid(b.frame, u, v, b.z_top + 100.0)) << "u " << u << " v " << v;
@@ -267,6 +290,23 @@ TEST_F(RaindanceT2Test, PagodaRoofFloatsOverAnOpenBevelledBase) {
                 EXPECT_FALSE(solid(p.frame, r, 0.0, p.z_b - d + 100.0)) << "bevel u " << r;
                 EXPECT_TRUE(solid(p.frame, 0.0, r, p.z_b - d - 100.0)) << "bevel v " << r;
                 EXPECT_FALSE(solid(p.frame, 0.0, r, p.z_b - d + 100.0)) << "bevel v " << r;
+            }
+        }
+    }
+}
+
+TEST_F(RaindanceT2Test, PagodaBaseTopClearsTheTerrain) {
+    double const top_half = 10950.0;
+    for (Pagoda const& p : k_pagodas) {
+        SCOPED_TRACE(p.name);
+        for (double a = -1.0; a <= 1.0; a += 0.25) {
+            for (double s : {-1.0, 1.0}) {
+                for (auto [u, v] : {std::pair{a * top_half, s * top_half},
+                                    std::pair{s * top_half, a * top_half}}) {
+                    Vec3<double> const w = toWorld(p.frame, u, v, 0.0);
+                    MilliMeterF64 const g = sampleGround(*map, w.x * mm, w.y * mm).height_mm;
+                    EXPECT_LT(g, p.z_b * mm) << "top outline u " << u << " v " << v;
+                }
             }
         }
     }
