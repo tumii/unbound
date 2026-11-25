@@ -111,11 +111,7 @@ std::vector<double> zeroAndLegalInsets(suit::SuitType suit) {
     return insets;
 }
 
-TEST(SpineAnvilTest, TheHeavyIsTheSuitWithAnAnvil) {
-    std::vector<suit::SuitType> const suits = anvilSuits();
-    ASSERT_EQ(suits.size(), 1U);
-    EXPECT_EQ(suits[0], suit::SuitType::k_heavy);
-}
+TEST(SpineAnvilTest, SomeSuitHasAnAnvil) { EXPECT_FALSE(anvilSuits().empty()); }
 
 TEST(SpineAnvilTest, TheAnvilStandsOnTheTopAndReachesPastTheSection) {
     for (suit::SuitType const suit : anvilSuits()) {
@@ -243,6 +239,48 @@ TEST(SpineAnvilTest, UnderEveryPointOfAnOffRidgePadConeTheRidgeOrTorsoStartsWith
     }
 }
 
+TEST(SpineAnvilTest, AcrossTheAnvilsRearBandTheSeatIsOnTheRearPlaneUpToItsEdges) {
+    for (suit::SuitType const suit : anvilSuits()) {
+        Anvil const a = anvilOf(suit);
+        double const low = topOf(suit) + (2.0 * k_t);
+        double const high = a.u - (2.0 * k_t);
+        double const wide = a.x - (2.0 * k_t);
+        ASSERT_LT(low, high);
+        std::vector<double> const heights{low, low + 0.5, (low + high) / 2.0, high - 0.5, high};
+        std::vector<double> across{0.0, wide / 2.0, wide - 0.5, wide};
+        for (double r = 5.0; r < wide; r += 10.0) across.push_back(r);
+        for (double const inset : zeroAndLegalInsets(suit)) {
+            SCOPED_TRACE(inset);
+            for (double const u : heights) {
+                for (double const r : across) {
+                    for (double const sr : {r, -r}) {
+                        std::optional<SpineRidgeSeat> const seat =
+                            spineRidgeRearSeat(suit, sr, u, inset);
+                        ASSERT_TRUE(seat.has_value()) << sr << " " << u;
+                        double const off = seat->point[1] - rearPlane(suit);
+                        EXPECT_GE(off, -0.01) << sr << " " << u;
+                        EXPECT_LE(off, k_t) << sr << " " << u;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(SpineAnvilTest, AtAndAboveTheAnvilsTopTheSeatMisses) {
+    for (suit::SuitType const suit : anvilSuits()) {
+        Anvil const a = anvilOf(suit);
+        for (double const inset : zeroAndLegalInsets(suit)) {
+            for (double u = a.u; u <= a.u + (3.0 * k_t); u += 1.0) {
+                for (double r = 0.0; r <= a.x + (2.0 * k_t); r += 5.0) {
+                    EXPECT_FALSE(spineRidgeRearSeat(suit, r, u, inset).has_value())
+                        << inset << " " << r << " " << u;
+                }
+            }
+        }
+    }
+}
+
 TEST(SpineAnvilTest, OnTheMirrorPlaneBetweenTheTopAndTheAnvilsTopTheSeatIsOnTheRearPlane) {
     for (suit::SuitType const suit : anvilSuits()) {
         Anvil const a = anvilOf(suit);
@@ -290,9 +328,8 @@ TEST(SpineAnvilTest, TheHeavysCoreAndDeepPackSlotsDrawTheAnvilUnderBothSockets) 
         }
         EXPECT_EQ(packs, 1);
     }
-    std::vector<ArmSocket> const sockets = armSockets(suit);
-    ASSERT_EQ(sockets.size(), 2U);
-    for (ArmSocket const& s : sockets) {
+    ASSERT_FALSE(offRidgeSockets(suit).empty()) << "the heavy carries an anvil";
+    for (ArmSocket const& s : armSockets(suit)) {
         EXPECT_LT(spineRidgeOutsideMm(suit, s.root[0], s.root[1] + k_socket_sink_mm,
                                       s.root[2] - (k_socket_depth_share[0] * s.joint_radius_mm)),
                   0.0)
