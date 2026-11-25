@@ -942,6 +942,24 @@ cc_test(
     ],
 )
 
+# The hand-edited default raindance_t2: closed one-block bases with a round back; one-frustum flag
+# towers with a room, door, clear deck and railing; floating pagoda roofs over bevelled bases;
+# one-piece side-tower legs; one-piece bridge pillars with no lintel.
+cc_test(
+    name = "raindance_t2_test",
+    srcs = ["raindance_t2_test.cc"],
+    data = ["//maps:raindance_t2_fpsmap"],
+    deps = [
+        ":map_data",
+        ":structure_contains",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "dangerous_crossing_t1_test",
     srcs = ["dangerous_crossing_t1_test.cc"],
