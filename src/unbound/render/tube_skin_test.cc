@@ -299,5 +299,48 @@ TEST(TubeSkinSmoke, StalkPathFormsAnOutwardSurfaceHuggingItsAxis) {
     expectOutward(mesh, rings);
 }
 
+TEST(TubeStripeEdgeWeightTest, TheFadeLiesInsideTheRangeOfACosine) {
+    EXPECT_GT(k_tube_stripe_edge_fade_start, 0.0);
+    EXPECT_LT(k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_end);
+    EXPECT_LE(k_tube_stripe_edge_fade_end, 1.0);
+}
+
+TEST(TubeStripeEdgeWeightTest, AtAndBelowTheFadeStartNoStripeShows) {
+    static_assert(tubeStripeEdgeWeight(0.0) == 0.0);
+    for (double const facing :
+         {0.0, 0.5 * k_tube_stripe_edge_fade_start, k_tube_stripe_edge_fade_start}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(facing), 0.0) << facing;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, AtAndAboveTheFadeEndTheStripeShowsInFull) {
+    for (double const facing :
+         {k_tube_stripe_edge_fade_end, 0.5 * (k_tube_stripe_edge_fade_end + 1.0), 1.0}) {
+        EXPECT_EQ(tubeStripeEdgeWeight(facing), 1.0) << facing;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, BetweenItIsTheSmoothstepOfTheLinearShare) {
+    for (double const share : {0.1, 0.25, 0.5, 0.75, 0.9}) {
+        double const facing =
+            k_tube_stripe_edge_fade_start +
+            (share * (k_tube_stripe_edge_fade_end - k_tube_stripe_edge_fade_start));
+        EXPECT_NEAR(tubeStripeEdgeWeight(facing), share * share * (3.0 - (2.0 * share)), 1e-12)
+            << share;
+    }
+}
+
+TEST(TubeStripeEdgeWeightTest, IsMonotoneOverTheWholeFacingRange) {
+    constexpr int k_steps = 400;
+    double previous = tubeStripeEdgeWeight(0.0);
+    for (int i = 1; i <= k_steps; ++i) {
+        double const w = tubeStripeEdgeWeight(static_cast<double>(i) / k_steps);
+        EXPECT_GE(w, previous) << i;
+        EXPECT_GE(w, 0.0);
+        EXPECT_LE(w, 1.0);
+        previous = w;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
