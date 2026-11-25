@@ -94,17 +94,40 @@ void forEveryRoot(Check const& check) {
     }
 }
 
-// The trunk of a pod at rest toward exhaust `axis`, composed as the header composes it, in the body
-// frame: one span from the root, its arrival handle capped by the root's reach.
-std::vector<TubeSample> trunkAlong(ThrusterGeometry const& pod, ThrusterRoot const& root,
-                                   V const& axis) {
+// The trunk of a pod at rest toward exhaust `axis`, drawn to the orb centre `centre` (body frame,
+// mm), composed as the header composes it: one span from the root, its arrival handle capped by the
+// root's reach.
+std::vector<TubeSample> trunkTo(ThrusterGeometry const& pod, ThrusterRoot const& root,
+                                V const& centre, V const& axis) {
     double const depth = k_pod_outlet_depth_share * whole(pod.radius);
-    std::vector<CubicSpan> const spans{
-        thrusterStalk(mmOf(root.point), root.tangent, mmOf(pod.center), axis, depth,
-                      k_thruster_stalk_radius_mm, root.arrival_reach_mm)
-            .curve};
+    std::vector<CubicSpan> const spans{thrusterStalk(mmOf(root.point), root.tangent, centre, axis,
+                                                     depth, k_thruster_stalk_radius_mm,
+                                                     root.arrival_reach_mm)
+                                           .curve};
     return sampleTube(spans, k_thruster_stalk_samples, k_thruster_stalk_radius_mm,
                       k_thruster_stalk_radius_mm);
+}
+
+// The trunk of a pod at rest toward exhaust `axis`, drawn to its rest centre.
+std::vector<TubeSample> trunkAlong(ThrusterGeometry const& pod, ThrusterRoot const& root,
+                                   V const& axis) {
+    return trunkTo(pod, root, mmOf(pod.center), axis);
+}
+
+// The centre of `pod` slid for its jet `k`: `c + thrusterJetSlideMm(suit, role, side, k)`.
+V slidCentre(suit::SuitType suit, ThrusterGeometry const& pod, std::size_t k) {
+    return mmOf(pod.center) + thrusterJetSlideMm(suit, pod.role, pod.side, k);
+}
+
+// The centre of `other` slid for the body-frame exhaust `e`.
+V slidCentreFor(suit::SuitType suit, ThrusterGeometry const& other, V const& e) {
+    return mmOf(other.center) + thrusterSlideMm(suit, other.role, other.side, e);
+}
+
+// The trunk of a pod toward its jet `k`, drawn to its slid centre.
+std::vector<TubeSample> slidTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
+                                  ThrusterRoot const& root, std::size_t k) {
+    return trunkTo(pod, root, slidCentre(suit, pod, k), thrusterJetDirection(k, pod.side));
 }
 
 // The rest trunk of a pod along the idle axis.
@@ -228,15 +251,13 @@ TEST(ThrusterRootsTest, AtRestATrunkStaysAheadOfItsRoot) {
     });
 }
 
-// ISSUE 26-11-25-18 Drawn flames and trunks still start at the rest orbs
 TEST(ThrusterRootsTest, EveryTrunkOfEveryAllowedJetStaysAheadOfItsRootAtRest) {
     forEveryRoot([](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
         U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
         V const start = mmOf(root.point);
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
             if (((forbidden >> k) & 1U) != 0U) continue;
-            std::vector<TubeSample> const trunk =
-                trunkAlong(pod, root, thrusterJetDirection(k, pod.side));
+            std::vector<TubeSample> const trunk = slidTrunk(suit, pod, root, k);
             for (std::size_t j = 1; j < trunk.size(); ++j) {
                 EXPECT_GT(dot(trunk[j].center_mm - start, root.tangent), 0.0)
                     << "direction " << k << " sample " << j;
@@ -293,8 +314,8 @@ TEST(ThrusterRootsTest, IsMainThrusterNamesExactlyTheFourMainRoles) {
     }
 }
 
-// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and every allowed jet
-// without a slide.
+// Calls `check(trunk)` for the rest trunk of a pod toward the idle axis and, drawn to its slid
+// centre, toward every allowed jet.
 template <typename Check>
 void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
                           ThrusterRoot const& root, Check const& check) {
@@ -305,10 +326,8 @@ void forEveryAllowedTrunk(suit::SuitType suit, ThrusterGeometry const& pod,
     U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
         if (((forbidden >> k) & 1U) != 0U) continue;
-        V const slide = thrusterJetSlideMm(suit, pod.role, pod.side, k);
-        if (slide.x != 0.0 || slide.y != 0.0 || slide.z != 0.0) continue;
         SCOPED_TRACE(::testing::Message() << "direction " << k);
-        check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)));
+        check(slidTrunk(suit, pod, root, k));
     }
 }
 
@@ -323,25 +342,33 @@ TEST(ThrusterRootsTest, EveryTrunkSampleOfEveryAllowedJetHasTheStalkRadius) {
     });
 }
 
-// Smoke: every trunk of every suit, composed as the header composes it, ends on its bell's back
-// and, unless the exhaust points back at the stalk's start, its curve arrives along the axis.
+// Smoke: every trunk of every suit, composed as the header composes it (to the slid centre on a
+// jet), ends on its bell's back and, unless the exhaust points back at the stalk's start, its curve
+// arrives along the axis.
 TEST(ThrusterRootsTest, EveryTrunkEndsOnItsBellsBackAndArrivesAlongTheAxis) {
     double const cos_1_degree = std::cos(std::numbers::pi / 180.0);
     forEveryRoot([&](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-        std::vector<V> axes{k_thruster_idle_axis};
+        struct Target {
+            V axis;
+            V centre;
+        };
+        std::vector<Target> targets{{k_thruster_idle_axis, mmOf(pod.center)}};
         U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-            if (((forbidden >> k) & 1U) == 0U) axes.push_back(thrusterJetDirection(k, pod.side));
+            if (((forbidden >> k) & 1U) == 0U) {
+                targets.push_back({thrusterJetDirection(k, pod.side), slidCentre(suit, pod, k)});
+            }
         }
         V const start = mmOf(root.point);
-        for (V const& axis : axes) {
+        for (Target const& target : targets) {
+            V const& axis = target.axis;
             SCOPED_TRACE(::testing::Message()
                          << "axis " << axis.x << " " << axis.y << " " << axis.z);
             ThrusterStalk const stalk =
-                thrusterStalk(start, root.tangent, mmOf(pod.center), axis,
+                thrusterStalk(start, root.tangent, target.centre, axis,
                               k_pod_outlet_depth_share * whole(pod.radius),
                               k_thruster_stalk_radius_mm, root.arrival_reach_mm);
-            std::vector<TubeSample> const trunk = trunkAlong(pod, root, axis);
+            std::vector<TubeSample> const trunk = trunkTo(pod, root, target.centre, axis);
             ASSERT_FALSE(trunk.empty());
             V const end = trunk.back().center_mm;
             EXPECT_NEAR(end.x, stalk.bell_mm.x, 1e-9);
@@ -663,34 +690,36 @@ TEST(ThrusterRootsTest, NoMainTrunkOfAnyAllowedJetPassesThroughAnotherOrb) {
     forEveryMainRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
             std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-            auto const check = [&](std::vector<TubeSample> const& trunk, bool excepted) {
+            // `e` the trunk's exhaust; none on the idle axis, every other orb at rest.
+            auto const check = [&](std::vector<TubeSample> const& trunk, std::optional<V> const& e,
+                                   bool excepted) {
                 for (ThrusterGeometry const& other : pods) {
                     if (&other == &pod) continue;
+                    V const other_centre =
+                        e.has_value() ? slidCentreFor(suit, other, *e) : mmOf(other.center);
                     double clear = k_thruster_stalk_radius_mm + whole(other.radius);
                     if (excepted && other.role == ThrusterRole::k_main_lower &&
                         other.side == pod.side) {
                         clear -= 2.0;
                     }
                     for (std::size_t j = 0; j < trunk.size(); ++j) {
-                        EXPECT_GE(magnitude(trunk[j].center_mm - mmOf(other.center)), clear)
+                        EXPECT_GE(magnitude(trunk[j].center_mm - other_centre), clear)
                             << "sample " << j;
                     }
                 }
             };
             {
                 SCOPED_TRACE("idle axis");
-                check(restTrunk(pod, root), false);
+                check(restTrunk(pod, root), std::nullopt, false);
             }
             U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
                 if (((forbidden >> k) & 1U) != 0U) continue;
-                V const slide = thrusterJetSlideMm(suit, pod.role, pod.side, k);
-                if (slide.x != 0.0 || slide.y != 0.0 || slide.z != 0.0) continue;
                 SCOPED_TRACE(::testing::Message() << "direction " << k);
                 bool const excepted =
                     suit == suit::SuitType::k_heavy && pod.role == ThrusterRole::k_main_rear &&
                     k_jet_directions[k] == JetDirection{.out = 1, .forward = -1, .up = 1};
-                check(trunkAlong(pod, root, thrusterJetDirection(k, pod.side)), excepted);
+                check(slidTrunk(suit, pod, root, k), thrusterJetDirection(k, pod.side), excepted);
             }
         });
 }
@@ -706,10 +735,9 @@ struct StiltSample {
 
 constexpr int k_stilt_steps = 64;
 
-// The stilt from `point` to `c` as the header composes it, sampled at `k_stilt_steps + 1` points.
-std::vector<StiltSample> restStilt(ThrusterGeometry const& pod, ThrusterRoot const& root) {
+// The stilt from `point` to `to` as the header composes it, sampled at `k_stilt_steps + 1` points.
+std::vector<StiltSample> stiltTo(ThrusterRoot const& root, V const& to) {
     V const from = mmOf(root.point);
-    V const to = mmOf(pod.center);
     std::vector<StiltSample> stilt;
     for (int i = 0; i <= k_stilt_steps; ++i) {
         double const s = static_cast<double>(i) / k_stilt_steps;
@@ -719,6 +747,27 @@ std::vector<StiltSample> restStilt(ThrusterGeometry const& pod, ThrusterRoot con
                  ((k_thruster_stilt_tip_radius_mm - k_thruster_stilt_root_radius_mm) * s)});
     }
     return stilt;
+}
+
+// Calls `check(stilt, other_centre)` for the stilt of `pod` to its rest centre (every other orb at
+// rest) and to its slid centre for every allowed jet (every other orb slid for that jet's
+// exhaust); `other_centre(j)` is then the centre of pod `j` of `suitThrusters(suit)`.
+template <typename Check>
+void forEveryStilt(suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root,
+                   Check const& check) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    {
+        SCOPED_TRACE("idle axis");
+        check(stiltTo(root, mmOf(pod.center)), [&](std::size_t j) { return mmOf(pods[j].center); });
+    }
+    U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        if (((forbidden >> k) & 1U) != 0U) continue;
+        SCOPED_TRACE(::testing::Message() << "direction " << k);
+        V const e = thrusterJetDirection(k, pod.side);
+        check(stiltTo(root, slidCentre(suit, pod, k)),
+              [&](std::size_t j) { return slidCentreFor(suit, pods[j], e); });
+    }
 }
 
 double drawnPack(suit::SuitType suit, V const& p) {
@@ -754,18 +803,19 @@ TEST(ThrusterRootsTest, EveryStiltLeavesThePackByItsRolesShareAndItsAxisStaysOut
     forEveryStiltRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
             double const by = pod.role == ThrusterRole::k_waist ? 0.75 : 0.5;
-            std::vector<StiltSample> const stilt = restStilt(pod, root);
-            std::size_t exit = stilt.size();
-            for (std::size_t i = 0; i < stilt.size() && stilt[i].s <= by; ++i) {
-                if (drawnPack(suit, stilt[i].at) >= stilt[i].radius) {
-                    exit = i;
-                    break;
+            forEveryStilt(suit, pod, root, [&](std::vector<StiltSample> const& stilt, auto const&) {
+                std::size_t exit = stilt.size();
+                for (std::size_t i = 0; i < stilt.size() && stilt[i].s <= by; ++i) {
+                    if (drawnPack(suit, stilt[i].at) >= stilt[i].radius) {
+                        exit = i;
+                        break;
+                    }
                 }
-            }
-            ASSERT_LT(exit, stilt.size()) << "the surface never clears the pack by " << by;
-            for (std::size_t i = exit; i < stilt.size(); ++i) {
-                EXPECT_GE(drawnPack(suit, stilt[i].at), 0.0) << "s " << stilt[i].s;
-            }
+                ASSERT_LT(exit, stilt.size()) << "the surface never clears the pack by " << by;
+                for (std::size_t i = exit; i < stilt.size(); ++i) {
+                    EXPECT_GE(drawnPack(suit, stilt[i].at), 0.0) << "s " << stilt[i].s;
+                }
+            });
         });
 }
 
@@ -779,11 +829,14 @@ TEST(ThrusterRootsTest, EveryStiltClearsEverySmallCarrierStowSolid) {
                 if (stow.carrier != weapon::WeaponCategoryType::k_small) continue;
                 for (std::size_t k = 0; k < stow.solid_count; ++k) {
                     ++checked;
-                    for (StiltSample const& sample : restStilt(pod, root)) {
-                        EXPECT_GE(boxDistanceMm(stow.solids[k], sample.at), sample.radius)
-                            << "weapon " << static_cast<int>(stow.weapon) << " solid " << k << " s "
-                            << sample.s;
-                    }
+                    forEveryStilt(
+                        suit, pod, root, [&](std::vector<StiltSample> const& stilt, auto const&) {
+                            for (StiltSample const& sample : stilt) {
+                                EXPECT_GE(boxDistanceMm(stow.solids[k], sample.at), sample.radius)
+                                    << "weapon " << static_cast<int>(stow.weapon) << " solid " << k
+                                    << " s " << sample.s;
+                            }
+                        });
                 }
             }
         });
@@ -793,27 +846,33 @@ TEST(ThrusterRootsTest, EveryStiltClearsEverySmallCarrierStowSolid) {
 TEST(ThrusterRootsTest, EveryStiltClearsEveryOtherOrb) {
     forEveryStiltRoot(
         [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
-            std::vector<StiltSample> const stilt = restStilt(pod, root);
-            for (ThrusterGeometry const& other : suitThrusters(suit)) {
-                if (&other == &pod) continue;
-                for (StiltSample const& sample : stilt) {
-                    EXPECT_GE(magnitude(sample.at - mmOf(other.center)),
-                              whole(other.radius) + sample.radius)
-                        << "s " << sample.s;
-                }
-            }
+            std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+            forEveryStilt(suit, pod, root,
+                          [&](std::vector<StiltSample> const& stilt, auto const& other_centre) {
+                              for (std::size_t j = 0; j < pods.size(); ++j) {
+                                  if (&pods[j] == &pod) continue;
+                                  for (StiltSample const& sample : stilt) {
+                                      EXPECT_GE(magnitude(sample.at - other_centre(j)),
+                                                whole(pods[j].radius) + sample.radius)
+                                          << "pod " << j << " s " << sample.s;
+                                  }
+                              }
+                          });
         });
 }
 
 TEST(ThrusterRootsTest, EveryStiltClearsTheHelmetsSweep) {
-    forEveryStiltRoot([](suit::SuitType suit, ThrusterGeometry const& pod,
-                         ThrusterRoot const& root) {
-        for (StiltSample const& sample : restStilt(pod, root)) {
-            EXPECT_GE(render3d::helmetSweepOutsideMm(suit, sample.at.x, sample.at.y, sample.at.z),
-                      sample.radius)
-                << "s " << sample.s;
-        }
-    });
+    forEveryStiltRoot(
+        [](suit::SuitType suit, ThrusterGeometry const& pod, ThrusterRoot const& root) {
+            forEveryStilt(suit, pod, root, [&](std::vector<StiltSample> const& stilt, auto const&) {
+                for (StiltSample const& sample : stilt) {
+                    EXPECT_GE(
+                        render3d::helmetSweepOutsideMm(suit, sample.at.x, sample.at.y, sample.at.z),
+                        sample.radius)
+                        << "s " << sample.s;
+                }
+            });
+        });
 }
 
 // The least radius of curvature of a cubic Bézier, densely sampled from its derivatives.
