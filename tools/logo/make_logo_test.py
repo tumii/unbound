@@ -343,9 +343,9 @@ class SvgTest(unittest.TestCase):
 
 
 class OutputsTest(unittest.TestCase):
-    def test_three_outputs_and_header_constants_in_order(self):
+    def test_four_outputs_and_header_constants_in_order(self):
         out = m.outputs()
-        self.assertEqual(len(out), 3)
+        self.assertEqual(len(out), 4)
         hpp = [t for p, t in out.items() if str(p).endswith("logo_svg.hpp")]
         self.assertEqual(len(hpp), 1)
         text = hpp[0]
