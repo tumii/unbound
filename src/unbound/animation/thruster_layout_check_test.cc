@@ -379,11 +379,14 @@ TEST(ThrusterPodAllowsRestTest, TheHeavyUpperMainAllowsItsInwardBackDownJet) {
     EXPECT_EQ(uppers, 2u);
 }
 
-// Smoke: at the rest check pose on every suit, every main fires along the back-and-up exhaust, and
-// along the down-forward exhaust every main but the heavy's rear one (a field exception there).
+// Smoke: at the rest check pose on every suit, every main fires along the back-and-up exhaust
+// itself (not a split member), and along the down-forward exhaust every main but the heavy's rear
+// one (a field exception there).
 TEST(ThrusterCheckFiringSmokeTest, EveryMainFiresBackUpAndDownForwardButTheExceptions) {
     std::size_t const back_up = jetIndex(0, -1, 1);
     std::size_t const down_forward = jetIndex(0, 1, -1);
+    Vec3<double> const back_up_dir = normalized(Vec3<double>{0.0, -1.0, 1.0});
+    Vec3<double> const down_forward_dir = normalized(Vec3<double>{0.0, 1.0, -1.0});
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         ThrusterCheckScene const scene = restScene(suit);
@@ -396,9 +399,13 @@ TEST(ThrusterCheckFiringSmokeTest, EveryMainFiresBackUpAndDownForwardButTheExcep
         for (std::size_t i = 0; i < pods.size(); ++i) {
             if (!isMainThruster(pods[i].role)) continue;
             EXPECT_TRUE(a.fires[i].firing) << "back-up pod " << i;
+            EXPECT_NEAR(magnitude(a.fires[i].axis - back_up_dir), 0.0, 1e-9) << "back-up pod " << i;
             bool const excepted =
                 suit == suit::SuitType::k_heavy && pods[i].role == ThrusterRole::k_main_rear;
-            if (!excepted) EXPECT_TRUE(b.fires[i].firing) << "down-forward pod " << i;
+            if (excepted) continue;
+            EXPECT_TRUE(b.fires[i].firing) << "down-forward pod " << i;
+            EXPECT_NEAR(magnitude(b.fires[i].axis - down_forward_dir), 0.0, 1e-9)
+                << "down-forward pod " << i;
         }
     }
 }
