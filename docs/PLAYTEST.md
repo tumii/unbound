@@ -1833,6 +1833,18 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   4. Walk and ski the bridge both ways:
      - Correct: eight single pillars, each one piece whose outer face continues the roof's slant, inner face straight up, no lintel across the deck.
   5. Say whether pagoda 1's roof tip reads as stray debris and whether base 2's ragged tapered boxes round its back bother you (art critic, ISSUE 26-11-25-10).
+- P-MAP-93 Raindance T2 bases, flag towers, pagodas, side tower and bridge. First `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/force map raindance_t2`, `bots 0`, 3D at 1280x720, light suit, then heavy. (stills `generated/sv/mapfixes-raindance-t2/`, `*_r2` for the final bases and pagodas)
+  1. Each base:
+     - Correct: closed front wall between the two wing ramps, no entry, flat top, the back one clean half cylinder as wide as the base, no stepped corners.
+     - Ski up a wing ramp onto the top and off the round back.
+  2. Each flag tower:
+     - Correct: one smooth tapered tower from the ground to the top, no step at the foot, one flat 24 × 24 m deck with a low railing all round.
+     - Walk from the flag through the door into one empty rectangular room and back, light and heavy.
+     - Wrong: clutter on the deck, fins or a separate upper tower, a door too low for the heavy suit.
+  3. Both pagodas: a roof floating over an open bevelled base, the same style as `raindance_t1`'s and `dangerous_crossing_t2`'s.
+  4. Side tower: four straight legs from the base slab to the top block, no bulges, no bars between them.
+  5. Bridge: eight single pillars (straight inside, slanted outside up to the roof bars), no lintels; walk and ski the deck both ways.
+  6. Also: the flag disc stands on the deck in front of the door (the viewer cannot draw map flags); say whether the 5 cm lip from the round back onto the block top is felt when skiing.
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.
