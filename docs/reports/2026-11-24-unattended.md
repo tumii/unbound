@@ -81,3 +81,8 @@ Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-13
 Shoulder trunks root in the ridge's top corners (a short arm on light and medium, the anvil's rear corner on the heavy) and the heavy's waist trunks leave the ridge's flanks between the stow rows; closes 26-11-16-12. Blocked once on three clearance breaks, unblocked by the planner's Amendment 1 (hard rear cut near the arm); then one round (two over-strong header clauses, the CORE shoulder lead-in hook). Art critic: no blockers; the light trunk bases sit close to the utility arm's root.
 MERGED 8c5a885, 831 unit + 15 smoke.
 Checklist: STATUS touched: presentation root sentence; issues touched: 26-11-16-12 closed by the coder, 26-11-25-14 filed with its code link in thruster_root.cpp; PLAYTEST touched: P-REN-128, P-REN-92 known-line rewritten; KEYS unchanged; MAP unchanged (two new deps of render:thruster_root, no module change); plan deleted; worktree removed; no journals.
+
+### backside-main-slide-table
+The main orbs' firing slides become a header-only data table (`modelling/suit/thruster_slide.hpp`) with per-jet and interpolated lookups; `isMainThruster` moves into `thruster_placement.hpp`. No behaviour change yet (main-fields reads it). No fix round.
+MERGED 812062b, 832 unit + 15 smoke.
+Checklist: STATUS unchanged (no behaviour change); issues unchanged; PLAYTEST unchanged; KEYS unchanged; MAP touched: modelling thruster_slide; plan deleted; worktree removed; no journals.
