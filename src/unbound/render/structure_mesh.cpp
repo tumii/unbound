@@ -602,8 +602,13 @@ Vec3d facetNormal(Vec3d const& p0, Vec3d const& p1, Vec3d const& p2, Vec3d const
 /// \detail Side facet i joins the rims at angles 2*pi*i/segments and 2*pi*(i+1)/segments; with a
 ///   zero top radius it is a triangle up to the apex. Crease edges are the bottom rim and the top
 ///   rim (top_radius_mm > 0); seams and cap spokes are not. local_position: side (theta * (r_b +
-///   r_t) / 2, rho, z - z0), caps (x - cx, y - cy, z - z0). Yaw ignored.
-void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments) {
+///   r_t) / 2, rho, z - z0), caps (x - cx, y - cy, z - z0). Yaw ignored. Every cap triangle (the
+///   top fan when r_t > 0, the bottom fan always) is also collected through collectPlanarTriFace as
+///   a StructurePlanarFace of `structure_index` with its FaceEdgeSlots; side facets are not.
+/// \pre `faces` and `slots` are non-null.
+void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments,
+                std::size_t structure_index, std::vector<StructurePlanarFace>* faces,
+                std::vector<FaceEdgeSlots>* slots) {
     double const r_b = s.radius_mm;
     double const r_t = s.top_radius_mm;
     double const z0 = s.center_z_mm - s.half_z_mm;
@@ -641,11 +646,17 @@ void addFrustum(StructureMesh& mesh, StructurePrimitive const& s, int segments) 
             Vec3d const n = facetNormal(b0, b1, t1, radial_hint);
             addQuad(mesh, b0, b1, t1, t0, n, gb0, gb1, Vec3d{a1 * mean_radius, r_t, z1 - z0},
                     Vec3d{a0 * mean_radius, r_t, z1 - z0}, {true, false, true, false});
-            addTri(mesh, top_center, t0, t1, Vec3d{0.0, 0.0, 1.0}, cap_local(top_center),
-                   cap_local(t0), cap_local(t1), {false, true, false});
+            auto const top_base = static_cast<std::uint32_t>(mesh.vertices.size());
+            bool const top_swapped =
+                addTri(mesh, top_center, t0, t1, Vec3d{0.0, 0.0, 1.0}, cap_local(top_center),
+                       cap_local(t0), cap_local(t1), {false, true, false});
+            collectPlanarTriFace(mesh, top_base, top_swapped, structure_index, faces, slots);
         }
-        addTri(mesh, bottom_center, b0, b1, Vec3d{0.0, 0.0, -1.0}, cap_local(bottom_center),
-               cap_local(b0), cap_local(b1), {false, true, false});
+        auto const bottom_base = static_cast<std::uint32_t>(mesh.vertices.size());
+        bool const bottom_swapped =
+            addTri(mesh, bottom_center, b0, b1, Vec3d{0.0, 0.0, -1.0}, cap_local(bottom_center),
+                   cap_local(b0), cap_local(b1), {false, true, false});
+        collectPlanarTriFace(mesh, bottom_base, bottom_swapped, structure_index, faces, slots);
     }
 }
 
@@ -1120,7 +1131,8 @@ StructureMesh buildStructureMesh(GameMap const& map, std::optional<int> arc_segm
                            arc_segments
                                ? std::max(3, *arc_segments)
                                : structureArcSegments(std::max(s.radius_mm, s.top_radius_mm),
-                                                      2.0 * std::numbers::pi));
+                                                      2.0 * std::numbers::pi),
+                           s_idx, &planar_faces, &planar_face_slots);
                 break;
             case StructureKind::k_sphere:
                 if (arc_segments) {
