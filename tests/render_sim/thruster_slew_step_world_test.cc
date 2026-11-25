@@ -305,7 +305,7 @@ Vec3<double> drawnSlideMm(render::ThrusterPodPoses const& p, suit::SuitType suit
 }
 
 /// \brief Smoke, through `drawnThrusterPodPoses`: a heavy agent stepped by `stepWorld` jets off the
-///   floor, then dives (its thrust set forward and down, so the mains exhaust back and up). Once
+///   floor, then dives (`move_forward` with `thrust_z = -1`: the mains exhaust back and up). Once
 ///   the slew has settled every firing main's drawn centre is its rest centre slid for its axis,
 ///   and some firing main stands more than 1 mm off its rest centre; after the jet is released and
 ///   the slew settles again every centre is back at rest.
@@ -336,21 +336,14 @@ TEST(ThrusterSlewStepWorldTest, ADivingHeavysFiringMainsStandSlidAndReturnToRest
         PlayerInputState in;
         bool const diving = frame >= k_dive_from && frame < k_release_at;
         in.controls.jet_held = frame >= k_stand_frames && frame < k_release_at;
+        in.controls.move_forward = diving;
+        in.controls.thrust_z = diving ? -1 : 0;
         input.agent_inputs.push_back(in);
         WorldState const before = world;
         WorldStepEvents events;
         world = stepWorld(world, input, map, nullptr, &events, nullptr);
         folded = foldWorldPresentation(folded, before, world, events);
-        // stepWorld's thrust has no downward part, so the dive's thrust (forward along the heading
-        // and down) is set on the stepped, jetting agent.
-        PlayerState s = world.agents.front();
-        if (diving) {
-            ASSERT_TRUE(s.live.body.jetting);
-            Vec3<double> const d = aimDirFromViewAngles(s);
-            Vec3<double> const thrust = normalized(Vec3<double>{d.x, d.y, -1.0});
-            auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-            s.live.body.jet_thrust_dir = {grid(thrust.x), grid(thrust.y), grid(thrust.z)};
-        }
+        PlayerState const& s = world.agents.front();
         WeaponAim const aim = aimOf(s, aimDirFromViewAngles(s));
         BodyMotion const motion = bodyMotionTarget(s, aim);
         AgentPresentation const presentation = presentationOf(folded, s.spawn.agent_id);
