@@ -11,9 +11,5 @@ THIS IS NOT A BACKLOG ITEM BUT RATHER THE HUMAN SCRATCHPAD TO PERSIST FINDINGS/I
 * later:
   * generate A/B test for nvidia for near clipping
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
-  * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
-  * map pass:
-  * flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
-  * buildings on classic maps? at least try to match the outlines
   * balance pass (maybe do that manually...):
     * move weapon damage profile (burst etc.) out of "production code" but rather have them as guidelines enforced in tests

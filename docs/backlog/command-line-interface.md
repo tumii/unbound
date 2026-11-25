@@ -1,0 +1,23 @@
+let's improve the handling of the server via chat commands (our faux command line):
+- enable sent-history, i.e., if you are in chat mode and press up, you have the last command you sent; another up: the message sent before etc.; local buffer size: 32 messages. Pressing down traverses the history in the other direction up until the last unsent (potentially empty) message
+- enable tab-completion: if the typed word is a unique substring of a named variable (see below), tab completes the word. if there are multiple, tab rotates through all matches until it is back to just the written letters
+- add command "/list": lists all variables of a variable type (see below)
+  - use as /list <named_variable> (commands, maps, modes, players,...)
+- commands: (switch variables/maps/modes etc., only work without preamble in local play or as host (assumed auth`ed always))
+  - map <map> (switch to map) <mode> (optional, else current)
+  - mode <mode> (switch to mode) <map> (optional, else current)
+  - kick <player>
+  - kickban <player> (kicks and also bans the uuid for 10 minutes from connecting)
+  - <team> <player> (where team: spec/merc/core/deep)
+  - [un]mute <player> (no more chat messages or vgs routed from server to others / unmute undoes it)
+  - admin (make admin)
+- named variables:
+  - commands (see list above)
+  - maps (list of all public maps)
+  - mode (ctf, duel, ffa, shootout, tdm; rabbit (ffa with flag settings), ftdm (tdm with flag settings))
+  - players (list of all player names (with number -> you can use the number instead also for kick/mute/team cast))
+  - preamble (vote <command>: calls a vote to change something, e.g., vote map kata_t2 ctf; force: same but directly set, only for admins)
+  - settings (list of all server settings <- yes, we need to add the server settings to the interface>)
+- add /admin command
+  - /admin <password> => if correct, server now takes force commands from you
+  - server config gets an admin password field, defaults to "admiNunbound"
