@@ -23,6 +23,8 @@
 #include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
+#include "src/unbound/animation/thruster_slew.hpp"
+#include "src/unbound/animation/thruster_tuck.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -39,7 +41,6 @@
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
-#include "unbound/modelling/suit/thruster_slide.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -151,17 +152,35 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
                 dark_lit_frames);
 }
 
+/// \brief A mesh table with only the clearance tables filled, every suit and tuck step, as
+///   `drawnThrusterPodPoses` needs them.
+render::SuitMeshTable const& clearanceMeshTable() {
+    static render::SuitMeshTable const k_table = [] {
+        render::SuitMeshTable t;
+        for (suit::SuitType const suit : k_suits) {
+            for (std::size_t n = 0; n < k_thruster_tuck_steps; ++n) {
+                t.clearance[static_cast<std::size_t>(suit)][n] =
+                    buildThrusterClearance(suit, n, k_flame);
+            }
+        }
+        return t;
+    }();
+    return k_table;
+}
+
+constexpr std::int64_t k_frame_ns = 10'000'000;  // one 10 ms frame per stepWorld tick
+
 /// \brief Smoke: for each suit and each of the 26 jet directions `(o, f, u)` an agent spawned
 ///   standing jets for 30 ticks of `stepWorld` with `move_right`/`move_left` for `o = +-1`,
 ///   `move_forward`/`move_back` for `f = +-1`, `jet_held` always and `ski_held` for `u = -1` (jet
-///   down). In every frame no firing orb's flame (`flameClearsOrb` over the drawn flame length,
-///   from the orb's posed centre slid for its axis) passes within `R + R/2 +
-///   k_thruster_clearance_margin_mm` of another orb's posed centre slid for the same axis (each
-///   slide `thrusterSlideMm` of the axis in the chest bone's frame, as `thrusterPodAllows`), except
-///   the pairs `isThrusterOrbObstacle` exempts (a heel orb in a main's forward-and-down exhaust),
-///   and over the 30 frames at least one orb fires.
+///   down). In every frame of the drawn pods (`drawnThrusterPodPoses`, 10 ms frames) no firing
+///   orb's flame (`flameClearsOrb` over the drawn flame length, from its drawn centre) passes
+///   within `R + R/2 + k_thruster_clearance_margin_mm` of another orb's drawn centre, except the
+///   pairs `isThrusterOrbObstacle` exempts (a heel orb in a main's forward-and-down exhaust), and
+///   over the 30 frames at least one orb fires.
 TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFires) {
     GameMap const map = flatFloor();
+    render::SuitMeshTable const& meshes = clearanceMeshTable();
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
@@ -177,6 +196,7 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
             world.agents.push_back(agent);
             int fired = 0;
             WorldPresentation folded;
+            ThrusterAimHold hold;
             for (int tick = 0; tick < 30; ++tick) {
                 WorldInput input;
                 PlayerInputState in;
@@ -194,17 +214,10 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                 PlayerState const& state = world.agents.front();
                 WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
                 BodyMotion const motion = bodyMotionTarget(state, aim);
-                render::ThrusterPodPoses const poses =
-                    render::thrusterPodPoses(state, presentationOf(folded, state.spawn.agent_id),
-                                             aim, motion, clearanceOf(suit));
+                render::ThrusterPodPoses const poses = render::drawnThrusterPodPoses(
+                    state, presentationOf(folded, state.spawn.agent_id), aim, motion, meshes, hold,
+                    tick * k_frame_ns);
                 BoneFrame const& chest = poses.torso.bones[static_cast<std::size_t>(Bone::k_chest)];
-                auto const slid = [&](std::size_t n, Vec3<double> const& v) {
-                    Vec3<double> const s = thrusterSlideMm(
-                        suit, specs[n].role, specs[n].side,
-                        Vec3<double>{dot(chest.right, v), dot(chest.forward, v), dot(chest.up, v)});
-                    return poses.pods[n].center_mm + (chest.right * s.x) + (chest.forward * s.y) +
-                           (chest.up * s.z);
-                };
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     if (!poses.pods[i].firing) continue;
                     ++fired;
@@ -214,8 +227,9 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                         Vec3<double> const b{dot(chest.right, v), dot(chest.forward, v),
                                              dot(chest.up, v)};
                         if (!isThrusterOrbObstacle(specs[i].role, specs[j].role, b)) continue;
-                        EXPECT_TRUE(flameClearsOrb(slid(i, v), specs[i].radius, v, k_flame,
-                                                   slid(j, v), specs[j].radius))
+                        EXPECT_TRUE(flameClearsOrb(poses.pods[i].center_mm, specs[i].radius, v,
+                                                   k_flame, poses.pods[j].center_mm,
+                                                   specs[j].radius))
                             << suit::name(suit) << " dir " << k << " tick " << tick << " pod " << i
                             << " crosses orb " << j;
                     }
