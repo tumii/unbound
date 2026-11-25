@@ -8,12 +8,14 @@
     .\build.ps1              # build the current checkout
     .\build.ps1 -Update      # git pull --ff-only first, then build
     .\build.ps1 -Package     # also build the portable zip into <repo>\dist-out\
+    .\build.ps1 -Package -Config playtest   # both builds with --config=playtest
 #>
 
 param(
     [string]$RepoPath = "",
     [switch]$Update,
-    [switch]$Package
+    [switch]$Package,
+    [string]$Config = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,10 +71,13 @@ if ($Update) {
     git -C $RepoPath pull --ff-only
 }
 
+$configArgs = @()
+if ($Config -ne "") { $configArgs = @("--config=$Config") }
+
 $logPath = Join-Path $RepoPath "windows-build-log.txt"
 Push-Location $RepoPath
 try {
-    Invoke-Bazel build //src/unbound/app:main | Tee-Object -FilePath $logPath
+    Invoke-Bazel build @configArgs //src/unbound/app:main | Tee-Object -FilePath $logPath
     if ($LASTEXITCODE -ne 0) {
         Fail "bazel build exited $LASTEXITCODE - send $logPath"
     }
@@ -81,7 +86,7 @@ try {
         Write-Host ""
         Write-Host "Building the portable zip ..."
         # ISSUE 26-09-21-08 Windows-only code never compiled or run
-        Invoke-Bazel build //dist:unbound_windows_zip | Tee-Object -FilePath $logPath -Append
+        Invoke-Bazel build @configArgs //dist:unbound_windows_zip | Tee-Object -FilePath $logPath -Append
         if ($LASTEXITCODE -ne 0) {
             Fail "bazel build //dist:unbound_windows_zip exited $LASTEXITCODE - send $logPath"
         }
