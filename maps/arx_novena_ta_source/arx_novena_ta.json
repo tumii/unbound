@@ -3,6 +3,12 @@
   "refine": 2,
   "cell_size_mm": 5120,
   "mirror": "none",
+  "structure_outline_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
   "layers": [
     {
       "heightmap": "arx_novena_ta_layer0.png",
