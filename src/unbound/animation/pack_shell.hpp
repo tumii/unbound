@@ -23,7 +23,8 @@
 // k_jet_direction_count` whose bit is clear in `thrusterForbiddenMask(s, role_i)`, with direction
 // `d_ik = normalized(σ_i out, forward, up)` of `k_jet_directions[k]` (`thrusterJetDirection(k,
 // side_i)`). `s_i(e) = thrusterSlideMm(s, role_i, side_i, e)` is orb `i`'s slide for exhaust `e`
-// (modelling/suit/thruster_slide.hpp; zero but on a main's blocked directions) and `s_i(k) =
+// (modelling/suit/thruster_slide.hpp; its rule: zero for a role without slide rows, otherwise the
+// interpolation of the jet slides, so it can be non-zero next to any slid jet) and `s_i(k) =
 // thrusterJetSlideMm(s, role_i, side_i, k)`. Ray `(i, k)` is the half line from `o_ik = c_i +
 // s_i(k) + d_ik k_pod_outlet_depth_share R_i` along `d_ik`. `smin_k(a, b) = min(a, b) - max(k - |a
 // - b|, 0)^2 / (4 k)`, folded left to right over more terms. `rbox(lo, hi, ρ)` is the exact signed

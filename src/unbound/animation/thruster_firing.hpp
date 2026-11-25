@@ -152,8 +152,9 @@ struct FieldViolation {
 ///   thrusterClearanceCellRepresentative(c)`, skipping an `e` equal to one of the orb's jets or to
 ///   an earlier cell's `e`. For direction `d`: `origin = c_i + thrusterSlideMm(suit, role_i,
 ///   side_i, d) + d k_pod_outlet_depth_share R_i` (`c_i`, `R_i` the orb's centre and radius, body
-///   frame, mm; the slide, modelling/suit/thruster_slide.hpp, is zero but on a main's blocked
-///   directions), `direction = d`, `length =
+///   frame, mm; the slide is `thrusterSlideMm`'s rule, modelling/suit/thruster_slide.hpp: zero for
+///   a role without slide rows, otherwise the interpolation of the jet slides, so it can be
+///   non-zero on any direction next to a slid jet), `direction = d`, `length =
 ///   k_thruster_flame_length`, `radius_mm = k_pod_outlet_radius_share R_i +
 ///   k_thruster_exhaust_margin + k_pack_carve_extra_mm`, `pod = i`. A mirror pair's rays are
 ///   mirrored (`right` negated) in the same order: the second orb of each pair (entry `2q + 1`)
@@ -168,7 +169,8 @@ struct FieldViolation {
 ///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
 ///   `!flameObstaclePart(parts, pods[i].center, pods[i].radius,
 ///   thrusterClearanceCellRepresentative(c), length, pods[i].role)` (centres in mm, the frame of
-///   `parts`; a heel orb's column passes the `k_foot` parts);
+///   `parts`; through the role overload a heel orb's column passes the `k_foot` parts and a main's
+///   forward-and-down column passes the leg parts);
 ///   entries at or past `pods.size()` have no bit set; no slide (every column starts at the rest
 ///   centre). The suit overload slides the mains' centres and adds the pack body as an obstacle
 ///   (see there). Each pod's bits depend only on its

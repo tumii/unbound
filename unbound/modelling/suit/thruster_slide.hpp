@@ -34,7 +34,9 @@ struct MainJetSlide {
 };
 
 /// \brief Every non-zero slide, by suit, role, then jet index. A (suit, role, jet) without a row
-///   slides 0.
+///   slides 0. Every row's jet is one its role allows on its suit (bit clear in
+///   `thrusterForbiddenMask(suit, role)`, modelling/suit/thruster_field.hpp), so no entry of
+///   `k_main_field_exceptions` has a row.
 inline constexpr std::array<MainJetSlide, 28> k_main_jet_slides{{
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, -1, 1}, 68},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, 1, -1}, 85},
