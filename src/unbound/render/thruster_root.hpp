@@ -67,7 +67,7 @@ struct ThrusterRoot {
 ///   spineRidgeBottomMm(suit)`, `ρ(u) = spineRidgeRearMm(suit, u, 0)`, `W =
 ///   k_spine_foot_half_width_mm[suit]` (render/pack_ridge.hpp), `nozzle = c +
 ///   k_pod_outlet_depth_share radius k_thruster_idle_axis`. Rules:
-///   - main pods (`isMainThruster(role)`): no cast; `bone == k_chest`, `arrival_reach_mm ==
+///   - main pods (`isMainThruster(role)`): `bone == k_chest`, `arrival_reach_mm ==
 ///     k_root_arrival_reach_mm`. Built on the right, mirrored to the pod's side. Rows: a side with
 ///     a `k_main_rear` pod has a rear row (`k_main_rear`, `k_main_upper`) and a front row (the
 ///     others), every other side one row; `f_mid = (ρ(F) + ρ(B)) / 2`, `f_row = f_mid` on a
@@ -100,7 +100,7 @@ struct ThrusterRoot {
 ///     the first point `A.corner + s a`, `s = 0, 0.25, 0.5, …` mm, with `spineRidgeOutsideMm(suit,
 ///     X, 0) >= 0`; `tangent = a`. So the trunk leaves the ridge's top corner (the arm's tip on
 ///     the light and medium, the anvil's rear corner on the heavy) straight toward its orb;
-///   - heel pods (`isHeelThruster(role)`): no cast; `bone = thrusterBone(pod)` (the pod's foot),
+///   - heel pods (`isHeelThruster(role)`): `bone = thrusterBone(pod)` (the pod's foot),
 ///     `point` the core foot box's centre on the pod's side `(σ hip_half_width, foot_forward,
 ///     inflation + foot_half.up)` from the suit row's `body_proportions`, `tangent = unit(c -
 ///     point)`. No trunk is drawn for a heel pod; the trunk clauses below hold for every other
@@ -149,7 +149,11 @@ struct ThrusterRoot {
 ///     F)`: box distance of `S(s)` at least `q(s)`;
 ///   - its surface clears every other pod's orb: `|S(s) - c_j| >= R_j + q(s)`;
 ///   - its surface clears the helmet's sweep: `helmetSweepOutsideMm(suit, S(s)) >= q(s)`.
-///   The rest pose only; trunks on a posed body are not covered. Thread safe, deterministic.
+///   The rest pose only; trunks on a posed body are not covered. The shoulder and waist walks
+///   are unbounded: they end on every shipped suit (the shoulder's corner lies inside the ridge
+///   and its orb's centre outside; the waist's line starts outside at the orb and meets the
+///   ridge's flank); a suit where they do not is a programming error and the first call does not
+///   return. Thread safe, deterministic.
 /// \todo ISSUE 26-11-24-18 heavy corner main trunks cross the inner ones; the two rows do not read
 [[nodiscard]] std::span<ThrusterRoot const> thrusterRoots(suit::SuitType suit);
 
