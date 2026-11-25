@@ -27,6 +27,7 @@
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 #include "unbound/modelling/suit/thruster_placement.hpp"
+#include "unbound/modelling/suit/thruster_slide.hpp"
 
 namespace unbound {
 
@@ -116,12 +117,14 @@ double cellHalfAngle() {
     return std::atan(std::sqrt(2.0) / static_cast<double>(k_thruster_clearance_cells_per_edge));
 }
 
-/// \brief The cut rays of one orb (every ray lies on a line through `center`), all of radius
+/// \brief The cut rays of one orb (every ray lies on a line through `center` shifted by at most
+///   `slide_max_mm`, the largest slide of its rays, 0 when none slides), all of radius
 ///   `column_mm`, and per tier `t` and grid cell `c` the indices of the rays whose direction lies
 ///   within `k_cut_tier_deg[t]` plus `cellHalfAngle` of cell `c`'s centre.
 struct OrbCuts {
     V center;
     double column_mm = 0.0;
+    double slide_max_mm = 0.0;
     std::vector<JetRay> rays;
     std::array<std::vector<std::vector<std::uint16_t>>, k_cut_tier_deg.size()> lists;
 };
@@ -163,12 +166,13 @@ void indexCuts(OrbCuts& orb) {
 }
 
 /// \brief `max(value, max over the rays of `orb` of (column_mm - dist(p, ray)))`.
-/// \detail Every ray lies on a line through `orb.center`, so with `w = p - center` and `θ` the
-///   angle between `w` and a ray's direction the ray is at least `|w| sin θ` away when `θ <= 90`
-///   degrees and at least `|w|` otherwise. A ray can raise `value` only when it is closer than
-///   `reach = column_mm - value`; when `|w| sin(k_cut_tier_deg[t]) >= reach` only the rays within
-///   that angle of `w` can, and those are in `lists[t]` of `w`'s cell. The narrowest such tier is
-///   read; with none, every ray. Exact.
+/// \detail Every ray lies on a line through `orb.center` shifted by at most `s = slide_max_mm`,
+///   so with `w = p - center` and `θ` the angle between `w` and a ray's direction the ray is at
+///   least `|w| sin θ - s` away when `θ <= 90` degrees and at least `|w| - s` otherwise (moving a
+///   line by `s` changes a point's distance by at most `s`). A ray can raise `value` only when it
+///   is closer than `reach = column_mm - value`; when `|w| sin(k_cut_tier_deg[t]) >= reach + s`
+///   only the rays within that angle of `w` can, and those are in `lists[t]` of `w`'s cell. The
+///   narrowest such tier is read; with none, every ray. Exact.
 double carveOrb(OrbCuts const& orb, V const& p, double value) {
     double const reach = orb.column_mm - value;
     if (reach <= 0.0) return value;
@@ -176,7 +180,8 @@ double carveOrb(OrbCuts const& orb, V const& p, double value) {
     double const distance = std::sqrt(dot(w, w));
     std::vector<std::uint16_t> const* list = nullptr;
     for (std::size_t t = k_cut_tier_deg.size(); t-- > 0;) {
-        if (distance * std::sin(k_cut_tier_deg[t] * std::numbers::pi / 180.0) >= reach) {
+        if (distance * std::sin(k_cut_tier_deg[t] * std::numbers::pi / 180.0) >=
+            reach + orb.slide_max_mm) {
             list = &orb.lists[t][thrusterClearanceCell(w)];
             break;
         }
@@ -272,7 +277,8 @@ JetRay rayOf(V const& center, double radius, V const& direction) {
                   .column_mm = flame + mmOf(k_thruster_exhaust_margin) + k_pack_carve_extra_mm};
 }
 
-/// \brief The allowed jets of every chest orb of `suit`, in pod then jet order.
+/// \brief The allowed jets of every chest orb of `suit` from its slid centres, in pod then jet
+///   order.
 std::vector<JetRay> buildRays(suit::SuitType suit) {
     std::vector<JetRay> rays;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
@@ -287,7 +293,8 @@ std::vector<JetRay> buildRays(suit::SuitType suit) {
             V const direction =
                 normalized(V{sigma * static_cast<double>(g.out), static_cast<double>(g.forward),
                              static_cast<double>(g.up)});
-            rays.push_back(rayOf(center, radius, direction));
+            rays.push_back(
+                rayOf(center + thrusterJetSlideMm(suit, pod.role, pod.side, k), radius, direction));
         }
     }
     return rays;
@@ -305,17 +312,17 @@ void include(PackBounds& bounds, Box const& box, double grow) {
 
 double bodyOutsideMm(PackModel const& model, V const& p);
 
-/// \brief Every cell representative of pod `index` of `suit` (centre `center`, ball `radius`) that
-///   is open for its role (`thrusterCellOpen`), clears the body at `k_thruster_flame_length`
-///   (`flameObstaclePart`) and that the pack body of `model` blocks, as cut rays, in cell order;
-///   none whose direction is already one of `rays`.
+/// \brief Every cell representative `e` of pod `index` of `suit` (ball `radius`) that is open for
+///   its role (`thrusterCellOpen`), clears the body at `k_thruster_flame_length` (the role overload
+///   of `flameObstaclePart`) from the slid centre `center + thrusterSlideMm(suit, role, side, e)`
+///   and that the pack body of `model` blocks from the same centre, as cut rays from it, in cell
+///   order; none whose direction is already one of `rays`.
 /// \detail The body test passes on `suitBody(suit)` or, for a pod riding the chest, on any of the
 ///   `tucked` part lists (the legs seated at the tuck steps above rest).
 std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, PackModel const& model,
                                     std::span<JetRay const> rays,
                                     std::span<std::vector<BodyPart> const> tucked) {
     ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    V const center = pointOf(pod.center);
     double const radius = mmOf(pod.radius);
     MilliMeterF64 const length{k_thruster_flame_length};
     auto const body = [&model](V const& q) {
@@ -329,8 +336,10 @@ std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, Pack
                    ray.direction.z == direction.z;
         });
         if (known || !thrusterCellOpen(suit, pod.role, pod.side, c)) continue;
+        V const center = pointOf(pod.center) + thrusterSlideMm(suit, pod.role, pod.side, direction);
         auto const clears = [&](std::span<BodyPart const> parts) {
-            return !flameObstaclePart(parts, center, pod.radius, direction, length).has_value();
+            return !flameObstaclePart(parts, center, pod.radius, direction, length, pod.role)
+                        .has_value();
         };
         bool const chest = thrusterBone(pod) == Bone::k_chest;
         if (!clears(suitBody(suit)) &&
@@ -372,7 +381,8 @@ PackModel buildModel(suit::SuitType suit) {
             U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
                 if ((forbidden & (U32{1} << k)) != 0) continue;
-                orb.rays.push_back(rayOf(center, radius, thrusterJetDirection(k, pod.side)));
+                orb.rays.push_back(rayOf(center + thrusterJetSlideMm(suit, pod.role, pod.side, k),
+                                         radius, thrusterJetDirection(k, pod.side)));
             }
         }
         model.cuts.push_back(std::move(orb));
@@ -433,6 +443,12 @@ PackModel buildModel(suit::SuitType suit) {
         if (added[i].empty()) continue;
         model.cuts[i].rays.insert(model.cuts[i].rays.end(), added[i].begin(), added[i].end());
         indexCuts(model.cuts[i]);
+    }
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        for (JetRay const& ray : model.cuts[i].rays) {
+            V const s = thrusterSlideMm(suit, pods[i].role, pods[i].side, ray.direction);
+            model.cuts[i].slide_max_mm = std::max(model.cuts[i].slide_max_mm, magnitude(s));
+        }
     }
     return model;
 }

@@ -22,11 +22,13 @@
 // `k_main_lower_outer` or `k_main_rear`. The allowed jets of orb `i` are the `k <
 // k_jet_direction_count` whose bit is clear in `thrusterForbiddenMask(s, role_i)`, with direction
 // `d_ik = normalized(σ_i out, forward, up)` of `k_jet_directions[k]` (`thrusterJetDirection(k,
-// side_i)`). Ray `(i, k)` is the half line from `o_ik = c_i + d_ik k_pod_outlet_depth_share R_i`
-// along `d_ik`. `smin_k(a, b) = min(a, b) - max(k - |a - b|, 0)^2 / (4 k)`, folded left to right
-// over more terms. `rbox(lo, hi, ρ)` is the exact signed distance to the axis-aligned box `[lo,
-// hi]` with its edges rounded by `ρ` (the box shrunk by `ρ`, then grown by `ρ`); `capsule(a, b,
-// r)` the distance to segment `ab` minus `r`.
+// side_i)`). `s_i(e) = thrusterSlideMm(s, role_i, side_i, e)` is orb `i`'s slide for exhaust `e`
+// (modelling/suit/thruster_slide.hpp; zero but on a main's blocked directions) and `s_i(k) =
+// thrusterJetSlideMm(s, role_i, side_i, k)`. Ray `(i, k)` is the half line from `o_ik = c_i +
+// s_i(k) + d_ik k_pod_outlet_depth_share R_i` along `d_ik`. `smin_k(a, b) = min(a, b) - max(k - |a
+// - b|, 0)^2 / (4 k)`, folded left to right over more terms. `rbox(lo, hi, ρ)` is the exact signed
+// distance to the axis-aligned box `[lo, hi]` with its edges rounded by `ρ` (the box shrunk by `ρ`,
+// then grown by `ρ`); `capsule(a, b, r)` the distance to segment `ab` minus `r`.
 namespace unbound {
 
 /// \brief The pack spine of `suit`: `integratedPackPart(suit)` with its bottom face moved to `u_b =
@@ -101,16 +103,17 @@ inline constexpr double k_wing_web_half_mm = 8.0;
 ///   = -smin_k(-a, -b)` (every cut has a rounded rim, so no knife edge or fin thinner than a mesh
 ///   cell is left), `X = max(-2t, H, max over the cut rays of (ρc_i - dist(p, ray)))`, `H = max_i
 ///   (R_i + g - |p - c_i|)` over the chest orbs (the cavities). The cut rays are, for every chest
-///   orb `i` (both sides), the rays `(i, k)` of its allowed jets, and, for every orb `i` of
-///   `suitThrusters(suit)` (any bone), the ray from `c_i + e k_pod_outlet_depth_share R_i` along
-///   `e` for every grid cell `c` with `thrusterCellOpen(suit, role_i, side_i, c)`
-///   (animation/thruster_exhaust.hpp) whose representative `e =
+///   orb `i` (both sides), the rays `(i, k)` of its allowed jets from `c_i + s_i(k)`, and, for
+///   every orb `i` of `suitThrusters(suit)` (any bone), the ray from `c_i + s_i(e) + e
+///   k_pod_outlet_depth_share R_i` along `e` for every grid cell `c` with `thrusterCellOpen(suit,
+///   role_i, side_i, c)` (animation/thruster_exhaust.hpp) whose representative `e =
 ///   thrusterClearanceCellRepresentative(c)` is not already a jet of `i`, along which the orb
-///   clears the body at rest (`!flameObstaclePart(suitBody(suit), c_i, R_i, e,
-///   k_thruster_flame_length)`) or, for a chest orb, with the legs seated at some tuck step (the
-///   same test over `thrusterTuckedBody(suit, n k_thruster_tuck_step).parts` for some `n` in `1 ..
-///   k_thruster_tuck_steps - 1`, animation/thruster_tuck.hpp)
-///   and the body built from the jets alone does not (`exhaustClearsSolid` over `packShellBounds`).
+///   clears the body at rest from `c_i + s_i(e)` (`!flameObstaclePart(suitBody(suit), c_i +
+///   s_i(e), R_i, e, k_thruster_flame_length, role_i)`, the role overload,
+///   animation/thruster_exhaust.hpp) or, for a chest orb, with the legs seated at some tuck step
+///   (the same test over `thrusterTuckedBody(suit, n k_thruster_tuck_step).parts` for some `n` in
+///   `1 .. k_thruster_tuck_steps - 1`, animation/thruster_tuck.hpp), and the body built from the
+///   jets alone does not from the same centre (`exhaustClearsSolid` over `packShellBounds`).
 ///   `U` is the left fold `smin_t` of
 ///   - the spine with its lower front relieved: `smax_t(bodyPartOutsideMm(packSpinePart(suit), p),
 ///     -Q(p))`, `Q` the exact signed distance to the quarter space `{forward >= L.waist_back, up
@@ -140,16 +143,16 @@ inline constexpr double k_wing_web_half_mm = 8.0;
 ///   Consequences: every point at least `t` inside the drawn `k_backpack` part of `suitBody(suit)`,
 ///   at least `t` above the bottom face of `packSpinePart(suit)` and at least `R_i + g + 2t` from
 ///   every chest orb's centre is inside (an orb that sinks into
-///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
-///   centre is outside; on every cut ray (the outlet included) the value is at least `ρc_i`, so
-///   the exhaust of orb `i` along every cut ray clears this body (`exhaustClearsPack`,
-///   animation/thruster_firing.hpp); for every chest main and every forward lean `t` in `[0,
-///   k_air_lean_max]`, the cell of `(0, sin t, -cos t)` is clear in `buildThrusterClearance(suit,
-///   thrusterTuckStep(flightTuck(t)), k_thruster_flame_length)` (animation/thruster_firing.hpp,
-///   animation/body_motion_drive.hpp) on every shipped suit; every cowl lies at or below
-///   `suitGeometry(suit).stow_floor_up`; the cup
-///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
-///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.
+///   the drawn pack keeps its cavity there; the cavities stay at the rest centres); every point
+///   closer than `R_i + g` to a chest orb's centre is outside; on every cut ray (the outlet
+///   included) the value is at least `ρc_i`, so the exhaust of orb `i` along every cut ray clears
+///   this body (`exhaustClearsPack`, animation/thruster_firing.hpp); for every chest main and every
+///   forward lean `t` in `[0, k_air_lean_max]`, the cell of `(0, sin t, -cos t)` is clear in
+///   `buildThrusterClearance(suit, thrusterTuckStep(flightTuck(t)), k_thruster_flame_length)`
+///   (animation/thruster_firing.hpp, animation/body_motion_drive.hpp) on every shipped suit; every
+///   cowl lies at or below `suitGeometry(suit).stow_floor_up`; the cup bottom of every socket lies
+///   inside the drawn `k_yoke`, `integratedPackPart(suit)` or this body; no point outside
+///   `packShellBounds(suit)` is inside. Pure, deterministic.
 /// \todo ISSUE 26-10-20-04 Heavy guns 18/21 ready path passes through the pack body
 [[nodiscard]] double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u);
 
