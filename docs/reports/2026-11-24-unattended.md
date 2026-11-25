@@ -94,3 +94,8 @@ Both katabatic_ta bases are authored pieces (plate, solid building with pylons, 
 MERGED a63bb4f, 833 + 15 smoke.
 Checklist: STATUS unchanged (maps index bullet still holds); status/maps.md touched (seven exceptions, katabatic_ta entry); issues none filed; PLAYTEST P-MAP-96 added; KEYS unchanged (no bindings); MAP unchanged (no headers or targets moved); plan deleted; worktree and branch removed; no journals.
 
+### katabatic_ta side tower fix (developer's request, no plan)
+The side tower's block shrank to the pyramid's base and the tapered corner pillars now run up to the pyramid. Tester kept the four rewritten tower tests and added two; reviewer mergeable (nits: pillar inner edge unasserted, one probe 0.16 m from the taper); pictures judged by the orchestrator (generated/sv/kata-tower-fix/), no critic run.
+MERGED 9fb4fed, 833 + 15 smoke.
+Checklist: STATUS unchanged; status/maps.md touched (tower wording); issues none; PLAYTEST P-MAP-96 tower step rewritten; KEYS, MAP unchanged; no plan; worktree and branch removed.
+
