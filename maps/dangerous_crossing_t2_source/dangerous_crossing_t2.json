@@ -3,6 +3,12 @@
   "cell_size_mm": 8000,
   "refine": 8,
   "mirror": "none",
+  "structure_outline_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
   "layers": [
     {
       "heightmap": "dangerous_crossing_t2_layer0.png",
