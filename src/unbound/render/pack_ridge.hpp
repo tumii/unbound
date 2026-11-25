@@ -84,9 +84,6 @@ inline constexpr double k_spine_ridge_width_share = 0.35;
 ///   (engineering: a steep, smooth end).
 inline constexpr double k_spine_ridge_fall_share = 0.5;
 
-/// \todo ISSUE 26-11-24-16 CORE foot narrower than the main root pair: trunks do not read as grown
-/// from it
-/// \todo ISSUE 26-11-24-17 DEEP foot drawn as a smooth glossy wedge with horn tips, unscaled
 /// \brief The half width (mm) of the spine ridge's foot per suit, indexed by `suit::SuitType`
 ///   (light, medium, heavy): the light's carries the inner main pair side by side
 ///   (`k_root_inner_x_mm + k_thruster_stalk_radius_mm`), the medium's and heavy's 15 mm more for
