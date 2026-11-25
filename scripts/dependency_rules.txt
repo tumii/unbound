@@ -1025,10 +1025,14 @@ render:entity_effects -> render:tube_path
 render:thruster_stalk -> common
 render:thruster_stalk -> render:tube_path
 render:entity_effects -> render:thruster_stalk
-# The roots of the thruster trunks: cast on the drawn body, toward the rest nozzle.
+# The roots of the thruster trunks: on the spine ridge and its top extension, toward the rest nozzle.
 render:thruster_root -> animation
 render:thruster_root -> modelling
 render:thruster_root -> render:surface_hit
+# The waist root lies midway between the stow rows: it reads the stowed boxes' corners
+# (WeaponBoxPose), and one trunk radius in front of its orb (k_thruster_stalk_radius_mm).
+render:thruster_root -> kinematics
+render:thruster_root -> render:thruster_stalk
 # A main root sits beside the spine ridge: its offset reads the ridge half width at the root height.
 render:thruster_root -> render:pack_ridge
 render:entity_effects -> render:thruster_root
