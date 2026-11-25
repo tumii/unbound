@@ -32,7 +32,10 @@ namespace unbound::render3d {
 ///   steep, smooth fall into the back across its full width. The panel-and-fall union is united by
 ///   `smin_{2t}` with the ridge's top extension, the same as `spineRidgeOutsideMm`'s (the anvil on
 ///   a suit with a socket off the ridge's top, else the shoulder arms of `spineShoulderArm`, none
-///   where an arm has `end == corner`), before the hard clips. Consequences:
+///   where an arm has `end == corner`), before the hard clips; right after that union, on a suit
+///   with an arm, `max(·, min(P - f, 2t - (D - k_spine_arm_radius_mm)))`, `D` the distance from
+///   `(|r|, f, u)` to the arm's segment `corner`–`end` (the arm's rear cut). Consequences:
+///   - no point within `2t` of the arm's capsule lies behind `P`;
 ///   - `value(r) == value(-r)` exactly; deterministic;
 ///   - every point below `B` is outside;
 ///   - every point below `F + 2t` behind `P`, and every point below `F + 2t` with
@@ -117,7 +120,9 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 /// \brief The highest height (mm, body frame) at which `suit`'s spine ridge is its plain section,
 ///   so a seat's normal turns with the section alone: `T - 3 k_pack_shell_mm` on a suit with a
 ///   socket on the ridge, under the boss's blend; on one without, the foot of the crown, `c = T -
-///   h` as `spineRidgeOutsideMm` defines it. Pure.
+///   h` as `spineRidgeOutsideMm` defines it; on a suit with a shoulder arm
+///   (`spineShoulderArm(suit).end != .corner`) no higher than the arm's lowest point less
+///   `k_spine_arm_radius_mm + 2 k_pack_shell_mm`, under the arm's blend. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] double spineRidgeWholeSectionTopMm(suit::SuitType suit);
 
@@ -182,19 +187,21 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   anvil's rear is `L.backpack_rear` at every inset. On a suit without the anvil whose shoulder
 ///   arm (`spineShoulderArm`) has `end != corner`, the arm takes the anvil's place: the capsule
 ///   of radius `k_spine_arm_radius_mm` about the segment `corner`–`end` at `|r|` (both sides),
-///   carved like the anvil, united by `smin_{2 t}`. The anvil or the arms are the ridge's top
-///   extension. Consequences, with `t = k_pack_shell_mm`, `W_t`, `T`, `F`, `p`, `L` as
-///   `spineRidgeHalfWidthMm`:
+///   carved like the anvil, united by `smin_{2 t}`; the result is then cut by `max(·, min(P -
+///   f, 2 t - (D - k_spine_arm_radius_mm)))`, `P = L.backpack_rear` at every inset, `D` the
+///   distance from `(|r|, f, u)` to the arm's segment (the arm's rear cut, which only removes
+///   solid). The anvil or the arms are the ridge's top extension. Consequences, with `t =
+///   k_pack_shell_mm`, `W_t`, `T`, `F`, `p`, `L` as `spineRidgeHalfWidthMm`:
 ///   - `value(r) == value(-r)` exactly;
 ///   - every point below `spineRidgeBottomMm(suit)` is outside;
 ///   - every point with `|r| >= W_t + t` and `u <= T - 2 t` outside the arm's capsule grown by
-///     `t` is outside (the back shows either side), on a suit without an anvil or arm at every
+///     `2 t` is outside (the back shows either side), on a suit without an anvil or arm at every
 ///     height; with the anvil, every point with `|r| >= X + t` or `u >= U + t` is outside; for `u
 ///     <= F` every point with `|r| >= W + t` is outside;
 ///   - every point on the segment `corner`–`end` of `spineShoulderArm(suit)` is inside;
-///   - every point behind `L.backpack_rear` and below `T - 3 t` outside the arm's capsule grown by
-///     `t` is outside (the stows' plane; the light's arm reaches about 1.3 mm behind
-///     `L.backpack_rear` there, measured);
+///   - every point behind `L.backpack_rear` and below `T - 3 t` is outside (the stows' plane;
+///     near the arm by its rear cut), and no point within `2 t` of the arm's capsule lies behind
+///     `L.backpack_rear` at any height;
 ///   - every point with `exhaustCarveMm(suitExhaustRays(suit), p) > -k_pack_cell_mm` is outside;
 ///   - the foot's underside is solid: for every `u` in `[B + t, F - t]` and `|r| <= W - 2 t`, the
 ///     point `(r, ρ(u) + 1, u)` is inside unless a firable column's rounded rim reaches it
@@ -228,7 +235,9 @@ inline constexpr double k_spine_ridge_crown_share = 1.0;
 ///   - the crown's clauses hold below `T - 2 t` on a suit with an anvil (above it the anvil's
 ///     bottom blends in); there, unlike the crown, some point on the mirror plane just above `T`
 ///     is inside (measured on the heavy: `(0, -200, T + 0.5)` at -0.21).
-///   With `rear_inset_mm` every consequence but the core-back one holds with
+///   With `rear_inset_mm` every consequence but the core-back one holds, outside the arm's capsule
+///   grown by `2 t` (the arm does not follow the inset: it may stand behind the moved plane down
+///   to `L.backpack_rear`), with
 ///   `spineRidgeRearMm(suit, u, rear_inset_mm)` for the rear and `L.backpack_rear + I(u)`
 ///   (`spineRidgeRearMm`'s `I`) for the rear plane. The core-back point, with its stated exception,
 ///   is inside only where `spineRidgeRearMm(suit, u, rear_inset_mm) <= back` and, on a suit without
@@ -295,11 +304,11 @@ struct SpineShoulderArm {
 ///   `k_suit_mesh_vertex_max` vertices; at rest every vertex at least `k_stow_gap - 1 mm` from
 ///   every stow solid of `armLayoutStows(suit)` and each solid's mirror image in `x`, and outside
 ///   every firable column; within `k_suit_mesh_envelope_tolerance_mm` (surface-net rounding) every
-///   vertex has `|right| <= W_t + k_pack_shell_mm` outside the arms' capsules grown by
+///   vertex has `|right| <= W_t + k_pack_shell_mm` outside the arms' capsules grown by 2
 ///   `k_pack_shell_mm` (on a suit with an anvil only below `T - 2 k_pack_shell_mm`, and `|right|
-///   <= X + k_pack_shell_mm` everywhere, `X` as `spineRidgeOutsideMm`); outside the arms'
-///   capsules grown by `k_pack_shell_mm`, below `T - 3 k_pack_shell_mm` `forward >=
-///   L.backpack_rear`, and from `u_c + k_pack_cell_mm` (`u_c` as `spineRidgeRearMm`) up to there
+///   <= X + k_pack_shell_mm` everywhere, `X` as `spineRidgeOutsideMm`); below `T - 3
+///   k_pack_shell_mm` `forward >= L.backpack_rear`, and from `u_c + k_pack_cell_mm` (`u_c` as
+///   `spineRidgeRearMm`) up to there, outside the arms' capsules grown by 2 `k_pack_shell_mm`,
 ///   `forward >= L.backpack_rear + rear_inset_mm`.
 /// \pre as `spineRidgeRearMm`.
 /// \todo ISSUE 26-11-25-07 The heavy's anvil top carries no faction skin
@@ -320,7 +329,7 @@ struct SpineRidgeSeat {
 ///   `spineRidgeHalfWidthMm(suit, u)` and, for `u <= F + 2 k_pack_shell_mm` (the foot's top blends
 ///   into the stem up to there), `k_spine_foot_half_width_mm[suit]`, plus `k_pack_shell_mm`; below
 ///   `spineRidgeBottomMm(suit)`; (the flank clause only below the shoulder arm's band, `u <
-///   min(corner.up, end.up) - k_spine_arm_radius_mm - k_pack_shell_mm` of `spineShoulderArm`, on
+///   min(corner.up, end.up) - k_spine_arm_radius_mm - 2 k_pack_shell_mm` of `spineShoulderArm`, on
 ///   a suit with an arm); above its top: the crown's, closing just below `T`, on a suit with
 ///   neither a socket on the ridge nor an anvil; on a suit with an anvil every `u >= U`
 ///   (`spineRidgeOutsideMm`'s `U`; the top edge is rounded, so the line already misses at `U`).
