@@ -35,12 +35,13 @@ struct FilletAxis {
 
 /// \brief What the drawn ridge of one suit adds to the ridge: the fillet axes of its main pods in
 ///   the order of `suitThrusters` (left twin, then right twin, pair by pair), its rest exhaust
-///   columns and the pack's rear plane `rear` (body-frame `forward`, mm), which the stows lie
-///   behind.
+///   columns, the pack's rear plane `rear` (body-frame `forward`, mm), which the stows lie
+///   behind, and the ridge's bottom `bottom` (`spineRidgeBottomMm`).
 struct FootFillets {
     std::vector<FilletAxis> axes;
     std::vector<ExhaustRay> rays;
     double rear;
+    double bottom;
 };
 
 /// \brief The fillets of `suit`: one axis per main pod of `thrusterRoots(suit)`.
@@ -49,7 +50,8 @@ FootFillets buildFootFillets(suit::SuitType suit) {
         .axes = {},
         .rays = suitExhaustRays(suit),
         .rear = static_cast<double>(bodyLandmarks(suitGeometry(suit).body_proportions)
-                                        .backpack_rear.numerical_value_in(mm))};
+                                        .backpack_rear.numerical_value_in(mm)),
+        .bottom = spineRidgeBottomMm(suit)};
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     std::span<render::ThrusterRoot const> const roots = render::thrusterRoots(suit);
     for (std::size_t i = 0; i < pods.size() && i < roots.size(); ++i) {
@@ -132,12 +134,12 @@ double spineRidgeDrawnOutsideMm(suit::SuitType suit, double r, double f, double 
         exhaustCarveMm(fillets.rays, Vec3<double>{std::fabs(r), f, u}) + k_pack_cell_mm;
     double const carved = smoothMax(capsules, carve, 2.0 * k_pack_shell_mm);
     return std::max(smoothMin(ridge, carved, k),
-                    std::min(ridge, std::max(carve, fillets.rear - f)));
+                    std::min(ridge, std::max({carve, fillets.rear - f, fillets.bottom - u})));
 }
 
 PackBounds spineRidgeDrawnBounds(suit::SuitType suit) {
     PackBounds bounds = spineRidgeBounds(suit);
-    double const reach = k_spine_foot_fillet_radius_mm + k_spine_foot_fillet_blend_mm;
+    double const reach = k_spine_foot_fillet_radius_mm + (2.0 * k_spine_foot_fillet_blend_mm);
     for (FilletAxis const& axis : cachedFootFillets(suit).axes) {
         for (Vec3<double> const& end : {axis.from, axis.to}) {
             std::array<double, 3> const point{end.x, end.y, end.z};

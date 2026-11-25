@@ -2363,6 +2363,7 @@ cc_test(
         ":faction_style",
         ":mount_mesh",
         ":pack_ridge",
+        ":spine_foot",
         ":suit_mesh",
         ":thruster_root",
         "//src/unbound/animation:arm_layout",

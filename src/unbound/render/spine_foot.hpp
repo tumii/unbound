@@ -37,8 +37,9 @@ inline constexpr double k_spine_foot_fillet_blend_mm = 28.0;
 ///   `point + k_spine_foot_fillet_length_mm * tangent`, less `k_spine_foot_fillet_radius_mm`, one
 ///   per main pod (`isMainThruster`) of `thrusterRoots(suit)`. `C` is the capsules' union: each
 ///   mirror pair by `smin_k`, the pairs then folded by `smin_k` in the order of `suitThrusters`.
-///   The value is `max(smin_k(S, smax_{2 t}(C, c)), min(S, max(c, P - f)))`, `P =
-///   L.backpack_rear` the pack's rear plane (`L` as render/pack_ridge.hpp). Consequences:
+///   The value is `max(smin_k(S, smax_{2 t}(C, c)), min(S, max(c, P - f, B - u)))`, `P =
+///   L.backpack_rear` the pack's rear plane (`L` as render/pack_ridge.hpp), `B =
+///   spineRidgeBottomMm(suit)`. Consequences:
 ///   - at most `S` everywhere;
 ///   - exactly `S` wherever `C >= S + k`;
 ///   - at every point farther than `k_spine_foot_fillet_length_mm +
@@ -50,6 +51,7 @@ inline constexpr double k_spine_foot_fillet_blend_mm = 28.0;
 ///     `exhaustCarveMm > -k_pack_cell_mm` (no fillet inside a firable column);
 ///   - not negative where `f < P` and `S >= 0`: the fillets add nothing behind the rear plane,
 ///     where the stows lie;
+///   - every point below `B` is outside, as the ridge's;
 ///   - negative at `point + (k_spine_foot_fillet_length_mm / 2) * tangent` of every main root
 ///     (measured: the columns' carve leaves that point inside on every suit);
 ///   - `value(r) == value(-r)` exactly; pure, deterministic.
@@ -58,9 +60,11 @@ inline constexpr double k_spine_foot_fillet_blend_mm = 28.0;
 
 /// \brief The axis-aligned box the drawn spine ridge of `suit` lies in: `spineRidgeBounds(suit)`
 ///   (render/pack_ridge.hpp) grown to hold both ends of every fillet capsule's segment plus
-///   `k_spine_foot_fillet_radius_mm + k_spine_foot_fillet_blend_mm` on every axis. No point
-///   outside it is inside `spineRidgeDrawnOutsideMm`, at any `rear_inset_mm`; mirror symmetric
-///   (`low[0] == -high[0]`). Pure.
+///   `k_spine_foot_fillet_radius_mm + 2 k_spine_foot_fillet_blend_mm` on every axis (outside the
+///   ridge the drawn value is negative only where the capsules' union is below one blend width,
+///   which the unions keep within two of the capsules). No point outside it is inside
+///   `spineRidgeDrawnOutsideMm`, at any `rear_inset_mm`; mirror symmetric (`low[0] == -high[0]`).
+///   Pure.
 /// \pre `suit` valid.
 [[nodiscard]] PackBounds spineRidgeDrawnBounds(suit::SuitType suit);
 
@@ -69,7 +73,8 @@ inline constexpr double k_spine_foot_fillet_blend_mm = 28.0;
 ///   with its low `up` lowered to at most `spineRidgeBottomMm(suit)` less two `k_pack_cell_mm`,
 ///   relative to `chest_joint`.
 ///   Every vertex `k_primary`; closed, non-empty, deterministic; every vertex within one cell of
-///   the zero set of `spineRidgeDrawnOutsideMm`.
+///   the zero set of `spineRidgeDrawnOutsideMm`; no vertex below `spineRidgeBottomMm(suit)` less
+///   `k_pack_cell_mm` in the body frame.
 /// \pre `suit` valid.
 [[nodiscard]] EntityMeshData buildDrawnSpineRidgeMesh(suit::SuitType suit,
                                                       FrameOffsetMm chest_joint,
