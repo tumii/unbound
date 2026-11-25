@@ -103,13 +103,14 @@
     if (state.selection.kind === "spawnZone") return m.spawnZones[state.selection.index];
     if (state.selection.kind === "zone") return m.zones[state.selection.index];
     if (state.selection.kind === "objective") return m.objectives[state.selection.index];
+    if (state.selection.kind === "feature") return m.features[state.selection.index];
     return null;
   }
 
   function arrayNameForKind(kind) {
     return {
       structure: "structures", region: "regions", spawnZone: "spawnZones", zone: "zones",
-      objective: "objectives",
+      objective: "objectives", feature: "features",
     }[kind];
   }
 
@@ -176,6 +177,7 @@
     if (kind === "region") return Editor.geometry.regionAabb(record, terrainAtLayer);
     if (kind === "spawnZone" || kind === "zone") return Editor.geometry.zoneAabb(record, terrainAt);
     if (kind === "objective") return Editor.geometry.objectiveAabb(record);
+    if (kind === "feature") return Editor.geometry.featureAabb(record, terrainAt);
     return null;
   }
 
@@ -192,6 +194,9 @@
     });
     model.structures.forEach(function (s, i) {
       out.push({ kind: "structure", index: i, record: s, aabb: computeAabbForRecord("structure", s, model) });
+    });
+    model.features.forEach(function (f, i) {
+      out.push({ kind: "feature", index: i, record: f, aabb: computeAabbForRecord("feature", f, model) });
     });
     model.objectives.forEach(function (o, i) {
       out.push({ kind: "objective", index: i, record: o, aabb: computeAabbForRecord("objective", o, model) });
@@ -231,7 +236,10 @@
       }
     }
     var toleranceMm = HANDLE_TOLERANCE_PX * millimetersPerScreenPixel();
-    var objects = selectableObjects(state.model);
+    var objects = selectableObjects(state.model).filter(function (o) {
+      return o.kind !== "feature" ||
+        Editor.geometry.featurePlanHit(o.record, world[0], world[1], toleranceMm, terrainZAt);
+    });
     var index = Editor.geometry.hitTest(objects.map(function (o) { return o.aabb; }), world[0], world[1], toleranceMm);
     state.selectedVertexIndex = null;
     if (index === null) {
@@ -260,6 +268,8 @@
       moved = Object.assign({}, record, { center_mm: [record.center_mm[0] + dx, record.center_mm[1] + dy, record.center_mm[2]] });
     } else if (kind === "objective") {
       moved = Object.assign({}, record, { position_mm: [record.position_mm[0] + dx, record.position_mm[1] + dy, record.position_mm[2]] });
+    } else if (kind === "feature") {
+      moved = Editor.geometry.moveRecordBy(record, "feature", dx, dy, 0);
     } else {
       moved = Editor.geometry.translatePlanShape(record, dx, dy);
     }
@@ -505,6 +515,8 @@
         p[1] += dy;
         p[2] += zDelta;
         record.position_mm = p;
+      } else if (kind === "feature") {
+        record = Editor.geometry.moveRecordBy(beforeRecord, "feature", dx, dy, zDelta);
       } else {
         record = Editor.geometry.translatePlanShape(beforeRecord, dx, dy);
       }
@@ -669,20 +681,25 @@
     return Math.hypot(p[0] - projX, p[1] - projY);
   }
 
-  /** \brief Double-click on a selected polygon region/zone's edge inserts a new vertex there, at
-   *   the click's world position, between the two vertices bounding the nearest edge.
-   *  \pre state.tool is "select" and the selection is a polygon region/zone; a no-op otherwise or
-   *   when the click is not within `10` screen px of any edge. */
+  /** \brief Double-click on a selected polygon region/zone's edge, or on a selected cliff
+   *   feature's segment, inserts a new vertex there, at the click's world position, between the
+   *   two vertices bounding the nearest edge. A cliff is an open polyline: its n-1 segments are
+   *   candidates, never one from the last point back to the first.
+   *  \pre state.tool is "select" and the selection is a polygon region/zone or a cliff feature; a
+   *   no-op otherwise or when the click is not within `10` screen px of any edge. */
   function onPlanDoubleClick(evt) {
     if (state.tool !== "select" || !state.selection) return;
     var record = currentRecord();
-    if (!record || record.shape !== "polygon") return;
+    if (!record) return;
+    var isCliff = state.selection.kind === "feature" && record.form === "cliff";
+    if (record.shape !== "polygon" && !isCliff) return;
     var point = canvasPointerPosition(dom.planCanvas, evt);
     var world = Editor.views.screenToWorld(state.view, point[0], point[1]);
     var points = record.points_mm;
     var bestIndex = -1;
     var bestDist = Infinity;
-    for (var i = 0; i < points.length; i += 1) {
+    var segmentCount = isCliff ? points.length - 1 : points.length;
+    for (var i = 0; i < segmentCount; i += 1) {
       var a = points[i];
       var b = points[(i + 1) % points.length];
       var d = pointToSegmentDistanceMm(world, a, b);
@@ -702,11 +719,31 @@
   }
 
   /** \brief Delete: with a polygon region/zone selected and one of its vertices last grabbed
-   *   (state.selectedVertexIndex), removes just that vertex (refused below 3 points); otherwise
-   *   deletes the whole selected record. */
+   *   (state.selectedVertexIndex), removes just that vertex (refused below 3 points); with a cliff
+   *   feature selected and one of its points last grabbed, removes that point while more than 2
+   *   remain (the point now at that index, or the new last one, stays grabbed, so repeated Deletes
+   *   walk the cliff down to 2 points), else sets the status "cliff needs 2 points" and removes
+   *   nothing; otherwise deletes
+   *   the whole selected record. */
   function deleteSelectionOrVertex() {
     if (!state.selection) return;
     var record = currentRecord();
+    if (record && state.selection.kind === "feature" && record.form === "cliff" &&
+        state.selectedVertexIndex !== null) {
+      if (record.points_mm.length <= 2) {
+        setStatus("cliff needs 2 points");
+        return;
+      }
+      var pointIndex = state.selectedVertexIndex;
+      updateSelectedRecord(function (r) {
+        var pts = r.points_mm.slice();
+        pts.splice(pointIndex, 1);
+        r.points_mm = pts;
+        return r;
+      });
+      state.selectedVertexIndex = Math.min(pointIndex, record.points_mm.length - 2);
+      return;
+    }
     if (record &&
         (state.selection.kind === "region" || state.selection.kind === "spawnZone" ||
          state.selection.kind === "zone") &&
