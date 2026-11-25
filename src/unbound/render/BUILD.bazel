@@ -2366,6 +2366,7 @@ cc_test(
         ":spine_foot",
         ":suit_mesh",
         ":thruster_root",
+        ":thruster_stalk",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_firing",
