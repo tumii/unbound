@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
 #include <numbers>
 
 #include "gtest/gtest.h"
@@ -338,6 +340,187 @@ TEST_F(RaindanceTaTest, NothingIsLeftOnTheDeckInFrontOfTheDoor) {
         for (double v = -10000.0; v >= -12000.0; v -= 500.0) {
             EXPECT_FALSE(solid(f, 0.0, v, 89000.0)) << "v " << v;
         }
+    }
+}
+
+// Mid-field pieces, given in the manifest frame: copy 1 as is, copy 2 turned 180 degrees about the
+// origin.
+Frame const k_mid[] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 180.0}};
+
+/// Top of the forward tower's slanted roof at manifest x.
+double fwdRoof(double x) { return 180000.0 + 16000.0 * (x + 238000.0) / 17000.0; }
+/// Top of the forward side tower's slanted roof at manifest y.
+double fwdSide(double y) { return 138000.0 + 34000.0 * (-112000.0 - y) / 13000.0; }
+
+constexpr double k_heap_cx = -62720.0;
+constexpr double k_heap_cy = 95220.0;
+double const k_stations[] = {66900.0, 26100.0, -25300.0, -66100.0};
+
+bool nearStation(double y, double d) {
+    return std::ranges::any_of(k_stations, [&](double ys) { return std::abs(y - ys) <= d; });
+}
+
+TEST_F(RaindanceTaTest, ForwardTowerMainFacesArePlanes) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z = 138500.0; z <= 179500.0; z += 1000.0) {
+            EXPECT_TRUE(solid(f, -237900.0, -133000.0, z)) << "z " << z;
+            EXPECT_TRUE(solid(f, -221100.0, -133000.0, z)) << "z " << z;
+            EXPECT_FALSE(solid(f, -238100.0, -133000.0, z)) << "z " << z;
+            if (z < 143900.0 || z > 148100.0) {
+                EXPECT_FALSE(solid(f, -220900.0, -133000.0, z)) << "z " << z;
+            }
+            EXPECT_TRUE(solid(f, -230000.0, -140900.0, z)) << "z " << z;
+            EXPECT_FALSE(solid(f, -230000.0, -141100.0, z)) << "z " << z;
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, ForwardTowerTopRoofRisesTowardTheAntenna) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double x : {-236000.0, -230000.0, -224000.0}) {
+            EXPECT_TRUE(solid(f, x, -138000.0, fwdRoof(x) - 100.0)) << "x " << x;
+            EXPECT_FALSE(solid(f, x, -138000.0, fwdRoof(x) + 100.0)) << "x " << x;
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, ForwardSideTowerRoofSlantsUpToTheMainTower) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double y : {-114000.0, -118000.0, -122000.0}) {
+            EXPECT_TRUE(solid(f, -229000.0, y, fwdSide(y) - 100.0)) << "y " << y;
+            EXPECT_FALSE(solid(f, -229000.0, y, fwdSide(y) + 100.0)) << "y " << y;
+        }
+        EXPECT_FALSE(solid(f, -236100.0, -118000.0, 150000.0));
+        EXPECT_FALSE(solid(f, -221900.0, -118000.0, 150000.0));
+    }
+}
+
+TEST_F(RaindanceTaTest, ForwardTowerHasOneSlimAntenna) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (double z = 196500.0; z <= 211500.0; z += 1000.0) {
+            EXPECT_TRUE(solid(f, -222500.0, -133000.0, z)) << "z " << z;
+        }
+        EXPECT_FALSE(solid(f, -222500.0, -133000.0, 212100.0));
+        EXPECT_FALSE(solid(f, -220400.0, -133000.0, 205000.0));
+    }
+}
+
+TEST_F(RaindanceTaTest, ForwardTowerLedgeIsAThinSlab) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        EXPECT_TRUE(solid(f, -205000.0, -132500.0, 146000.0));
+        EXPECT_FALSE(solid(f, -205000.0, -132500.0, 148100.0));
+        EXPECT_FALSE(solid(f, -205000.0, -132500.0, 143900.0));
+    }
+}
+
+TEST_F(RaindanceTaTest, HeapIsOneRoundFrustum) {
+    for (Frame const& f : k_mid) {
+        SCOPED_TRACE(f.yaw_deg);
+        for (int k = 0; k < 8; ++k) {
+            double const a = k * std::numbers::pi / 4.0;
+            double const c = std::cos(a);
+            double const sn = std::sin(a);
+            auto at = [&](double r, double z) {
+                return solid(f, k_heap_cx + r * c, k_heap_cy + r * sn, z);
+            };
+            EXPECT_TRUE(at(9900.0, 123100.0)) << "k " << k;
+            EXPECT_TRUE(at(5900.0, 129900.0)) << "k " << k;
+            EXPECT_FALSE(at(10100.0, 123100.0)) << "k " << k;
+            EXPECT_FALSE(at(6100.0, 129900.0)) << "k " << k;
+        }
+        EXPECT_FALSE(solid(f, k_heap_cx, k_heap_cy, 130100.0));
+    }
+}
+
+TEST_F(RaindanceTaTest, BridgeDeckIsOneFlatSlab) {
+    Frame const& f = k_mid[0];
+    for (double x : {-10500.0, 0.0, 10500.0}) {
+        for (double y = -81500.0; y <= 82500.0; y += 5000.0) {
+            EXPECT_TRUE(solid(f, x, y, 124900.0)) << "x " << x << " y " << y;
+        }
+    }
+    for (double s : {-1.0, 1.0}) {
+        EXPECT_FALSE(solid(f, s * 10900.0, 400.0, 124000.0));
+    }
+}
+
+TEST_F(RaindanceTaTest, BridgeRailsAreLowAndFlatAtTheDeckEdge) {
+    Frame const& f = k_mid[0];
+    for (double y = -81500.0; y <= 82500.0; y += 5000.0) {
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_TRUE(solid(f, s * 10400.0, y, 125900.0)) << "y " << y;
+            if (!nearStation(y, 5500.0)) {
+                EXPECT_FALSE(solid(f, s * 10400.0, y, 126100.0)) << "y " << y;
+                EXPECT_FALSE(solid(f, s * 9900.0, y, 125500.0)) << "y " << y;
+            }
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, BridgePillarsAreSymmetricAndLeaveTheSpanOpen) {
+    Frame const& f = k_mid[0];
+    for (double ys : k_stations) {
+        for (double s : {-1.0, 1.0}) {
+            for (double z = 126500.0; z <= 152500.0; z += 2000.0) {
+                EXPECT_TRUE(solid(f, s * 7600.0, ys, z)) << "y " << ys << " z " << z;
+                EXPECT_TRUE(solid(f, s * 10400.0, ys, z)) << "y " << ys << " z " << z;
+                EXPECT_FALSE(solid(f, s * 7400.0, ys, z)) << "y " << ys << " z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, BridgeSpanIsClearBetweenDeckAndRoof) {
+    Frame const& f = k_mid[0];
+    for (std::size_t i = 0; i < std::size(k_stations); ++i) {
+        double ys[] = {k_stations[i], 0.0};
+        int n = 1;
+        if (i + 1 < std::size(k_stations)) {
+            ys[1] = (k_stations[i] + k_stations[i + 1]) / 2.0;
+            n = 2;
+        }
+        for (int j = 0; j < n; ++j) {
+            for (double x = -7400.0; x <= 7400.0; x += 1850.0) {
+                for (double z = 125100.0; z <= 152900.0; z += 1000.0) {
+                    EXPECT_FALSE(solid(f, x, ys[j], z))
+                        << "x " << x << " y " << ys[j] << " z " << z;
+                }
+                EXPECT_FALSE(solid(f, x, ys[j], 152900.0)) << "x " << x << " y " << ys[j];
+            }
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, BridgeRoofIsTwoBarsWithCrossbarsOverThePillars) {
+    Frame const& f = k_mid[0];
+    for (double y = -71000.0; y <= 72000.0; y += 5000.0) {
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_TRUE(solid(f, s * 8250.0, y, 155000.0)) << "y " << y;
+        }
+    }
+    for (std::size_t i = 0; i < std::size(k_stations); ++i) {
+        double const ys = k_stations[i];
+        EXPECT_TRUE(solid(f, 0.0, ys, 155000.0)) << "y " << ys;
+        for (double s : {-1.0, 1.0}) {
+            EXPECT_FALSE(solid(f, s * 10700.0, ys, 155000.0)) << "y " << ys;
+        }
+        if (i + 1 < std::size(k_stations)) {
+            double const mid = (ys + k_stations[i + 1]) / 2.0;
+            EXPECT_FALSE(solid(f, 0.0, mid, 155000.0)) << "y " << mid;
+        }
+    }
+}
+
+TEST_F(RaindanceTaTest, NothingIsLeftUnderOrAcrossTheBridge) {
+    Frame const& f = k_mid[0];
+    EXPECT_FALSE(solid(f, 0.0, 400.0, 120000.0));
+    for (double s : {-1.0, 1.0}) {
+        EXPECT_FALSE(solid(f, s * 8000.0, 0.0, 140000.0));
     }
 }
 
