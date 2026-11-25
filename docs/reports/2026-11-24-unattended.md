@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D10, O5
+Next: D12, O5
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -13,6 +13,8 @@ Next: D10, O5
 - D7: unstructured-meshes ran no tester after round 2 (constants, shader and Doxygen wording only, no new testable claim); suite green.
 - D8: backside-anvil's fix round changed only Doxygen (narrowed the inset and seat clauses instead of changing the code, as the reviewer recommended); the orchestrator read that diff instead of a second review.
 - D9: frustum-cap-seams' and backside-anvil's plans both claimed playtest IDs already taken or reserved; filed under the next free numbers.
+- D10: raindance_t2's fix round 1 moved kept roof structures 71 and 277 (the plan wanted them byte-equal) so the roofs rise with the raised pagoda bases; accepted.
+- D11: raindance_t2's base z-fighting was fixed by lowering each cylinder's top 50 mm (a 5 cm step on the top) rather than editing the kept wings; accepted.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
@@ -56,3 +58,8 @@ Checklist: STATUS touched: presentation structure-outline bullet; issues touched
 raindance_t1 gets its own hand-edited source: one-piece round-backed bases (closing the roof lune), one-frustum flag towers with a room and balcony, floating-roof pagodas 2 and 3, one-piece slanted bridge pillars. Reviewer and art critic: mergeable, no round.
 MERGED b04fb66, 828 unit + 15 smoke.
 Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-09 closed by the coder, 26-11-25-10 filed (map, no code link); PLAYTEST touched: P-MAP-92; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
+
+### mapfixes-raindance-t2
+raindance_t2 gets its own hand-edited source: closed round-backed bases, one-frustum flag towers with room, door and railed deck, floating-roof pagodas on skirted bevelled bases, a bar-free side tower and single bridge pillars. Two fix rounds (base-top z-fighting, buried then floating pagoda bases, roof B 1 m low); art critic: mergeable after round 2.
+MERGED 8bd3fb1, 829 unit + 15 smoke.
+Checklist: STATUS touched: maps hand-edited sources; issues touched: 26-11-25-11 filed (stale README, no code link); PLAYTEST touched: P-MAP-93; KEYS unchanged; MAP unchanged; plan deleted; worktree removed; no journals.
