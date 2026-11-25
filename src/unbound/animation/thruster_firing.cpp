@@ -201,6 +201,7 @@ bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
     Vec3<double> const center = slid(index);
     for (std::size_t j = 0; j < pods.size(); ++j) {
         if (j == index) continue;
+        if (!isThrusterOrbObstacle(specs[index].role, specs[j].role, b)) continue;
         if (!flameClearsOrb(center, specs[index].radius, v, length, slid(j), specs[j].radius)) {
             return false;
         }
@@ -291,6 +292,7 @@ std::vector<FieldViolation> thrusterFieldViolations(suit::SuitType suit,
             }
             for (std::size_t j = 0; j < pods.size(); ++j) {
                 if (j == i) continue;
+                if (!isThrusterOrbObstacle(pods[i].role, pods[j].role, d)) continue;
                 if (!flameClearsOrb(center, pods[i].radius, d, length, slidCenter(suit, pods[j], d),
                                     pods[j].radius)) {
                     violations.push_back({.pod = i,
