@@ -292,7 +292,8 @@ std::vector<NamedFeature> rockGardenShapes() {
     return {{"capsule rock", FeatureLook::k_rock, capsuleRock()},
             {"tilted capsule rock", FeatureLook::k_rock, tiltedCapsuleRock()},
             {"trilithon", FeatureLook::k_rock, trilithon()},
-            {"four-point cliff", FeatureLook::k_cliff, fourPointCliff()}};
+            {"four-point cliff", FeatureLook::k_cliff, fourPointCliff()},
+            {"dome", FeatureLook::k_rock, {capsule(0.0, 0.0, -2500.0, 4000.0, 0.0)}}};
 }
 
 GameMap singleFeatureMap(FeatureLook look, std::vector<StructurePrimitive> const& blocks,
@@ -621,7 +622,91 @@ TEST(BuildStructureMeshFeatureTest, FeatureBlocksEmitNoGeometryAndLeaveTheStruct
     }
 }
 
+// --- appendFeatureMeshes: seated blocks --------------------------------------------------------
+
+// Mean and extremes of (vertex z - bottom_z) over the batch's vertices inside a footprint
+// rectangle |x - cx| < hx, |y| < hy and below z_max.
+struct BottomStats {
+    int count = 0;
+    double min = 1e18;
+    double max = -1e18;
+    double mean = 0.0;
+};
+
+BottomStats bottomStats(StructureMesh const& mesh, StructureBatch const& b, double cx, double hx,
+                        double hy, double bottom_z, double z_max) {
+    BottomStats s;
+    double sum = 0.0;
+    for (std::uint32_t const vi : batchVertices(mesh, b)) {
+        auto const& p = mesh.vertices[vi].position;
+        if (std::abs(p[0] - cx) < hx && std::abs(p[1]) < hy && p[2] < z_max) {
+            double const dz = p[2] - bottom_z;
+            ++s.count;
+            sum += dz;
+            s.min = std::min(s.min, dz);
+            s.max = std::max(s.max, dz);
+        }
+    }
+    s.mean = s.count > 0 ? sum / s.count : 0.0;
+    return s;
+}
+
+TEST(AppendFeatureMeshesTest, ASeatedBlocksBottomIsFlatBelowTheGroundAndARaisedOneIsNot) {
+    // Trilithon: two upright posts with their bottoms at the feature's lowest point (seated) and
+    // a lintel resting on them (raised).
+    GameMap const map = singleFeatureMap(FeatureLook::k_rock, trilithon());
+    StructureMesh mesh;
+    appendFeatureMeshes(map, &mesh);
+    ASSERT_EQ(mesh.batches.size(), 1u);
+    StructureBatch const& b = mesh.batches[0];
+    double const inset = k_feature_cell_mm;
+    double const slack = k_feature_cell_mm / 2;
+    for (StructurePrimitive const& post : {map.structures[0], map.structures[1]}) {
+        double const bottom = post.center_z_mm - post.half_z_mm;
+        BottomStats const s = bottomStats(mesh, b, post.center_x_mm, post.half_x_mm - inset,
+                                          post.half_y_mm - inset, bottom, post.center_z_mm);
+        ASSERT_GT(s.count, 0);
+        // Drawn flat k_feature_seat_depth_mm under the collision bottom, unmoved by relief: the
+        // vertices sit within half a cell of that plane, all below the collision bottom.
+        EXPECT_GE(s.min, -k_feature_seat_depth_mm - slack) << post.center_x_mm;
+        EXPECT_LE(s.max, -k_feature_seat_depth_mm + slack) << post.center_x_mm;
+        EXPECT_LT(s.max, 0.0) << post.center_x_mm;
+    }
+    StructurePrimitive const& lintel = map.structures[2];
+    double const lintel_bottom = lintel.center_z_mm - lintel.half_z_mm;
+    // Between the posts, away from the blends.
+    double const gap_half = map.structures[0].center_x_mm - map.structures[0].half_x_mm;
+    BottomStats const s = bottomStats(mesh, b, 0.0, gap_half - inset, lintel.half_y_mm - inset,
+                                      lintel_bottom, lintel.center_z_mm);
+    ASSERT_GT(s.count, 0);
+    // Not seated: no seat-depth drop, only the rounded, relieved surface near the bottom.
+    EXPECT_GT(s.mean, -k_feature_seat_depth_mm / 2);
+    EXPECT_GE(s.min, -k_feature_mesh_bound_mm - k_float_slack_mm);
+}
+
+TEST(AppendFeatureMeshesTest, AFlyingBlockHigherThanACellAboveTheLowestIsNotSeated) {
+    // Two boxes; the second's bottom is far above the first's, so only the first is seated.
+    GameMap map;
+    addFeature(&map, FeatureLook::k_rock,
+               {box(0, 0, 1000, 1000, 1000, 1000), box(5000, 0, 3000, 1000, 1000, 1000)});
+    StructureMesh mesh;
+    appendFeatureMeshes(map, &mesh);
+    ASSERT_EQ(mesh.batches.size(), 1u);
+    double const inset = 2 * k_feature_cell_mm;
+    BottomStats const low =
+        bottomStats(mesh, mesh.batches[0], 0.0, 1000 - inset, 1000 - inset, 0.0, 1000.0);
+    BottomStats const high =
+        bottomStats(mesh, mesh.batches[0], 5000.0, 1000 - inset, 1000 - inset, 2000.0, 3000.0);
+    ASSERT_GT(low.count, 0);
+    ASSERT_GT(high.count, 0);
+    EXPECT_LT(low.max, 0.0);
+    EXPECT_LT(low.mean, -k_feature_seat_depth_mm / 2);
+    EXPECT_GT(high.mean, -k_feature_seat_depth_mm / 2);
+}
+
 // --- featureLights -----------------------------------------------------------------------------
+
+TEST(FeatureLightsTest, IntensityIsAboveOne) { EXPECT_GT(k_crystal_light_intensity, 1.0f); }
 
 TEST(FeatureLightsTest, OneLightPerCrystalWithAHueAtTheMeanOfItsBlocks) {
     GameMap map;
