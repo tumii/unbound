@@ -1099,15 +1099,17 @@ TEST(SlewedThrusterPodPosesTest, NotJettingAndSettledEveryCentreIsTheInputsExact
     }
 }
 
-TEST(SlewedThrusterPodPosesTest, HeelShoulderAndWaistCentresNeverSlide) {
+TEST(SlewedThrusterPodPosesTest, HeelAndWaistCentresNeverSlide) {
+    int checked = 0;
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        int checked = 0;
         std::vector<SlewFrame> const frames = slewRun(suit);
         for (std::size_t n = 0; n < frames.size(); ++n) {
             for (std::size_t i = 0; i < frames[n].in.count; ++i) {
-                if (isMainThruster(specs[i].role)) continue;
+                if (isMainThruster(specs[i].role) || specs[i].role == ThrusterRole::k_shoulder) {
+                    continue;
+                }
                 ++checked;
                 SCOPED_TRACE(::testing::Message() << "frame " << n << " pod " << i);
                 EXPECT_EQ(frames[n].out.pods[i].center_mm.x, frames[n].in.pods[i].center_mm.x);
@@ -1115,7 +1117,96 @@ TEST(SlewedThrusterPodPosesTest, HeelShoulderAndWaistCentresNeverSlide) {
                 EXPECT_EQ(frames[n].out.pods[i].center_mm.z, frames[n].in.pods[i].center_mm.z);
             }
         }
-        EXPECT_GT(checked, 0);
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// A shoulder slides only while its drawn axis is both forward and downward in its bone's axes.
+TEST(SlewedThrusterPodPosesTest, AShoulderCentreStaysUnlessItsAxisIsForwardAndDown) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        std::vector<SlewFrame> const frames = slewRun(suit);
+        for (std::size_t n = 0; n < frames.size(); ++n) {
+            for (std::size_t i = 0; i < frames[n].in.count; ++i) {
+                if (specs[i].role != ThrusterRole::k_shoulder) continue;
+                Vec3<double> const a = inPodBone(frames[n].in, suit, i, frames[n].out.pods[i].axis);
+                if (a.y > 1e-9 && a.z < -1e-9) continue;
+                ++checked;
+                SCOPED_TRACE(::testing::Message() << "frame " << n << " pod " << i);
+                EXPECT_EQ(frames[n].out.pods[i].center_mm.x, frames[n].in.pods[i].center_mm.x);
+                EXPECT_EQ(frames[n].out.pods[i].center_mm.y, frames[n].in.pods[i].center_mm.y);
+                EXPECT_EQ(frames[n].out.pods[i].center_mm.z, frames[n].in.pods[i].center_mm.z);
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Smoke: the medium's shoulders, settled on an exhaust along their bone's forward-down jet, are
+// drawn out along the bone's right by the slide row's distance; back on the idle axis they are
+// drawn at rest.
+TEST(SlewedThrusterPodPosesSmoke, TheMediumsShouldersSlideOutOnTheirForwardDownJet) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    ThrusterClearance const table = buildThrusterClearance(suit, k_thruster_flame_length_mm * mm);
+    PlayerState const jet0 = slewJetState(suit, {0.0, 0.0, 1.0});
+    ThrusterPodPoses const in0 =
+        thrusterPodPoses(jet0, AgentPresentation{}, aimAt(30, 0), BodyMotion{}, table);
+    std::size_t s0 = 0;
+    while (specs[s0].role != ThrusterRole::k_shoulder) ++s0;
+    BoneFrame const& sb = podBone(in0, suit, s0);
+    PlayerState const jet = slewJetState(suit, (sb.forward - sb.up) * -1.0);
+    ThrusterPodPoses const in =
+        thrusterPodPoses(jet, AgentPresentation{}, aimAt(30, 0), BodyMotion{}, table);
+    // Every shoulder pod set on its bone's forward-down jet, as thrusterPodPoses gives a lit pod.
+    // Settled on this demand, both shoulder pods' axes are their bone's forward-down jet (up to the
+    // demand's 1e-4 grid).
+    std::size_t shoulders = 0;
+    for (std::size_t i = 0; i < in.count; ++i) {
+        if (specs[i].role != ThrusterRole::k_shoulder) continue;
+        ++shoulders;
+        expectNearVec(normalized(Vec3<double>{0.0, 1.0, -1.0}),
+                      inPodBone(in, suit, i, in.pods[i].axis), 1e-3);
+    }
+    ASSERT_EQ(shoulders, 2u);
+    I32 distance = 0;
+    for (MainJetSlide const& row : k_main_jet_slides) {
+        if (row.suit == suit && row.role == ThrusterRole::k_shoulder &&
+            row.jet == JetDirection{0, 1, -1}) {
+            distance = row.distance_mm;
+        }
+    }
+    ASSERT_GT(distance, 0);
+    ThrusterAimHold hold;
+    std::int64_t pose_ns = k_pose_ns;
+    ThrusterPodPoses out;
+    for (int f = 0; f < k_slew_settle_frames; ++f) {
+        out = slewedThrusterPodPoses(hold, jet, in, pose_ns);
+        pose_ns += k_slew_frame_ns;
+    }
+    for (std::size_t i = 0; i < in.count; ++i) {
+        if (specs[i].role != ThrusterRole::k_shoulder) continue;
+        SCOPED_TRACE(i);
+        double const sigma = specs[i].side == ThrusterSide::k_left ? -1.0 : 1.0;
+        Vec3<double> const right = podBone(in, suit, i).right;
+        expectNearVec(in.pods[i].center_mm + (right * (sigma * distance)), out.pods[i].center_mm,
+                      0.05);
+    }
+    PlayerState idle = podState(suit);
+    idle.spawn.agent_id = jet.spawn.agent_id;
+    ThrusterPodPoses back;
+    ThrusterPodPoses rest;
+    for (int f = 0; f < k_slew_settle_frames; ++f) {
+        rest = thrusterPodPoses(idle, AgentPresentation{}, aimAt(30, 0), BodyMotion{}, table);
+        back = slewedThrusterPodPoses(hold, idle, rest, pose_ns);
+        pose_ns += k_slew_frame_ns;
+    }
+    for (std::size_t i = 0; i < rest.count; ++i) {
+        if (specs[i].role != ThrusterRole::k_shoulder) continue;
+        SCOPED_TRACE(i);
+        expectNearVec(rest.pods[i].center_mm, back.pods[i].center_mm, 1e-9);
     }
 }
 
