@@ -1760,6 +1760,46 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-88 Standing, spawning and no wall lock. Same setup as P-MAP-87.
   - Team 1 spawns standing on the dome; walk off it, ski down it. Jet onto the cliff top: stand and ski along it. Light, then heavy: run at a trilithon gap; the suit passes between the uprights and under the lintel (unphotographed: the viewer spawns the heavy on the lintel). At the cliff's west face, hold ski and forward looking along it: no attach arrow, no lock; the same at a trilithon upright and at the dome's side. Then `/dev_test_map tilt_park` and the same at the slab: the lock opens there.
   - Wrong: spawning inside the dome; a lock on any rock or the cliff; the heavy stuck in a trilithon gap.
+- P-MAP-90 Feature meshes. First `bazel build //... && cp -f bazel-bin/maps/*.fpsmap maps/`, then `./play --host`, `/dev_test_map rock_garden`, `bots 0`, at 1280x720 and 1920x1080, `glow_percent` default (stills `generated/sv/unstructured-meshes/r2/`).
+  - Walk round every feature and stand on the dome, the cliff top and a lintel: boots touch the rock, neither floating nor sunk by more than a few cm; trilithon feet and the altar meet the ground with a straight side.
+  - The crystal is the brightest thing near it, glows, and tints the cliff and the ground; the tint fades with distance (it reaches roughly 10 to 12 m along the wall, on brown rock it reads sage-mint, not pure cyan).
+  - In the 2D view features still draw their primitive outlines; in the map-select overview features draw without the crystal's light.
+  - Fire a disc or jet beside a rock: say whether the rock looks oddly dim next to the lit ground (ISSUE 26-11-25-02).
+  - Wrong: gaps between a boot and the rock; the crystal's light reaching across the map; the crystal darker than the wall it lights; a frame-rate drop on entering `rock_garden` compared with `tilt_park`.
+  - Over-corrected: the wall around the crystal washed out to white with its beds gone.
+- P-MAP-91 Features in the map editor (none of this JavaScript has ever run).
+  - First: `./run_map_editor`, open `rock_garden`, 1280x720 browser window.
+  - **Round trip:** Save with no edit. Then `python3 -c "import json,subprocess; a=json.load(open('maps/rock_garden_source/rock_garden.json')); b=json.loads(subprocess.check_output(['git','show','HEAD:maps/rock_garden_source/rock_garden.json'])); print(a['features']==b['features'])"` prints `True`. Bake succeeds.
+  - **Look:**
+    - four capsule outlines in the west (one a big circle, the dome; one elongated about 30° off east; one leaning toward the south-west, its outline offset that way);
+    - five trilithons of three rectangles and an altar;
+    - the cliff as a band with round ends and corners and a dashed centre line;
+    - the crystal in cyan on the cliff's west side.
+    Place the observer: the section views show their boxes.
+  - **Select and move:**
+    - Click open ground inside the cliff's bounding box: no selection.
+    - Click the cliff band: it selects. Arrows move it, Ctrl+Up raises it. Undo.
+    - Select a trilithon: drag moves all three blocks; the panel shows "3 blocks; edit them in the manifest".
+  - **Cliff points:**
+    - Drag a point; double-click a segment to insert one; Delete it.
+    - Delete points down to 2; the third Delete is refused.
+    - Undo to the start.
+  - **Panel:**
+    - Set the leaning rock's `tilt_deg` to 60: its outline lengthens toward the south-west.
+    - Set it to 95 and press Check: "features[2]: tilt_deg must be in [0, 90]". Set it back.
+    - The cliff's look select is disabled. A rock's look select offers rock and crystal only.
+  - **Tools:**
+    - Rock [K]: click places an upright rock.
+    - Crystal [Y]: click places a cyan crystal leaning east.
+    - Cliff [C]: one click and Enter reads "cliff needs 2 points"; a second click and Enter places a cliff.
+    - Save and bake: no error. In game (`/dev_test_map rock_garden` after `cp -f bazel-bin/maps/rock_garden.fpsmap maps/`) the new pieces stand where placed.
+  - **Restore:** `python3 maps/rock_garden_source/gen_rock_garden.py`; `git status maps/rock_garden_source` is clean.
+  - **Wrong:**
+    - features missing or lost on save;
+    - a click on empty ground selecting the cliff;
+    - a cliff point removable below 2;
+    - a capsule structure losing its radius on save.
+  - Also: press Ctrl+C on the canvas and say whether the tool switching to Cliff gets in the way (ISSUE 26-11-25-05).
 - P-MAP-89 Grapple on features. Same setup as P-MAP-87.
   - Hook the lying rock from its side and swing round it: the rope wraps round its side. Hook the cliff top edge and climb. Hook the crystal.
   - Wrong: the hook passing through a rock or the crystal; the rope cutting through the lying rock.

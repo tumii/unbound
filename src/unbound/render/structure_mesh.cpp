@@ -1071,9 +1071,20 @@ StructureMesh buildStructureMesh(GameMap const& map, std::optional<int> arc_segm
     mesh.batches.reserve(map.structures.size());
     std::vector<StructurePlanarFace> planar_faces;
     std::vector<FaceEdgeSlots> planar_face_slots;
+    std::vector<bool> in_feature(map.structures.size(), false);
+    for (MapFeature const& feature : map.features) {
+        std::size_t const run_end =
+            std::min(map.structures.size(),
+                     static_cast<std::size_t>(feature.first_structure) + feature.structure_count);
+        for (std::size_t i = feature.first_structure; i < run_end; ++i) in_feature[i] = true;
+    }
     for (std::size_t s_idx = 0; s_idx < map.structures.size(); ++s_idx) {
         StructurePrimitive const& s = map.structures[s_idx];
         auto const first_index = static_cast<std::uint32_t>(mesh.indices.size());
+        if (in_feature[s_idx]) {
+            mesh.batches.push_back(StructureBatch{first_index, 0, s.style});
+            continue;
+        }
         bool const has_grid_offset =
             s.kind == StructureKind::k_box || s.kind == StructureKind::k_wedge;
         Vec3d const grid_offset =

@@ -1118,3 +1118,16 @@ render:structure_renderer -> render:shadow_map
 render:structure_renderer -> render:depth_only_frag
 # The structure packer writes distanceFogWeight, the fog weight by camera height.
 render:structure_renderer -> render:distance_fog
+# Feature meshes (rocks, cliffs, crystals): surface nets over a feature's blocks, emitted in the
+# structure mesh's vertex layout; a crystal's glow peak and light hue come from the glow and local
+# light helpers. StructureRenderer uploads the meshes and Renderer3d adds the crystal lights.
+render:feature_mesh -> render:entity_vertex
+render:feature_mesh -> render:glow
+render:feature_mesh -> render:local_light
+render:feature_mesh -> render:local_lights
+render:feature_mesh -> render:structure_mesh
+render:feature_mesh -> render:surface_nets
+render:feature_mesh -> structure
+render:feature_mesh -> world
+render:structure_renderer -> render:feature_mesh
+render:backend_3d -> render:feature_mesh

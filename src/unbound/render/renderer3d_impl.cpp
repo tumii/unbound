@@ -41,6 +41,7 @@
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/faction_style.hpp"
+#include "src/unbound/render/feature_mesh.hpp"
 #include "src/unbound/render/flag_mesh.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/glow.hpp"
@@ -332,6 +333,7 @@ class Renderer3d final : public Renderer {
                           map);
         m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
                             render3d::k_depth_format, map);
+        m_feature_lights = render3d::featureLights(map);
         m_shadow.emplace(m_gpu->device());
         // The sun shadow map is drawn once, here: only for a map whose light casts a shadow and
         // with the environment switch off, and not for a map without terrain or structure
@@ -2109,6 +2111,8 @@ class Renderer3d final : public Renderer {
             phase.reset();
         }
         phase.emplace("render.local_lights");
+        m_local_lights.insert(m_local_lights.end(), m_feature_lights.begin(),
+                              m_feature_lights.end());
         render::LocalLightFragUniforms const lights = render::packLocalLights(
             m_local_lights, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.local_lights,
             map_select);
@@ -2590,9 +2594,13 @@ class Renderer3d final : public Renderer {
     double m_chase_distance = render::k_chase_distance_default_mm;
     double m_third_distance = render::k_third_distance_default_mm;
     double m_third_dolly_scale = 1.0;
-    /// \brief The local lights this frame's explosions, rounds and test grid emit; cleared at the
-    ///   start of every `drawWorld`, filled only while the world is played.
+    /// \brief The local lights this frame's explosions, rounds and test grid emit, filled only
+    ///   while the world is played, and after them the map's crystal lights (`m_feature_lights`),
+    ///   added every frame; cleared at the start of every `drawWorld`.
     std::vector<render::LocalLight> m_local_lights;
+    /// \brief The static lights of the map's crystals (render/feature_mesh.hpp featureLights),
+    ///   built once at construction.
+    std::vector<render::LocalLight> m_feature_lights;
     /// \brief How many test lights `k_test_lights_env` asks for, read once at construction.
     int m_test_light_count = render::testLightCount(std::getenv(render::k_test_lights_env));
     Vec3d m_last_aim;

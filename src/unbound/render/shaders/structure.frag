@@ -38,9 +38,28 @@
 // directly overhead -- the outline still shows in overview, the grid does not
 // (its alpha arrives zeroed).
 //
+// A feature draw (FragParams.feature.x = 1: a rock, cliff or crystal mesh of
+// render/feature_mesh.hpp) has no grid and no outline. Its unlit colour is the fill times
+// (1 + k_feature_tone_depth * tone), tone a zero-mean stone noise of the world position in
+// ISSUE 26-11-25-02 Rocks and cliffs dim every local light, not only a crystal's
+// [-1, 1] (featureTone): patches, mottling and grain, each octave faded out before its lattice
+// shrinks to a few pixels, and on a cliff's steep faces horizontal beds with a dark seam between
+// them. Where local lights would raise a rock's or cliff's brightest channel past
+// k_feature_shoulder_knee (any local light, beside a crystal or not), that channel is eased towards
+// k_feature_shoulder_ceiling with the channel ratios kept, so the stone there takes the light's
+// colour and keeps its beds instead of clipping, and stays dimmer than the crystal; a fragment
+// the scene light alone already lights that brightly keeps that brightness. A draw with an
+// emission peak (a crystal) takes no tone and lights itself: neither the
+// scene light nor the local lights (its own sits inside it) shade it. Each facet shows the fill
+// times a level that rises with how squarely it faces the camera (k_crystal_body_edge_on to
+// k_crystal_body_facing), so every facet is its own step of the fill's colour, and the facets
+// facing the camera add the emission peak times a saturated hue (the fill's hue to the power
+// k_crystal_emission_saturation), which passes the bloom threshold in its brightest channel
+// without turning the facet white.
+//
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, keep the
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Eight vec4s, then a mat4 and a vec4 for the sun shadow, then the feature vec4, keep the
 // std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
 // layout matches terrain.frag's own block.
 
@@ -61,6 +80,7 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 light_ambient;  // rgb: ambient colour, times k_ambient
     mat4 shadow_matrix;  // world mm -> shadow clip (x, y in -1..1, z = height in 0..1)
     vec4 shadow_params;  // x: 1 / size, y: texel (mm), z: height range (mm), w: 1 on, 0 off
+    vec4 feature;        // x: 1 on a feature draw, else 0; y: emission peak; z: look (0 rock, 1 cliff, 2 crystal); w: 0
 } u;
 
 // Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
@@ -142,6 +162,103 @@ const float k_min_local_normal_len2 = 1.0e-12;
 // grazing angle (see the per-component band in outlineComponentMask below).
 const float k_outline_min_px = 1.25;
 // ---------------------------------------------------------------------------
+
+// Feature draws (see the header comment). The fill varies by at most k_feature_tone_depth.
+const float k_feature_tone_depth = 0.2;
+const float k_feature_patch_scale_mm = 2800.0;  // lattice of the widest tone octave
+const float k_feature_tone_scale_mm = 700.0;    // of the middle one
+const float k_feature_grain_scale_mm = 175.0;   // of the finest one
+const float k_feature_tone_gain = 1.7;          // value noise gathers near 0: widened, then clamped
+// An octave is full while its lattice spans k_feature_octave_full_px pixels and gone at
+// k_feature_octave_gone_px, so distant stone does not shimmer.
+const float k_feature_octave_full_px = 4.0;
+const float k_feature_octave_gone_px = 2.0;
+// A cliff's beds: their mean thickness, how far a slow noise bends them up and down over
+// k_cliff_bed_warp_scale_mm, how much a second slow noise along z varies their thickness (in
+// beds, over k_cliff_bed_vary_scale_mm), the part of a bed over which its tone turns into the
+// next one's, and the dark seam there (half width in beds, strength in tone units).
+const float k_cliff_bed_mm = 650.0;
+const float k_cliff_bed_warp_mm = 300.0;
+const float k_cliff_bed_warp_scale_mm = 5000.0;
+const float k_cliff_bed_vary = 0.6;
+const float k_cliff_bed_vary_scale_mm = 2300.0;
+const float k_cliff_bed_turn = 0.2;
+const float k_cliff_seam_half_width = 0.07;
+const float k_cliff_seam_depth = 0.6;
+const float k_cliff_bed_weight = 0.7;    // of the beds in a cliff's tone
+const float k_cliff_stone_weight = 0.6;  // of the stone noise beside them
+// Beds show on faces steeper than this |normal z| and are gone on faces flatter than the second.
+const float k_cliff_bed_steep = 0.5;
+const float k_cliff_bed_flat = 0.9;
+// Local lights raise a rock's or cliff's brightest channel freely up to the knee and ease it
+// towards the ceiling above it.
+const float k_feature_shoulder_knee = 0.6;
+const float k_feature_shoulder_ceiling = 0.82;
+// A crystal facet shows the fill times a level between these two, linear in the cosine between
+// its normal and the direction to the camera.
+const float k_crystal_body_edge_on = 0.85;
+const float k_crystal_body_facing = 1.25;
+// The emission peak is weighted by that cosine to this power, so only facets turned towards the
+// camera glow, and coloured by the fill's hue with each channel raised to the saturation power.
+const float k_crystal_emission_power = 3.0;
+const float k_crystal_emission_saturation = 2.5;
+
+// A hash of a lattice point in [0, 1).
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+// 3D value noise in [-1, 1]: lattice hashes blended with smoothstep weights.
+float valueNoise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 w = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), w.x);
+    float x10 = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), w.x);
+    float x01 = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), w.x);
+    float x11 = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), w.x);
+    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z) * 2.0 - 1.0;
+}
+
+// 1 while a pattern of `period` (in the units `per_px` advances per screen pixel) is wide enough
+// to draw, 0 once it nears the pixel size.
+float octaveFade(float period, float per_px) {
+    return smoothstep(k_feature_octave_gone_px, k_feature_octave_full_px,
+                      period / max(per_px, 1.0e-6));
+}
+
+// The tone of a feature's surface at world position p (mm) with unit normal n, in [-1, 1] and
+// zero in the mean: stone noise for a rock (look 0), stone noise and beds for a cliff (look 1),
+// 0 for a crystal (look 2).
+float featureTone(vec3 p, vec3 n, float look) {
+    if (look > 1.5) return 0.0;
+    float mm_per_px = length(fwidth(p));
+    float stone =
+        0.45 * valueNoise3(p / k_feature_patch_scale_mm) *
+            octaveFade(k_feature_patch_scale_mm, mm_per_px) +
+        0.35 * valueNoise3(p / k_feature_tone_scale_mm + 17.0) *
+            octaveFade(k_feature_tone_scale_mm, mm_per_px) +
+        0.20 * valueNoise3(p / k_feature_grain_scale_mm + 41.0) *
+            octaveFade(k_feature_grain_scale_mm, mm_per_px);
+    stone = clamp(stone * k_feature_tone_gain, -1.0, 1.0);
+    if (look < 0.5) return stone;
+
+    float warp = k_cliff_bed_warp_mm * valueNoise3(vec3(p.xy / k_cliff_bed_warp_scale_mm, 0.5));
+    float h = (p.z + warp) / k_cliff_bed_mm +
+              k_cliff_bed_vary * valueNoise3(vec3(7.5, 3.5, p.z / k_cliff_bed_vary_scale_mm));
+    float bed_index = floor(h);
+    float in_bed = h - bed_index;
+    float turn = smoothstep(1.0 - k_cliff_bed_turn, 1.0, in_bed);
+    float bed = mix(hash13(vec3(bed_index, 11.0, 5.0)), hash13(vec3(bed_index + 1.0, 11.0, 5.0)),
+                    turn) * 2.0 - 1.0;
+    float seam = 1.0 - smoothstep(0.0, k_cliff_seam_half_width,
+                                  abs(in_bed - (1.0 - 0.5 * k_cliff_bed_turn)));
+    float steep = 1.0 - smoothstep(k_cliff_bed_steep, k_cliff_bed_flat, abs(n.z));
+    float beds = (bed - k_cliff_seam_depth * seam) * steep * octaveFade(1.0, fwidth(h));
+    return clamp(k_cliff_stone_weight * stone + k_cliff_bed_weight * beds, -1.0, 1.0);
+}
 
 // Coverage kept by a repeating line whose neighbours lie `spacing_px` screen
 // pixels apart: 0 at or below end, 1 at or above start, smoothstep between.
@@ -231,6 +348,8 @@ void main() {
     vec3 base = mix(palette, u.fill_color.rgb, u.fill_color.a);
 
     vec3 n = normalize(v_normal);
+    bool is_feature = u.feature.x > 0.5;
+    if (is_feature) base *= 1.0 + k_feature_tone_depth * featureTone(v_world_pos, n, u.feature.z);
 
     // Structure-local grid (see header comment): gridded on v_local_pos's own
     // three axes, each skipped once the face's LOCAL normal is
@@ -254,7 +373,7 @@ void main() {
     float grid_z = aln.z > k_axis_parallel
                        ? 0.0
                        : lineMask(v_local_pos.z, k_grid_spacing_mm, k_grid_line_width_px);
-    float grid_mask = max(grid_x, max(grid_y, grid_z));
+    float grid_mask = is_feature ? 0.0 : max(grid_x, max(grid_y, grid_z));
     base = mix(base, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
     // The map's scene light in every mode; overview only binds no sun shadow
@@ -263,6 +382,20 @@ void main() {
     vec3 light = k_ambient * u.light_ambient.rgb +
                  k_diffuse * lambert * sunShadow(v_world_pos, n, u.light_dir.xyz) * u.light_key.rgb;
     vec3 lit = base * (light + localLight(v_world_pos, n, u.camera_pos_mm.xyz));
+    bool self_lit = is_feature && u.feature.y > 0.0;
+    float facing = abs(dot(n, normalize(u.camera_pos_mm.xyz - v_world_pos)));
+    if (self_lit) {
+        lit = base * mix(k_crystal_body_edge_on, k_crystal_body_facing, facing);
+    } else if (is_feature) {
+        vec3 key_lit = base * light;
+        float key_peak = max(key_lit.r, max(key_lit.g, key_lit.b));
+        float knee = max(k_feature_shoulder_knee, key_peak);
+        float peak = max(lit.r, max(lit.g, lit.b));
+        if (peak > knee) {
+            float room = max(max(k_feature_shoulder_ceiling, key_peak) - knee, 1.0e-3);
+            lit *= (knee + room * (1.0 - exp(-(peak - knee) / room))) / peak;
+        }
+    }
 
     // Crease-edge outline: deliberately unlit (see header comment), read on
     // top of the lit result. Each edge_mm component contributes its own mask
@@ -271,9 +404,19 @@ void main() {
     float outline_mask =
         max(max(outlineComponentMask(v_edge_mm.x), outlineComponentMask(v_edge_mm.y)),
             max(outlineComponentMask(v_edge_mm.z), outlineComponentMask(v_edge_mm.w)));
+    if (is_feature) outline_mask = 0.0;
     lit = mix(lit, u.outline_color.rgb, outline_mask * u.outline_color.a);
 
     vec3 emissive = vec3(0.0);
+    if (self_lit) {
+        // The fill's hue (the colour over its largest channel, as render/local_lights.hpp
+        // lightHue), saturated, times the emission peak: the brightest channel of a facet that
+        // faces the camera reaches the peak and passes the bloom threshold.
+        vec3 hue = u.fill_color.rgb /
+                   max(max(u.fill_color.r, max(u.fill_color.g, u.fill_color.b)), 1.0e-4);
+        emissive += pow(hue, vec3(k_crystal_emission_saturation)) *
+                    (u.feature.y * pow(facing, k_crystal_emission_power));
+    }
     vec3 rubber_n = normalize(v_normal);
     int rubber_count = int(rubber.params.x);
     for (int i = 0; i < rubber_count; ++i) {
