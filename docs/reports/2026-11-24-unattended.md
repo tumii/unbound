@@ -1,6 +1,6 @@
 # Unattended run 2026-11-24
 
-Next: D5, O3
+Next: D8, O4
 
 ## Decisions
 - D1: The secondary lane runs every ready non-backside plan in order; the backside lane follows planner-11-24's ready plans, pinged after each merge.
@@ -8,11 +8,15 @@ Next: D5, O3
 
 - D3: merc-fall's hard cavity clip was judged from a reshoot by the orchestrator, not a second critic run (no visible change).
 - D4: merc-fall's flames were not photographed; left to P-REN-125.
+- D5: unstructured-meshes' crystal draws are self-lit (no scene or local light), a departure from the plan's "lighting unchanged"; accepted.
+- D6: unstructured-meshes' highlight shoulder on rocks and cliffs, another departure that also dims gameplay lights on them; accepted for now, filed as 26-11-25-02 and asked in P-MAP-90.
+- D7: unstructured-meshes ran no tester after round 2 (constants, shader and Doxygen wording only, no new testable claim); suite green.
 
 ## Open points
 - O1: An extra tester ran in parallel after the session was cleared, because the handover did not say that one was already running. No harm was done; the handover note should list the running agents.
 
 - O2: The session sat idle about 6 h waiting for a tester's finish notice that never came; it now reads the branch and runs a watcher on every resume.
+- O3: unstructured-meshes' crystal light reaches about 10-12 m along the cliff and reads sage-mint on brown rock; the plan's "within a few metres" and "cyan" may need your call (P-MAP-90).
 
 ## Plans
 ### unstructured-band-mesher
@@ -24,3 +28,8 @@ Checklist: STATUS unchanged (no behaviour change for players); issues unchanged;
 MERC's pack panel ends below the stow floor in a fall into the back, cut out hard round each chest orb; MERC's main stilts start in it. Closes 26-11-24-20. One fix round (Doxygen symbols, chest orb defined, cavity hard clip); art critic: mergeable, taste notes on a faint second lip and the heavy's crowded stilts.
 MERGED 443f0d0, 825 unit + 14 smoke.
 Checklist: STATUS touched: presentation pack sentence; issues touched: 26-11-02-14 cut to (d) and link retitled, 26-11-24-20 deleted by the coder; PLAYTEST touched: P-REN-125 added, P-REN-124 MERC line points to it; KEYS unchanged; MAP unchanged (no new header); plan deleted; worktree removed; no journals.
+
+### unstructured-meshes
+rock_garden's rocks, cliff and crystal draw as weathered surface-nets solids and a faceted, self-lit crystal that throws a static cyan light; feature blocks emit no planar geometry. Two fix rounds (seated block bottoms, crystal/wall light balance, bound documentation); art critic: mergeable after round 2.
+MERGED 86cdfb1, 826 unit + 15 smoke.
+Checklist: STATUS touched: presentation feature-mesh bullet; issues touched: 26-11-25-01 to -04 filed with code links; PLAYTEST touched: P-MAP-90; KEYS unchanged; MAP touched: render feature_mesh; plan deleted; worktree removed; no journals.
