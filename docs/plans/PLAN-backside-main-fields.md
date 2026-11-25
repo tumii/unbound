@@ -1,6 +1,6 @@
 # PLAN-backside-main-fields: the widened main fields of fire, fired from slid positions
 
-Status: ready (Amendment 1, for the same coder on branch worktree-agent-abe140dc4463a5a33, after the first round's findings; probe mf-1)
+Status: ready (Amendments 1 and 2, for the same coder on branch worktree-agent-abe140dc4463a5a33; probe mf-1)
 Order: the next backside plan. After it come the render, shoulder/waist-field and foot-art sub-plans of `PLAN-backside-thruster-fields`, and `PLAN-backside-handover` last.
 Pair: high (recommended: one rule threaded through every exhaust check of `animation`; a cell table, the pack carve and the runtime firing rule must agree; the draft asked for `high`)
 Backlog source: docs/backlog/final-backside-redesign.md (series step 8 of 9): "it is paramount that all thrusters fire at their directions (...) if there is a blocker, there are two solutions: (...) e.g., main to downward forward due to legs: legs shall be animated to point forward (out of scope, but flagged) (...) e.g., main to downward forward due to glutaeus: animate fireing position outwards; same for main thruster cluster hitting "itself"".
@@ -311,6 +311,48 @@ Binding. Where it differs from the sections above, it overrides them.
 
 - The leg issue of "On landing" reads: "Legs and hip tassets do not move for the mains' down-forward jets; flames pass them" (area animation, render-3d).
 - The heavy `k_main_rear` trunk exception goes into the render sub-plan of `PLAN-backside-thruster-fields` (the planner adds it there), so no separate issue is needed.
+
+## Amendment 2 (same coder, same branch, after Amendment 1 at 2085aea)
+
+Binding. It overrides the sections above where they differ.
+
+### Finding
+
+- Under A2's checked rays, one `suit_mesh_test` case stays red: `EverySuit/GrownMuscleTest.EveryMuscleVertexKeepsItsClearancesAtRest/1` (medium).
+- Six `k_pelvis` skin-muscle vertices of the seat form lie 11.41–11.99 mm inside one column, against the bound `k_seat_column_overlap_mm = 11`.
+- The column is a cell ray of the opposite side's `k_main_upper`, near its newly allowed inward-down jet: direction `(∓0.946, 0.291, −0.146)`, slide about 7 mm.
+- The pelvis blocks every role, so A2 rightly does not exempt it. Probe mf-1 saw the same row (12.16 mm on a base vertex).
+- This is the case ISSUE 26-11-16-13 already covers: by developer decision, the mains fire through the seat form until the firing positions are redone, within `k_seat_column_overlap_mm`. The light's opposite inner main sets the old bound the same way.
+
+### Decisions
+
+**B1. Raise the seat bound to cover the medium.**
+- `src/unbound/render/seat_form.hpp`: `k_seat_column_overlap_mm` becomes `13.0`, a 1 mm margin above the deepest measured value (11.99, the medium), as 11 was 1.5 mm above the light's 9.5.
+- Its Doxygen reads: "How deep (mm) a pelvis base or muscle vertex of the seat form may lie inside a firable rest exhaust column (the checked rays of `buildSuitMeshes`, render/suit_mesh.hpp; `exhaustCarveMm`, animation/thruster_housing.hpp): an accepted overlap, a margin above the deepest measured: 9.5 mm on the light (every faction, in the column of the opposite inner main) and 12.0 mm on the medium (in a cell column of the opposite upper main beside its inward-down jet); the heavy stays outside every column."
+  - This replaces the stale "the medium and the heavy stay outside every column".
+  - The `\todo ISSUE 26-11-16-13` line stays.
+- The constant is read only by Doxygen and `suit_mesh_test` (`grep -rn k_seat_column_overlap_mm src`), so no production behaviour changes.
+- In `suit_mesh.hpp` (near lines 294 and 720), any sentence giving the light alone as the measured case ("measured on the light only") now says "measured on the light and the medium".
+
+**B2. Drop the stale arm column figures.**
+- In `suit_mesh.hpp`'s arm clearance clause (near line 594), delete the parenthesis with 25.2 and 22.7 mm and the clause "and the pauldron and shoulder shell lie up to 6.4 mm (light), 8.1 mm (medium) and 21.7 mm (heavy) inside a firable column".
+- The sentence then reads: "its column clearance is measured, not promised: the rest columns run through the arms' own core parts, the pauldron and the shoulder shell (the arms move, so they are not a blocker)".
+- No test logs or binds these figures, and the arms are no obstacle (`isThrusterObstacle`), so nobody re-measures them.
+
+### Coder steps
+
+1. `seat_form.hpp`: B1's constant and Doxygen. `suit_mesh.hpp`: B1's "light and medium" wording and B2. Builds.
+2. Run `bazel test //src/unbound/render:suit_mesh_test` and the gate scripts, then hand off.
+   - Expected: no exhaust-clause failure left.
+   - If one remains, stop and report it, as A2 says.
+
+### Tester items
+
+- None new. The muscle and base seat clauses read the constant by name.
+
+### Landing (orchestrator)
+
+- ISSUE 26-11-16-13: the table's medium row now reads "12.0 mm inside (default style), the opposite upper main's cell column", and the bound is 13 mm.
 
 ## Acceptance criteria
 
