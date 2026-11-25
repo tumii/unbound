@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_filegroup", "pkg_files", "pkg_mkdirs", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
@@ -5,17 +6,43 @@ load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:private"])
 
-# Every baked map, flattened -- platform/paths.cpp's
+# Which maps the client and server packages ship: "all" is //maps:default_fpsmaps, "playtest"
+# the reduced //maps:playtest_fpsmaps (`--config=playtest`). Both ship //maps:internal_maps; its
+# stems missing from the folder are simply absent from the catalogue. The classic packs are
+# unaffected.
+string_flag(
+    name = "map_set",
+    build_setting_default = "all",
+    values = [
+        "all",
+        "playtest",
+    ],
+)
+
+config_setting(
+    name = "map_set_playtest",
+    flag_values = {":map_set": "playtest"},
+)
+
+_SHIPPED_MAPS = select({
+    ":map_set_playtest": [
+        "//maps:internal_maps",
+        "//maps:playtest_fpsmaps",
+    ],
+    "//conditions:default": [
+        "//maps:default_fpsmaps",
+        "//maps:internal_maps",
+    ],
+})
+
+# The baked maps of :map_set, flattened -- platform/paths.cpp's
 # resolveRuntimePath looks for "maps/<name>.fpsmap" relative to the
 # executable, and each fpsmap already sits directly in the maps/ package (no
 # per-map subdirectory), so stripping to the file's own package does the
 # flattening for free.
 pkg_files(
     name = "data_maps",
-    srcs = [
-        "//maps:default_fpsmaps",
-        "//maps:internal_maps",
-    ],
+    srcs = _SHIPPED_MAPS,
     prefix = "unbound/maps",
     strip_prefix = strip_prefix.from_pkg(),
 )
@@ -132,8 +159,8 @@ pkg_files(
 #   unbound/unbound, unbound/libSDL3.so.0,
 #   unbound/README.txt (the bytes of dist/README-linux.txt),
 #   unbound/unbound.portable,
-#   and everything :data holds: unbound/maps/<file> for each file of //maps:default_fpsmaps and
-#   //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
+#   and everything :data holds: unbound/maps/<file> for each file of :map_set's maps (by default
+#   //maps:default_fpsmaps) and //maps:internal_maps, unbound/sounds/<path> for each file of //sounds:voice_samples (path
 #   relative to sounds/), unbound/configs/<file> for each file of //configs:default_cfgs.
 # No entry appears twice. Unpacked anywhere, `ldd unbound/unbound` (LD_LIBRARY_PATH unset)
 # resolves libSDL3.so.0 to the unpacked unbound/libSDL3.so.0 and reports nothing "not found" on
@@ -198,14 +225,11 @@ py_test(
 )
 
 # The dedicated server's own data, in its own folder (the :data_* rules carry the client
-# folder's prefix): every baked map with internal_maps.txt, and the default configs with the
+# folder's prefix): the baked maps of :map_set with internal_maps.txt, and the default configs with the
 # shipped server presets.
 pkg_files(
     name = "server_maps",
-    srcs = [
-        "//maps:default_fpsmaps",
-        "//maps:internal_maps",
-    ],
+    srcs = _SHIPPED_MAPS,
     prefix = "unbound-server/maps",
     strip_prefix = strip_prefix.from_pkg(),
 )
@@ -251,7 +275,8 @@ pkg_files(
 # bazel-bin/dist/unbound-server-linux-x64.tar.gz, a gzip tar. Its file entries are exactly:
 #   unbound-server/unbound-server,
 #   unbound-server/README.txt (the bytes of dist/README-server.txt),
-#   unbound-server/maps/<file> for each file of //maps:default_fpsmaps and //maps:internal_maps,
+#   unbound-server/maps/<file> for each file of :map_set's maps (by default
+#   //maps:default_fpsmaps) and //maps:internal_maps,
 #   unbound-server/configs/<file> for each file of //configs:default_cfgs.
 # It also holds the directory entry unbound-server/replays/ with nothing under it. It holds no
 # sounds, no unbound.portable and no libSDL3. No entry appears twice. Unpacked anywhere,
