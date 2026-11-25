@@ -166,3 +166,8 @@ Checklist: STATUS touched maps arx entry; issues none; PLAYTEST P-MAP-100; KEYS,
 All 23 classic and default map sources and the three converters set black structure outlines; no fix round; critic mergeable, closer coverage of three maps and motion left to the playtest.
 MERGED 6dcd0bf, 835 unit + 15 smoke.
 Checklist: STATUS touched maps (outline sentence); issues 26-09-13-02 (c) extended with the arch strokes; PLAYTEST P-MAP-101; KEYS, MAP unchanged; plan deleted; worktree removed.
+
+### PLAN-mapfixes-arx-3
+The three jumps are ramp, flat, ramp over an open trough, and the centre strip is block rows on side arcades with bridges, towers and a central block; no fix round; critic mergeable after a second batch; 2938 structures.
+MERGED bc38084, 835 unit + 15 smoke.
+Checklist: STATUS touched maps arx entry; issues none (arch strokes already in 26-09-13-02 (c)); PLAYTEST P-MAP-102; KEYS, MAP unchanged; plan deleted; worktree removed.
