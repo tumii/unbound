@@ -568,14 +568,15 @@ TEST_F(ArxNovenaTaTest, AqueductBaysAreOpenUnderASemicircularArch) {
     for (PierRun const& run : k_pier_runs) {
         for (int k = run.k0; k < run.k1; ++k) {
             double const sm = run.sign * k_pitch * (k + 0.5);
-            if (run.line == Line::k_c && std::abs(sm) < k_pitch) {
-                continue;
-            }
             SCOPED_TRACE(lineName(run.line) + " bay " + std::to_string(sm));
             double const f = rideFloor(run.line, sm);
             for (double d : {-10400.0, 0.0, 10400.0}) {
                 for (double t : {-7800.0, 0.0, 7800.0}) {
                     Plan const q = onLine(run.line, sm + t, d);
+                    // The central block fills the C line within |x| 11820 below the deck.
+                    if (run.line == Line::k_c && std::abs(q.x) <= 11920) {
+                        continue;
+                    }
                     double const top = f - 12660 + std::sqrt(8000.0 * 8000.0 - t * t) - 100;
                     for (double z = f - 12460; z < top; z += 1000) {
                         EXPECT_FALSE(solidM(q.x, q.y, z)) << "t " << t << " d " << d << " z " << z;
@@ -689,6 +690,200 @@ TEST_F(ArxNovenaTaTest, GatesAreRoofedTowersWithABridgeOverAnOpenPipe) {
                     << "under the bridge z " << z;
             }
             EXPECT_FALSE(solidM(sg * -327680, sg * g.bridge_y, g.bridge_bottom - 100));
+        }
+    }
+}
+
+// The jumps, bridges, blocks, towers and side arcades of the centre strip (manifest mm).
+
+/// A jump: its line, rim, centre along the line and the up-wedge's low end.
+struct Jump {
+    Line line;
+    double rim;
+    double centre;
+    double low_end;
+};
+
+constexpr Jump k_jumps[] = {
+    {Line::k_n, 56181.850, -260480, -276070},
+    {Line::k_s, 56171.570, 260480, 244890},
+    {Line::k_c, 57451.569, 0, -15590},
+};
+
+TEST_F(ArxNovenaTaTest, JumpFlatPartIsLevelBelowTheRim) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        for (double t : {-7800.0, 0.0, 7800.0}) {
+            EXPECT_TRUE(solidM(j.centre + t, y, j.rim - 430)) << "t " << t;
+            EXPECT_FALSE(solidM(j.centre + t, y, j.rim - 230)) << "t " << t;
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpRampsSlopeUpToTheFlatFromBothSides) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        double const high_end = 2 * j.centre - j.low_end;
+        for (double u : {500.0, 3800.0, 7100.0}) {
+            double const z = j.rim - 4690 + 0.5714 * u;
+            for (double x : {j.low_end + u, high_end - u}) {
+                EXPECT_TRUE(solidM(x, y, z - 100)) << "x " << x << " u " << u;
+                EXPECT_FALSE(solidM(x, y, z + 100)) << "x " << x << " u " << u;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpLeavesTheTroughOpenBelowIt) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        double const y = lineAxis(j.line);
+        double const floor = j.rim - k_pipe_r;
+        for (double t : {-15000.0, 0.0, 15000.0}) {
+            for (double z = floor + 300; z <= j.rim - 4800; z += 500) {
+                EXPECT_FALSE(solidM(j.centre + t, y, z)) << "t " << t << " z " << z;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, JumpOldArcsAreGone) {
+    for (Jump const& j : k_jumps) {
+        SCOPED_TRACE(lineName(j.line));
+        for (double t : {-17000.0, 17000.0}) {
+            EXPECT_FALSE(solidM(j.centre + t, lineAxis(j.line), j.rim - 230)) << "t " << t;
+        }
+    }
+}
+
+/// Whether |x| lies in one of the bridge spans over the C trough (grown by 100).
+bool overCBridge(double x) {
+    double const a = std::abs(x);
+    return (a >= 197620 && a <= 213260) || (a >= 260340 && a <= 275980);
+}
+
+TEST_F(ArxNovenaTaTest, NothingStandsOverTheCentreTroughButTheBridges) {
+    for (double x = -306000; x <= 306000; x += 4000) {
+        if (overCBridge(x)) {
+            EXPECT_TRUE(solidM(x, 0, 61000)) << "bridge x " << x;
+            continue;
+        }
+        for (double z = 57751.569 + 1000; z <= 100000; z += 2000) {
+            EXPECT_FALSE(solidM(x, 0, z)) << "x " << x << " z " << z;
+        }
+    }
+}
+
+/// A box in manifest mm, [lo, hi] per axis.
+struct Box {
+    double x0, x1, y0, y1, z0, z1;
+};
+
+/// The west strip blocks; the east ones are their negation in x and y.
+constexpr Box k_west_blocks[] = {
+    {-298910, -290090, 7500, 16470, 53480, 76520},
+    {-298910, -290090, -16470, -7500, 53480, 76520},
+    {-293940, -285900, 11340, 21150, 53550, 89320},
+    {-293940, -285900, -21150, -11340, 53550, 89320},
+    {-286080, -280960, 10790, 19930, 53620, 71160},
+    {-286080, -280960, -19930, -10790, 53620, 71160},
+    {-280960, -275840, 11440, 19440, 54060, 81400},
+    {-280960, -275840, -19440, -11440, 54060, 77560},
+    {-275920, -268240, 11200, 19040, 54600, 77720},
+    {-275920, -268240, -19200, -11360, 54600, 77720},
+    {-268240, -260560, 11200, 19040, 54570, 77720},
+    {-268240, -260560, -19200, -11360, 54570, 77720},
+    {-260480, -243200, 11490, 15390, 52010, 63480},
+    {-260480, -243200, -15390, -11490, 52010, 63480},
+    {-243360, -237920, 10850, 19870, 55160, 75000},
+    {-243200, -238080, -19930, -10790, 55160, 71160},
+    {-238080, -232960, -19930, -10790, 55160, 71160},
+    {-238080, -232960, 10790, 19930, 55160, 71160},
+    {-233120, -227680, 10850, 19870, 55160, 75000},
+    {-232960, -227840, -19440, -11440, 55160, 78840},
+    {-226080, -220640, -19870, -10850, 55160, 77560},
+    {-225920, -220800, 11440, 19440, 55160, 81400},
+    {-220880, -213200, -19520, -11680, 55160, 75160},
+    {-220880, -213200, 11520, 19360, 55160, 75160},
+    {-213120, -208000, -19930, -10790, 55160, 73720},
+    {-213120, -208000, 10790, 19930, 55160, 73720},
+    {-208000, -202880, -19930, -10790, 55160, 71160},
+    {-208000, -202880, 10790, 19930, 55160, 71160},
+    {-202880, -197760, -19930, -10790, 55160, 70520},
+    {-202880, -197760, 10790, 19930, 55160, 70520},
+    {-197920, -192480, -19870, -10850, 55160, 71160},
+    {-197920, -192480, 10850, 19870, 55160, 71160},
+    {-192800, -187360, -19870, -10850, 55160, 69110},
+    {-192800, -187360, 10850, 19870, 55160, 69110},
+    {-188630, -178530, -17310, -8490, 55160, 74380},
+    {-188630, -178530, 8490, 17310, 55160, 74380},
+};
+
+TEST_F(ArxNovenaTaTest, StripBlocksAreSolidUpToTheirTop) {
+    for (Box const& b : k_west_blocks) {
+        for (double sg : {1.0, -1.0}) {
+            double const x = sg * (b.x0 + b.x1) / 2;
+            double const y = sg * (b.y0 + b.y1) / 2;
+            SCOPED_TRACE(std::to_string(x) + " " + std::to_string(y));
+            EXPECT_TRUE(solidM(x, y, (b.z0 + b.z1) / 2));
+            EXPECT_FALSE(solidM(x, y, b.z1 + 100));
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, CentralBlockAndTowersAreSolid) {
+    for (double sx : {1.0, -1.0}) {
+        for (double sy : {1.0, -1.0}) {
+            EXPECT_TRUE(solidM(sx * 16320, sy * 16640, 34140)) << "tower " << sx << " " << sy;
+        }
+    }
+    for (double y : {13750.0, -13750.0}) {
+        EXPECT_TRUE(solidM(0, y, (5850 + 51080) / 2.0)) << "central side piece " << y;
+    }
+    EXPECT_TRUE(solidM(0, 0, (5850 + 45341.569) / 2)) << "central middle piece";
+}
+
+TEST_F(ArxNovenaTaTest, TowerRoofsTaperUp) {
+    for (double sx : {1.0, -1.0}) {
+        for (double sy : {1.0, -1.0}) {
+            double const xc = sx * 16320;
+            double const yc = sy * 16640;
+            SCOPED_TRACE(std::to_string(xc) + " " + std::to_string(yc));
+            for (double h : {500.0, 3200.0}) {
+                double const e = xc + 6030 - 0.81301 * h;
+                EXPECT_TRUE(solidM(e - 100, yc, 64860 + h)) << "h " << h;
+                EXPECT_FALSE(solidM(e + 100, yc, 64860 + h)) << "h " << h;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, SideArcadesArePiersWithOpenArchesUnderADeck) {
+    for (double sg : {1.0, -1.0}) {
+        for (double side : {13040.0, -13040.0}) {
+            SCOPED_TRACE(std::to_string(sg) + " " + std::to_string(side));
+            for (double xk : {-245760.0, -225280.0, -204800.0, -183440.0}) {
+                EXPECT_TRUE(solidM(sg * xk, sg * side, 20000)) << "pier " << xk;
+            }
+            for (double xm : {-235520.0, -215040.0, -194560.0}) {
+                for (double z = 29391.569; z <= 45191.569; z += 1000) {
+                    EXPECT_FALSE(solidM(sg * xm, sg * side, z)) << "arch " << xm << " z " << z;
+                }
+                EXPECT_TRUE(solidM(sg * xm, sg * side, 50000)) << "deck " << xm;
+            }
+        }
+    }
+}
+
+TEST_F(ArxNovenaTaTest, StripIsClearBetweenTheBlocks) {
+    for (double y : {17500.0, -17500.0}) {
+        EXPECT_FALSE(solidM(-252000, y, 66000)) << y;
+    }
+    for (double x : {-150000.0, 150000.0}) {
+        for (double y : {18000.0, -18000.0}) {
+            EXPECT_FALSE(solidM(x, y, 60000)) << x << " " << y;
         }
     }
 }
