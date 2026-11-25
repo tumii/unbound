@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/animation/pack_shell.hpp"
@@ -46,11 +47,31 @@ struct ChestCavity {
     double radius = 0.0;
 };
 
+/// \brief The anvil of a suit with a socket off the ridge's top: half width `X`, top `U` and
+///   front `G` (mm), as `spineRidgeOutsideMm` defines them.
+struct AnvilBox {
+    double half_width = 0.0;
+    double top = 0.0;
+    double front = 0.0;
+};
+
+/// \brief A shoulder arm: the bar from the top extension's corner to `end` (mm, right side),
+///   radius `k_spine_arm_radius_mm`.
+struct ArmBar {
+    std::array<double, 3> end{};
+};
+
+/// \brief The ridge's top extension of one suit: the shoulder corner `corner` (right side) and
+///   its solid: the anvil, an arm, or none (an arm the columns leave no room for).
+struct TopExtension {
+    std::array<double, 3> corner{};
+    std::variant<std::monostate, AnvilBox, ArmBar> shape;
+};
+
 /// \brief What the spine ridge and the pack panel's fall of one suit read from their rows, in mm.
 /// \detail `pedestal_half_width` is the socket boss's half width on the ridge, empty without a
 ///   socket root on it; `panel_half_width` is the bottom half width of `packSpinePart(suit)`;
-///   `anvil` is the anvil's half width `X`, top `U` and front `G`, empty without a socket off the
-///   ridge's top.
+///   `top` is the ridge's top extension, as `spineShoulderArm` documents.
 struct SpineModel {
     double floor_up = 0.0;
     double top_up = 0.0;
@@ -63,11 +84,57 @@ struct SpineModel {
     std::vector<ExhaustRay> rays;
     double panel_half_width = 0.0;
     std::vector<ChestCavity> cavities;
-    std::optional<std::array<double, 3>> anvil;
+    TopExtension top;
 };
 
 /// \brief The double value of a millimetre quantity.
 double mmOf(MilliMeterI32 value) { return static_cast<double>(value.numerical_value_in(mm)); }
+
+/// \brief `a + s (b - a)`.
+std::array<double, 3> along(std::array<double, 3> const& a, std::array<double, 3> const& b,
+                            double s) {
+    return {a[0] + (s * (b[0] - a[0])), a[1] + (s * (b[1] - a[1])), a[2] + (s * (b[2] - a[2]))};
+}
+
+/// \brief The top extension of `suit` from its partly read `model` (rows, rays) and its anvil,
+///   empty without a socket off the ridge's top, as `spineShoulderArm` documents.
+TopExtension buildTopExtension(SpineModel const& model, suit::SuitType suit,
+                               std::optional<AnvilBox> const& anvil) {
+    double const t = k_pack_shell_mm;
+    if (anvil.has_value()) {
+        return TopExtension{.corner = {anvil->half_width - (2.0 * t), model.rear + (3.0 * t),
+                                       anvil->top - (2.0 * t)},
+                            .shape = *anvil};
+    }
+    double const front_top = model.back_at_top + k_spine_ridge_sink_mm;
+    std::array<double, 3> const corner{model.top_half_width - (2.0 * t),
+                                       (model.rear + front_top) / 2.0, model.top_up - (2.0 * t)};
+    ThrusterGeometry const& pod =
+        *std::ranges::find_if(suitThrusters(suit), [](ThrusterGeometry const& each) {
+            return each.role == ThrusterRole::k_shoulder && each.side == ThrusterSide::k_right;
+        });
+    std::array<double, 3> const orb{mmOf(pod.center.right), mmOf(pod.center.forward),
+                                    mmOf(pod.center.up)};
+    BodyPart const& joint = *std::ranges::find_if(suitBody(suit), [](BodyPart const& part) {
+        return part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right;
+    });
+    double const reach = k_spine_arm_reach_share * std::fabs(mmOf(joint.a.right));
+    double const s_share = std::max(0.0, (reach - corner[0]) / (orb[0] - corner[0]));
+    constexpr double k_step = 0.002;
+    double s_clear = 0.0;
+    for (int i = 0; static_cast<double>(i) * k_step <= s_share; ++i) {
+        double const s = static_cast<double>(i) * k_step;
+        std::array<double, 3> const p = along(corner, orb, s);
+        if (exhaustCarveMm(model.rays, Vec3<double>{std::fabs(p[0]), p[1], p[2]}) >
+            -(k_pack_cell_mm + k_spine_arm_radius_mm)) {
+            break;
+        }
+        s_clear = s;
+    }
+    double const s = std::min(s_share, s_clear);
+    if (s <= 0.0) return TopExtension{.corner = corner, .shape = std::monostate{}};
+    return TopExtension{.corner = corner, .shape = ArmBar{.end = along(corner, orb, s)}};
+}
 
 /// \brief Reads the spine ridge's rows of `suit`.
 SpineModel buildSpineModel(suit::SuitType suit) {
@@ -95,22 +162,27 @@ SpineModel buildSpineModel(suit::SuitType suit) {
             .center = {mmOf(pod.center.right), mmOf(pod.center.forward), mmOf(pod.center.up)},
             .radius = mmOf(pod.radius) + k_pack_orb_gap_mm});
     }
+    std::optional<AnvilBox> anvil;
     for (ArmSocket const& socket : armSockets(suit)) {
         double const j = socket.joint_radius_mm;
         if (std::fabs(socket.root[0]) >= model.top_half_width) {
-            std::array<double, 3> const box{
-                std::fabs(socket.root[0]) + (k_arm_pad_radius_share * j) + (2.0 * k_pack_shell_mm),
-                socket.root[2] - (k_socket_depth_share[0] * j) + k_pack_shell_mm,
-                socket.root[1] + k_socket_sink_mm + (k_arm_pad_radius_share * j) + k_pack_shell_mm};
-            std::array<double, 3> kept = model.anvil.value_or(box);
-            for (std::size_t i = 0; i < 3; ++i) kept[i] = std::max(kept[i], box[i]);
-            model.anvil = kept;
+            AnvilBox const box{
+                .half_width = std::fabs(socket.root[0]) + (k_arm_pad_radius_share * j) +
+                              (2.0 * k_pack_shell_mm),
+                .top = socket.root[2] - (k_socket_depth_share[0] * j) + k_pack_shell_mm,
+                .front = socket.root[1] + k_socket_sink_mm + (k_arm_pad_radius_share * j) +
+                         k_pack_shell_mm};
+            AnvilBox const kept = anvil.value_or(box);
+            anvil = AnvilBox{.half_width = std::max(kept.half_width, box.half_width),
+                             .top = std::max(kept.top, box.top),
+                             .front = std::max(kept.front, box.front)};
             continue;
         }
         double const half_width = (k_socket_radius_share[2] * socket.joint_radius_mm) +
                                   k_socket_radius_extra_mm[2] + k_pack_shell_mm;
         model.pedestal_half_width = std::max(model.pedestal_half_width.value_or(0.0), half_width);
     }
+    model.top = buildTopExtension(model, suit, anvil);
     return model;
 }
 
@@ -172,7 +244,12 @@ double spineRidgeHalfWidthMm(suit::SuitType suit, double up) {
 
 double spineRidgeWholeSectionTopMm(suit::SuitType suit) {
     SpineModel const& model = cachedSpineModel(suit);
-    return crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
+    double top = crownFootMm(model).value_or(model.top_up - (3.0 * k_pack_shell_mm));
+    if (ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape)) {
+        top = std::min(top, std::min(model.top.corner[2], arm->end[2]) - k_spine_arm_radius_mm -
+                                (2.0 * k_pack_shell_mm));
+    }
+    return top;
 }
 
 double spineRidgeRearMm(suit::SuitType suit, double up, double rear_inset_mm) {
@@ -256,13 +333,114 @@ double panelFallOutsideMm(SpineModel const& model, double r, double f, double u)
     return smoothMax(value, cavityDepthMm(model, r, f, u), 2.0 * k_pack_shell_mm);
 }
 
+/// \brief Exact signed distance (mm) from `p` to the box `[lo, hi]` with its edges rounded by
+///   `rho`.
+/// \pre `0 <= rho <= (hi[i] - lo[i]) / 2` for every axis.
+double roundedBoxMm(std::array<double, 3> const& p, std::array<double, 3> const& lo,
+                    std::array<double, 3> const& hi, double rho) {
+    double outer = 0.0;
+    double inner = -std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < 3; ++i) {
+        double const centre = (lo[i] + hi[i]) / 2.0;
+        double const half = (hi[i] - lo[i]) / 2.0;
+        double const q = std::fabs(p[i] - centre) - (half - rho);
+        outer += std::max(q, 0.0) * std::max(q, 0.0);
+        inner = std::max(inner, q);
+    }
+    return std::sqrt(outer) + std::min(inner, 0.0) - rho;
+}
+
+/// \brief Exact distance (mm) from `p` to the segment `a b`.
+double segmentDistanceMm(std::array<double, 3> const& p, std::array<double, 3> const& a,
+                         std::array<double, 3> const& b) {
+    std::array<double, 3> const ab{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    std::array<double, 3> const ap{p[0] - a[0], p[1] - a[1], p[2] - a[2]};
+    double const length_sq = (ab[0] * ab[0]) + (ab[1] * ab[1]) + (ab[2] * ab[2]);
+    double const s =
+        length_sq > 0.0
+            ? std::clamp(((ap[0] * ab[0]) + (ap[1] * ab[1]) + (ap[2] * ab[2])) / length_sq, 0.0,
+                         1.0)
+            : 0.0;
+    std::array<double, 3> const q = along(a, b, s);
+    return std::hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+/// \brief Signed value of the top extension of `suit` at `(r, f, u)` (mm), `+infinity` without
+///   one.
+/// \detail The anvil: the rounded box `|r| <= X`, `rear <= f <= G`, `top_up <= u <= U` (edges
+///   `2t`); an arm: the capsule of radius `k_spine_arm_radius_mm` about the segment from the
+///   corner to the arm's end at `|r|`. Either is carved near its surface by every firable column
+///   plus one `k_pack_cell_mm` and by the helmet's sweep with the neck fillets' gap and rounding.
+/// \todo ISSUE 26-11-25-06 DEEP's shoulder plate runs into the heavy's anvil
+double topExtensionOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f,
+                             double u) {
+    double const t = k_pack_shell_mm;
+    std::array<double, 3> const p{std::fabs(r), f, u};
+    double value = std::numeric_limits<double>::infinity();
+    if (AnvilBox const* const anvil = std::get_if<AnvilBox>(&model.top.shape)) {
+        value = roundedBoxMm(p, {-anvil->half_width, model.rear, model.top_up},
+                             {anvil->half_width, anvil->front, anvil->top}, 2.0 * t);
+    } else if (ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape)) {
+        value = segmentDistanceMm(p, model.top.corner, arm->end) - k_spine_arm_radius_mm;
+    }
+    if (value >= (2.0 * k_pack_cell_mm) + 20.0) return value;
+    value = smoothMax(value, exhaustCarveMm(model.rays, Vec3<double>{p[0], f, u}) + k_pack_cell_mm,
+                      2.0 * t);
+    return smoothMax(value, k_neck_fillet_gap_mm - helmetSweepOutsideMm(suit, r, f, u),
+                     k_neck_fillet_cut_round_mm);
+}
+
+/// \brief A box the top extension of `model` lies in, both sides: the arm's capsule grown by
+///   `2t`; the anvil's box grown by `2t` in `|right|` and `up`, by `t` in front; nullopt without
+///   one.
+std::optional<PackBounds> topExtensionBounds(SpineModel const& model) {
+    double const t = k_pack_shell_mm;
+    if (AnvilBox const* const anvil = std::get_if<AnvilBox>(&model.top.shape)) {
+        double const x = anvil->half_width + (2.0 * t);
+        return PackBounds{.low = {-x, model.rear, model.top_up},
+                          .high = {x, anvil->front + t, anvil->top + (2.0 * t)}};
+    }
+    ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape);
+    if (arm == nullptr) return std::nullopt;
+    double const grow = k_spine_arm_radius_mm + (2.0 * t);
+    std::array<double, 3> const& a = model.top.corner;
+    std::array<double, 3> const& b = arm->end;
+    double const x = std::max(std::fabs(a[0]), std::fabs(b[0])) + grow;
+    return PackBounds{.low = {-x, std::min(a[1], b[1]) - grow, std::min(a[2], b[2]) - grow},
+                      .high = {x, std::max(a[1], b[1]) + grow, std::max(a[2], b[2]) + grow}};
+}
+
+/// \brief The hard rear cut near a shoulder arm at `(r, f, u)` (mm): `min(rear - f, 2t - (D -
+///   k_spine_arm_radius_mm))`, `D` the distance from `(|r|, f, u)` to the arm's segment;
+///   `-infinity` without an arm. So no point within `2t` of the arm's capsule lies behind the
+///   pack's rear plane.
+double armRearCutMm(SpineModel const& model, double r, double f, double u) {
+    ArmBar const* const arm = std::get_if<ArmBar>(&model.top.shape);
+    if (arm == nullptr) return -std::numeric_limits<double>::infinity();
+    std::array<double, 3> const p{std::fabs(r), f, u};
+    double const shell = segmentDistanceMm(p, model.top.corner, arm->end) - k_spine_arm_radius_mm;
+    return std::min(model.rear - f, (2.0 * k_pack_shell_mm) - shell);
+}
+
+/// \brief Grows `bounds` to cover `box`.
+void coverBox(PackBounds& bounds, PackBounds const& box) {
+    for (std::size_t i = 0; i < 3; ++i) {
+        bounds.low[i] = std::min(bounds.low[i], box.low[i]);
+        bounds.high[i] = std::max(bounds.high[i], box.high[i]);
+    }
+}
+
 }  // namespace
 
 double packRidgeOutsideMm(suit::SuitType suit, double r, double f, double u) {
     SpineModel const& model = cachedSpineModel(suit);
     double const t = k_pack_shell_mm;
     double const panel = smoothMax(packBodyOutsideMm(suit, r, f, u), model.floor_up - u, 2.0 * t);
-    double const value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
+    double value = smoothMin(panel, panelFallOutsideMm(model, r, f, u), 2.0 * t);
+    if (!std::holds_alternative<std::monostate>(model.top.shape)) {
+        value = smoothMin(value, topExtensionOutsideMm(model, suit, r, f, u), 2.0 * t);
+        value = std::max(value, armRearCutMm(model, r, f, u));
+    }
     double const cut = std::max(value, (model.floor_up - model.fall_height) - u);
     double const cap = model.floor_up + (2.0 * t) - u;
     double const cavity = std::max(cut, cavityDepthMm(model, r, f, u));
@@ -283,49 +461,11 @@ EntityMeshData buildPackRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint
     double const half_width = model.panel_half_width + (2.0 * t);
     bounds.low[0] = std::min(bounds.low[0], -half_width);
     bounds.high[0] = std::max(bounds.high[0], half_width);
+    if (std::optional<PackBounds> const box = topExtensionBounds(model)) coverBox(bounds, *box);
     return buildPackSurfaceMesh(
         bounds, [suit](double r, double f, double u) { return packRidgeOutsideMm(suit, r, f, u); },
         chest_joint);
 }
-
-namespace {
-
-/// \brief Exact signed distance (mm) from `p` to the box `[lo, hi]` with its edges rounded by
-///   `rho`.
-/// \pre `0 <= rho <= (hi[i] - lo[i]) / 2` for every axis.
-double roundedBoxMm(std::array<double, 3> const& p, std::array<double, 3> const& lo,
-                    std::array<double, 3> const& hi, double rho) {
-    double outer = 0.0;
-    double inner = -std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < 3; ++i) {
-        double const centre = (lo[i] + hi[i]) / 2.0;
-        double const half = (hi[i] - lo[i]) / 2.0;
-        double const q = std::fabs(p[i] - centre) - (half - rho);
-        outer += std::max(q, 0.0) * std::max(q, 0.0);
-        inner = std::max(inner, q);
-    }
-    return std::sqrt(outer) + std::min(inner, 0.0) - rho;
-}
-
-/// \brief Signed value of the anvil of `suit` at `(r, f, u)` (mm).
-/// \pre `model.anvil` holds a value.
-/// \detail The rounded box `|r| <= X`, `rear <= f <= G`, `top_up <= u <= U` (edges `2t`), carved
-///   near its surface by every firable column plus one `k_pack_cell_mm` and everywhere by the
-///   helmet's sweep with the neck fillets' gap and rounding.
-/// \todo ISSUE 26-11-25-06 DEEP's shoulder plate runs into the heavy's anvil
-double anvilOutsideMm(SpineModel const& model, suit::SuitType suit, double r, double f, double u) {
-    double const t = k_pack_shell_mm;
-    auto const [x, top, front] = *model.anvil;
-    std::array<double, 3> const p{std::fabs(r), f, u};
-    double value = roundedBoxMm(p, {-x, model.rear, model.top_up}, {x, front, top}, 2.0 * t);
-    if (value >= (2.0 * k_pack_cell_mm) + 20.0) return value;
-    value = smoothMax(value, exhaustCarveMm(model.rays, Vec3<double>{p[0], f, u}) + k_pack_cell_mm,
-                      2.0 * t);
-    return smoothMax(value, k_neck_fillet_gap_mm - helmetSweepOutsideMm(suit, r, f, u),
-                     k_neck_fillet_cut_round_mm);
-}
-
-}  // namespace
 
 double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
                            double rear_inset_mm) {
@@ -337,8 +477,9 @@ double spineRidgeOutsideMm(suit::SuitType suit, double r, double f, double u,
         2.0 * t);
     double const plain = std::max({value, (model.floor_up - model.fall_height) - u,
                                    std::min(model.rear - f, model.floor_up + (2.0 * t) - u)});
-    if (!model.anvil.has_value()) return plain;
-    return smoothMin(plain, anvilOutsideMm(model, suit, r, f, u), 2.0 * t);
+    if (std::holds_alternative<std::monostate>(model.top.shape)) return plain;
+    double const united = smoothMin(plain, topExtensionOutsideMm(model, suit, r, f, u), 2.0 * t);
+    return std::max(united, armRearCutMm(model, r, f, u));
 }
 
 PackBounds spineRidgeBounds(suit::SuitType suit) {
@@ -349,14 +490,14 @@ PackBounds spineRidgeBounds(suit::SuitType suit) {
     bounds.high[0] = model.top_half_width + (2.0 * t);
     bounds.high[1] = std::max(bounds.high[1], model.back_at_floor + k_spine_ridge_sink_mm + t);
     bounds.low[2] = std::min(bounds.low[2], spineRidgeBottomMm(suit) - (2.0 * k_pack_shell_mm));
-    if (model.anvil.has_value()) {
-        auto const [x, top, front] = *model.anvil;
-        bounds.low[0] = std::min(bounds.low[0], -(x + (2.0 * t)));
-        bounds.high[0] = std::max(bounds.high[0], x + (2.0 * t));
-        bounds.high[1] = std::max(bounds.high[1], front + t);
-        bounds.high[2] = std::max(bounds.high[2], top + (2.0 * t));
-    }
+    if (std::optional<PackBounds> const box = topExtensionBounds(model)) coverBox(bounds, *box);
     return bounds;
+}
+
+SpineShoulderArm spineShoulderArm(suit::SuitType suit) {
+    TopExtension const& top = cachedSpineModel(suit).top;
+    ArmBar const* const arm = std::get_if<ArmBar>(&top.shape);
+    return SpineShoulderArm{.corner = top.corner, .end = arm != nullptr ? arm->end : top.corner};
 }
 
 EntityMeshData buildSpineRidgeMesh(suit::SuitType suit, FrameOffsetMm chest_joint,

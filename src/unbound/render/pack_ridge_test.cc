@@ -14,6 +14,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -152,24 +153,6 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, PackRidgeTest, ::testing::ValuesIn(k_suits))
 
 // --- packRidgeOutsideMm ---
 
-TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnInside) {
-    suit::SuitType const suit = GetParam();
-    double const clear = floorOf(suit) + (3.0 * k_pack_shell_mm);
-    std::size_t inside = 0;
-    forPackGrid(suit, [&](double r, double f, double u) {
-        if (u < clear) return;
-        double const value = packRidgeOutsideMm(suit, r, f, u);
-        double const body = packBodyOutsideMm(suit, r, f, u);
-        if (body <= u - floorOf(suit) - (2.0 * k_pack_shell_mm)) {
-            ASSERT_EQ(value, body);
-        } else {
-            ASSERT_GT(value, 0.0);
-        }
-        if (value < 0.0) ++inside;
-    });
-    EXPECT_GT(inside, 0U) << "the spine stands above the floor";
-}
-
 TEST_P(PackRidgeTest, EveryPointBelowTheRidgeBottomIsOutside) {
     suit::SuitType const suit = GetParam();
     double const below = spineRidgeBottomMm(suit) - 0.5;
@@ -307,6 +290,25 @@ double topHalfWidth(suit::SuitType suit) {
 double coreBack(suit::SuitType suit, double up) {
     return -whole(torsoHalfForwardAt(proportions(suit), static_cast<int>(up) * mm));
 }
+// True on a suit with a shoulder arm (`end != corner`) where `(r, f, u)` lies within the arm's
+// capsule, either side, grown by `grow`.
+bool nearArm(suit::SuitType suit, double r, double f, double u, double grow) {
+    SpineShoulderArm const arm = spineShoulderArm(suit);
+    if (arm.end == arm.corner) return false;
+    V3 const ab{arm.end[0] - arm.corner[0], arm.end[1] - arm.corner[1], arm.end[2] - arm.corner[2]};
+    V3 const ap{std::fabs(r) - arm.corner[0], f - arm.corner[1], u - arm.corner[2]};
+    double const s = std::clamp(((ap[0] * ab[0]) + (ap[1] * ab[1]) + (ap[2] * ab[2])) /
+                                    ((ab[0] * ab[0]) + (ab[1] * ab[1]) + (ab[2] * ab[2])),
+                                0.0, 1.0);
+    return std::hypot(ap[0] - (s * ab[0]), ap[1] - (s * ab[1]), ap[2] - (s * ab[2])) <=
+           k_spine_arm_radius_mm + grow;
+}
+// The lowest `up` of a shoulder arm's capsule grown by two walls; +infinity without an arm.
+double armBandLow(suit::SuitType suit) {
+    SpineShoulderArm const arm = spineShoulderArm(suit);
+    if (arm.end == arm.corner) return std::numeric_limits<double>::infinity();
+    return std::min(arm.corner[2], arm.end[2]) - k_spine_arm_radius_mm - (2.0 * k_pack_shell_mm);
+}
 
 // Calls `check(r, f, u)` on a grid over the spine ridge's bounds grown by a margin.
 template <typename Check>
@@ -353,6 +355,57 @@ double anvilTop(suit::SuitType suit) {
     }
     return top + k_pack_shell_mm;
 }
+// The anvil's rear-to-front reach `G` as `spineRidgeOutsideMm` defines it.
+double anvilFront(suit::SuitType suit) {
+    double front = -std::numeric_limits<double>::infinity();
+    for (ArmSocket const& s : armSockets(suit)) {
+        if (std::fabs(s.root[0]) < topHalfWidth(suit)) continue;
+        front = std::max(
+            front, s.root[1] + k_socket_sink_mm + (k_arm_pad_radius_share * s.joint_radius_mm));
+    }
+    return front + k_pack_shell_mm;
+}
+// True within the ridge's top extension's box grown by `grow`: the anvil's box, or the arm's
+// capsule (either side).
+bool nearTopExtension(suit::SuitType suit, double r, double f, double u, double grow) {
+    if (hasAnvil(suit)) {
+        return std::fabs(r) <= anvilHalfWidth(suit) + grow && f >= rearPlane(suit) - grow &&
+               f <= anvilFront(suit) + grow && u >= topOf(suit) - grow &&
+               u <= anvilTop(suit) + grow;
+    }
+    return nearArm(suit, r, f, u, grow);
+}
+
+TEST_P(PackRidgeTest, ThreeWallsAboveTheFloorTheRidgeIsExactlyTheBodyAndHasAnInside) {
+    suit::SuitType const suit = GetParam();
+    double const clear = floorOf(suit) + (3.0 * k_pack_shell_mm);
+    std::size_t inside = 0;
+    // Grid points whose sign is not the body's, split by the body's sign, with the first of each:
+    // the clause promises none.
+    std::array<std::size_t, 2> differ{};
+    std::array<std::string, 2> first;
+    forPackGrid(suit, [&](double r, double f, double u) {
+        if (u < clear) return;
+        if (nearTopExtension(suit, r, f, u, 2.0 * k_pack_shell_mm)) return;
+        double const value = packRidgeOutsideMm(suit, r, f, u);
+        double const body = packBodyOutsideMm(suit, r, f, u);
+        if (body <= u - floorOf(suit) - (2.0 * k_pack_shell_mm)) {
+            std::size_t const k = body < 0.0 ? 0 : 1;
+            if ((value < 0.0) != (body < 0.0) && differ[k]++ == 0) {
+                first[k] = ::testing::PrintToString(std::array<double, 5>{r, f, u, body, value});
+            }
+        } else {
+            ASSERT_GT(value, 0.0) << r << " " << f << " " << u;
+        }
+        if (value < 0.0) ++inside;
+    });
+    EXPECT_EQ(differ[0], 0U) << "body-inside points outside; first (r, f, u, body, value) "
+                             << first[0];
+    EXPECT_EQ(differ[1], 0U) << "body-outside points inside; first (r, f, u, body, value) "
+                             << first[1];
+    EXPECT_GT(inside, 0U) << "the spine stands above the floor";
+}
+
 // True where `spineRidgeOutsideMm`'s width clauses promise the point outside.
 bool outsideByWidth(suit::SuitType suit, double r, double u) {
     double const t = k_pack_shell_mm;
@@ -461,10 +514,10 @@ TEST_P(SpineRidgeTest, EveryPointAWallPastTheTopHalfWidthBelowTheTopOrPastTheAnv
     suit::SuitType const suit = GetParam();
     double const limit = topHalfWidth(suit) + k_pack_shell_mm;
     forSpineGrid(suit, [&](double r, double f, double u) {
-        if (outsideByWidth(suit, r, u)) {
+        if (outsideByWidth(suit, r, u) && !nearArm(suit, r, f, u, 2.0 * k_pack_shell_mm)) {
             ASSERT_GE(spineRidgeOutsideMm(suit, r, f, u), 0.0) << r << " " << f << " " << u;
         }
-        if (outsideByWidth(suit, limit, u)) {
+        if (outsideByWidth(suit, limit, u) && !nearArm(suit, limit, f, u, 2.0 * k_pack_shell_mm)) {
             ASSERT_GE(spineRidgeOutsideMm(suit, limit, f, u), 0.0) << "on the limit " << u;
         }
         if (hasAnvil(suit)) {
@@ -645,8 +698,12 @@ TEST_P(SpineRidgeTest, TheMeshStaysWithinItsWidthBoundsAndOffTheRearPlaneBelowTh
     double const low = topOf(suit) - (3.0 * k_pack_shell_mm);
     for (EntityVertex const& v : buildSpineRidgeMesh(suit, k_joint).vertices) {
         V3 const p = bodyPoint(v, k_joint);
-        EXPECT_LE(std::fabs(p[0]), meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm)
-            << p[2];
+        if (!nearArm(suit, p[0], p[1], p[2],
+                     (2.0 * k_pack_shell_mm) + k_suit_mesh_envelope_tolerance_mm)) {
+            EXPECT_LE(std::fabs(p[0]),
+                      meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm)
+                << p[2];
+        }
         if (p[2] < low) EXPECT_GE(p[1], rear - k_suit_mesh_envelope_tolerance_mm);
     }
 }
@@ -883,8 +940,11 @@ TEST_P(SpineRidgeTest, TheInsetRidgeKeepsThePlainConsequencesOnEveryGridPoint) {
             ASSERT_EQ(value, spineRidgeOutsideMm(suit, -r, f, u, inset));
             double const plane =
                 u >= floorOf(suit) ? spineRidgeRearMm(suit, u, inset) : rearPlane(suit);
-            if (f < plane && u < low) ASSERT_GE(value, 0.0) << "behind the moved plane";
-            if (u < spineRidgeBottomMm(suit) || outsideByWidth(suit, r, u)) ASSERT_GE(value, 0.0);
+            bool const arm = nearArm(suit, r, f, u, 2.0 * k_pack_shell_mm);
+            if (f < plane && u < low && !arm) ASSERT_GE(value, 0.0) << "behind the moved plane";
+            if (u < spineRidgeBottomMm(suit) || (outsideByWidth(suit, r, u) && !arm)) {
+                ASSERT_GE(value, 0.0);
+            }
             if (exhaustCarveMm(rays, Vec3<double>{r, f, u}) > -k_pack_cell_mm) {
                 ASSERT_GE(value, 0.0);
             }
@@ -947,11 +1007,13 @@ TEST_P(SpineRidgeTest, TheInsetLeavesTheSocketCupsAsTheyAre) {
 TEST_P(SpineRidgeTest, TheWholeSectionEndsUnderTheBossOrAtTheCrownWhichStillClosesWhenInset) {
     suit::SuitType const suit = GetParam();
     double const top = spineRidgeWholeSectionTopMm(suit);
+    // On a suit with a shoulder arm, no higher than under the arm's blend.
+    double const under_arm = armBandLow(suit);
     if (hasSocketOnRidge(suit)) {
-        EXPECT_NEAR(top, topOf(suit) - (3.0 * k_pack_shell_mm), k_tol);
+        EXPECT_NEAR(top, std::min(topOf(suit) - (3.0 * k_pack_shell_mm), under_arm), k_tol);
         return;
     }
-    EXPECT_NEAR(top, crownBottom(suit), k_tol);
+    EXPECT_NEAR(top, std::min(crownBottom(suit), under_arm), k_tol);
     // With an anvil the solid goes on above `T`; the crown's clauses hold below `T - 2 t`, so
     // there the inset solid still narrows upward through the crown's upper half.
     if (hasAnvil(suit)) {
@@ -1005,10 +1067,14 @@ TEST_P(SpineRidgeTest, TheInsetMeshKeepsTheMeshClauses) {
             EXPECT_LE(std::fabs(spineRidgeOutsideMm(suit, p[0], p[1], p[2], inset)),
                       k_pack_cell_mm + k_tol);
             EXPECT_GE(p[2], spineRidgeBottomMm(suit) - k_pack_cell_mm - k_tol);
-            EXPECT_LE(std::fabs(p[0]),
-                      meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm);
+            bool const arm = nearArm(suit, p[0], p[1], p[2],
+                                     (2.0 * k_pack_shell_mm) + k_suit_mesh_envelope_tolerance_mm);
+            if (!arm) {
+                EXPECT_LE(std::fabs(p[0]),
+                          meshWidthLimit(suit, p[2]) + k_suit_mesh_envelope_tolerance_mm);
+            }
             if (p[2] < low) EXPECT_GE(p[1], rearPlane(suit) - k_suit_mesh_envelope_tolerance_mm);
-            if (p[2] >= held && p[2] < low) {
+            if (p[2] >= held && p[2] < low && !arm) {
                 EXPECT_GE(p[1], inset_plane - k_suit_mesh_envelope_tolerance_mm);
             }
             EXPECT_LE(exhaustCarveMm(rays, at), 0.0);
@@ -1096,7 +1162,7 @@ TEST_P(SpineRidgeTest, TheSeatIsNulloptPastTheFlankBelowTheBottomAndAboveTheTop)
     insets.push_back(0.0);
     for (double const inset : insets) {
         SCOPED_TRACE(inset);
-        for (double u = floor + 1.0; u < low; u += 5.0) {
+        for (double u = floor + 1.0; u < std::min(low, armBandLow(suit)); u += 5.0) {
             double const foot = u <= floor + (2.0 * k_pack_shell_mm)
                                     ? k_spine_foot_half_width_mm[static_cast<std::size_t>(suit)]
                                     : 0.0;
