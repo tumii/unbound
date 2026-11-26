@@ -222,6 +222,26 @@ cc_test(
     ],
 )
 
+# Test contract: the tube slot score's terms and total, the row score as their sum, and the slot
+# and row refinements (zero budget is the seed; a full light small refinement improves on it and
+# changes only the swing anchor).
+cc_test(
+    name = "tube_search_test",
+    size = "large",
+    srcs = ["tube_search_test.cc"],
+    deps = [
+        ":tube_search",
+        "//src/unbound/animation:tube_layout",
+        "//src/unbound/render:thruster_trunk",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:tube_arms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: the tube report of every shipped row names the trunk, stowed-gun, share and right-arm
 # fields per gun.
 cc_test(

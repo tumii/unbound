@@ -745,10 +745,19 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout,
 
 TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout, double sample_mm) {
     PlayerState const& base = layout.state;
+    weapon::WeaponType const gun =
+        base.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+    return measureTubeRightArm(
+        layout, *tubeSwitchKeys(base.spawn.suit_type, *tubeSlotOf(base, layout.slot), gun),
+        sample_mm);
+}
+
+TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout, TubeSwitchKeys const& keys,
+                                          double sample_mm) {
+    PlayerState const& base = layout.state;
     suit::SuitType const suit = base.spawn.suit_type;
     weapon::WeaponType const gun =
         base.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
-    TubeSwitchKeys const keys = *tubeSwitchKeys(suit, *tubeSlotOf(base, layout.slot), gun);
     WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
     std::int64_t const duration_ns = toNanos(suit::describe(suit).slot_switch_duration);
     double const duration_ms = static_cast<double>(duration_ns) / 1e6;
