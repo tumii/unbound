@@ -25,6 +25,16 @@ inline constexpr double k_tube_gun_inflation_mm = 5.0;
 ///   10 ms tick), as a share of the switch.
 inline constexpr double k_tube_sample_share = 2.0 / 150.0;
 
+/// \brief The largest move (mm) of any corner of a measured gun box between two consecutive
+///   shares that `tubeSampleShares` leaves unsplit: 20 mm (engineering: the least main-orb
+///   clearance found stays within 0.6 mm of a 1/16 ms reference on every shipped suit, slot and
+///   gun).
+inline constexpr double k_tube_sample_move_mm = 20.0;
+
+/// \brief The finest gap `tubeSampleShares` splits down to: `k_tube_sample_share / 32` (1/16 ms
+///   of the 150 ms switch).
+inline constexpr double k_tube_sample_share_min = k_tube_sample_share / 32.0;
+
 /// \brief A sphere obstacle for the tube measures: centre (mm) in the layout state's frame (the
 ///   body at rest at the origin facing +y: `x` right, `y` forward, `z` up, the frame of
 ///   `FrameOffsetMm` body offsets) and radius (mm).
@@ -55,6 +65,22 @@ struct TubeLayoutState {
 [[nodiscard]] std::optional<TubeLayoutState> tubeLayoutState(suit::SuitType suit, StowSlot slot,
                                                              weapon::WeaponType gun);
 
+/// \brief The switch shares (path fractions in [0, 1]) at which `measureTubePaths` samples
+///   `layout`'s gun on the paths of `keys`.
+/// \detail With `N = lround(1 / k_tube_sample_share)`: starts from the grid `i / N`, `i = 0..N`;
+///   a gap `[a, b]` of consecutive shares is split at `(a + b) / 2`, recursively, while `b - a >
+///   1.5 k_tube_sample_share_min` and some corner of the folded gun box (`weaponFoldedHalfExtents`
+///   of the gun about the posed box's rear-face centre; corners matched by their signs along
+///   `right`, `up`, `forward`) moves more than `k_tube_sample_move_mm` between `a` and `b` on the
+///   incoming path (`tubeIncomingPoseOn(layout.state, {0, 1, 0}, layout.slot, keys, ·)`) or on the
+///   outgoing path (`tubeOutgoingPoseOn`, same arguments). So the result is strictly ascending,
+///   starts at 0 and ends at 1, contains every grid share `i / N`, every gap is `1 / (N 2^j)` for
+///   some `j` in 0..5, and in every gap with `j < 5` no corner of either path's box moves more than
+///   `k_tube_sample_move_mm`. Pure, deterministic.
+/// \pre `layout` from `tubeLayoutState`; `keys`' directions unit within 1/1000.
+[[nodiscard]] std::vector<double> tubeSampleShares(TubeLayoutState const& layout,
+                                                   TubeSwitchKeys const& keys);
+
 /// \brief The measured switch paths of one gun on one slot.
 /// \detail Every clearance is the least, over the samples, of the signed distance (mm) from the
 ///   surface of the gun box (its folded envelope `weaponFoldedHalfExtents` about the posed box's
@@ -68,7 +94,8 @@ struct TubeLayoutState {
 ///   orbs (`k_waist`), `+inf` without any. `body_ms`, `main_ms`, `waist_ms`: the switch time (ms
 ///   of 150) of each minimum, and `body_incoming`, `main_incoming`, `waist_incoming` whether it was
 ///   on the incoming path. The samples: the incoming and the outgoing path of the gun at every
-///   `k_tube_sample_share` of the switch, ends included, at pitch 0, zero motion.
+///   share of `tubeSampleShares(layout, keys)` (`share_count` of them per path), at pitch 0, zero
+///   motion; a sample's time is its share times the suit's switch duration.
 ///   `incoming_length_mm` (tube leg, hand leg) and `outgoing_length_mm` (right hand, left hand,
 ///   tube leg): the driven point's path length per leg (see `held_step_mm`), from the same samples.
 ///   `right_reach_mm`: the right wrist target's distance at the hand-over key (`gripTarget` on the
@@ -96,6 +123,7 @@ struct TubePathMeasure {
     double right_reach_mm;
     double left_reach_mm;
     double held_step_mm;
+    std::size_t share_count;
 };
 
 /// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`).
