@@ -1203,7 +1203,7 @@ TEST(ThrusterRootsTest, AShoulderLeadInStartsDeeperInTheSpineRidgeThanItsRoot) {
 
 // thruster_slide.hpp promises each main slide anchor equals the right twin's root point here.
 TEST(ThrusterRoot, MainSlideAnchorsEqualTheRightTwinRoots) {
-    for (MainSlideAnchor const& anchor : k_main_slide_anchors) {
+    for (TrunkSlideAnchor const& anchor : k_trunk_slide_anchors) {
         auto const pods = suitThrusters(anchor.suit);
         auto const roots = thrusterRoots(anchor.suit);
         ASSERT_EQ(roots.size(), pods.size());

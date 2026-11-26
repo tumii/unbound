@@ -27,7 +27,7 @@ inline namespace modelling {
 ///   which its exhaust column clears the body, legs excepted on a main's down-forward jets, the
 ///   glutes, the shoulder joint, the stows, the arm sockets, the other orbs and their trunks,
 ///   with the whole cluster slid for the same world exhaust).
-struct MainJetSlide {
+struct JetSlide {
     suit::SuitType suit;
     ThrusterRole role;
     JetDirection jet;
@@ -38,7 +38,7 @@ struct MainJetSlide {
 ///   forward-down rows. A (suit, role, jet) without a row slides 0. Every row's jet is one its role
 ///   allows on its suit (bit clear in `thrusterForbiddenMask(suit, role)`,
 ///   modelling/suit/thruster_field.hpp), so no entry of `k_main_field_exceptions` has a row.
-inline constexpr std::array<MainJetSlide, 31> k_main_jet_slides{{
+inline constexpr std::array<JetSlide, 31> k_jet_slides{{
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, -1, 1}, 68},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {-1, 1, -1}, 85},
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {0, -1, 1}, 51},
@@ -75,14 +75,14 @@ inline constexpr std::array<MainJetSlide, 31> k_main_jet_slides{{
 /// \brief Where a main role's trunk leaves the ridge at rest: the right twin's root (body frame,
 ///   mm), the point a slide along the trunk points away from. Equal to the `point` of the right
 ///   twin's `render::thrusterRoots(suit)` entry (asserted there).
-struct MainSlideAnchor {
+struct TrunkSlideAnchor {
     suit::SuitType suit;
     ThrusterRole role;
     FrameOffsetMm root;
 };
 
 /// \brief The anchor of every main role of every suit, by suit then role.
-inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
+inline constexpr std::array<TrunkSlideAnchor, 7> k_trunk_slide_anchors{{
     {suit::SuitType::k_light, ThrusterRole::k_main_lower, {27 * mm, -107 * mm, 1005 * mm}},
     {suit::SuitType::k_medium, ThrusterRole::k_main_lower, {27 * mm, -129 * mm, 1122 * mm}},
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {60 * mm, -130 * mm, 1119 * mm}},
@@ -96,12 +96,12 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
 ///   `side` of `suit` firing along jet `k`.
 /// \pre `suit` valid; `k < k_jet_direction_count`.
 /// \detail With `g = k_jet_directions[k]`, `d` the `distance_mm` of the row of
-///   `k_main_jet_slides` with this `suit`, `role` and `jet == g` (0 when there is none), and `σ =
+///   `k_jet_slides` with this `suit`, `role` and `jet == g` (0 when there is none), and `σ =
 ///   -1` on `k_left`, else `+1`:
 ///   - `d == 0`: `(0, 0, 0)`;
 ///   - `g.forward == 1 && g.up == -1` (down-forward): `(σ d, 0, 0)`, straight out;
 ///   - otherwise: `d u` with `u = unit(c - a)`, `c` the centre of the orb of `role` on `side`
-///     (`suitThrusters(suit)`), `a` the anchor of `role` (`k_main_slide_anchors`) with `right`
+///     (`suitThrusters(suit)`), `a` the anchor of `role` (`k_trunk_slide_anchors`) with `right`
 ///     multiplied by `σ`: back along its trunk.
 ///   So the left twin's slide is the right twin's with `right` negated; `|slide| == d`; every
 ///   role without a row (`k_waist`, the heel roles) slides 0 at every jet, and `k_shoulder` slides
@@ -111,7 +111,7 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
                                                      ThrusterSide side, std::size_t k) {
     JetDirection const g = k_jet_directions[k];
     I32 d = 0;
-    for (MainJetSlide const& row : k_main_jet_slides) {
+    for (JetSlide const& row : k_jet_slides) {
         if (row.suit == suit && row.role == role && row.jet == g) d = row.distance_mm;
     }
     if (d == 0) return {0.0, 0.0, 0.0};
@@ -123,7 +123,7 @@ inline constexpr std::array<MainSlideAnchor, 7> k_main_slide_anchors{{
         if (orb.role == role && orb.side == side) center = orb.center;
     }
     FrameOffsetMm root{};
-    for (MainSlideAnchor const& anchor : k_main_slide_anchors) {
+    for (TrunkSlideAnchor const& anchor : k_trunk_slide_anchors) {
         if (anchor.suit == suit && anchor.role == role) root = anchor.root;
     }
     double const dx = static_cast<double>(center.right.numerical_value_in(mm)) -

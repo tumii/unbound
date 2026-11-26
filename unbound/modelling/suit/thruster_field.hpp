@@ -57,7 +57,7 @@ struct MainFieldException {
 ///   allows them (developer decision: measured slides of 107 to 202 mm against the hip joint and
 ///   the cluster's outer lower orb): medium `k_main_upper` (-1, 1, -1), heavy `k_main_rear`
 ///   (-1, 1, -1) and (0, 1, -1), jets in the right-twin frame `(out, forward, up)`. No entry has a
-///   slide row in `k_main_jet_slides` (modelling/suit/thruster_slide.hpp), whose rows are all
+///   slide row in `k_jet_slides` (modelling/suit/thruster_slide.hpp), whose rows are all
 ///   allowed jets.
 inline constexpr std::array<MainFieldException, 3> k_main_field_exceptions{{
     {suit::SuitType::k_medium, ThrusterRole::k_main_upper, {-1, 1, -1}},
