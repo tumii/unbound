@@ -145,8 +145,9 @@ namespace detail {
 ///     flip changes nothing.
 ///   - `k_switch_lift` (the utility arm out of the way of a tube switch): (0, -sin φ, cos φ),
 ///     (0, -1, 0), (0, -1, 0): the idle arm with its hand segment lifted to horizontal, straight
-///     back, clear of the stowed guns' swing (measured by `tools/arm_layout --tubes --report`, not
-///     promised).
+///     back, clear of the stowed guns' swing: a switching gun is inside the turning arm for at most
+///     `k_switch_lift_inside_max_ms` samples of a switch and the arm's turn back clears it
+///     (`measureLiftArmClearance`, animation/tube_layout.hpp; asserted on the shipped rows).
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,

@@ -251,18 +251,17 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 ///   centre (`center + forward * half_extents.z`): the left hand leads the gun by its muzzle end
 ///   to the left hand-over, where the left tube takes that end. Along the path the driven point
 ///   follows the centripetal Catmull-Rom spline (knots spaced by the square root of the chord)
-///   through the path keys' corresponding points (anchors, or muzzle face centres on the muzzle-
-///   driven legs; end
-///   tangents along the first and last leg: the phantom end points are the end points reflected
-///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
-///   their orthonormal frames by the segment's spline parameter `u`, except on the two segments
-///   next to the stow: on the incoming tube leg's `stow -> swing` the slerp parameter is 0 for
-///   `u <= k_tube_stow_turn_delay` and `(u - k_tube_stow_turn_delay) / (1 -
+///   through the path keys' corresponding points (anchors, or muzzle face centres on the
+///   muzzle-driven legs; end tangents along the first and last leg: the phantom end points are the
+///   end points reflected through their neighbours), and between two keys the axes follow the
+///   shortest-arc slerp of their orthonormal frames by the segment's spline parameter `u`, except
+///   on the two segments next to the stow: on the incoming tube leg's `stow -> swing` the slerp
+///   parameter is 0 for `u <= k_tube_stow_turn_delay` and `(u - k_tube_stow_turn_delay) / (1 -
 ///   k_tube_stow_turn_delay)` after (the gun leaves its stow unturned, then turns), and on the
-///   outgoing tube leg's `swing_back -> stow` it is `u / (1 - k_tube_stow_turn_delay)` up to
-///   `1 - k_tube_stow_turn_delay` and 1 after (the gun has turned before it slides into its
-///   stow). The axes are continuous in the path fraction. Within each leg the driven point
-///   moves at uniform speed along the leg's arc length (measured on 32 samples per spline segment,
+///   outgoing tube leg's `swing_back -> stow` it is `u / (1 - k_tube_stow_turn_delay)` up to `1 -
+///   k_tube_stow_turn_delay` and 1 after (the gun has turned before it slides into its stow). The
+///   axes are continuous in the path fraction. Within each leg the driven point moves at uniform
+///   speed along the leg's arc length (measured on 32 samples per spline segment,
 ///   linear between them). The box's half extents are
 ///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
 ///   (`heldGunHalfExtents`) by the gun's open fraction: 0 on the tube legs and the left hand's
