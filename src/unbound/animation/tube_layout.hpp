@@ -152,19 +152,19 @@ struct TubePathMeasure {
 ///   (15 mm surface sampling, `extra` the rest thruster trunks), every gun of `tubeSlotGuns`;
 ///   measured, not promised. Least per suit and slot, with gun, path and ms
 ///   of the switch:
-///   - light small: body 0.0 (in 0); main 0.7 (chaingun S, in 0.6); trunks 6.3 (chaingun S, in
-///     0); stowed guns none;
-///   - medium small: body 0.0 (in 0); main -25.5 (chaingun S, out 149.7); trunks -11.4
-///     (chaingun S, in 0.2); stowed guns 28.2 (disc launcher S, in 0);
-///   - medium medium: body 0.0 (in 0); main 142.6 (disc launcher M, out 149.5); trunks 3.3
-///     (chaingun S, in 0); stowed guns -22.8 (disc launcher M, in 0.6);
-///   - heavy small: body -3.2 (disc launcher S, out 148.9); main -67.2 (chaingun S, out 149.4);
-///     waist -1.7 (impaler S, in 19.5); trunks -52.8 (chaingun S, out 149.5); stowed guns -72.4
-///     (chaingun S, out 147.0);
-///   - heavy medium: body -7.8 (chaingun M, out 149.1); main 74.2 (disc launcher M, in 33.0);
-///     waist -27.8 (disc launcher M, in 28.5); trunks -12.8 (disc launcher M, in 28.5); stowed
-///     guns -90.6 (chaingun M, out 146.8).
-///   Shares per path: 342 to 379 on average per suit and slot, 410 at most.
+///   - light small: body 0.0 (in 0); main 30.7 (chaingun S, out 146.0); trunks 6.3 (chaingun S,
+///     in 0); stowed guns none;
+///   - medium small: body 0.0 (in 0); main 0.0 (chaingun S, in 0); trunks 0.8 (chaingun S, in 0);
+///     stowed guns 28.2 (disc launcher S, in 0);
+///   - medium medium: body 0.0 (in 0); main 148.4 (disc launcher M, in 31.0); trunks 3.3
+///     (chaingun S, in 0); stowed guns -12.3 (chaingun M, in 5.8);
+///   - heavy small: body 0.0 (chaingun S, in 0); main -57.3 (chaingun S, out 147.8); waist -1.7
+///     (impaler S, in 19.5); trunks -42.0 (impaler S, in 2.4); stowed guns -72.4 (chaingun S, out
+///     147.3);
+///   - heavy medium: body 0.0 (chaingun S, in 0); main 74.2 (disc launcher M, in 33.0); waist
+///     -27.8 (disc launcher M, in 28.5); trunks -12.8 (disc launcher M, in 28.5); stowed guns
+///     -90.6 (chaingun M, out 144.2).
+///   Shares per path: 284 to 342 on average per suit and slot, 351 at most.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000; every sphere of `extra` has a
 ///   finite centre and `radius_mm >= 0`.
