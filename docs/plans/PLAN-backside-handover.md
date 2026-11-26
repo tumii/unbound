@@ -58,6 +58,9 @@ The ridge trunks live in `render/thruster_root` (on `render:pack_ridge`). `scrip
 - Tools may depend on anything, as long as nothing depends on a tool: the tube report and search read the trunks through a render leaf (`render/thruster_trunk`, 9a).
 - Clearances stay measured: 9b searches for the best result and records the unavoidable edge cases as deviations, with their depths, in `measureTubePaths`' Doxygen.
 - 9a has landed: `measureTubePaths`, `measureTubeRightArm`, `render/thruster_trunk` and the tube report are the measure 9b searches against.
+- 9b is split (planner, 2026-11-26):
+  - **9b1 `backside-handover-arm-lift`** is ready (low; probes lift-1 and lift-2). The right elbow is held out on the incoming tube leg; the right-arm clearance becomes a promise (least 14.1 mm). The palm lift was dropped: 6 to 7 times today's wrist speed.
+  - **9b2 `backside-handover-rekey`** comes next: the tube search scores the trunks, the other stowed guns, the fine stow ends and the right arm (through a key-parametric arm), the rows are re-keyed, residuals are recorded as deviations, and the DEEP tube roots (26-11-24-11) are fixed.
 
 ## Open questions
 
