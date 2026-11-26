@@ -222,6 +222,14 @@ struct ThrusterFire {
 ///   maps bone components back to world: every orb stands where the wanted exhaust `v` slides it
 ///   (role, side, radii from `suitThrusters(suit)`). \pre as `thrusterFiring`; `index <
 ///   pods.size()`; `v` unit.
+/// \detail Measured residual (not a contract violation): within 45 degrees of straight down
+///   some exhausts are refused because a main orb of the same cluster sits in the flame,
+///   counted over 3240 directions (every 5 degrees of azimuth, every degree of tilt) per twin:
+///   medium `k_main_upper` 510, deepest 34.5 mm into `k_main_lower`; heavy `k_main_upper` 225,
+///   17.7 mm into `k_main_lower_outer`; heavy `k_main_rear` 56, 24.0 mm into
+///   `k_main_lower_outer`. Every other main refuses none for this reason. No slide row of
+///   `k_jet_slides` clears them without refusing others; the refused orb stays dark while the
+///   cluster's other orbs fire.
 /// \todo ISSUE 26-11-25-19 Mains blocked between jets by an orb of their own cluster
 [[nodiscard]] bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
                                      std::span<ThrusterPodInput const> pods, std::size_t index,
