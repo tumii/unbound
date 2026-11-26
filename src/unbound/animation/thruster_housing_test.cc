@@ -343,9 +343,8 @@ TEST(SuitExhaustRaysTest, EveryMainWithASlideRowHasASlidRay) {
         std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
             bool const has_row = std::any_of(
-                k_main_jet_slides.begin(), k_main_jet_slides.end(), [&](MainJetSlide const& row) {
-                    return row.suit == suit && row.role == pods[i].role;
-                });
+                k_jet_slides.begin(), k_jet_slides.end(),
+                [&](JetSlide const& row) { return row.suit == suit && row.role == pods[i].role; });
             if (!has_row) continue;
             std::size_t slid = 0;
             for (ExhaustRay const& r : raysOf(rays, i)) {
