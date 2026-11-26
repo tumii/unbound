@@ -65,3 +65,5 @@ The ridge trunks live in `render/thruster_root` (on `render:pack_ridge`). `scrip
 ## Open questions
 
 - None for the umbrella; each sub-plan settles its own.
+
+- 9b1 (arm lift) has landed. For the re-key: the art critic saw a probable elbow flip at the hand-over on every suit (side to back between the 340 and 350 ms shots of a 300 ms draw, the same at 840 to 850), and the heavy's elbow at shoulder height with the hand still forward at 820 to 830; the least forearm margins are 14.1 mm (medium medium) and 14.6 mm (heavy medium), impaler M at 44.5 ms, and `measureTubeRightArm >= 0` is now asserted.
