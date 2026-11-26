@@ -1,6 +1,6 @@
 # PLAN-backside-handover: hand-over paths clear of the new back (umbrella)
 
-Status: draft (umbrella; sub-plans below, the first to plan is 9a)
+Status: draft (umbrella; sub-plans below, 9a done, the next to plan is 9b)
 Pair: per sub-plan
 Backlog source: docs/backlog/final-backside-redesign.md (series step 9 of 9): "handover animations should not be blocked or clip, the place between hip and arm should suffice for all weapons, the arm can be animated outwards (lift right arm for handover taking the gun etc.)"
 Concept sources: `guidance/unbound - armors - public summary.csv` row "arm array,(...) when weapon is inactive they hold it on the armors back, reload with help of the smaller arms, when active the gun is held such that the human arms can aim it (...)".
@@ -57,7 +57,7 @@ The ridge trunks live in `render/thruster_root` (on `render:pack_ridge`). `scrip
 
 - Tools may depend on anything, as long as nothing depends on a tool: the tube report and search read the trunks through a render leaf (`render/thruster_trunk`, 9a).
 - Clearances stay measured: 9b searches for the best result and records the unavoidable edge cases as deviations, with their depths, in `measureTubePaths`' Doxygen.
-- 9a is ready as `PLAN-backside-handover-measure` (probes handover-1..3).
+- 9a has landed: `measureTubePaths`, `measureTubeRightArm`, `render/thruster_trunk` and the tube report are the measure 9b searches against.
 
 ## Open questions
 
