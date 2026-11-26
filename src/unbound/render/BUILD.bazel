@@ -1742,6 +1742,51 @@ cc_library(
     ],
 )
 
+# The rest thruster trunks as samples and sphere obstacles for the tube measures (tube report).
+cc_library(
+    name = "thruster_trunk",
+    srcs = ["thruster_trunk.cpp"],
+    hdrs = ["thruster_trunk.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_root",
+        ":thruster_stalk",
+        ":tube_path",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:tube_layout",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+    ],
+)
+
+cc_test(
+    name = "thruster_trunk_test",
+    size = "medium",
+    srcs = ["thruster_trunk_test.cc"],
+    deps = [
+        ":thruster_root",
+        ":thruster_stalk",
+        ":thruster_trunk",
+        ":tube_path",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:tube_layout",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:tube_arms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "thruster_root_test",
     srcs = ["thruster_root_test.cc"],
