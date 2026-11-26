@@ -526,7 +526,7 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
 
 /// \brief The tube stage: for every suit (or `only_suit`) the row of `k_tube_rows`, refined by
 ///   `refineTubeRow` within `k_tube_budget_s` per slot unless `report_only`; prints the refined
-///   row's C++, its score and time, and its report.
+///   row's C++, its score, time and whether a slot's budget was hit, and its report.
 int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
     for (suit::SuitType const type :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -534,15 +534,13 @@ int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
         TubeSuitRow row = k_tube_rows[static_cast<std::size_t>(type)];
         std::string_view const name = suit::describe(type).name;
         if (!report_only) {
-            std::size_t slots = 0;
-            for (auto const& slot : row.slots) slots += slot.has_value() ? 1 : 0;
             double const before = tools::tubeRowScore(type, row, tools::k_tube_search_sample_mm);
-            tools::TubeSearchResult const result = tools::refineTubeRow(
-                type, row, tools::k_tube_budget_s * static_cast<double>(slots));
+            tools::TubeSearchResult const result =
+                tools::refineTubeRow(type, row, tools::k_tube_budget_s);
             row = result.row;
-            std::printf("%.*s: score %.1f -> %.1f, %zu evaluations, %.1f s\n",
+            std::printf("%.*s: score %.1f -> %.1f, %zu evaluations, %.1f s, budget_hit %s\n",
                         static_cast<int>(name.size()), name.data(), before, result.score,
-                        result.evaluations, result.seconds);
+                        result.evaluations, result.seconds, result.budget_hit ? "true" : "false");
         }
         std::printf("%.*s row:\n    %s\n", static_cast<int>(name.size()), name.data(),
                     tools::tubeRowText(row).c_str());

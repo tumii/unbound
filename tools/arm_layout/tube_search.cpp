@@ -60,96 +60,151 @@ std::string_view partName(suit::SuitType suit, std::size_t index) {
     return kind < k_names.size() ? k_names[kind] : "?";
 }
 
-/// \brief How many anchors the search moves in `row`: the hand-over and take-over anchors and one
-///   swing anchor per slot the row has.
-std::size_t anchorCount(TubeSuitRow const& row) {
-    std::size_t count = 2;
-    for (std::optional<TubeSlotRow> const& slot : row.slots) count += slot.has_value() ? 1 : 0;
-    return count;
-}
-
-/// \brief Anchor `index` of `row` in sweep order (see `anchorCount`).
-/// \pre `index < anchorCount(row)`.
-FrameOffsetMm& anchorAt(TubeSuitRow& row, std::size_t index) {
-    if (index == 0) return row.hand_over.anchor;
-    if (index == 1) return row.take_over.anchor;
-    std::size_t remaining = index - 2;
-    for (std::optional<TubeSlotRow>& slot : row.slots) {
-        if (!slot.has_value()) continue;
-        if (remaining == 0) return slot->swing.anchor;
-        --remaining;
-    }
-    return row.take_over.anchor;
-}
-
 /// \brief Coordinate `c` (0 right, 1 forward, 2 up) of `o`.
 MilliMeterI32& coordinate(FrameOffsetMm& o, std::size_t c) {
     return c == 0 ? o.right : c == 1 ? o.forward : o.up;
 }
 
+/// \brief The rest trunks of `suit` as sphere obstacles.
+std::vector<TubeObstacleSphere> restTrunkSpheres(suit::SuitType suit) {
+    return render::trunkObstacles(render::restThrusterTrunks(suit));
+}
+
 }  // namespace
 
+double TubeSlotScore::total() const {
+    return k_tube_hard_weight * hard + k_tube_soft_weight * soft + k_tube_comfort_weight * comfort +
+           length;
+}
+
+TubeSlotScore tubeSlotScore(suit::SuitType suit, StowSlot slot, TubeSuitRow const& row,
+                            double sample_mm, std::span<TubeObstacleSphere const> trunks) {
+    TubeSlotScore score{.hard = 0.0, .soft = 0.0, .comfort = 0.0, .length = 0.0};
+    std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
+    double const margin = k_tube_search_margin_mm;
+    for (weapon::WeaponType const gun : guns) {
+        std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+        if (!layout.has_value()) continue;
+        TubeSwitchKeys const keys = tubeSwitchKeysOf(row, suit, slot, gun);
+        TubePathMeasure const m = measureTubePaths(*layout, keys, sample_mm, trunks);
+        TubeRightArmClearance const arm = measureTubeRightArm(*layout, keys, sample_mm);
+        LiftArmClearance const lift = measureLiftArmClearance(*layout, keys);
+        double const swing_excess =
+            static_cast<double>(
+                (keys.stow.anchor.right - keys.swing.anchor.right).numerical_value_in(mm)) +
+            1.0;
+        score.hard +=
+            std::max(0.0, -m.body_mm) + std::max(0.0, m.right_reach_mm) +
+            std::max(0.0, m.left_reach_mm) + std::max(0.0, m.held_step_mm - k_tube_search_step_mm) +
+            std::max(0.0, margin - arm.upper_arm_mm) + std::max(0.0, margin - arm.forearm_mm) +
+            std::max(0.0, lift.inside_ms - k_switch_lift_inside_max_ms) +
+            std::max(0.0, -lift.return_mm) + std::max(0.0, swing_excess);
+        for (double const c : {m.main_mm, m.waist_mm, m.extra_mm, m.stowed_gun_mm}) {
+            score.soft += std::max(0.0, margin - c);
+            score.comfort += std::max(0.0, k_tube_comfort_mm - c);
+        }
+        for (double const leg : m.incoming_length_mm) score.length += leg;
+        for (double const leg : m.outgoing_length_mm) score.length += leg;
+    }
+    if (!guns.empty()) score.length /= static_cast<double>(guns.size());
+    return score;
+}
+
 double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_mm) {
+    std::vector<TubeObstacleSphere> const trunks = restTrunkSpheres(suit);
     double score = 0.0;
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
         if (!row.slots[s].has_value()) continue;
-        auto const slot = static_cast<StowSlot>(s);
-        std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
-        double length = 0.0;
-        for (weapon::WeaponType const gun : guns) {
-            std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
-            if (!layout.has_value()) continue;
-            TubePathMeasure const m =
-                measureTubePaths(*layout, tubeSwitchKeysOf(row, suit, slot, gun), sample_mm);
-            double const margin = k_tube_search_margin_mm;
-            score +=
-                1000.0 * (std::max(0.0, margin - m.body_mm) + std::max(0.0, margin - m.main_mm) +
-                          std::max(0.0, m.right_reach_mm) + std::max(0.0, m.left_reach_mm));
-            score += 100.0 * std::max(0.0, margin - m.waist_mm);
-            score += 1000.0 * std::max(0.0, m.held_step_mm - k_tube_search_step_mm);
-            for (double const leg : m.incoming_length_mm) length += leg;
-            for (double const leg : m.outgoing_length_mm) length += leg;
-        }
-        if (!guns.empty()) score += length / static_cast<double>(guns.size());
+        score += tubeSlotScore(suit, static_cast<StowSlot>(s), row, sample_mm, trunks).total();
     }
     return score;
 }
 
-TubeSearchResult refineTubeRow(suit::SuitType suit, TubeSuitRow const& seed, double budget_s) {
+TubeSearchResult refineTubeSlot(suit::SuitType suit, StowSlot slot, TubeSuitRow const& seed,
+                                double budget_s) {
     auto const start = std::chrono::steady_clock::now();
     auto const elapsed = [&] {
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     };
+    std::vector<TubeObstacleSphere> const trunks = restTrunkSpheres(suit);
+    auto const index = static_cast<std::size_t>(slot);
     TubeSuitRow best = seed;
-    double best_score = tubeRowScore(suit, best, k_tube_search_sample_mm);
+    double best_score = tubeSlotScore(suit, slot, best, k_tube_search_sample_mm, trunks).total();
     std::size_t evaluations = 1;
-    for (int step = k_tube_step_first_mm; step >= k_tube_step_last_mm; step /= 2) {
+    bool budget_hit = false;
+    auto const try_candidate = [&](TubeSuitRow const& candidate) {
+        if (budget_hit || elapsed() >= budget_s) {
+            budget_hit = true;
+            return false;
+        }
+        double const score =
+            tubeSlotScore(suit, slot, candidate, k_tube_search_sample_mm, trunks).total();
+        ++evaluations;
+        if (score < best_score) {
+            best = candidate;
+            best_score = score;
+            return true;
+        }
+        return false;
+    };
+    FrameOffsetMm const origin = seed.slots[index]->swing.anchor;
+    for (int dr = -k_tube_grid_reach_mm; dr <= k_tube_grid_reach_mm; dr += k_tube_grid_step_mm) {
+        for (int df = -k_tube_grid_reach_mm; df <= k_tube_grid_reach_mm;
+             df += k_tube_grid_step_mm) {
+            for (int du = -k_tube_grid_reach_mm; du <= k_tube_grid_reach_mm;
+                 du += k_tube_grid_step_mm) {
+                if (dr == 0 && df == 0 && du == 0) continue;
+                TubeSuitRow candidate = seed;
+                FrameOffsetMm& anchor = candidate.slots[index]->swing.anchor;
+                anchor.right = origin.right + dr * mm;
+                anchor.forward = origin.forward + df * mm;
+                anchor.up = origin.up + du * mm;
+                try_candidate(candidate);
+            }
+        }
+    }
+    for (int const step : k_tube_descent_steps_mm) {
         bool improved = true;
-        while (improved && elapsed() < budget_s) {
+        while (improved && !budget_hit) {
             improved = false;
-            std::size_t const count = anchorCount(best);
-            for (std::size_t a = 0; a < count && elapsed() < budget_s; ++a) {
-                for (std::size_t c = 0; c < 3 && elapsed() < budget_s; ++c) {
-                    for (int const sign : {1, -1}) {
-                        TubeSuitRow candidate = best;
-                        coordinate(anchorAt(candidate, a), c) += sign * step * mm;
-                        double const score = tubeRowScore(suit, candidate, k_tube_search_sample_mm);
-                        ++evaluations;
-                        if (score < best_score) {
-                            best = candidate;
-                            best_score = score;
-                            improved = true;
-                            break;
-                        }
+            for (std::size_t c = 0; c < 3 && !budget_hit; ++c) {
+                for (int const sign : {1, -1}) {
+                    TubeSuitRow candidate = best;
+                    coordinate(candidate.slots[index]->swing.anchor, c) += sign * step * mm;
+                    if (try_candidate(candidate)) {
+                        improved = true;
+                        break;
                     }
                 }
             }
         }
-        if (elapsed() >= budget_s) break;
-        if (step == 1) break;
     }
-    return TubeSearchResult{
-        .row = best, .score = best_score, .seconds = elapsed(), .evaluations = evaluations};
+    return TubeSearchResult{.row = best,
+                            .score = best_score,
+                            .seconds = elapsed(),
+                            .evaluations = evaluations,
+                            .budget_hit = budget_hit};
+}
+
+TubeSearchResult refineTubeRow(suit::SuitType suit, TubeSuitRow const& seed, double budget_s) {
+    TubeSuitRow merged = seed;
+    double seconds = 0.0;
+    std::size_t evaluations = 0;
+    bool budget_hit = false;
+    for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
+        if (!seed.slots[s].has_value()) continue;
+        TubeSearchResult const result =
+            refineTubeSlot(suit, static_cast<StowSlot>(s), seed, budget_s);
+        merged.slots[s]->swing.anchor = result.row.slots[s]->swing.anchor;
+        seconds += result.seconds;
+        evaluations += result.evaluations;
+        budget_hit = budget_hit || result.budget_hit;
+    }
+    return TubeSearchResult{.row = merged,
+                            .score = tubeRowScore(suit, merged, k_tube_search_sample_mm),
+                            .seconds = seconds,
+                            .evaluations = evaluations,
+                            .budget_hit = budget_hit};
 }
 
 std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row) {
@@ -192,7 +247,8 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
             lines.emplace_back(buffer);
             LiftArmClearance const lift =
                 measureLiftArmClearance(*layout, tubeSwitchKeysOf(row, suit, slot, gun));
-            TubeRightArmClearance const arm = measureTubeRightArm(*layout, k_tube_report_mm);
+            TubeRightArmClearance const arm = measureTubeRightArm(
+                *layout, tubeSwitchKeysOf(row, suit, slot, gun), k_tube_report_mm);
             std::snprintf(
                 buffer, sizeof(buffer),
                 "%s %-20.*s lift arm inside %.0f ms, return %.1f mm, right arm upper %.1f (%s "
