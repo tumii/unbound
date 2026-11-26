@@ -1425,8 +1425,7 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                 }
             }
         }
-        // ISSUE 26-11-18-08 capsule tube tail: mesh is always false here, flattened branch dead
-        std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
+        std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, false);
         for (TubeDrawSegment const& segment : segments) {
             unbound::Vec3<double> const delta = segment.end - segment.start;
             double const length = unbound::magnitude(delta);
@@ -1435,17 +1434,8 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
             if (length <= 1e-6) continue;
             unbound::Vec3<double> const axis = delta * (1.0 / length);
             unbound::Vec3<double> const middle = segment.start + delta * 0.5;
-            bool const round = std::fabs(segment.half_width_mm - segment.half_depth_mm) < 1e-9;
-            if (round) {
-                entity_renderer.addOrientedCylinder(toRenderVec3(middle), toRenderDir(axis),
-                                                    segment.half_width_mm, length * 0.5,
-                                                    armor_color);
-            } else {
-                entity_renderer.addOrientedEllipticCylinder(
-                    toRenderVec3(middle), toRenderDir(axis), toRenderDir(segment.across),
-                    toRenderDir(segment.normal), segment.half_width_mm, segment.half_depth_mm,
-                    length * 0.5, armor_color);
-            }
+            entity_renderer.addOrientedCylinder(toRenderVec3(middle), toRenderDir(axis),
+                                                segment.half_width_mm, length * 0.5, armor_color);
         }
         if (!segments.empty()) {
             entity_renderer.addSphere(toRenderVec3(segments.back().end),

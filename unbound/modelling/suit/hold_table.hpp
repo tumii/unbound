@@ -92,8 +92,6 @@ struct DirectionMilli {
     constexpr bool operator==(DirectionMilli const&) const = default;
 };
 
-// ISSUE 26-11-17-04 Heavy's large gun swings up into a block above the left shoulder during a tube
-// switch
 /// \brief One hold key, in the hold frame (origin the shoulder pivot `feet + (0, 0,
 ///   shoulder_up)`, axes the aim heading's right, horizontal forward and world up): `grip` the
 ///   world point the gun's holder contact point (`weaponGripPoint`) sits on, `barrel` the gun's
