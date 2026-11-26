@@ -288,7 +288,7 @@ struct TubeRightArmClearance {
 };
 
 /// \brief The right arm against `layout`'s switching gun on the table's keys
-///   (`tubeSwitchKeys`).
+///   (`tubeSwitchKeys`); equals the keys overload with the table's keys.
 /// \detail At every share `s` of `tubeSampleShares(layout, keys)` and on each path whose gun pose
 ///   at `s` (`tubeIncomingPoseOn` / `tubeOutgoingPoseOn`) has a `holder` other than
 ///   `Holder::k_right_hand`: the layout state switched at `t0` (incoming: current `layout.slot`,
@@ -313,6 +313,21 @@ struct TubeRightArmClearance {
 ///   117.1 (disc launcher M, in 33.0); 14.6 (impaler M, in 44.5).
 /// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
 [[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
+                                                        double sample_mm);
+
+/// \brief `measureTubeRightArm` with the switching gun on the paths of `keys` in place of the
+///   table's: the same samples (`tubeSampleShares(layout, keys)`), the same legs (holder other
+///   than `Holder::k_right_hand`), the same capsules and inflation; the gun pose at each share is
+///   `tubeIncomingPoseOn` / `tubeOutgoingPoseOn` with `keys`. The right arm is `humanArmPoses` of
+///   the layout state, which reads the table's keys; on these legs it depends only on the
+///   `hand_over` and `take_over` keys, hence the precondition. With the table's keys
+///   (`*tubeSwitchKeys(suit, slot, gun)`) every field equals `measureTubeRightArm(layout,
+///   sample_mm)`. Pure.
+/// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`; `keys`' directions unit within 1/1000;
+///   `keys.hand_over` and `keys.take_over` equal the table's for the layout's suit, slot and gun
+///   (otherwise the arm and the gun disagree: the result is unspecified).
+[[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
+                                                        TubeSwitchKeys const& keys,
                                                         double sample_mm);
 
 /// \brief The largest stretch of `suit`'s tubes over every switch of `layout`'s gun (incoming and
