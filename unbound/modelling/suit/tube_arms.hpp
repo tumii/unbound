@@ -115,10 +115,10 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 
 /// \brief Light, medium and heavy rows (indexed by `suit::SuitType`), hand-authored from the pack,
-///   hip and thruster geometry; `tools/arm_layout --tubes` then refines only the anchors of the
-///   `hand_over`, `take_over` and `swing` keys. The key directions, `stow_right` and every tube's
-///   radius are hand-set and not searched; the tubes follow the rule below and the stows the rule
-///   of `tubeStowKey`.
+///   hip and thruster geometry; `tools/arm_layout --tubes` then refines only each slot's swing
+///   anchor (`refineTubeSlot`). `hand_over` and `take_over`, the key directions, `stow_right` and
+///   every tube are hand-set and not searched: the right arm reads the hand-over keys. The tubes
+///   follow the rule below and the stows the rule of `tubeStowKey`.
 /// \detail The stows lie across the pack, barrel left, grip back (`tubeStowKey`). The swing points
 ///   back with the grip up, just behind and right of the stows' right ends. `hand_over` points down
 ///   beside the right hip with the grip back; `take_over` lies in front of the upper chest at or
@@ -154,12 +154,12 @@ inline constexpr MilliMeterI32 k_tube_hand_back_out = 60 * mm;
 ///   per ms (pitches -60, 0, 60). Asserted: a switching gun is inside the utility arm, which turns
 ///   into `k_switch_lift` at `k_switch_lift_turn_rad_s`, for at most `k_switch_lift_inside_max_ms`
 ///   samples of a switch, and the arm's turn back clears the gun
-///   (`measureLiftArmClearance`); measured: light 0 ms, medium 3 ms, heavy 11 ms.
+///   (`measureLiftArmClearance`); measured: light 0 ms, medium 1 ms, heavy 7 ms.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \todo ISSUE 26-11-24-11 DEEP's resting tube roots stand clear of the shallow ridge
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 220 * mm, .forward = -259 * mm, .up = 1100 * mm},
+                    .swing = {.anchor = {.right = 216 * mm, .forward = -214 * mm, .up = 1125 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -177,7 +177,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 210 * mm, .forward = -279 * mm, .up = 1240 * mm},
+                    .swing = {.anchor = {.right = 225 * mm, .forward = -255 * mm, .up = 1240 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -188,7 +188,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 1,
                          .rest_end = {.right = 140 * mm, .forward = -142 * mm, .up = 1215 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 330 * mm, .forward = -269 * mm, .up = 1435 * mm},
+                    .swing = {.anchor = {.right = 255 * mm, .forward = -287 * mm, .up = 1480 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -205,7 +205,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 230 * mm, .forward = -303 * mm, .up = 1300 * mm},
+                    .swing = {.anchor = {.right = 285 * mm, .forward = -388 * mm, .up = 1348 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -216,7 +216,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 1,
                          .rest_end = {.right = 175 * mm, .forward = -177 * mm, .up = 1293 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 280 * mm, .forward = -323 * mm, .up = 1675 * mm},
+                    .swing = {.anchor = {.right = 320 * mm, .forward = -383 * mm, .up = 1673 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
