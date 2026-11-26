@@ -375,7 +375,8 @@ struct ThrusterDemand {
 /// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires, its
 ///   unit rest exhaust direction (world), and where it grows from the body: its root (mm, world)
 ///   and the root's unit tangent (world), and the longest arrival handle of its trunk (mm, the
-///   root's `arrival_reach_mm`, `+inf` but on a main pod).
+///   root's `arrival_reach_mm`, `+inf` but on a main pod) and its cap for a backward-pointing
+///   exhaust (the root's `arrival_reach_long_mm`).
 struct ThrusterPodPose {
     unbound::Vec3<double> center_mm;
     unbound::Vec3<double> axis;
@@ -384,6 +385,7 @@ struct ThrusterPodPose {
     unbound::Vec3<double> root_mm;
     unbound::Vec3<double> root_tangent;
     double arrival_reach_mm = std::numeric_limits<double>::infinity();
+    double arrival_reach_long_mm = std::numeric_limits<double>::infinity();
 };
 
 /// \brief Every pod of a suit as drawn, and the torso they ride: `pods[i]` for `i < count` is pod
@@ -413,7 +415,8 @@ struct ThrusterPodPoses {
 ///   unit; when `D` is not lit, `axis == idle_axis`. With `R` the pod's `thrusterRoots` entry and
 ///   `G = torso.bones[R.bone]`: `root_mm = restPointOn(state.spawn.suit_type, torso, R.bone,
 ///   R.point)` in mm, `root_tangent = G.right t.x
-///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit; `arrival_reach_mm = R.arrival_reach_mm`.
+///   + G.forward t.y + G.up t.z`, `t = R.tangent`, unit; `arrival_reach_mm = R.arrival_reach_mm`,
+///   `arrival_reach_long_mm = R.arrival_reach_long_mm`.
 ///   So a root rides the root's bone, which need not be the pod's. A dark pod under a lit `D` holds
 ///   a calm pose instead of `fires[i].axis`: with `u = unit(center_mm - root_mm)`, `A = D.exhaust`
 ///   when its bone-frame direction is not `thrusterForbidden` and `D.exhaust · u >= 0` (a pod dark
@@ -448,10 +451,13 @@ struct ThrusterPodPoses {
 ///   aims[i].axis_in_bone)` (modelling/suit/thruster_slide.hpp): the orb slides with its drawn
 ///   axis, by zero for a role without a row (heel, waist), for a shoulder when
 ///   `e.y <= 0 || e.z >= 0 || |e.x| >= max(|e.y|, |e.z|)` in its bone axes (non-zero exactly when
-///   `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`), and on `k_thruster_idle_axis`. `torso`,
-///   `count` and every other pod field are those of `poses`. So a firing pod's axis is exactly the
-///   one `thrusterPodPoses` gave it, and its centre is the slid centre `thrusterPodAllows` checked
-///   its flame from.
+///   `e.y > 0 && e.z < 0 && |e.x| < max(|e.y|, |e.z|)`), and on `k_thruster_idle_axis`.
+///   `arrival_reach_mm = thrusterArrivalReachMm(r, aims[i].axis_in_bone)` with `r` the root caps of
+///   `poses.pods[i]`
+///   (`arrival_reach_mm`, `arrival_reach_long_mm`), so the trunk's arrival follows its drawn axis.
+///   `torso`, `count` and every other pod field but `arrival_reach_mm` are those of `poses`. So a
+///   firing pod's axis is exactly the one `thrusterPodPoses` gave it, and its centre is the slid
+///   centre `thrusterPodAllows` checked its flame from.
 [[nodiscard]] ThrusterPodPoses slewedThrusterPodPoses(unbound::ThrusterAimHold& hold,
                                                       unbound::PlayerState const& state,
                                                       ThrusterPodPoses const& poses,
