@@ -1,7 +1,10 @@
-# Tubes pass through the ridge thruster trunks during a switch
+# Tubes and switching guns pass through the ridge thruster trunks
 
 Area: animation, render-3d
-Where: `src/unbound/animation/tube_switch.hpp` (`tubeCurves`), `src/unbound/render/thruster_root.hpp` (ridge trunks)
+Where: `src/unbound/animation/tube_switch.hpp` (`tubeCurves`), `src/unbound/render/thruster_trunk.hpp` (`restThrusterTrunks`, `trunkObstacles`), `tools/arm_layout --tubes --report`
 
-On the switch paths the tube arms pass through the ridge thruster trunks: least clearance light -36.5, medium -34.1, heavy -41.7 mm (rest trunks, measured by a probe). At rest the drawn small-slot stubs clear the trunks (light 9.9, medium 10.1, heavy 2.0 mm; probe only) and the heavy's stowed hook sits about 2 mm off its right trunk. No test measures tube against trunk: animation cannot see the trunk geometry, and `thruster_root.hpp` exposes none.
-Done when the switch paths clear the trunks, or the developer accepts the crossing, and rest clearance against the trunks is asserted through a public trunk-geometry accessor.
+Measured against the rest trunks (light small / medium small / medium medium / heavy small / heavy medium, mm; measured, not promised):
+- Tubes, in / out / stow / rest: 53.8 / -35.7 / 55.9 / 55.4; 55.1 / -30.5 / 56.0 / 55.8; 53.2 / 56.0 / 60.1 / 60.1; 37.8 / -40.1 / 48.6 / 49.2; 48.7 / -2.7 / 124.7 / 124.1.
+- The switching gun: 6.3 / -11.4 / 3.3 / -52.8 / -12.8.
+Rest and stow clear the trunks; the outgoing switch paths cross them.
+Done when the switch paths clear the trunks, or the developer accepts the crossing with its depth recorded.
