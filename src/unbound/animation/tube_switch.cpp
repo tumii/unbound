@@ -284,7 +284,6 @@ V rotatedAbout(V const& v, V const& u, double angle) {
 ///   about it (exactly opposite parts by `+pi`, right-handed), their lengths blend linearly, and
 ///   the parts along `axis` blend linearly; the sum is normalised (`b` when it vanishes). Falls
 ///   back to `blendedDirection` when `axis` is zero or either direction lies along it.
-/// \todo ISSUE 26-11-23-09 Moving tube ends: no bound on how fast the tangent turns off pitch 0
 V turnedDirection(V const& a, V const& b, double s, V const& axis) {
     if (magnitude(axis) < 1e-9) return blendedDirection(a, b, s);
     V const u = normalized(axis);
@@ -711,7 +710,9 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                                 shareOf(p_out, k_hand_back_end - k_tube_in_end, k_hand_back_end));
                         }
                     } else {
-                        end = moving(rest, on(outgoing->box), shareOf(p_out, k_hand_back_end, 1.0));
+                        end =
+                            moving(rest, on(tubeKeyPose(state, aim, *gun_slot, keys.stow, motion)),
+                                   shareOf(p_out, k_hand_back_end, 1.0));
                     }
                 } else if (*gun_slot != current && gun_slot != kept) {
                     end = on(tubeStowPose(state, aim, *gun_slot, motion));
