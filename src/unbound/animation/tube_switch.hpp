@@ -210,6 +210,8 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 ///   at the aim); the right hand's leg runs from `start` to `take_over`; every later leg is as
 ///   without `start`. With `start` empty the path starts from the firing box.
 /// \pre as `tubeIncomingPoseOn`; `start`, when given, a box with unit orthogonal axes.
+/// \todo ISSUE 26-11-26-03 Switching guns pass through the heavy's hip thrusters and the right
+/// forearm
 [[nodiscard]] SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
                                                InventorySlot slot, TubeSwitchKeys const& keys,
                                                double p, BodyMotion const& motion = {},
