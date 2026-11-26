@@ -208,12 +208,16 @@ inline constexpr double k_tube_root_skip = 2.5;
 ///   thruster orbs (as `body_mm` and `main_mm`). `extra_mm[i]`, `stow_extra_mm`, `rest_extra_mm`:
 ///   as `main_mm[i]`, `stow_body_mm` and `rest_main_mm` (same tubes, samples and root skip)
 ///   against the spheres of `extra`: the least `|p - c| - radius_mm - r` over tube samples `p`
-///   (tube radius `r`) and spheres; `+inf` with no sphere. Measured, not promised.
+///   (tube radius `r`) and spheres; `+inf` with no sphere. Promised on the shipped rows below.
 /// \detail Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
 ///   `own_stow_mm >= 0` (measured least: 3.82 on heavy small `shuriken_launcher_s`, at least 3.9
 ///   on every other suit and slot); `shape_step_mm[i] <= end_step_mm[i] + 20` (measured excess
 ///   `shape_step_mm[i] - end_step_mm[i]` at most 15.6); `stow_body_mm >= 0`, `rest_body_mm >= 0`
-///   and `rest_main_mm >= 0` (measured least: 15.95, 15.03 and 80.89).
+///   and `rest_main_mm >= 0` (measured least: 15.95, 15.03 and 80.89);
+///   `main_mm[i] >= 0` (measured least: 59.6 incoming, 56.4 outgoing); and with `extra` the rest
+///   thruster trunks (`render::trunkObstacles(render::restThrusterTrunks(suit))`,
+///   render/thruster_trunk.hpp): `extra_mm[i] >= 0`, `stow_extra_mm >= 0` and `rest_extra_mm >= 0`
+///   (measured least: 38.6 incoming, 41.0 outgoing, 48.6 and 49.2).
 struct TubeClearance {
     std::array<double, 2> body_mm;
     std::array<double, 2> main_mm;
@@ -274,8 +278,8 @@ struct LiftArmClearance {
 ///   first numbered position (`k_weapon_1` to `k_weapon_4`) still empty at that point; it is
 ///   placed there unless that would move `layout.slot` off its tube slot (`tubeSlotOf`), in which
 ///   case it is dropped and no other position is tried; with no empty position it is dropped.
-///   Also measures the caller's sphere obstacles `extra` (none by default). Measured, not promised.
-///   Reads the table's keys. Pure.
+///   Also measures the caller's sphere obstacles `extra` (none by default). Promised where
+///   `TubeClearance` says so. Reads the table's keys. Pure.
 /// \pre `layout` from `tubeLayoutState`; `extra` as `measureTubePaths`.
 [[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout,
                                                  std::span<TubeObstacleSphere const> extra = {});
