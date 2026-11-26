@@ -1046,6 +1046,12 @@ render:thruster_root -> kinematics
 render:thruster_root -> render:thruster_stalk
 # A main root sits beside the spine ridge: its offset reads the ridge half width at the root height.
 render:thruster_root -> render:pack_ridge
+# The rest trunk accessor composes the root, stalk and tube path, with the tube measure's sphere type.
+render:thruster_trunk -> animation
+render:thruster_trunk -> modelling
+render:thruster_trunk -> render:thruster_root
+render:thruster_trunk -> render:thruster_stalk
+render:thruster_trunk -> render:tube_path
 render:entity_effects -> render:thruster_root
 # The seat form (the glutes): a leaf under the suit tables. The pelvis base meshes unite it,
 # and the main trunks and pelvis plates are cast onto it.
