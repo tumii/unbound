@@ -5,14 +5,16 @@
 # every suit settles on the melee slot, draws its small gun (slot 1) at 300, and the medium and
 # heavy then switch to their medium gun (slot 2) at 800, from the back, the side and the front.
 # Output: <out>/<model>/<suit>/<camera>/.
-# Correct: at rest every stowed gun points straight back from the pack with its grip to the right,
-# held by two tubes from the pack's sides (the right tube at its rear, the left tube on the barrel);
-# drawing, the gun leaves its stow by the rear, swings out to the right and tilts down beside the
-# right hip (320 to 350), where the right hand takes it at 350 and brings it up to the aim (450);
+# Correct: at rest every stowed gun lies across the pack, barrel left, grip back, held at both end
+# faces by two tubes from the ridge, each hooked over the gun's upper edge in a flat U; drawing,
+# the gun slides off its stow, swings about its right end to point back and tilts down beside the
+# right hip (300 to 350), where the right hand takes it at 350 and brings it up to the aim (450);
 # on the second switch the outgoing gun goes from the right hand to the left hand in front of the
-# chest (820), to the left hip (900), where the left tube takes it by the barrel and swings it back
-# onto its stow (950), while the incoming gun runs the right-hand path. The utility arm lifts over
-# the right shoulder during each switch. In mesh mode the tubes carry three glowing stripes.
+# chest (820), which leads it by its muzzle down to the left hip (900). There the left tube takes
+# the muzzle and swings the gun back onto its stow (950), while the right tube reaches for its
+# grip on the stow. Meanwhile the incoming gun runs the right-hand path. During each switch the
+# utility arm lifts its hand segment level, pointing back. In mesh mode the tubes carry three
+# glowing stripes.
 # Wrong: a gun through the body or a thruster; a tube end jumping; a gun with no tube or hand on it.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
