@@ -219,6 +219,11 @@ inline constexpr double k_hand_turn_long_way = 2.0 * std::numbers::pi / 3.0;
 ///   about 105 degrees off the joint-limit table's rest roll for a gun held muzzle down there.
 [[nodiscard]] Vec3<double> keyElbowHint(BoneFrame const& chest);
 
+/// \brief The elbow hint of the right arm while a tube brings a gun to the right hand-over key
+///   (`humanArmPoses`' incoming tube rule) on the chest `chest`: `chest.right` (elbow straight
+///   out, so the gun passes between the hip and the arm).
+[[nodiscard]] Vec3<double> liftElbowHint(BoneFrame const& chest);
+
 /// \brief The hint `from` turned toward `to` by `s` (clamped to [0, 1]): `unit((1 - s) from + s
 ///   to)`, `to` when that is shorter than 1e-9. `from` at `s == 0`, `to` at `s == 1`.
 /// \pre `from`, `to` unit.

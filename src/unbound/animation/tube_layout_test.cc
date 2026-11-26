@@ -426,5 +426,19 @@ TEST(TubeRightArmTest, BothCapsulesAreMeasuredWithinTheSwitchAndNeverWhileTheRig
     }
 }
 
+// measureTubeRightArm's promise on the shipped rows: the switching gun keeps clear of the right
+// upper arm and the forearm's elbow half on every suit, slot and gun.
+TEST(TubeRightArmTest, TheGunKeepsClearOfTheRightArmOnEveryShippedRow) {
+    int checked = 0;
+    for (Case const& c : cases()) {
+        SCOPED_TRACE(label(c));
+        TubeRightArmClearance const r = measureTubeRightArm(c.layout, k_sample_mm);
+        EXPECT_GE(r.upper_arm_mm, 0.0);
+        EXPECT_GE(r.forearm_mm, 0.0);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound

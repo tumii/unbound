@@ -302,13 +302,15 @@ struct TubeRightArmClearance {
 ///   at the hand-over and is not counted). Each: the least, over the surface points of the folded
 ///   gun box at `sample_mm`, of the point's distance to the capsule surface, minus
 ///   `k_tube_gun_inflation_mm`; negative means the inflated box meets the arm. `+inf` (time 0,
-///   not incoming) when no sample qualifies. Measured, not promised. Pure.
+///   not incoming) when no sample qualifies. Pure.
+///   Promised on the shipped rows (asserted, every suit, slot and gun of `tubeSlotGuns`):
+///   `upper_arm_mm >= 0` and `forearm_mm >= 0` (measured least: 105.7 and 14.1).
 ///   Measured on the shipped rows by `tools/arm_layout --tubes --report` (15 mm), least per suit
-///   and slot (upper arm; forearm), with gun, path and ms: light small -14.4 (impaler S, in 29.0);
-///   -16.7 (impaler S, in 39.0); medium small -34.7 (impaler S, in 28.5); -20.7 (impaler S, in
-///   28.5); medium medium -64.8 (impaler S, in 30.0); -50.6 (grenade launcher M, in 31.0); heavy
-///   small 15.2 (impaler S, in 27.5); 13.5 (impaler S, in 38.5); heavy medium -80.5 (chaingun S,
-///   in 27.5); -62.9 (impaler M, in 38.0).
+///   and slot (upper arm; forearm), with gun, path and ms: light small 122.5 (impaler S, out
+///   20.0); 46.0 (impaler S, in 44.5); medium small 126.9 (disc launcher S, out 20.0); 58.3
+///   (impaler S, in 45.0); medium medium 105.7 (disc launcher M, out 20.0); 14.1 (impaler M, in
+///   44.5); heavy small 162.3 (impaler S, out 20.0); 81.0 (impaler S, in 45.5); heavy medium
+///   117.1 (disc launcher M, in 33.0); 14.6 (impaler M, in 44.5).
 /// \pre `layout` from `tubeLayoutState`; `sample_mm > 0`.
 [[nodiscard]] TubeRightArmClearance measureTubeRightArm(TubeLayoutState const& layout,
                                                         double sample_mm);

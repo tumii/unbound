@@ -2282,6 +2282,29 @@ cc_test(
     ],
 )
 
+# hand_target.hpp's liftElbowHint and humanArmPoses' incoming tube elbow rule on every tube gun.
+cc_test(
+    name = "tube_arm_lift_test",
+    size = "large",
+    srcs = ["tube_arm_lift_test.cc"],
+    deps = [
+        ":human_arm",
+        ":human_arm_types",
+        ":skeleton_frame",
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # tube_layout.hpp: adaptive switch shares, sphere obstacles, other stowed guns and the right arm.
 cc_test(
     name = "tube_layout_test",
