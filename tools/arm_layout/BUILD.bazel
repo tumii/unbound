@@ -222,6 +222,22 @@ cc_test(
     ],
 )
 
+# Smoke: the tube report of every shipped row names the trunk, stowed-gun, share and right-arm
+# fields per gun.
+cc_test(
+    name = "tube_search_smoke_test",
+    size = "large",
+    srcs = ["tube_search_smoke_test.cc"],
+    deps = [
+        ":tube_search",
+        "//src/unbound/animation:tube_layout",
+        "//unbound/common:suit",
+        "//unbound/modelling:tube_arms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Smoke: one bounded hold refinement finishes within its budget and reports its own result.
 cc_test(
     name = "hold_search_smoke_test",
