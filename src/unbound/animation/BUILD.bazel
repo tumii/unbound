@@ -2282,6 +2282,31 @@ cc_test(
     ],
 )
 
+# tube_layout.hpp: adaptive switch shares, sphere obstacles, other stowed guns and the right arm.
+cc_test(
+    name = "tube_layout_test",
+    size = "large",
+    srcs = ["tube_layout_test.cc"],
+    deps = [
+        ":tube_layout",
+        ":tube_switch",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:tube_arms",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # forearm_mount.hpp: the carried point, the ridge box's face relations, the rested side arm, melee
 # grip and rail, the grab hand's axes, on the rest bone and on rigid motions of it.
 cc_test(
