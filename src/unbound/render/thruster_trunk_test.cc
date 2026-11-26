@@ -6,7 +6,11 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -18,9 +22,11 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_thrusters.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace unbound::render {
 namespace {
@@ -137,6 +143,46 @@ TEST(TrunkObstaclesTest, OneSpherePerSampleInOrderWithItsCentreAndRadius) {
 
 TEST(TrunkObstaclesTest, NoTrunksGiveNoSpheres) {
     EXPECT_TRUE(trunkObstacles(std::span<RestTrunk const>{}).empty());
+}
+
+// The tube clearance against the trunks: the extra fields are measured on every suit, slot and
+// gun; with no sphere they are +inf and every other field is what the trunks leave untouched.
+TEST(TrunkObstaclesTest, TubeClearanceMeasuresTheTrunksAndLeavesTheOtherFields) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<TubeObstacleSphere> const spheres = trunkObstacles(restThrusterTrunks(suit));
+        for (StowSlot const slot : {StowSlot::k_small, StowSlot::k_medium}) {
+            for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+                std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+                if (!layout) continue;
+                SCOPED_TRACE(::testing::Message()
+                             << "suit " << static_cast<int>(suit) << " slot "
+                             << static_cast<int>(slot) << " gun " << static_cast<int>(gun));
+                TubeClearance const none = measureTubeClearance(*layout);
+                TubeClearance const with = measureTubeClearance(*layout, spheres);
+                double const inf = std::numeric_limits<double>::infinity();
+                for (std::size_t i = 0; i < 2; ++i) {
+                    EXPECT_EQ(none.extra_mm[i], inf);
+                    EXPECT_TRUE(std::isfinite(with.extra_mm[i])) << "path " << i;
+                    EXPECT_EQ(none.body_mm[i], with.body_mm[i]);
+                    EXPECT_EQ(none.main_mm[i], with.main_mm[i]);
+                    EXPECT_EQ(none.gun_mm[i], with.gun_mm[i]);
+                    EXPECT_EQ(none.own_gun_mm[i], with.own_gun_mm[i]);
+                }
+                EXPECT_EQ(none.stow_extra_mm, inf);
+                EXPECT_EQ(none.rest_extra_mm, inf);
+                EXPECT_TRUE(std::isfinite(with.stow_extra_mm));
+                EXPECT_TRUE(std::isfinite(with.rest_extra_mm));
+                EXPECT_EQ(none.own_stow_mm, with.own_stow_mm);
+                EXPECT_EQ(none.stow_body_mm, with.stow_body_mm);
+                EXPECT_EQ(none.rest_main_mm, with.rest_main_mm);
+                std::printf(
+                    "[measured] suit %d slot %d gun %d tubes to trunks in %.1f out %.1f "
+                    "stow %.1f rest %.1f\n",
+                    static_cast<int>(suit), static_cast<int>(slot), static_cast<int>(gun),
+                    with.extra_mm[0], with.extra_mm[1], with.stow_extra_mm, with.rest_extra_mm);
+            }
+        }
+    }
 }
 
 TEST(RestThrusterTrunksSmokeTest, EveryShippedSuitHasTrunks) {

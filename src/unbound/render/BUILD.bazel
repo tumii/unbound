@@ -1765,6 +1765,7 @@ cc_library(
 
 cc_test(
     name = "thruster_trunk_test",
+    size = "medium",
     srcs = ["thruster_trunk_test.cc"],
     deps = [
         ":thruster_root",
@@ -1776,9 +1777,11 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:thruster_layout",
+        "//unbound/modelling:tube_arms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
