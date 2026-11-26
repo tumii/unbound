@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ISSUE 26-11-17-02 Tube switch shots: barrels through the forearm, heavy chest blob
-# ISSUE 26-11-23-10 Tube switch shots: stale scene header and leftover looks
+# ISSUE 26-11-23-10 Tube switch leftover looks
 # The CORE-style tubes through a switch, 1280x720, mid detail (--suit-model body) and mesh mode:
 # every suit settles on the melee slot, draws its small gun (slot 1) at 300, and the medium and
 # heavy then switch to their medium gun (slot 2) at 800, from the back, the side and the front.
