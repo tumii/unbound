@@ -78,6 +78,12 @@ inline constexpr double k_take_over_end = 2.0 / 15.0;
 ///   key (50 ms of the 150 ms switch).
 inline constexpr double k_tube_in_end = 1.0 / 3.0;
 
+/// \brief Share of the spline parameter of the tube legs' segment next to the stow over which the
+///   gun keeps the stow's frame: 0.7 (engineering: the gun slides off its stow before it turns,
+///   so its far end does not sweep through the neighbouring stow, the trunks and the orbs; the
+///   least stow-end clearances improve on every shipped suit and slot and no promise breaks).
+inline constexpr double k_tube_stow_turn_delay = 0.7;
+
 /// \brief Switch fraction at which the outgoing gun reaches the left tube at the left hand-over
 ///   key (100 ms of the 150 ms switch).
 inline constexpr double k_hand_back_end = 2.0 / 3.0;
@@ -247,7 +253,13 @@ inline constexpr double k_switch_lift_turn_rad_s = 1000.0 * std::numbers::pi / 1
 ///   driven legs; end
 ///   tangents along the first and last leg: the phantom end points are the end points reflected
 ///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
-///   their orthonormal frames by the segment's spline parameter. Within each leg the driven point
+///   their orthonormal frames by the segment's spline parameter `u`, except on the two segments
+///   next to the stow: on the incoming tube leg's `stow -> swing` the slerp parameter is 0 for
+///   `u <= k_tube_stow_turn_delay` and `(u - k_tube_stow_turn_delay) / (1 -
+///   k_tube_stow_turn_delay)` after (the gun leaves its stow unturned, then turns), and on the
+///   outgoing tube leg's `swing_back -> stow` it is `u / (1 - k_tube_stow_turn_delay)` up to
+///   `1 - k_tube_stow_turn_delay` and 1 after (the gun has turned before it slides into its
+///   stow). The axes are continuous in the path fraction. Within each leg the driven point
 ///   moves at uniform speed along the leg's arc length (measured on 32 samples per spline segment,
 ///   linear between them). The box's half extents are
 ///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
