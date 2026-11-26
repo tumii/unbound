@@ -7,6 +7,7 @@
 
 #include "src/unbound/animation/tube_switch.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/state/agent.hpp"
@@ -23,6 +24,14 @@ inline constexpr double k_tube_gun_inflation_mm = 5.0;
 /// \brief The clearance sampling step along a switch: 2 ms of the 150 ms switch (a fifth of the
 ///   10 ms tick), as a share of the switch.
 inline constexpr double k_tube_sample_share = 2.0 / 150.0;
+
+/// \brief A sphere obstacle for the tube measures: centre (mm) in the layout state's frame (the
+///   body at rest at the origin facing +y: `x` right, `y` forward, `z` up, the frame of
+///   `FrameOffsetMm` body offsets) and radius (mm).
+struct TubeObstacleSphere {
+    Vec3<double> center_mm;
+    double radius_mm;
+};
 
 /// \brief The guns a stow slot's tubes carry: `k_small` every small weapon; `k_medium` every
 ///   small and medium weapon, each in the weapon table's order; empty when the suit has no such
